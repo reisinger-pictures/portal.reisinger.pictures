@@ -21,7 +21,10 @@ class SetSecurityHeaders
         $response = $next($request);
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('X-Frame-Options', 'DENY');
+        // SAMEORIGIN keeps cross-origin clickjacking blocked while allowing the
+        // portal's own SPA to show EA document/PDF previews in a same-origin
+        // iframe. DENY also blocked those previews in production.
+        $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
 
         // HSTS only over HTTPS — prevents pinning an HTTP dev environment.

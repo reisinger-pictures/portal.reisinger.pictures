@@ -25,7 +25,7 @@ The authoritative copy is [`deployment/content-security-policy.txt`](../../deplo
 | `img-src 'self' data: https:` | `data:` for the generated previews (the watermark preview is a `data:` URI). The galleries deliver same-origin via `/api/media/…` (`backend/app/Models/Photo.php:177`), so the `https:` allowance has **no consumer in the code** — it is a leftover that the portal does not need and does not use. |
 | `font-src 'self'` | The portal serves its own fonts; no third-party font host. |
 | `connect-src 'self' https://challenges.cloudflare.com` | Every API call is same-origin, including the Mollie checkout create and the return-page status read. The Cloudflare origin is the challenge's own network traffic. No browser code talks to a payment provider directly any more. |
-| `frame-src 'self' https://challenges.cloudflare.com` | The Turnstile frame. The Stripe card iframe and its 3DS/SCA frames are gone with the frontend integration. |
+| `frame-src 'self' https://challenges.cloudflare.com` | The Turnstile frame and the portal's own same-origin EA document/PDF previews. The Stripe card iframe and its 3DS/SCA frames are gone with the frontend integration. `X-Frame-Options` is `SAMEORIGIN` at the edge (`20-portal.caddy`) and on API responses (`SetSecurityHeaders`): `DENY` also blocked the portal's own previews, while `SAMEORIGIN` still prevents third-party framing. |
 | `object-src 'none'` | No plugins, no `<object>`, no `<embed>`. |
 | `base-uri 'self'` | A `<base>` tag may not redirect the relative URLs. |
 | `form-action 'self'` | Forms may only post to the portal's own origin — no form-action hijacking into a third party. |

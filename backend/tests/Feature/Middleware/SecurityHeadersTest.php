@@ -12,7 +12,9 @@ class SecurityHeadersTest extends TestCase
         $response = $this->getJson('/up');
 
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
-        $response->assertHeader('X-Frame-Options', 'DENY');
+        // SAMEORIGIN still blocks third-party framing; the portal's own SPA
+        // needs same-origin framing for its EA document/PDF previews.
+        $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     }
 }
