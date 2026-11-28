@@ -8,12 +8,12 @@ name: CI
 # Dependabot-PR gegen main greift das nicht — deshalb kann `automerge.yml` mit
 # `secrets.GITHUB_TOKEN` mergen. Der
 # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-# sondern bewusst: die siebenteilige E2E-Matrix soll pro Dependabot-PR einmal
+# sondern bewusst: die neunteilige E2E-Matrix soll pro Dependabot-PR einmal
 # statt zweimal laufen (Owner-Entscheidung 2026-10-18). Autoritativ ist der
 # Push-Lauf auf demselben Head-SHA — `automerge.yml` wartet exakt auf
 # `CI gate (push)`. `pull_request` deckt normale Same-Repo-PRs weiterhin
 # fail-closed ab.
-# Docs-only commits have run all 12 jobs (incl. 6 Playwright shards) — 3352977
+# Docs-only commits have run all jobs (incl. 8 Playwright shards) — 3352977
 # is one example. The trigger block below re-includes `features/infrastructure/**`,
 # `features/ai/**`, `features/security/**` and `features/e2e-test-strategy.md`, so
 # a doc-only commit inside those trees still runs everything.
@@ -634,9 +634,22 @@ jobs:
           TURNSTILE_BUILD_REQUIRED: ${{ vars.TURNSTILE_BUILD_REQUIRED || 'false' }}
 
   e2e:
-    # 3 Projekt-Shards je (Desktop / Mobile; 1/3 und 3/3 mit --workers=2,
-    # der client/checkout-lastige 2/3 mit --workers=1) + 1 dedizierter,
-    # strikt serieller Matrix-Eintrag (--workers=1). Seriell laufen:
+    # Vier stabile Dateigruppen je Projekt (Desktop / Mobile) + 1 dedizierter,
+    # strikt serieller Matrix-Eintrag. Die Gruppen sind disjunkt und zusammen
+    # vollständig: jede Spec fällt allein durch ihren Pfad in genau eine Gruppe,
+    # eine neue Spec braucht also keine Matrix-Änderung.
+    #  * EA/Public: `admin/ea/` plus die gastseitigen Flächen (`guest/`,
+    #    `brand/`, `selection/`). Klein und leicht genug, um zusammen eine
+    #    ausgelastete Gruppe zu ergeben.
+    #  * Admin: der Rest von `admin/` ohne die EA-Gruppe.
+    #  * Client: `client/` und ausschliesslich dieser Pfad — mit --workers=1.
+    #    Checkout-/Quota-Flows reagieren empfindlich auf parallele Backend-/DB-/
+    #    Runner-Last (Commit 92221256 hielt sie deshalb auf einem Worker); die
+    #    eigene Gruppe gibt ihnen genau einen Worker, statt einen fremden Shard
+    #    zu verlangsamen.
+    #  * Photographer/Workspace: photographer/, crm/, auth/, delivery/ und jeder
+    #    künftige Pfad ausserhalb der genannten Präfixe (Grep-Invert).
+    # Seriell laufen:
     #  * Board-Suites: teilen sich bekannte Board-/Settings-Zustände; unter
     #    voller Parallelität kollidieren Drag&Drop/Status-Select und
     #    Settings-Roundtrips. project-clear-fields und brand-settings verwenden
@@ -647,8 +660,12 @@ jobs:
     #    Überschreibung (nach Reload steht ein anderer Inhaber/IBAN da; die
     #    IBAN-Validierung sieht fremde Daten). Im Serial-Shard (workers=1) gibt es
     #    keinen parallelen Schreiber.
+    #  * ea-booking-kinds.spec.ts: schreibt die brandweite Artenliste als GANZE
+    #    Liste per PUT; zwei parallele Projekte überschreiben sich gegenseitig
+    #    die frisch angelegte Art. Die Spec skippt Mobile selbst (siehe
+    #    Testkommentar) und läuft im Serial-Shard damit genau einmal.
     # --project grenzt die Shards an Projektgrenzen ab (--shard splittet Dateien
-    # global über BEIDE Projekte und ist dafür ungeeignet). Die fünf unten
+    # global über BEIDE Projekte und ist dafür ungeeignet). Die sechs unten
     # ausgewählten Specs werden im Serial-Shard isoliert.
     name: E2E (Playwright) — ${{ matrix.name }}
     # Job-level `if` darf KEINEN secrets-Context lesen (offizielle Context
@@ -660,7 +677,7 @@ jobs:
     # das nicht (`automerge.yml` mergt dort mit `secrets.GITHUB_TOKEN`). Der
     # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
     # sondern bewusst: die
-    # siebenteilige E2E-Matrix soll pro Dependabot-PR einmal statt zweimal laufen
+    # neunteilige E2E-Matrix soll pro Dependabot-PR einmal statt zweimal laufen
     # (Owner-Entscheidung 2026-10-18). Autoritativ ist der Push-Lauf auf dem
     # Dependabot-Branch (dort greifen die Dependabot-Secrets) — `automerge.yml`
     # wartet exakt auf `CI gate (push)`. Fork-PRs bleiben ebenfalls uebersprungen,
@@ -704,24 +721,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Desktop/Mobile je in 3 Sub-Shards geteilt (`--shard=x/3`) plus
-          # ein dedizierter serieller Matrix-Eintrag für die isolierten
-          # Board-/Settings-Suites. Die gewählten Worker-Zahlen und der
-          # 2/3-Eintrag sind eine
-          # Abbauentscheidung für die aktuelle Suite; historische Timing-Werte
-          # sind keine Garantie. Die 120s/Test- und 1500s/Global-Budgets
-          # bleiben getrennte, begrenzte Limits, damit echte Hänger weiterhin
-          # fehlschlagen.
-          # Playwright shardet nach Datei-Reihenfolge, nicht Laufzeit -> nach
-          # einem Lauf die Entry-Dauern messen und nur bei aktuellem Bedarf
-          # anhand stabiler Gruppen nachbalancieren.
-          - {name: 'Desktop (1/3)', args: '--project="Desktop Chrome" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=2 --shard=1/3'}
-          - {name: 'Desktop (2/3)', args: '--project="Desktop Chrome" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=1 --shard=2/3'}
-          - {name: 'Desktop (3/3)', args: '--project="Desktop Chrome" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=2 --shard=3/3'}
-          - {name: 'Mobile (1/3)', args: '--project="Mobile Chrome" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=2 --shard=1/3'}
-          - {name: 'Mobile (2/3)', args: '--project="Mobile Chrome" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=1 --shard=2/3'}
-          - {name: 'Mobile (3/3)', args: '--project="Mobile Chrome" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=2 --shard=3/3'}
-          - {name: 'serial (isolated suites)', args: '--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details" --workers=1'}
+          # Stabile Dateigruppen statt `--shard=x/3`: Playwright shardet nach
+          # Datei-Reihenfolge, nicht nach Laufzeit — im grünen Lauf 46183016669
+          # kosteten die beiden --workers=1-Einträge 8m59s (Desktop 2/3) und
+          # 8m04s (Mobile 2/3), die übrigen 5m30s-6m55s, serial 4m13s. Die
+          # Gruppen unten sind pfadbasiert (Grep-Positivliste, Grep-Invert oder
+          # beides) und damit stabil gegen Umsortierung und neue Dateien.
+          # Messgrundlage, Gruppengrösse und Erwartungswert je Eintrag stehen in
+          # features/e2e-test-strategy.md ("Shard split: stable path groups").
+          # Worker-Zahlen bleiben bei 1-2: lokale Vollläufe mit 8 Workern
+          # erzeugten verteilte 5-s-Locator-Timeouts, mit 2 Workern liefen EA und
+          # Smoke grün. Die 120s/Test- und 1500s/Global-Budgets bleiben getrennte,
+          # begrenzte Limits, damit echte Hänger weiterhin fehlschlagen.
+          - {name: 'Desktop (EA/Public)', args: '--project="Desktop Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
+          - {name: 'Desktop (Admin)', args: '--project="Desktop Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
+          - {name: 'Desktop (Client)', args: '--project="Desktop Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=1'}
+          - {name: 'Desktop (Photographer/Workspace)', args: '--project="Desktop Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
+          - {name: 'Mobile (EA/Public)', args: '--project="Mobile Chrome" --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
+          - {name: 'Mobile (Admin)', args: '--project="Mobile Chrome" --grep "admin/" --grep-invert "admin/ea/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
+          - {name: 'Mobile (Client)', args: '--project="Mobile Chrome" --grep "client/" --grep-invert "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=1'}
+          - {name: 'Mobile (Photographer/Workspace)', args: '--project="Mobile Chrome" --grep-invert "admin/|client/|guest/|brand/|selection/|projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=2'}
+          - {name: 'serial (isolated suites)', args: '--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds" --workers=1'}
     env:
       # Zuordnung spiegelt backend/.env (lokales, funktionierendes E2E-Setup).
       JWT_SECRET: 2d093d84542d70f133a1689afb5866bed31edd1b520ce8c02ea9d25559fb0834
@@ -1007,7 +1027,7 @@ jobs:
     # run; only pull_request_target is excluded, and only when the PR base ref
     # was created by Dependabot — not the case for a Dependabot PR against main,
     # which is why automerge.yml merges with secrets.GITHUB_TOKEN), but to run
-    # the seven-part
+    # the nine-part
     # E2E matrix once per Dependabot PR instead of twice (Owner-Entscheidung
     # 2026-10-18). The push aggregate on the Dependabot branch is
     # authoritative — it reads the Dependabot secret store and runs the full
