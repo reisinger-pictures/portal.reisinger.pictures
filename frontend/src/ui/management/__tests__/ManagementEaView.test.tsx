@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import UIProvider from '../../components/UIProvider';
 import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import {
@@ -240,7 +241,9 @@ function mockHooks(overrides: {
 function eaTree(initialEntry = '/steuern') {
     return (
         <MemoryRouter initialEntries={[initialEntry]}>
-            <ManagementEaView/>
+            <UIProvider>
+                <ManagementEaView/>
+            </UIProvider>
             <LocationEcho/>
         </MemoryRouter>
     );
@@ -290,8 +293,8 @@ describe('ManagementEaView', () => {
 
         renderView();
 
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-        expect(screen.queryByText(/Die Regeln für/)).not.toBeInTheDocument();
+        expect(main().queryByRole('alert')).not.toBeInTheDocument();
+        expect(main().queryByText(/Die Regeln für/)).not.toBeInTheDocument();
     });
 
     it('warns with both years when the selected year has no pinned rules yet (EUE-002/003)', () => {
@@ -300,7 +303,7 @@ describe('ManagementEaView', () => {
 
             renderView('/steuern?jahr=2027');
 
-            const alert = screen.getByRole('alert');
+            const alert = main().getByRole('alert');
             expect(alert).toHaveTextContent('2027');
             expect(alert).toHaveTextContent('2026');
             expect(alert).toHaveTextContent('noch nicht eingepflegt');
@@ -319,7 +322,7 @@ describe('ManagementEaView', () => {
         renderView();
 
         expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2026');
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(main().queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('falls back to 2026 when the year parameter is unknown and corrects the URL', () => {
@@ -494,7 +497,7 @@ describe('ManagementEaView', () => {
             const options = Array.from(selector.querySelectorAll('option')).map((option) => option.value);
             expect(options).toEqual(['2026', '2027']);
             expect(selector).toHaveValue('2026');
-            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(main().queryByRole('alert')).not.toBeInTheDocument();
         });
     });
 
@@ -506,7 +509,7 @@ describe('ManagementEaView', () => {
 
             await userEvent.selectOptions(screen.getByRole('combobox', {name: 'Jahr'}), '2027');
 
-            const alert = screen.getByRole('alert');
+            const alert = screen.getByText(/Die Regeln für 2027/).closest('[role="alert"]');
             expect(alert).toHaveTextContent('2027');
             expect(alert).toHaveTextContent('2026');
             expect(effectiveSearch().get('jahr')).toBe('2027');
@@ -581,23 +584,24 @@ describe('ManagementEaView', () => {
         expect(screen.getByText('Monatsübersicht')).toBeVisible();
     });
 
-    it('opens the booking dialog from the header and from the list and closes it again', async () => {
+    it('opens a dedicated expense and income dialog from the booking list', async () => {
         mockHooks();
 
         renderView();
 
         const view = main();
 
-        await userEvent.click(screen.getAllByRole('button', {name: '+ Buchung'})[0]!);
-        const dialog = screen.getByRole('dialog', {name: 'Neue Buchung'});
+        expect(screen.queryByRole('button', {name: '+ Buchung'})).not.toBeInTheDocument();
+        await userEvent.click(view.getByRole('button', {name: '+ Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
         expect(dialog).toBeVisible();
         expect(within(dialog).getByLabelText('Betrag (€)')).toBeVisible();
         expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
         await userEvent.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-        await userEvent.click(view.getByRole('button', {name: '+ Buchung'}));
-        expect(screen.getByRole('dialog', {name: 'Neue Buchung'})).toBeVisible();
+        await userEvent.click(view.getByRole('button', {name: '+ Einnahme'}));
+        expect(screen.getByRole('dialog', {name: 'Neue Einnahme'})).toBeVisible();
     });
 
     it('closes the entry dialog on Escape and keeps Tab focus inside it', async () => {
@@ -605,8 +609,8 @@ describe('ManagementEaView', () => {
 
         renderView();
 
-        await userEvent.click(screen.getAllByRole('button', {name: '+ Buchung'})[0]!);
-        const dialog = screen.getByRole('dialog', {name: 'Neue Buchung'});
+        await userEvent.click(screen.getByRole('button', {name: '+ Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
         expect(within(dialog).getByRole('button', {name: 'Schließen'})).toHaveFocus();
 
         for (let index = 0; index < 12; index += 1) {
@@ -630,8 +634,8 @@ describe('ManagementEaView', () => {
 
         renderView();
 
-        await userEvent.click(screen.getAllByRole('button', {name: '+ Buchung'})[0]!);
-        const dialog = screen.getByRole('dialog', {name: 'Neue Buchung'});
+        await userEvent.click(screen.getByRole('button', {name: '+ Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
         await userEvent.selectOptions(within(dialog).getByLabelText('Art'), 'Software');
         await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '100');
         await userEvent.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
@@ -657,10 +661,10 @@ describe('ManagementEaView', () => {
         await userEvent.click(screen.getByRole('tab', {name: 'Belege'}));
         expect(view.getByRole('heading', {name: 'Belege', level: 2})).toBeVisible();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Anlagen'}));
-        expect(view.getByRole('heading', {name: 'Abschreibung vergleichen', level: 2})).toBeVisible();
-        expect(view.getByText(/Anschaffungen unter 1\.000 € können Sie nur im Jahr des Kaufs direkt als Ausgabe erfassen/)).toBeVisible();
-        expect(view.getByText(/Privatanlagen werden immer linear über die Nutzungsjahre abgeschrieben/)).toBeVisible();
+        await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
+        expect(view.getByRole('heading', {name: 'Anlagenverzeichnis und Private Güter', level: 2})).toBeVisible();
+        expect(view.getByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).toBeVisible();
+        expect(view.getByRole('heading', {name: 'Private Güter', level: 2})).toBeVisible();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Monat'}));
         expect(view.getByRole('heading', {name: 'Monatsabschluss', level: 2})).toBeVisible();

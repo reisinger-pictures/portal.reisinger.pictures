@@ -1,0 +1,137 @@
+import { useState } from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { createEaEigenbeleg, eaPdfEigenbelegUrl } from '../../../logic/useEa';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
+
+interface Props {
+    year: number;
+    month: number;
+    onClose: () => void;
+    onCreated: () => void;
+}
+
+/** Built inside the component: a module-scope `t` runs before i18n.activate(). */
+const createSchema = () => z.object({
+    day: z.string().refine((value) => {
+        const day = Number(value);
+        return value.trim() !== '' && Number.isInteger(day) && day >= 1 && day <= 31;
+    }, t`Tag zwischen 1 und 31 angeben`),
+    description: z.string().trim().min(1, t`Bitte eine Beschreibung angeben`),
+    amountEuro: z.string().refine((value) => {
+        if (value.trim() === '') return false;
+        const amount = Number(value.replace(',', '.'));
+        return Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) >= 1;
+    }, t`Bitte einen gültigen Betrag angeben`),
+    businessShare: z.string().refine((value) => {
+        const share = Number(value);
+        return value.trim() !== '' && Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
+    }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
+});
+
+type FormValues = z.infer<ReturnType<typeof createSchema>>;
+
+export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated}: Props) {
+    const schema = createSchema();
+    const [isSaving, setIsSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [created, setCreated] = useState<{description: string; amountCents: number} | null>(null);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const {register, handleSubmit, control, formState: {errors}} = useForm<FormValues>({
+        resolver: zodResolver(schema),
+        defaultValues: {
+            day: String(new Date().getDate()),
+            description: '',
+            amountEuro: '',
+            businessShare: '100',
+        },
+        mode: 'onTouched',
+    });
+    const shareValue = useWatch({control, name: 'businessShare'}) ?? '';
+    const privateShare = 100 - Number(shareValue);
+
+    const submit = async (values: FormValues) => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setError(null);
+        try {
+            const amountCents = Math.round(Number(values.amountEuro.replace(',', '.')) * 100);
+            await createEaEigenbeleg({
+                year,
+                month,
+                day: Number(values.day),
+                description: values.description.trim(),
+                amount_cents: amountCents,
+                business_share: Number(values.businessShare),
+            });
+            setCreated({description: values.description.trim(), amountCents});
+            onCreated();
+        } catch {
+            setError(t`Der Eigenbeleg konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.`);
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <div className="modal modal-open" role="presentation">
+            <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
+                 aria-label={t`Eigenbeleg erstellen`} ref={dialogRef}>
+                <h2 className="card-title text-primary"><Trans>Eigenbeleg erstellen</Trans></h2>
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss.</Trans>
+                </p>
+                <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
+                    <div className="grid grid-cols-2 gap-3 items-end">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Tag</Trans></span>
+                            <input type="number" className="input input-bordered input-sm" min={1} max={31}
+                                   {...register('day')} required/>
+                            {errors.day && <span className="text-error text-xs mt-1">{errors.day.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Betrag (€)</Trans></span>
+                            <input type="text" inputMode="decimal" className="input input-bordered input-sm"
+                                   {...register('amountEuro')} required/>
+                            {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
+                        </label>
+                        <label className="form-control col-span-2">
+                            <span className="label-text"><Trans>Beschreibung</Trans></span>
+                            <input type="text" className="input input-bordered input-sm"
+                                   {...register('description')} required/>
+                            {errors.description && <span className="text-error text-xs mt-1">{errors.description.message}</span>}
+                        </label>
+                        <label className="form-control col-span-2">
+                            <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                            <input type="number" className="input input-bordered input-sm" min={0} max={100} step={5}
+                                   {...register('businessShare')} required/>
+                            {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                        </label>
+                        <p className="col-span-2 text-xs opacity-70">
+                            <Trans>Privatanteil: {privateShare} %</Trans>
+                        </p>
+                    </div>
+                    <div className="modal-action">
+                        {created && (
+                            <a className="btn btn-ghost btn-sm"
+                               href={eaPdfEigenbelegUrl(year, month, created.description, created.amountCents)}
+                               download>
+                                <Trans>Eigenbeleg-PDF herunterladen</Trans>
+                            </a>
+                        )}
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+                            <Trans>Schließen</Trans>
+                        </button>
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>
+                            <Trans>Eigenbeleg speichern</Trans>
+                        </button>
+                    </div>
+                    {error && <p className="alert alert-error mt-3" role="alert">{error}</p>}
+                </form>
+            </div>
+        </div>
+    );
+}

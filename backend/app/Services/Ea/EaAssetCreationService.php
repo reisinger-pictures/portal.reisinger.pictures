@@ -253,9 +253,12 @@ final class EaAssetCreationService
     }
 
     /**
+     * DEG-006/007/008: derselbe Prüfpfad für Anlegen und Korrigieren — der
+     * Update-Endpunkt (#84) ruft ihn mit den validierten Attributen auf.
+     *
      * @param  array<string, mixed>  $data
      */
-    private function assertDegressiveAllowed(array $data, DepreciationCalculator $calculator): void
+    public function assertDegressiveAllowed(array $data, DepreciationCalculator $calculator): void
     {
         if (empty($data['degressive_rate']) || ! $calculator->isDegressiveRateValid((int) $data['degressive_rate'])) {
             abort(422, 'Für die degressive AfA ist ein Satz zwischen 1 % und 30 % erforderlich.');

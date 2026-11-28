@@ -1,0 +1,285 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { SWRConfig } from 'swr';
+import { createEaAsset, fetchEaComparison, type EaAssetComparison } from '../../../../logic/useEa';
+import { renderWithProviders } from '../../../../test-setup';
+import EaAssetCreateDialog, { type EaAssetCreateDialogProps } from '../EaAssetCreateDialog';
+
+vi.mock('../../../../logic/useEa', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
+    return {...actual, createEaAsset: vi.fn(), fetchEaComparison: vi.fn()};
+});
+
+const comparison: EaAssetComparison = {
+    linear: [
+        {year: 2026, method: 'linear', depreciation_cents: 200000, book_value_cents: 1800000},
+        {year: 2035, method: 'linear', depreciation_cents: 200000, book_value_cents: 0},
+    ],
+    degressive: [
+        {year: 2026, method: 'degressiv', depreciation_cents: 600000, book_value_cents: 1400000},
+    ],
+    first_year: {
+        linear_cents: 200000,
+        degressive_cents: 600000,
+        linear_business_cents: 200000,
+        degressive_business_cents: 600000,
+    },
+    suggested_category: {type: 'Laptop', e1a: '9130 - Andere Anlagegüter', share_percent: null},
+    switch_recommended_year: 3,
+    switch_advantage_cents: 12000,
+};
+
+function renderDialog(props: Partial<EaAssetCreateDialogProps> = {}) {
+    return renderWithProviders(
+        <SWRConfig value={{provider: () => new Map(), dedupingInterval: 0}}>
+            <EaAssetCreateDialog
+                year={2026}
+                scope="business"
+                onClose={vi.fn()}
+                onCreated={vi.fn()}
+                {...props}
+            />
+        </SWRConfig>,
+    );
+}
+
+async function fillIdentity(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText('Bezeichnung'), 'Laptop');
+    await user.type(screen.getByLabelText('Rechnungsnummer'), 'R-1');
+    await user.type(screen.getByLabelText('Lieferant'), 'Händler');
+}
+
+describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
+    beforeEach(() => {
+        vi.mocked(createEaAsset).mockReset();
+        vi.mocked(fetchEaComparison).mockReset();
+        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 1} as never});
+        vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
+    });
+
+    it('ist ein Dialog mit Fokusfalle, der sich über Abbrechen und Schließen beendet', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderDialog({onClose});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(dialog).toHaveAttribute('role', 'dialog');
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+        expect(within(dialog).getByRole('heading', {name: 'Anlagegut anlegen'})).toBeVisible();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
+        expect(onClose).toHaveBeenCalledTimes(1);
+
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        expect(onClose).toHaveBeenCalledTimes(2);
+
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledTimes(3);
+    });
+
+    it('übernimmt die Stammdaten eines Entwurfs aus dem anderen Verzeichnis', () => {
+        renderDialog({
+            scope: 'private',
+            prefill: {
+                name: 'Canon 16mm',
+                invoice_no: 'R-77',
+                supplier: 'Händler',
+                purchase_date: '2022-03-09',
+                cost_cents: 149560,
+                useful_life_years: 7,
+                business_share: 30,
+                category: 'Kamera',
+            },
+        });
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Canon 16mm');
+        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
+        expect(within(dialog).getByLabelText('Lieferant')).toHaveValue('Händler');
+        expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1495.60');
+        expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toHaveValue(7);
+        expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(30);
+        expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Kamera');
+    });
+
+    it('legt ein rein privates Gut mit 0 % linear an (#82)', async () => {
+        const user = userEvent.setup();
+        const onCreated = vi.fn();
+        renderDialog({scope: 'private', onCreated});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        expect(share).toHaveAttribute('min', '0');
+        expect(share).toHaveAttribute('step', '5');
+        expect(share).toHaveValue(0);
+        // Private Güter: kein degressiver Weg.
+        expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
+
+        await fillIdentity(user);
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            name: 'Laptop',
+            method: 'linear',
+            degressive_rate: null,
+            business_share: 0,
+            is_private_investment: true,
+            purchase_date: '2026-01-01',
+            is_used: false,
+        })));
+        expect(onCreated).toHaveBeenCalled();
+    });
+
+    it('akzeptiert im privaten Verzeichnis ein beliebiges Anschaffungsdatum (#85)', async () => {
+        const user = userEvent.setup();
+        renderDialog({scope: 'private'});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const date = within(dialog).getByLabelText('Anschaffungsdatum');
+        fireEvent.change(date, {target: {value: '1998-05-17'}});
+        expect(date).toHaveValue('1998-05-17');
+
+        await fillIdentity(user);
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            purchase_date: '1998-05-17',
+        })));
+        expect(fetchEaComparison).toHaveBeenLastCalledWith(expect.objectContaining({
+            acquisition_month: 5,
+        }));
+    });
+
+    it('legt ein betriebliches Gut linear mit dem vollständigen Payload an', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveAttribute('placeholder', 'Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith({
+            name: 'Laptop',
+            invoice_no: 'R-1',
+            supplier: 'Händler',
+            purchase_date: '2026-01-01',
+            cost_cents: 200000,
+            useful_life_years: 10,
+            business_share: 100,
+            method: 'linear',
+            degressive_rate: null,
+            category: 'Laptop',
+            is_private_investment: false,
+            is_used: false,
+        }));
+    });
+
+    it('bietet den degressiven Satz als Pflichtfeld von 1 % bis 30 % an (DEG-002, #90)', () => {
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const rate = within(dialog).getByLabelText('Degressiver Satz (%)');
+        expect(rate).toHaveAttribute('type', 'number');
+        expect(rate).toHaveAttribute('min', '1');
+        expect(rate).toHaveAttribute('max', '30');
+        expect(rate).toHaveAttribute('step', '1');
+        expect(rate).toBeRequired();
+        expect(rate).toHaveValue(30);
+    });
+
+    it('legt degressiv mit dem eingegebenen Satz in Basispunkten an (#90)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        const rate = within(dialog).getByLabelText('Degressiver Satz (%)');
+        await user.clear(rate);
+        await user.type(rate, '12');
+
+        // Die Projektion zieht live mit dem gewählten Satz mit (100 … 3000).
+        await waitFor(() => expect(fetchEaComparison).toHaveBeenLastCalledWith(expect.objectContaining({
+            degressive_rate: 1200,
+        })));
+
+        await user.click(within(dialog).getByRole('button', {name: 'Degressiv anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            method: 'degressiv',
+            degressive_rate: 1200,
+        })));
+    });
+
+    it('lehnt einen degressiven Satz außerhalb von 1 bis 30 ab', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        const rate = within(dialog).getByLabelText('Degressiver Satz (%)');
+        await user.clear(rate);
+        await user.type(rate, '31');
+        await user.tab();
+
+        expect(within(dialog).getByText('Degressiven Satz zwischen 1 und 30 Prozent angeben')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Degressiv anlegen'})).toBeDisabled();
+        expect(createEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('bietet degressiv nur für Neuware an (D-93)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByRole('button', {name: 'Degressiv anlegen'})).toBeVisible();
+
+        await user.click(within(dialog).getByLabelText('Gebraucht gekauft'));
+
+        expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
+        expect(within(dialog).getByText(/Gebrauchte Güter werden linear abgeschrieben/)).toBeVisible();
+    });
+
+    it('übergibt einen unzulässigen Anteil mit allen Eingaben an das andere Verzeichnis', async () => {
+        const user = userEvent.setup();
+        const onSwitchScope = vi.fn();
+        renderDialog({onSwitchScope});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        await user.clear(share);
+        await user.type(share, '10');
+
+        expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Private Güter/);
+        await user.click(within(dialog).getByTestId('ea-switch-scope'));
+
+        expect(onSwitchScope).toHaveBeenCalledWith('private', expect.objectContaining({
+            business_share: 10,
+            cost_cents: 200000,
+            useful_life_years: 10,
+            method: 'linear',
+            is_private_investment: false,
+        }));
+    });
+
+    it('verlangt die Pflichtfelder vor dem Anlegen', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const submit = within(dialog).getByRole('button', {name: 'Linear anlegen'});
+
+        expect(submit).toBeDisabled();
+        await fillIdentity(user);
+        expect(submit).toBeEnabled();
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveAttribute('required');
+        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveAttribute('required');
+        expect(within(dialog).getByLabelText('Lieferant')).toHaveAttribute('required');
+        expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveAttribute('required');
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveAttribute('required');
+    });
+});

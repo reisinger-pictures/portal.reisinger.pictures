@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
+import { Trans, Plural } from '@lingui/react/macro';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import {
     EUR_MONTHS,
     importEaEntries,
     ocrEaDocument,
+    revalidateEa,
     setEaDocumentGroup,
     uploadEaDocument,
     uploadSignedEaDocument,
@@ -44,13 +45,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The two German strings of a 422 response; kept separate from generic network failures. */
-interface SignedUploadFailure {
+interface ServerFailure {
     error: string;
     action: string;
 }
 
 /** Reads `{error, action}` from the thrown `ApiError.info` without narrowing to `any`. */
-const readSignedUploadFailure = (cause: unknown): SignedUploadFailure | null => {
+const readServerFailure = (cause: unknown): ServerFailure | null => {
     const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
     if (!isRecord(info)) return null;
     const {error, action} = info;
@@ -64,7 +65,7 @@ const hasSignedVersion = (document: EaDocument): boolean =>
 interface SignedCellProps {
     document: EaDocument;
     uploaded: EaDocument | undefined;
-    failure: SignedUploadFailure | undefined;
+    failure: ServerFailure | undefined;
     busy: boolean;
     onUpload: (id: number, file: File) => void;
 }
@@ -427,13 +428,17 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const [isCreatingCorrection, setIsCreatingCorrection] = useState(false);
     const [correctionDocId, setCorrectionDocId] = useState<number | null>(null);
     const [correctionError, setCorrectionError] = useState<string | null>(null);
-    const [signedErrors, setSignedErrors] = useState<Record<number, SignedUploadFailure>>({});
+    const [signedErrors, setSignedErrors] = useState<Record<number, ServerFailure>>({});
     const [signedDocs, setSignedDocs] = useState<Record<number, EaDocument>>({});
     const [signedBusyId, setSignedBusyId] = useState<number | null>(null);
     const [ocrHints, setOcrHints] = useState<Record<number, EaOcrHints>>({});
     const [ocrBusyId, setOcrBusyId] = useState<number | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<EaDocument | null>(null);
+    const [deleteFailure, setDeleteFailure] = useState<ServerFailure | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
     const fileInputId = useId();
     const csvInputId = useId();
+    const deleteDialogTitleId = useId();
 
     const submit = async () => {
         if (!file || isSaving) return;
@@ -457,12 +462,37 @@ export default function EaDocumentsPanel({year, month}: Props) {
         }
     };
 
-    const remove = async (id: number) => {
+    const requestDelete = (document: EaDocument) => {
+        setDeleteFailure(null);
+        setDeleteTarget(document);
+    };
+
+    const cancelDelete = () => {
+        if (isDeleting) return;
+        setDeleteFailure(null);
+        setDeleteTarget(null);
+    };
+
+    const confirmDelete = async () => {
+        if (deleteTarget === null || isDeleting) return;
+        setIsDeleting(true);
+        setDeleteFailure(null);
+
         try {
-            await deleteEaDocument(id);
-            void documents.mutate();
-        } catch {
-            setSaveError(t`Der Beleg konnte nicht gelöscht werden. Laden Sie die Liste erneut und versuchen Sie es noch einmal.`);
+            await deleteEaDocument(deleteTarget.id);
+            setDeleteTarget(null);
+            // Beleg, laufender Monat und Übersicht hängen zusammen: ein
+            // gelöschter Beleg ändert die Beleg-Vollständigkeit des Monats.
+            // Ein fehlgeschlagenes Nachladen darf den erfolgreichen Löschvorgang
+            // nicht als Fehler ausgeben; SWR behält den letzten Stand.
+            await revalidateEa().catch(() => undefined);
+        } catch (cause) {
+            setDeleteFailure(readServerFailure(cause) ?? {
+                error: t`Der Beleg konnte nicht gelöscht werden.`,
+                action: t`Laden Sie die Belege erneut und versuchen Sie es noch einmal.`,
+            });
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -476,10 +506,15 @@ export default function EaDocumentsPanel({year, month}: Props) {
         try {
             const result = await importEaEntries({file: csvFile, year, month});
             setCsvResult(result);
-            const {created, skipped} = result;
-            setCsvMessage(t`Import abgeschlossen: ${created} angelegt, ${skipped} übersprungen.`);
+            const {created, skipped, duplicates} = result;
+            setCsvMessage(duplicates === 1
+                ? t`Import abgeschlossen: ${created} angelegt, ${skipped} übersprungen, davon 1 Duplikat.`
+                : t`Import abgeschlossen: ${created} angelegt, ${skipped} übersprungen, davon ${duplicates} Duplikate.`);
             setCsvFile(null);
-            void documents.mutate();
+            // Nicht nur die Belegliste: der Import schreibt Buchungen, also
+            // müssen Journal und Monatsübersicht genauso neu laden. Ein
+            // fehlgeschlagenes Nachladen ist kein Importfehler.
+            await revalidateEa().catch(() => undefined);
         } catch {
             setCsvError(t`Der CSV-Import ist fehlgeschlagen. Prüfen Sie die Datei und versuchen Sie es erneut.`);
         } finally {
@@ -539,7 +574,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
         } catch (cause) {
             setSignedErrors((previous) => ({
                 ...previous,
-                [id]: readSignedUploadFailure(cause) ?? {
+                [id]: readServerFailure(cause) ?? {
                     error: t`Die Inhaltsprüfung des signierten PDFs ist fehlgeschlagen.`,
                     action: t`Signieren Sie unser Original-PDF erneut und laden Sie es noch einmal hoch.`,
                 },
@@ -581,6 +616,8 @@ export default function EaDocumentsPanel({year, month}: Props) {
     }
 
     const items = loadedItems;
+    const deleteName = deleteTarget?.original_name ?? '';
+    const deleteLinkedCount = deleteTarget?.linked_entry_ids.length ?? 0;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -640,7 +677,12 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                         <td>{document.receipt_no ?? '—'}</td>
                                         <td>{document.month ?? '—'}</td>
                                         <td>{formatSize(document.size_bytes)}</td>
-                                        <td>{document.status}</td>
+                                        <td>
+                                            {document.status === 'uploaded' ? <Trans>Hochgeladen</Trans>
+                                                : document.status === 'unsigned' ? <Trans>Unsigniert</Trans>
+                                                    : document.status === 'signed' ? <Trans>Signiert</Trans>
+                                                        : document.status}
+                                        </td>
                                         <td>
                                             <SignedCell
                                                 document={document}
@@ -661,7 +703,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                                     <Trans>OCR-Hinweise</Trans>
                                                 </button>
                                                 <button type="button" className="btn btn-ghost btn-xs"
-                                                    onClick={() => void remove(document.id)}>
+                                                    onClick={() => requestDelete(document)}>
                                                     <Trans>Entfernen</Trans>
                                                 </button>
                                             </div>
@@ -754,10 +796,21 @@ export default function EaDocumentsPanel({year, month}: Props) {
 
                 {csvMessage && <p className="alert alert-success mt-3" role="status">{csvMessage}</p>}
                 {csvError && <p className="alert alert-error mt-3" role="alert">{csvError}</p>}
+                {csvResult && csvResult.duplicate_rows.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm" aria-label={t`Übersprungene Duplikate`}>
+                        {csvResult.duplicate_rows.map(({line, receipt_no, message}) => (
+                            <li key={`${line}-${receipt_no}`}>
+                                <Trans>Zeile {line}: {message}</Trans>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 {csvResult && csvResult.errors.length > 0 && (
                     <ul className="mt-2 space-y-1 text-sm text-error" aria-label={t`Importfehler`}>
-                        {csvResult.errors.map((message, index) => (
-                            <li key={`${index}-${message}`}>{message}</li>
+                        {csvResult.errors.map(({line, message}) => (
+                            <li key={`${line}-${message}`}>
+                                <Trans>Zeile {line}: {message}</Trans>
+                            </li>
                         ))}
                     </ul>
                 )}
@@ -809,6 +862,52 @@ export default function EaDocumentsPanel({year, month}: Props) {
                 )}
                 {correctionError && (
                     <p className="alert alert-error mt-3" role="alert">{correctionError}</p>
+                )}
+
+                {/*
+                 * Löschen ist nie ein Ein-Klick-Vorgang: der Dialog nennt die
+                 * verknüpften Buchungen und die Folge, bevor die Datei
+                 * verschwindet. Der Server prüft dieselbe Grenze erneut und
+                 * antwortet mit 422, wenn der Beleg Nachweis ist.
+                 */}
+                {deleteTarget && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                        <div role="dialog" aria-modal="true" aria-labelledby={deleteDialogTitleId}
+                             data-testid="ea-document-delete-dialog"
+                             className="max-h-dvh w-full max-w-lg overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                            <h3 id={deleteDialogTitleId} className="text-xl font-semibold">
+                                <Trans>Beleg löschen?</Trans>
+                            </h3>
+                            <p className="mt-2">
+                                <Trans>Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen.</Trans>
+                            </p>
+                            <p className="mt-2 text-sm">
+                                {deleteLinkedCount === 0 ? (
+                                    <Trans>Dieser Beleg ist mit keiner Buchung verknüpft. Das Löschen entfernt nur die Datei.</Trans>
+                                ) : (
+                                    <Trans>Dieser Beleg ist mit <Plural value={deleteLinkedCount} one="# Buchung" other="# Buchungen"/> verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden.</Trans>
+                                )}
+                            </p>
+
+                            {deleteFailure && (
+                                <div className="alert alert-error mt-4" role="alert">
+                                    <span>{deleteFailure.error}</span>
+                                    <span>{deleteFailure.action}</span>
+                                </div>
+                            )}
+
+                            <div className="modal-action">
+                                <button type="button" className="btn btn-ghost btn-sm"
+                                    onClick={cancelDelete} disabled={isDeleting}>
+                                    <Trans>Abbrechen</Trans>
+                                </button>
+                                <button type="button" className="btn btn-error btn-sm"
+                                    onClick={() => void confirmDelete()} disabled={isDeleting}>
+                                    <Trans>Beleg löschen</Trans>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 )}
             </div>
         </div>

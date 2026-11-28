@@ -26,11 +26,14 @@ test.describe('EAR · DEG-013 Wechsel-Erinnerung', () => {
         const sidebar = new SidebarHelper(page);
         await auth.login(superAdmin.email, superAdmin.password);
 
+        // Eindeutiger Name je Lauf: Anlagegüter sind nicht löschbar, solange
+        // Jahre gebucht sind, und der E2E-Brand wird zwischen Läufen geteilt.
+        const name = `Degressives E2E-Gut ${Date.now()}`;
         const created = await page.request.post('/api/management/ea/assets', {
             headers: await browserAuthHeadersFromPage(page),
             data: {
-                name: 'Degressives E2E-Gut',
-                invoice_no: 'R-DEG-013',
+                name,
+                invoice_no: `R-DEG-013-${Date.now()}`,
                 supplier: 'Lieferant',
                 purchase_date: '2026-01-15',
                 cost_cents: 240000,
@@ -44,16 +47,16 @@ test.describe('EAR · DEG-013 Wechsel-Erinnerung', () => {
 
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
-        await page.getByRole('tab', { name: 'Anlagen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
         // Server-derived: 240.000 ct / 3 Jahre, 30 % degressiv, Jan 2026 →
         // Wechseljahr 2027, Vorteil 336,00 € (DEG-011/013).
-        // Das Brand ist über E2E-Shards/tests geteilt: mehrere Anlagegüter
-        // können denselben Hinweis tragen. Auf die eigene Zeile scoppen.
-        const row = main.getByRole('row').filter({ hasText: 'Degressives E2E-Gut' });
+        // Das Brand ist über E2E-Shards/tests geteilt; der eindeutige Name hält
+        // die Zeile trotzdem eindeutig.
+        const row = main.getByRole('row').filter({ hasText: name });
         await expect(row.getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
         await expect(row.getByText(/336,00/)).toBeVisible();
         // Der Hinweis blockiert keine Buchung und ist ausdrücklich kein Fehler.
-        await expect(main.getByTestId('ea-assets-panel').getByRole('alert')).toHaveCount(0);
+        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]').getByRole('alert')).toHaveCount(0);
     });
 });

@@ -24,9 +24,18 @@ final readonly class EaInvoiceTakeoverData
     public const SOURCE_CONTRACT_INVOICE = 'contract_invoice';
 
     /**
+     * Eine vom Menschen vorbereitete Rechnung, deren Zahlungseingang das
+     * Zahlungsdatum auslöst (Portal #87). Es gibt keinen Snapshot; die
+     * Rechnungsnummer ist der Dokumentenschlüssel.
+     */
+    public const SOURCE_MANUAL_INVOICE = 'manual_invoice';
+
+    /**
      * Nur die aus der gemeinsamen InvoiceSequence vergebene P-Nummer ist eine
      * steuerliche Rechnung. L-Nummern sind Lieferscheine ohne fiskalisches
      * Rechnungsnummer, A-Nummern sind Angebote; beide sind keine Erlösereignisse.
+     * Für {@see self::SOURCE_MANUAL_INVOICE} gilt die Regel nicht: dort ist die
+     * eingegebene Rechnungsnummer bereits der Belegschlüssel des Menschen.
      */
     public const FISCAL_INVOICE_PREFIX = 'P-';
 

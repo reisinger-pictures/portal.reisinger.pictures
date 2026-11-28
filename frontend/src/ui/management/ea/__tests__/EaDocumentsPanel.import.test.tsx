@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { importEaEntries, useEaAssetGroups, useEaDocuments } from '../../../../logic/useEa';
+import { importEaEntries, revalidateEa, useEaAssetGroups, useEaDocuments } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaDocumentsPanel from '../EaDocumentsPanel';
 
@@ -14,11 +14,13 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         uploadEaDocument: vi.fn(),
         deleteEaDocument: vi.fn(),
         importEaEntries: vi.fn(),
+        revalidateEa: vi.fn(),
     };
 });
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(revalidateEa).mockResolvedValue(undefined);
     vi.mocked(useEaAssetGroups).mockReturnValue(swrResult<ReturnType<typeof useEaAssetGroups>>({groups: []}));
 });
 
@@ -31,9 +33,17 @@ function renderPanel() {
     return renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
 }
 
+async function importFile() {
+    await userEvent.upload(screen.getByLabelText('CSV-Datei auswählen'),
+        new File(['x'], 'buchungen.csv', {type: 'text/csv'}));
+    await userEvent.click(screen.getByRole('button', {name: 'CSV importieren'}));
+}
+
 describe('EaDocumentsPanel CSV import', () => {
     it('offers a German-labelled CSV file input and imports into the selected month', async () => {
-        vi.mocked(importEaEntries).mockResolvedValue({created: 4, skipped: 1, errors: []});
+        vi.mocked(importEaEntries).mockResolvedValue({
+            created: 4, skipped: 1, duplicates: 0, errors: [], duplicate_rows: [],
+        });
         renderPanel();
 
         const input = screen.getByLabelText('CSV-Datei auswählen');
@@ -46,28 +56,66 @@ describe('EaDocumentsPanel CSV import', () => {
         await userEvent.click(screen.getByRole('button', {name: 'CSV importieren'}));
 
         expect(importEaEntries).toHaveBeenCalledWith({file, year: 2026, month: 3});
-        expect(screen.getByRole('status')).toHaveTextContent(/Import abgeschlossen: 4 angelegt, 1 übersprungen/);
+        expect(screen.getByRole('status'))
+            .toHaveTextContent('Import abgeschlossen: 4 angelegt, 1 übersprungen, davon 0 Duplikate.');
+    });
+
+    it('revalidates the journal and the summary, not only the document list', async () => {
+        vi.mocked(importEaEntries).mockResolvedValue({
+            created: 1, skipped: 0, duplicates: 0, errors: [], duplicate_rows: [],
+        });
+        renderPanel();
+
+        await importFile();
+
+        // revalidateEa() refreshes every `/api/management/ea/` SWR key, which
+        // includes the month journal, the summary and the document list.
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the duplicate subset in the summary and lists the duplicate lines', async () => {
+        vi.mocked(importEaEntries).mockResolvedValue({
+            created: 2,
+            skipped: 2,
+            duplicates: 1,
+            errors: [],
+            duplicate_rows: [{
+                line: 3,
+                receipt_no: 'R-1',
+                message: 'Beleg R-1 ist für 2026-03 bereits mit dieser Richtung und diesem Betrag gebucht.',
+            }],
+        });
+        renderPanel();
+
+        await importFile();
+
+        expect(screen.getByRole('status'))
+            .toHaveTextContent('Import abgeschlossen: 2 angelegt, 2 übersprungen, davon 1 Duplikat.');
+        expect(screen.getByLabelText('Übersprungene Duplikate'))
+            .toHaveTextContent('Zeile 3: Beleg R-1 ist für 2026-03 bereits mit dieser Richtung und diesem Betrag gebucht.');
     });
 
     it('shows import errors in German when the request fails', async () => {
         vi.mocked(importEaEntries).mockRejectedValue(new Error('boom'));
         renderPanel();
 
-        await userEvent.upload(screen.getByLabelText('CSV-Datei auswählen'),
-            new File(['x'], 'buchungen.csv', {type: 'text/csv'}));
-        await userEvent.click(screen.getByRole('button', {name: 'CSV importieren'}));
+        await importFile();
 
         expect(screen.getByRole('alert')).toHaveTextContent(/Der CSV-Import ist fehlgeschlagen/);
     });
 
     it('lists row-level errors returned by the import', async () => {
-        vi.mocked(importEaEntries).mockResolvedValue({created: 0, skipped: 0, errors: ['Zeile 2: ungültiger Betrag']});
+        vi.mocked(importEaEntries).mockResolvedValue({
+            created: 0,
+            skipped: 1,
+            duplicates: 0,
+            errors: [{line: 2, message: 'ungültiger Betrag'}],
+            duplicate_rows: [],
+        });
         renderPanel();
 
-        await userEvent.upload(screen.getByLabelText('CSV-Datei auswählen'),
-            new File(['x'], 'buchungen.csv', {type: 'text/csv'}));
-        await userEvent.click(screen.getByRole('button', {name: 'CSV importieren'}));
+        await importFile();
 
-        expect(screen.getByText('Zeile 2: ungültiger Betrag')).toBeVisible();
+        expect(screen.getByLabelText('Importfehler')).toHaveTextContent('Zeile 2: ungültiger Betrag');
     });
 });

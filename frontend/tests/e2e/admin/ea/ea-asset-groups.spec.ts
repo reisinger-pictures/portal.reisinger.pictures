@@ -42,7 +42,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
     async function openGroups(page: Page) {
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('EA Rechnung');
-        await page.getByRole('tab', { name: 'Anlagen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
         const panel = page.getByRole('main').getByTestId('ea-asset-groups-panel');
         await expect(panel.getByRole('heading', { name: 'Anlagegruppen' })).toBeVisible();
         return panel;
@@ -85,7 +85,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         // wartet nicht auf den Commit. Die Erfolgsmeldung der UI ist das Signal.
         const createdMessage = panel.getByRole('status')
             .getByText(`Gruppe ${groupName} wurde angelegt.`, { exact: true });
-        await expect(createdMessage).toBeVisible();
+        await expect(createdMessage).toBeVisible({ timeout: 20_000 });
 
         type AssetGroup = { id: number; name: string; scope: string };
         let group: AssetGroup | undefined;

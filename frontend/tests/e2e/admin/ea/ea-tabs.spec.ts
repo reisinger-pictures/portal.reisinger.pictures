@@ -33,7 +33,7 @@ test.describe('EAR cockpit navigation', () => {
             { id: 'buchungen', tab: 'Buchungen', heading: 'Buchungen' },
             { id: 'wareneingang', tab: 'Wareneingang', heading: 'Wareneingang' },
             { id: 'belege', tab: 'Belege', heading: 'Belege' },
-            { id: 'anlagen', tab: 'Anlagen', heading: 'Abschreibung vergleichen' },
+            { id: 'anlagen', tab: 'Anlagenverzeichnis', heading: 'Anlagenverzeichnis' },
             { id: 'monat', tab: 'Monat', heading: 'Monatsabschluss' },
             { id: 'auswertungen', tab: 'Auswertungen', heading: 'Auswertungen' },
             { id: 'reisen', tab: 'Reisen', heading: 'Reisekosten' },
@@ -74,69 +74,35 @@ test.describe('EAR cockpit navigation', () => {
         await auth.login(superAdmin.email, superAdmin.password);
         await sidebar.navigateTo('EA Rechnung');
 
+        // D-10: Panel-Inhalte bleiben auf das main-Landmark gescopt. Seit #82
+        // rendert der Tab zwei getrennte Verzeichnisse statt eines Filters.
         const main = page.getByRole('main');
-        await page.getByRole('tab', { name: 'Anlagen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
-        // D-10: Panel-Inhalte bleiben auf das main-Landmark gescopt.
-        await expect(main.getByRole('heading', { name: 'Anlagen und Abschreibung' })).toBeVisible();
-        const panel = main.getByTestId('ea-assets-panel');
-        await expect(panel.getByRole('button', { name: 'Alle Anlagen' })).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Privateinlagen' })).toBeVisible();
+        const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+        await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
+        await expect(privatePanel.getByRole('heading', { name: 'Private Güter' })).toBeVisible();
+        await expect(businessPanel.getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
+        await expect(privatePanel.getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
     });
 
-    test('Monatssteuerung legt Monat und Jahr idempotent an', { tag: ['@feature:ea'] }, async ({ page }) => {
+    test('Monatsleiste bietet keine wirkungslose Monats- oder Jahranlage', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
         await auth.login(superAdmin.email, superAdmin.password);
         await sidebar.navigateTo('EA Rechnung');
 
-        // Die Steuerelemente liegen im aside-Landmark der EAR-Sub-App, nicht in
-        // main; gescopt wird hier ebenfalls über ein semantisches Landmark (D-10).
+        // Der Monatsdatensatz entsteht implizit beim Abschließen
+        // (EaMonthController::close() per updateOrCreate) und wird ohne Zeile
+        // als `open` gelesen. Eine explizite Anlage hätte keine sichtbare
+        // Wirkung; die Leiste bietet sie deshalb nicht an. D-10: die Leiste
+        // liegt im aside-Landmark, gescopt über ein semantisches Landmark.
         const monthControls = page.getByRole('complementary');
-        const monthStatus = monthControls.getByRole('status').filter({ hasText: 'Der Monat' });
-        const yearStatus = monthControls.getByRole('status').filter({ hasText: 'Das Jahr' });
-        // Ein 401 mit anschließendem Refresh-Replay (src/api.ts fetchWithRefresh)
-        // erzeugt zwei POST-Antworten pro Klick. Ein unspecific waitForResponse
-        // löst bereits auf der 401 aus, sodass der nächste Klick mit dem Replay
-        // der vorherigen Anfrage race't. Gewartet wird daher auf die 200-Antwort
-        // mit dem geforderten `created`-Wert; ohne Wert genügt jede gültige
-        // Antwort (ein Monat aus einem früheren Lauf darf hier nicht stören).
-        const waitForMonthPost = (created?: boolean) => page.waitForResponse(async (response) => {
-            if (response.request().method() !== 'POST'
-                || !response.url().endsWith('/api/management/ea/months')
-                || response.status() !== 200
-                || !(response.headers()['content-type'] ?? '').includes('application/json')) {
-                return false;
-            }
-            const body = await response.json() as {created?: unknown};
-            return typeof body.created === 'boolean' && (created === undefined || body.created === created);
-        });
-        const waitForYearPost = () => page.waitForResponse((response) =>
-            response.request().method() === 'POST' && response.url().endsWith('/api/management/ea/months/year'));
-
-        let post = waitForMonthPost();
-        await monthControls.getByRole('button', { name: 'Neuer Monat' }).click();
-        await post;
-        await expect(monthStatus).toContainText(/Der Monat \d+\/\d+ (wurde angelegt|war bereits vorhanden)\./, { timeout: 10000 });
-
-        // Zweiter Klick: der Monat existiert bereits und bleibt erfolgreich.
-        post = waitForMonthPost(false);
-        await monthControls.getByRole('button', { name: 'Neuer Monat' }).click();
-        await post;
-        await expect(monthStatus).toContainText(/Der Monat \d+\/\d+ war bereits vorhanden\./, { timeout: 10000 });
-
-        post = waitForYearPost();
-        await monthControls.getByRole('button', { name: 'Ganzes Jahr anlegen' }).click();
-        await post;
-        await expect(yearStatus).toContainText(/Das Jahr \d{4} ist angelegt \(\d+ Monate\)\./, { timeout: 10000 });
-
-        // Zweiter Klick: kein Fehler, weiterhin deutscher Erfolgsstatus.
-        post = waitForYearPost();
-        await monthControls.getByRole('button', { name: 'Ganzes Jahr anlegen' }).click();
-        await post;
-        await expect(yearStatus).toContainText(/Das Jahr \d{4} ist angelegt \(\d+ Monate\)\./, { timeout: 10000 });
-        await expect(monthControls.getByRole('alert')).toHaveCount(0);
+        await expect(monthControls.getByText('Es werden nur Monate mit Buchungen angezeigt.')).toBeVisible();
+        await expect(monthControls.getByRole('button', { name: 'Neuer Monat' })).toHaveCount(0);
+        await expect(monthControls.getByRole('button', { name: 'Ganzes Jahr anlegen' })).toHaveCount(0);
     });
 
     test('CSV-Import der Belege zeigt deutsches Datei-Label und ein Import-Ergebnis', { tag: ['@feature:ea'] }, async ({ page }) => {
@@ -166,7 +132,7 @@ test.describe('EAR cockpit navigation', () => {
 
         await main.getByRole('button', { name: 'CSV importieren' }).click();
         await expect(main.getByRole('status').filter({ hasText: 'Import abgeschlossen' }))
-            .toContainText('Import abgeschlossen: 0 angelegt, 0 übersprungen.');
+            .toContainText('Import abgeschlossen: 0 angelegt, 0 übersprungen, davon 0 Duplikate.');
     });
 
     test('Monat zeigt den 💡-Kopfhinweis (EUE-116)', { tag: ['@feature:ea'] }, async ({ page }) => {

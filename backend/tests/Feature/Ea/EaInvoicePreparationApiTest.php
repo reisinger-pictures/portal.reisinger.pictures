@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Ea;
+
+use App\Models\EaEntry;
+use App\Models\EaInvoicePreparation;
+use App\Services\Ea\EaInvoicePreparationService;
+use Illuminate\Support\Facades\DB;
+
+/** Portal #87: vorbereitete Rechnungen sind sichtbar, aber erst mit Zahlung gebucht. */
+class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
+{
+    private const URL = '/api/management/ea/invoice-preparations';
+
+    private const INVOICE = 'P-2026-0001-0042';
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function payload(array $overrides = []): array
+    {
+        return array_merge([
+            'invoice_number' => self::INVOICE,
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'amount_cents' => 11900,
+            'note' => 'Rechnung vorbereitet, Zahlung offen',
+        ], $overrides);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function createPreparation(string $token, array $overrides = []): int
+    {
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload($overrides))
+            ->assertCreated();
+
+        return (int) $response->json('preparation.id');
+    }
+
+    public function test_create_returns_201_and_stores_a_brand_scoped_preparation(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload())
+            ->assertCreated();
+
+        $response->assertJsonPath('preparation.invoice_number', self::INVOICE)
+            ->assertJsonPath('preparation.amount_cents', 11900)
+            ->assertJsonPath('preparation.paid_at', null);
+
+        $this->assertDatabaseHas('ea_invoice_preparations', [
+            'brand' => 'rp',
+            'invoice_number' => self::INVOICE,
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'amount_cents' => 11900,
+            'paid_at' => null,
+        ]);
+    }
+
+    public function test_duplicate_invoice_number_in_the_same_brand_is_rejected_with_422(): void
+    {
+        $token = $this->tokenFor();
+        $this->createPreparation($token);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload())
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.');
+
+        $this->assertDatabaseCount('ea_invoice_preparations', 1);
+    }
+
+    public function test_mark_paid_creates_exactly_one_income_entry_with_the_invoice_number_as_receipt(): void
+    {
+        $token = $this->tokenFor();
+        $id = $this->createPreparation($token);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertOk();
+
+        $response->assertJsonPath('entry.receipt_no', self::INVOICE)
+            ->assertJsonPath('entry.direction', 'income')
+            ->assertJsonPath('entry.amount_cents', 11900)
+            ->assertJsonPath('entry.external_id', 'invoice:'.self::INVOICE);
+        $this->assertNotNull($response->json('preparation.paid_at'));
+        $this->assertDatabaseCount('ea_entries', 1);
+
+        $this->assertDatabaseHas('ea_entries', [
+            'brand' => 'rp',
+            'year' => 2026,
+            'month' => 6,
+            'day' => 15,
+            'direction' => 'income',
+            'amount_cents' => 11900,
+            'business_amount_cents' => 11900,
+            'receipt_no' => self::INVOICE,
+            'external_id' => 'invoice:'.self::INVOICE,
+        ]);
+        $this->assertDatabaseHas('ea_invoice_preparations', [
+            'id' => $id,
+            'invoice_number' => self::INVOICE,
+        ]);
+    }
+
+    public function test_mark_paid_books_a_manual_invoice_number_without_the_p_prefix(): void
+    {
+        // Portal #87: die vorbereitete Rechnung trägt die Nummer des Menschen.
+        // Das P-Präfix unterscheidet nur bei Snapshot-Quellen Rechnung,
+        // Lieferschein und Angebot; ein anderes Präfix darf die Zahlung nicht
+        // stillschweigend ungebucht lassen.
+        $token = $this->tokenFor();
+        $invoice = 'RE-2026-0815';
+        $id = $this->createPreparation($token, ['invoice_number' => $invoice]);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertOk()
+            ->assertJsonPath('entry.receipt_no', $invoice)
+            ->assertJsonPath('entry.external_id', 'invoice:'.$invoice)
+            ->assertJsonPath('entry.amount_cents', 11900);
+
+        $this->assertDatabaseHas('ea_entries', [
+            'brand' => 'rp',
+            'receipt_no' => $invoice,
+            'external_id' => 'invoice:'.$invoice,
+            'direction' => 'income',
+        ]);
+    }
+
+    public function test_second_mark_paid_is_a_noop_without_a_second_booking(): void
+    {
+        $token = $this->tokenFor();
+        $id = $this->createPreparation($token);
+
+        $first = $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertOk();
+        $entryId = (int) $first->json('entry.id');
+        $paidAt = EaInvoicePreparation::findOrFail($id)->paid_at;
+
+        $second = $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-07-01'])
+            ->assertOk();
+
+        $this->assertSame($entryId, (int) $second->json('entry.id'));
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(
+            $paidAt?->toDateTimeString(),
+            EaInvoicePreparation::findOrFail($id)->paid_at?->toDateTimeString(),
+        );
+    }
+
+    public function test_paid_preparation_cannot_be_deleted(): void
+    {
+        $token = $this->tokenFor();
+        $id = $this->createPreparation($token);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertOk();
+
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson(self::URL."/{$id}")
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Eine bezahlte Rechnungsvorbereitung kann nicht gelöscht werden.');
+
+        $this->assertDatabaseHas('ea_invoice_preparations', ['id' => $id]);
+        $this->assertDatabaseCount('ea_entries', 1);
+    }
+
+    public function test_unpaid_preparation_can_be_deleted(): void
+    {
+        $token = $this->tokenFor();
+        $id = $this->createPreparation($token);
+
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson(self::URL."/{$id}")
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseMissing('ea_invoice_preparations', ['id' => $id]);
+        $this->assertSame(0, EaEntry::query()->count());
+    }
+
+    public function test_mark_paid_rejects_a_payment_date_before_the_first_booking_year_and_books_a_2026_date(): void
+    {
+        $token = $this->tokenFor();
+        $id = $this->createPreparation($token);
+
+        // 2025 ist ein reines Regeljahr: die Übernahme würde keine Buchung
+        // erzeugen. „Bezahlt" ohne Buchung ist der stille Fehler, den die
+        // Vorbereitung nicht zulassen darf.
+        $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2025-06-15'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Das Zahlungsdatum 15.06.2025 liegt in 2025; Buchungen sind erst ab 2026 möglich.');
+
+        $this->assertDatabaseHas('ea_invoice_preparations', ['id' => $id, 'paid_at' => null]);
+        $this->assertDatabaseCount('ea_entries', 0);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertOk()
+            ->assertJsonPath('entry.receipt_no', self::INVOICE);
+
+        $this->assertSame(1, EaEntry::query()->count());
+        $this->assertNotNull(EaInvoicePreparation::findOrFail($id)->paid_at);
+    }
+
+    public function test_a_duplicate_that_bypasses_the_lookup_is_answered_with_the_same_422_instead_of_a_500(): void
+    {
+        $token = $this->tokenFor();
+        $dispatcher = EaInvoicePreparation::getEventDispatcher();
+
+        // Der Vorab-Check ist bestanden; erst unmittelbar vor dem INSERT legt
+        // ein konkurrierender Request dieselbe Nummer an. Den Wettlauf stellt
+        // der `creating`-Listener deterministisch nach — der Unique-Index
+        // entscheidet, nicht die Abfrage.
+        $dispatcher->listen(
+            'eloquent.creating: '.EaInvoicePreparation::class,
+            static function (): void {
+                DB::table('ea_invoice_preparations')->insert([
+                    'brand' => 'rp',
+                    'invoice_number' => self::INVOICE,
+                    'year' => 2026,
+                    'month' => 5,
+                    'day' => 4,
+                    'amount_cents' => 9900,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            },
+        );
+
+        try {
+            $this->withHeaders($this->bearer($token))
+                ->postJson(self::URL, $this->payload())
+                ->assertUnprocessable()
+                ->assertJsonPath('message', EaInvoicePreparationService::DUPLICATE_MESSAGE);
+        } finally {
+            $dispatcher->forget('eloquent.creating: '.EaInvoicePreparation::class);
+        }
+    }
+
+    public function test_foreign_brand_preparation_is_not_visible_and_not_addressable(): void
+    {
+        $foreign = EaInvoicePreparation::create([
+            'brand' => self::OTHER_BRAND,
+            'invoice_number' => 'P-2026-0001-0099',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'amount_cents' => 5000,
+        ]);
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL)
+            ->assertOk()
+            ->assertJsonCount(0, 'preparations');
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$foreign->id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertNotFound();
+
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson(self::URL."/{$foreign->id}")
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('ea_invoice_preparations', [
+            'id' => $foreign->id,
+            'paid_at' => null,
+        ]);
+        $this->assertSame(0, EaEntry::query()->count());
+    }
+}

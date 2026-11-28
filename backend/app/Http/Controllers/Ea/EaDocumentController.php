@@ -17,6 +17,8 @@ use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaDocumentPositionService;
+use App\Services\Ea\EaMonthCompletenessService;
+use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaPdfService;
 use App\Services\Ea\EaPdfSignatureService;
@@ -69,6 +71,8 @@ class EaDocumentController extends Controller
         private readonly EaPdfFingerprintService $fingerprints,
         private readonly EaPdfSignatureService $signatures,
         private readonly EaDocumentPositionService $positions,
+        private readonly EaMonthCompletenessService $completeness,
+        private readonly EaMonthLockService $monthLock = new EaMonthLockService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -94,21 +98,7 @@ class EaDocumentController extends Controller
         // Fremdschlüsselspalte in `ea_entries`, daher bleibt dies eine
         // read-only Look-up ohne Migration. Fremde Brands fallen durch den
         // brand-scoped Query heraus.
-        $receiptNumbers = $documents->pluck('receipt_no')
-            ->filter(static fn (mixed $value): bool => is_string($value) && $value !== '')
-            ->unique()
-            ->values()
-            ->all();
-
-        $entriesByReceipt = [];
-        if ($receiptNumbers !== []) {
-            $entriesByReceipt = EaEntry::forCurrentBrand()
-                ->whereIn('receipt_no', $receiptNumbers)
-                ->get(['id', 'receipt_no'])
-                ->groupBy('receipt_no')
-                ->map(static fn ($rows) => $rows->pluck('id')->map(static fn (mixed $id): int => (int) $id)->values()->all())
-                ->all();
-        }
+        $entriesByReceipt = $this->linkedEntriesByReceipt($documents->pluck('receipt_no'));
 
         return response()->json([
             'documents' => $documents
@@ -247,6 +237,31 @@ class EaDocumentController extends Controller
             abort(422, 'Für diesen Beleg ist ein Monat erforderlich.');
         }
 
+        // Portal #91: derselbe Vollständigkeits-Gate wie der PDF-Endpunkt. Ein
+        // Berichtigungs-PDF für einen unvollständigen Monat würde sonst als
+        // `unsigned` entstehen und über den Signatur-Upload zu einer signierten
+        // Monatsfassung werden, die `GET /ea/pdf/month` verweigert.
+        if ($kind === 'monthly') {
+            $missing = $this->completeness->missingReceipts($year, (int) $month);
+
+            if ($missing !== []) {
+                $count = count($missing);
+
+                return response()->json([
+                    'message' => sprintf(
+                        'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                        $month,
+                        $year,
+                        $count,
+                    ),
+                    'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
+                    'action' => 'missing_receipts',
+                    'missing_receipts' => $missing,
+                    'count' => $count,
+                ], 422);
+            }
+        }
+
         $pdfBytes = $this->correctionPdf($kind, $year, $month);
         $brand = BrandRegistry::currentId();
         $marker = $this->fingerprints->issueMarker($brand, $kind, $year, $month, hash('sha256', $pdfBytes));
@@ -295,7 +310,7 @@ class EaDocumentController extends Controller
         if (! $file instanceof UploadedFile || ! $file->isValid()
             || $file->getMimeType() !== 'application/pdf'
             || $file->getSize() > self::SIGNED_MAX_KILOBYTES * 1024) {
-            return $this->signedRejection(
+            return $this->rejection(
                 'Bitte laden Sie eine gültige PDF-Datei mit maximal 10 MB hoch.',
                 'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte PDF-Datei erneut aus.',
             );
@@ -317,7 +332,7 @@ class EaDocumentController extends Controller
         $prefix = substr($uploadedBytes, 0, strlen($originalBytes));
 
         if (! str_starts_with($uploadedBytes, $originalBytes) || ! hash_equals($originalBytes, $prefix)) {
-            return $this->signedRejection(
+            return $this->rejection(
                 'Die hochgeladene Datei enthält nicht den unveränderten Beleg aus diesem Portal.',
                 'Laden Sie genau die PDF-Datei hoch, die Sie aus diesem Portal heruntergeladen und extern signiert haben.',
             );
@@ -329,7 +344,7 @@ class EaDocumentController extends Controller
             (int) $document->year,
             $document->month === null ? null : (int) $document->month,
         )) {
-            return $this->signedRejection(
+            return $this->rejection(
                 'Der Beleg-Marker fehlt, wurde verändert oder gehört zu einem anderen Beleg.',
                 'Laden Sie die aus diesem Portal heruntergeladene, extern signierte PDF-Datei unverändert wieder hoch.',
             );
@@ -338,7 +353,7 @@ class EaDocumentController extends Controller
         // D-81/D-84: zusätzlich zur Inhaltsbindung muss die PDF eine gültige
         // Signatur über genau diese Bytes enthalten. Keine Trust-/QES-Prüfung.
         if (! $this->signatures->verify($uploadedBytes, $originalBytes)) {
-            return $this->signedRejection(
+            return $this->rejection(
                 'Die hochgeladene PDF-Datei enthält keine gültige Signatur über unseren Beleg.',
                 'Signieren Sie die aus diesem Portal heruntergeladene PDF-Datei extern und laden Sie das signierte Ergebnis erneut hoch.',
             );
@@ -436,6 +451,41 @@ class EaDocumentController extends Controller
     public function destroy(int $id): JsonResponse
     {
         $document = EaDocument::forCurrentBrand()->findOrFail($id);
+
+        // Eine signierte Fassung ist der Nachweis des Monats. Sie verschwindet
+        // nicht durch das Löschen der Ursprungszeile: ohne die Zeile gäbe es
+        // die signierte Datei nicht mehr zuordenbar.
+        if ($document->status === 'signed' || $document->signed_storage_path !== null) {
+            return $this->rejection(
+                'Ein Beleg mit signierter Fassung kann nicht gelöscht werden.',
+                'Die signierte Datei ist der Nachweis des Monats. Behalten Sie den Beleg; löschen Sie nur Belege ohne signierte Fassung.',
+            );
+        }
+
+        $blockingEntry = $this->protectedMonthEvidence($document);
+
+        if ($blockingEntry !== null) {
+            if ($blockingEntry['reason'] === 'signed') {
+                return $this->rejection(
+                    sprintf(
+                        'Der Beleg ist Nachweis für eine Buchung im signierten Monat %02d/%d.',
+                        $blockingEntry['month'],
+                        $blockingEntry['year'],
+                    ),
+                    'Ein signierter Monat bleibt als Nachweis erhalten; sein Beleg kann nicht gelöscht werden.',
+                );
+            }
+
+            return $this->rejection(
+                sprintf(
+                    'Der Beleg ist Nachweis für eine Buchung im abgeschlossenen Monat %02d/%d.',
+                    $blockingEntry['month'],
+                    $blockingEntry['year'],
+                ),
+                'Ein abgeschlossener Monat bleibt unverändert; seine Belege bleiben als Nachweis erhalten. Der Beleg kann nicht gelöscht werden.',
+            );
+        }
+
         $path = $document->storage_path;
         $document->delete();
 
@@ -513,28 +563,111 @@ class EaDocumentController extends Controller
         );
     }
 
-    private function signedRejection(string $error, string $action): JsonResponse
+    private function rejection(string $error, string $action): JsonResponse
     {
         return response()->json(['error' => $error, 'action' => $action], 422);
     }
 
     /**
-     * @param  array<string, list<int>>  $entriesByReceipt
+     * Belegnummer → verknüpfte Buchungen desselben Brands, je Monat der
+     * Buchung. Es gibt keine Fremdschlüsselspalte in `ea_entries`; die
+     * Belegnummer ist die einzige Zuordnung. `index` und `destroy` nutzen
+     * dieselbe Regel, damit die angezeigten IDs und die Löschprüfung nicht
+     * auseinanderlaufen. Fremde Brands fallen durch den brand-scoped Query
+     * heraus.
+     *
+     * @param  iterable<int, mixed>  $receiptNumbers
+     * @return array<string, list<array{id: int, year: int, month: int}>>
+     */
+    private function linkedEntriesByReceipt(iterable $receiptNumbers): array
+    {
+        $wanted = [];
+        foreach ($receiptNumbers as $receiptNumber) {
+            if (! is_string($receiptNumber)) {
+                continue;
+            }
+
+            $trimmed = trim($receiptNumber);
+            if ($trimmed !== '') {
+                $wanted[$trimmed] = true;
+            }
+        }
+
+        if ($wanted === []) {
+            return [];
+        }
+
+        $linked = [];
+        $entries = EaEntry::forCurrentBrand()
+            ->whereIn('receipt_no', array_keys($wanted))
+            ->orderBy('id')
+            ->get(['id', 'receipt_no', 'year', 'month']);
+
+        foreach ($entries as $entry) {
+            $linked[(string) $entry->receipt_no][] = [
+                'id' => (int) $entry->id,
+                'year' => (int) $entry->year,
+                'month' => (int) $entry->month,
+            ];
+        }
+
+        return $linked;
+    }
+
+    /**
+     * Eine Buchung, für die dieser Beleg der Nachweis in einem geschützten
+     * Monat ist: gleiche Belegnummer, gleiches Jahr und gleicher Monat wie der
+     * Beleg. Geschützt ist ein abgeschlossener **oder** signierter Monat; in
+     * beiden Fällen bleibt der Beleg als Nachweis erhalten. Ein Beleg ohne
+     * Monat oder für einen offenen, unsignierten Monat blockiert das Löschen
+     * nicht. Der abgeschlossene Monat hat Vorrang, damit die Meldung stabil
+     * bleibt, wenn beide Zustände gleichzeitig vorliegen.
+     *
+     * @return array{id: int, year: int, month: int, reason: 'closed'|'signed'}|null
+     */
+    private function protectedMonthEvidence(EaDocument $document): ?array
+    {
+        if ($document->receipt_no === null || $document->month === null) {
+            return null;
+        }
+
+        $linked = $this->linkedEntriesByReceipt([$document->receipt_no])[trim($document->receipt_no)] ?? [];
+
+        foreach ($linked as $entry) {
+            if ($entry['year'] !== (int) $document->year || $entry['month'] !== (int) $document->month) {
+                continue;
+            }
+
+            $reason = $this->monthLock->lockReason($entry['year'], $entry['month']);
+            if ($reason !== null) {
+                return [...$entry, 'reason' => $reason];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, list<array{id: int, year: int, month: int}>>  $entriesByReceipt
      * @return array<string, mixed>
      */
     private function serialize(EaDocument $document, array $entriesByReceipt): array
     {
         // `storage_path` wird bewusst nicht ausgeliefert.
         $allocation = $this->positions->serializeDocument($document);
+        $linkedEntries = $document->receipt_no === null
+            ? []
+            : ($entriesByReceipt[trim($document->receipt_no)] ?? []);
 
         return [
             'id' => (int) $document->id,
             'year' => (int) $document->year,
             'month' => $document->month === null ? null : (int) $document->month,
             'receipt_no' => $document->receipt_no,
-            'linked_entry_ids' => $document->receipt_no !== null
-                ? ($entriesByReceipt[$document->receipt_no] ?? [])
-                : [],
+            'linked_entry_ids' => array_map(
+                static fn (array $entry): int => $entry['id'],
+                $linkedEntries,
+            ),
             'original_name' => $document->original_name,
             // Portal #59/D-90: Positionsdaten aus der Pivot, nie aus dem Dateipfad.
             'total_cents' => $allocation['total_cents'],

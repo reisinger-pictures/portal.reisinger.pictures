@@ -57,7 +57,10 @@ class EaInvoiceTakeoverService
         // Lieferscheine (L-) und Angebote (A-) sind keine Erlösereignisse. Ihr
         // Bruttobetrag wird erst in der P-Sammelrechnung realisiert; dort liegt
         // die einzige Buchung. Ein Skip ist auditierbar, aber keine Buchung.
-        if (! $data->isFiscalInvoice()) {
+        // Nur Snapshot-Quellen kennen diese Nicht-Rechnungs-Nummern: eine vom
+        // Menschen vorbereitete Rechnung trägt ihre eigene Nummer und ist
+        // unabhängig vom P-Präfix ein Erlösereignis (Portal #87).
+        if ($data->source !== EaInvoiceTakeoverData::SOURCE_MANUAL_INVOICE && ! $data->isFiscalInvoice()) {
             $this->audit('invoice_takeover_skipped_non_invoice', null, $data);
 
             return null;
@@ -152,6 +155,7 @@ class EaInvoiceTakeoverService
             EaInvoiceTakeoverData::SOURCE_ORDER_INVOICE,
             EaInvoiceTakeoverData::SOURCE_COLLECTIVE_INVOICE,
             EaInvoiceTakeoverData::SOURCE_CONTRACT_INVOICE,
+            EaInvoiceTakeoverData::SOURCE_MANUAL_INVOICE,
         ], true)) {
             throw new InvalidArgumentException('Unbekannte Quelle der Rechnungsübernahme.');
         }

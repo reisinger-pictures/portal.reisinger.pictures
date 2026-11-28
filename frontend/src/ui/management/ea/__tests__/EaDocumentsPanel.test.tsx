@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaCorrectionDocument,
+    deleteEaDocument,
     ocrEaDocument,
+    revalidateEa,
     uploadSignedEaDocument,
     useEaAssetGroups,
     useEaDocuments,
@@ -20,9 +22,11 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         useEaAssetGroups: vi.fn(),
         createEaCorrectionDocument: vi.fn(),
         createEaDocumentPositions: vi.fn(),
+        deleteEaDocument: vi.fn(),
         deleteEaDocumentPosition: vi.fn(),
         setEaDocumentGroup: vi.fn(),
         ocrEaDocument: vi.fn(),
+        revalidateEa: vi.fn(),
         uploadSignedEaDocument: vi.fn(),
     };
 });
@@ -62,6 +66,7 @@ function documentsWithUnsigned() {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(revalidateEa).mockResolvedValue(undefined);
     vi.mocked(useEaAssetGroups).mockReturnValue(swrResult<ReturnType<typeof useEaAssetGroups>>({groups: []}));
 });
 
@@ -191,5 +196,76 @@ describe('EaDocumentsPanel signed upload', () => {
 
         expect(ocrEaDocument).toHaveBeenCalledWith(42);
         expect(within(row).getByText(/R-2026-42 · 2026-05-15 · 1\.234,56/)).toBeVisible();
+    });
+});
+
+const linkedDocument: EaDocument = {...unsignedDocument, linked_entry_ids: [7, 8]};
+
+function renderLinkedDocument() {
+    vi.mocked(useEaDocuments).mockReturnValue(
+        swrResult<ReturnType<typeof useEaDocuments>>({documents: [linkedDocument]}),
+    );
+    renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+    return screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+}
+
+describe('EaDocumentsPanel delete confirmation', () => {
+    it('names the linked booking count and the consequence, and does not delete on the first click', async () => {
+        const row = renderLinkedDocument();
+
+        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
+        expect(dialog).toHaveTextContent('Dieser Beleg ist mit 2 Buchungen verknüpft.');
+        expect(dialog).toHaveTextContent('Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden.');
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('cancelling the dialog does not delete the document', async () => {
+        const row = renderLinkedDocument();
+        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+        expect(revalidateEa).not.toHaveBeenCalled();
+    });
+
+    it('deletes only after confirmation and then revalidates the bookkeeping', async () => {
+        vi.mocked(deleteEaDocument).mockResolvedValue(undefined);
+        const row = renderLinkedDocument();
+        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+
+        await userEvent.click(within(screen.getByRole('dialog', {name: 'Beleg löschen?'}))
+            .getByRole('button', {name: 'Beleg löschen'}));
+
+        await waitFor(() => expect(deleteEaDocument).toHaveBeenCalledWith(42));
+        expect(deleteEaDocument).toHaveBeenCalledTimes(1);
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('renders the German 422 message instead of raw JSON and keeps the dialog open', async () => {
+        vi.mocked(deleteEaDocument).mockRejectedValue(Object.assign(new Error('unprocessable'), {
+            status: 422,
+            info: {
+                error: 'Ein Beleg mit signierter Fassung kann nicht gelöscht werden.',
+                action: 'Die signierte Datei ist der Nachweis des Monats. Behalten Sie den Beleg.',
+            },
+        }));
+        const row = renderLinkedDocument();
+        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+
+        await userEvent.click(within(screen.getByRole('dialog', {name: 'Beleg löschen?'}))
+            .getByRole('button', {name: 'Beleg löschen'}));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Ein Beleg mit signierter Fassung kann nicht gelöscht werden.');
+        expect(alert).toHaveTextContent('Die signierte Datei ist der Nachweis des Monats. Behalten Sie den Beleg.');
+        expect(screen.getByRole('dialog', {name: 'Beleg löschen?'})).toBeVisible();
+        expect(revalidateEa).not.toHaveBeenCalled();
     });
 });

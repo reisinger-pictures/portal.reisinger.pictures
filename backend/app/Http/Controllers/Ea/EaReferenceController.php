@@ -11,6 +11,7 @@ use App\Ea\Reference\ReferenceTables;
 use App\Http\Controllers\Controller;
 use App\Models\EaEntry;
 use App\Models\EaProject;
+use App\Services\Ea\EaKindService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -62,12 +63,13 @@ class EaReferenceController extends Controller
         ];
     }
 
-    public function show(): JsonResponse
+    public function show(EaKindService $kinds): JsonResponse
     {
         $tables = ReferenceTables::load();
         $travel = $tables->travel();
         $tariff = $tables->incomeTax();
         $social = $tables->socialInsurance();
+        $kindLists = $kinds->lists();
 
         // EUE-029: Verwendungszähler je Art aus den Journalen des Brands.
         // Die Katalogliste bleibt unverändert; gezählt werden echte Buchungen.
@@ -88,8 +90,8 @@ class EaReferenceController extends Controller
                 'share' => 'percent',
                 'rate' => 'per-10000',
             ],
-            'expense_kinds' => $tables->expenseKinds(),
-            'income_kinds' => $tables->incomeKinds(),
+            'expense_kinds' => $kindLists['expense'],
+            'income_kinds' => $kindLists['income'],
             // EUE-023/024: Kontenplan aus der gepinnten DOMAIN.md — bewusst
             // getrennt von den Ausfüllhilfen, die einen anderen Scope haben.
             'kz_catalogue' => (new KzCatalogue)->all(),

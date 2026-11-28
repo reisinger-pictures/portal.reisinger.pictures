@@ -162,7 +162,7 @@ class EaMonthApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'month_closed', 'subject_type' => 'ea_monthly_report']);
     }
 
-    public function test_entry_accepts_optional_day_category_description_and_exposes_checks(): void
+    public function test_entry_accepts_day_category_description_and_exposes_checks(): void
     {
         $token = $this->tokenFor();
 
@@ -177,6 +177,7 @@ class EaMonthApiTest extends EaBookkeepingTestCase
                 'description' => 'Abo',
                 'business_share' => 100,
                 'amount_cents' => 1000,
+                'receipt_no' => 'B-31',
             ]);
 
         $response->assertCreated();

@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { apiUpload } from '../../../../api';
+import {
+    createEaInvoicePreparation,
+    deleteEaInvoicePreparation,
+    markEaInvoicePreparationPaid,
+    useEaInvoicePreparations,
+    type EaInvoicePreparation,
+} from '../../../../logic/useEa';
+import { renderWithProviders } from '../../../../test-setup';
+import EaInvoiceDialog from '../EaInvoiceDialog';
+
+// The real module is fully mocked: the working tree currently carries an
+// unrelated syntax error in `useEa.ts`, so `importOriginal()` cannot parse it.
+vi.mock('../../../../logic/useEa', () => ({
+    useEaInvoicePreparations: vi.fn(),
+    createEaInvoicePreparation: vi.fn(),
+    markEaInvoicePreparationPaid: vi.fn(),
+    deleteEaInvoicePreparation: vi.fn(),
+}));
+
+vi.mock('../../../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../api')>();
+    return {...actual, apiUpload: vi.fn()};
+});
+
+const onClose = vi.fn();
+const onCreated = vi.fn();
+
+function swrResult<R>(data: unknown): R {
+    return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
+}
+
+function preparationsResult(preparations: EaInvoicePreparation[]) {
+    return swrResult<ReturnType<typeof useEaInvoicePreparations>>({preparations});
+}
+
+function renderDialog() {
+    return renderWithProviders(
+        <EaInvoiceDialog year={2026} month={5} onClose={onClose} onCreated={onCreated}/>,
+    );
+}
+
+/** Lokaler Kalendertag wie im Dialog; `toISOString()` würde nach UTC umrechnen. */
+function localTodayIso(): string {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const unpaidPreparation: EaInvoicePreparation = {
+    id: 7,
+    invoice_number: 'P-2026-0005-0001',
+    year: 2026,
+    month: 5,
+    day: 1,
+    amount_cents: 14900,
+    document_id: 42,
+    paid_at: null,
+    note: null,
+};
+
+const paidPreparation: EaInvoicePreparation = {
+    ...unpaidPreparation,
+    paid_at: '2026-05-12',
+};
+
+describe('EaInvoiceDialog', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(useEaInvoicePreparations).mockReturnValue(preparationsResult([]));
+        vi.mocked(createEaInvoicePreparation).mockResolvedValue({
+            preparation: unpaidPreparation,
+        });
+        vi.mocked(markEaInvoicePreparationPaid).mockResolvedValue({
+            preparation: paidPreparation,
+        });
+        vi.mocked(deleteEaInvoicePreparation).mockResolvedValue(undefined);
+        vi.mocked(apiUpload).mockResolvedValue({document: {id: 99}});
+    });
+
+    it('legt eine vorbereitete Rechnung ohne Upload mit dem Monatsersten als Datum an', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        expect(screen.getByLabelText('Rechnungsdatum')).toHaveValue('2026-05-01');
+
+        await user.type(screen.getByLabelText('Rechnungsnummer'), 'P-2026-0005-0001');
+        await user.type(screen.getByLabelText('Betrag (€)'), '149,00');
+        await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
+
+        await waitFor(() => expect(createEaInvoicePreparation).toHaveBeenCalledWith({
+            invoice_number: 'P-2026-0005-0001',
+            year: 2026,
+            month: 5,
+            day: 1,
+            amount_cents: 14900,
+            document_id: null,
+            note: null,
+        }));
+        expect(apiUpload).not.toHaveBeenCalled();
+        expect(onCreated).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('lädt das PDF hoch und verknüpft die zurückgegebene Dokument-ID', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const pdf = new File(['%PDF-1.4'], 'rechnung-0001.pdf', {type: 'application/pdf'});
+        await user.upload(screen.getByLabelText('Rechnung (PDF)'), pdf);
+        await user.type(screen.getByLabelText('Rechnungsnummer'), 'P-2026-0005-0001');
+        await user.type(screen.getByLabelText('Betrag (€)'), '149,00');
+        await user.type(screen.getByLabelText('Notiz'), 'Anzahlung Projekt April');
+        await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
+
+        await waitFor(() => expect(apiUpload).toHaveBeenCalledTimes(1));
+        const [url, body] = vi.mocked(apiUpload).mock.calls[0];
+        expect(url).toBe('/api/management/ea/documents');
+        expect(body).toBeInstanceOf(FormData);
+        expect(body.get('file')).toBe(pdf);
+        expect(body.get('year')).toBe('2026');
+        expect(body.get('month')).toBe('5');
+        expect(body.get('receipt_no')).toBe('P-2026-0005-0001');
+
+        await waitFor(() => expect(createEaInvoicePreparation).toHaveBeenCalledWith({
+            invoice_number: 'P-2026-0005-0001',
+            year: 2026,
+            month: 5,
+            day: 1,
+            amount_cents: 14900,
+            document_id: 99,
+            note: 'Anzahlung Projekt April',
+        }));
+        expect(onCreated).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('zeigt den Unbezahlt-Status und markiert die Rechnung mit dem Zahlungsdatum als bezahlt', async () => {
+        vi.mocked(useEaInvoicePreparations).mockReturnValue(preparationsResult([unpaidPreparation]));
+        const user = userEvent.setup();
+        renderDialog();
+
+        expect(screen.getByText('Unbezahlt')).toBeVisible();
+        expect(screen.getByText(/149,00\s*€/)).toBeVisible();
+
+        await user.click(screen.getByRole('button', {name: 'Als bezahlt markieren'}));
+        const payDate = screen.getByLabelText('Zahlungsdatum');
+        expect(payDate).toHaveValue(localTodayIso());
+
+        fireEvent.change(payDate, {target: {value: '2026-05-12'}});
+        await user.click(screen.getByRole('button', {name: 'Zahlung speichern'}));
+
+        await waitFor(() => expect(markEaInvoicePreparationPaid).toHaveBeenCalledWith(7, '2026-05-12'));
+        expect(onCreated).toHaveBeenCalledOnce();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('zeigt bezahlte Rechnungen mit Zahlungsdatum und ohne Aktionen', () => {
+        vi.mocked(useEaInvoicePreparations).mockReturnValue(preparationsResult([paidPreparation]));
+        renderDialog();
+
+        expect(screen.getByText('Bezahlt')).toBeVisible();
+        expect(screen.getByText(/Bezahlt seit 12\.05\.2026/)).toBeVisible();
+        expect(screen.queryByRole('button', {name: 'Als bezahlt markieren'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Löschen'})).not.toBeInTheDocument();
+    });
+
+    it('löscht nur eine unbezahlte Rechnung nach Bestätigung', async () => {
+        vi.mocked(useEaInvoicePreparations).mockReturnValue(preparationsResult([unpaidPreparation]));
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByRole('button', {name: 'Löschen'}));
+        expect(deleteEaInvoicePreparation).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole('button', {name: 'Löschen bestätigen'}));
+
+        await waitFor(() => expect(deleteEaInvoicePreparation).toHaveBeenCalledWith(7));
+        expect(onCreated).toHaveBeenCalledOnce();
+    });
+
+    it('validiert Rechnungsnummer und Betrag auf Deutsch ohne API-Aufruf', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
+
+        expect(await screen.findByText('Bitte eine Rechnungsnummer angeben')).toBeVisible();
+        expect(screen.getByText('Bitte einen gültigen Rechnungsbetrag über null angeben')).toBeVisible();
+        expect(createEaInvoicePreparation).not.toHaveBeenCalled();
+        expect(apiUpload).not.toHaveBeenCalled();
+    });
+});

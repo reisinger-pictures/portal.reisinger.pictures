@@ -1,20 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
+import { apiDownload, type ApiError } from '../../api';
 import { formatEuro } from '../../logic/formatCurrency';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
 import {
     EUR_MONTHS as MONTHS,
-    createEaEigenbeleg,
-    createEaMonth,
-    createEaYear,
     eaPdfAssetsUrl,
-    eaPdfEigenbelegUrl,
     eaPdfMonthUrl,
     saveEaSettings,
     useEaDocuments,
@@ -25,6 +19,8 @@ import {
     useEaSettings,
     useEaSummary,
     useEaYears,
+    type EaCreateAssetPayload,
+    type EaEntry,
     type EaSettings,
 } from '../../logic/useEa';
 import EaAnalyticsPanel from './ea/EaAnalyticsPanel';
@@ -33,13 +29,15 @@ import EaAusfuellhilfePanel from './ea/EaAusfuellhilfePanel';
 import EaApplicationsPanel from './ea/EaApplicationsPanel';
 import EaAssetGroupsPanel from './ea/EaAssetGroupsPanel';
 import EaAssetsPanel from './ea/EaAssetsPanel';
-import EaDepreciationPanel from './ea/EaDepreciationPanel';
 import EaDocumentsPanel from './ea/EaDocumentsPanel';
 import EaEntriesPanel from './ea/EaEntriesPanel';
 import EaEntryDialog from './ea/EaEntryDialog';
+import EaCorrectionDialog from './ea/EaCorrectionDialog';
 import EaHoursPanel from './ea/EaHoursPanel';
 import EaIncomeTaxPanel from './ea/EaIncomeTaxPanel';
-import EaInvoiceCorrectionPanel from './ea/EaInvoiceCorrectionPanel';
+import EaKindsSettingsPanel from './ea/EaKindsSettingsPanel';
+import EaInvoiceDialog from './ea/EaInvoiceDialog';
+import EaMonthEigenbelegDialog from './ea/EaMonthEigenbelegDialog';
 import EaMonthPanel from './ea/EaMonthPanel';
 import EaOverviewPanel from './ea/EaOverviewPanel';
 import EaProjectAnalyticsPanel from './ea/EaProjectAnalyticsPanel';
@@ -59,7 +57,7 @@ function tabLabel(id: TabId): ReactNode {
         case 'buchungen': return <Trans>Buchungen</Trans>;
         case 'wareneingang': return <Trans>Wareneingang</Trans>;
         case 'belege': return <Trans>Belege</Trans>;
-        case 'anlagen': return <Trans>Anlagen</Trans>;
+        case 'anlagen': return <Trans>Anlagenverzeichnis</Trans>;
         case 'monat': return <Trans>Monat</Trans>;
         case 'auswertungen': return <Trans>Auswertungen</Trans>;
         case 'reisen': return <Trans>Reisen</Trans>;
@@ -76,37 +74,6 @@ function tabLabel(id: TabId): ReactNode {
 const YEARS = [2024, 2025, 2026];
 const BOOKABLE_YEARS = [2026];
 const DEFAULT_YEAR = 2026;
-const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
-
-// Like the booking dialog's rounding, but strictly positive: the backend
-// validates the Eigenbeleg amount with `min:1`, so 0 must be rejected here
-// (and never sent to an API that would refuse it with a 422).
-const eigenbelegCentsOrNull = (value: string): number | null => {
-    if (value.trim() === '') return null;
-    const amount = Number(value.replace(',', '.'));
-    if (!Number.isFinite(amount)) return null;
-    const cents = Math.round(amount * 100);
-    return Number.isFinite(cents) && cents > 0 ? cents : null;
-};
-
-// Called inside the component: a `t` macro at module scope would evaluate
-// before i18n.activate() and crash.
-const createEigenbelegSchema = () => z.object({
-    ebDay: z.string().refine((value) => {
-        const day = Number(value);
-        return value.trim() !== '' && Number.isInteger(day) && day >= 1 && day <= 31;
-    }, t`Tag zwischen 1 und 31 angeben`),
-    ebDescription: z.string().trim().min(1, t`Beschreibung angeben`),
-    ebAmount: z.string().refine((value) => eigenbelegCentsOrNull(value) !== null,
-        t`Bitte einen gültigen Betrag angeben`),
-    ebShare: z.string().refine((value) => {
-        if (value.trim() === '') return false;
-        const share = Number(value);
-        return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
-    }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
-});
-
-type EigenbelegFormValues = z.infer<ReturnType<typeof createEigenbelegSchema>>;
 
 const euro = (cents: number): string => formatEuro(cents / 100);
 const display = (value: string | undefined): string => (value && value.trim() !== '' ? value : '—');
@@ -236,30 +203,114 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
     );
 }
 
+/** A 422 of the month PDF names the missing receipts; anything else degrades to a fallback. */
+interface MonthPdfFailure {
+    message: string;
+    missingCount: number | null;
+}
+
+const isRecordValue = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Reads the delivered JSON body (`message`/`error` plus `missing_receipts`
+ * or `count`) through a narrow check. A 422 shows the missing receipts, any
+ * other error keeps a German fallback instead of a raw server body.
+ */
+const monthPdfFailure = (cause: unknown, fallback: string): MonthPdfFailure => {
+    if (cause instanceof Error) {
+        const info = (cause as ApiError).info;
+        if (isRecordValue(info)) {
+            const message = typeof info.message === 'string' && info.message.trim() !== ''
+                ? info.message
+                : (typeof info.error === 'string' && info.error.trim() !== '' ? info.error : null);
+            const missingCount = Array.isArray(info.missing_receipts)
+                ? info.missing_receipts.length
+                : (typeof info.count === 'number' ? info.count : null);
+            if (message !== null) return {message, missingCount};
+        }
+        if (cause.message.trim() !== '') return {message: cause.message, missingCount: null};
+    }
+    return {message: fallback, missingCount: null};
+};
+
+/**
+ * Portal #91: the month report needs a complete receipt situation. The PDF is
+ * fetched as a blob so a 422 becomes a visible German message with the number
+ * of missing receipts instead of the browser showing a raw JSON page.
+ */
+function EaMonthPdfButton({year, month}: {year: number; month: number}) {
+    const [isDownloading, setIsDownloading] = useState(false);
+    const [failure, setFailure] = useState<MonthPdfFailure | null>(null);
+
+    const download = async () => {
+        if (isDownloading) return;
+        setIsDownloading(true);
+        setFailure(null);
+        try {
+            const {blob, filename} = await apiDownload(eaPdfMonthUrl(year, month));
+            const objectUrl = URL.createObjectURL(blob);
+            try {
+                const link = document.createElement('a');
+                link.href = objectUrl;
+                link.download = filename ?? `Monatsbericht-${year}-${month}.pdf`;
+                document.body.append(link);
+                link.click();
+                link.remove();
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
+        } catch (cause) {
+            setFailure(monthPdfFailure(
+                cause,
+                t`Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen.`,
+            ));
+        } finally {
+            setIsDownloading(false);
+        }
+    };
+
+    const missingCount = failure?.missingCount ?? null;
+
+    return (
+        <div className="flex flex-col items-end gap-2">
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => void download()}
+                disabled={isDownloading}>
+                <Trans>PDF herunterladen</Trans>
+            </button>
+            {failure && (
+                <div className="alert alert-warning text-sm" role="alert">
+                    <span>{failure.message}</span>
+                    {missingCount !== null && missingCount > 0 && (
+                        <span><Trans>Fehlende Belege: {missingCount}</Trans></span>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function ManagementEaView() {
     const {portalName} = useBrand();
     const {billingDetails} = useBillingDetails();
     const [searchParams, setSearchParams] = useSearchParams();
-    const [isEntryDialogOpen, setIsEntryDialogOpen] = useState(false);
-    const [monthMessage, setMonthMessage] = useState<string | null>(null);
-    const [monthError, setMonthError] = useState<string | null>(null);
-    const [yearMessage, setYearMessage] = useState<string | null>(null);
-    const [yearError, setYearError] = useState<string | null>(null);
-    const [isEigenbelegOpen, setIsEigenbelegOpen] = useState(false);
-    const [ebMessage, setEbMessage] = useState<string | null>(null);
-    const [ebError, setEbError] = useState<string | null>(null);
-    const [lastEigenbeleg, setLastEigenbeleg] = useState<{description: string; amountCents: number} | null>(null);
-    const eigenbelegSchema = createEigenbelegSchema();
-    const {register, setValue, handleSubmit, formState: {errors: eigenbelegErrors}} = useForm<EigenbelegFormValues>({
-        resolver: zodResolver(eigenbelegSchema),
-        defaultValues: {
-            ebDay: String(new Date().getDate()),
-            ebDescription: '',
-            ebAmount: '',
-            ebShare: '100',
-        },
-        mode: 'onTouched',
-    });
+    /** D-95: one dedicated dialog per booking type, never a generic booking form. */
+    const [entryDialogDirection, setEntryDialogDirection] = useState<'income' | 'expense' | null>(null);
+    const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
+    const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
+    const [isMonthEigenbelegOpen, setIsMonthEigenbelegOpen] = useState(false);
+    /**
+     * A wrong-share entry in one directory hands its draft to the other one.
+     * The version forces a remount so the target form picks up the prefill.
+     */
+    const [assetDraft, setAssetDraft] = useState<{
+        scope: 'business' | 'private';
+        payload: EaCreateAssetPayload;
+        version: number;
+    } | null>(null);
+    const switchAssetScope = (scope: 'business' | 'private', payload: EaCreateAssetPayload) => {
+        setAssetDraft((previous) => ({scope, payload, version: (previous?.version ?? 0) + 1}));
+    };
 
     // The bookkeeping PWA uses its own manifest while this view is mounted.
     useEffect(() => {
@@ -419,65 +470,6 @@ export default function ManagementEaView() {
         void hours.mutate();
     };
 
-    const addMonth = async () => {
-        setMonthMessage(null);
-        setMonthError(null);
-        try {
-            const result = await createEaMonth({year, month});
-            setMonthMessage(result.created
-                ? t`Der Monat ${month}/${year} wurde angelegt.`
-                : t`Der Monat ${month}/${year} war bereits vorhanden.`);
-            reloadAll();
-        } catch {
-            setMonthError(t`Der Monat konnte nicht angelegt werden. Versuchen Sie es erneut.`);
-        }
-    };
-
-    const addYear = async () => {
-        setYearMessage(null);
-        setYearError(null);
-        try {
-            const result = await createEaYear({year});
-            const count = typeof result.created === 'number' ? result.created : result.months.length;
-            setYearMessage(t`Das Jahr ${year} ist angelegt (${count} Monate).`);
-            reloadAll();
-        } catch {
-            setYearError(t`Das Jahr konnte nicht angelegt werden. Versuchen Sie es erneut.`);
-        }
-    };
-
-    const rejectEigenbeleg = () => {
-        setEbError(t`Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an.`);
-        setEbMessage(null);
-    };
-
-    const saveEigenbeleg = async (values: EigenbelegFormValues) => {
-        const day = Number(values.ebDay);
-        const amountCents = Math.round(Number(values.ebAmount.replace(',', '.')) * 100);
-        const share = Number(values.ebShare);
-        const description = values.ebDescription.trim();
-
-        setEbError(null);
-        setEbMessage(null);
-        try {
-            await createEaEigenbeleg({
-                year,
-                month,
-                day,
-                description,
-                amount_cents: amountCents,
-                business_share: share,
-            });
-            setLastEigenbeleg({description, amountCents});
-            setEbMessage(t`Der Eigenbeleg wurde erfasst.`);
-            setValue('ebDescription', '');
-            setValue('ebAmount', '');
-            reloadAll();
-        } catch {
-            setEbError(t`Der Eigenbeleg konnte nicht erfasst werden. Prüfen Sie die Angaben und versuchen Sie es erneut.`);
-        }
-    };
-
     return (
         <div className="min-h-dvh bg-base-200">
             <header className="bg-base-100 border-b border-base-300">
@@ -502,9 +494,6 @@ export default function ManagementEaView() {
                                 ))}
                             </select>
                         </label>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setIsEntryDialogOpen(true)}>
-                            <Trans>+ Buchung</Trans>
-                        </button>
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => selectTab('einstellungen')}>
                             <Trans>Einstellungen</Trans>
                         </button>
@@ -513,29 +502,8 @@ export default function ManagementEaView() {
                 </div>
             </header>
 
-            {/* Not sticky: the tab bar below must stay clickable when a tall
-                panel (e.g. the asset view) scrolls the page down. A sticky
-                banner at top-0 covers the tabs and swallows their clicks. */}
-            <div className="border-b border-warning/30 bg-warning/10">
-                <div className="max-w-7xl mx-auto px-4 md:px-8 py-2 text-sm">
-                    <Trans>Betriebsanteil-Hilfe: Geben Sie den betrieblichen Anteil in 5-%-Schritten von 0 % bis 100 % an. Der Privatanteil ergibt sich aus 100 % abzüglich des Betriebsanteils.</Trans>
-                </div>
-            </div>
-
-            {/* EUE-002/003: Das Portal verkauft keine Jahres-/Lifetime-Lizenz.
-                Liegt für das gewählte Jahr noch keine gepinnte Regelbasis vor,
-                rechnet das Backend mit den Regeln des letzten eingepflegten
-                Jahres; die Ansicht nennt beide Jahreszahlen. */}
-            {year > lastPinnedYear && (
-                <div className="border-b border-warning/30 bg-warning/10">
-                    <div className="max-w-7xl mx-auto px-4 md:px-8 py-2 text-sm" role="alert">
-                        <Trans>⚠ Die Regeln für {year} sind noch nicht eingepflegt. Es werden derzeit die Berechnungsregeln für {lastPinnedYear} verwendet.</Trans>
-                    </div>
-                </div>
-            )}
-
             <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4">
-                <div role="tablist" className="tabs tabs-box ea-tabs bg-base-100">
+                <div role="tablist" className="tabs tabs-box ea-tabs bg-base-100 w-full overflow-x-auto whitespace-nowrap flex-nowrap">
                     {TABS.map((id) => (
                         <button
                             key={id}
@@ -576,97 +544,48 @@ export default function ManagementEaView() {
                                             <span>{MONTHS[value - 1]} {year}</span>
                                             <span>{euro(income - expense)}</span>
                                         </div>
-                                        <div className="text-xs opacity-60"><Trans>{rowCount} Buchungen</Trans></div>
+                                        <div className="text-xs opacity-60">
+                                            <Plural value={rowCount} one="# Buchung" other="# Buchungen" />
+                                        </div>
                                     </button>
                                 );
                             })}
-                        </div>
-                        <div className="divider my-3"/>
-                        <div className="space-y-2">
-                            <button type="button" className="btn btn-outline btn-sm w-full" onClick={() => void addMonth()}>
-                                <Trans>Neuer Monat</Trans>
-                            </button>
-                            <button type="button" className="btn btn-outline btn-sm w-full" onClick={() => void addYear()}>
-                                <Trans>Ganzes Jahr anlegen</Trans>
-                            </button>
-                            {monthMessage && <p className="alert alert-success text-xs" role="status">{monthMessage}</p>}
-                            {monthError && <p className="alert alert-error text-xs" role="alert">{monthError}</p>}
-                            {yearMessage && <p className="alert alert-success text-xs" role="status">{yearMessage}</p>}
-                            {yearError && <p className="alert alert-error text-xs" role="alert">{yearError}</p>}
                         </div>
                     </div>
                 </aside>
 
                 <main aria-label={t`Buchhaltung`} className="lg:col-span-4 space-y-6">
+                    {/* EUE-002/003: Das Portal verkauft keine Jahres-/Lifetime-Lizenz.
+                        Liegt für das gewählte Jahr noch keine gepinnte Regelbasis vor,
+                        rechnet das Backend mit den Regeln des letzten eingepflegten
+                        Jahres; die Ansicht nennt beide Jahreszahlen. Der Hinweis steht
+                        im Hauptbereich, weil er den Inhalt dieses Jahres betrifft (D-10). */}
+                    {year > lastPinnedYear && (
+                        <div className="rounded-box border border-warning/30 bg-warning/10 px-4 py-2 text-sm" role="alert">
+                            <Trans>⚠ Die Regeln für {year} sind noch nicht eingepflegt. Es werden derzeit die Berechnungsregeln für {lastPinnedYear} verwendet.</Trans>
+                        </div>
+                    )}
                     <section className="rounded-box border border-base-300 bg-base-100 p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <p className="text-xs uppercase tracking-wide opacity-60"><Trans>Monatsübersicht</Trans></p>
                                 <h2 className="text-2xl font-bold">{MONTHS[month - 1]} {year}</h2>
-                                <p className="text-sm opacity-70"><Trans>{monthEntryCount} Buchungen im Monat</Trans></p>
+                                <p className="text-sm opacity-70">
+                                    <Plural value={monthEntryCount} one="# Buchung im Monat" other="# Buchungen im Monat" />
+                                </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm opacity-70"><Trans>{documentsForMonth} Belege</Trans></span>
+                                <span className="text-sm opacity-70">
+                                    <Plural value={documentsForMonth} one="# Beleg" other="# Belege" />
+                                </span>
                                 <span className="text-sm opacity-70"><Trans>Stunden: {hoursText}</Trans></span>
                                 <button type="button" className="btn btn-outline btn-sm"
-                                    onClick={() => setIsEigenbelegOpen((open) => !open)}>
+                                    onClick={() => setIsMonthEigenbelegOpen(true)}>
                                     <Trans>+ Eigenbeleg</Trans>
                                 </button>
-                                <a className="btn btn-outline btn-sm" href={eaPdfMonthUrl(year, month)} download>
-                                    <Trans>PDF herunterladen</Trans>
-                                </a>
+                                <EaMonthPdfButton key={`${year}-${month}`} year={year} month={month}/>
                             </div>
                         </div>
-
-                        {isEigenbelegOpen && (
-                            <div className="rounded-box border border-base-300 p-4 mt-4">
-                                <h3 className="font-semibold"><Trans>Eigenbeleg erfassen</Trans></h3>
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2 items-end">
-                                    <label className="form-control">
-                                        <span className="label-text"><Trans>Tag</Trans></span>
-                                        <input type="number" className="input input-bordered input-sm" min={1} max={31}
-                                            {...register('ebDay')} required/>
-                                        {eigenbelegErrors.ebDay && <span className="text-error text-xs mt-1">{eigenbelegErrors.ebDay.message}</span>}
-                                    </label>
-                                    <label className="form-control md:col-span-2">
-                                        <span className="label-text"><Trans>Beschreibung</Trans></span>
-                                        <input type="text" className="input input-bordered input-sm"
-                                            {...register('ebDescription')} required/>
-                                        {eigenbelegErrors.ebDescription && <span className="text-error text-xs mt-1">{eigenbelegErrors.ebDescription.message}</span>}
-                                    </label>
-                                    <label className="form-control">
-                                        <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                                        <input type="text" inputMode="decimal" className="input input-bordered input-sm"
-                                            {...register('ebAmount')} required/>
-                                        {eigenbelegErrors.ebAmount && <span className="text-error text-xs mt-1">{eigenbelegErrors.ebAmount.message}</span>}
-                                    </label>
-                                    <label className="form-control">
-                                        <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                                        <select className="select select-bordered select-sm" {...register('ebShare')} required>
-                                            {BUSINESS_SHARES.map((share) => (
-                                                <option key={share} value={share}>{share} %</option>
-                                            ))}
-                                        </select>
-                                        {eigenbelegErrors.ebShare && <span className="text-error text-xs mt-1">{eigenbelegErrors.ebShare.message}</span>}
-                                    </label>
-                                </div>
-                                <div className="mt-3 flex flex-wrap items-center gap-3">
-                                    <button type="button" className="btn btn-primary btn-sm"
-                                        onClick={handleSubmit(saveEigenbeleg, rejectEigenbeleg)}>
-                                        <Trans>Eigenbeleg speichern</Trans>
-                                    </button>
-                                    {lastEigenbeleg && (
-                                        <a className="btn btn-ghost btn-sm"
-                                            href={eaPdfEigenbelegUrl(year, month, lastEigenbeleg.description, lastEigenbeleg.amountCents)}
-                                            download>
-                                            <Trans>Eigenbeleg-PDF herunterladen</Trans>
-                                        </a>
-                                    )}
-                                </div>
-                                {ebMessage && <p className="alert alert-success mt-3" role="status">{ebMessage}</p>}
-                                {ebError && <p className="alert alert-error mt-3" role="alert">{ebError}</p>}
-                            </div>
-                        )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
                             <div className="rounded-box border border-base-300 p-4">
@@ -713,9 +632,11 @@ export default function ManagementEaView() {
                                 isLoading={entries.isLoading}
                                 error={entries.error}
                                 onRetry={() => void entries.mutate()}
-                                onCreate={() => setIsEntryDialogOpen(true)}
+                                onCreateExpense={() => setEntryDialogDirection('expense')}
+                                onCreateIncome={() => setEntryDialogDirection('income')}
+                                onCreateInvoice={() => setIsInvoiceDialogOpen(true)}
+                                onCorrect={setCorrectionEntry}
                             />
-                            <EaInvoiceCorrectionPanel year={year} month={month} onCreated={reloadAll}/>
                             <EaOverviewPanel
                                 summary={summary.data}
                                 settings={settings.data}
@@ -732,17 +653,30 @@ export default function ManagementEaView() {
 
                     {tab === 'anlagen' && (
                         <>
-                            <EaAssetsPanel year={year}/>
-                            <EaAssetGroupsPanel/>
-                            <EaDepreciationPanel year={year}/>
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
-                                <h2 className="text-xl font-semibold"><Trans>Geringwertige Wirtschaftsgüter</Trans></h2>
-                                <p className="mt-1"><Trans>Anschaffungen unter 1.000 € können Sie nur im Jahr des Kaufs direkt als Ausgabe erfassen. Privatanlagen werden immer linear über die Nutzungsjahre abgeschrieben.</Trans></p>
-                                <a href="#ea-buchungen" className="btn btn-outline btn-sm mt-3"><Trans>Sofort als Ausgabe erfassen</Trans></a>
-                                <a href={eaPdfAssetsUrl(year)} className="btn btn-outline btn-sm mt-3 ml-2" download>
+                                <h2 className="text-xl font-semibold"><Trans>Anlagenverzeichnis und Private Güter</Trans></h2>
+                                <p className="mt-1 opacity-70">
+                                    <Trans>Zwei getrennte Verzeichnisse mit jeweils eigenen Regeln. Betriebliche Güter ab 50 % gehören ins Anlagenverzeichnis, private Güter unter 50 % zu den Privaten Gütern. Die Buchung erfolgt automatisch im Hintergrund.</Trans>
+                                </p>
+                                <a href={eaPdfAssetsUrl(year)} className="btn btn-outline btn-sm mt-3" download>
                                     <Trans>Anlagenverzeichnis als PDF</Trans>
                                 </a>
                             </div>
+                            <EaAssetsPanel
+                                key={`business-${assetDraft?.version ?? 0}`}
+                                year={year}
+                                scope="business"
+                                prefill={assetDraft?.scope === 'business' ? assetDraft.payload : undefined}
+                                onSwitchScope={switchAssetScope}
+                            />
+                            <EaAssetsPanel
+                                key={`private-${assetDraft?.version ?? 0}`}
+                                year={year}
+                                scope="private"
+                                prefill={assetDraft?.scope === 'private' ? assetDraft.payload : undefined}
+                                onSwitchScope={switchAssetScope}
+                            />
+                            <EaAssetGroupsPanel/>
                         </>
                     )}
 
@@ -777,7 +711,14 @@ export default function ManagementEaView() {
 
                     {tab === 'antraege' && <EaApplicationsPanel year={year}/>}
 
-                    {tab === 'signatur' && <EaSignaturePanel year={year} month={month}/>}
+                    {tab === 'signatur' && (
+                        <EaSignaturePanel
+                            year={year}
+                            month={month}
+                            onOpenReceipts={() => selectTab('belege')}
+                            onOpenMonth={() => selectTab('monat')}
+                        />
+                    )}
 
                     {tab === 'einstellungen' && (
                         <>
@@ -787,6 +728,7 @@ export default function ManagementEaView() {
                                 settings={settings.data}
                                 onSaved={reloadAll}
                             />
+                            <EaKindsSettingsPanel onKindsSaved={() => void reference.mutate()}/>
                             <EaReferencePanel
                                 reference={reference.data}
                                 isLoading={reference.isLoading}
@@ -796,11 +738,37 @@ export default function ManagementEaView() {
                         </>
                     )}
 
-                    {isEntryDialogOpen && (
+                    {entryDialogDirection !== null && (
                         <EaEntryDialog
                             year={year}
+                            month={month}
+                            direction={entryDialogDirection}
+                            entries={allEntries}
                             reference={reference.data}
-                            onClose={() => setIsEntryDialogOpen(false)}
+                            onClose={() => setEntryDialogDirection(null)}
+                            onCreated={reloadAll}
+                        />
+                    )}
+                    {isInvoiceDialogOpen && (
+                        <EaInvoiceDialog
+                            year={year}
+                            month={month}
+                            onClose={() => setIsInvoiceDialogOpen(false)}
+                            onCreated={reloadAll}
+                        />
+                    )}
+                    {correctionEntry !== null && (
+                        <EaCorrectionDialog
+                            entry={correctionEntry}
+                            onClose={() => setCorrectionEntry(null)}
+                            onCreated={reloadAll}
+                        />
+                    )}
+                    {isMonthEigenbelegOpen && (
+                        <EaMonthEigenbelegDialog
+                            year={year}
+                            month={month}
+                            onClose={() => setIsMonthEigenbelegOpen(false)}
                             onCreated={reloadAll}
                         />
                     )}

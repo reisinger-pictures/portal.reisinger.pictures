@@ -1,13 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import UIProvider from '../../components/UIProvider';
+import { apiDownload } from '../../../api';
 import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import {
     createEaEigenbeleg,
-    createEaMonth,
-    createEaYear,
     saveEaSettings,
     useEaAnalytics,
     useEaIncomeTypeAnalytics,
@@ -30,6 +30,10 @@ import { renderWithProviders } from '../../../test-setup';
 import ManagementEaView from '../ManagementEaView';
 
 vi.mock('../../../logic/useBrand', () => ({useBrand: vi.fn()}));
+vi.mock('../../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../api')>();
+    return {...actual, apiDownload: vi.fn()};
+});
 vi.mock('../../../logic/useLicenseTerms', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../logic/useLicenseTerms')>();
     return {...actual, useBillingDetails: vi.fn()};
@@ -67,8 +71,6 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         calculateEaVat: vi.fn(),
         calculateEaTravel: vi.fn(),
         calculateEaIncomeTax: vi.fn(),
-        createEaMonth: vi.fn(),
-        createEaYear: vi.fn(),
         createEaEigenbeleg: vi.fn(),
         importEaEntries: vi.fn(),
         saveEaSettings: vi.fn(),
@@ -160,42 +162,108 @@ function mockHooks() {
 function renderView() {
     return renderWithProviders(
         <MemoryRouter initialEntries={['/steuern']}>
-            <ManagementEaView/>
+            <UIProvider>
+                <ManagementEaView/>
+            </UIProvider>
         </MemoryRouter>,
     );
 }
 
+function stubObjectUrl() {
+    const createObjectURL = vi.fn(() => 'blob:month-pdf');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, {createObjectURL, revokeObjectURL}));
+    return {createObjectURL, revokeObjectURL};
+}
+
 describe('ManagementEaView EAR completion UI', () => {
-    it('offers idempotent month and year creation with German success messages', async () => {
-        mockHooks();
-        vi.mocked(createEaMonth).mockResolvedValue({
-            year: 2026, month: 5, created: true, report: {status: 'open', closed_at: null},
-        });
-        vi.mocked(createEaYear).mockResolvedValue({
-            year: 2026,
-            created: 12,
-            months: [1, 2, 3].map((month) => ({year: 2026, month, status: 'open'})),
-        });
-        renderView();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Neuer Monat'}));
-        expect(createEaMonth).toHaveBeenCalledWith({year: 2026, month: 5});
-        expect(await screen.findByText(/Der Monat 5\/2026 wurde angelegt/)).toBeVisible();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Ganzes Jahr anlegen'}));
-        expect(createEaYear).toHaveBeenCalledWith({year: 2026});
-        expect(await screen.findByText(/Das Jahr 2026 ist angelegt \(12 Monate\)/)).toBeVisible();
+    beforeEach(() => {
+        vi.mocked(apiDownload).mockReset();
     });
 
-    it('shows the fixed Betriebsanteil-Hilfe bar and the month header counts and PDF link', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('creates month reports implicitly instead of offering a no-op creation action', () => {        mockHooks();
+        renderView();
+
+        // Ein offener Monat entsteht beim Abschließen (updateOrCreate) und wird
+        // ohne Datensatz als `open` gelesen; ein Knopf "Neuer Monat" hätte
+        // keine sichtbare Wirkung. Deshalb bietet die Monatsleiste ihn nicht an.
+        expect(screen.queryByRole('button', {name: 'Neuer Monat'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Ganzes Jahr anlegen'})).not.toBeInTheDocument();
+    });
+
+    it('shows the month header counts and PDF download action without a global share banner', () => {
         mockHooks();
         renderView();
 
-        expect(screen.getByText(/Betriebsanteil-Hilfe: Geben Sie den betrieblichen Anteil in 5-%-Schritten/)).toBeVisible();
+        // D-95: the Betriebsanteil help lives in the dialog, not as a page banner.
+        expect(screen.queryByText(/Betriebsanteil-Hilfe:/)).not.toBeInTheDocument();
         expect(screen.getByText('0 Belege')).toBeVisible();
         expect(screen.getByText('Stunden: 1 h 30 min')).toBeVisible();
-        expect(screen.getByRole('link', {name: 'PDF herunterladen'}))
-            .toHaveAttribute('href', '/api/management/ea/pdf/month?year=2026&month=5');
+        expect(screen.getByRole('button', {name: 'PDF herunterladen'})).toBeEnabled();
+    });
+
+    it('shows the missing receipts of an incomplete month instead of a raw JSON page (#91)', async () => {
+        mockHooks();
+        vi.mocked(apiDownload).mockRejectedValue(Object.assign(
+            new Error('Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.'),
+            {
+                status: 422,
+                info: {
+                    message: 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                    error: 'Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.',
+                    missing_receipts: ['R-1', 'R-2'],
+                    count: 2,
+                },
+            },
+        ));
+        const {createObjectURL} = stubObjectUrl();
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+        renderView();
+        await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+
+        const message = await screen.findByText(/Der Monat 05\/2026 ist unvollständig: 2 Beleg\(e\) fehlen/);
+        const alert = message.closest('[role="alert"]');
+        expect(alert).not.toBeNull();
+        expect(alert).toHaveTextContent('Fehlende Belege: 2');
+        expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
+        expect(createObjectURL).not.toHaveBeenCalled();
+        expect(click).not.toHaveBeenCalled();
+        click.mockRestore();
+    });
+
+    it('falls back to a German message when the failure carries no JSON body (#91)', async () => {
+        mockHooks();
+        vi.mocked(apiDownload).mockRejectedValue('boom');
+
+        renderView();
+        await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+
+        const message = await screen.findByText(/Der Monatsbericht konnte nicht heruntergeladen werden\. Bitte erneut versuchen\./);
+        expect(message.closest('[role="alert"]')).not.toBeNull();
+        expect(screen.getByRole('button', {name: 'PDF herunterladen'})).toBeEnabled();
+    });
+
+    it('downloads the month report as a blob with the server filename (#91)', async () => {
+        mockHooks();
+        const blob = new Blob(['%PDF-1.4'], {type: 'application/pdf'});
+        vi.mocked(apiDownload).mockResolvedValue({blob, filename: 'Monatsbericht-2026-5.pdf'});
+        const {createObjectURL, revokeObjectURL} = stubObjectUrl();
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+        renderView();
+        await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+
+        await waitFor(() => expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5'));
+        await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
+        expect(click).toHaveBeenCalledTimes(1);
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:month-pdf');
+        expect(screen.queryByText(/ist unvollständig/)).not.toBeInTheDocument();
+        click.mockRestore();
     });
 
     it('shows the business-vs-private bar and the open-documents / unsigned footer', () => {
@@ -209,11 +277,11 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(screen.getByText('Monat nicht signiert')).toBeVisible();
     });
 
-    it('creates an Eigenbeleg from the month header action', async () => {
+    it('creates an Eigenbeleg from the month header dialog', async () => {
         mockHooks();
         vi.mocked(createEaEigenbeleg).mockResolvedValue({
             entry: {
-                id: 2, year: 2026, month: 5, direction: 'expense', kind_type: 'Eigenbeleg',
+                id: 2, year: 2026, month: 5, day: 5, direction: 'expense', kind_type: 'Eigenbeleg',
                 e1a_code: null, business_share: 100, amount_cents: 1234, business_amount_cents: 1234,
                 vat_kind: null, payment_method: null, project: null, customer: null, receipt_no: null, note: null,
             },
@@ -221,12 +289,13 @@ describe('ManagementEaView EAR completion UI', () => {
         renderView();
 
         await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const day = screen.getByLabelText('Tag', {selector: 'input[name="ebDay"]'});
+        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
         await userEvent.clear(day);
         await userEvent.type(day, '5');
-        await userEvent.type(screen.getByLabelText('Beschreibung'), 'Porto');
-        await userEvent.type(screen.getByLabelText('Betrag (€)'), '12.34');
-        await userEvent.click(screen.getByRole('button', {name: 'Eigenbeleg speichern'}));
+        await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
+        await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '12.34');
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
 
         expect(createEaEigenbeleg).toHaveBeenCalledWith({
             year: 2026,
@@ -236,8 +305,7 @@ describe('ManagementEaView EAR completion UI', () => {
             amount_cents: 1234,
             business_share: 100,
         });
-        expect(await screen.findByText('Der Eigenbeleg wurde erfasst.')).toBeVisible();
-        expect(screen.getByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
+        expect(await within(dialog).findByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
     });
 
     it('rejects an invalid Eigenbeleg with inline German errors and no API call', async () => {
@@ -246,16 +314,16 @@ describe('ManagementEaView EAR completion UI', () => {
         renderView();
 
         await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const day = screen.getByLabelText('Tag', {selector: 'input[name="ebDay"]'});
+        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
         await userEvent.clear(day);
         await userEvent.type(day, '32');
-        await userEvent.type(screen.getByLabelText('Betrag (€)'), 'abc');
-        await userEvent.click(screen.getByRole('button', {name: 'Eigenbeleg speichern'}));
+        await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), 'abc');
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
 
-        expect(screen.getByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
-        expect(screen.getByText('Beschreibung angeben')).toBeVisible();
-        expect(screen.getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
-        expect(screen.getByText('Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an.')).toBeVisible();
+        expect(within(dialog).getByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte eine Beschreibung angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
         expect(createEaEigenbeleg).not.toHaveBeenCalled();
     });
 
@@ -265,17 +333,15 @@ describe('ManagementEaView EAR completion UI', () => {
         renderView();
 
         await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const share = screen.getByLabelText('Betriebsanteil (%)');
-        const option = document.createElement('option');
-        option.value = '7';
-        option.textContent = '7 %';
-        share.append(option);
-        await userEvent.selectOptions(share, '7');
-        await userEvent.type(screen.getByLabelText('Beschreibung'), 'Porto');
-        await userEvent.type(screen.getByLabelText('Betrag (€)'), '5');
-        await userEvent.click(screen.getByRole('button', {name: 'Eigenbeleg speichern'}));
+        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        await userEvent.clear(share);
+        await userEvent.type(share, '7');
+        await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
+        await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '5');
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
 
-        expect(screen.getByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeVisible();
+        expect(within(dialog).getByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeVisible();
         expect(createEaEigenbeleg).not.toHaveBeenCalled();
     });
 
@@ -285,15 +351,19 @@ describe('ManagementEaView EAR completion UI', () => {
         renderView();
 
         await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const day = screen.getByLabelText('Tag', {selector: 'input[name="ebDay"]'});
+        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
         await userEvent.clear(day);
         await userEvent.type(day, '5');
-        await userEvent.type(screen.getByLabelText('Beschreibung'), 'Null');
-        await userEvent.type(screen.getByLabelText('Betrag (€)'), '0');
-        await userEvent.selectOptions(screen.getByLabelText('Betriebsanteil (%)'), '0');
-        await userEvent.click(screen.getByRole('button', {name: 'Eigenbeleg speichern'}));
+        await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Null');
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+        await userEvent.type(amount, '0');
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        await userEvent.clear(share);
+        await userEvent.type(share, '0');
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
 
-        expect(screen.getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
         expect(createEaEigenbeleg).not.toHaveBeenCalled();
     });
 
@@ -319,7 +389,7 @@ describe('ManagementEaView EAR completion UI', () => {
         mockHooks();
         renderView();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Anlagen'}));
+        await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
         expect(screen.getByRole('link', {name: 'Anlagenverzeichnis als PDF'}))
             .toHaveAttribute('href', '/api/management/ea/pdf/assets?year=2026');
 

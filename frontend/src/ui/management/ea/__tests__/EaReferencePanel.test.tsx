@@ -56,4 +56,22 @@ describe('EaReferencePanel usage counts (EUE-029)', () => {
 
         expect(screen.queryByText('Verwendungszähler')).not.toBeInTheDocument();
     });
+
+    it('renders the catalog facts without duplicate React keys', () => {
+        // Regression: the facts were keyed by their JSX label, which stringifies
+        // to `[object Object]` — every card collided and React logged
+        // "Encountered two children with the same key".
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            renderPanel();
+
+            expect(screen.getAllByText('Ausgaben-Arten').length).toBeGreaterThan(0);
+            expect(screen.getAllByText('Feiertage').length).toBeGreaterThan(0);
+            expect(consoleError.mock.calls.map((call) => String(call[0])).filter(
+                (message) => message.includes('same key'),
+            )).toEqual([]);
+        } finally {
+            consoleError.mockRestore();
+        }
+    });
 });

@@ -41,6 +41,60 @@ class EaSignatureApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_audit_logs', 1);
     }
 
+    public function test_signed_status_sets_signed_at_and_a_repeat_keeps_the_first_timestamp(): void
+    {
+        $token = $this->tokenFor();
+        $payload = [
+            'year' => 2026,
+            'month' => 5,
+            'provider' => 'eID-Partner',
+            'status' => 'signed',
+        ];
+
+        $first = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/signatures', $payload)
+            ->assertOk();
+
+        $signedAt = $first->json('signature.signed_at');
+        $this->assertNotNull($signedAt);
+
+        $this->travel(5)->minutes();
+
+        $second = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/signatures', $payload)
+            ->assertOk();
+
+        $this->assertSame($signedAt, $second->json('signature.signed_at'));
+        $this->assertSame($first->json('signature.id'), $second->json('signature.id'));
+        $this->assertDatabaseCount('ea_signatures', 1);
+    }
+
+    public function test_a_non_signed_status_clears_signed_at(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/signatures', [
+                'year' => 2026, 'month' => 5, 'provider' => 'eID-Partner', 'status' => 'signed',
+            ])
+            ->assertOk()
+            ->assertJsonPath('signature.status', 'signed');
+
+        $this->assertNotNull(
+            $this->withHeaders($this->bearer($token))
+                ->getJson('/api/management/ea/signatures?year=2026')
+                ->json('signatures.0.signed_at'),
+        );
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/signatures', [
+                'year' => 2026, 'month' => 5, 'provider' => 'eID-Partner', 'status' => 'pending',
+            ])
+            ->assertOk()
+            ->assertJsonPath('signature.status', 'pending')
+            ->assertJsonPath('signature.signed_at', null);
+    }
+
     public function test_real_provider_is_not_flagged_as_test(): void
     {
         $token = $this->tokenFor();

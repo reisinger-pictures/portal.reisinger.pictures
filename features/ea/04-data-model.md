@@ -400,6 +400,24 @@ bleiben inhaltlich erhalten.
 **Rollback.** `down()` benennt Tabellen und Spalten in umgekehrter Reihenfolge
 zurück, ohne Zeilen zu verändern.
 
+### Schema-Entscheidung V076 (vorbereitete Rechnungen, #87 / D-95)
+
+**Entscheidung (2026-11-28):** Eine im Rechnungsdialog erstellte Rechnung ist
+zunächst **unbezahlt**. Sie ist in der Buchhaltung sichtbar, aber noch nicht
+buchhalterisch wirksam; erst die Eingabe eines Zahlungsdatums schaltet sie hart
+auf **bezahlt** und erzeugt genau eine Einnahme-Buchung. Ein Eigenbeleg oder ein
+hochgeladenes PDF wird als Beleg verknüpft, niemals als öffentliche URL.
+
+**Schema.** Neue Tabelle `ea_invoice_preparations` mit `id`, `brand` (Index),
+`invoice_number` (64), `year`/`month`/`day` (Integer), `amount_cents` (bigint,
+Whole Cents), `document_id` (nullable bigint, keine FK — Belege liegen im
+privaten Storage), `paid_at` (nullable Timestamp), `note` (nullable, 2000) und
+Zeitstempeln; **unique** über `(brand, invoice_number)`. Der zweite
+Bezahlt-Schalten-Aufruf ist ein No-Op und erzeugt keine zweite Buchung.
+
+**Backfill.** Keiner: neue Tabelle, keine bestehenden Zeilen. **Rollback.**
+`down()` ist leer; wie bei allen V-Migrationen wird er nicht ausgeführt.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.

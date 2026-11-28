@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaSignature;
+use App\Services\Ea\EaMonthCompletenessService;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,8 @@ use InvalidArgumentException;
  */
 class EaSignatureController extends Controller
 {
+    public function __construct(private readonly EaMonthCompletenessService $completeness) {}
+
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -62,6 +65,25 @@ class EaSignatureController extends Controller
         $month = (int) $data['month'];
         $status = $data['status'] ?? 'pending';
 
+        // Portal #91: ohne Beleg zu jeder Buchung entsteht keine Signatur.
+        $missing = $this->completeness->missingReceipts($year, $month);
+
+        if ($missing !== []) {
+            $count = count($missing);
+
+            return response()->json([
+                'message' => sprintf(
+                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.',
+                    $month,
+                    $year,
+                    $count,
+                ),
+                'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
+                'missing_receipts' => $missing,
+                'count' => $count,
+            ], 422);
+        }
+
         $existing = EaSignature::forCurrentBrand()
             ->where('year', $year)
             ->where('month', $month)
@@ -77,14 +99,14 @@ class EaSignatureController extends Controller
                 'ea_document_id' => isset($data['ea_document_id']) ? (int) $data['ea_document_id'] : null,
                 'provider' => $data['provider'],
                 'status' => $status,
+                // `signed_at` exists exactly for a signed record: a repeated
+                // signed POST keeps the first timestamp, every other status
+                // clears it so the record cannot claim a signature it no
+                // longer has (Portal #91).
+                'signed_at' => $status === 'signed' ? ($existing?->signed_at ?? now()) : null,
                 'note' => $data['note'] ?? null,
             ],
         );
-
-        if ($status === 'signed' && $signature->signed_at === null) {
-            $signature->signed_at = now();
-            $signature->save();
-        }
 
         if ($existing === null || $existing->status !== $signature->status || $existing->provider !== $signature->provider) {
             EaAuditLog::create([

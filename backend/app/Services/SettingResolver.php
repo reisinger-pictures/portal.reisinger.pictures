@@ -36,6 +36,18 @@ class SettingResolver
     }
 
     /**
+     * Read a setting for ONE brand, without the canonical `rp` fallback.
+     *
+     * Catalogs such as `ea_kinds` are authoritative per brand: if the brand has
+     * no stored list, the caller must see its own pinned defaults — never a
+     * copy of another brand's list (F7, review round 2).
+     */
+    public function getForBrand(string $key, string $brand, mixed $default = null): mixed
+    {
+        return Setting::where('key', $key)->where('brand', $brand)->value('value') ?? $default;
+    }
+
+    /**
      * Read a setting value WITHOUT applying the brand scope — i.e. the raw key as stored.
      * Used for keys that are intentionally global (not brand-scoped).
      */

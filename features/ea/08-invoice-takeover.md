@@ -41,6 +41,22 @@ Nicht übernommen werden:
 - Weitere automatisch erzeugte Dokumente ohne definierten Sendepfad in der
   Buchhaltung.
 
+### Manuell vorbereitete Rechnungen (#87, D-95)
+
+Der Rechnungsdialog der Buchhaltung ist ein **eigener Einstieg** mit eigenem
+Button; dort kann die erstellte Rechnung als PDF/Beleg hochgeladen werden. Die
+vorbereitete Rechnung ist **unbezahlt**: sie erscheint in der Buchhaltung, ist
+aber noch nicht buchhalterisch wirksam und erzeugt noch keine `ea_entries`-Zeile.
+
+Erst `PUT /ea/invoice-preparations/{id}/mark-paid` mit dem Zahlungsdatum
+schaltet hart auf bezahlt: genau eine Einnahme-Buchung entsteht mit
+`external_id = invoice:<Rechnungsnummer>` und `receipt_no =
+<Rechnungsnummer>`, also **demselben Identitätsschlüssel** wie die automatische
+Übernahme. Ein zweiter Aufruf ist idempotent und erzeugt keine zweite Buchung;
+eine bezahlte Vorbereitung darf nicht gelöscht werden. Das unterscheidet diesen
+Pfad von `InvoiceController::generateManualInvoice`: dort entsteht nur ein
+PDF-Download und gerade keine Buchung.
+
 ## Identität und Wiedergabe
 
 Die externe ID ist `invoice:<Rechnungsnummer>`. Die Rechnungsnummer stammt aus

@@ -1,0 +1,406 @@
+import { useState } from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { apiUpload } from '../../../api';
+import { formatEuro } from '../../../logic/formatCurrency';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
+import {
+    createEaInvoicePreparation,
+    deleteEaInvoicePreparation,
+    markEaInvoicePreparationPaid,
+    useEaInvoicePreparations,
+    type EaInvoicePreparation,
+} from '../../../logic/useEa';
+
+interface Props {
+    year: number;
+    month: number;
+    onClose: () => void;
+    onCreated: () => void;
+}
+
+interface DateParts {
+    year: number;
+    month: number;
+    day: number;
+}
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+/** Lokaler Kalendertag als `YYYY-MM-DD`; `toISOString()` würde nach UTC umrechnen. */
+const todayIso = (): string => {
+    const now = new Date();
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+/** `2026-05-01` → `01.05.2026`; ein mitgelieferter Zeitanteil wird ignoriert. */
+const formatIsoDate = (value: string): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    return match ? `${match[3]}.${match[2]}.${match[1]}` : value;
+};
+
+/** Zerlegt ein `<input type="date">`-Datum und weist nicht existente Tage ab. */
+const dateParts = (value: string): DateParts | null => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    if (!match) return null;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (year < 2024 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+        return null;
+    }
+
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    const isRealDate = probe.getUTCFullYear() === year
+        && probe.getUTCMonth() === month - 1
+        && probe.getUTCDate() === day;
+
+    return isRealDate ? {year, month, day} : null;
+};
+
+/** Euro-Text (deutsches Komma erlaubt) → ganze Cent; null ist ein Feldfehler. */
+const amountCentsOrNull = (value: string): number | null => {
+    if (value.trim() === '') return null;
+    const amount = Number(value.replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    const cents = Math.round(amount * 100);
+    return Number.isSafeInteger(cents) && cents >= 1 ? cents : null;
+};
+
+// Schema-Factory im Component-Body: ein `t`-Makro auf Modulebene würde vor
+// i18n.activate() ausgewertet werden und abstürzen (siehe main.tsx).
+const createInvoiceSchema = () => z.object({
+    invoiceNumber: z.string().trim().min(1, t`Bitte eine Rechnungsnummer angeben`),
+    invoiceDate: z.string().refine((value) => dateParts(value) !== null,
+        t`Bitte ein gültiges Rechnungsdatum wählen`),
+    amountEuro: z.string().refine((value) => amountCentsOrNull(value) !== null,
+        t`Bitte einen gültigen Rechnungsbetrag über null angeben`),
+    note: z.string(),
+});
+
+type InvoiceFormValues = z.infer<ReturnType<typeof createInvoiceSchema>>;
+
+const paidBadge = 'badge badge-success';
+const unpaidBadge = 'badge badge-warning';
+
+export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props) {
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const [file, setFile] = useState<File | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [payingId, setPayingId] = useState<number | null>(null);
+    const [payDate, setPayDate] = useState(todayIso);
+    const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+    const [rowBusy, setRowBusy] = useState(false);
+    const [rowError, setRowError] = useState<string | null>(null);
+
+    const {data, error, isLoading, mutate} = useEaInvoicePreparations(year);
+    const preparations: EaInvoicePreparation[] = data?.preparations ?? [];
+    const selectedFileName = file === null ? null : file.name;
+
+    const {register, handleSubmit, formState: {errors}} = useForm<InvoiceFormValues>({
+        resolver: zodResolver(createInvoiceSchema()),
+        defaultValues: {
+            invoiceNumber: '',
+            invoiceDate: `${year}-${pad(month)}-01`,
+            amountEuro: '',
+            note: '',
+        },
+        mode: 'onTouched',
+    });
+
+    const submit = async (values: InvoiceFormValues) => {
+        if (isSaving) return;
+
+        const parts = dateParts(values.invoiceDate);
+        const amountCents = amountCentsOrNull(values.amountEuro);
+        if (!parts || amountCents === null) return;
+
+        setIsSaving(true);
+        setSaveError(null);
+
+        try {
+            let documentId: number | null = null;
+            if (file !== null) {
+                const body = new FormData();
+                body.append('file', file);
+                body.append('year', String(year));
+                body.append('month', String(month));
+                body.append('receipt_no', values.invoiceNumber);
+                const uploaded = await apiUpload<{document: {id: number}}>(
+                    '/api/management/ea/documents',
+                    body,
+                );
+                documentId = uploaded.document.id;
+            }
+
+            await createEaInvoicePreparation({
+                invoice_number: values.invoiceNumber,
+                year: parts.year,
+                month: parts.month,
+                day: parts.day,
+                amount_cents: amountCents,
+                document_id: documentId,
+                note: values.note.trim() === '' ? null : values.note.trim(),
+            });
+
+            await mutate();
+            onCreated();
+            onClose();
+        } catch (cause) {
+            setSaveError(cause instanceof Error && cause.message.trim() !== ''
+                ? cause.message
+                : t`Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut.`);
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const startPaying = (id: number) => {
+        setPayingId(id);
+        setPayDate(todayIso());
+        setConfirmDeleteId(null);
+        setRowError(null);
+    };
+
+    const confirmPaid = async (id: number) => {
+        if (rowBusy || payDate.trim() === '') return;
+
+        setRowBusy(true);
+        setRowError(null);
+
+        try {
+            await markEaInvoicePreparationPaid(id, payDate);
+            setPayingId(null);
+            await mutate();
+            onCreated();
+        } catch (cause) {
+            setRowError(cause instanceof Error && cause.message.trim() !== ''
+                ? cause.message
+                : t`Die Zahlung konnte nicht gespeichert werden. Bitte erneut versuchen.`);
+        } finally {
+            setRowBusy(false);
+        }
+    };
+
+    const remove = async (id: number) => {
+        if (rowBusy) return;
+
+        setRowBusy(true);
+        setRowError(null);
+
+        try {
+            await deleteEaInvoicePreparation(id);
+            setConfirmDeleteId(null);
+            await mutate();
+            onCreated();
+        } catch (cause) {
+            setRowError(cause instanceof Error && cause.message.trim() !== ''
+                ? cause.message
+                : t`Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen.`);
+        } finally {
+            setRowBusy(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-invoice-dialog-title"
+                 data-testid="ea-invoice-dialog"
+                 className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 id="ea-invoice-dialog-title" className="text-xl font-semibold">
+                            <Trans>Rechnung vorbereiten</Trans>
+                        </h2>
+                        <p className="text-sm opacity-70">
+                            <Trans>Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch.</Trans>
+                        </p>
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
+                        <Trans>Schließen</Trans>
+                    </button>
+                </div>
+
+                <p className="alert alert-info mt-4 text-sm" role="note">
+                    <span>
+                        <Trans>Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung.</Trans>
+                    </span>
+                </p>
+
+                <form onSubmit={handleSubmit(submit)} className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5" noValidate>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Rechnungsnummer</Trans></span>
+                        <input type="text" className="input input-bordered" placeholder={t`P-2026-0005-0001`}
+                            {...register('invoiceNumber')} required/>
+                        {errors.invoiceNumber && <span className="text-error text-xs mt-1">{errors.invoiceNumber.message}</span>}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Rechnungsdatum</Trans></span>
+                        <input type="date" className="input input-bordered" {...register('invoiceDate')} required/>
+                        {errors.invoiceDate && <span className="text-error text-xs mt-1">{errors.invoiceDate.message}</span>}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Betrag (€)</Trans></span>
+                        <input type="text" inputMode="decimal" className="input input-bordered" placeholder={t`149,00`}
+                            {...register('amountEuro')} required/>
+                        {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Notiz</Trans></span>
+                        <input type="text" className="input input-bordered" {...register('note')}/>
+                    </label>
+                    <div className="form-control md:col-span-2">
+                        <span className="label-text"><Trans>Rechnung (PDF)</Trans></span>
+                        <input id="ea-invoice-dialog-file" type="file" accept="application/pdf"
+                            className="peer sr-only"
+                            aria-label={t`Rechnung (PDF)`}
+                            aria-describedby="ea-invoice-dialog-file-hint"
+                            onChange={(event) => setFile(event.target.files?.[0] ?? null)}/>
+                        <label htmlFor="ea-invoice-dialog-file"
+                            className="btn btn-outline btn-sm w-fit cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                            <Trans>PDF auswählen</Trans>
+                        </label>
+                        <span id="ea-invoice-dialog-file-hint" className="text-xs opacity-70 mt-1">
+                            {selectedFileName === null
+                                ? <Trans>Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden.</Trans>
+                                : <Trans>Ausgewählt: {selectedFileName}</Trans>}
+                        </span>
+                    </div>
+                    <div className="md:col-span-2 flex justify-end gap-2 mt-2">
+                        <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
+                        <button type="submit" className="btn btn-primary" disabled={isSaving}>
+                            <Trans>Rechnung vorbereiten</Trans>
+                        </button>
+                    </div>
+                </form>
+
+                {saveError && (
+                    <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
+                )}
+
+                <section className="mt-8">
+                    <h3 className="font-semibold"><Trans>Vorbereitete Rechnungen</Trans></h3>
+                    <p className="text-sm opacity-70">
+                        <Trans>Unbezahlte Rechnungen sind vorgemerkt. Erst das Zahlungsdatum schaltet sie auf bezahlt und macht sie buchhalterisch wirksam.</Trans>
+                    </p>
+
+                    {isLoading && (
+                        <p className="text-sm opacity-70 mt-2"><Trans>Rechnungen werden geladen …</Trans></p>
+                    )}
+                    {error && (
+                        <p className="alert alert-error mt-2 text-sm" role="alert">
+                            <Trans>Die vorbereiteten Rechnungen konnten nicht geladen werden.</Trans>
+                        </p>
+                    )}
+                    {rowError && (
+                        <div className="alert alert-error mt-2 text-sm" role="alert"><span>{rowError}</span></div>
+                    )}
+                    {!isLoading && !error && preparations.length === 0 && (
+                        <p className="text-sm opacity-70 mt-2">
+                            <Trans>Für dieses Jahr ist noch keine Rechnung vorbereitet.</Trans>
+                        </p>
+                    )}
+
+                    {preparations.length > 0 && (
+                        <ul className="mt-3 space-y-3">
+                            {preparations.map((preparation) => {
+                                const invoiceDate = formatIsoDate(
+                                    `${preparation.year}-${pad(preparation.month)}-${pad(preparation.day)}`,
+                                );
+                                const paidSince = preparation.paid_at === null
+                                    ? null
+                                    : formatIsoDate(preparation.paid_at);
+                                const isPaid = preparation.paid_at !== null;
+
+                                return (
+                                    <li key={preparation.id} className="rounded-box border border-base-300 p-3">
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                            <div>
+                                                <p className="font-semibold">{preparation.invoice_number}</p>
+                                                <p className="text-sm opacity-70">
+                                                    <Trans>Rechnungsdatum: {invoiceDate}</Trans>
+                                                    {' · '}
+                                                    {formatEuro(preparation.amount_cents / 100)}
+                                                </p>
+                                                {preparation.note !== null && preparation.note.trim() !== '' && (
+                                                    <p className="text-sm opacity-70">{preparation.note}</p>
+                                                )}
+                                            </div>
+                                            <div className="flex flex-col items-end gap-1">
+                                                <span className={isPaid ? paidBadge : unpaidBadge}>
+                                                    {isPaid ? <Trans>Bezahlt</Trans> : <Trans>Unbezahlt</Trans>}
+                                                </span>
+                                                {paidSince !== null && (
+                                                    <span className="text-sm">
+                                                        <Trans>Bezahlt seit {paidSince}</Trans>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {!isPaid && (
+                                            <div className="flex flex-wrap items-end gap-2 mt-3">
+                                                {payingId === preparation.id ? (
+                                                    <>
+                                                        <label className="form-control">
+                                                            <span className="label-text"><Trans>Zahlungsdatum</Trans></span>
+                                                            <input type="date" className="input input-bordered input-sm"
+                                                                value={payDate}
+                                                                onChange={(event) => setPayDate(event.target.value)}
+                                                                required/>
+                                                        </label>
+                                                        <button type="button" className="btn btn-primary btn-sm"
+                                                            disabled={rowBusy || payDate.trim() === ''}
+                                                            onClick={() => confirmPaid(preparation.id)}>
+                                                            <Trans>Zahlung speichern</Trans>
+                                                        </button>
+                                                        <button type="button" className="btn btn-ghost btn-sm"
+                                                            onClick={() => setPayingId(null)}>
+                                                            <Trans>Zahlung abbrechen</Trans>
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <button type="button" className="btn btn-outline btn-sm"
+                                                        onClick={() => startPaying(preparation.id)}>
+                                                        <Trans>Als bezahlt markieren</Trans>
+                                                    </button>
+                                                )}
+
+                                                {confirmDeleteId === preparation.id ? (
+                                                    <>
+                                                        <button type="button" className="btn btn-error btn-sm"
+                                                            disabled={rowBusy}
+                                                            onClick={() => remove(preparation.id)}>
+                                                            <Trans>Löschen bestätigen</Trans>
+                                                        </button>
+                                                        <button type="button" className="btn btn-ghost btn-sm"
+                                                            onClick={() => setConfirmDeleteId(null)}>
+                                                            <Trans>Löschen abbrechen</Trans>
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <button type="button" className="btn btn-ghost btn-sm"
+                                                        onClick={() => {
+                                                            setConfirmDeleteId(preparation.id);
+                                                            setPayingId(null);
+                                                        }}>
+                                                        <Trans>Löschen</Trans>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </section>
+            </div>
+        </div>
+    );
+}

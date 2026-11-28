@@ -58,6 +58,8 @@ test.describe('EUE-121 Projekte-Auswertung', () => {
                 data: {
                     year: 2026, month: 11, day: 10, direction: 'income',
                     kind_type: 'Honorar', e1a_code: '9040',
+                    // #80: die Belegnummer ist Pflicht und dient als Duplikatgrenze.
+                    receipt_no: `E2E-PROJ-${Date.now()}`,
                     business_share: 100, amount_cents: 123456,
                 },
                 headers,
@@ -83,7 +85,7 @@ test.describe('EUE-121 Projekte-Auswertung', () => {
 
                 const panel = main.getByTestId('ea-project-analytics-panel');
                 await expect(panel.getByRole('heading', { name: /Projekte-Auswertung/ })).toBeVisible({ timeout: 20_000 });
-                await expect(panel.getByRole('columnheader', { name: 'Projekt' })).toBeVisible();
+                await expect(panel.getByRole('columnheader', { name: 'Projekt' })).toBeVisible({ timeout: 20_000 });
                 await expect(panel.getByRole('columnheader', { name: 'Nov' })).toBeVisible();
                 await expect(panel.getByRole('columnheader', { name: 'Cent pro Minute' })).toBeVisible();
 

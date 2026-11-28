@@ -1,0 +1,225 @@
+import { useState } from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import {
+    createEaSignature,
+    EUR_MONTHS,
+    type EaDocument,
+} from '../../../logic/useEa';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
+
+interface Props {
+    year: number;
+    month: number;
+    documents: EaDocument[];
+    onClose: () => void;
+    /** Called after the server accepted the record; `isTest` marks a test provider. */
+    onSigned: (isTest: boolean) => void;
+    onOpenReceipts?: () => void;
+    onOpenMonth?: () => void;
+}
+
+/** Built inside the component: a module-scope `t` runs before i18n.activate(). */
+const createSchema = () => z.object({
+    provider: z.string().min(1, t`Bitte einen Anbieter wählen`),
+    documentId: z.string(),
+    note: z.string().max(2000, t`Die Notiz darf höchstens 2000 Zeichen enthalten`),
+});
+
+type FormValues = z.infer<ReturnType<typeof createSchema>>;
+
+interface CompletenessFailure {
+    message: string;
+    missing: string[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Reads the substantive 422 body of the completeness gate out of
+ * `ApiError.info`. `handleApiError` prefers the short `error` field, which
+ * would hide the actionable `message` (count plus Eigenbeleg guidance), so the
+ * dialog reads the body itself and only falls back to the generic text for
+ * everything else.
+ */
+const readCompletenessFailure = (cause: unknown): CompletenessFailure | null => {
+    const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
+    if (!isRecord(info)) return null;
+
+    const {message, count, missing_receipts: missingReceipts} = info;
+    if (typeof message !== 'string' || message.trim() === '') return null;
+    if (typeof count !== 'number' && !Array.isArray(missingReceipts)) return null;
+
+    const missing = Array.isArray(missingReceipts)
+        ? missingReceipts
+            .filter((value): value is string | number => typeof value === 'string' || typeof value === 'number')
+            .map(String)
+        : [];
+
+    return {message, missing};
+};
+
+export default function EaSignatureDialog({
+    year,
+    month,
+    documents,
+    onClose,
+    onSigned,
+    onOpenReceipts,
+    onOpenMonth,
+}: Props) {
+    const schema = createSchema();
+    const [isSaving, setIsSaving] = useState(false);
+    const [failure, setFailure] = useState<CompletenessFailure | null>(null);
+    const [genericError, setGenericError] = useState<string | null>(null);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const {register, handleSubmit, control, formState: {errors}} = useForm<FormValues>({
+        resolver: zodResolver(schema),
+        defaultValues: {provider: '', documentId: '', note: ''},
+        mode: 'onTouched',
+    });
+    const provider = useWatch({control, name: 'provider'}) ?? '';
+    const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
+    const missingList = failure ? failure.missing.join(', ') : '';
+
+    const submit = async (values: FormValues) => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setFailure(null);
+        setGenericError(null);
+
+        try {
+            const result = await createEaSignature({
+                year,
+                month,
+                ea_document_id: values.documentId === '' ? null : Number(values.documentId),
+                provider: values.provider,
+                status: 'signed',
+                note: values.note.trim() === '' ? null : values.note.trim(),
+            });
+            onSigned(result.is_test);
+            onClose();
+        } catch (error) {
+            const completeness = readCompletenessFailure(error);
+            if (completeness) {
+                setFailure(completeness);
+            } else {
+                setGenericError(t`Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg und versuchen Sie es erneut.`);
+            }
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <div className="modal modal-open" role="presentation">
+            <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
+                 aria-label={t`Signatur erfassen`} ref={dialogRef}
+                 data-testid="ea-signature-dialog">
+                <h2 className="card-title text-primary">
+                    <Trans>Signatur für {monthLabel} {year} erfassen</Trans>
+                </h2>
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Mit dem Bestätigen halten Sie die bereits erfolgte externe Signatur dieses Monats fest. Das Portal erzeugt keine Signatur, sondern dokumentiert die vorhandene.</Trans>
+                </p>
+
+                <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Anbieter</Trans></span>
+                            <select className="select select-bordered" {...register('provider')} required>
+                                <option value=""><Trans>Bitte wählen</Trans></option>
+                                <option value="signaturdienst"><Trans>Signaturdienst</Trans></option>
+                                <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
+                            </select>
+                            {errors.provider && (
+                                <span className="text-error text-xs mt-1">{errors.provider.message}</span>
+                            )}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Beleg</Trans></span>
+                            <select className="select select-bordered" {...register('documentId')}>
+                                <option value="">—</option>
+                                {documents.map((document) => (
+                                    <option key={document.id} value={document.id}>{document.original_name}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label className="form-control md:col-span-2">
+                            <span className="label-text"><Trans>Notiz</Trans></span>
+                            <input type="text" className="input input-bordered" maxLength={2000}
+                                   {...register('note')}/>
+                            {errors.note && (
+                                <span className="text-error text-xs mt-1">{errors.note.message}</span>
+                            )}
+                        </label>
+                    </div>
+
+                    {provider.toLowerCase().includes('test') && (
+                        <div className="alert alert-warning mt-4" role="status">
+                            <span><Trans>Testanbieter: Diese Erfassung ist als Testsignatur gekennzeichnet und ersetzt keine rechtsverbindliche Signatur.</Trans></span>
+                        </div>
+                    )}
+
+                    {failure && (
+                        <div className="alert alert-error mt-4" role="alert">
+                            <div>
+                                <p>{failure.message}</p>
+                                {failure.missing.length > 0 && (
+                                    <p className="text-sm mt-1">
+                                        <Trans>Fehlende Belege: {missingList}</Trans>
+                                    </p>
+                                )}
+                                <p className="text-sm mt-1">
+                                    <Trans>Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss einen Eigenbeleg für Ausgaben ohne externe Rechnung.</Trans>
+                                </p>
+                                {(onOpenReceipts || onOpenMonth) && (
+                                    <div className="flex flex-wrap gap-2 mt-2">
+                                        {onOpenReceipts && (
+                                            <button type="button" className="btn btn-sm"
+                                                    data-testid="ea-signature-open-receipts"
+                                                    onClick={() => {
+                                                        onClose();
+                                                        onOpenReceipts();
+                                                    }}>
+                                                <Trans>Belege öffnen</Trans>
+                                            </button>
+                                        )}
+                                        {onOpenMonth && (
+                                            <button type="button" className="btn btn-sm"
+                                                    data-testid="ea-signature-open-month"
+                                                    onClick={() => {
+                                                        onClose();
+                                                        onOpenMonth();
+                                                    }}>
+                                                <Trans>Monatsabschluss öffnen</Trans>
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {genericError && (
+                        <div className="alert alert-error mt-4" role="alert"><span>{genericError}</span></div>
+                    )}
+
+                    <div className="modal-action">
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving}>
+                            <Trans>Abbrechen</Trans>
+                        </button>
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}
+                                data-testid="ea-signature-confirm">
+                            <Trans>Vorhandene Signatur erfassen</Trans>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}

@@ -49,6 +49,11 @@ test.describe('EAR Belege — OCR-Hinweis (#54)', () => {
         const created = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith('/api/management/ea/documents/corrections'));
+        // Der Monatsbericht verlangt inzwischen eine vollständige Beleglage
+        // (422); der OCR-/Signatur-Flow braucht nur irgendein echtes
+        // unsigniertes PDF. „Eigenbeleg" nutzt denselben Endpunkt ohne das
+        // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
+        await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Eigenbeleg' });
         await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
         const createResponse = await created;
         expect(createResponse.status()).toBe(201);

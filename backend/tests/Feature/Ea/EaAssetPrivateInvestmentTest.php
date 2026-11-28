@@ -51,6 +51,22 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
         $this->assertTrue($private->json('assets.0.is_private_investment'));
     }
 
+    public function test_private_goods_do_not_warn_about_a_missing_withdrawal(): void
+    {
+        $token = $this->tokenFor();
+        // Reines Privatgut: 0 % Betriebsanteil, eigenes Verzeichnis. Es gibt
+        // fachlich keine Entnahme, also darf EUE-055 es nicht anmahnen.
+        $this->createAsset('Reines Privatgut', 'linear', true, 0);
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
+        $response->assertOk();
+
+        $asset = collect($response->json('assets'))->firstWhere('name', 'Reines Privatgut');
+        $this->assertNotNull($asset);
+        $this->assertSame('private', $asset['scope']);
+        $this->assertNotContains('EUE-055', array_column($asset['warnings'] ?? [], 'code'));
+    }
+
     public function test_switch_to_linear_is_permanent_and_never_reversible(): void
     {
         $token = $this->tokenFor();
@@ -70,9 +86,19 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
         );
         $second->assertUnprocessable();
 
+        // DEG-014: seit #84 gibt es einen Update-Endpunkt. Er darf den
+        // vollzogenen Wechsel ebenso wenig zurücknehmen wie dieser Endpunkt.
         $this->withHeaders($this->bearer($token))->putJson('/api/management/ea/assets/'.$asset->id, [
+            'name' => 'Degressives Gut',
+            'invoice_no' => 'R-Degressives Gut',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
             'method' => 'degressive',
-        ])->assertMethodNotAllowed();
+            'degressive_rate' => 3000,
+        ])->assertUnprocessable();
 
         $this->assertSame('linear', $asset->refresh()->method);
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'switched_to_linear', 'subject_id' => $asset->id]);

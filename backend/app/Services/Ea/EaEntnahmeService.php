@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Reference\EaYear;
 use App\Ea\Support\EaAssetPositionKey;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
@@ -43,6 +44,14 @@ final class EaEntnahmeService
      */
     public function createForAsset(EaAsset $asset, ?string $positionKey = null): ?EaEntry
     {
+        // #82/#83: das private Verzeichnis bucht keine Entnahme. Dort
+        // dokumentiert ausschließlich der Eigenbeleg die Anschaffung (D-85);
+        // ein 0-%-Anteil bedeutet denselben Fall. Gemischte Güter (50–95 %)
+        // behalten das EUE-055-Verhalten unverändert.
+        if ($asset->scope === 'private' || (int) $asset->business_share === 0) {
+            return null;
+        }
+
         $privatePercent = 100 - (int) $asset->business_share;
 
         if ($privatePercent <= 0) {
@@ -68,8 +77,17 @@ final class EaEntnahmeService
             return $existing;
         }
 
-        $cents = Share::apply((int) $asset->cost_cents, $privatePercent);
+        // Regeljahre sind keine Buchungsjahre: seit #85 ist das Kaufdatum frei,
+        // eine Anschaffung vor {@see EaYear::BOOKING_FROM} ist aber keine neue
+        // Einnahme im Journal eines Buchungsjahres. Kein Schreibpfad akzeptiert
+        // dort eine Buchung, deshalb entsteht hier auch keine automatische
+        // Entnahme — der AfA-Plan folgt dem Kaufdatum unverändert.
         $date = Carbon::parse($asset->purchase_date);
+        if (! EaYear::accepts((int) $date->format('Y'))) {
+            return null;
+        }
+
+        $cents = Share::apply((int) $asset->cost_cents, $privatePercent);
 
         return EaEntry::create([
             'brand' => $asset->brand,

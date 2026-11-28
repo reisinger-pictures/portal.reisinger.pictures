@@ -14,6 +14,20 @@ export interface EaKind {
     share_percent: number | null;
 }
 
+/** #81: editable per-brand kind lists; direction is implicit in the list key. */
+export interface EaKindLists {
+    expense: EaKind[];
+    income: EaKind[];
+}
+
+export function useEaKinds() {
+    return useSWR<EaKindLists>('/api/management/ea/kinds', fetcher, SWR_OPTIONS);
+}
+
+export function saveEaKinds(payload: EaKindLists): Promise<EaKindLists> {
+    return apiMutate<EaKindLists>('/api/management/ea/kinds', 'PUT', payload);
+}
+
 export interface EaTravelRate {
     country: string;
     day_cents: number;
@@ -118,6 +132,8 @@ export interface EaEntry {
     id: number;
     year: number;
     month: number;
+    /** #80: exact booking day inside the month. */
+    day?: number | null;
     direction: 'income' | 'expense';
     kind_type: string;
     e1a_code: string | null;
@@ -129,6 +145,10 @@ export interface EaEntry {
     project: string | null;
     customer: string | null;
     receipt_no: string | null;
+    /** Stable source identity; `invoice:<number>` marks an invoice takeover. */
+    external_id?: string | null;
+    /** Server-derived: only taken-over invoices support a contextual correction. */
+    correctable?: boolean;
     note: string | null;
     checks?: {code: string; ok: boolean; message: string; hint: string}[];
 }
@@ -299,6 +319,15 @@ export interface EaCreateAssetPayload {
 
 export function createEaAsset(payload: EaCreateAssetPayload): Promise<{asset: EaAsset}> {
     return apiMutate('/api/management/ea/assets', 'POST', payload);
+}
+
+/** #84: correct an unbooked asset; booked years stay immutable (422). */
+export function updateEaAsset(id: number, payload: EaCreateAssetPayload): Promise<{asset: EaAsset}> {
+    return apiMutate(`/api/management/ea/assets/${id}`, 'PUT', payload);
+}
+
+export async function deleteEaAsset(id: number): Promise<void> {
+    await apiMutate(`/api/management/ea/assets/${id}`, 'DELETE');
 }
 
 export interface EaSettings {
@@ -841,6 +870,8 @@ export function useEaProjectAnalytics(year = 2026) {
 export interface EaEntryPayload {
     year: number;
     month: number;
+    /** #80: exact booking day inside the selected month; required. */
+    day: number;
     direction: 'income' | 'expense';
     kind_type: string;
     e1a_code?: string | null;
@@ -873,6 +904,48 @@ export async function createEaInvoiceCorrection(payload: EaInvoiceCorrectionPayl
     await apiMutate('/api/management/ea/entries/invoice-corrections', 'POST', payload);
 }
 
+/** #87: a prepared invoice is visible but not effective until its payment date. */
+export interface EaInvoicePreparation {
+    id: number;
+    invoice_number: string;
+    year: number;
+    month: number;
+    day: number;
+    amount_cents: number;
+    document_id: number | null;
+    paid_at: string | null;
+    note: string | null;
+}
+
+export interface EaInvoicePreparationPayload {
+    invoice_number: string;
+    year: number;
+    month: number;
+    day: number;
+    amount_cents: number;
+    document_id?: number | null;
+    note?: string | null;
+}
+
+export function useEaInvoicePreparations(year?: number) {
+    const query = year === undefined ? '' : `?year=${year}`;
+    return useSWR<{preparations: EaInvoicePreparation[]}>(
+        `/api/management/ea/invoice-preparations${query}`, fetcher, SWR_OPTIONS,
+    );
+}
+
+export function createEaInvoicePreparation(payload: EaInvoicePreparationPayload): Promise<{preparation: EaInvoicePreparation}> {
+    return apiMutate('/api/management/ea/invoice-preparations', 'POST', payload);
+}
+
+export function markEaInvoicePreparationPaid(id: number, paidDate: string): Promise<{preparation: EaInvoicePreparation}> {
+    return apiMutate(`/api/management/ea/invoice-preparations/${id}/mark-paid`, 'PUT', {paid_date: paidDate});
+}
+
+export async function deleteEaInvoicePreparation(id: number): Promise<void> {
+    await apiMutate(`/api/management/ea/invoice-preparations/${id}`, 'DELETE');
+}
+
 export async function saveEaSettings(payload: {
     default_business_share: number;
     sv_mode: string;
@@ -881,34 +954,26 @@ export async function saveEaSettings(payload: {
     await apiMutate('/api/management/ea/settings', 'PUT', payload);
 }
 
-/** `POST /ea/months` — idempotent creation of a single monthly report. */
-export interface EaMonthCreateResult {
-    year: number;
-    month: number;
-    created: boolean;
-    report: {status: string; closed_at: string | null};
-}
-
-export async function createEaMonth(payload: {year: number; month: number}): Promise<EaMonthCreateResult> {
-    return apiMutate<EaMonthCreateResult>('/api/management/ea/months', 'POST', payload);
-}
-
-/** `POST /ea/months/year` — idempotent creation of all monthly reports of a year. */
-export interface EaYearCreateResult {
-    year: number;
-    created: number | boolean;
-    months: {year: number; month: number; status: string}[];
-}
-
-export async function createEaYear(payload: {year: number}): Promise<EaYearCreateResult> {
-    return apiMutate<EaYearCreateResult>('/api/management/ea/months/year', 'POST', payload);
-}
-
 /** `POST /ea/entries/import` — multipart CSV import into a single month. */
+export interface EaImportError {
+    line: number;
+    message: string;
+}
+
+/** A valid row that already exists (same receipt, direction and amount). */
+export interface EaImportDuplicate {
+    line: number;
+    receipt_no: string;
+    message: string;
+}
+
 export interface EaImportResult {
     created: number;
+    /** Invalid rows plus duplicates; `duplicates` is the subset. */
     skipped: number;
-    errors: string[];
+    duplicates: number;
+    errors: EaImportError[];
+    duplicate_rows: EaImportDuplicate[];
 }
 
 export async function importEaEntries(payload: {file: File; year: number; month: number}): Promise<EaImportResult> {

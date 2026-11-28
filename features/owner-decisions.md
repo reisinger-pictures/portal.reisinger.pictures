@@ -644,3 +644,23 @@ work. The portal still makes no claim of tax correctness: the values are the
 pinned ODS/cleanroom rules, and the manual entry in FinanzOnline under D-91
 remains the owner's responsibility. This decision changes no cleanroom
 artifact and no calculation rule.
+
+### D-95: One dialog per booking type, no generic booking form
+
+The owner decided on 2026-11-28 that the bookkeeping view has **no generic
+"Neue Buchung" form**. Each booking type has its own button and its own dialog:
+one for an expense, one for an income and one for creating an invoice. These
+dialogs are the only entry points for bookings; a type's form is never rendered
+inline as a page panel. The same pattern applies to further booking types.
+
+The invoice dialog is a special case: the issued invoice PDF can be uploaded
+there, and the invoice can be prepared as **unpaid** — already visible in the
+bookkeeping view, but not yet effective. It becomes effective and is switched to
+**paid** only when a payment date is entered; the switch is explicit, never a
+silent backdating. An invoice correction is started from the invoice/booking
+itself, not from a standalone correction form on the page.
+
+This fixes the user-visible flow and its invariant. How "unpaid" is represented,
+how the payment-date gate is enforced and how the contextual correction is
+wired are implementation contracts in the feature specification and their
+issues. The pinned accounting rules and the cleanroom artifacts are unchanged.

@@ -36,10 +36,11 @@ test.describe('EAR sub-application', () => {
         await expect(main).toContainText('Inland: 30,00 € Tag und 17,00 € Nächtigung.');
         await expect(main.getByRole('heading', { name: 'Feiertage' })).toBeVisible();
 
-        // Buchung anlegen (Dialog aus der Liste öffnen).
+        // Buchung anlegen: D-95/#86 — je Buchungsart ein eigener Dialog, es gibt
+        // keinen generischen „+ Buchung"-Button mehr.
         await page.getByRole('tab', { name: 'Buchungen' }).click();
-        await main.getByRole('button', { name: '+ Buchung' }).click();
-        const dialog = main.getByRole('dialog', { name: 'Neue Buchung' });
+        await main.getByRole('button', { name: '+ Ausgabe' }).click();
+        const dialog = main.getByRole('dialog', { name: 'Neue Ausgabe' });
         await expect(dialog).toBeVisible();
         await dialog.getByLabel('Monat').selectOption({ label: 'Mai' });
         // Der zugrunde liegende <select> trägt den registrierten Feldnamen
@@ -48,6 +49,11 @@ test.describe('EAR sub-application', () => {
         await dialog.locator('select[name="kindType"]').selectOption({ label: 'Software' });
         await dialog.getByLabel('Betrag (€)').fill('100');
         await dialog.getByLabel('Betriebsanteil (%)').fill('60');
+        // #80: Datum und Belegnummer sind Pflicht; die Nummer ist vorbelegt.
+        await expect(dialog.getByLabel('Datum')).not.toBeEmpty();
+        // Eindeutige Belegnummer: der E2E-Brand wird zwischen Läufen geteilt.
+        const receiptNo = `E2E-BUCH-${Date.now()}`;
+        await dialog.getByLabel('Belegnummer').fill(receiptNo);
         // EUE-005/006: Zahlungsart und Projekt sind im Buchungsdialog wählbar.
         await expect(dialog.getByLabel('Zahlungsart')).toBeVisible();
         await dialog.getByLabel('Zahlungsart').selectOption({ label: 'Bar' });
@@ -65,7 +71,7 @@ test.describe('EAR sub-application', () => {
         // markups stay in the DOM — :visible selects the one actually rendered
         // at this viewport, so each shard verifies its own visible list rather
         // than the hidden counterpart (Playwright also matches display:none).
-        const bookedEntry = main.locator('#ea-buchungen').locator('article:visible, tr:visible').filter({ hasText: 'Software' }).first();
+        const bookedEntry = main.locator('#ea-buchungen').locator('article:visible, tr:visible').filter({ hasText: receiptNo }).first();
         await expect(bookedEntry).toContainText('Software');
         await expect(bookedEntry).toContainText('60 %');
         await expect(bookedEntry).toContainText('60,00 €');
@@ -83,19 +89,30 @@ test.describe('EAR sub-application', () => {
         await expect(main.getByRole('cell', { name: 'KZ 016' })).toBeVisible();
         await expect(main.getByRole('cell', { name: '1.000,00 €' }).first()).toBeVisible();
 
-        // Anlagen: DEG-012 mit dem dokumentierten Beispiel.
-        await page.getByRole('tab', { name: 'Anlagen' }).click();
-        await main.getByLabel('Anschaffungskosten (€)').fill('20000');
-        await main.getByLabel('Nutzungsdauer (Jahre)').fill('10');
-        await main.getByLabel('Degressiver Satz (%)').fill('30');
-        await main.getByLabel('Anschaffungsmonat').selectOption({ label: 'Jänner' });
-        await main.getByRole('button', { name: 'Vergleich berechnen' }).click();
+        // Anlagen (#90): der Vergleichsrechner ist durch den Abschreibungsverlauf
+        // im Anlage-Dialog ersetzt — informative Projektion aus den Eingaben.
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+        const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+        await businessPanel.getByRole('button', { name: 'Anlagegut anlegen' }).click();
+        const assetDialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
+        await expect(assetDialog).toBeVisible();
 
-        await expect(main).toContainText('Empfohlener Wechsel zur linearen Abschreibung: Jahr 8');
-        await expect(main).toContainText('258,04 €');
-        // The first-year comparison table renders the degressive amount twice
-        // (annual depreciation and the year's degressive row).
-        await expect(main.getByRole('cell', { name: '6.000,00 €' }).first()).toBeVisible();
+        await assetDialog.getByLabel('Bezeichnung').fill('DEG-012 E2E-Gut');
+        await assetDialog.getByLabel('Rechnungsnummer').fill(`DEG-012-${Date.now()}`);
+        await assetDialog.getByLabel('Lieferant').fill('Lieferant');
+        await assetDialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
+        await assetDialog.getByLabel('Anschaffungskosten (€)').fill('20000');
+        await assetDialog.getByLabel('Nutzungsdauer (Jahre)').fill('10');
+
+        const projection = assetDialog.getByTestId('ea-depreciation-projection');
+        await expect(projection.getByText('Abschreibungsverlauf', { exact: true })).toBeVisible({ timeout: 20_000 });
+        // 20000 € / 10 Jahre linear = 2.000,00 €; 30 % degressiv im ersten Jahr
+        // = 6.000,00 €. Beide Spalten stehen nebeneinander, gebucht wird nichts.
+        await expect(projection.getByRole('cell', { name: '2.000,00 €' }).first()).toBeVisible();
+        await expect(projection.getByRole('cell', { name: '6.000,00 €' }).first()).toBeVisible();
+        await expect(projection.getByTestId('ea-projection-completed')).toContainText('2035');
+        await assetDialog.getByRole('button', { name: 'Schließen' }).click();
+        await expect(assetDialog).toHaveCount(0);
 
         await page.getByRole('banner').getByRole('link', { name: 'Zurück zum Portal' }).click();
 

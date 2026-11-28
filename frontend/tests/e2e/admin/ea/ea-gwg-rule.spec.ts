@@ -65,12 +65,16 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         await createLowCostAsset(page, headers, businessName, 100);
 
         await new SidebarHelper(page).navigateTo('EA Rechnung');
-        await page.getByRole('tab', { name: 'Anlagen', exact: true }).click();
-        const panel = page.getByRole('main').getByTestId('ea-assets-panel');
-        await expect(panel.getByRole('heading', { name: 'Anlagen und Abschreibung' })).toBeVisible();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+        // Seit #82 sind die beiden Verzeichnisse getrennte Panels; jedes Gut
+        // erscheint nur in seinem eigenen (D-10: Scope über <main>).
+        const main = page.getByRole('main');
+        const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+        await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
 
-        const privateRow = panel.getByRole('row').filter({ hasText: privateName });
-        const businessRow = panel.getByRole('row').filter({ hasText: businessName });
+        const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
+        const businessRow = businessPanel.getByRole('row').filter({ hasText: businessName });
         await expect(privateRow).toBeVisible();
         await expect(businessRow).toBeVisible();
 

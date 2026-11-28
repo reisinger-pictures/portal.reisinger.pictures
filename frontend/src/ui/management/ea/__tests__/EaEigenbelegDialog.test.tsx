@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+    bookEaAssetDepreciation,
+    updateEaAsset,
+    type EaAsset,
+    type EaPlanYear,
+} from '../../../../logic/useEa';
+import { renderWithProviders } from '../../../../test-setup';
+import EaEigenbelegDialog from '../EaEigenbelegDialog';
+
+vi.mock('../../../../logic/useEa', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
+    return {...actual, bookEaAssetDepreciation: vi.fn(), updateEaAsset: vi.fn()};
+});
+
+const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
+    id: 3,
+    name: 'Privat-Kamera',
+    invoice_no: 'R-3',
+    supplier: 'Händler',
+    purchase_date: '2024-06-01',
+    cost_cents: 100000,
+    useful_life_years: 5,
+    business_share: 30,
+    method: 'linear',
+    degressive_rate: null,
+    status: 'active',
+    scope: 'private',
+    is_private_investment: true,
+    years: [],
+    ...overrides,
+});
+
+const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
+    year: 2026,
+    method: 'linear',
+    depreciation_cents: 20000,
+    book_value_cents: 60000,
+    private_use_percent: 70,
+    private_use_cents: 14000,
+    business_use_cents: 6000,
+    status: 'open',
+    ea_entry_id: null,
+    theoretical_depreciation_cents: 20000,
+    usage_percent: 30,
+    ...overrides,
+});
+
+const eigenbeleg = {
+    year: 2026,
+    eigenbeleg_no: 'EB-3-2026',
+    theoretical_depreciation_cents: 20000,
+    usage_percent: 40,
+    eigenbeleg_cents: 8000,
+    eigenbeleg_created_at: '2026-11-23T00:00:00Z',
+};
+
+describe('EaEigenbelegDialog (#89)', () => {
+    beforeEach(() => {
+        vi.mocked(updateEaAsset).mockReset();
+        vi.mocked(bookEaAssetDepreciation).mockReset();
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
+            eigenbeleg,
+            already_created: false,
+        });
+    });
+
+    it('ist mit Anlagegut, Jahr, theoretischer AfA und Anteil vorbelegt', () => {
+        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-eigenbeleg-dialog');
+        expect(dialog).toHaveTextContent(/Privat-Kamera/);
+        expect(dialog).toHaveTextContent(/2026/);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-theoretical')).toHaveTextContent(/200,00/);
+        expect(within(dialog).getByLabelText(/Betriebsanteil/)).toHaveValue(30);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/60,00/);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/140,00/);
+        // Reine Dokumentation: kein Aufwand, keine Gewinnwirkung.
+        expect(dialog).toHaveTextContent(/keine Ausgabe und verändert den Gewinn nicht/);
+    });
+
+    it('aktualisiert die Vorschau live und erzeugt den Beleg im Hintergrund', async () => {
+        const user = userEvent.setup();
+        const onCreated = vi.fn();
+        const onClose = vi.fn();
+        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={onCreated}/>);
+
+        const dialog = screen.getByTestId('ea-eigenbeleg-dialog');
+        const share = within(dialog).getByLabelText(/Betriebsanteil/);
+        await user.clear(share);
+        await user.type(share, '40');
+
+        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/80,00/);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/120,00/);
+
+        await user.click(within(dialog).getByTestId('ea-eigenbeleg-confirm'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(3, expect.objectContaining({
+            business_share: 40,
+            is_private_investment: true,
+            method: 'linear',
+        })));
+        expect(bookEaAssetDepreciation).toHaveBeenCalledWith(3, 2026);
+        expect(onCreated).toHaveBeenCalledWith(eigenbeleg);
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    it('speichert den Anteil nicht erneut, wenn er unverändert bleibt', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+
+        await user.click(screen.getByTestId('ea-eigenbeleg-confirm'));
+
+        await waitFor(() => expect(bookEaAssetDepreciation).toHaveBeenCalledWith(3, 2026));
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('weist 50 % und mehr im privaten Verzeichnis zurück', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+
+        const share = screen.getByLabelText(/Betriebsanteil/);
+        await user.clear(share);
+        await user.type(share, '60');
+        await user.tab();
+
+        expect(screen.getByText(/muss der Betriebsanteil unter 50 % liegen/)).toBeVisible();
+        expect(screen.getByTestId('ea-eigenbeleg-confirm')).toBeDisabled();
+        expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
+    });
+});

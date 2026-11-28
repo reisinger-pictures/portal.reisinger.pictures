@@ -10,6 +10,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaCustomer;
 use App\Models\EaEntry;
 use App\Models\EaProject;
+use App\Services\Ea\EaKindService;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +28,8 @@ use InvalidArgumentException;
  */
 class EaEntryController extends Controller
 {
+    public function __construct(private readonly EaKindService $kinds) {}
+
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -78,6 +81,14 @@ class EaEntryController extends Controller
      * gemeldet. Beträge werden als ganze Cent aus der Euro-Zeichenkette mit
      * BC Math gebildet — es gibt keinen Float-Pfad.
      *
+     * Eine bereits gebuchte Zeile wird nicht ein zweites Mal angelegt: die
+     * Identität ist `(Brand, Jahr, Monat, Tag, Richtung, Art, Betriebsanteil,
+     * Betrag, Belegnummer)`, die Belegnummer wird dafür
+     * whitespace-normalisiert. Damit bleiben zwei echte Positionen desselben
+     * Belegs (anderer Tag, andere Art, anderer Anteil) zwei Buchungen. Der
+     * Abgleich läuft gegen die vorhandenen Buchungen des Brands und gegen die
+     * früheren Zeilen derselben Datei.
+     *
      * @return array<string, string>
      */
     private const CSV_ALIASES = [
@@ -116,9 +127,8 @@ class EaEntryController extends Controller
         }
 
         $parsed = $this->parseCsv($contents);
-        $created = 0;
-        $skipped = 0;
         $errors = [];
+        $candidates = [];
 
         foreach ($parsed['rows'] as $row) {
             $values = $this->csvRow($parsed['headers'], $row['cells']);
@@ -134,23 +144,76 @@ class EaEntryController extends Controller
                     }
                 }
 
-                $skipped++;
                 $errors[] = ['line' => $row['line'], 'message' => implode('; ', $messages)];
 
                 continue;
             }
 
-            $validated['brand'] = BrandRegistry::currentId();
-            $validated['business_amount_cents'] = $this->businessAmount($validated);
-            $entry = EaEntry::create($validated);
+            $candidates[] = ['line' => $row['line'], 'data' => $validated];
+        }
+
+        $identities = $this->existingImportIdentities(array_map(
+            static fn (array $candidate): array => [
+                'year' => (int) $candidate['data']['year'],
+                'month' => (int) $candidate['data']['month'],
+            ],
+            $candidates,
+        ));
+
+        $created = 0;
+        $duplicates = 0;
+        $duplicateRows = [];
+
+        foreach ($candidates as $candidate) {
+            $data = $candidate['data'];
+            $identity = $this->importIdentity(
+                $data['receipt_no'],
+                (int) $data['year'],
+                (int) $data['month'],
+                (int) $data['day'],
+                (string) $data['direction'],
+                (string) $data['kind_type'],
+                (int) $data['business_share'],
+                (int) $data['amount_cents'],
+            );
+
+            // Eine gleiche Zeile wird übersprungen, nie ein zweites Mal
+            // gebucht: sie zählt als übersprungen und wird zusätzlich als
+            // Duplikat gemeldet. Ungültige Zeilen bleiben Zeilenfehler.
+            if ($identity !== null && isset($identities[$identity])) {
+                $duplicates++;
+                $duplicateRows[] = [
+                    'line' => $candidate['line'],
+                    'receipt_no' => $data['receipt_no'],
+                    'message' => sprintf(
+                        'Beleg %s ist für %04d-%02d (Tag %d) bereits mit derselben Art, Richtung, Anteil und Höhe gebucht.',
+                        $data['receipt_no'],
+                        (int) $data['year'],
+                        (int) $data['month'],
+                        (int) $data['day'],
+                    ),
+                ];
+
+                continue;
+            }
+
+            if ($identity !== null) {
+                $identities[$identity] = true;
+            }
+
+            $data['brand'] = BrandRegistry::currentId();
+            $data['business_amount_cents'] = $this->businessAmount($data);
+            $entry = EaEntry::create($data);
             $this->audit('created', $entry);
             $created++;
         }
 
         return response()->json([
             'created' => $created,
-            'skipped' => $skipped,
+            'skipped' => count($errors) + $duplicates,
+            'duplicates' => $duplicates,
             'errors' => $errors,
+            'duplicate_rows' => $duplicateRows,
         ]);
     }
 
@@ -406,7 +469,7 @@ class EaEntryController extends Controller
         $data = $request->validate([
             'year' => $this->yearRule(true),
             'month' => 'required|integer|min:1|max:12',
-            'day' => 'nullable|integer|min:1|max:31',
+            'day' => 'required|integer|min:1|max:31',
             'direction' => 'required|in:income,expense',
             'kind_type' => 'required|string|max:190',
             'category' => 'nullable|string|max:190',
@@ -418,7 +481,18 @@ class EaEntryController extends Controller
             'payment_method' => 'nullable|string|max:64',
             'ea_project_id' => 'nullable|integer',
             'ea_customer_id' => 'nullable|integer',
-            'receipt_no' => 'nullable|string|max:64',
+            // Portal #81: jede Buchung braucht einen Beleg; ein nur aus
+            // Leerzeichen bestehender Wert ist keine Belegnummer.
+            'receipt_no' => [
+                'required',
+                'string',
+                'max:64',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (trim((string) $value) === '') {
+                        $fail('Die Belegnummer darf nicht leer sein.');
+                    }
+                },
+            ],
             'note' => 'nullable|string|max:2000',
         ]);
 
@@ -430,7 +504,122 @@ class EaEntryController extends Controller
             EaCustomer::forCurrentBrand()->findOrFail((int) $data['ea_customer_id']);
         }
 
+        // Portal #81, Entscheidungspunkt 3: die Richtung ist aus der verwalteten
+        // Buchungsart ableitbar und wird serverseitig fail-closed geprüft. Nur
+        // kuratierte Arten (genau eine der beiden Listen) tragen diese Aussage;
+        // unbekannte Freitext-Arten aus CSV-Import und Altdaten bleiben
+        // zulässig, weil sie keiner Liste zugeordnet werden können.
+        $expectedDirection = $this->kinds->directionFor((string) $data['kind_type']);
+
+        if ($expectedDirection !== null && $expectedDirection !== $data['direction']) {
+            throw ValidationException::withMessages([
+                'direction' => sprintf(
+                    'Die Buchungsart "%s" ist eine %s; die Richtung kann nicht "%s" sein.',
+                    $data['kind_type'],
+                    $expectedDirection === 'income' ? 'Einnahmenart' : 'Ausgabenart',
+                    $data['direction'],
+                ),
+            ]);
+        }
+
+        $data['day'] = (int) $data['day'];
+        $data['receipt_no'] = trim((string) $data['receipt_no']);
+
         return $data;
+    }
+
+    /**
+     * Identität einer Buchung für den CSV-Abgleich: Brand (durch den
+     * brand-scoped Query), Jahr, Monat, Tag, Richtung, Art, Betriebsanteil,
+     * Betrag und Belegnummer. Bewusst nicht enthalten sind nullable
+     * Zusatzfelder (E1A-Kennzahl, USt-Art, Zahlart, Projekt/Kunde, Notizen):
+     * sie sind für importierte Zeilen nicht immer gesetzt und dürfen eine
+     * echte zweite Position nicht verdrängen. Die Belegnummer wird
+     * whitespace-normalisiert, damit `R-1 ` und `R-1` derselbe Beleg sind.
+     */
+    private function importIdentity(
+        ?string $receiptNo,
+        int $year,
+        int $month,
+        ?int $day,
+        string $direction,
+        string $kindType,
+        int $businessShare,
+        int $amountCents,
+    ): ?string {
+        $receipt = self::normalizeReceiptNo($receiptNo);
+
+        if ($receipt === '') {
+            return null;
+        }
+
+        return implode("\x1f", [
+            $year,
+            $month,
+            $day ?? '',
+            $direction,
+            $kindType,
+            $businessShare,
+            $amountCents,
+            $receipt,
+        ]);
+    }
+
+    private static function normalizeReceiptNo(?string $receiptNo): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', (string) $receiptNo));
+    }
+
+    /**
+     * Vorhandene Identitäten der Buchungen im Brand für die Monate der Datei.
+     * Der Vergleich läuft in PHP statt in SQL, damit die Normalisierung der
+     * Belegnummer für vorhandene Zeilen und Dateizeilen identisch ist.
+     *
+     * @param  list<array{year: int, month: int}>  $periods
+     * @return array<string, true>
+     */
+    private function existingImportIdentities(array $periods): array
+    {
+        if ($periods === []) {
+            return [];
+        }
+
+        $wanted = [];
+        foreach ($periods as $period) {
+            $wanted[$period['year'].'-'.$period['month']] = true;
+        }
+
+        $entries = EaEntry::forCurrentBrand()
+            ->whereIn('year', array_values(array_unique(array_column($periods, 'year'))))
+            ->whereIn('month', array_values(array_unique(array_column($periods, 'month'))))
+            ->get(['receipt_no', 'year', 'month', 'day', 'direction', 'kind_type', 'business_share', 'amount_cents']);
+
+        $identities = [];
+        foreach ($entries as $entry) {
+            $year = (int) $entry->year;
+            $month = (int) $entry->month;
+
+            if (! isset($wanted[$year.'-'.$month])) {
+                continue;
+            }
+
+            $identity = $this->importIdentity(
+                $entry->receipt_no,
+                $year,
+                $month,
+                $entry->day === null ? null : (int) $entry->day,
+                (string) $entry->direction,
+                (string) $entry->kind_type,
+                (int) $entry->business_share,
+                (int) $entry->amount_cents,
+            );
+
+            if ($identity !== null) {
+                $identities[$identity] = true;
+            }
+        }
+
+        return $identities;
     }
 
     /**
@@ -486,6 +675,12 @@ class EaEntryController extends Controller
             'project' => $entry->project?->name,
             'customer' => $entry->customer?->name,
             'receipt_no' => $entry->receipt_no,
+            'external_id' => $entry->external_id,
+            // #88: only an automatically taken-over invoice can be corrected;
+            // a manually booked income with the same receipt text is not one.
+            'correctable' => $entry->direction === 'income'
+                && is_string($entry->external_id)
+                && str_starts_with($entry->external_id, 'invoice:'),
             'note' => $entry->note,
             'checks' => class_exists(JournalRules::class)
                 ? JournalRules::checks(array_merge($entry->toArray(), ['kind' => $entry->direction]))

@@ -6,6 +6,7 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
+use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Support\BrandRegistry;
 
@@ -31,7 +32,15 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
             'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 100000, 'business_amount_cents' => 100000,
+            'receipt_no' => 'R-MONTHLY',
             'description' => 'MONTHLY_MARKER_XYZ',
+        ]);
+        // #91: a month can only be exported when every booking has a receipt.
+        EaDocument::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-MONTHLY',
+            'original_name' => 'monatlich.pdf', 'storage_path' => 'ea/'.$brand.'/monatlich.pdf',
+            'mime_type' => 'application/pdf', 'size_bytes' => 10, 'sha256' => str_repeat('b', 64),
+            'status' => 'uploaded',
         ]);
         EaEntry::create([
             'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'direction' => 'income',

@@ -14,8 +14,10 @@ use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaAusfuellhilfeService;
+use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaPdfService;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use InvalidArgumentException;
@@ -29,9 +31,12 @@ use InvalidArgumentException;
  */
 class EaPdfController extends Controller
 {
-    public function __construct(private readonly EaPdfService $pdf) {}
+    public function __construct(
+        private readonly EaPdfService $pdf,
+        private readonly EaMonthCompletenessService $completeness,
+    ) {}
 
-    public function monthly(Request $request): Response
+    public function monthly(Request $request): Response|JsonResponse
     {
         $data = $request->validate([
             'year' => ['required', 'integer', ...$this->yearRule()],
@@ -40,6 +45,25 @@ class EaPdfController extends Controller
 
         $year = (int) $data['year'];
         $month = (int) $data['month'];
+
+        // Portal #91: der Monatsbericht entsteht nur mit vollständiger Beleglage.
+        $missing = $this->completeness->missingReceipts($year, $month);
+
+        if ($missing !== []) {
+            $count = count($missing);
+
+            return response()->json([
+                'message' => sprintf(
+                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                    $month,
+                    $year,
+                    $count,
+                ),
+                'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
+                'missing_receipts' => $missing,
+                'count' => $count,
+            ], 422);
+        }
 
         $entries = EaEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
         $warehouse = EaWarehouseEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();

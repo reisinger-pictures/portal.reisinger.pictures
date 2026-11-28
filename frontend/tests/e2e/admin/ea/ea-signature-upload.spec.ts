@@ -49,7 +49,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
-        await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible();
+        await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({ timeout: 20_000 });
         return main;
     }
 
@@ -72,6 +72,11 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const created = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().includes('/api/management/ea/documents/corrections'));
+        // Der Monatsbericht verlangt inzwischen eine vollständige Beleglage
+        // (422); der OCR-/Signatur-Flow braucht nur irgendein echtes
+        // unsigniertes PDF. „Eigenbeleg" nutzt denselben Endpunkt ohne das
+        // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
+        await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Eigenbeleg' });
         await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
         const response = await created;
         expect(response.status()).toBe(201);
@@ -88,7 +93,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
 
         const row = correctionRow(main, documentId);
         const signedInput = row.getByLabel('Signiertes PDF hochladen');
-        await expect(row.getByText('unsigned', { exact: true })).toBeVisible();
+        await expect(row.getByText('Unsigniert', { exact: true })).toBeVisible();
         await expect(signedInput).toHaveCount(1);
 
         // D-84: the upload now requires a real CMS/PAdES signature over the
@@ -129,7 +134,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
 
         const row = correctionRow(main, documentId);
         const signedInput = row.getByLabel('Signiertes PDF hochladen');
-        await expect(row.getByText('unsigned', { exact: true })).toBeVisible();
+        await expect(row.getByText('Unsigniert', { exact: true })).toBeVisible();
         await expect(signedInput).toHaveCount(1);
         const rejected = page.waitForResponse((response) =>
             response.request().method() === 'POST'

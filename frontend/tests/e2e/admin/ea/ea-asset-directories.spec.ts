@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
@@ -39,10 +39,18 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
     async function openAssets(page: Page) {
         const sidebar = new SidebarHelper(page);
         await sidebar.navigateTo('EA Rechnung');
-        await page.getByRole('tab', { name: 'Anlagen', exact: true }).click();
-        const panel = page.getByRole('main').getByTestId('ea-assets-panel');
-        await expect(panel.getByRole('heading', { name: 'Anlagen und Abschreibung' })).toBeVisible();
-        return panel;
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { name: 'Anlagenverzeichnis', exact: true })).toBeVisible();
+        return main;
+    }
+
+    /**
+     * Seit #82 rendert der Tab beide Verzeichnisse gleichzeitig; das Panel
+     * trägt sein Verzeichnis als `data-scope` (D-10: Scope über <main>).
+     */
+    function scopePanel(main: Locator, scope: 'business' | 'private'): Locator {
+        return main.locator(`[data-testid="ea-assets-panel"][data-scope="${scope}"]`);
     }
 
     async function createAsset(page: Page, headers: Record<string, string>, name: string, businessShare: number, year: number) {
@@ -76,19 +84,20 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(business.scope).toBe('business');
         expect(privateAsset.scope).toBe('private');
 
-        const panel = await openAssets(page);
-        await expect(panel.getByRole('button', { name: 'Alle Anlagen' })).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Betriebsanlagen' })).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Privateinlagen' })).toBeVisible();
+        const main = await openAssets(page);
+        const businessPanel = scopePanel(main, 'business');
+        const privatePanel = scopePanel(main, 'private');
+        await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
+        await expect(privatePanel.getByRole('heading', { name: 'Private Güter' })).toBeVisible();
 
-        await panel.getByRole('button', { name: 'Betriebsanlagen' }).click();
-        await expect(panel.getByRole('row').filter({ hasText: businessName })).toBeVisible();
-        await expect(panel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
+        // Jedes Verzeichnis zeigt nur seine Güter; der frühere Filter entfällt.
+        // Die Listen laden nach den API-Fixtures (20 s wegen paralleler Worker).
+        await expect(businessPanel.getByRole('row').filter({ hasText: businessName })).toBeVisible({ timeout: 20_000 });
+        await expect(businessPanel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
 
-        await panel.getByRole('button', { name: 'Privateinlagen' }).click();
-        const privateRow = panel.getByRole('row').filter({ hasText: privateName });
-        await expect(privateRow).toBeVisible();
-        await expect(panel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
+        const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
+        await expect(privateRow).toBeVisible({ timeout: 20_000 });
+        await expect(privatePanel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
 
         // EUE-055: der Eigenbeleg entsteht automatisch ohne Benutzeraktion.
         // Der Button „Eigenbeleg erstellen" ist deshalb nicht mehr gerendert.
@@ -120,16 +129,16 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             response.request().method() === 'POST'
             && response.url().endsWith('/api/management/ea/assets/carry-over')
             && [200, 201].includes(response.status()));
-        await panel.getByRole('button', { name: 'Jahr übernehmen' }).click();
+        await privatePanel.getByRole('button', { name: 'Jahr übernehmen' }).click();
         expect((await carryOverResponse).ok()).toBe(true);
-        await expect(panel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
+        await expect(privatePanel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
 
         const tryAgain = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith('/api/management/ea/assets/carry-over'));
-        await panel.getByRole('button', { name: 'Jahr übernehmen' }).click();
+        await privatePanel.getByRole('button', { name: 'Jahr übernehmen' }).click();
         expect((await tryAgain).ok()).toBe(true);
-        await expect(panel.getByRole('status').filter({ hasText: /bereits vollständig übernommen/ })).toBeVisible();
+        await expect(privatePanel.getByRole('status').filter({ hasText: /bereits vollständig übernommen/ })).toBeVisible();
     });
 
     test('Private Einlage läuft linear über die Nutzungsdauer hinaus (EUE-055)', { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
@@ -161,17 +170,17 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // 100000 ct / 2 Jahre = 50000 ct theoretisch; 25 % betrieblich = 12500 ct.
         expect(firstBody.asset.years.every((row) => row.eigenbeleg_cents === 12500)).toBe(true);
 
-        const panel = await openAssets(page);
-        await panel.getByRole('button', { name: 'Privateinlagen' }).click();
-        const row = panel.getByRole('row').filter({ hasText: name });
-        await expect(row).toBeVisible();
+        const main = await openAssets(page);
+        const privatePanel = scopePanel(main, 'private');
+        const row = privatePanel.getByRole('row').filter({ hasText: name });
+        await expect(row).toBeVisible({ timeout: 20_000 });
         await expect(row.getByText('Eigenbeleg offen')).toBeVisible();
 
         const carryOver = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().endsWith('/api/management/ea/assets/carry-over')
             && response.ok());
-        await panel.getByRole('button', { name: 'Jahr übernehmen' }).click();
+        await privatePanel.getByRole('button', { name: 'Jahr übernehmen' }).click();
         await carryOver;
 
         const nextPlan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
@@ -202,8 +211,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(document.sha256).toBeTruthy();
 
         // Erst nach allen Fixtures mounten: SWR lädt die Listen genau einmal.
-        const panel = await openAssets(page);
-        const row = panel.getByRole('row').filter({ hasText: name });
+        const main = await openAssets(page);
+        const businessPanel = scopePanel(main, 'business');
+        const row = businessPanel.getByRole('row').filter({ hasText: name });
         await expect(row).toBeVisible();
         await row.getByRole('combobox').selectOption({ label: document.original_name });
 
@@ -213,7 +223,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             && [200, 201].includes(response.status()));
         await row.getByRole('button', { name: 'Beleg anhängen' }).click();
         expect((await attached).ok()).toBe(true);
-        await expect(panel.getByRole('status').filter({ hasText: document.original_name })).toBeVisible();
+        await expect(businessPanel.getByRole('status').filter({ hasText: document.original_name })).toBeVisible();
 
         const attachedList = row.getByTestId('ea-asset-documents');
         await expect(attachedList.getByText(document.original_name)).toBeVisible({ timeout: 10_000 });
@@ -222,6 +232,6 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents/${document.id}`));
         await row.getByRole('button', { name: 'Lösen' }).click();
         expect((await detached).ok()).toBe(true);
-        await expect(panel.getByRole('status').filter({ hasText: /gelöst/ })).toBeVisible();
+        await expect(businessPanel.getByRole('status').filter({ hasText: /gelöst/ })).toBeVisible();
     });
 });

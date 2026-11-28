@@ -1,0 +1,117 @@
+import { test, expect, type Locator } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * Portal #81/D-95: Buchungsarten sind je Brand verwaltbar, und die Richtung
+ * ergibt sich aus der Art (Ausgabe-Dialog vs. Einnahme-Dialog) statt aus einem
+ * Richtungs-Select im Formular.
+ *
+ * Der Test läuft gegen das geteilte E2E-Brand; jede Art trägt deshalb einen
+ * eindeutigen Namen je Lauf und wird am Ende wieder entfernt, damit spätere
+ * Läufe keine Dubletten sehen.
+ */
+test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = { email: '', password: '' };
+
+    // Die Arten-Liste ist brandweit und wird als **ganze Liste** per PUT
+    // geschrieben. Zwei parallele Projekte (Desktop + Mobile) würden sich
+    // gegenseitig die frisch angelegte Art überschreiben, weil der zweite
+    // Schreiber seinen Stand ohne die Zeile des ersten sendet. Der Ablauf ist
+    // geräteunabhängig und in `EaKindsSettingsPanel.test.tsx` zusätzlich
+    // abgedeckt, deshalb läuft er genau einmal.
+    test.skip(({ isMobile }) => isMobile, 'Brandweite Liste: parallele Projekte überschreiben sich beim vollen PUT');
+
+    test.beforeEach(async ({ request }) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    test('Art anlegen, speichern, wiederfinden und entfernen', { tag: ['@feature:ea-booking-kinds'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        const kindName = `E2E-Art-${Date.now()}`;
+
+        /** Die Ausgaben-Art-Eingaben in genau der Reihenfolge, die das Formular rendert. */
+        const expenseArtInputs = (panel: Locator): Locator =>
+            panel.getByLabel(/^Art \d+ \(Ausgaben\)$/);
+
+        const indexOfKind = async (panel: Locator): Promise<number> => {
+            const index = await expenseArtInputs(panel).evaluateAll(
+                (inputs, name) => inputs.findIndex((input) => (input as HTMLInputElement).value === name),
+                kindName,
+            );
+            expect(index, `Die Art ${kindName} steht im Formular`).toBeGreaterThanOrEqual(0);
+            return index;
+        };
+
+        await auth.login(superAdmin.email, superAdmin.password);
+        await sidebar.navigateTo('EA Rechnung');
+
+        await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();
+
+        const panel = page.getByTestId('ea-kinds-settings-panel');
+        await expect(panel.getByRole('heading', { name: 'Arten der Buchhaltung' })).toBeVisible({ timeout: 20_000 });
+
+        // Die Erfolgsmeldung liegt im Wrapper um das Formular, nicht im
+        // Formular selbst (`data-testid` sitzt am <form>).
+        const main = page.getByRole('main');
+        const savedMessage = main.getByText('Die Arten wurden gespeichert.', { exact: true });
+
+        await test.step('Ausgaben-Art anlegen', async () => {
+            await panel.getByRole('button', { name: 'Ausgaben-Art hinzufügen' }).click();
+            await expenseArtInputs(panel).last().fill(kindName);
+            await panel.getByRole('button', { name: 'Arten speichern' }).click();
+            await expect(savedMessage).toBeVisible({ timeout: 20_000 });
+        });
+
+        await test.step('Die Art ist nach dem Neuladen noch da', async () => {
+            await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+            await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();
+            await expect(panel.getByRole('heading', { name: 'Arten der Buchhaltung' })).toBeVisible({ timeout: 20_000 });
+
+            const kinds = await page.request.get('/api/management/ea/kinds');
+            expect(kinds.ok()).toBe(true);
+            const body = await kinds.json() as { expense: { type: string }[] };
+            expect(body.expense.map((kind) => kind.type)).toContain(kindName);
+        });
+
+        await test.step('Die Richtung folgt der Art: nur der Ausgabe-Dialog kennt sie', async () => {
+            await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+
+            await main.getByRole('button', { name: '+ Ausgabe' }).click();
+            const expenseDialog = main.getByRole('dialog', { name: 'Neue Ausgabe' });
+            // `getByLabel('Art')` wäre mehrdeutig (Feld „Zahlungsart"), und der
+            // Pflicht-Stern steht im Accessible Name („Art *").
+            await expect(expenseDialog.locator('select[name="kindType"]')).toContainText(kindName);
+            await expenseDialog.getByRole('button', { name: 'Schließen' }).click();
+            await expect(expenseDialog).toHaveCount(0);
+
+            await main.getByRole('button', { name: '+ Einnahme' }).click();
+            const incomeDialog = main.getByRole('dialog', { name: 'Neue Einnahme' });
+            await expect(incomeDialog.locator('select[name="kindType"]')).not.toContainText(kindName);
+            await incomeDialog.getByRole('button', { name: 'Schließen' }).click();
+        });
+
+        await test.step('Art entfernen wirkt dauerhaft', async () => {
+            await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();
+            await expect(panel.getByRole('heading', { name: 'Arten der Buchhaltung' })).toBeVisible({ timeout: 20_000 });
+
+            const rowNumber = 1 + await indexOfKind(panel);
+            await panel.getByRole('button', { name: `Art ${rowNumber} (Ausgaben) entfernen` }).click();
+            await panel.getByRole('button', { name: 'Arten speichern' }).click();
+            await expect(savedMessage).toBeVisible({ timeout: 20_000 });
+
+            const kinds = await page.request.get('/api/management/ea/kinds');
+            expect(kinds.ok()).toBe(true);
+            const body = await kinds.json() as { expense: { type: string }[] };
+            expect(body.expense.map((kind) => kind.type)).not.toContain(kindName);
+        });
+    });
+});

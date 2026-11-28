@@ -11,7 +11,7 @@
 
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
-import { seedGallery, seedGalleryGroup, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
+import { seedEaBookkeeping, seedGallery, seedGalleryGroup, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -105,16 +105,83 @@ export const uiReviewConfig: UiReviewConfig = {
         },
         {
             name: 'ea-buchungen',
+            path: '/steuern?bereich=buchungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Einnahmen Ausgaben Rechnung cockpit: month rail, month KPIs, year overview and the Buchungen tab with three dedicated entry buttons (Ausgabe, Einnahme, Rechnung). No generic booking form.',
+        },
+        {
+            name: 'ea-ausgabe-dialog',
+            path: '/steuern?bereich=buchungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Dedicated expense dialog: fixed direction, date and receipt required, business share as a 5-%-step number field with live private share.',
+            nav: [{kind: 'click', target: 'role=button[name="+ Ausgabe"]', waitFor: 'role=dialog[name="Neue Ausgabe"]'}],
+        },
+        {
+            name: 'ea-einnahme-dialog',
+            path: '/steuern?bereich=buchungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Dedicated income dialog: fixed direction, date and receipt required, business share as a 5-%-step number field with live private share.',
+            nav: [{kind: 'click', target: 'role=button[name="+ Einnahme"]', waitFor: 'role=dialog[name="Neue Einnahme"]'}],
+        },
+        {
+            name: 'ea-rechnung-dialog',
+            path: '/steuern?bereich=buchungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Dedicated invoice dialog: invoice number/date/amount, optional PDF upload, unpaid preparations and explicit payment-date transition.',
+            nav: [{kind: 'click', target: 'role=button[name="Rechnung erstellen"]', waitFor: 'role=dialog[name="Rechnung vorbereiten"]'}],
+        },
+        {
+            name: 'ea-eigenbeleg-dialog',
             path: '/steuern',
             states: ['filled'],
             auth: 'admin',
-            note: 'Einnahmen Ausgaben Rechnung cockpit: month rail, month KPIs, year overview and the Buchungen tab with the new-entry form.',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Guided Eigenbeleg dialog: date, description, amount, 5-%-step business share and live private share; creates the receipt in the background.',
+            nav: [{kind: 'click', target: 'role=button[name="+ Eigenbeleg"]', waitFor: 'role=dialog[name="Eigenbeleg erstellen"]'}],
+        },
+        {
+            name: 'ea-anlagen',
+            path: '/steuern?bereich=anlagen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; wide tables, guided create/edit/Eigenbeleg dialogs, GWG section and depreciation projection (no calculator).',
+        },
+        {
+            name: 'ea-anlage-dialog',
+            path: '/steuern?bereich=anlagen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Dedicated asset-create dialog: required master data, 5-%-share with directory boundary, arbitrary purchase date, degressive only for new business goods, and the informational depreciation projection.',
+            nav: [{
+                kind: 'click',
+                target: 'role=button[name="Anlagegut anlegen"] >> nth=0',
+                waitFor: 'role=dialog[name="Anlagegut anlegen"]',
+            }],
+        },
+        {
+            name: 'ea-einstellungen',
+            path: '/steuern?bereich=einstellungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'EAR settings plus editable per-brand booking kinds for expense and income.',
         },
         {
             name: 'ea-wareneingang',
             path: '/steuern?bereich=wareneingang',
             states: ['filled'],
             auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Wareneingang-Tab: Liste der Wareneinkäufe mit Belegnummern und Formular für neue Einträge.',
         },
         {
@@ -122,6 +189,7 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/steuern?bereich=belege',
             states: ['filled'],
             auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Belege-Tab: privat gespeicherte Belege mit Belegnummer, Größe und Status sowie Upload-Formular.',
         },
         {
@@ -129,6 +197,7 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/steuern?bereich=monat',
             states: ['filled'],
             auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Monat-Tab: Monatsabschluss mit Zeilen E/A/WEB/FR, Summen, Prüfhinweisen mit Lösungswegen, SV/ESt-Block und Stundenbuch.',
         },
         {
@@ -136,6 +205,7 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/steuern?bereich=auswertungen',
             states: ['filled'],
             auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Auswertungen-Tab: Umsatz, Kosten und Marge je Kunde und Projekt sowie der Monatsverlauf.',
         },
         {
@@ -143,6 +213,7 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/steuern?bereich=antraege',
             states: ['filled'],
             auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Anträge-Tab: erfasste Vorgänge mit Status und Formular für neue Anträge.',
         },
         {
@@ -150,7 +221,17 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/steuern?bereich=signatur',
             states: ['filled'],
             auth: 'admin',
-            note: 'Signatur-Tab: Signaturstatus je Monat, gekennzeichnete Testanbieter und Formular zum Erfassen einer Signatur.',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Signatur-Tab: Signaturstatus je Monat mit deutschem Status und Datum, gekennzeichnete Testanbieter und eigener Dialog zum Erfassen einer vorhandenen Signatur.',
+        },
+        {
+            name: 'ea-signatur-dialog',
+            path: '/steuern?bereich=signatur',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Signatur-Dialog: dokumentiert eine bereits erfolgte externe Signatur, Anbieter, optionaler Beleg und Notiz; die Belegvollständigkeit bleibt serverseitig erzwungen.',
+            nav: [{kind: 'click', target: 'role=button[name="Signatur erfassen"]', waitFor: 'role=dialog[name="Signatur erfassen"]'}],
         },
         {
             name: 'projects-board',

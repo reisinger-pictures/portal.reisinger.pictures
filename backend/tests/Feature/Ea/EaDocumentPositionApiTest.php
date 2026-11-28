@@ -40,14 +40,13 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
         }
 
-        // Zwei Positionen mit gemeinsamer Belegnummer → zwei eigene Entnahmen.
-        $entnahmen = EaEntry::forCurrentBrand()
+        // #82: beide Positionen sind privat (0 % betrieblich). Sie werden im
+        // privaten Verzeichnis ausschließlich per Eigenbeleg dokumentiert und
+        // erzeugen keine Entnahme-Buchung.
+        $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('receipt_no', 'R-SPLIT-1')
             ->where('kind_type', 'Entnahme')
-            ->get();
-        $this->assertCount(2, $entnahmen);
-        $amounts = $entnahmen->pluck('amount_cents')->map(static fn (mixed $c): int => (int) $c)->sort()->values()->all();
-        $this->assertSame([60000, 240000], $amounts);
+            ->count());
 
         $listed = $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/documents')
@@ -58,10 +57,7 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assertSame(20000, $listed['remaining_cents']);
         $this->assertCount(2, $listed['positions']);
         $this->assertArrayNotHasKey('storage_path', $listed);
-        $this->assertSame(
-            $entnahmen->pluck('id')->map(static fn (mixed $id): int => (int) $id)->sort()->values()->all(),
-            $listed['linked_entry_ids'],
-        );
+        $this->assertSame([], $listed['linked_entry_ids']);
     }
 
     public function test_over_allocation_is_refused(): void
@@ -112,7 +108,7 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $asset = EaAsset::forCurrentBrand()->findOrFail($assetId);
         $this->assertSame(240000, (int) $asset->cost_cents);
         $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
-        $this->assertSame(2, EaEntry::forCurrentBrand()
+        $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('receipt_no', 'R-DELETE')->where('kind_type', 'Entnahme')->count());
 
         $positions = $this->withHeaders($this->bearer($token))
@@ -282,11 +278,10 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             $this->assertNull($asset->fresh()->ea_asset_group_id);
             $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
         }
-        $entnahmen = EaEntry::forCurrentBrand()
-            ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->get();
-        $this->assertCount(2, $entnahmen);
-        $this->assertSame([60000, 240000], $entnahmen->pluck('amount_cents')
-            ->map(static fn (mixed $c): int => (int) $c)->sort()->values()->all());
+        // #82: nach dem Detach liegen wieder private Güter vor — Eigenbelege
+        // ohne Entnahme-Buchung.
+        $this->assertSame(0, EaEntry::forCurrentBrand()
+            ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->count());
     }
 
     private function document(string $receiptNo, int $totalCents, int $year = 2026, ?string $brand = null): EaDocument

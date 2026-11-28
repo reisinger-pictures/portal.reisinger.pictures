@@ -66,13 +66,15 @@ export default function EaReferencePanel({reference, isLoading, error, onRetry}:
         );
     }
 
+    // The key is a stable string, not the label: a JSX label stringifies to
+    // `[object Object]`, so using it as the key made every card collide.
     const catalogFacts = [
-        {label: <Trans>Ausgaben-Arten</Trans>, value: reference.expense_kinds.length},
-        {label: <Trans>Einnahmen-Arten</Trans>, value: reference.income_kinds.length},
-        {label: <Trans>Umsatzsteuer-Arten</Trans>, value: reference.vat_kinds.length},
-        {label: <Trans>Fahrzeugtypen</Trans>, value: reference.vehicle_types.length},
-        {label: <Trans>Reiseziele</Trans>, value: reference.travel.countries.length},
-        {label: <Trans>Feiertage</Trans>, value: reference.holidays.length},
+        {key: 'expense_kinds', label: <Trans>Ausgaben-Arten</Trans>, value: reference.expense_kinds.length},
+        {key: 'income_kinds', label: <Trans>Einnahmen-Arten</Trans>, value: reference.income_kinds.length},
+        {key: 'vat_kinds', label: <Trans>Umsatzsteuer-Arten</Trans>, value: reference.vat_kinds.length},
+        {key: 'vehicle_types', label: <Trans>Fahrzeugtypen</Trans>, value: reference.vehicle_types.length},
+        {key: 'travel_countries', label: <Trans>Reiseziele</Trans>, value: reference.travel.countries.length},
+        {key: 'holidays', label: <Trans>Feiertage</Trans>, value: reference.holidays.length},
     ];
 
     const businessYear = reference.business_year;
@@ -92,7 +94,7 @@ export default function EaReferencePanel({reference, isLoading, error, onRetry}:
 
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-2">
                     {catalogFacts.map((fact) => (
-                        <div key={String(fact.label)} className="rounded-box border border-base-300 p-3">
+                        <div key={fact.key} className="rounded-box border border-base-300 p-3">
                             <div className="text-sm opacity-60">{fact.label}</div>
                             <div className="text-xl font-bold">{fact.value}</div>
                         </div>

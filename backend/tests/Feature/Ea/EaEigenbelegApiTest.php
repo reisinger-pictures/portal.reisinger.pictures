@@ -4,12 +4,40 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
+use Illuminate\Support\Facades\Storage;
 
-/** Portal #31 — Eigenbeleg als Ausgabe mit Journal-Fallback 9230. */
+/**
+ * Portal #31 — Eigenbeleg als Ausgabe mit Journal-Fallback 9230.
+ *
+ * Portal #91: der Monats-Eigenbeleg ist zugleich der Belegnachweis. Er wird
+ * als verschlüsseltes `EaDocument` gespeichert und bekommt eine generierte
+ * Belegnummer, damit die Vollständigkeitsprüfung den Monat freigibt.
+ */
 class EaEigenbelegApiTest extends EaBookkeepingTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+    }
+
+    /** @return array<string, mixed> */
+    private function monthPayload(): array
+    {
+        return [
+            'year' => 2026,
+            'month' => 5,
+            'day' => 17,
+            'description' => 'Porto ohne Fremdbeleg',
+            'amount_cents' => 350,
+            'business_share' => 100,
+        ];
+    }
+
     public function test_store_creates_a_brand_scoped_expense_with_fallback_code(): void
     {
         $token = $this->tokenFor();
@@ -96,5 +124,103 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
             'year' => 2026, 'month' => 5, 'day' => 5,
             'description' => 'Porto', 'amount_cents' => 100,
         ])->assertUnauthorized();
+    }
+
+    /**
+     * F10: der Monats-Eigenbeleg ist ein echter, verschlüsselter Beleg. Die
+     * Buchung trägt die generierte Belegnummer, der Beleg dieselbe Nummer im
+     * selben Brand/Jahr/Monat — und der #91-Gate gibt Signatur und PDF frei.
+     */
+    public function test_store_persists_an_encrypted_document_that_unlocks_the_month(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/eigenbelege', $this->monthPayload());
+
+        $response->assertCreated();
+
+        $entryId = (int) $response->json('entry.id');
+        $receiptNo = $response->json('entry.receipt_no');
+        $this->assertIsString($receiptNo);
+        $this->assertSame(sprintf('EB-2026-05-%d', $entryId), $receiptNo);
+
+        $document = $response->json('document');
+        $this->assertIsArray($document);
+        $this->assertArrayNotHasKey('storage_path', $document);
+        $this->assertArrayNotHasKey('path', $document);
+        $this->assertSame($receiptNo, $document['receipt_no']);
+        $this->assertSame(2026, $document['year']);
+        $this->assertSame(5, $document['month']);
+        $this->assertSame('application/pdf', $document['mime_type']);
+        $this->assertSame('uploaded', $document['status']);
+
+        $this->assertDatabaseHas('ea_entries', [
+            'id' => $entryId,
+            'brand' => BrandRegistry::currentId(),
+            'receipt_no' => $receiptNo,
+        ]);
+        $this->assertDatabaseHas('ea_documents', [
+            'id' => $document['id'],
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => $receiptNo,
+        ]);
+
+        // Die Datei liegt als gebundener Chiffre-Envelope, nicht als PDF.
+        $stored = EaDocument::forCurrentBrand()->findOrFail($document['id']);
+        Storage::disk('local')->assertExists($stored->storage_path);
+        $raw = Storage::disk('local')->get($stored->storage_path);
+        $this->assertIsString($raw);
+        $this->assertStringNotContainsString('%PDF', $raw);
+
+        $plain = app(BoundFileEncryption::class)->read(
+            $stored->storage_path,
+            BrandRegistry::currentId(),
+            (string) $stored->id,
+        );
+        $this->assertStringStartsWith('%PDF', $plain);
+
+        $this->assertDatabaseHas('ea_audit_logs', [
+            'action' => 'created', 'subject_type' => 'ea_entry', 'subject_id' => $entryId,
+        ]);
+        $this->assertDatabaseHas('ea_audit_logs', [
+            'action' => 'eigenbeleg_created',
+            'subject_type' => 'ea_document',
+            'subject_id' => $document['id'],
+        ]);
+
+        // #91: Signatur und Monatsbericht sind jetzt möglich.
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/signatures', [
+            'year' => 2026,
+            'month' => 5,
+            'provider' => 'Externe Signatur',
+            'status' => 'signed',
+        ])->assertOk()->assertJsonPath('signature.status', 'signed');
+
+        $this->withHeaders($this->bearer($token))
+            ->get('/api/management/ea/pdf/month?year=2026&month=5')
+            ->assertOk();
+    }
+
+    /**
+     * F10: schlägt die Chiffre-Persistenz fehl, bleibt keine halbe Buchung und
+     * kein halber Beleg zurück — und kein Audit-Eintrag.
+     */
+    public function test_store_leaves_no_entry_or_document_when_the_encrypted_file_cannot_be_written(): void
+    {
+        $brand = BrandRegistry::currentId();
+        // Ein Dateiname dort, wo die Verschlüsselung ihr Verzeichnis erwartet:
+        // der Storage-Schreibvorgang scheitert nach dem Anlegen der Zeile.
+        Storage::disk('local')->put('ea/'.$brand.'/eigenbeleg', 'blocked');
+
+        $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson('/api/management/ea/eigenbelege', $this->monthPayload())
+            ->assertStatus(500);
+
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_audit_logs', 0);
     }
 }

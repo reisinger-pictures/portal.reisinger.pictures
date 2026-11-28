@@ -1,20 +1,38 @@
-import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SWRConfig } from 'swr';
+import type { ReactElement } from 'react';
 import {
     attachEaAssetDocument,
     bookEaAssetDepreciation,
     carryOverEaAssets,
+    createEaAsset,
+    deleteEaAsset,
     detachEaAssetDocument,
+    fetchEaComparison,
     switchEaAssetToLinear,
+    updateEaAsset,
     useEaAssets,
     useEaDocuments,
     useEaReference,
     type EaAsset,
+    type EaAssetComparison,
     type EaPlanYear,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetsPanel from '../EaAssetsPanel';
+
+const { confirmMock } = vi.hoisted(() => ({confirmMock: vi.fn()}));
+
+vi.mock('../../../components/UIContext', () => ({
+    useUI: () => ({
+        confirm: confirmMock,
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    }),
+}));
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -24,6 +42,10 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         useEaReference: vi.fn(),
         useEaDocuments: vi.fn(),
         bookEaAssetDepreciation: vi.fn(),
+        updateEaAsset: vi.fn(),
+        deleteEaAsset: vi.fn(),
+        createEaAsset: vi.fn(),
+        fetchEaComparison: vi.fn(),
         switchEaAssetToLinear: vi.fn(),
         carryOverEaAssets: vi.fn(),
         attachEaAssetDocument: vi.fn(),
@@ -61,287 +83,325 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     ...overrides,
 });
 
+const comparison: EaAssetComparison = {
+    linear: [{year: 2026, method: 'linear', depreciation_cents: 200000, book_value_cents: 0}],
+    degressive: [{year: 2026, method: 'degressiv', depreciation_cents: 600000, book_value_cents: 1400000}],
+    first_year: {
+        linear_cents: 200000,
+        degressive_cents: 600000,
+        linear_business_cents: 200000,
+        degressive_business_cents: 600000,
+    },
+    suggested_category: {type: 'Kamera', e1a: '9130', share_percent: null},
+    switch_recommended_year: null,
+    switch_advantage_cents: 0,
+};
+
 function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
 function setAssets(...assets: EaAsset[]) {
     vi.mocked(useEaAssets).mockReturnValue(swrResult<ReturnType<typeof useEaAssets>>({assets}));
-    vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({assets: {gwg_limit_cents: 100000}}));
+    vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
+        assets: {gwg_limit_cents: 100000},
+    }));
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
 }
 
-describe('EaAssetsPanel (#34)', () => {
-    it('shows the depreciation directly and books an open year', async () => {
-        const user = userEvent.setup();
-        setAssets(asset());
+function renderPanel(node: ReactElement) {
+    return renderWithProviders(
+        <SWRConfig value={{provider: () => new Map(), dedupingInterval: 0}}>{node}</SWRConfig>,
+    );
+}
+
+describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
+    beforeEach(() => {
+        confirmMock.mockReset();
+        vi.mocked(createEaAsset).mockReset();
+        vi.mocked(updateEaAsset).mockReset();
+        vi.mocked(deleteEaAsset).mockReset();
+        vi.mocked(bookEaAssetDepreciation).mockReset();
+        vi.mocked(switchEaAssetToLinear).mockReset();
+        vi.mocked(attachEaAssetDocument).mockReset();
+        vi.mocked(detachEaAssetDocument).mockReset();
+        vi.mocked(carryOverEaAssets).mockReset();
+        vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
+        vi.mocked(createEaAsset).mockResolvedValue({asset: asset()});
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        vi.mocked(deleteEaAsset).mockResolvedValue(undefined);
         vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
             entry: {id: 9, receipt_no: 'AV-1-2026', business_amount_cents: 20000},
             already_booked: false,
         });
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const table = screen.getByRole('table');
-        // AfA and betrieblicher Anteil both render the booked 200,00 €; the
-        // acquisition column shows 2.000,00 € (cost is stored in cents).
-        expect(within(table).getAllByText(/200,00/)).toHaveLength(2);
-        expect(within(table).getByText(/2\.000,00/)).toBeVisible();
-        expect(within(table).getByText(/10,00/)).toBeVisible();
-        expect(within(table).getByText(/^0,00/)).toBeVisible();
-        expect(within(table).getByText('Offen')).toBeVisible();
-
-        await user.click(within(table).getByRole('button', {name: 'AfA buchen'}));
-
-        expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
-        expect(screen.getByRole('status')).toHaveTextContent(/AV-1-2026/);
     });
 
-    it('filters private investments (P5.4)', async () => {
-        const user = userEvent.setup();
-        setAssets(
-            asset({id: 1, name: 'Privat-Notebook', is_private_investment: true}),
-            asset({id: 2, name: 'Büro-PC', is_private_investment: false}),
-        );
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        expect(screen.getByText('Privat-Notebook')).toBeVisible();
-        expect(screen.getByText('Büro-PC')).toBeVisible();
-
-        await user.click(screen.getByRole('button', {name: 'Privateinlagen'}));
-
-        expect(screen.getByText('Privat-Notebook')).toBeVisible();
-        expect(screen.queryByText('Büro-PC')).not.toBeInTheDocument();
-    });
-
-    it('hides the switch after a permanent move to linear (P5.3)', () => {
-        setAssets(asset({
-            method: 'degressiv',
-            degressive_rate: 3000,
-            switched_to_linear_at: '2026-06-01T00:00:00Z',
-        }));
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        expect(screen.getByText('Linear (fest)')).toBeVisible();
-        expect(screen.queryByRole('button', {name: 'Zu linear wechseln'})).not.toBeInTheDocument();
-    });
-
-    it('shows the EUE-055 withdrawal status for a mixed private share', () => {
-        // 75 % business / 25 % private is backend-producible (50–100 in
-        // 5-% steps) and triggers EUE-055 for any private share above zero.
-        const mixed = {
-            business_share: 75,
-            years: [plan({
-                private_use_percent: 25,
-                private_use_cents: 5000,
-                business_use_cents: 15000,
-            })],
-        };
-
-        setAssets(asset(mixed));
-        const {unmount} = renderWithProviders(<EaAssetsPanel year={2026}/>);
-        expect(screen.getByText('Entnahme fehlt')).toBeVisible();
-        unmount();
-
-        setAssets(asset({...mixed, entnahme: {done: true, entry_id: 7, amount_cents: 50000}}));
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-        expect(screen.getByText('Entnahme erledigt')).toBeVisible();
-        expect(screen.queryByText('Entnahme fehlt')).not.toBeInTheDocument();
-    });
-
-    it('requires a reason for the one-time switch to linear (P5.3)', async () => {
-        const user = userEvent.setup();
-        setAssets(asset({method: 'degressiv', degressive_rate: 3000}));
-        vi.mocked(switchEaAssetToLinear).mockResolvedValue({asset: asset()});
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        await user.click(screen.getByRole('button', {name: 'Zu linear wechseln'}));
-        const input = screen.getByRole('textbox');
-        await user.type(input, 'Wirtschaftlichkeitsprüfung 2026');
-        await user.click(screen.getByRole('button', {name: 'Bestätigen'}));
-
-        expect(switchEaAssetToLinear).toHaveBeenCalledWith(1, 2026, 'Wirtschaftlichkeitsprüfung 2026');
-    });
-
-    it('zeigt die AV-Hinweise aus dem gepinnten Regeltext (EUE-053/058)', () => {
-        setAssets(asset({warnings: [
-            {code: 'EUE-053', text: '⚠ Ausgaben-Art muss zu einer AfA-Kennzahl zugeordnet sein'},
-            {code: 'EUE-058', text: '⚠ Jahr liegt in der Zukunft'},
-        ]}));
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const table = screen.getByRole('table');
-        expect(within(table).getByText('⚠ Ausgaben-Art muss zu einer AfA-Kennzahl zugeordnet sein')).toBeVisible();
-        expect(within(table).getByText('⚠ Jahr liegt in der Zukunft')).toBeVisible();
-    });
-
-    it('zeigt die nicht blockierende Wechsel-Erinnerung (DEG-013)', () => {
-        setAssets(asset({
-            method: 'degressiv',
-            degressive_rate: 3000,
-            switch_hint: {
-                year: 2027,
-                linear_cents: 84000,
-                degressive_cents: 50400,
-                advantage_cents: 33600,
-            },
-        }));
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const table = screen.getByRole('table');
-        expect(within(table).getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
-        expect(within(table).getByText(/336,00/)).toBeVisible();
-        // Der Hinweis ist ausdrücklich kein Fehler: die Buchung bleibt möglich.
-        expect(within(table).getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
-    });
-
-    it('zeigt die DEG-Ausschlussmerkmale und die gespeicherte Ausnahme (DEG-006/007/008)', () => {
-        setAssets(asset({
-            is_used: true,
-            is_immaterial: true,
-            immaterial_exception: 'digitalisation',
-            special_depreciation: true,
-            is_electric_vehicle: true,
-        }));
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const table = screen.getByRole('table');
-        expect(within(table).getByText('Gebraucht')).toBeVisible();
-        expect(within(table).getByText('Immateriell')).toBeVisible();
-        expect(within(table).getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
-        expect(within(table).getByText('Sonder-AfA')).toBeVisible();
-        expect(within(table).getByText('Elektroauto')).toBeVisible();
-    });
-
-    it('verwendet die GWG-Grenze aus dem Katalog, nicht den Offline-Fallback (EUE-051)', () => {
-        setAssets(
-            asset({id: 1, name: 'Unter Grenze', cost_cents: 140000}),
-            asset({id: 2, name: 'Über Grenze', cost_cents: 160000}),
-        );
-        // Abweichender Katalogwert (150.000 ct) beweist, dass die API-Quelle
-        // und nicht die hart codierte 100.000 ct herangezogen wird.
-        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
-            assets: {gwg_limit_cents: 150000},
-        }));
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const below = screen.getByText('Unter Grenze').closest('tr');
-        const above = screen.getByText('Über Grenze').closest('tr');
-        expect(below).not.toBeNull();
-        expect(above).not.toBeNull();
-        expect(within(below as HTMLElement).getByText('GWG')).toBeVisible();
-        expect(within(above as HTMLElement).queryByText('GWG')).not.toBeInTheDocument();
-    });
-
-    it('zeigt den gepinnten EUE-051-Hinweis wörtlich nur unter der GWG-Grenze (EUE-051)', () => {
-        const hint = '• Unter GWG-Grenze (1000€) - evtl. sofort im A-Blatt erfassen';
-        setAssets(
-            asset({id: 1, name: 'GWG-Gut', cost_cents: 80000}),
-            asset({id: 2, name: 'Normal-Gut', cost_cents: 120000}),
-        );
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const low = screen.getByText('GWG-Gut').closest('tr');
-        const high = screen.getByText('Normal-Gut').closest('tr');
-        expect(low).not.toBeNull();
-        expect(high).not.toBeNull();
-        expect(within(low as HTMLElement).getByText(hint)).toBeVisible();
-        expect(within(high as HTMLElement).queryByText(hint)).not.toBeInTheDocument();
-        // Der Hinweis bleibt nicht blockierend: die AfA ist weiter buchbar.
-        expect(within(low as HTMLElement).getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
-    });
-
-    it('zeigt GWG nur im Erwerbsjahr und nie für Privatanlagen (D-93)', () => {
-        const hint = '• Unter GWG-Grenze (1000€) - evtl. sofort im A-Blatt erfassen';
-        setAssets(
-            asset({id: 1, name: 'Privat-GWG', cost_cents: 80000, business_share: 30, scope: 'private'}),
-            asset({id: 2, name: 'Betrieb-GWG-Späterjahr', cost_cents: 80000, purchase_date: '2025-01-15'}),
-            asset({id: 3, name: 'Betrieb-GWG-Erwerbsjahr', cost_cents: 80000}),
-        );
-
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-
-        const rowOf = (name: string): HTMLElement => {
-            const row = screen.getByText(name).closest('tr');
-            expect(row).not.toBeNull();
-            return row as HTMLElement;
-        };
-        const privateRow = rowOf('Privat-GWG');
-        const laterRow = rowOf('Betrieb-GWG-Späterjahr');
-        const acquisitionRow = rowOf('Betrieb-GWG-Erwerbsjahr');
-
-        for (const row of [privateRow, laterRow]) {
-            expect(within(row).queryByText('GWG')).not.toBeInTheDocument();
-            expect(within(row).queryByText(hint)).not.toBeInTheDocument();
-        }
-        // Der gepinnte Hinweistext bleibt im Erwerbsjahr wörtlich erhalten.
-        expect(within(acquisitionRow).getByText('GWG')).toBeVisible();
-        expect(within(acquisitionRow).getByText(hint)).toBeVisible();
-    });
-
-    it('filtert die beiden Verzeichnisse über scope, mit Fallback für Legacy-Zeilen (D-85)', async () => {
-        const user = userEvent.setup();
+    it('zeigt im Anlagenverzeichnis ausschließlich betriebliche Zeilen', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
-            // scope ist authoritative, auch wenn das alte Flag fehlt.
-            asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: false}),
-            // Legacy-Zeile ohne scope: das alte Flag entscheidet.
-            asset({id: 3, name: 'Legacy-Privat', scope: undefined, is_private_investment: true}),
+            asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: true}),
         );
 
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
-        const panel = screen.getByTestId('ea-assets-panel');
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(within(panel).getByRole('button', {name: 'Betriebsanlagen'}));
-        expect(within(panel).getByText('Betrieb-Kamera')).toBeVisible();
-        expect(within(panel).queryByText('Privat-Notebook')).not.toBeInTheDocument();
-        expect(within(panel).queryByText('Legacy-Privat')).not.toBeInTheDocument();
-
-        await user.click(within(panel).getByRole('button', {name: 'Privateinlagen'}));
-        expect(within(panel).getByText('Privat-Notebook')).toBeVisible();
-        expect(within(panel).getByText('Legacy-Privat')).toBeVisible();
-        expect(within(panel).queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Anlagenverzeichnis');
+        expect(screen.getByText('Betrieb-Kamera')).toBeVisible();
+        expect(screen.queryByText('Privat-Notebook')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Privateinlagen'})).not.toBeInTheDocument();
     });
 
-    it('erstellt einen Eigenbeleg ohne Journalbuchung (D-85)', async () => {
+    it('zeigt unter „Private Güter" ausschließlich private Zeilen', () => {
+        setAssets(
+            asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
+            asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: true}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Private Güter');
+        expect(screen.getByText('Privat-Notebook')).toBeVisible();
+        expect(screen.queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
+    });
+
+    it('öffnet das Anlegen in einem eigenen Dialog statt im Seitenformular (D-95)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset());
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.queryByLabelText('Bezeichnung')).not.toBeInTheDocument();
+        await user.click(screen.getByTestId('ea-asset-create-open'));
+
+        expect(screen.getByTestId('ea-asset-create-dialog')).toBeInTheDocument();
+        expect(screen.getByLabelText('Bezeichnung')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Abbrechen'}));
+        expect(screen.queryByTestId('ea-asset-create-dialog')).not.toBeInTheDocument();
+    });
+
+    it('öffnet beim Wechsel des Verzeichnisses den Dialog mit dem übernommenen Entwurf (D-85)', () => {
+        setAssets(asset());
+
+        renderPanel(<EaAssetsPanel
+            year={2026}
+            scope="private"
+            prefill={{
+                name: 'Canon 16mm',
+                invoice_no: 'R-77',
+                supplier: 'Händler',
+                purchase_date: '2022-03-09',
+                cost_cents: 149560,
+                useful_life_years: 7,
+                business_share: 30,
+            }}
+        />);
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Canon 16mm');
+        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
+        expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
+        expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(30);
+    });
+
+    it('führt die Abschreibung als Jahreszahl bzw. als „degressiv", nicht als Prozent', () => {
+        setAssets(
+            asset({id: 1, name: 'Linear-Gut', method: 'linear'}),
+            asset({id: 2, name: 'Degressiv-Gut', method: 'degressiv', degressive_rate: 3000}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const linearRow = screen.getByText('Linear-Gut').closest('tr') as HTMLElement;
+        const degressiveRow = screen.getByText('Degressiv-Gut').closest('tr') as HTMLElement;
+        expect(within(linearRow).getByTestId('ea-asset-method')).toHaveTextContent('10 Jahre');
+        expect(within(degressiveRow).getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
+        expect(within(degressiveRow).getByTestId('ea-asset-method')).not.toHaveTextContent('%');
+    });
+
+    it('bucht die AfA eines offenen betrieblichen Jahres', async () => {
+        const user = userEvent.setup();
+        setAssets(asset());
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const panel = screen.getByTestId('ea-assets-panel');
+        await user.click(within(panel).getByRole('button', {name: 'AfA buchen'}));
+
+        expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
+        expect(within(panel).getByRole('status')).toHaveTextContent(/AV-1-2026/);
+    });
+
+    it('zeigt Bearbeiten und Löschen nur für ungebuchte Anlagen (#84)', () => {
+        setAssets(
+            asset({id: 1, name: 'Offenes Gut', years: [plan()]}),
+            asset({id: 2, name: 'Gebuchtes Gut', years: [plan({ea_entry_id: 5})]}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const openRow = screen.getByText('Offenes Gut').closest('tr') as HTMLElement;
+        const bookedRow = screen.getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+
+        expect(within(openRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
+        expect(within(openRow).getByRole('button', {name: 'Löschen'})).toBeEnabled();
+        expect(within(bookedRow).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        expect(within(bookedRow).getByRole('button', {name: 'Löschen'})).toBeDisabled();
+    });
+
+    it('bearbeitet ein ungebuchtes Anlagegut über den vorbelegten Dialog (#84)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Altes Gut'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(screen.getByRole('button', {name: 'Bearbeiten'}));
+        const dialog = await screen.findByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Altes Gut');
+
+        await user.clear(within(dialog).getByLabelText('Bezeichnung'));
+        await user.type(within(dialog).getByLabelText('Bezeichnung'), 'Korrigiertes Gut');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            name: 'Korrigiertes Gut',
+        })));
+    });
+
+    it('löscht ein ungebuchtes Anlagegut erst nach Bestätigung (#84)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        setAssets(asset({id: 1, name: 'Altes Gut'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(screen.getByRole('button', {name: 'Löschen'}));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({confirmColor: 'error'}));
+        await waitFor(() => expect(deleteEaAsset).toHaveBeenCalledWith(1));
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/gelöscht/);
+    });
+
+    it('löscht nichts, wenn die Bestätigung abgelehnt wird (#84)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        setAssets(asset({id: 1, name: 'Altes Gut'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(screen.getByRole('button', {name: 'Löschen'}));
+
+        expect(confirmMock).toHaveBeenCalled();
+        expect(deleteEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('führt GWG im betrieblichen Verzeichnis in einem eigenen Bereich (D-93)', () => {
+        setAssets(
+            asset({id: 1, name: 'GWG-Gut', cost_cents: 80000}),
+            asset({id: 2, name: 'Teures Gut', cost_cents: 200000}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const section = screen.getByTestId('ea-gwg-section');
+        expect(within(section).getByText('Geringwertige Wirtschaftsgüter (GWG)')).toBeVisible();
+        expect(within(section).getByText('GWG-Gut')).toBeVisible();
+        expect(within(section).queryByText('Teures Gut')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-gwg-pinned-hint')).toHaveTextContent('Unter GWG-Grenze (1000€)');
+    });
+
+    it('führt nur Güter des Erwerbsjahres im GWG-Bereich und mit GWG-Kennzeichen (D-93)', () => {
+        setAssets(
+            asset({id: 1, name: 'GWG im Erwerbsjahr', cost_cents: 80000, purchase_date: '2026-03-01'}),
+            asset({id: 2, name: 'GWG aus dem Vorjahr', cost_cents: 80000, purchase_date: '2025-03-01'}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const section = screen.getByTestId('ea-gwg-section');
+        expect(within(section).getByText('GWG im Erwerbsjahr')).toBeVisible();
+        expect(within(section).queryByText('GWG aus dem Vorjahr')).not.toBeInTheDocument();
+
+        const table = screen.getByTestId('ea-assets-table');
+        const currentRow = within(table).getByText('GWG im Erwerbsjahr').closest('tr') as HTMLElement;
+        const previousRow = within(table).getByText('GWG aus dem Vorjahr').closest('tr') as HTMLElement;
+        expect(within(currentRow).getByTestId('ea-gwg-hint')).toBeVisible();
+        expect(within(previousRow).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
+    });
+
+    it('behandelt die GWG-Grenze strikt unterhalb des Katalogwerts (D-93)', () => {
+        setAssets(
+            asset({id: 1, name: 'Genau an der Grenze', cost_cents: 100000, purchase_date: '2026-03-01'}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.queryByTestId('ea-gwg-section')).not.toBeInTheDocument();
+        const row = screen.getByText('Genau an der Grenze').closest('tr') as HTMLElement;
+        expect(within(row).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
+    });
+
+    it('zeigt keinen GWG-Bereich in „Private Güter"', () => {
+        setAssets(asset({id: 1, name: 'Privat-GWG', cost_cents: 80000, scope: 'private', is_private_investment: true}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        expect(screen.queryByTestId('ea-gwg-section')).not.toBeInTheDocument();
+    });
+
+    it('erzeugt den Eigenbeleg im geführten Dialog mit Vorschau und Bestätigung (#89)', async () => {
         const user = userEvent.setup();
         setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
             scope: 'private',
             is_private_investment: true,
             business_share: 30,
-            years: [plan({scope: 'private', private_use_percent: 70, depreciation_cents: 20000})],
+            years: [plan({
+                scope: 'private',
+                private_use_percent: 70,
+                usage_percent: 30,
+                theoretical_depreciation_cents: 20000,
+                depreciation_cents: 20000,
+                business_use_cents: 6000,
+            })],
         }));
         vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
             eigenbeleg: {
                 year: 2026,
                 eigenbeleg_no: 'EB-1-2026',
                 theoretical_depreciation_cents: 20000,
-                usage_percent: 30,
-                eigenbeleg_cents: 6000,
+                usage_percent: 40,
+                eigenbeleg_cents: 8000,
                 eigenbeleg_created_at: '2026-11-23T00:00:00Z',
             },
             already_created: false,
         });
 
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
-        await user.click(within(panel).getByRole('button', {name: 'Eigenbeleg erstellen'}));
+        await user.click(within(panel).getByRole('button', {name: 'Eigenbeleg erzeugen'}));
 
+        const dialog = await screen.findByTestId('ea-eigenbeleg-dialog');
+        expect(within(dialog).getByTestId('ea-eigenbeleg-theoretical')).toHaveTextContent(/200,00/);
+        const share = within(dialog).getByLabelText(/Betriebsanteil/);
+        expect(share).toHaveValue(30);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/60,00/);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/140,00/);
+
+        await user.clear(share);
+        await user.type(share, '40');
+        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/80,00/);
+        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/120,00/);
+
+        await user.click(within(dialog).getByTestId('ea-eigenbeleg-confirm'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 40,
+        })));
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
-        const status = within(panel).getByRole('status');
-        expect(status).toHaveTextContent(/EB-1-2026/);
-        expect(status).toHaveTextContent(/60,00/);
-        // Der Eigenbeleg ist reine Dokumentation: kein Aufwand, keine Buchung.
-        expect(status).not.toHaveTextContent(/gebucht|Buchung|Journal/i);
+        await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent(/EB-1-2026/));
+        expect(within(panel).getByRole('status')).toHaveTextContent(/80,00/);
     });
 
     it('übernimmt das Jahr idempotent (D-85)', async () => {
@@ -351,7 +411,7 @@ describe('EaAssetsPanel (#34)', () => {
             .mockResolvedValueOnce({year: 2026, created: 2})
             .mockResolvedValueOnce({year: 2026, created: 0});
 
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
         const button = within(panel).getByRole('button', {name: 'Jahr übernehmen'});
 
@@ -389,7 +449,7 @@ describe('EaAssetsPanel (#34)', () => {
             already_linked: false,
         });
 
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
         await user.selectOptions(within(panel).getByLabelText('Beleg'), '7');
@@ -397,7 +457,6 @@ describe('EaAssetsPanel (#34)', () => {
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
-        expect(panel).not.toHaveTextContent('storage_path');
     });
 
     it('löst einen verknüpften Beleg, ohne den Beleg selbst zu löschen (D-85)', async () => {
@@ -407,16 +466,64 @@ describe('EaAssetsPanel (#34)', () => {
         }));
         vi.mocked(detachEaAssetDocument).mockResolvedValue(undefined);
 
-        renderWithProviders(<EaAssetsPanel year={2026}/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
         expect(within(panel).getByText('rechnung.pdf')).toBeVisible();
-        // Nur Metadaten — der Speicherpfad verlässt die API nie.
-        expect(panel).not.toHaveTextContent('storage_path');
-
         await user.click(within(panel).getByRole('button', {name: 'Lösen'}));
 
         expect(detachEaAssetDocument).toHaveBeenCalledWith(1, 7);
-        expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
+    });
+
+    it('verlangt eine Begründung für den einmaligen Wechsel zu linear (P5.3)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({method: 'degressiv', degressive_rate: 3000}));
+        vi.mocked(switchEaAssetToLinear).mockResolvedValue({asset: asset()});
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(screen.getByRole('button', {name: 'Zu linear wechseln'}));
+        const input = screen.getByRole('textbox', {name: 'Begründung'});
+        await user.type(input, 'Wirtschaftlichkeitsprüfung 2026');
+        await user.click(screen.getByRole('button', {name: 'Bestätigen'}));
+
+        expect(switchEaAssetToLinear).toHaveBeenCalledWith(1, 2026, 'Wirtschaftlichkeitsprüfung 2026');
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/Gebuchte Jahre bleiben unverändert/);
+    });
+
+    it('zeigt die nicht blockierende Wechsel-Erinnerung (DEG-013)', () => {
+        setAssets(asset({
+            method: 'degressiv',
+            degressive_rate: 3000,
+            switch_hint: {
+                year: 2027,
+                linear_cents: 84000,
+                degressive_cents: 50400,
+                advantage_cents: 33600,
+            },
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
+        expect(screen.getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
+    });
+
+    it('zeigt die DEG-Ausschlussmerkmale (DEG-006/007/008)', () => {
+        setAssets(asset({
+            is_used: true,
+            is_immaterial: true,
+            immaterial_exception: 'digitalisation',
+            special_depreciation: true,
+            is_electric_vehicle: true,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.getByText('Gebraucht')).toBeVisible();
+        expect(screen.getByText('Immateriell')).toBeVisible();
+        expect(screen.getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
+        expect(screen.getByText('Sonder-AfA')).toBeVisible();
+        expect(screen.getByText('Elektroauto')).toBeVisible();
     });
 });

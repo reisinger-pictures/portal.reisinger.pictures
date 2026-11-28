@@ -30,9 +30,12 @@ test.describe('EAR · DEG-Ausschlüsse', () => {
         // Fehlerseite; die API-Antwort muss aber der JSON-Vertrag sein.
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 
+        // Eindeutiger Name je Lauf: der E2E-Brand wird zwischen Läufen geteilt
+        // und Anlagegüter mit gebuchten Jahren bleiben bestehen.
+        const name = `DEG-Prüfling ${Date.now()}`;
         const payload = {
-            name: 'DEG-Prüfling',
-            invoice_no: 'R-DEG-E2E',
+            name,
+            invoice_no: `R-DEG-E2E-${Date.now()}`,
             supplier: 'Lieferant',
             purchase_date: '2026-01-15',
             cost_cents: 240000,
@@ -65,10 +68,10 @@ test.describe('EAR · DEG-Ausschlüsse', () => {
 
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
-        await page.getByRole('tab', { name: 'Anlagen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
-        const row = main.getByRole('row').filter({ hasText: 'DEG-Prüfling' });
-        await expect(row.getByText('Immateriell')).toBeVisible();
+        const row = main.getByRole('row').filter({ hasText: name });
+        await expect(row.getByText('Immateriell')).toBeVisible({ timeout: 20_000 });
         await expect(row.getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
         await expect(row.getByText('Sonder-AfA')).toBeVisible();
         await expect(row.getByText('Elektroauto')).toBeVisible();

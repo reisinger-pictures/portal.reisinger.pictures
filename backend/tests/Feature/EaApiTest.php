@@ -142,11 +142,13 @@ class EaApiTest extends TestCase
         $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/entries', [
             'year' => 2026,
             'month' => 5,
+            'day' => 5,
             'direction' => 'expense',
             'kind_type' => 'Software',
             'e1a_code' => '9190',
             'business_share' => 60,
             'amount_cents' => 10000,
+            'receipt_no' => 'B-1',
         ]);
 
         $response->assertCreated();

@@ -13,7 +13,11 @@ use App\Support\BrandRegistry;
 /** EUE-055: automatische Entnahme-Einnahmebuchung bei Anschaffung. */
 class EaEntnahmeApiTest extends EaBookkeepingTestCase
 {
-    public function test_a_private_share_creates_an_income_entry_under_the_asset_receipt_no(): void
+    /**
+     * #82: nur gemischte Güter (50–95 %) buchen die Entnahme; das private
+     * Verzeichnis dokumentiert ausschließlich im Eigenbeleg.
+     */
+    public function test_a_mixed_share_creates_an_income_entry_under_the_asset_receipt_no(): void
     {
         $token = $this->tokenFor();
         $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
@@ -23,7 +27,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
             'purchase_date' => '2026-01-15',
             'cost_cents' => 240000,
             'useful_life_years' => 3,
-            'business_share' => 30,
+            'business_share' => 50,
             'method' => 'linear',
         ]);
         $response->assertCreated();
@@ -36,14 +40,14 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         $this->assertSame(1, (int) $entry->month);
         $this->assertSame(15, (int) $entry->day);
         $this->assertSame(100, (int) $entry->business_share);
-        // 240000 ct × 70 % privat = 168000 ct, ganzzahlige Cent.
-        $this->assertSame(168000, (int) $entry->amount_cents);
-        $this->assertSame(168000, (int) $entry->business_amount_cents);
+        // 240000 ct × 50 % privat = 120000 ct, ganzzahlige Cent.
+        $this->assertSame(120000, (int) $entry->amount_cents);
+        $this->assertSame(120000, (int) $entry->business_amount_cents);
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
 
         $response->assertJsonPath('asset.entnahme.done', true);
         $response->assertJsonPath('asset.entnahme.entry_id', $entry->id);
-        $response->assertJsonPath('asset.entnahme.amount_cents', 168000);
+        $response->assertJsonPath('asset.entnahme.amount_cents', 120000);
     }
 
     public function test_a_fully_business_asset_gets_no_entnahme_entry(): void
@@ -111,11 +115,11 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
                 'positions' => [
                     [
                         'name' => 'Gut A', 'label' => 'A Position', 'amount_cents' => 200000,
-                        'business_share' => 0, 'useful_life_years' => 3, 'method' => 'linear',
+                        'business_share' => 50, 'useful_life_years' => 3, 'method' => 'linear',
                     ],
                     [
                         'name' => 'Gut B', 'label' => 'B Position', 'amount_cents' => 100000,
-                        'business_share' => 0, 'useful_life_years' => 3, 'method' => 'linear',
+                        'business_share' => 50, 'useful_life_years' => 3, 'method' => 'linear',
                     ],
                 ],
             ])->assertCreated();
@@ -133,7 +137,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         // Entnahme darf EUE-055 auslösen.
         $this->assertFalse($service->status($assets['Gut A'])['done']);
         $this->assertTrue($service->status($assets['Gut B'])['done']);
-        $this->assertSame(100000, $service->status($assets['Gut B'])['amount_cents']);
+        $this->assertSame(50000, $service->status($assets['Gut B'])['amount_cents']);
 
         $rows = $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/assets')->assertOk()->json('assets');
@@ -173,7 +177,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
             'purchase_date' => '2026-01-15',
             'cost_cents' => 240000,
             'useful_life_years' => 3,
-            'business_share' => 30,
+            'business_share' => 50,
             'method' => 'linear',
         ]);
         $response->assertCreated();

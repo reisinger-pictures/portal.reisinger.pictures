@@ -41,9 +41,9 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
             );
         }
 
-        // Die einzige Buchung ist die EUE-055-Entnahme, nicht der Eigenbeleg.
-        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
-        $this->assertSame('OBJ-1', EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
+        // #82: ein privates Gut erzeugt keine Entnahme-Buchung — der Eigenbeleg
+        // bleibt reine Dokumentation im privaten Anlageverzeichnis ("Private Güter").
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
         $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('status', 'booked')->count());
     }
 
@@ -93,8 +93,7 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
         $response->assertJsonPath('already_created', true);
         $response->assertJsonPath('eigenbeleg.eigenbeleg_cents', (int) $row->eigenbeleg_cents);
         $this->assertSame($createdAt, $row->refresh()->eigenbeleg_created_at?->toIso8601String());
-        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
-        $this->assertSame('PG-1', EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
     }
 
     public function test_carry_over_creates_a_private_eigenbeleg_without_user_action(): void
@@ -124,7 +123,6 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
         $this->assertNotNull($row->eigenbeleg_created_at);
         $this->assertSame(30, (int) $row->usage_percent);
         $this->assertSame(Share::apply((int) $row->depreciation_cents, 30), (int) $row->eigenbeleg_cents);
-        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
-        $this->assertSame('FP-1', EaEntry::forCurrentBrand()->firstOrFail()->receipt_no);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
     }
 }

@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { APIRequestContext } from '@playwright/test';
 import { E2ESessionHelper } from '../e2e/helpers/E2ESessionHelper';
+import { browserAuthHeadersFromRequest } from '../e2e/helpers/BrowserAuthHeaders';
 import { MailpitHelper } from '../e2e/helpers/MailpitHelper';
 
 /** Short random suffix so repeated runs never collide on unique constraints. */
@@ -82,6 +83,16 @@ let galleryCache: SeededGallery | null = null;
 let selectionGalleryCache: SeededGallery | null = null;
 let notifiedGalleryCache: SeededGallery | null = null;
 let galleryGroupCache: SeededGalleryGroup | null = null;
+
+/** Representative EA bookkeeping data for the full UI/UX review. */
+type SeededEaBookkeeping = {
+    expenseReceipt: string;
+    incomeReceipt: string;
+    businessAsset: string;
+    privateAsset: string;
+    invoiceNumber: string;
+};
+let eaBookkeepingCache: SeededEaBookkeeping | null = null;
 
 /**
  * Create one admin invite and resolve its magic-link token from Mailpit. The
@@ -452,4 +463,108 @@ export async function seedGalleryGroup(request: APIRequestContext): Promise<Seed
 
     galleryGroupCache = { id: String(id) };
     return galleryGroupCache;
+}
+
+/**
+ * Filled EA bookkeeping state for the whole UI/UX review: business and private
+ * bookings, one business and one private asset, a private receipt and an unpaid
+ * invoice preparation. All calls use the same real admin API as the UI.
+ */
+export async function seedEaBookkeeping(request: APIRequestContext): Promise<SeededEaBookkeeping> {
+    if (eaBookkeepingCache) return eaBookkeepingCache;
+
+    // Fixed identities, not a random suffix: every screenshot test seeds, and
+    // random receipts made a repeated run accumulate duplicate bookings until
+    // the lists were several screens long. The seed now only creates what is
+    // missing, so one run shows exactly one review dataset.
+    const expenseReceipt = 'UI-R-EXP';
+    const incomeReceipt = 'UI-R-INC';
+    const businessAsset = 'UI Review Kamera';
+    const privateAsset = 'UI Review Privatkamera';
+    const invoiceNumber = 'UI-INV';
+
+    const helper = new E2ESessionHelper(request);
+    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const headers = {'Accept': 'application/json', 'Cookie': cookie, ...await browserAuthHeadersFromRequest(request)};
+    const post = async (path: string, data: Record<string, unknown>): Promise<void> => {
+        const response = await request.post(path, {data, headers});
+        if (!response.ok()) {
+            throw new Error(`UI-review EA seed: POST ${path} failed (${response.status()}): ${await response.text()}`);
+        }
+    };
+    /** Reads one existing collection; a read failure is a seed error, not "empty". */
+    const list = async <T>(path: string, key: string): Promise<T[]> => {
+        const response = await request.get(path, {headers});
+        if (!response.ok()) {
+            throw new Error(`UI-review EA seed: GET ${path} failed (${response.status()}): ${await response.text()}`);
+        }
+        return ((await response.json()) as Record<string, T[]>)[key] ?? [];
+    };
+
+    const receipts = new Set(
+        (await list<{receipt_no: string | null}>('/api/management/ea/entries?year=2026', 'entries'))
+            .map((entry) => entry.receipt_no),
+    );
+    if (!receipts.has(expenseReceipt)) {
+        await post('/api/management/ea/entries', {
+            year: 2026, month: 5, day: 5, direction: 'expense', kind_type: 'Software',
+            category: 'Software', description: 'UI Review Ausgabe – Lizenz',
+            business_share: 70, amount_cents: 12000, receipt_no: expenseReceipt,
+            payment_method: 'Bank', note: 'UI Review Ausgabe',
+        });
+    }
+    if (!receipts.has(incomeReceipt)) {
+        await post('/api/management/ea/entries', {
+            year: 2026, month: 5, day: 12, direction: 'income', kind_type: 'Dienstleistung',
+            category: 'Dienstleistung', description: 'UI Review Einnahme – Shooting',
+            business_share: 100, amount_cents: 250000, receipt_no: incomeReceipt,
+            note: 'UI Review Einnahme',
+        });
+    }
+
+    const assetNames = new Set(
+        (await list<{name: string}>('/api/management/ea/assets', 'assets')).map((asset) => asset.name),
+    );
+    if (!assetNames.has(businessAsset)) {
+        await post('/api/management/ea/assets', {
+            name: businessAsset, invoice_no: 'UI-ASSET', supplier: 'UI Review Lieferant',
+            purchase_date: '2026-02-15', cost_cents: 240000, useful_life_years: 7,
+            business_share: 70, method: 'degressive', degressive_rate: 3000, is_used: false,
+        });
+    }
+    if (!assetNames.has(privateAsset)) {
+        await post('/api/management/ea/assets', {
+            name: privateAsset, invoice_no: 'UI-PRIVATE', supplier: 'UI Review Lieferant',
+            purchase_date: '2022-06-10', cost_cents: 90000, useful_life_years: 5,
+            business_share: 0, method: 'linear',
+        });
+    }
+
+    const invoiceNumbers = new Set(
+        (await list<{invoice_number: string}>('/api/management/ea/invoice-preparations?year=2026', 'preparations'))
+            .map((preparation) => preparation.invoice_number),
+    );
+    if (!invoiceNumbers.has(invoiceNumber)) {
+        await post('/api/management/ea/invoice-preparations', {
+            invoice_number: invoiceNumber, year: 2026, month: 5, day: 15,
+            amount_cents: 350000, note: 'UI Review unbezahlte Rechnung',
+        });
+    }
+
+    // Minimal valid PDF bytes; the document endpoint stores them encrypted in
+    // private storage and only exposes metadata to the review UI.
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+    const upload = await request.post('/api/management/ea/documents', {
+        headers,
+        multipart: {
+            file: {name: 'ui-review-eigenbeleg.pdf', mimeType: 'application/pdf', buffer: pdf},
+            year: '2026', month: '5', receipt_no: expenseReceipt,
+        },
+    });
+    if (!upload.ok()) {
+        throw new Error(`UI-review EA seed: document upload failed (${upload.status()}): ${await upload.text()}`);
+    }
+
+    eaBookkeepingCache = {expenseReceipt, incomeReceipt, businessAsset, privateAsset, invoiceNumber};
+    return eaBookkeepingCache;
 }

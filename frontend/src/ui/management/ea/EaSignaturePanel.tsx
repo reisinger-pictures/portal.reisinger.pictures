@@ -1,60 +1,50 @@
 import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { formatLocaleDate } from '../../../logic/utils';
 import {
-    createEaSignature,
     useEaDocuments,
     useEaSignatures,
 } from '../../../logic/useEa';
+import EaSignatureDialog from './EaSignatureDialog';
 
 interface Props {
     year: number;
     month: number;
+    /** Tab navigation offered by the 422 guidance inside the dialog. */
+    onOpenReceipts?: () => void;
+    onOpenMonth?: () => void;
 }
-
-interface FormState {
-    provider: string;
-    documentId: string;
-    note: string;
-}
-
-const INITIAL: FormState = {provider: 'signaturdienst', documentId: '', note: ''};
 
 const isTestProvider = (provider: string): boolean => provider.toLowerCase().includes('test');
 
-export default function EaSignaturePanel({year, month}: Props) {
+/** Same German mapping as the month panel (`none`, `pending`, `signed`, `failed`). */
+function signatureStatusLabel(status: string): string {
+    switch (status) {
+        case 'signed': return t`vorhanden`;
+        case 'pending': return t`ausstehend`;
+        case 'failed': return t`fehlgeschlagen`;
+        case 'none': return t`keine`;
+        default: return t`unbekannt`;
+    }
+}
+
+/** `signed_at` is an ISO timestamp; the overview shows the German calendar date. */
+function signedAtLabel(value: string | null): string {
+    if (value === null) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : formatLocaleDate(date);
+}
+
+export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMonth}: Props) {
     const signatures = useEaSignatures(year);
     const documents = useEaDocuments(year);
-    const [form, setForm] = useState<FormState>(INITIAL);
-    const [isSaving, setIsSaving] = useState(false);
-    const [saveError, setSaveError] = useState<string | null>(null);
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [lastWasTest, setLastWasTest] = useState(false);
 
-    const update = (key: keyof FormState, value: string) => {
-        setForm((current) => ({...current, [key]: value}));
-    };
-
-    const submit = async () => {
-        if (form.provider === '' || isSaving) return;
-        setIsSaving(true);
-        setSaveError(null);
-
-        try {
-            const result = await createEaSignature({
-                year,
-                month,
-                ea_document_id: form.documentId === '' ? null : Number(form.documentId),
-                provider: form.provider,
-                note: form.note === '' ? null : form.note,
-            });
-            setLastWasTest(result.is_test || isTestProvider(form.provider));
-            setForm(INITIAL);
-            void signatures.mutate();
-        } catch {
-            setSaveError(t`Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg und versuchen Sie es erneut.`);
-        } finally {
-            setIsSaving(false);
-        }
+    const signed = (isTest: boolean) => {
+        setLastWasTest(isTest);
+        void signatures.mutate();
     };
 
     if (signatures.isLoading) {
@@ -92,20 +82,29 @@ export default function EaSignaturePanel({year, month}: Props) {
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
-                <h2 className="card-title text-primary"><Trans>Signatur</Trans></h2>
-                <p className="text-sm opacity-70">
-                    <Trans>Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
-                </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 className="card-title text-primary"><Trans>Signatur</Trans></h2>
+                        <p className="text-sm opacity-70">
+                            <Trans>Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
+                        </p>
+                    </div>
+                    <button type="button" className="btn btn-primary btn-sm"
+                            data-testid="ea-signature-open"
+                            onClick={() => setIsDialogOpen(true)}>
+                        <Trans>Signatur erfassen</Trans>
+                    </button>
+                </div>
 
                 {lastWasTest && (
                     <div className="alert alert-warning mt-4" role="status">
-                        <span><Trans>Testmodus: Diese Signatur dient nur zur Erprobung.</Trans></span>
+                        <span><Trans>Testmodus: Die zuletzt erfasste Signatur dient nur zur Erprobung.</Trans></span>
                     </div>
                 )}
 
                 {items.length === 0 ? (
                     <p className="opacity-70 mt-4">
-                        <Trans>Noch keine Signaturen erfasst. Wählen Sie unten einen Anbieter für den Monat.</Trans>
+                        <Trans>Noch keine Signaturen erfasst. Erfassen Sie die vorhandene Signatur eines Monats über die Schaltfläche „Signatur erfassen“.</Trans>
                     </p>
                 ) : (
                     <div className="overflow-x-auto mt-4">
@@ -129,8 +128,8 @@ export default function EaSignaturePanel({year, month}: Props) {
                                                 <span className="badge badge-warning badge-outline ml-2"><Trans>Test</Trans></span>
                                             )}
                                         </td>
-                                        <td>{signature.status}</td>
-                                        <td>{signature.signed_at ?? '—'}</td>
+                                        <td>{signatureStatusLabel(signature.status)}</td>
+                                        <td>{signedAtLabel(signature.signed_at)}</td>
                                         <td>{signature.note ?? '—'}</td>
                                     </tr>
                                 ))}
@@ -139,47 +138,17 @@ export default function EaSignaturePanel({year, month}: Props) {
                     </div>
                 )}
 
-                <div className="divider my-4"/>
-
-                <h3 className="font-semibold"><Trans>Signatur erfassen</Trans></h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Anbieter</Trans></span>
-                        <select className="select select-bordered" value={form.provider}
-                            onChange={(event) => update('provider', event.target.value)} required>
-                            <option value="signaturdienst"><Trans>Signaturdienst</Trans></option>
-                            <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Beleg</Trans></span>
-                        <select className="select select-bordered" value={form.documentId}
-                            onChange={(event) => update('documentId', event.target.value)}>
-                            <option value="">—</option>
-                            {availableDocuments.map((document) => (
-                                <option key={document.id} value={document.id}>{document.original_name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control md:col-span-2">
-                        <span className="label-text"><Trans>Notiz</Trans></span>
-                        <input type="text" className="input input-bordered"
-                            value={form.note} onChange={(event) => update('note', event.target.value)}/>
-                    </label>
-                </div>
-
-                {saveError && (
-                    <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
+                {isDialogOpen && (
+                    <EaSignatureDialog
+                        year={year}
+                        month={month}
+                        documents={availableDocuments}
+                        onClose={() => setIsDialogOpen(false)}
+                        onSigned={signed}
+                        onOpenReceipts={onOpenReceipts}
+                        onOpenMonth={onOpenMonth}
+                    />
                 )}
-
-                <div className="mt-4">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={form.provider === '' || isSaving}>
-                        <Trans>Signatur speichern</Trans>
-                    </button>
-                    <p className="text-sm opacity-70 mt-2">
-                        <Trans>Der Beleg ist optional. Ohne passenden Beleg lässt sich die Signatur später trotzdem zuordnen.</Trans>
-                    </p>
-                </div>
             </div>
         </div>
     );
