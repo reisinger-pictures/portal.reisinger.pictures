@@ -176,6 +176,20 @@ function stubObjectUrl() {
     return {createObjectURL, revokeObjectURL};
 }
 
+/**
+ * The cockpit defaults to the running month, so month-specific assertions pin
+ * the date instead of depending on the day the suite runs.
+ */
+async function withFakeDate(isoDate: string, run: () => void | Promise<void>) {
+    vi.useFakeTimers({toFake: ['Date']});
+    vi.setSystemTime(new Date(isoDate));
+    try {
+        await run();
+    } finally {
+        vi.useRealTimers();
+    }
+}
+
 describe('ManagementEaView EAR completion UI', () => {
     beforeEach(() => {
         vi.mocked(apiDownload).mockReset();
@@ -207,33 +221,35 @@ describe('ManagementEaView EAR completion UI', () => {
     });
 
     it('shows the missing receipts of an incomplete month instead of a raw JSON page (#91)', async () => {
-        mockHooks();
-        vi.mocked(apiDownload).mockRejectedValue(Object.assign(
-            new Error('Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.'),
-            {
-                status: 422,
-                info: {
-                    message: 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
-                    error: 'Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.',
-                    missing_receipts: ['R-1', 'R-2'],
-                    count: 2,
+        await withFakeDate('2026-05-10T12:00:00', async () => {
+            mockHooks();
+            vi.mocked(apiDownload).mockRejectedValue(Object.assign(
+                new Error('Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.'),
+                {
+                    status: 422,
+                    info: {
+                        message: 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                        error: 'Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.',
+                        missing_receipts: ['R-1', 'R-2'],
+                        count: 2,
+                    },
                 },
-            },
-        ));
-        const {createObjectURL} = stubObjectUrl();
-        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+            ));
+            const {createObjectURL} = stubObjectUrl();
+            const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-        renderView();
-        await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+            renderView();
+            await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
 
-        const message = await screen.findByText(/Der Monat 05\/2026 ist unvollständig: 2 Beleg\(e\) fehlen/);
-        const alert = message.closest('[role="alert"]');
-        expect(alert).not.toBeNull();
-        expect(alert).toHaveTextContent('Fehlende Belege: 2');
-        expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
-        expect(createObjectURL).not.toHaveBeenCalled();
-        expect(click).not.toHaveBeenCalled();
-        click.mockRestore();
+            const message = await screen.findByText(/Der Monat 05\/2026 ist unvollständig: 2 Beleg\(e\) fehlen/);
+            const alert = message.closest('[role="alert"]');
+            expect(alert).not.toBeNull();
+            expect(alert).toHaveTextContent('Fehlende Belege: 2');
+            expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
+            expect(createObjectURL).not.toHaveBeenCalled();
+            expect(click).not.toHaveBeenCalled();
+            click.mockRestore();
+        });
     });
 
     it('falls back to a German message when the failure carries no JSON body (#91)', async () => {
@@ -249,21 +265,23 @@ describe('ManagementEaView EAR completion UI', () => {
     });
 
     it('downloads the month report as a blob with the server filename (#91)', async () => {
-        mockHooks();
-        const blob = new Blob(['%PDF-1.4'], {type: 'application/pdf'});
-        vi.mocked(apiDownload).mockResolvedValue({blob, filename: 'Monatsbericht-2026-5.pdf'});
-        const {createObjectURL, revokeObjectURL} = stubObjectUrl();
-        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        await withFakeDate('2026-05-10T12:00:00', async () => {
+            mockHooks();
+            const blob = new Blob(['%PDF-1.4'], {type: 'application/pdf'});
+            vi.mocked(apiDownload).mockResolvedValue({blob, filename: 'Monatsbericht-2026-5.pdf'});
+            const {createObjectURL, revokeObjectURL} = stubObjectUrl();
+            const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-        renderView();
-        await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+            renderView();
+            await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
 
-        await waitFor(() => expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5'));
-        await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
-        expect(click).toHaveBeenCalledTimes(1);
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:month-pdf');
-        expect(screen.queryByText(/ist unvollständig/)).not.toBeInTheDocument();
-        click.mockRestore();
+            await waitFor(() => expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5'));
+            await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
+            expect(click).toHaveBeenCalledTimes(1);
+            expect(revokeObjectURL).toHaveBeenCalledWith('blob:month-pdf');
+            expect(screen.queryByText(/ist unvollständig/)).not.toBeInTheDocument();
+            click.mockRestore();
+        });
     });
 
     it('shows the business-vs-private bar and the open-documents / unsigned footer', () => {
@@ -278,34 +296,36 @@ describe('ManagementEaView EAR completion UI', () => {
     });
 
     it('creates an Eigenbeleg from the month header dialog', async () => {
-        mockHooks();
-        vi.mocked(createEaEigenbeleg).mockResolvedValue({
-            entry: {
-                id: 2, year: 2026, month: 5, day: 5, direction: 'expense', kind_type: 'Eigenbeleg',
-                e1a_code: null, business_share: 100, amount_cents: 1234, business_amount_cents: 1234,
-                vat_kind: null, payment_method: null, project: null, customer: null, receipt_no: null, note: null,
-            },
-        });
-        renderView();
+        await withFakeDate('2026-05-10T12:00:00', async () => {
+            mockHooks();
+            vi.mocked(createEaEigenbeleg).mockResolvedValue({
+                entry: {
+                    id: 2, year: 2026, month: 5, day: 5, direction: 'expense', kind_type: 'Eigenbeleg',
+                    e1a_code: null, business_share: 100, amount_cents: 1234, business_amount_cents: 1234,
+                    vat_kind: null, payment_method: null, project: null, customer: null, receipt_no: null, note: null,
+                },
+            });
+            renderView();
 
-        await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
-        const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
-        await userEvent.clear(day);
-        await userEvent.type(day, '5');
-        await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
-        await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '12.34');
-        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+            await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
+            const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+            const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
+            await userEvent.clear(day);
+            await userEvent.type(day, '5');
+            await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
+            await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '12.34');
+            await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
 
-        expect(createEaEigenbeleg).toHaveBeenCalledWith({
-            year: 2026,
-            month: 5,
-            day: 5,
-            description: 'Porto',
-            amount_cents: 1234,
-            business_share: 100,
+            expect(createEaEigenbeleg).toHaveBeenCalledWith({
+                year: 2026,
+                month: 5,
+                day: 5,
+                description: 'Porto',
+                amount_cents: 1234,
+                business_share: 100,
+            });
+            expect(await within(dialog).findByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
         });
-        expect(await within(dialog).findByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
     });
 
     it('rejects an invalid Eigenbeleg with inline German errors and no API call', async () => {

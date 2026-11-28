@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaSignature, type EaSignature } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -27,6 +27,7 @@ function renderDialog(overrides: {
     onSigned?: (isTest: boolean) => void;
     onOpenReceipts?: () => void;
     onOpenMonth?: () => void;
+    missingReceipts?: {receipts: string[]; count: number} | null;
 } = {}) {
     const onClose = overrides.onClose ?? vi.fn();
     const onSigned = overrides.onSigned ?? vi.fn();
@@ -35,6 +36,7 @@ function renderDialog(overrides: {
             year={2026}
             month={5}
             documents={[]}
+            missingReceipts={overrides.missingReceipts}
             onClose={onClose}
             onSigned={onSigned}
             onOpenReceipts={overrides.onOpenReceipts}
@@ -63,9 +65,42 @@ describe('EaSignatureDialog (#91)', () => {
         const user = userEvent.setup();
         renderDialog();
 
+        // #123: the submit button itself blocks an incomplete form.
+        expect(screen.getByTestId('ea-signature-confirm')).toBeDisabled();
         await user.click(screen.getByTestId('ea-signature-confirm'));
 
-        expect(await screen.findByText('Bitte einen Anbieter wählen')).toBeVisible();
+        expect(createEaSignature).not.toHaveBeenCalled();
+    });
+
+    it('aktiviert das Erfassen erst bei gültigem Formular (#123)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const confirm = screen.getByTestId('ea-signature-confirm');
+        expect(confirm).toBeDisabled();
+
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+
+        expect(confirm).toBeEnabled();
+    });
+
+    it('zeigt beim Öffnen noch keinen Pflichtfeldfehler (#99)', () => {
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-signature-dialog');
+        expect(within(dialog).queryByText('Bitte einen Anbieter wählen')).not.toBeInTheDocument();
+    });
+
+    it('zeigt den Pflichtfeldfehler nach Berühren und Verlassen des Feldes (#99)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-signature-dialog');
+        const provider = within(dialog).getByLabelText(/Anbieter/);
+        await user.click(provider);
+        await user.tab();
+
+        expect(await within(dialog).findByText('Bitte einen Anbieter wählen')).toBeVisible();
         expect(createEaSignature).not.toHaveBeenCalled();
     });
 
@@ -132,5 +167,20 @@ describe('EaSignatureDialog (#91)', () => {
         await user.click(screen.getByTestId('ea-signature-open-receipts'));
         expect(onOpenReceipts).toHaveBeenCalled();
         expect(onOpenMonth).not.toHaveBeenCalled();
+    });
+
+    it('prüft die geladenen Belege vorab und nennt die fehlenden Nummern, ohne die API zu rufen (#123)', async () => {
+        const user = userEvent.setup();
+        renderDialog({missingReceipts: {receipts: ['R-1', 'R-2'], count: 2}});
+
+        await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
+        await user.click(screen.getByTestId('ea-signature-confirm'));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(
+            'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.',
+        );
+        expect(alert).toHaveTextContent(/Fehlende Belege: R-1, R-2/);
+        expect(createEaSignature).not.toHaveBeenCalled();
     });
 });

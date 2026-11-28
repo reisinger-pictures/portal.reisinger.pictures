@@ -8,6 +8,7 @@ use App\Ea\Domain\EaAssetCarryOver;
 use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\DegressiveRules;
 use App\Ea\Reference\EaYear;
+use App\Ea\Reference\KzCatalogue;
 use App\Ea\Reference\ReferenceTables;
 use App\Ea\Support\EaAssetPositionKey;
 use App\Ea\Support\Share;
@@ -31,6 +32,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -526,6 +528,13 @@ class EaAssetController extends Controller
     /**
      * #34: Jahresabschlussbuchung der betrieblichen AfA eines Anlageguts.
      * Idempotent über die Verknüpfung im AfA-Jahr.
+     *
+     * #96: Die Planzeile ist die fachliche Identität der Buchung. Sie wird
+     * innerhalb der Transaktion gesperrt und danach autoritativ neu gelesen;
+     * die Prüfung am bereits geladenen Modell davor ist nur ein schneller
+     * Replay-Pfad. Ohne die Sperre sähen zwei parallele Anfragen beide
+     * „nicht gebucht“ und würden zwei Buchungen samt zwei Audit-Einträgen
+     * erzeugen.
      */
     public function bookDepreciation(Request $request, int $id): JsonResponse
     {
@@ -555,11 +564,27 @@ class EaAssetController extends Controller
             ]);
         }
 
-        if ($plan->business_use_cents <= 0) {
-            return response()->json(['error' => 'Für dieses Jahr ist keine betriebliche Abschreibung vorhanden.'], 422);
-        }
+        /** @var array{entry: EaEntry|null, already_booked: bool} $result */
+        $result = DB::transaction(function () use ($asset, $plan, $year): array {
+            $locked = EaAssetYear::forCurrentBrand()
+                ->whereKey($plan->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $entry = DB::transaction(function () use ($asset, $plan, $year): EaEntry {
+            // #96: nach der Sperre gilt nur noch der gelesene Zeilenstand. Die
+            // zweite Anfrage einer Doppelbuchung liefert die vorhandene Buchung
+            // und schreibt weder eine zweite EaEntry noch einen zweiten Audit.
+            if ($locked->ea_entry_id !== null) {
+                return [
+                    'entry' => EaEntry::forCurrentBrand()->findOrFail($locked->ea_entry_id),
+                    'already_booked' => true,
+                ];
+            }
+
+            if ((int) $locked->business_use_cents <= 0) {
+                return ['entry' => null, 'already_booked' => false];
+            }
+
             $code = $this->categoryCode((string) $asset->category);
 
             // Der Betrag ist bereits der Betriebsanteil (private_use wurde im
@@ -571,23 +596,32 @@ class EaAssetController extends Controller
                 'day' => 31,
                 'direction' => 'expense',
                 'kind_type' => 'AfA',
-                'category' => $asset->category,
+                // D-107: die AfA ist eine Systembuchung mit festem Namen;
+                // die (nullable) Anlagenkategorie ist hier keine Kategorie.
+                'category' => 'AfA',
                 'description' => 'Jahresabschluss '.$asset->name,
                 'e1a_code' => $code,
                 'business_share' => 100,
-                'amount_cents' => (int) $plan->business_use_cents,
-                'business_amount_cents' => (int) $plan->business_use_cents,
+                'amount_cents' => (int) $locked->business_use_cents,
+                'business_amount_cents' => (int) $locked->business_use_cents,
                 'receipt_no' => 'AV-'.$asset->id.'-'.$year,
                 'note' => 'Automatische AfA-Buchung aus dem Anlagegut '.$asset->name,
             ]);
 
-            $plan->forceFill(['ea_entry_id' => $entry->id, 'booked_at' => now(), 'status' => 'booked'])->save();
+            $locked->forceFill(['ea_entry_id' => $entry->id, 'booked_at' => now(), 'status' => 'booked'])->save();
             $this->audit('booked_depreciation', $asset, ['year' => $year, 'entry_id' => $entry->id]);
 
-            return $entry;
+            return ['entry' => $entry, 'already_booked' => false];
         });
 
-        return response()->json(['entry' => $this->serializeEntry($entry), 'already_booked' => false], 201);
+        if (! $result['entry'] instanceof EaEntry) {
+            return response()->json(['error' => 'Für dieses Jahr ist keine betriebliche Abschreibung vorhanden.'], 422);
+        }
+
+        return response()->json([
+            'entry' => $this->serializeEntry($result['entry']),
+            'already_booked' => $result['already_booked'],
+        ], $result['already_booked'] ? 200 : 201);
     }
 
     /**
@@ -754,7 +788,7 @@ class EaAssetController extends Controller
      */
     private function validateAsset(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => 'required|string|max:190',
             'invoice_no' => 'required|string|max:64',
             'supplier' => 'required|string|max:190',
@@ -775,6 +809,41 @@ class EaAssetController extends Controller
             'is_electric_vehicle' => 'nullable|boolean',
             'notes' => 'nullable|string|max:2000',
         ]);
+
+        // #121/D-104: ein explizit gesetztes `category` muss auf eine der
+        // AfA-Kennzahlen aus EUE-053 abbildbar sein. Eine fehlende Angabe
+        // bleibt zulässig — dann greift der Vorschlag aus
+        // EaAssetCreationService::suggestedCategory(). Eine leere Angabe
+        // zählt wie "fehlt", damit der Vorschlag auch dort greift.
+        $category = $data['category'] ?? null;
+        if (is_string($category)) {
+            $category = trim($category);
+
+            if ($category === '') {
+                unset($data['category']);
+            } else {
+                // #138: E1B-Kategorien sind eine zulässige alternative
+                // Klassifikation; die E1A-Regeln bleiben unverändert.
+                if (! $this->isAcceptedAssetCategoryCode($this->categoryCode($category))) {
+                    throw ValidationException::withMessages([
+                        'category' => 'Die Kategorie ist keiner AfA-Kennzahl zugeordnet. Bitte eine Kategorie aus dem AfA-Katalog wählen.',
+                    ]);
+                }
+
+                $data['category'] = $category;
+            }
+        }
+
+        // #121/EUE-058: ein Kaufdatum in einem Jahr nach dem aktuellen
+        // Buchungsjahr ist ein Fehler. Vergangene Jahre bleiben zulässig
+        // (D-85, Vorjahres-AfA EUE-056/057).
+        if ((int) Carbon::parse($data['purchase_date'])->format('Y') > EaYear::currentOrLast()) {
+            throw ValidationException::withMessages([
+                'purchase_date' => 'Das Kaufdatum darf nicht in einem Jahr nach dem aktuellen Buchungsjahr liegen.',
+            ]);
+        }
+
+        return $data;
     }
 
     /**
@@ -835,16 +904,59 @@ class EaAssetController extends Controller
         ]);
     }
 
+    /**
+     * KZ-Code zu einer Anlagenkategorie — aus der Katalogzeile oder aus einem
+     * Literal im category-Feld. E1B-Codes behalten ihr Präfix (`E1B 9135`),
+     * weil `E1Statement` und die Ausfüllhilfe die Zugehörigkeit daraus lesen;
+     * E1A-Codes bleiben nackt. Unbekannte Werte liefern null (fail closed).
+     */
     private function categoryCode(string $category): ?string
     {
+        $candidates = [];
+
         foreach (ReferenceTables::load()->expenseKinds() as $kind) {
-            if (($kind['type'] ?? '') === $category
-                && preg_match('/\A\d+/', (string) ($kind['e1a'] ?? ''), $matches) === 1) {
+            if (($kind['type'] ?? '') === $category) {
+                $candidates[] = (string) ($kind['e1a'] ?? '');
+                break;
+            }
+        }
+
+        $candidates[] = $category;
+
+        foreach ($candidates as $candidate) {
+            if (preg_match('/^E1B\s*(\d{4})/iu', $candidate, $matches) === 1) {
+                return 'E1B '.$matches[1];
+            }
+
+            if (preg_match('/\A\d+/', $candidate, $matches) === 1) {
                 return $matches[0];
             }
         }
 
-        return preg_match('/\A\d+/', $category, $matches) === 1 ? $matches[0] : null;
+        return null;
+    }
+
+    /**
+     * E1A-Kennzahlen aus EUE-053 bleiben maßgeblich. E1B ist eine zulässige
+     * alternative Klassifikation (EUE-100): 9135 ist in beiden Katalogen,
+     * 9500/9510/9520/9521/9530 nur in E1B. Ein Code ohne Zuordnung bleibt
+     * abgelehnt.
+     */
+    private function isAcceptedAssetCategoryCode(?string $code): bool
+    {
+        if ($code === null) {
+            return false;
+        }
+
+        if (in_array($code, (new DepreciationCalculator(new RuleValues))->afaCodes(), true)) {
+            return true;
+        }
+
+        $bare = str_starts_with(strtoupper($code), 'E1B')
+            ? trim(substr($code, 3))
+            : $code;
+
+        return in_array($bare, (new KzCatalogue)->e1bCodes(), true);
     }
 
     private function businessCents(int $cents, int $share): int
@@ -889,8 +1001,11 @@ class EaAssetController extends Controller
     /**
      * EUE-053/058: die beiden AV-Hinweise aus dem gepinnten Regeltext.
      *
-     * Die ODS zeigt ein ⚠ an, blockiert die Eingabe aber nicht — deshalb sind
-     * die Hinweise Antwortfelder und keine 422-Fehler.
+     * #121/D-104: neue Eingaben mit einer nicht abbildbaren Kategorie oder
+     * einem Kaufdatum im Zukunftsjahr lehnt `validateAsset()` mit 422 ab. Die
+     * Hinweise bleiben trotzdem Antwortfelder, weil bestehende Anlagegüter aus
+     * der Zeit vor dieser Prüfung sie weiterhin sichtbar machen müssen — sie
+     * blockieren deren Anzeige, nicht die Eingabe.
      *
      * @return list<array{code: string, text: string}>
      */
@@ -900,7 +1015,7 @@ class EaAssetController extends Controller
         $calculator = new DepreciationCalculator(new RuleValues);
 
         if ((int) $asset->useful_life_years > 1
-            && ! in_array($this->categoryCode((string) $asset->category), $calculator->afaCodes(), true)) {
+            && ! $this->isAcceptedAssetCategoryCode($this->categoryCode((string) $asset->category))) {
             $warnings[] = [
                 'code' => 'EUE-053',
                 'text' => '⚠ Ausgaben-Art muss zu einer AfA-Kennzahl zugeordnet sein',

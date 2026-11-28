@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaDocumentPositions,
     deleteEaDocumentPosition,
     setEaDocumentGroup,
+    uploadEaDocument,
     useEaAssetGroups,
     useEaDocuments,
     type EaAssetGroup,
@@ -23,6 +24,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         createEaDocumentPositions: vi.fn(),
         deleteEaDocumentPosition: vi.fn(),
         setEaDocumentGroup: vi.fn(),
+        uploadEaDocument: vi.fn(),
     };
 });
 
@@ -79,15 +81,28 @@ function setData(documents: EaDocument[], groups: EaAssetGroup[] = []) {
 }
 
 function documentRow() {
-    return screen.getByRole('row', {name: /rechnung-42\.pdf/});
+    return screen.getByTestId('ea-document-row-42');
+}
+
+function positionsDialog() {
+    return screen.queryByRole('dialog', {name: 'Aufteilung: rechnung-42.pdf'});
+}
+
+/** #102: the split editor lives behind the row action, not in the overview. */
+async function openPositions() {
+    const user = userEvent.setup();
+    await user.click(within(documentRow()).getByRole('button', {name: /^(Aufteilen|Positionen)$/}));
+    const dialog = positionsDialog();
+    if (dialog === null) throw new Error('Der Aufteilungsdialog ist nicht geöffnet.');
+    return {user, dialog};
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
 });
 
-describe('EaDocumentsPanel Positionen (#59)', () => {
-    it('listet Positionen und fasst Belegbetrag, verteilt und offen zusammen', () => {
+describe('EaDocumentsPanel Positionen (#59/#102)', () => {
+    it('zeigt in der Zeile nur den kompakten Aufteilungszustand, nicht das Formular', () => {
         setData([document({positions: [
             position(),
             position({id: 12, asset_id: 8, asset_name: 'Objektiv', label: null, amount_cents: 10000, ordinal: 2}),
@@ -95,18 +110,50 @@ describe('EaDocumentsPanel Positionen (#59)', () => {
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
         const target = documentRow();
-        const list = within(target).getByTestId('ea-document-position-list-42');
 
+        // Compact state only: amount, allocated, remaining.
+        expect(within(target).getByText(/Beleg 500,00.*verteilt 300,00.*offen 200,00/)).toBeVisible();
+        expect(within(target).getByRole('button', {name: 'Positionen'})).toBeVisible();
+        // The split form is not part of the row.
+        expect(within(target).queryByRole('button', {name: 'Beleg aufteilen'})).not.toBeInTheDocument();
+        expect(within(target).queryByTestId('ea-document-position-list-42')).not.toBeInTheDocument();
+        expect(positionsDialog()).not.toBeInTheDocument();
+    });
+
+    it('listet die Positionen erst im geöffneten Dialog und schließt ihn wieder', async () => {
+        setData([document({positions: [
+            position(),
+            position({id: 12, asset_id: 8, asset_name: 'Objektiv', label: null, amount_cents: 10000, ordinal: 2}),
+        ]})]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        const list = within(dialog).getByTestId('ea-document-position-list-42');
         expect(within(list).getByText('KameraBody')).toBeVisible();
         expect(within(list).getByText('Objektiv')).toBeVisible();
         expect(within(list).getByText(/200,00/)).toBeVisible();
-        expect(within(target).getByText(/Belegbetrag:.*verteilt:.*offen:/)).toBeVisible();
-        expect(within(target).getByText(/500,00/)).toBeVisible();
-        expect(within(target).getByText(/300,00/)).toBeVisible();
+        expect(within(dialog).getByText(/Belegbetrag:.*verteilt:.*offen:/)).toBeVisible();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+
+        expect(positionsDialog()).not.toBeInTheDocument();
+        expect(within(documentRow()).queryByRole('button', {name: 'Beleg aufteilen'})).not.toBeInTheDocument();
+    });
+
+    it('öffnet das Formular für einen noch nicht aufgeteilten Beleg über „Aufteilen“', async () => {
+        setData([document({positions: []})]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        expect(within(documentRow()).getByRole('button', {name: 'Aufteilen'})).toBeVisible();
+
+        const {dialog} = await openPositions();
+        // #123: the button only enables once the form is valid.
+        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+        expect(within(dialog).getByText('Noch keine Positionen erfasst.')).toBeVisible();
     });
 
     it('splittet einen Beleg in zwei Positionen', async () => {
-        const user = userEvent.setup();
         setData([document({positions: []})]);
         vi.mocked(createEaDocumentPositions).mockResolvedValue({
             document: {
@@ -120,26 +167,27 @@ describe('EaDocumentsPanel Positionen (#59)', () => {
         });
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
-        const target = documentRow();
+        const {user, dialog} = await openPositions();
 
-        await user.click(within(target).getByRole('button', {name: 'Position hinzufügen'}));
-        const names = within(target).getAllByRole('textbox', {name: 'Name'});
+        await user.click(within(dialog).getByRole('button', {name: 'Position hinzufügen'}));
+        const names = within(dialog).getAllByRole('textbox', {name: 'Name'});
         await user.type(names[0], 'Kamera');
         await user.type(names[1], 'Objektiv');
-        const amounts = within(target).getAllByRole('spinbutton', {name: 'Betrag in Cent'});
+        const amounts = within(dialog).getAllByRole('spinbutton', {name: 'Betrag in Cent'});
         await user.type(amounts[0], '20000');
         await user.type(amounts[1], '10000');
-        const shares = within(target).getAllByRole('combobox', {name: 'Betriebsanteil'});
+        const shares = within(dialog).getAllByRole('combobox', {name: 'Betriebsanteil'});
         await user.selectOptions(shares[0], '100');
         await user.selectOptions(shares[1], '75');
-        const years = within(target).getAllByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'});
+        const years = within(dialog).getAllByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'});
         await user.type(years[0], '10');
         await user.type(years[1], '5');
-        const labels = within(target).getAllByRole('textbox', {name: 'Bezeichnung'});
+        const labels = within(dialog).getAllByRole('textbox', {name: 'Bezeichnung'});
         await user.type(labels[0], 'Body');
         await user.type(labels[1], 'Optik');
-        await user.type(within(target).getByRole('spinbutton', {name: 'Belegbetrag in Cent'}), '30000');
-        await user.click(within(target).getByRole('button', {name: 'Beleg aufteilen'}));
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Belegbetrag in Cent'}), '30000');
+        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeEnabled();
+        await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
 
         expect(createEaDocumentPositions).toHaveBeenCalledWith(42, {
             total_cents: 30000,
@@ -148,68 +196,159 @@ describe('EaDocumentsPanel Positionen (#59)', () => {
                 {name: 'Objektiv', amount_cents: 10000, business_share: 75, useful_life_years: 5, label: 'Optik', method: 'linear'},
             ],
         });
-        expect(within(target).getByRole('status')).toHaveTextContent(/2 Positionen/);
+        expect(within(dialog).getByRole('status')).toHaveTextContent(/2 Positionen/);
+        // The confirmation is announced and the dialog stays open for the result.
+        expect(positionsDialog()).toBeVisible();
     });
 
-    it('zeigt eine Überbuchung als Fehler im Status an', async () => {
-        const user = userEvent.setup();
-        setData([document({positions: []})]);
+    it('blockiert eine Überallokation live, bevor gespeichert wird (#123)', async () => {
+        setData([document({positions: [], total_cents: 50000})]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Betrag in Cent'}), '60000');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
+
+        expect(within(dialog).getByTestId('ea-document-positions-overallocation'))
+            .toHaveTextContent('Die Positionen überschreiten den Belegbetrag');
+        const submit = within(dialog).getByRole('button', {name: 'Beleg aufteilen'});
+        expect(submit).toBeDisabled();
+
+        // The stored receipt total (500,00 €) is the cap while no total is typed.
+        await user.clear(within(dialog).getByRole('spinbutton', {name: /^Betrag in Cent/}));
+        await user.type(within(dialog).getByRole('spinbutton', {name: /^Betrag in Cent/}), '50000');
+        // `onTouched` revalidates the whole form when the field is left; the
+        // live sum message above already disappeared while typing.
+        await user.tab();
+
+        expect(within(dialog).queryByTestId('ea-document-positions-overallocation')).not.toBeInTheDocument();
+        expect(submit).toBeEnabled();
+        expect(createEaDocumentPositions).not.toHaveBeenCalled();
+    });
+
+    it('wertet einen eingetippten Belegbetrag als Obergrenze (#123)', async () => {
+        setData([document({positions: [], total_cents: null})]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Betrag in Cent'}), '30000');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Belegbetrag in Cent'}), '20000');
+
+        expect(within(dialog).getByTestId('ea-document-positions-overallocation'))
+            .toHaveTextContent('Die Positionen überschreiten den Belegbetrag');
+        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+    });
+
+    it('zeigt eine serverseitige Überbuchung als Fehler im Status an (D-90 Rückfall)', async () => {
+        // Without a stored or typed total the browser cannot know the cap, so
+        // the 422 remains the fallback and still has to be displayed.
+        setData([document({positions: [], total_cents: null})]);
         vi.mocked(createEaDocumentPositions).mockRejectedValue(Object.assign(new Error('422'), {
             status: 422,
             info: {error: 'Die Positionen übersteigen den Belegbetrag.'},
         }));
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
-        const target = documentRow();
+        const {user, dialog} = await openPositions();
 
-        await user.type(within(target).getByRole('textbox', {name: 'Name'}), 'Kamera');
-        await user.type(within(target).getByRole('spinbutton', {name: 'Betrag in Cent'}), '60000');
-        await user.type(within(target).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
-        await user.click(within(target).getByRole('button', {name: 'Beleg aufteilen'}));
+        await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Betrag in Cent'}), '60000');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
+        await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
 
-        expect(await within(target).findByRole('status'))
+        expect(await within(dialog).findByRole('status'))
             .toHaveTextContent('Die Positionen übersteigen den Belegbetrag.');
     });
 
     it('entfernt eine Position, ohne den Beleg selbst zu löschen', async () => {
-        const user = userEvent.setup();
         setData([document({positions: [position()]})]);
         vi.mocked(deleteEaDocumentPosition).mockResolvedValue(undefined);
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
-        const target = documentRow();
+        const {user, dialog} = await openPositions();
 
-        await user.click(within(target).getByRole('button', {name: 'Position entfernen'}));
+        await user.click(within(dialog).getByRole('button', {name: 'Position entfernen'}));
 
         expect(deleteEaDocumentPosition).toHaveBeenCalledWith(11);
-        expect(within(target).getByRole('status')).toHaveTextContent(/Kamera/);
+        expect(within(dialog).getByRole('status')).toHaveTextContent(/Kamera/);
     });
 
     it('ordnet einen Beleg einer Gruppe zu und löst ihn wieder', async () => {
-        const user = userEvent.setup();
         setData([document()], [group()]);
         vi.mocked(setEaDocumentGroup).mockResolvedValue({group: group()});
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
-        const target = documentRow();
+        const {user, dialog} = await openPositions();
 
-        await user.selectOptions(within(target).getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'}), '1');
-        await user.click(within(target).getByRole('button', {name: 'Zuordnen'}));
+        await user.selectOptions(within(dialog).getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'}), '1');
+        await user.click(within(dialog).getByRole('button', {name: 'Zuordnen'}));
 
         expect(setEaDocumentGroup).toHaveBeenCalledWith(42, 1);
-        expect(within(target).getByRole('status')).toHaveTextContent(/zugeordnet/);
+        expect(within(dialog).getByRole('status')).toHaveTextContent(/zugeordnet/);
 
-        await user.click(within(target).getByRole('button', {name: 'Gruppe lösen'}));
+        await user.click(within(dialog).getByRole('button', {name: 'Gruppe lösen'}));
 
         expect(setEaDocumentGroup).toHaveBeenLastCalledWith(42, null);
     });
 
-    it('deaktiviert die Aufteilung bei bereits vorhandenen Positionen', () => {
+    it('deaktiviert die Aufteilung bei bereits vorhandenen Positionen', async () => {
         setData([document({positions: [position()]})]);
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
-        const target = documentRow();
+        const {dialog} = await openPositions();
 
-        expect(within(target).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+    });
+});
+
+describe('EaDocumentsPanel Beleg-Upload (#130)', () => {
+    it('verlangt Datei, Monat und Belegnummer und sendet beide Pflichtfelder', async () => {
+        setData([]);
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: document({id: 77, month: 3, receipt_no: 'R-2026-7'}),
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+        const user = userEvent.setup();
+
+        const submit = screen.getByTestId('ea-document-upload-submit');
+        expect(submit).toBeDisabled();
+        const month = screen.getByRole('combobox', {name: 'Monat'});
+        expect(month).toBeRequired();
+        expect(month).toHaveValue('3');
+
+        const file = new File(['beleg'], 'beleg-2026.pdf', {type: 'application/pdf'});
+        await user.upload(screen.getByLabelText('Datei auswählen'), file);
+        expect(submit).toBeDisabled();
+
+        await user.type(screen.getByRole('textbox', {name: 'Belegnummer'}), 'R-2026-7');
+        expect(submit).toBeEnabled();
+
+        await user.click(submit);
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledWith({
+            file,
+            year: 2026,
+            month: 3,
+            receipt_no: 'R-2026-7',
+        }));
+    });
+
+    it('zeigt eine deutsche Pflichtmeldung, sobald das Feld verlassen wird', async () => {
+        setData([]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole('textbox', {name: 'Belegnummer'}));
+        await user.tab();
+
+        expect(await screen.findByText('Bitte eine Belegnummer angeben')).toBeVisible();
+        expect(screen.getByTestId('ea-document-upload-submit')).toBeDisabled();
     });
 });

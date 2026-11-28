@@ -130,7 +130,7 @@ const pickShootingCalculatorSettings = (payload: Record<string, unknown>): Shoot
  * Kept as a named union so the specs and `createIsolatedUser` cannot drift
  * apart on a typo'd role name.
  */
-type IsolatedUserRole = 'admin' | 'photographer' | 'client' | 'power_user' | 'customer_manager' | 'super_admin';
+type IsolatedUserRole = 'admin' | 'accounting' | 'photographer' | 'client' | 'power_user' | 'customer_manager' | 'super_admin';
 
 type VolumePresetResponse = {
     id: string | number;

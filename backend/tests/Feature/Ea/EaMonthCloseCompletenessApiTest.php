@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Ea;
+
+use App\Models\EaAuditLog;
+use App\Models\EaDocument;
+use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
+use App\Models\EaTravelTrip;
+use App\Support\BrandRegistry;
+use Illuminate\Testing\TestResponse;
+
+/**
+ * #129/#132 — der Monatsabschluss verlangt dieselbe Beleglage wie die
+ * Signatur; Reisen zählen dabei wie Journal- und Wareneingangszeilen.
+ *
+ * Ein unvollständiger Monat wird nicht gesperrt: die 422 kommt vor dem
+ * Statuswechsel, der Monat bleibt offen und ein Replay eines bereits
+ * geschlossenen Monats bleibt ein No-Op ohne zweiten Audit.
+ */
+class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
+{
+    private function entry(string $receiptNo = 'R-1', ?string $brand = null, int $year = 2026, int $month = 5): EaEntry
+    {
+        return EaEntry::create([
+            'brand' => $brand ?? BrandRegistry::currentId(),
+            'year' => $year,
+            'month' => $month,
+            'direction' => 'expense',
+            'kind_type' => 'Material',
+            'e1a_code' => '9230',
+            'business_share' => 100,
+            'amount_cents' => 1000,
+            'business_amount_cents' => 1000,
+            'description' => 'Belegpflichtiger Aufwand',
+            'receipt_no' => $receiptNo,
+        ]);
+    }
+
+    private function document(
+        string $receiptNo,
+        ?string $brand = null,
+        int $year = 2026,
+        int $month = 5,
+    ): EaDocument {
+        $brand ??= BrandRegistry::currentId();
+
+        return EaDocument::create([
+            'brand' => $brand,
+            'year' => $year,
+            'month' => $month,
+            'receipt_no' => $receiptNo,
+            'original_name' => $receiptNo.'.pdf',
+            'storage_path' => 'ea/'.$brand.'/'.$receiptNo.'.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 10,
+            'sha256' => str_pad($receiptNo, 64, '0'),
+            'status' => 'uploaded',
+        ]);
+    }
+
+    private function trip(
+        string $receiptNo,
+        ?string $brand = null,
+        int $year = 2026,
+        int $month = 5,
+    ): EaTravelTrip {
+        return EaTravelTrip::create([
+            'brand' => $brand ?? BrandRegistry::currentId(),
+            'year' => $year,
+            'month' => $month,
+            'receipt_no' => $receiptNo,
+            'vehicle' => 'Privatauto',
+            'kilometres' => 120,
+            'passengers' => 0,
+            'country' => 'Österreich',
+            'days' => 2,
+            'meals' => 1,
+            'with_receipts' => true,
+            'business_share' => 80,
+            'kilometre_cents' => 100,
+            'day_cents' => 50,
+            'night_cents' => 20,
+            'total_cents' => 170,
+            'business_cents' => 136,
+        ]);
+    }
+
+    private function close(string $token, int $year = 2026, int $month = 5): TestResponse
+    {
+        return $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/month/close', ['year' => $year, 'month' => $month]);
+    }
+
+    public function test_closing_an_incomplete_month_is_blocked_before_the_status_change(): void
+    {
+        $this->entry('R-1');
+        $token = $this->tokenFor();
+
+        $response = $this->close($token);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('missing_receipts', ['R-1'])
+            ->assertJsonPath('count', 1);
+
+        $this->assertNotEmpty($response->json('error'));
+        $this->assertStringContainsString('unvollständig', (string) $response->json('message'));
+        $this->assertStringContainsString('1 Beleg', (string) $response->json('message'));
+
+        // Kein Statuswechsel, kein Audit: der Monat bleibt abschließbar,
+        // sobald die Belege nachgereicht sind.
+        $this->assertDatabaseCount('ea_monthly_reports', 0);
+        $this->assertSame(0, EaAuditLog::where('action', 'month_closed')->count());
+    }
+
+    public function test_closing_is_allowed_when_every_entry_has_a_document(): void
+    {
+        $this->entry('R-2');
+        $this->document('R-2');
+        $token = $this->tokenFor();
+
+        $this->close($token)
+            ->assertOk()
+            ->assertJsonPath('report.status', 'closed');
+
+        $this->assertDatabaseHas('ea_monthly_reports', [
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'closed',
+        ]);
+        $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
+    }
+
+    public function test_system_bookings_stay_exempt_from_the_receipt_gate(): void
+    {
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'direction' => 'expense',
+            'kind_type' => 'AfA',
+            'business_share' => 100,
+            'amount_cents' => 1000,
+            'business_amount_cents' => 1000,
+            'description' => 'AfA Mai',
+            'receipt_no' => 'AV-1-2026',
+        ]);
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'direction' => 'expense',
+            'kind_type' => 'Entnahme',
+            'business_share' => 100,
+            'amount_cents' => 500,
+            'business_amount_cents' => 500,
+            'description' => 'Gruppen-Entnahme',
+            'receipt_no' => 'GR-1',
+        ]);
+
+        $this->close($this->tokenFor())->assertOk()->assertJsonPath('report.status', 'closed');
+    }
+
+    public function test_a_travel_without_a_document_blocks_the_close(): void
+    {
+        $this->trip('TRIP-1');
+        $token = $this->tokenFor();
+
+        $this->close($token)
+            ->assertUnprocessable()
+            ->assertJsonPath('missing_receipts', ['TRIP-1'])
+            ->assertJsonPath('count', 1);
+
+        $this->assertDatabaseCount('ea_monthly_reports', 0);
+    }
+
+    public function test_a_travel_with_a_document_in_the_same_month_allows_the_close(): void
+    {
+        $this->trip('TRIP-2');
+        $this->document('TRIP-2');
+
+        $this->close($this->tokenFor())
+            ->assertOk()
+            ->assertJsonPath('report.status', 'closed');
+    }
+
+    public function test_a_travel_document_from_another_month_does_not_cover_the_travel(): void
+    {
+        $this->trip('TRIP-6', year: 2026, month: 6);
+        $this->document('TRIP-6', year: 2026, month: 5);
+
+        $this->close($this->tokenFor(), month: 6)
+            ->assertUnprocessable()
+            ->assertJsonPath('missing_receipts', ['TRIP-6'])
+            ->assertJsonPath('count', 1);
+    }
+
+    public function test_a_travel_of_another_brand_does_not_block_the_close(): void
+    {
+        $this->trip('TRIP-FREMD', brand: self::OTHER_BRAND);
+
+        $this->close($this->tokenFor())
+            ->assertOk()
+            ->assertJsonPath('report.status', 'closed');
+    }
+
+    public function test_missing_receipts_are_reported_once_and_sorted(): void
+    {
+        $this->entry('R-9');
+        $this->trip('R-2');
+
+        $this->close($this->tokenFor())
+            ->assertUnprocessable()
+            ->assertJsonPath('missing_receipts', ['R-2', 'R-9'])
+            ->assertJsonPath('count', 2);
+    }
+
+    /**
+     * Der Idempotenz-Early-Return steht vor der Vollständigkeitsprüfung: ein
+     * bereits geschlossener Monat bleibt auch dann 200, wenn danach eine
+     * unvollständige Buchung entstanden ist — und erzeugt keinen zweiten Audit.
+     */
+    public function test_replaying_a_closed_month_stays_a_no_op(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->close($token, month: 7)->assertOk();
+
+        // Direkt am Guard vorbei, um den Zustand „geschlossen und unvollständig"
+        // herzustellen.
+        $this->entry('NACH-ABSCHLUSS', year: 2026, month: 7);
+
+        $this->close($token, month: 7)
+            ->assertOk()
+            ->assertJsonPath('report.status', 'closed');
+
+        $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
+    }
+
+    public function test_a_blocked_close_leaves_reopen_unchanged(): void
+    {
+        $this->entry('R-BLOCK');
+        $token = $this->tokenFor();
+
+        $this->close($token)->assertUnprocessable();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/month/reopen', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('reopened', false)
+            ->assertJsonPath('report', null);
+
+        $this->assertSame(0, EaAuditLog::where('action', 'month_reopened')->count());
+        $this->assertSame(0, EaMonthlyReport::forCurrentBrand()->count());
+    }
+}

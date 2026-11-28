@@ -150,7 +150,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByRole('button', {name: 'Privateinlagen'})).not.toBeInTheDocument();
     });
 
-    it('zeigt unter „Private Güter" ausschließlich private Zeilen', () => {
+    it('zeigt unter „Private Anlagen" ausschließlich private Zeilen', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
             asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: true}),
@@ -158,9 +158,81 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
 
-        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Private Güter');
+        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Private Anlagen');
         expect(screen.getByText('Privat-Notebook')).toBeVisible();
         expect(screen.queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
+    });
+
+    it('lässt in der Privat-Ansicht das redundante „Privat"-Badge und die konstanten Anteilsspalten weg (Nachtrag 2026-11-28)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
+            scope: 'private',
+            is_private_investment: true,
+            business_share: 30,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        const table = screen.getByTestId('ea-assets-table');
+        const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent ?? '');
+        expect(headers).not.toContain('Betriebl. Anteil');
+        expect(headers).not.toContain('Privatanteil');
+        const row = screen.getByText('Privat-Kamera').closest('tr') as HTMLElement;
+        expect(within(row).queryByText('Privat', {exact: true})).not.toBeInTheDocument();
+    });
+
+    it('zeigt die Anteilsspalten unverändert im betrieblichen Verzeichnis (Nachtrag 2026-11-28)', () => {
+        setAssets(asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const table = screen.getByTestId('ea-assets-table');
+        const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent ?? '');
+        expect(headers).toContain('Betriebl. Anteil');
+        expect(headers).toContain('Privatanteil');
+    });
+
+    it('hält die Statuszelle kurz und öffnet die Eigenbeleg-Details nur lesend (#101, Owner 2026-11-28)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
+            scope: 'private',
+            is_private_investment: true,
+            years: [plan({
+                scope: 'private',
+                depreciation_cents: 4273,
+                business_use_cents: 0,
+                usage_percent: 30,
+                theoretical_depreciation_cents: 14243,
+                eigenbeleg_no: 'EB-2-2026',
+                eigenbeleg_cents: 4273,
+                eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        const status = screen.getByTestId('ea-asset-status');
+        const badge = within(status).getByTestId('ea-asset-status-badge');
+        expect(badge).toHaveTextContent(/^Eigenbeleg EB-2-2026$/);
+        expect(badge).toHaveAttribute('title', expect.stringContaining('Theoretische AfA'));
+        expect(badge.getAttribute('title')).toContain('Nutzung 30 %');
+
+        await user.click(badge);
+
+        const detail = await screen.findByTestId('ea-eigenbeleg-detail-dialog');
+        expect(within(detail).getByTestId('ea-eigenbeleg-detail-values')).toHaveTextContent(/Theoretische AfA/);
+        // Read-only: kein Eingabefeld ohne den expliziten Bearbeiten-Schritt.
+        expect(within(detail).queryByLabelText('Betriebsanteil (%)')).not.toBeInTheDocument();
+        expect(within(detail).getByTestId('ea-eigenbeleg-detail-preview'))
+            .toHaveAttribute('src', expect.stringContaining('/api/management/ea/pdf/eigenbeleg?'));
+
+        await user.click(within(detail).getByTestId('ea-eigenbeleg-detail-edit'));
+
+        expect(screen.queryByTestId('ea-eigenbeleg-detail-dialog')).not.toBeInTheDocument();
+        expect(await screen.findByTestId('ea-eigenbeleg-dialog')).toBeInTheDocument();
     });
 
     it('öffnet das Anlegen in einem eigenen Dialog statt im Seitenformular (D-95)', async () => {
@@ -340,7 +412,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(row).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
     });
 
-    it('zeigt keinen GWG-Bereich in „Private Güter"', () => {
+    it('zeigt keinen GWG-Bereich in „Private Anlagen"', () => {
         setAssets(asset({id: 1, name: 'Privat-GWG', cost_cents: 80000, scope: 'private', is_private_investment: true}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
@@ -525,5 +597,68 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
         expect(screen.getByText('Sonder-AfA')).toBeVisible();
         expect(screen.getByText('Elektroauto')).toBeVisible();
+    });
+
+    it('setzt den Betriebsanteil für ausgewählte Anlagen nach Bestätigung sequenziell (Owner 2026-11-28)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        setAssets(
+            asset({id: 1, name: 'Kamera A'}),
+            asset({id: 2, name: 'Kamera B'}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const rowA = screen.getByText('Kamera A').closest('tr') as HTMLElement;
+        const rowB = screen.getByText('Kamera B').closest('tr') as HTMLElement;
+        await user.click(within(rowA).getByLabelText('Anlagegut auswählen'));
+        await user.click(within(rowB).getByLabelText('Anlagegut auswählen'));
+        expect(screen.getByTestId('ea-batch-count')).toHaveTextContent('2 ausgewählt');
+
+        const share = screen.getByTestId('ea-batch-share');
+        await user.clear(share);
+        await user.type(share, '40');
+        await user.click(screen.getByTestId('ea-batch-apply'));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Betriebsanteil für 2 Anlagen setzen?',
+        }));
+        expect(confirmMock.mock.calls[0][0].message).toContain('40 %');
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2));
+        expect(updateEaAsset).toHaveBeenNthCalledWith(1, 1, expect.objectContaining({
+            business_share: 40,
+            is_private_investment: true,
+        }));
+        expect(updateEaAsset).toHaveBeenNthCalledWith(2, 2, expect.objectContaining({
+            business_share: 40,
+            is_private_investment: true,
+        }));
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/auf 40 % gesetzt/);
+    });
+
+    it('setzt den Betriebsanteil nicht ohne Bestätigung (Owner 2026-11-28)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        setAssets(asset({id: 1, name: 'Kamera A'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = screen.getByText('Kamera A').closest('tr') as HTMLElement;
+        await user.click(within(row).getByLabelText('Anlagegut auswählen'));
+        await user.click(screen.getByTestId('ea-batch-apply'));
+
+        expect(confirmMock).toHaveBeenCalled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('verhindert die Auswahl gebuchter Anlagen bei der Batch-Änderung (Owner 2026-11-28)', () => {
+        setAssets(asset({id: 1, name: 'Gebuchtes Gut', years: [plan({ea_entry_id: 5})]}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = screen.getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        expect(within(row).getByLabelText('Anlagegut auswählen')).toBeDisabled();
     });
 });

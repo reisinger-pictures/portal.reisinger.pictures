@@ -116,6 +116,32 @@ class EaDocumentController extends Controller
             'receipt_no' => 'nullable|string|max:64',
         ]);
 
+        // #130/D-104: keinen Beleg ohne Zuordnung. Monat und Belegnummer sind
+        // Pflicht (getrimmt nicht leer); ohne sie wäre der Beleg weder einer
+        // Buchung noch einem Monat zuzuordnen. Die Antwort ist bewusst
+        // {message,error} und der Upload selbst bleibt unverändert — die OCR
+        // läuft weiterhin asynchron über den vorhandenen Endpunkt.
+        $receiptNo = is_string($data['receipt_no'] ?? null) ? trim($data['receipt_no']) : '';
+        $missing = [];
+
+        if (! isset($data['month'])) {
+            $missing[] = 'month';
+        }
+
+        if ($receiptNo === '') {
+            $missing[] = 'receipt_no';
+        }
+
+        if ($missing !== []) {
+            return response()->json([
+                'message' => 'Der Beleg braucht eine Zuordnung: Monat und Belegnummer sind erforderlich.',
+                'error' => 'Ohne Monat und Belegnummer kann der Beleg keiner Buchung zugeordnet werden.',
+                'missing' => $missing,
+            ], 422);
+        }
+
+        $data['receipt_no'] = $receiptNo;
+
         $file = $request->file('file');
         $content = $file->getContent();
         $sha256 = hash('sha256', $content);
@@ -123,10 +149,16 @@ class EaDocumentController extends Controller
 
         // Ein erneuter Upload desselben Belegs ist idempotent: kein zweiter
         // Datensatz, keine zweite Datei und kein zweiter Audit-Eintrag.
+        // D-96: gleiche Bytes mit abweichenden Metadaten sind dagegen ein
+        // Konflikt — der vorhandene Beleg wird nie still umgewidmet.
         $existing = EaDocument::forCurrentBrand()->where('sha256', $sha256)->first();
 
         if ($existing !== null) {
-            return response()->json(['document' => $this->serialize($existing, [])]);
+            if (! $this->matchesExistingMetadata($existing, $data)) {
+                return $this->metadataConflict($existing);
+            }
+
+            return response()->json(['document' => $this->serialize($existing, [])], 201);
         }
 
         $extension = self::EXTENSIONS[$file->getMimeType()] ?? null;
@@ -140,8 +172,8 @@ class EaDocumentController extends Controller
         $document = EaDocument::create([
             'brand' => $brand,
             'year' => (int) ($data['year'] ?? EaYear::currentOrLast()),
-            'month' => isset($data['month']) ? (int) $data['month'] : null,
-            'receipt_no' => $data['receipt_no'] ?? null,
+            'month' => (int) $data['month'],
+            'receipt_no' => $data['receipt_no'],
             'original_name' => $file->getClientOriginalName(),
             'storage_path' => $storagePath,
             'mime_type' => $file->getMimeType(),
@@ -421,6 +453,48 @@ class EaDocumentController extends Controller
 
     public function download(int $id): StreamedResponse
     {
+        [$document, $plain] = $this->readableViewerDocument($id);
+
+        return response()->streamDownload(
+            static function () use ($plain): void {
+                echo $plain;
+            },
+            $document->original_name,
+            ['Content-Type' => $document->mime_type],
+        );
+    }
+
+    /**
+     * #104: derselbe entschlüsselte Lesepfad wie `download()`, aber inline
+     * für die Browser-Vorschau. Ein falscher Brand oder ein gebrochener
+     * Chiffre-Context bleibt ein 404 — kein Klartext, keine unterscheidbare
+     * Meldung.
+     */
+    public function preview(int $id): StreamedResponse
+    {
+        [$document, $plain] = $this->readableViewerDocument($id);
+
+        return response()->streamDownload(
+            static function () use ($plain): void {
+                echo $plain;
+            },
+            $document->original_name,
+            [
+                'Content-Type' => $document->mime_type,
+                'Cache-Control' => 'no-store',
+            ],
+            'inline',
+        );
+    }
+
+    /**
+     * Gemeinsamer Lesepfad für Download und Vorschau: brand-scoped Zeile,
+     * vorhandene Datei, erfolgreiche Entschlüsselung mit Context-Bindung.
+     *
+     * @return array{0: EaDocument, 1: string}
+     */
+    private function readableViewerDocument(int $id): array
+    {
         $document = EaDocument::forCurrentBrand()->findOrFail($id);
 
         if (! Storage::disk('local')->exists($document->storage_path)) {
@@ -439,13 +513,7 @@ class EaDocumentController extends Controller
             abort(404, 'Belegdatei nicht gefunden');
         }
 
-        return response()->streamDownload(
-            static function () use ($plain): void {
-                echo $plain;
-            },
-            $document->original_name,
-            ['Content-Type' => $document->mime_type],
-        );
+        return [$document, $plain];
     }
 
     public function destroy(int $id): JsonResponse
@@ -566,6 +634,49 @@ class EaDocumentController extends Controller
     private function rejection(string $error, string $action): JsonResponse
     {
         return response()->json(['error' => $error, 'action' => $action], 422);
+    }
+
+    /**
+     * D-96: Ein SHA-Treffer ist nur dann idempotent, wenn auch die Metadaten
+     * übereinstimmen. Ein fehlender Monat/fehlende Belegnummer zählt wie ein
+     * leerer Wert.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function matchesExistingMetadata(EaDocument $existing, array $data): bool
+    {
+        $year = (int) ($data['year'] ?? EaYear::currentOrLast());
+        $month = isset($data['month']) ? (int) $data['month'] : null;
+        $receiptNo = $this->normalizeReceiptNo($data['receipt_no'] ?? null);
+
+        return (int) $existing->year === $year
+            && ($existing->month === null ? null : (int) $existing->month) === $month
+            && $this->normalizeReceiptNo($existing->receipt_no) === $receiptNo;
+    }
+
+    private function metadataConflict(EaDocument $existing): JsonResponse
+    {
+        $period = $existing->month === null
+            ? sprintf('das Jahr %d', (int) $existing->year)
+            : sprintf('den Monat %02d/%d', (int) $existing->month, (int) $existing->year);
+
+        return response()->json([
+            'message' => sprintf(
+                'Dieser Beleg ist bereits für %s gespeichert. Die Angaben des Uploads (Jahr, Monat oder Belegnummer) weichen davon ab.',
+                $period,
+            ),
+            'error' => 'Der Beleginhalt ist bereits mit anderen Angaben vorhanden.',
+            'action' => 'Bitte öffnen Sie den vorhandenen Beleg oder laden Sie eine andere Datei hoch.',
+            'document_id' => (int) $existing->id,
+            'year' => (int) $existing->year,
+            'month' => $existing->month === null ? null : (int) $existing->month,
+            'receipt_no' => $existing->receipt_no,
+        ], 409);
+    }
+
+    private function normalizeReceiptNo(mixed $receiptNo): string
+    {
+        return is_string($receiptNo) ? trim($receiptNo) : '';
     }
 
     /**

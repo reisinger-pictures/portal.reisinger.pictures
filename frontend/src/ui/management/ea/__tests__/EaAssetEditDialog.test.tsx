@@ -1,14 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { updateEaAsset, type EaAsset } from '../../../../logic/useEa';
+import { fetchEaComparison, updateEaAsset, type EaAsset, type EaAssetComparison } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetEditDialog from '../EaAssetEditDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, updateEaAsset: vi.fn()};
+    return {...actual, updateEaAsset: vi.fn(), fetchEaComparison: vi.fn()};
 });
+
+const comparison: EaAssetComparison = {
+    linear: [{year: 2026, method: 'linear', depreciation_cents: 200000, book_value_cents: 0}],
+    degressive: [],
+    first_year: {
+        linear_cents: 200000,
+        degressive_cents: 0,
+        linear_business_cents: 200000,
+        degressive_business_cents: 0,
+    },
+    suggested_category: {type: 'Kamera', e1a: '9130', share_percent: null},
+    switch_recommended_year: null,
+    switch_advantage_cents: 0,
+};
 
 const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     id: 4,
@@ -23,6 +37,7 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     degressive_rate: null,
     status: 'active',
     scope: 'business',
+    category: 'Kamera',
     years: [],
     ...overrides,
 });
@@ -31,6 +46,8 @@ describe('EaAssetEditDialog (#84)', () => {
     beforeEach(() => {
         vi.mocked(updateEaAsset).mockReset();
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        vi.mocked(fetchEaComparison).mockReset();
+        vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
     });
 
     it('ist mit den Stammdaten des Anlageguts vorbelegt', () => {
@@ -44,6 +61,7 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1495.60');
         expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toHaveValue(7);
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
+        expect(within(dialog).getByLabelText('AfA-Kategorie')).toHaveValue('Kamera');
         expect(within(dialog).getByText('Abschreibung: 7 Jahre')).toBeVisible();
     });
 
@@ -59,7 +77,7 @@ describe('EaAssetEditDialog (#84)', () => {
         await user.clear(share);
         await user.type(share, '30');
 
-        expect(within(dialog).getByTestId('ea-edit-scope-hint')).toHaveTextContent(/Private Güter/);
+        expect(within(dialog).getByTestId('ea-edit-scope-hint')).toHaveTextContent(/Private Anlagen/);
         await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
@@ -123,5 +141,87 @@ describe('EaAssetEditDialog (#84)', () => {
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
         expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
+    });
+
+    it('zeigt beim Öffnen noch keinen Pflichtfeldfehler (#99)', () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
+    });
+
+    it('zeigt den Pflichtfeldfehler nach Berühren und Verlassen des Feldes (#99)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const name = within(dialog).getByLabelText('Bezeichnung');
+        await user.clear(name);
+        await user.tab();
+
+        expect(await within(dialog).findByText('Bitte eine Bezeichnung angeben')).toBeVisible();
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
+    });
+
+    it('zeigt die Pflichtfelder bei einem leeren Submit-Versuch (#99)', async () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(screen.queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
+        fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {target: {value: ''}});
+        fireEvent.submit(screen.getByTestId('ea-asset-edit-form'));
+
+        expect(await screen.findByText('Bitte eine Bezeichnung angeben')).toBeVisible();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('verlangt die AfA-Kategorie interaktiv und blockiert ohne sie (#121)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const category = within(dialog).getByLabelText('AfA-Kategorie');
+        expect(category).toBeRequired();
+        expect(category).toHaveValue('Kamera');
+
+        await user.clear(category);
+        await user.tab();
+
+        expect(await within(dialog).findByText('Bitte die AfA-Kategorie angeben')).toBeVisible();
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('schlägt bei einem Altbestand ohne Kategorie den Katalogwert vor (#121)', async () => {
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({category: undefined})}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const category = within(dialog).getByLabelText('AfA-Kategorie');
+        expect(category).toHaveValue('');
+        expect(fetchEaComparison).toHaveBeenCalled();
+
+        await waitFor(() => expect(category).toHaveValue('Kamera'));
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled();
+    });
+
+    it('lehnt ein Anschaffungsdatum in der Zukunft interaktiv ab (#121)', async () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const date = within(dialog).getByLabelText('Anschaffungsdatum');
+        expect(date).toHaveAttribute('max', expect.any(String));
+
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const future = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+        fireEvent.change(date, {target: {value: future}});
+        fireEvent.blur(date);
+
+        expect(await within(dialog).findByText('Das Anschaffungsdatum darf nicht in der Zukunft liegen')).toBeVisible();
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
     });
 });

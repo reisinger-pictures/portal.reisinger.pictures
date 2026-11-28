@@ -1,0 +1,165 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * #93 / D-95: a journal booking is edited and deleted from its own row, not
+ * through a generic booking form. The edit dialog is prefilled from the record
+ * and keeps the direction fixed; the delete dialog names receipt, amount and
+ * month before anything disappears. Both write paths are verified against the
+ * API, and the row itself is verified through the markup that is actually
+ * rendered at the viewport (`article:visible, tr:visible`), because the panel
+ * renders a mobile card and a desktop table side by side.
+ *
+ * Locators are scoped to <main> and the booking's own row (D-10).
+ */
+test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = {email: '', password: ''};
+
+    test.beforeEach(async ({request}) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function openBuchungen(page: Page): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', {name: 'Buchungen'}).click();
+        const main = page.getByRole('main');
+        // The panel renders its own loading card first; the heading appears
+        // only once the year's bookings are loaded. Under parallel mobile load
+        // that can exceed the 5 s default of `expect`.
+        await expect(main.getByRole('heading', {name: 'Buchungen', exact: true})).toBeVisible({timeout: 30_000});
+        return main;
+    }
+
+    /** The booking row that is rendered at this viewport (card or table). */
+    function visibleEntry(main: Locator, receipt: string): Locator {
+        return main.locator('#ea-buchungen')
+            .locator('article:visible, tr:visible')
+            .filter({hasText: receipt})
+            .first();
+    }
+
+    test('bearbeitet eine Buchung mit vorbelegten Werten und löscht sie nach Bestätigung',
+        {tag: ['@feature:ea-entry-edit']}, async ({page}) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const receipt = `E2E-EDIT-${suffix}`;
+            const changedReceipt = `E2E-EDIT-NEU-${suffix}`;
+
+            // Create the record through the real API before the tab mounts, so
+            // the panel loads it with the year's bookings. The subject of this
+            // spec is editing/deleting, not the creation dialog.
+            const created = await page.request.post('/api/management/ea/entries', {
+                headers,
+                data: {
+                    year: 2026,
+                    month: 5,
+                    day: 1,
+                    direction: 'expense',
+                    kind_type: 'Software',
+                    business_share: 60,
+                    amount_cents: 10000,
+                    receipt_no: receipt,
+                    description: 'E2E Ausgangsbuchung',
+                },
+            });
+            expect(created.status()).toBe(201);
+
+            const main = await openBuchungen(page);
+
+            const row = visibleEntry(main, receipt);
+            await expect(row).toBeVisible();
+            await expect(row).toContainText('100,00 €');
+
+            // Presentation starts here.
+            await row.getByRole('button', {name: 'Bearbeiten'}).click();
+            const editDialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+            await expect(editDialog).toBeVisible();
+            // Prefill: the dialog carries the stored record, not empty defaults.
+            await expect(editDialog.getByLabel('Datum')).toHaveValue('2026-05-01');
+            await expect(editDialog.getByLabel('Betrag (€)')).toHaveValue('100,00');
+            await expect(editDialog.getByLabel('Betriebsanteil (%)')).toHaveValue('60');
+            await expect(editDialog.getByLabel('Belegnummer')).toHaveValue(receipt);
+            // D-107: the category is a required catalog selection derived from
+            // the kind; the description is a separate required text field.
+            await expect(editDialog.getByLabel('Kategorie')).toHaveValue('Software');
+            await expect(editDialog.getByLabel('Beschreibung')).toHaveValue('E2E Ausgangsbuchung');
+            // D-95: the direction is fixed by the entry and is not selectable.
+            await expect(editDialog).toContainText('Die Richtung ist durch die Buchung festgelegt: Ausgabe.');
+
+            await editDialog.getByLabel('Kategorie').selectOption('Büromaterialien');
+            await editDialog.getByLabel('Beschreibung').fill('E2E Buchung');
+            await editDialog.getByLabel('Betrag (€)').fill('123,45');
+            await editDialog.getByLabel('Belegnummer').fill(changedReceipt);
+            await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+            await expect(editDialog).toHaveCount(0);
+
+            const updatedRow = visibleEntry(main, changedReceipt);
+            await expect(updatedRow).toBeVisible();
+            await expect(updatedRow).toContainText('123,45 €');
+            await expect(updatedRow).not.toContainText('Kategorie fehlt');
+            await expect(updatedRow).not.toContainText('Beschreibung fehlt');
+            await expect(visibleEntry(main, receipt)).toHaveCount(0);
+
+            // The PUT reached the journal: amount, receipt and the two checks'
+            // inputs are the new ones.
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            expect(entriesResponse.ok()).toBe(true);
+            const entries = (await entriesResponse.json() as {
+                entries: Array<{
+                    id: number;
+                    direction: string;
+                    amount_cents: number;
+                    receipt_no: string | null;
+                    month: number;
+                    category: string | null;
+                    description: string | null;
+                }>;
+            }).entries;
+            const updated = entries.find((entry) => entry.receipt_no === changedReceipt);
+            if (!updated) throw new Error(`entry ${changedReceipt} is missing from GET /api/management/ea/entries`);
+            expect(updated.amount_cents).toBe(12345);
+            expect(updated.direction).toBe('expense');
+            expect(updated.month).toBe(5);
+            expect(updated.category).toBe('Büromaterialien');
+            expect(updated.description).toBe('E2E Buchung');
+
+            // Delete asks with receipt, amount and month, and cancelling keeps it.
+            await updatedRow.getByRole('button', {name: 'Löschen'}).click();
+            const deleteDialog = main.getByRole('dialog', {name: 'Buchung löschen?'});
+            await expect(deleteDialog).toBeVisible();
+            await expect(deleteDialog).toContainText(changedReceipt);
+            await expect(deleteDialog).toContainText('123,45 €');
+            await expect(deleteDialog).toContainText('Mai 2026');
+            await deleteDialog.getByRole('button', {name: 'Abbrechen'}).click();
+            await expect(deleteDialog).toHaveCount(0);
+            await expect(updatedRow).toBeVisible();
+
+            await updatedRow.getByRole('button', {name: 'Löschen'}).click();
+            await expect(main.getByRole('dialog', {name: 'Buchung löschen?'})).toBeVisible();
+            await main.getByRole('dialog', {name: 'Buchung löschen?'})
+                .getByRole('button', {name: 'Buchung löschen'}).click();
+            await expect(main.getByRole('dialog', {name: 'Buchung löschen?'})).toHaveCount(0);
+            await expect(visibleEntry(main, changedReceipt)).toHaveCount(0);
+
+            const afterResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            expect(afterResponse.ok()).toBe(true);
+            const after = (await afterResponse.json() as {
+                entries: Array<{receipt_no: string | null}>;
+            }).entries;
+            expect(after.some((entry) => entry.receipt_no === changedReceipt)).toBe(false);
+        });
+});

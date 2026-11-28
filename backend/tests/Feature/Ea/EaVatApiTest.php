@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaEntry;
+use App\Support\BrandRegistry;
+
 /**
  * EAR · POST /vat/calc — acht Kennzahlen, Zahllast, Quartale und die beiden
  * Erklärungsblöcke (EUE-082 … EUE-088).
@@ -48,6 +51,47 @@ class EaVatApiTest extends EaBookkeepingTestCase
         $this->assertSame($response->json('kz'), $voranmeldung['kz']);
         $this->assertSame($response->json('year_totals'), $erklaerung['kz']);
         $this->assertSame($response->json('year_totals.zahllast'), $erklaerung['zahllast_cents']);
+    }
+
+    /** RT-4 — USt-Basis und Zahllast bleiben bei 50 % Betriebsanteil unverändert. */
+    public function test_month_vat_is_identical_at_half_and_full_business_share(): void
+    {
+        $token = $this->tokenFor();
+        $amounts = [
+            'Reverse Charge 20 %' => 2000,
+            'IG-Erwerb 20 %' => 100000,
+            'IG-Erwerb 10 %' => 50000,
+            'IG-Erwerb 13 %' => 30000,
+            'IG-Erwerb 4,9 %' => 10000,
+        ];
+
+        foreach ([5 => 50, 6 => 100] as $month => $share) {
+            foreach ($amounts as $vatKind => $cents) {
+                EaEntry::create([
+                    'brand' => BrandRegistry::currentId(),
+                    'year' => 2026,
+                    'month' => $month,
+                    'day' => 5,
+                    'direction' => 'expense',
+                    'kind_type' => $vatKind,
+                    'e1a_code' => '9130',
+                    'business_share' => $share,
+                    'amount_cents' => $cents,
+                    'business_amount_cents' => intdiv($cents * $share, 100),
+                    'vat_kind' => $vatKind,
+                ]);
+            }
+        }
+
+        $headers = $this->bearer($token);
+        $half = $this->withHeaders($headers)->getJson('/api/management/ea/month?year=2026&month=5')->assertOk()->json();
+        $full = $this->withHeaders($headers)->getJson('/api/management/ea/month?year=2026&month=6')->assertOk()->json();
+
+        $this->assertSame($full['vat']['kennzahlen'], $half['vat']['kennzahlen']);
+        $this->assertSame($full['vat']['zahllast_cents'], $half['vat']['zahllast_cents']);
+        $this->assertSame($full['totals']['vat_cents'], $half['totals']['vat_cents']);
+        $this->assertSame(190000, $half['vat']['kennzahlen']['070']);
+        $this->assertSame(29790, $half['vat']['zahllast_cents']);
     }
 
     public function test_unknown_year_is_rejected(): void

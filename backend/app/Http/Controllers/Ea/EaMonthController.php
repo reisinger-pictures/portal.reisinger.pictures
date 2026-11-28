@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Ea;
 
 use App\Ea\Domain\JournalRules;
 use App\Ea\Domain\MonthStatement;
+use App\Ea\Parity\Money;
 use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
@@ -14,6 +15,8 @@ use App\Models\EaHour;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
+use App\Services\Ea\EaMonthCompletenessService;
+use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaSvBookingReminder;
 use App\Support\BrandRegistry;
 use Closure;
@@ -31,7 +34,11 @@ use InvalidArgumentException;
  */
 class EaMonthController extends Controller
 {
-    public function __construct(private readonly EaSvBookingReminder $svReminder) {}
+    public function __construct(
+        private readonly EaSvBookingReminder $svReminder,
+        private readonly EaMonthLockService $monthLock,
+        private readonly EaMonthCompletenessService $completeness,
+    ) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -172,18 +179,50 @@ class EaMonthController extends Controller
         $year = (int) ($data['year'] ?? EaYear::currentOrLast());
         $month = (int) $data['month'];
 
-        $report = EaMonthlyReport::updateOrCreate(
-            [
-                'brand' => BrandRegistry::currentId(),
-                'year' => $year,
-                'month' => $month,
-            ],
-            [
-                'status' => 'closed',
-                'note' => $data['note'] ?? null,
-                'closed_at' => now(),
-            ],
-        );
+        $existing = EaMonthlyReport::forCurrentBrand()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->first();
+
+        // D-97: Schließen ist idempotent. Ein bereits geschlossener Monat
+        // behält seinen Abschlusszeitpunkt und erzeugt keinen zweiten Audit.
+        if ($existing !== null && $existing->status === 'closed') {
+            return response()->json([
+                'report' => $this->serializeReport($existing),
+            ]);
+        }
+
+        // #129: Ein unvollständiger Monat darf nicht gesperrt werden — danach
+        // blockiert der Schreibschutz auch den Beleg-Upload. Dieselbe Prüfung
+        // wie bei der Signatur läuft deshalb vor dem Statuswechsel.
+        $missing = $this->completeness->missingReceipts($year, $month);
+
+        if ($missing !== []) {
+            $count = count($missing);
+
+            return response()->json([
+                'message' => sprintf(
+                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Abschluss.',
+                    $month,
+                    $year,
+                    $count,
+                ),
+                'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
+                'missing_receipts' => $missing,
+                'count' => $count,
+            ], 422);
+        }
+
+        $attributes = [
+            'status' => 'closed',
+            'closed_at' => now(),
+        ];
+
+        if (array_key_exists('note', $data) && $data['note'] !== null) {
+            $attributes['note'] = $data['note'];
+        }
+
+        $report = EaMonthlyReport::updateOrCreate($this->reportKeys($year, $month), $attributes);
 
         if ($report->wasRecentlyCreated || $report->wasChanged('status')) {
             EaAuditLog::create([
@@ -202,6 +241,74 @@ class EaMonthController extends Controller
 
         return response()->json([
             'report' => $this->serializeReport($report),
+        ]);
+    }
+
+    /**
+     * D-97: Wiederöffnen ist ein eigener, auditierter Vorgang — kein
+     * stiller Statuswechsel. Er hebt ausschließlich den Abschluss auf; eine
+     * Signatur bleibt als Nachweis bestehen und sperrt den Monat weiter
+     * (siehe {@see EaMonthLockService}). Ist der Monat nicht geschlossen,
+     * ist der Aufruf idempotent und schreibt keinen Audit.
+     */
+    public function reopen(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'year' => $this->yearRule(),
+            'month' => 'required|integer|min:1|max:12',
+        ]);
+
+        $year = (int) ($data['year'] ?? EaYear::currentOrLast());
+        $month = (int) $data['month'];
+
+        if ($this->monthLock->isSigned($year, $month)) {
+            $message = sprintf(
+                'Der Monat %02d/%d ist signiert und kann nicht wieder geöffnet werden; die Signatur bleibt als Nachweis bestehen.',
+                $month,
+                $year,
+            );
+
+            return response()->json([
+                'message' => $message,
+                'error' => $message,
+                'locked' => 'signed',
+                'year' => $year,
+                'month' => $month,
+            ], 422);
+        }
+
+        $report = EaMonthlyReport::forCurrentBrand()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->first();
+
+        $reopened = false;
+
+        if ($report !== null && $report->status === 'closed') {
+            $report->update([
+                'status' => 'open',
+                'closed_at' => null,
+            ]);
+            $reopened = true;
+
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'month_reopened',
+                'subject_type' => 'ea_monthly_report',
+                'subject_id' => $report->id,
+                'payload' => [
+                    'year' => $report->year,
+                    'month' => $report->month,
+                    'status' => $report->status,
+                    'previous_status' => 'closed',
+                ],
+            ]);
+        }
+
+        return response()->json([
+            'reopened' => $reopened,
+            'report' => $report === null ? null : $this->serializeReport($report->refresh()),
         ]);
     }
 
@@ -245,6 +352,9 @@ class EaMonthController extends Controller
                 'income_cents' => 0,
                 'expense_cents' => 0,
                 'warehouse_cents' => 0,
+                'travel_cents' => 0,
+                'av_cents' => 0,
+                'vat_acquisition_cents' => 0,
                 'vat_cents' => 0,
                 'hours_minutes' => 0,
             ],
@@ -267,6 +377,7 @@ class EaMonthController extends Controller
         $lines = [];
         $income = 0;
         $expense = 0;
+        $av = 0;
 
         foreach ($entries as $entry) {
             $amount = (int) $entry->business_amount_cents;
@@ -297,6 +408,9 @@ class EaMonthController extends Controller
 
             if ($entry->direction === 'income') {
                 $income += $amount;
+            } elseif ($this->isAssetDepreciationE1aCode($entry->e1a_code)) {
+                // #137: die AV-Buchung ist nicht Teil der A-Summe.
+                $av += $amount;
             } else {
                 $expense += $amount;
             }
@@ -316,7 +430,14 @@ class EaMonthController extends Controller
             ];
         }
 
-        $warehouseCents = (int) array_sum(array_map(static fn (EaWarehouseEntry $item): int => (int) $item->amount_cents, $warehouse));
+        // #137/EUE-045: nur WE-Belege mindern den Gewinn; die übrigen
+        // WEB-Zeilen dokumentieren eine vorhandene A-Buchung.
+        $warehouseCents = (int) array_sum(array_map(
+            static fn (EaWarehouseEntry $item): int => str_starts_with(strtoupper(trim((string) $item->receipt_no)), 'WE')
+                ? Money::applyShare((int) $item->amount_cents, bcdiv((string) (int) ($item->business_share ?? 100), '100', 8))
+                : 0,
+            $warehouse,
+        ));
 
         return [
             'year' => $year,
@@ -326,6 +447,9 @@ class EaMonthController extends Controller
                 'income_cents' => $income,
                 'expense_cents' => $expense,
                 'warehouse_cents' => $warehouseCents,
+                'travel_cents' => 0,
+                'av_cents' => $av,
+                'vat_acquisition_cents' => 0,
                 'vat_cents' => 0,
                 'hours_minutes' => (int) array_sum(array_map(static fn (EaHour $hour): int => (int) $hour->minutes, $hours)),
             ],
@@ -335,7 +459,7 @@ class EaMonthController extends Controller
                 'rates_per_10000' => [],
             ],
             'income_tax' => [
-                'profit_cents' => $income - $expense - $warehouseCents,
+                'profit_cents' => $income - $expense - $warehouseCents - $av,
                 'tax_cents' => 0,
             ],
             'report' => [
@@ -348,6 +472,15 @@ class EaMonthController extends Controller
                 'is_test' => $signature !== null && str_contains(mb_strtolower($signature->provider), 'test'),
             ],
         ];
+    }
+
+    /**
+     * #137: 9130/9134/9135 sind die AV-Kennzahlen; sie gehören nicht in die
+     * A-Summe, sondern in die AfA-Jahreszeilen (bzw. in `av_cents`).
+     */
+    private function isAssetDepreciationE1aCode(?string $code): bool
+    {
+        return $code !== null && in_array(substr(trim($code), 0, 4), ['9130', '9134', '9135'], true);
     }
 
     /**

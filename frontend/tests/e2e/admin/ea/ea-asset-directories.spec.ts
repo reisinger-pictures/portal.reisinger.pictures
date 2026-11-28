@@ -45,8 +45,16 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         return main;
     }
 
+    /** Seit 2026-11-28 sind AV und private Anlagen zwei eigenständige Tabs. */
+    async function openPrivateAssets(page: Page) {
+        const main = await openAssets(page);
+        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+        await expect(main.getByRole('heading', { name: 'Private Anlagen', exact: true })).toBeVisible();
+        return main;
+    }
+
     /**
-     * Seit #82 rendert der Tab beide Verzeichnisse gleichzeitig; das Panel
+     * Seit der Tab-Trennung rendert jeder Tab genau ein Verzeichnis; das Panel
      * trägt sein Verzeichnis als `data-scope` (D-10: Scope über <main>).
      */
     function scopePanel(main: Locator, scope: 'business' | 'private'): Locator {
@@ -86,15 +94,16 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
         const main = await openAssets(page);
         const businessPanel = scopePanel(main, 'business');
-        const privatePanel = scopePanel(main, 'private');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
-        await expect(privatePanel.getByRole('heading', { name: 'Private Güter' })).toBeVisible();
 
         // Jedes Verzeichnis zeigt nur seine Güter; der frühere Filter entfällt.
         // Die Listen laden nach den API-Fixtures (20 s wegen paralleler Worker).
         await expect(businessPanel.getByRole('row').filter({ hasText: businessName })).toBeVisible({ timeout: 20_000 });
         await expect(businessPanel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
 
+        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+        const privatePanel = scopePanel(main, 'private');
+        await expect(privatePanel.getByRole('heading', { name: 'Private Anlagen' })).toBeVisible();
         const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
         await expect(privatePanel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
@@ -170,7 +179,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // 100000 ct / 2 Jahre = 50000 ct theoretisch; 25 % betrieblich = 12500 ct.
         expect(firstBody.asset.years.every((row) => row.eigenbeleg_cents === 12500)).toBe(true);
 
-        const main = await openAssets(page);
+        const main = await openPrivateAssets(page);
         const privatePanel = scopePanel(main, 'private');
         const row = privatePanel.getByRole('row').filter({ hasText: name });
         await expect(row).toBeVisible({ timeout: 20_000 });

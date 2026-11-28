@@ -1,0 +1,143 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * #104: receipts are previewed inside the portal. A PDF renders in a
+ * same-origin iframe, an image as a thumbnail in its row plus a large view in
+ * the dialog. The download stays a separate, clearly named action: "Vorschau"
+ * never stores a file, "Öffnen" keeps delivering the original bytes as an
+ * attachment. The preview endpoint is verified directly for the contract the
+ * CSP and cache rules depend on (`inline`, `no-store`).
+ *
+ * Documents are created through the real upload endpoint with unique bytes
+ * (upload is idempotent by sha256). Locators are scoped to <main> and the
+ * document's own row (D-10).
+ */
+const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+);
+
+/** Minimal PDF: enough magic and structure for the PDF mime guess and the iframe. */
+const PDF = Buffer.from([
+    '%PDF-1.4',
+    '1 0 obj',
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    'endobj',
+    '2 0 obj',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    'endobj',
+    '3 0 obj',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>',
+    'endobj',
+    'trailer',
+    '<< /Root 1 0 R >>',
+    '%%EOF',
+    '',
+].join('\n'));
+
+test.describe('EAR Belege — Vorschau und Download (#104)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = {email: '', password: ''};
+
+    test.beforeEach(async ({request}) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function openBelege(page: Page): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', {name: 'Belege', exact: true}).click();
+        const main = page.getByRole('main');
+        // The panel renders its own loading card first; the heading appears
+        // only once the year's documents are loaded. Under parallel mobile load
+        // that can exceed the 5 s default of `expect`.
+        await expect(main.getByRole('heading', {name: 'Belege', exact: true})).toBeVisible({timeout: 30_000});
+        return main;
+    }
+
+    async function upload(
+        page: Page,
+        headers: Record<string, string>,
+        name: string,
+        mimeType: string,
+        bytes: Buffer,
+    ): Promise<{id: number; original_name: string}> {
+        const unique = Buffer.concat([bytes, Buffer.from(`\nnonce-${Date.now()}-${Math.random()}`)]);
+        const response = await page.request.post('/api/management/ea/documents', {
+            headers,
+            multipart: {
+                file: {name, mimeType, buffer: unique},
+                year: '2026',
+                month: '3',
+                receipt_no: name,
+            },
+        });
+        expect([200, 201]).toContain(response.status());
+        return (await response.json() as {document: {id: number; original_name: string}}).document;
+    }
+
+    test('PDF im iframe, Bild als Thumbnail, Download bleibt getrennt',
+        {tag: ['@feature:ea-document-preview']}, async ({page}) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const pdfName = `Beleg-PDF-${suffix}.pdf`;
+            const imageName = `Beleg-Bild-${suffix}.png`;
+            const pdf = await upload(page, headers, pdfName, 'application/pdf', PDF);
+            const image = await upload(page, headers, imageName, 'image/png', PNG);
+
+            const main = await openBelege(page);
+            const pdfRow = main.getByTestId(`ea-document-row-${pdf.id}`);
+            const imageRow = main.getByTestId(`ea-document-row-${image.id}`);
+            await expect(pdfRow).toBeVisible();
+            await expect(imageRow).toBeVisible();
+
+            // (1) PDF: "Vorschau" opens a same-origin iframe, "Öffnen" stays a download.
+            await expect(pdfRow.getByRole('link', {name: 'Öffnen'}))
+                .toHaveAttribute('href', `/api/management/ea/documents/${pdf.id}/download`);
+            await pdfRow.getByRole('button', {name: 'Vorschau'}).click();
+            const pdfDialog = main.getByRole('dialog', {name: `Vorschau: ${pdfName}`});
+            await expect(pdfDialog).toBeVisible();
+            const frame = pdfDialog.getByTitle(`Vorschau ${pdfName}`);
+            await expect(frame).toHaveAttribute('src', `/api/management/ea/documents/${pdf.id}/preview`);
+
+            await pdfDialog.getByRole('button', {name: 'Schließen'}).click();
+            await expect(pdfDialog).toHaveCount(0);
+
+            // (2) Image: thumbnail in the row, large view in the dialog.
+            await expect(imageRow.getByRole('img', {name: `Belegvorschau ${imageName}`}))
+                .toHaveAttribute('src', `/api/management/ea/documents/${image.id}/preview`);
+            await imageRow.getByRole('button', {name: 'Vorschau'}).click();
+            const imageDialog = main.getByRole('dialog', {name: `Vorschau: ${imageName}`});
+            await expect(imageDialog.getByRole('img', {name: `Belegvorschau ${imageName}`}))
+                .toHaveAttribute('src', `/api/management/ea/documents/${image.id}/preview`);
+            await expect(imageDialog.getByTitle(`Vorschau ${imageName}`)).toHaveCount(0);
+            await imageDialog.getByRole('button', {name: 'Schließen'}).click();
+
+            // (3) The preview endpoint serves inline and uncached (CSP/cache contract)…
+            const preview = await page.request.get(`/api/management/ea/documents/${pdf.id}/preview`, {
+                headers: {...headers, 'Accept': 'application/pdf'},
+            });
+            expect(preview.status()).toBe(200);
+            expect(preview.headers()['content-type'] ?? '').toContain('application/pdf');
+            expect(preview.headers()['content-disposition'] ?? '').toContain('inline');
+            expect(preview.headers()['cache-control'] ?? '').toContain('no-store');
+
+            // …and the download keeps the original attachment semantics.
+            const download = await page.request.get(`/api/management/ea/documents/${pdf.id}/download`, {headers});
+            expect(download.status()).toBe(200);
+            expect(download.headers()['content-disposition'] ?? '').toContain('attachment');
+        });
+});

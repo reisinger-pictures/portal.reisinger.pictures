@@ -57,10 +57,11 @@ test.describe('EUE-121 Projekte-Auswertung', () => {
             const created = await request.post('/api/management/ea/entries', {
                 data: {
                     year: 2026, month: 11, day: 10, direction: 'income',
-                    kind_type: 'Honorar', e1a_code: '9040',
+                    kind_type: 'Dienstleistung', e1a_code: '9040',
                     // #80: die Belegnummer ist Pflicht und dient als Duplikatgrenze.
                     receipt_no: `E2E-PROJ-${Date.now()}`,
                     business_share: 100, amount_cents: 123456,
+                    description: 'E2E Projektzuordnung',
                 },
                 headers,
             });
@@ -87,7 +88,7 @@ test.describe('EUE-121 Projekte-Auswertung', () => {
                 await expect(panel.getByRole('heading', { name: /Projekte-Auswertung/ })).toBeVisible({ timeout: 20_000 });
                 await expect(panel.getByRole('columnheader', { name: 'Projekt' })).toBeVisible({ timeout: 20_000 });
                 await expect(panel.getByRole('columnheader', { name: 'Nov' })).toBeVisible();
-                await expect(panel.getByRole('columnheader', { name: 'Cent pro Minute' })).toBeVisible();
+                await expect(panel.getByRole('columnheader', { name: 'Euro pro Stunde' })).toBeVisible();
 
                 await expect(panel.getByTestId('ea-project-cell-Ohne Projekt-11')).toContainText(amount(expectedCents));
                 await expect(panel.getByRole('status').filter({ hasText: /Abgleich Projekte|Abweichung Projekte/ }))

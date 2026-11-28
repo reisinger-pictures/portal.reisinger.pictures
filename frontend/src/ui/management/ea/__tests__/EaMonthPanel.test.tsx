@@ -1,8 +1,26 @@
-import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
-import { useEaMonth, type EaMonthData } from '../../../../logic/useEa';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { apiMutate } from '../../../../api';
+import { closeEaMonth, useEaMonth, type EaMonthData } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaMonthPanel from '../EaMonthPanel';
+
+const { confirmMock } = vi.hoisted(() => ({confirmMock: vi.fn()}));
+
+vi.mock('../../../components/UIContext', () => ({
+    useUI: () => ({
+        confirm: confirmMock,
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    }),
+}));
+
+vi.mock('../../../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../api')>();
+    return {...actual, apiMutate: vi.fn()};
+});
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -94,8 +112,7 @@ describe('EaMonthPanel social-insurance labels', () => {
     });
 });
 
-describe('EaMonthPanel status values', () => {
-    it('translates the default open/none statuses to German', () => {
+describe('EaMonthPanel status values', () => {    it('translates the default open/none statuses to German', () => {
         renderPanel();
 
         expect(screen.getByText(/Status: offen · Signatur: keine/)).toBeVisible();
@@ -137,5 +154,151 @@ describe('EaMonthPanel status values', () => {
         renderPanel();
 
         expect(screen.queryByText(/Rechenaufwendige Kalkulation/)).not.toBeInTheDocument();
+    });
+});
+
+describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
+    beforeEach(() => {
+        confirmMock.mockReset();
+        vi.mocked(closeEaMonth).mockReset();
+        vi.mocked(apiMutate).mockReset();
+    });
+
+    const closedData: EaMonthData = {
+        ...monthData,
+        report: {status: 'closed', closed_at: '2026-05-31T00:00:00+02:00'},
+        signature: {status: 'signed', provider: 'Signaturdienst', is_test: false},
+    };
+
+    it('schließt den Monat erst nach einer Bestätigung', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-month-close'));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Monat abschließen?',
+            confirmColor: 'primary',
+        }));
+        expect(confirmMock.mock.calls[0][0].message).toMatch(/Mai 2026/);
+        expect(closeEaMonth).not.toHaveBeenCalled();
+    });
+
+    it('schließt den Monat nach bestätigter Rückfrage', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(closeEaMonth).mockResolvedValue(undefined);
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-month-close'));
+
+        await waitFor(() => expect(closeEaMonth).toHaveBeenCalledWith({year: 2026, month: 5}));
+        expect(screen.getByRole('status')).toHaveTextContent(/abgeschlossen/);
+    });
+
+    it('bietet für einen geschlossenen Monat nur Wiederöffnen an', () => {
+        renderPanel(closedData);
+
+        expect(screen.getByTestId('ea-month-reopen')).toHaveTextContent('Wiederöffnen');
+        expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
+    });
+
+    it('bietet für einen offenen Monat kein Wiederöffnen an', () => {
+        renderPanel();
+
+        expect(screen.getByTestId('ea-month-close')).toBeVisible();
+        expect(screen.queryByTestId('ea-month-reopen')).not.toBeInTheDocument();
+    });
+
+    it('öffnet einen geschlossenen Monat nach Bestätigung über den Reopen-Endpunkt', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(apiMutate).mockResolvedValue({});
+        renderPanel(closedData);
+
+        await user.click(screen.getByTestId('ea-month-reopen'));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Monat wieder öffnen?',
+            confirmColor: 'warning',
+        }));
+        await waitFor(() => expect(apiMutate).toHaveBeenCalledWith(
+            '/api/management/ea/month/reopen',
+            'POST',
+            {year: 2026, month: 5},
+        ));
+        expect(screen.getByRole('status')).toHaveTextContent(/wieder geöffnet/);
+    });
+
+    it('meldet einen Fehler beim Wiederöffnen auf Deutsch', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(apiMutate).mockRejectedValue(new Error('nope'));
+        renderPanel(closedData);
+
+        await user.click(screen.getByTestId('ea-month-reopen'));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.',
+        );
+    });
+
+    it('zeigt die deutsche Serverbegründung, wenn ein signierter Monat geschlossen bleibt', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(apiMutate).mockRejectedValue(Object.assign(
+            new Error('Der Monat 05/2026 ist signiert und kann nicht wieder geöffnet werden; die Signatur bleibt als Nachweis bestehen.'),
+            {status: 422},
+        ));
+        renderPanel(closedData);
+
+        await user.click(screen.getByTestId('ea-month-reopen'));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'Der Monat 05/2026 ist signiert und kann nicht wieder geöffnet werden',
+        );
+    });
+
+    it('nennt bei unvollständiger Beleglage die fehlenden Belegnummern (#129)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        const message = 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsabschluss.';
+        vi.mocked(closeEaMonth).mockRejectedValue(Object.assign(
+            new Error('Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.'),
+            {
+                status: 422,
+                info: {
+                    message,
+                    error: 'Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.',
+                    missing_receipts: ['R-1', 'R-2'],
+                    count: 2,
+                },
+            },
+        ));
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-month-close'));
+
+        const alert = await screen.findByTestId('ea-month-close-error');
+        expect(alert).toHaveTextContent(message);
+        expect(alert).toHaveTextContent('Fehlende Belege: R-1, R-2');
+        expect(alert).not.toHaveTextContent('Der Monat konnte nicht abgeschlossen werden');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('fällt bei einem Abschlussfehler ohne Belegdaten auf den generischen Satz zurück', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(closeEaMonth).mockRejectedValue(new Error('nope'));
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-month-close'));
+
+        const alert = await screen.findByTestId('ea-month-close-error');
+        expect(alert).toHaveTextContent(
+            'Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.',
+        );
+        expect(alert).not.toHaveTextContent('Fehlende Belege:');
     });
 });

@@ -278,7 +278,10 @@ Route::middleware(['auth:api', 'throttle:api'])->group(function () {
     Route::post('/coupons/validate', [CouponCheckoutController::class, 'validateCoupon'])->name('api.coupons.validate')->middleware(AtomicThrottleRequests::class.':coupon-validate');
 });
 
-Route::middleware(['auth:api', 'management'])->group(function () {
+// #94/D-97: `ea_month_writable` sitzt auf der ganzen Management-Gruppe und
+// greift selbst nur für mutierende Requests unter /api/management/ea/*; so ist
+// jeder EA-Schreibpfad zentral geschützt, auch ein künftig ergänzter.
+Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(function () {
     Route::get('/management/galleries', [GalleryController::class, 'indexAdmin'])->name('api.management.galleries.index');
     Route::post('/management/gallery-groups', [GalleryController::class, 'storeGroup'])->name('api.management.gallery-groups.store');
     Route::put('/management/gallery-groups/{id}', [GalleryController::class, 'updateGroup'])->name('api.management.gallery-groups.update');
@@ -322,6 +325,7 @@ Route::middleware(['auth:api', 'management'])->group(function () {
     Route::get('/management/ea/help-texts', [EaReferenceController::class, 'helpTexts'])->name('api.management.ea.help-texts');
     Route::get('/management/ea/settings', [EaSettingsController::class, 'show'])->name('api.management.ea.settings');
     Route::put('/management/ea/settings', [EaSettingsController::class, 'update'])->name('api.management.ea.settings.update')->middleware('super_admin');
+    Route::put('/management/ea/settings/payment-opening-balances', [EaAnalyticsController::class, 'updatePaymentOpeningBalances'])->name('api.management.ea.settings.payment-opening-balances.update')->middleware('super_admin');
     Route::get('/management/ea/summary', [EaSummaryController::class, 'show'])->name('api.management.ea.summary');
     Route::get('/management/ea/kinds', [EaKindController::class, 'index'])->name('api.management.ea.kinds.index');
     Route::put('/management/ea/kinds', [EaKindController::class, 'update'])->name('api.management.ea.kinds.update')->middleware('super_admin');
@@ -364,6 +368,7 @@ Route::middleware(['auth:api', 'management'])->group(function () {
     Route::get('/management/ea/years', [EaYearsController::class, 'index'])->name('api.management.ea.years');
     Route::get('/management/ea/month', [EaMonthController::class, 'show'])->name('api.management.ea.month.show');
     Route::post('/management/ea/month/close', [EaMonthController::class, 'close'])->name('api.management.ea.month.close');
+    Route::post('/management/ea/month/reopen', [EaMonthController::class, 'reopen'])->name('api.management.ea.month.reopen');
     Route::post('/management/ea/months', [EaMonthController::class, 'store'])->name('api.management.ea.months.store');
     Route::post('/management/ea/months/year', [EaMonthController::class, 'createYear'])->name('api.management.ea.months.year');
     Route::post('/management/ea/month/create', [EaMonthController::class, 'store'])->name('api.management.ea.month.store');
@@ -383,6 +388,8 @@ Route::middleware(['auth:api', 'management'])->group(function () {
     Route::post('/management/ea/documents/{id}/signed', [EaDocumentController::class, 'storeSigned'])->name('api.management.ea.documents.signed');
     Route::get('/management/ea/documents/{id}/signed/download', [EaDocumentController::class, 'downloadSigned'])->name('api.management.ea.documents.signed.download');
     Route::get('/management/ea/documents/{id}/download', [EaDocumentController::class, 'download'])->name('api.management.ea.documents.download');
+    // #104: derselbe entschlüsselte Lesepfad wie der Download, aber inline.
+    Route::get('/management/ea/documents/{id}/preview', [EaDocumentController::class, 'preview'])->name('api.management.ea.documents.preview');
     Route::delete('/management/ea/documents/{id}', [EaDocumentController::class, 'destroy'])->name('api.management.ea.documents.destroy');
     Route::get('/management/ea/hours', [EaHourController::class, 'index'])->name('api.management.ea.hours.index');
     Route::post('/management/ea/hours', [EaHourController::class, 'store'])->name('api.management.ea.hours.store');
@@ -393,6 +400,10 @@ Route::middleware(['auth:api', 'management'])->group(function () {
     Route::patch('/management/ea/applications/{id}', [EaApplicationController::class, 'updateStatus'])->name('api.management.ea.applications.status');
     Route::get('/management/ea/signatures', [EaSignatureController::class, 'index'])->name('api.management.ea.signatures.index');
     Route::post('/management/ea/signatures', [EaSignatureController::class, 'store'])->name('api.management.ea.signatures.store');
+    // Nachsignieren aller vollständigen, noch unsignierten Monate bis zum
+    // aktuellen Monat in einem Vorgang; unvollständige Monate werden benannt,
+    // nicht abgebrochen.
+    Route::post('/management/ea/signatures/sign-all', [EaSignatureController::class, 'signAll'])->name('api.management.ea.signatures.sign-all');
     Route::get('/management/ea/analytics', [EaAnalyticsController::class, 'index'])->name('api.management.ea.analytics');
     Route::get('/management/ea/analytics/by-income-type', [EaAnalyticsController::class, 'byIncomeType'])->name('api.management.ea.analytics.income-types');
     Route::get('/management/ea/analytics/by-expense-type', [EaAnalyticsController::class, 'byExpenseType'])->name('api.management.ea.analytics.expense-types');

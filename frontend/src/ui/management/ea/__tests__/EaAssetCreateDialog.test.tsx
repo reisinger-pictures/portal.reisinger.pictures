@@ -159,7 +159,8 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         await fillIdentity(user);
-        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveAttribute('placeholder', 'Laptop'));
+        // #121: the catalogue suggestion is the prefilled AfA category.
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
         await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
 
         await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith({
@@ -254,7 +255,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         await user.clear(share);
         await user.type(share, '10');
 
-        expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Private Güter/);
+        expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Private Anlagen/);
         await user.click(within(dialog).getByTestId('ea-switch-scope'));
 
         expect(onSwitchScope).toHaveBeenCalledWith('private', expect.objectContaining({
@@ -275,11 +276,91 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         expect(submit).toBeDisabled();
         await fillIdentity(user);
-        expect(submit).toBeEnabled();
+        await waitFor(() => expect(submit).toBeEnabled());
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveAttribute('required');
         expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveAttribute('required');
         expect(within(dialog).getByLabelText('Lieferant')).toHaveAttribute('required');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveAttribute('required');
         expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveAttribute('required');
+    });
+
+    it('zeigt beim Öffnen noch keinen Pflichtfeldfehler (#99)', () => {
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText('Bitte die Rechnungsnummer angeben')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText('Bitte den Lieferanten angeben')).not.toBeInTheDocument();
+    });
+
+    it('zeigt den Pflichtfeldfehler nach Berühren und Verlassen des Feldes (#99)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const name = within(dialog).getByLabelText('Bezeichnung');
+        await user.click(name);
+        await user.type(name, 'X');
+        await user.clear(name);
+        await user.tab();
+
+        expect(await within(dialog).findByText('Bitte eine Bezeichnung angeben')).toBeVisible();
+        // `isValid` bleibt das Disable-Kriterium.
+        expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeDisabled();
+    });
+
+    it('zeigt die Pflichtfelder bei einem leeren Submit-Versuch (#99)', async () => {
+        renderDialog();
+
+        expect(screen.queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
+        fireEvent.submit(screen.getByTestId('ea-asset-create-form'));
+
+        expect(await screen.findByText('Bitte eine Bezeichnung angeben')).toBeVisible();
+        expect(screen.getByText('Bitte die Rechnungsnummer angeben')).toBeVisible();
+        expect(screen.getByText('Bitte den Lieferanten angeben')).toBeVisible();
+        expect(createEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('verlangt die AfA-Kategorie interaktiv und blockiert ohne sie (#121)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const category = within(dialog).getByLabelText(/AfA-Kategorie/);
+        expect(category).toBeRequired();
+        // The catalogue suggestion is the prefilled value.
+        await waitFor(() => expect(category).toHaveValue('Laptop'));
+
+        await fillIdentity(user);
+        const submit = within(dialog).getByRole('button', {name: 'Linear anlegen'});
+        await waitFor(() => expect(submit).toBeEnabled());
+
+        await user.clear(category);
+        await user.tab();
+
+        expect(await within(dialog).findByText('Bitte die AfA-Kategorie angeben')).toBeVisible();
+        expect(submit).toBeDisabled();
+        expect(createEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('lehnt ein Anschaffungsdatum in der Zukunft interaktiv ab (#121)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const date = within(dialog).getByLabelText('Anschaffungsdatum');
+        // ISO-Kalendertag in lokaler Zeit, einen Tag nach heute.
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const future = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+        expect(date).toHaveAttribute('max', expect.any(String));
+
+        await fillIdentity(user);
+        fireEvent.change(date, {target: {value: future}});
+        fireEvent.blur(date);
+
+        expect(await within(dialog).findByText('Das Anschaffungsdatum darf nicht in der Zukunft liegen')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeDisabled();
+        expect(createEaAsset).not.toHaveBeenCalled();
     });
 });

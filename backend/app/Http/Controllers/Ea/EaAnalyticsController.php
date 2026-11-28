@@ -11,23 +11,88 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Models\EaHour;
+use App\Models\EaTravelTrip;
+use App\Models\EaWarehouseEntry;
+use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaOverviewService;
+use App\Services\SettingResolver;
+use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use JsonException;
 
 /**
  * EAR · Auswertungen (Portal #27).
  *
  * Alle Summen sind ganze Cent und entstehen aus dem betrieblichen Betrag, der
  * bereits an der Schreibgrenze berechnet wurde. Es gibt keine Float-Summe und
- * keine Nachrechnung im Client.
+ * keine Nachrechnung im Client. Der Zahlartenabgleich (#139/#141) rechnet
+ * bewusst mit dem Bruttobetrag, weil er den Geldfluss und nicht den
+ * betrieblichen Anteil abbildet.
  */
 class EaAnalyticsController extends Controller
 {
-    public function __construct(private readonly EaOverviewService $overview) {}
+    /** #139: brand-scoped Startsaldi je Zahlart (JSON-Map Zahlart → Cent|null). */
+    private const OPENING_BALANCES_KEY = 'ea_payment_opening_balances';
+
+    /** #141: optionale SOLL-Werte je Zahlart und Monat (JSON-Map). */
+    private const SOLL_KEY = 'ea_payment_soll';
+
+    /** #141: optionale Korrekturen je Zahlart und Monat (JSON-Map). */
+    private const CORRECTIONS_KEY = 'ea_payment_corrections';
+
+    /** EUE-122: Restzeile für Einträge ohne oder mit unbekannter Zahlart. */
+    private const UNASSIGNED_METHOD = 'Ohne Zahlart';
+
+    public function __construct(
+        private readonly EaOverviewService $overview,
+        private readonly SettingResolver $settings,
+        private readonly EaKindService $kinds,
+    ) {}
+
+    /**
+     * #139 / EUE-005: brand-scoped Startsaldo je Zahlart speichern.
+     *
+     * Der Settings-Key ist eine JSON-Map; `null` löscht den Wert wirksam und
+     * wird in der Auswertung wie Excels N() als 0 gelesen. Die Route liegt im
+     * Management-Bereich und ist zusätzlich super_admin-geschützt (Gate).
+     */
+    public function updatePaymentOpeningBalances(Request $request): JsonResponse
+    {
+        Gate::authorize('manage-catalog');
+
+        $data = $request->validate([
+            'balances' => 'required|array',
+            'balances.*' => 'nullable|integer',
+        ]);
+
+        $known = array_column(ReferenceTables::load()->paymentMethods(), 'kind');
+        $balances = [];
+
+        foreach ($data['balances'] as $method => $value) {
+            $method = trim((string) $method);
+
+            if (! in_array($method, $known, true)) {
+                throw ValidationException::withMessages([
+                    'balances.'.$method => 'Unbekannte Zahlart.',
+                ]);
+            }
+
+            $balances[$method] = $value === null ? null : (int) $value;
+        }
+
+        $this->settings->set(
+            self::OPENING_BALANCES_KEY,
+            json_encode((object) $balances, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        );
+
+        return response()->json(['success' => true, 'balances' => $balances]);
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -62,7 +127,7 @@ class EaAnalyticsController extends Controller
         return response()->json([
             'year' => $year,
             'kind' => 'income',
-            ...$this->typeMatrix($entries, 'income'),
+            ...$this->typeMatrix($year, $entries, 'income'),
         ]);
     }
 
@@ -73,11 +138,14 @@ class EaAnalyticsController extends Controller
     {
         $year = $this->resolveYear($request);
         $entries = EaEntry::forCurrentBrand()->forYear($year)->get();
+        // EUE-120: Reisen/Kilometergeld come from their own journal and get a
+        // dedicated BA-ART row (E153), not only a `sources.FR` column.
+        $trips = EaTravelTrip::forCurrentBrand()->where('year', $year)->get();
 
         return response()->json([
             'year' => $year,
             'kind' => 'expense',
-            ...$this->typeMatrix($entries, 'expense', true),
+            ...$this->typeMatrix($year, $entries, 'expense', true, $trips),
         ]);
     }
 
@@ -129,51 +197,165 @@ class EaAnalyticsController extends Controller
     }
 
     /**
-     * EUE-122: Zahlungsart × Monat — Startsaldo ± Zu-/Abflüsse = Endsaldo.
+     * EUE-122 / #139 / #141: Zahlungsart × Monat — Startsaldo ± Brutto-Zu-
+     * flüsse/-Abflüsse (+ optionale Korrektur) = Endsaldo, geprüft gegen das
+     * optionale SOLL. Alle Werte sind ganze Cent.
      */
     public function paymentReconciliation(Request $request): JsonResponse
     {
         $year = $this->resolveYear($request);
-        $entries = EaEntry::forCurrentBrand()->forYear($year)->get();
+        $entries = EaEntry::forCurrentBrand()->forYear($year)->get()->all();
+        $warehouse = EaWarehouseEntry::forCurrentBrand()->where('year', $year)->get()->all();
+
+        $openingMap = $this->settingMap(self::OPENING_BALANCES_KEY);
+        $sollMap = $this->settingMap(self::SOLL_KEY);
+        $correctionMap = $this->settingMap(self::CORRECTIONS_KEY);
+        $methods = ReferenceTables::load()->paymentMethods();
+        $known = array_column($methods, 'kind');
 
         $rows = [];
 
-        foreach (ReferenceTables::load()->paymentMethods() as $method) {
-            $kind = $method['kind'];
-            $opening = $method['opening_balance_cents'];
+        foreach ($methods as $method) {
+            $kind = (string) $method['kind'];
+            // Ein leerer gespeicherter Wert bleibt null (Excel N() → 0).
+            $stored = $openingMap[$kind] ?? $method['opening_balance_cents'] ?? null;
+            $opening = $this->centsOrNull($stored);
             $balance = $opening ?? 0;
             $months = [];
-            $flows = 0;
-            $negative = false;
+            $statuses = [];
+            $sollTotal = 0;
+            $correctionTotal = 0;
 
             for ($month = 1; $month <= 12; $month++) {
-                $ofMonth = $entries->where('month', $month)->where('payment_method', $kind);
-                $in = (int) $ofMonth->where('direction', 'income')->sum('business_amount_cents');
-                $out = (int) $ofMonth->where('direction', 'expense')->sum('business_amount_cents');
-                $flows += $in + $out;
-                $balance += $in - $out;
-                $negative = $negative || $balance < 0;
+                $in = 0;
+                $out = 0;
 
+                foreach ($entries as $entry) {
+                    if ((int) $entry->month !== $month || trim((string) $entry->payment_method) !== $kind) {
+                        continue;
+                    }
+
+                    // EUE-122: e_brutto/a_brutto, nicht der betriebliche Anteil.
+                    if ($entry->direction === 'income') {
+                        $in += (int) $entry->amount_cents;
+                    } elseif ($entry->direction === 'expense') {
+                        $out += (int) $entry->amount_cents;
+                    }
+                }
+
+                $correction = $this->monthlyCents($correctionMap, $kind, $month);
+                $soll = $this->monthlySoll($sollMap, $kind, $month);
+                $balance += $in - $out + $correction;
+                $delta = $soll === null ? null : $balance - $soll;
+                $status = $delta === null
+                    ? ''
+                    : ($delta === 0
+                        ? ($correction === 0 ? '✓✓' : '✓')
+                        : 'Fehler (Δ '.$this->euros($delta).' €)');
+
+                if ($status !== '') {
+                    $statuses[] = $status;
+                }
+
+                $sollTotal += $soll ?? 0;
+                $correctionTotal += $correction;
                 $months[] = [
                     'month' => $month,
                     'in_cents' => $in,
                     'out_cents' => $out,
+                    'correction_cents' => $correction,
+                    'soll_cents' => $soll,
+                    'balance_cents' => $balance,
                     'closing_cents' => $balance,
+                    'delta_cents' => $delta,
+                    'status' => $status,
                 ];
             }
-
-            // ✓ = Buchungen vorhanden und kein negativer Saldo; ✓✓ = zusätzlich
-            // ist der Startsaldo im gepinnten Artefakt ausgewiesen.
-            $status = $flows === 0 || $negative
-                ? ''
-                : ($opening === null ? '✓' : '✓✓');
 
             $rows[] = [
                 'method' => $kind,
                 'opening_balance_cents' => $opening,
                 'closing_balance_cents' => $balance,
-                'status' => $status,
+                'correction_cents' => $correctionTotal,
+                'soll_cents' => $sollTotal,
+                'status' => $this->rollupStatus($statuses),
                 'months' => $months,
+            ];
+        }
+
+        // EUE-122: „OHNE ZAHLART" nimmt alle Buchungen ohne oder mit fremder
+        // Zahlart auf. WEB zählt nur bei WE*-Belegnummern; die übrigen WEB-
+        // Zeilen dokumentieren lediglich eine A-Buchung und würden doppeln.
+        $unassigned = [];
+        $hasUnassigned = false;
+
+        for ($month = 1; $month <= 12; $month++) {
+            $in = 0;
+            $out = 0;
+
+            foreach ($entries as $entry) {
+                if ((int) $entry->month !== $month) {
+                    continue;
+                }
+
+                $method = trim((string) $entry->payment_method);
+
+                if ($method !== '' && in_array($method, $known, true)) {
+                    continue;
+                }
+
+                $hasUnassigned = true;
+
+                if ($entry->direction === 'income') {
+                    $in += (int) $entry->amount_cents;
+                } elseif ($entry->direction === 'expense') {
+                    $out += (int) $entry->amount_cents;
+                }
+            }
+
+            foreach ($warehouse as $row) {
+                if ((int) $row->month !== $month) {
+                    continue;
+                }
+
+                $receipt = strtoupper(trim((string) $row->receipt_no));
+
+                if (! str_starts_with($receipt, 'WE')) {
+                    continue;
+                }
+
+                $hasUnassigned = true;
+                $out += (int) $row->amount_cents;
+            }
+
+            $unassigned[] = [
+                'month' => $month,
+                'in_cents' => $in,
+                'out_cents' => $out,
+                'correction_cents' => 0,
+                'soll_cents' => null,
+                'balance_cents' => $in - $out,
+                'closing_cents' => $in - $out,
+                'delta_cents' => null,
+                'status' => '',
+            ];
+        }
+
+        if ($hasUnassigned) {
+            $closing = 0;
+
+            foreach ($unassigned as $row) {
+                $closing += $row['in_cents'] - $row['out_cents'];
+            }
+
+            $rows[] = [
+                'method' => self::UNASSIGNED_METHOD,
+                'opening_balance_cents' => null,
+                'closing_balance_cents' => $closing,
+                'correction_cents' => 0,
+                'soll_cents' => null,
+                'status' => '',
+                'months' => $unassigned,
             ];
         }
 
@@ -184,12 +366,25 @@ class EaAnalyticsController extends Controller
     }
 
     /**
+     * EUE-119/120/128/129 + #143: Art × Monat. Arten mit einem
+     * Stammdaten-Betriebsanteil von 0 werden aus der Anzeige ausgeblendet; die
+     * Summen bleiben unverändert, weil sie aus allen Buchungen gebildet werden.
+     * Der ✓✓-Abgleich nutzt eine unabhängige Journal-SUMIFS statt derselben
+     * Collection, aus der auch die Matrix gebildet wurde.
+     *
      * @param  Collection<int, EaEntry>  $entries
+     * @param  Collection<int, EaTravelTrip>|null  $trips
      * @return array<string, mixed>
      */
-    private function typeMatrix(Collection $entries, string $direction, bool $withSources = false): array
-    {
+    private function typeMatrix(
+        int $year,
+        Collection $entries,
+        string $direction,
+        bool $withSources = false,
+        ?Collection $trips = null,
+    ): array {
         $groups = [];
+        $hidden = $this->zeroShareTypes($direction);
 
         foreach ($entries as $entry) {
             if ($entry->direction !== $direction) {
@@ -218,15 +413,45 @@ class EaAnalyticsController extends Controller
             $groups[$name]['total_cents'] += $amount;
         }
 
-        $types = array_values($groups);
+        // Die Summen bleiben unverändert: ausgeblendete Arten sind in der
+        // Anzeige weg, in Q153/E154 aber weiterhin enthalten (Excel blendet
+        // nur die Zeile aus, nicht den Wert).
+        $allRows = array_values($groups);
+        $types = array_values(array_filter(
+            $allRows,
+            fn (array $row): bool => ! isset($hidden[$this->normalizeType((string) $row['type'])]),
+        ));
 
         usort($types, static fn (array $a, array $b): int => $b['total_cents'] <=> $a['total_cents']
             ?: strcmp($a['type'], $b['type']));
 
+        $travelRow = null;
+
+        if ($withSources && $trips !== null) {
+            $travelMonths = array_fill(1, 12, 0);
+
+            foreach ($trips as $trip) {
+                $travelMonths[(int) $trip->month] += (int) $trip->business_cents;
+            }
+
+            $travelTotal = array_sum($travelMonths);
+
+            if ($travelTotal !== 0) {
+                $travelRow = [
+                    'type' => 'Reisen (FR)',
+                    'months' => $travelMonths,
+                    'total_cents' => $travelTotal,
+                    'sources' => ['A' => 0, 'AV' => 0, 'WEB' => 0, 'FR' => $travelTotal],
+                    'source' => 'FR',
+                ];
+                $types[] = $travelRow;
+            }
+        }
+
         $monthTotals = array_fill(1, 12, 0);
         $total = 0;
 
-        foreach ($types as $row) {
+        foreach ($allRows as $row) {
             foreach ($row['months'] as $month => $amount) {
                 $monthTotals[$month] += $amount;
             }
@@ -234,16 +459,168 @@ class EaAnalyticsController extends Controller
             $total += $row['total_cents'];
         }
 
-        $booked = (int) $entries->where('direction', $direction)->sum('business_amount_cents');
+        if ($travelRow !== null) {
+            foreach ($travelRow['months'] as $month => $amount) {
+                $monthTotals[$month] += $amount;
+            }
+
+            $total += $travelRow['total_cents'];
+        }
+
+        // Unabhängige SUMIFS direkt auf dem Journal — nicht `$entries->sum()`.
+        $booked = (int) EaEntry::forCurrentBrand()
+            ->forYear($year)
+            ->where('direction', $direction)
+            ->sum('business_amount_cents');
+
+        $bookedByMonth = EaEntry::forCurrentBrand()
+            ->forYear($year)
+            ->where('direction', $direction)
+            ->selectRaw('month, SUM(business_amount_cents) AS sum_cents')
+            ->groupBy('month')
+            ->get()
+            ->keyBy(static fn ($row): int => (int) $row->month);
+
+        $monthChecks = [];
+        $allMatch = $total === $booked;
+
+        for ($month = 1; $month <= 12; $month++) {
+            $monthBooked = (int) ($bookedByMonth->get($month)?->sum_cents ?? 0);
+            $delta = $monthTotals[$month] - $monthBooked;
+            $match = $delta === 0;
+            $allMatch = $allMatch && $match;
+
+            $monthChecks[] = [
+                'month' => $month,
+                'total_cents' => $monthTotals[$month],
+                'booked_cents' => $monthBooked,
+                'delta_cents' => $delta,
+                'match' => $match,
+                'status' => $match ? '✓✓' : 'Fehler (Δ '.$this->euros($delta).' €)',
+            ];
+        }
+
+        $delta = $total - $booked;
 
         return [
             'types' => $types,
             'month_totals' => $monthTotals,
             'total_cents' => $total,
             'booked_cents' => $booked,
-            'delta_cents' => $total - $booked,
-            'match' => $total === $booked,
+            'delta_cents' => $delta,
+            'match' => $allMatch,
+            'status' => $allMatch ? '✓✓' : 'Fehler (Δ '.$this->euros($delta).' €)',
+            'month_checks' => $monthChecks,
         ];
+    }
+
+    /**
+     * @return array<string, true> normalisierte Art-Namen mit Anteil 0
+     */
+    private function zeroShareTypes(string $direction): array
+    {
+        $hidden = [];
+
+        foreach ($this->kinds->lists()[$direction] ?? [] as $row) {
+            if (($row['share_percent'] ?? null) === 0) {
+                $hidden[$this->normalizeType((string) ($row['type'] ?? ''))] = true;
+            }
+        }
+
+        return $hidden;
+    }
+
+    private function normalizeType(string $type): string
+    {
+        return mb_strtolower(trim($type));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function settingMap(string $key): array
+    {
+        $raw = $this->settings->getForBrand($key, BrandRegistry::currentId());
+
+        if (! is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return [];
+        }
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /** Ganze Cent aus einem Setting-Wert; null bleibt null (Excel N()). */
+    private function centsOrNull(mixed $value): ?int
+    {
+        if ($value === null || $value === '' || $value === false) {
+            return null;
+        }
+
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/^-?\d+$/', trim($value)) === 1) {
+            return (int) trim($value);
+        }
+
+        return null;
+    }
+
+    private function centsOrZero(mixed $value): int
+    {
+        return $this->centsOrNull($value) ?? 0;
+    }
+
+    /** @param  array<string, mixed>  $map */
+    private function monthlyCents(array $map, string $method, int $month): int
+    {
+        return $this->monthlySoll($map, $method, $month) ?? 0;
+    }
+
+    /** Fehlt Zahlart oder Monat, gibt es kein SOLL — also auch keinen Status. */
+    private function monthlySoll(array $map, string $method, int $month): ?int
+    {
+        $row = $map[$method] ?? null;
+
+        if (! is_array($row)) {
+            return null;
+        }
+
+        return $this->centsOrNull($row[(string) $month] ?? $row[$month] ?? null);
+    }
+
+    /** @param  list<string>  $statuses */
+    private function rollupStatus(array $statuses): string
+    {
+        if ($statuses === []) {
+            return '';
+        }
+
+        foreach ($statuses as $status) {
+            if (str_starts_with($status, 'Fehler')) {
+                return $status;
+            }
+        }
+
+        return count(array_filter($statuses, static fn (string $s): bool => $s === '✓✓')) === count($statuses)
+            ? '✓✓'
+            : '✓';
+    }
+
+    /** Cent → deutsche Euro-Anzeige ohne Float-Arithmetik. */
+    private function euros(int $cents): string
+    {
+        $sign = $cents < 0 ? '-' : '';
+        $absolute = abs($cents);
+
+        return $sign.intdiv($absolute, 100).','.str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT);
     }
 
     /** A = sonstige Ausgaben, AV = AfA, WEB = Wareneingang, FR = Fahrt/Reise. */

@@ -45,6 +45,7 @@ test.describe('EA booking dialogs', () => {
         await expense.locator('select[name="kindType"]').selectOption({ label: 'Software' });
         await expense.getByLabel('Betrag (€)').fill('120');
         await expense.getByLabel('Betriebsanteil (%)').fill('70');
+        await expense.getByLabel('Beschreibung').fill('E2E Softwarelizenz');
         await expect(expense.getByText(/Privatanteil: 30 %/)).toBeVisible();
         await expense.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(expense).toHaveCount(0);

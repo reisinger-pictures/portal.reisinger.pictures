@@ -8,6 +8,9 @@ use App\Ea\Parity\Money;
 use App\Ea\Reference\EaYear;
 use App\Ea\Reference\IncomeTaxTariff;
 use App\Ea\Reference\YearTables;
+use App\Models\EaAssetYear;
+use App\Models\EaTravelTrip;
+use DateTimeInterface;
 use InvalidArgumentException;
 
 /**
@@ -16,7 +19,22 @@ use InvalidArgumentException;
  * Orchestriert die reinen Fachdienste zu einer Monatsansicht aus einfachen
  * Arrays: Zeilen E/A/WEB/FR, Summen, Vollständigkeitsprüfungen, SV-Werte aus
  * YearTables, eine Einkommensteuer-Schätzung über IncomeTaxTariff sowie
- * Berichts- und Signatur-Platzhalter. Keine Datenbank, keine Uhr, kein Float.
+ * Berichts- und Signatur-Platzhalter. Keine Uhr, kein Float.
+ *
+ * #132: Reisen (`ea_travel_trips`) werden als FR-Zeilen aufgenommen. Werden
+ * keine Zeilen übergeben, liest `travelRows()` sie einmalig brand-scoped aus
+ * der Datenbank; die übrigen Aufrufer (Monatsansicht, Monats-PDF,
+ * Berichtigungs-PDF) bleiben dadurch unverändert. In reinen Domänentests ohne
+ * Laravel-Container entfällt diese Abfrage.
+ *
+ * #137: Gewinn und ESt-Basis folgen `Monat!J23 = J20 − J17` und ziehen damit
+ * A, WEB, AV, FR und die Erwerbsteuer ab. `expense_cents` bleibt die
+ * A-Summe (ohne AV-Systembuchungen), `warehouse_cents` die betriebliche
+ * WE-Summe; `av_cents` und `vat_acquisition_cents` kommen als eigene
+ * Summenfelder hinzu. Die AV-Beträge des Monats werden wie `Monat!J15` aus
+ * den AfA-Jahreszeilen abgeleitet: Anschaffung im laufenden Jahr → dessen
+ * Monat, Anschaffung in einem Vorjahr → Jänner. Ohne explizite Zeilen liest
+ * `assetRows()` die aktuellen Jahreszeilen brand-scoped.
  */
 final class MonthStatement
 {
@@ -25,6 +43,8 @@ final class MonthStatement
      * @param  list<array<string, mixed>>  $warehouse
      * @param  list<array<string, mixed>>  $hours
      * @param  array<string, mixed>  $context
+     * @param  list<array<string, mixed>>|null  $travel  explizite Reisezeilen; `null` liest sie brand-scoped
+     * @param  list<array<string, mixed>>|null  $assets  explizite AfA-Jahreszeilen; `null` liest sie brand-scoped
      * @return array<string, mixed>
      */
     public static function build(
@@ -34,12 +54,17 @@ final class MonthStatement
         array $warehouse = [],
         array $hours = [],
         array $context = [],
+        ?array $travel = null,
+        ?array $assets = null,
     ): array {
         EaYear::assert($year);
 
         if ($month < 1 || $month > 12) {
             throw new InvalidArgumentException(sprintf('Ungültiger Monat: %d.', $month));
         }
+
+        $travel = $travel ?? self::travelRows($year, $month);
+        $assets = $assets ?? self::assetRows($year);
 
         $monthEntries = array_values(array_filter(
             $entries,
@@ -49,6 +74,10 @@ final class MonthStatement
         $monthHours = array_values(array_filter(
             $hours,
             static fn (mixed $entry): bool => is_array($entry) && self::inMonth($entry, $month),
+        ));
+        $monthTravel = array_values(array_filter(
+            $travel,
+            static fn (mixed $row): bool => is_array($row) && self::inMonth($row, $month),
         ));
 
         $incomeEntries = array_values(array_filter(
@@ -65,28 +94,52 @@ final class MonthStatement
         $hoursSummary = HoursLedger::summarize($monthHours);
         $vat = VatReturnService::forMonth($monthEntries);
 
+        $travelLines = self::travelLines($monthTravel);
+
         $lines = array_merge(
             self::journalLines('E', $incomeEntries),
             self::journalLines('A', $expenseEntries),
             self::warehouseLines($warehouse, $warehouseCheck['web_hints']),
             self::hourLines($hoursSummary['by_project']),
+            $travelLines,
         );
 
         // EUE-034: Vermietung zählt zur E1B, nicht zu den Betriebssummen.
         $incomeCents = self::sumBusiness(self::withoutE1b($incomeEntries));
-        $expenseCents = self::sumBusiness(self::withoutE1b($expenseEntries));
-        $warehouseCents = self::sumAmounts($warehouse);
+        // #137: die A-Summe enthält keine AV-Systembuchungen; deren Betrag
+        // kommt — wie in Excel — aus den AfA-Jahreszeilen bzw. aus manuellen
+        // AV-Buchungen ohne verknüpfte Jahreszeile.
+        $journalExpenseCents = self::sumBusiness(self::withoutE1b($expenseEntries));
+        $expenseCents = self::sumBusiness(self::withoutE1b(self::withoutAssetDepreciation($expenseEntries)));
+        $warehouseCents = self::warehouseBusinessCents($warehouse);
+        // #132: nur der betriebliche Anteil der Reisen; private Reisen tragen 0.
+        $travelCents = array_sum(array_map(
+            static fn (array $line): int => (int) $line['business_amount_cents'],
+            $travelLines,
+        ));
+        $avCents = self::assetDepreciationCents($assets, $year, $month)
+            + self::unlinkedAssetDepreciationCents($expenseEntries, $assets);
+        $vatAcquisitionCents = self::acquisitionTaxCents($vat['kennzahlen'] ?? []);
 
         $totals = [
             'income_cents' => $incomeCents,
             'expense_cents' => $expenseCents,
             'warehouse_cents' => $warehouseCents,
+            'travel_cents' => $travelCents,
+            'av_cents' => $avCents,
+            'vat_acquisition_cents' => $vatAcquisitionCents,
             'vat_cents' => $vat['zahllast_cents'] ?? 0,
             'hours_minutes' => $hoursSummary['total_minutes'],
         ];
 
-        $checks = self::checks($statement, $totals, $warehouseCheck, $hoursSummary);
-        $profitCents = $incomeCents - $expenseCents;
+        $checks = self::checks($statement, $totals, $warehouseCheck, $hoursSummary, $journalExpenseCents);
+        // #137: J23 = J20 − J17; USt-Zahllast bleibt ein eigener Informationswert.
+        $profitCents = $incomeCents
+            - $expenseCents
+            - $warehouseCents
+            - $travelCents
+            - $avCents
+            - $vatAcquisitionCents;
         $tariff = self::tariff($year);
         $allowance = $tariff->basicAllowanceCents($profitCents);
 
@@ -187,6 +240,270 @@ final class MonthStatement
         return $lines;
     }
 
+    /**
+     * #132: Reisen des Monats, brand-scoped. Der Aufruf ist der einzige
+     * Datenbankzugriff dieser Domäne; er bleibt auf den gewählten Monat
+     * begrenzt und entfällt in reinen Domänentests ohne Laravel-Container.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function travelRows(int $year, int $month): array
+    {
+        if (! function_exists('app') || ! app()->bound('db')) {
+            return [];
+        }
+
+        return EaTravelTrip::forCurrentBrand()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->orderBy('id')
+            ->get(['id', 'year', 'month', 'receipt_no', 'purpose', 'country', 'note', 'business_cents', 'total_cents'])
+            ->toArray();
+    }
+
+    /**
+     * #132: Reisen erscheinen wie Wareneingänge als eigene FR-Zeile. Der
+     * betriebliche Betrag kommt ausschließlich aus `business_cents`; eine
+     * private Reise trägt 0, auch wenn ein Altwert etwas anderes behauptet.
+     *
+     * @param  list<array<string, mixed>>  $travel
+     * @return list<array<string, mixed>>
+     */
+    private static function travelLines(array $travel): array
+    {
+        $lines = [];
+
+        foreach ($travel as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            // EUE-081/EUE-073: die Reise ist quellenpflichtig; ein fehlender
+            // Beleg wird von der Vollständigkeitsprüfung blockiert, hier bleibt
+            // die Zeile ein reiner Übernahmehinweis.
+            $check = JournalRules::check(
+                'FR',
+                true,
+                'Reisekosten übernommen.',
+                'Kein Abgleichhinweis vorhanden.',
+            );
+
+            $lines[] = [
+                'type' => 'FR',
+                'day' => null,
+                'description' => self::travelDescription($row),
+                'amount_cents' => (int) ($row['total_cents'] ?? $row['amount_cents'] ?? 0),
+                'business_amount_cents' => self::travelBusinessCents($row),
+                'vat_kind' => null,
+                'receipt_no' => $row['receipt_no'] ?? $row['voucher_no'] ?? null,
+                'checks' => [$check],
+                'warnings' => [],
+                'hints' => [$check['hint']],
+            ];
+        }
+
+        return $lines;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function travelBusinessCents(array $row): int
+    {
+        $purpose = mb_strtolower(trim((string) ($row['purpose'] ?? '')), 'UTF-8');
+
+        if (in_array($purpose, ['privat', 'private'], true)) {
+            return 0;
+        }
+
+        return (int) ($row['business_cents'] ?? $row['business_amount_cents'] ?? 0);
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function travelDescription(array $row): string
+    {
+        foreach (['note', 'description'] as $key) {
+            $value = trim((string) ($row[$key] ?? ''));
+
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        $country = trim((string) ($row['country'] ?? ''));
+
+        return $country !== '' ? 'Reise '.$country : 'Reise';
+    }
+
+    /**
+     * #137: AfA-Jahreszeilen des laufenden Jahres, brand-scoped. Wie bei den
+     * Reisen ist das ein bewusster, auf das Jahr begrenzter Datenbankzugriff;
+     * ohne Laravel-Container bleibt die Liste leer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function assetRows(int $year): array
+    {
+        if (! function_exists('app') || ! app()->bound('db')) {
+            return [];
+        }
+
+        return EaAssetYear::forCurrentBrand()
+            ->where('year', $year)
+            ->with(['asset' => static fn ($query) => $query
+                ->select('id', 'brand', 'purchase_date', 'is_private_investment')
+                ->forCurrentBrand()])
+            ->orderBy('id')
+            ->get(['id', 'ea_asset_id', 'year', 'scope', 'method', 'business_use_cents', 'ea_entry_id'])
+            ->toArray();
+    }
+
+    /**
+     * #137 / Monat!J15: AfA des Monats. Eine Anschaffung im laufenden Jahr
+     * zählt in ihrem Anschaffungsmonat, eine Anschaffung in einem Vorjahr im
+     * Jänner. Die Jahreszeile selbst trägt bereits den betrieblichen Anteil.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private static function assetDepreciationCents(array $rows, int $year, int $month): int
+    {
+        $sum = 0;
+
+        foreach ($rows as $row) {
+            if (! is_array($row) || self::isPrivateAssetYear($row)) {
+                continue;
+            }
+
+            // Nur die AfA des betrachteten Jahres; ältere Jahreszeilen sind
+            // eine andere Periode und dürfen den Monat nicht verändern.
+            if ((int) ($row['year'] ?? $year) !== $year) {
+                continue;
+            }
+
+            $purchase = self::purchaseDate($row);
+
+            if ($purchase === null) {
+                // Ohne Anschaffungsdatum bleibt die Buchungskonvention:
+                // Jahresabschluss im Dezember.
+                if ($month !== 12) {
+                    continue;
+                }
+            } elseif ($purchase[0] < $year) {
+                if ($month !== 1) {
+                    continue;
+                }
+            } elseif ($purchase[0] === $year) {
+                if ($purchase[1] !== $month) {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+
+            $sum += (int) ($row['business_use_cents'] ?? 0);
+        }
+
+        return $sum;
+    }
+
+    /**
+     * #137: manuelle AV-Buchungen ohne verknüpfte Jahreszeile bleiben in ihrem
+     * Buchungsmonat erhalten. Verknüpfte Systembuchungen sind bereits über die
+     * Jahreszeile erfasst und würden sonst doppelt zählen.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @param  list<array<string, mixed>>  $assets
+     */
+    private static function unlinkedAssetDepreciationCents(array $entries, array $assets): int
+    {
+        $linked = [];
+
+        foreach ($assets as $row) {
+            $entryId = is_array($row) ? ($row['ea_entry_id'] ?? null) : null;
+
+            if (is_int($entryId)) {
+                $linked[$entryId] = true;
+            }
+        }
+
+        $sum = 0;
+
+        foreach ($entries as $entry) {
+            if (! self::isAssetDepreciationEntry($entry)) {
+                continue;
+            }
+
+            $entryId = $entry['id'] ?? null;
+
+            if (is_int($entryId) && isset($linked[$entryId])) {
+                continue;
+            }
+
+            $sum += self::businessAmountCents($entry);
+        }
+
+        return $sum;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function isPrivateAssetYear(array $row): bool
+    {
+        $scope = $row['scope'] ?? null;
+
+        if ($scope === 'private') {
+            return true;
+        }
+
+        if ($scope !== null) {
+            return false;
+        }
+
+        $asset = $row['asset'] ?? null;
+
+        return is_array($asset) && ($asset['is_private_investment'] ?? false) === true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array{0: int, 1: int}|null
+     */
+    private static function purchaseDate(array $row): ?array
+    {
+        $asset = $row['asset'] ?? null;
+        $date = is_array($asset) ? ($asset['purchase_date'] ?? null) : null;
+
+        if ($date instanceof DateTimeInterface) {
+            return [(int) $date->format('Y'), (int) $date->format('n')];
+        }
+
+        if (! is_string($date) || preg_match('/^(\d{4})-(\d{2})/', $date, $matches) !== 1) {
+            return null;
+        }
+
+        $year = (int) $matches[1];
+        $month = (int) $matches[2];
+
+        return $month >= 1 && $month <= 12 ? [$year, $month] : null;
+    }
+
+    /** @param array<string, mixed> $entry */
+    private static function isAssetDepreciationEntry(array $entry): bool
+    {
+        $code = self::entryCode($entry);
+
+        return in_array(substr($code, 0, 4), ['9130', '9134', '9135'], true);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @return list<array<string, mixed>>
+     */
+    private static function withoutAssetDepreciation(array $entries): array
+    {
+        return array_values(array_filter(
+            $entries,
+            static fn (array $entry): bool => ! self::isAssetDepreciationEntry($entry),
+        ));
+    }
+
     /** @param array<string, int> $byProject */
     private static function hourLines(array $byProject): array
     {
@@ -219,8 +536,13 @@ final class MonthStatement
      * @param  array<string, mixed>  $hoursSummary
      * @return list<array{code: string, ok: bool, message: string, hint: string}>
      */
-    private static function checks(array $statement, array $totals, array $warehouseCheck, array $hoursSummary): array
-    {
+    private static function checks(
+        array $statement,
+        array $totals,
+        array $warehouseCheck,
+        array $hoursSummary,
+        int $journalExpenseCents,
+    ): array {
         $e1aIncome = $statement['income_cents'][E1Statement::GROUP_E1A];
         $e1aExpense = $statement['expense_cents'][E1Statement::GROUP_E1A];
         $e1bTotal = $statement['totals_cents'][E1Statement::GROUP_E1B];
@@ -236,17 +558,17 @@ final class MonthStatement
                 'BA-ART',
                 'Betriebsausgaben gegen E1A',
                 $e1aExpense,
-                $totals['expense_cents'],
+                $journalExpenseCents,
             ),
             self::reconciliationCheck(
                 'ZA',
                 'Zwischenergebnis gegen E1A-Ergebnis',
                 $e1aIncome - $e1aExpense,
-                $totals['income_cents'] - $totals['expense_cents'],
+                $totals['income_cents'] - $journalExpenseCents,
             ),
             JournalRules::check(
                 'E1A-E1B',
-                ($statement['complete'][E1Statement::GROUP_E1A] || $totals['income_cents'] + $totals['expense_cents'] === 0)
+                ($statement['complete'][E1Statement::GROUP_E1A] || $totals['income_cents'] + $journalExpenseCents === 0)
                     && ($statement['complete'][E1Statement::GROUP_E1B] || $e1bTotal === 0)
                     && $warehouseCheck['all_ok'],
                 sprintf('E1A/E1B aufgeteilt: E1B %d ct, Wareneingang %d ct, Stunden %d Minuten.', $e1bTotal, $totals['warehouse_cents'], $totals['hours_minutes']),
@@ -344,16 +666,69 @@ final class MonthStatement
         return in_array($raw, ['income', 'e', 'einnahme', 'einnahmen'], true) ? 'income' : 'expense';
     }
 
-    /** @param list<array<string, mixed>> $rows */
-    private static function sumAmounts(array $rows): int
+    /**
+     * #137 / Monat!J14: nur `WE…`-Belege bilden im Wareneingang einen
+     * betrieblichen Betrag (EUE-045); die übrigen WEB-Zeilen sind reine
+     * Dokumentation einer A-Buchung und dürfen den Gewinn nicht doppelt
+     * mindern. Der Anteil kommt aus `business_share`.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private static function warehouseBusinessCents(array $rows): int
     {
         $sum = 0;
 
         foreach ($rows as $row) {
-            $sum += (int) ($row['amount_cents'] ?? 0);
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $receipt = $row['receipt_no'] ?? $row['voucher_no'] ?? '';
+
+            if (! is_string($receipt) || ! str_starts_with(strtoupper(trim($receipt)), 'WE')) {
+                continue;
+            }
+
+            $sum += self::businessAmountCents($row);
         }
 
         return $sum;
+    }
+
+    /**
+     * #137: Erwerbsteuer des Monats aus den IG-Bemessungsgrundlagen
+     * (`a_ust_erwerb` in der A-Zeile, KZ 072/073/008/125). Die Zahllast bleibt
+     * ein eigener Wert; hier zählt nur der Erwerbsteueranteil.
+     *
+     * @param  array<string, int|null>  $kennzahlen
+     */
+    private static function acquisitionTaxCents(array $kennzahlen): int
+    {
+        $tax = 0;
+
+        foreach (VatReturnService::IG_RATES as $code => $rate) {
+            $base = $kennzahlen[$code] ?? null;
+
+            if (is_int($base) && $base >= 0) {
+                $tax += intdiv($base * $rate['num'], $rate['den']);
+            }
+        }
+
+        return $tax;
+    }
+
+    /** @param array<string, mixed> $entry */
+    private static function entryCode(array $entry): string
+    {
+        foreach (['code', 'kennzahl', 'e1a_code'] as $key) {
+            $value = $entry[$key] ?? null;
+
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return '';
     }
 
     /** @param list<array<string, mixed>> $entries */

@@ -1,5 +1,19 @@
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
+import {zodResolver} from '@hookform/resolvers/zod';
+import {useState} from 'react';
+import {useForm} from 'react-hook-form';
+import {z} from 'zod';
+import {
+    createOpeningBalancesSchema,
+    formatGermanEuroInput,
+    parseGermanEuroCents,
+    saveEaPaymentOpeningBalances,
+    type EaMonthlyCheck,
+    type EaPaymentFlowReconciliation,
+    type EaPaymentFlowRow,
+    type EaTypeMatrixExtended,
+} from '../../../logic/eaPaymentBalancesApi';
 import {formatEuro} from '../../../logic/formatCurrency';
 import {
     EUR_MONTHS as MONTHS,
@@ -11,6 +25,7 @@ import {
 } from '../../../logic/useEa';
 
 const cents = (value: number): string => formatEuro(value / 100);
+const money = (value: number | null | undefined): string => value === null || value === undefined ? '—' : cents(value);
 
 // Die ODS-Matrix rundet den Prozentanteil auf eine Stelle. Dieser Helfer ist
 // bewusst lokal: er ist ein Anteil in 0–100 % (kein Basis-Punkte-Wert aus der
@@ -22,6 +37,39 @@ const SHARE_FORMATTER = new Intl.NumberFormat('de-DE', {
 const share = (part: number, total: number): string => total === 0
     ? '0,0 %'
     : `${SHARE_FORMATTER.format((part / total) * 100)} %`;
+
+const isRestRow = (row: EaPaymentFlowRow): boolean => row.method.trim().toLowerCase() === 'ohne zahlart';
+const isFrType = (type: string): boolean => /fr|fahrt|reise|kilometergeld/i.test(type);
+
+function paymentRows(data: EaPaymentFlowReconciliation): EaPaymentFlowRow[] {
+    const rows = [...data.methods];
+    const rest = data.unassigned ?? data.rest;
+    if (rest && !rows.some(isRestRow)) rows.push(rest);
+    return rows;
+}
+
+/** Status und Δ kommen aus dem SOLL-Abgleich der API, nicht aus dem Browser. */
+function flowStatus(row: {status?: string | null; delta_cents?: number | null}): string {
+    const status = row.status?.trim() ?? '';
+    if (status === '') return '—';
+    if (status === '✓' || status === '✓✓') return status;
+    if (row.delta_cents !== null && row.delta_cents !== undefined && !status.includes('Δ')) {
+        return `${status} (Δ ${cents(row.delta_cents)})`;
+    }
+    return status;
+}
+
+function monthCheckLabel(check: EaMonthlyCheck | undefined): string {
+    if (!check) return '—';
+    if (check.status && check.status.trim() !== '') return check.status;
+    if (check.match === true) return '✓';
+    if (check.match === false) {
+        if (check.delta_cents === null || check.delta_cents === undefined) return t`Fehler`;
+        const deltaText = cents(check.delta_cents);
+        return t`Fehler (Δ ${deltaText})`;
+    }
+    return '—';
+}
 
 interface TypeMatrixTableProps {
     heading: React.ReactNode;
@@ -55,8 +103,16 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
         );
     }
 
+    const extended = matrix as EaTypeMatrixExtended;
+    const checks = extended.month_checks ?? extended.monthly_checks ?? [];
+    const checksByMonth = new Map(checks.map((check) => [check.month, check]));
     const withSources = matrix.kind === 'expense';
-    const rows: EaTypeMatrixRow[] = matrix.types;
+    // Anteil-0-Arten und die FR-Zeile kommen aus der API; FR kann als eigener
+    // `types`-Eintrag oder als gesondertes `fr_row` geliefert werden.
+    const hasFrRow = matrix.types.some((row) => isFrType(row.type));
+    const rows: EaTypeMatrixRow[] = extended.fr_row && !hasFrRow
+        ? [...matrix.types, extended.fr_row]
+        : matrix.types;
     const deltaText = cents(matrix.delta_cents);
 
     return (
@@ -107,6 +163,15 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                                 <td className="text-right">100,0 %</td>
                                 {withSources && <td/>}
                             </tr>
+                            {checks.length > 0 && (
+                                <tr>
+                                    <th><Trans>Abgleich je Monat</Trans></th>
+                                    {MONTHS.map((_, index) => (
+                                        <td key={index} className="text-right">{monthCheckLabel(checksByMonth.get(index + 1))}</td>
+                                    ))}
+                                    <td colSpan={withSources ? 3 : 2}/>
+                                </tr>
+                            )}
                         </tfoot>
                     </table>
                 </div>
@@ -120,6 +185,147 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
     );
 }
 
+type OpeningBalancesFormValues = z.infer<ReturnType<typeof createOpeningBalancesSchema>>;
+
+interface PaymentTableProps {
+    data: EaPaymentFlowReconciliation;
+}
+
+function PaymentTable({data}: PaymentTableProps) {
+    const rows = paymentRows(data);
+    const editableRows = rows.filter((row) => !isRestRow(row));
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [saved, setSaved] = useState(false);
+    const {register, handleSubmit, reset, formState: {errors, isValid, isDirty}} = useForm<OpeningBalancesFormValues>({
+        resolver: zodResolver(createOpeningBalancesSchema()),
+        defaultValues: {
+            openings: editableRows.map((row) => ({
+                method: row.method,
+                value: formatGermanEuroInput(row.opening_balance_cents),
+            })),
+        },
+        // `onChange` keeps `isValid` live for the disabled save button.
+        mode: 'onChange',
+    });
+
+    const submit = async (values: OpeningBalancesFormValues) => {
+        const balances: Record<string, number | null> = {};
+        for (const entry of values.openings) {
+            balances[entry.method] = parseGermanEuroCents(entry.value);
+        }
+
+        setSaving(true);
+        try {
+            await saveEaPaymentOpeningBalances(balances);
+            reset(values);
+            setSaved(true);
+            setSaveError(null);
+        } catch {
+            setSaved(false);
+            setSaveError(t`Die Startsaldi konnten nicht gespeichert werden.`);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const fieldIndexByMethod = new Map(editableRows.map((row, index) => [row.method, index]));
+
+    return (
+        <form onSubmit={handleSubmit(submit)}>
+            <div className="overflow-x-auto">
+                <table className="table table-sm">
+                    <thead>
+                        <tr>
+                            <th rowSpan={2}><Trans>Zahlungsart</Trans></th>
+                            <th rowSpan={2} className="text-right"><Trans>Startsaldo</Trans></th>
+                            {MONTHS.map((month) => <th key={month} className="text-center">{month.slice(0, 3)}</th>)}
+                            <th rowSpan={2} className="text-right"><Trans>SOLL</Trans></th>
+                            <th rowSpan={2} className="text-right"><Trans>Korrektur</Trans></th>
+                            <th rowSpan={2} className="text-right"><Trans>Endsaldo</Trans></th>
+                            <th rowSpan={2} className="text-right"><Trans>Abgleich</Trans></th>
+                        </tr>
+                        <tr>
+                            {MONTHS.map((month) => (
+                                <th key={month} className="text-center text-xs opacity-70"><Trans>Z / A · S / K</Trans></th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row, rowIndex) => {
+                            const method = row.method;
+                            const fieldIndex = fieldIndexByMethod.get(method);
+                            const error = fieldIndex === undefined
+                                ? undefined
+                                : errors.openings?.[fieldIndex]?.value?.message;
+                            return (
+                                <tr key={`${row.method}-${rowIndex}`}>
+                                    <td>{row.method}</td>
+                                    <td className="text-right">
+                                        {fieldIndex === undefined ? (
+                                            money(row.opening_balance_cents)
+                                        ) : (
+                                            <div className="form-control items-end">
+                                                <input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    autoComplete="off"
+                                                    aria-label={t`Startsaldo ${method}`}
+                                                    className={error
+                                                        ? 'input input-sm w-28 text-right input-error'
+                                                        : 'input input-sm w-28 text-right'}
+                                                    {...register(`openings.${fieldIndex}.value`)}
+                                                />
+                                                {error && (
+                                                    <span className="validator-hint text-error text-xs" role="alert">{error}</span>
+                                                )}
+                                            </div>
+                                        )}
+                                    </td>
+                                    {MONTHS.map((_, monthIndex) => {
+                                        const month = row.months.find((entry) => entry.month === monthIndex + 1);
+                                        const status = month ? flowStatus(month) : '—';
+                                        return (
+                                            <td key={monthIndex} className="text-right align-top">
+                                                <div>{money(month?.in_cents)}</div>
+                                                <div className="opacity-70">{money(month?.out_cents)}</div>
+                                                <div className="text-xs opacity-70">
+                                                    S {money(month?.soll_cents)} · K {money(month?.correction_cents)}
+                                                </div>
+                                                {status !== '—' && <div className="text-xs">{status}</div>}
+                                            </td>
+                                        );
+                                    })}
+                                    <td className="text-right">{money(row.soll_cents)}</td>
+                                    <td className="text-right">{money(row.correction_cents)}</td>
+                                    <td className="text-right font-semibold">{money(row.closing_balance_cents)}</td>
+                                    <td className="text-right">{flowStatus(row)}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button type="submit" className="btn btn-sm" disabled={!isValid || !isDirty || saving}>
+                    <Trans>Startsaldi speichern</Trans>
+                </button>
+                {!isValid && (
+                    <span className="text-sm text-error" role="status">
+                        <Trans>Bitte prüfen Sie die eingegebenen Startsaldi.</Trans>
+                    </span>
+                )}
+                {saveError && <span className="text-sm text-error" role="alert">{saveError}</span>}
+                {saved && !saveError && (
+                    <span className="text-sm text-success" role="status">
+                        <Trans>Die Startsaldi wurden gespeichert.</Trans>
+                    </span>
+                )}
+            </div>
+        </form>
+    );
+}
+
 interface Props {
     year: number;
 }
@@ -129,8 +335,9 @@ export default function EaAnalyticsMatricesPanel({year}: Props) {
     const expense = useEaExpenseTypeAnalytics(year);
     const payment = useEaPaymentReconciliation(year);
 
-    const methods = payment.data?.methods ?? [];
-    const hasMethods = methods.some((method) => method.months.some((month) => month.in_cents !== 0 || month.out_cents !== 0));
+    const data = payment.data as EaPaymentFlowReconciliation | undefined;
+    const rows = data ? paymentRows(data) : [];
+    const balanceSignature = rows.map((row) => `${row.method}:${row.opening_balance_cents ?? 'null'}`).join('|');
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -159,7 +366,7 @@ export default function EaAnalyticsMatricesPanel({year}: Props) {
                     <h3 className="font-semibold"><Trans>Zahlungsart (ZA)</Trans></h3>
                     {payment.isLoading ? (
                         <span className="loading loading-spinner loading-sm mt-2" aria-hidden="true"/>
-                    ) : payment.error || !payment.data ? (
+                    ) : payment.error || !data ? (
                         <div role="alert">
                             <p className="text-sm opacity-70 mt-1">
                                 <Trans>Diese Auswertung konnte nicht geladen werden.</Trans>
@@ -168,45 +375,12 @@ export default function EaAnalyticsMatricesPanel({year}: Props) {
                                 <Trans>Erneut laden</Trans>
                             </button>
                         </div>
-                    ) : !hasMethods ? (
+                    ) : rows.length === 0 ? (
                         <p className="text-sm opacity-70 mt-1">
                             <Trans>Noch keine Zahlungsflüsse vorhanden.</Trans>
                         </p>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="table table-sm">
-                                <thead>
-                                    <tr>
-                                        <th><Trans>Zahlungsart</Trans></th>
-                                        <th className="text-right"><Trans>Startsaldo</Trans></th>
-                                        <th className="text-right"><Trans>Zuflüsse</Trans></th>
-                                        <th className="text-right"><Trans>Abflüsse</Trans></th>
-                                        <th className="text-right"><Trans>Endsaldo</Trans></th>
-                                        <th className="text-right"><Trans>Abgleich</Trans></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {methods.map((method) => {
-                                        const inflow = method.months.reduce((sum, month) => sum + month.in_cents, 0);
-                                        const outflow = method.months.reduce((sum, month) => sum + month.out_cents, 0);
-                                        return (
-                                            <tr key={method.method}>
-                                                <td>{method.method}</td>
-                                                <td className="text-right">
-                                                    {method.opening_balance_cents === null
-                                                        ? '—'
-                                                        : cents(method.opening_balance_cents)}
-                                                </td>
-                                                <td className="text-right">{cents(inflow)}</td>
-                                                <td className="text-right">{cents(outflow)}</td>
-                                                <td className="text-right font-semibold">{cents(method.closing_balance_cents)}</td>
-                                                <td className="text-right">{method.status || '—'}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
+                        <PaymentTable key={balanceSignature} data={data}/>
                     )}
                 </div>
             </div>

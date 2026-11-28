@@ -1,9 +1,12 @@
-export type EaTabId = 'buchungen' | 'wareneingang' | 'belege' | 'anlagen' | 'monat'
-    | 'auswertungen' | 'reisen' | 'steuer' | 'ust' | 'antraege' | 'signatur' | 'einstellungen';
+export type EaTabId = 'buchungen' | 'wareneingang' | 'belege' | 'anlagen' | 'private-anlagen'
+    | 'monat' | 'auswertungen' | 'reisen' | 'steuer' | 'ust' | 'antraege' | 'signatur'
+    | 'einstellungen';
 
+// D-85/D-97: betriebliches Anlagenverzeichnis und private Anlagen sind zwei
+// eigenständige Ansichten (je ein Verzeichnis), kein gemeinsamer Tab.
 export const EA_TABS: EaTabId[] = [
-    'buchungen', 'wareneingang', 'belege', 'anlagen', 'monat', 'auswertungen',
-    'reisen', 'steuer', 'ust', 'antraege', 'signatur', 'einstellungen',
+    'buchungen', 'wareneingang', 'belege', 'anlagen', 'private-anlagen', 'monat',
+    'auswertungen', 'reisen', 'steuer', 'ust', 'antraege', 'signatur', 'einstellungen',
 ];
 
 /**

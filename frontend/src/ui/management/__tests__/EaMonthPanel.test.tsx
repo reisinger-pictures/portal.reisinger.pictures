@@ -4,6 +4,15 @@ import { useEaMonth, type EaMonthData } from '../../../logic/useEa';
 import { renderWithProviders } from '../../../test-setup';
 import EaMonthPanel from '../ea/EaMonthPanel';
 
+vi.mock('../../components/UIContext', () => ({
+    useUI: () => ({
+        confirm: vi.fn().mockResolvedValue(false),
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    }),
+}));
+
 vi.mock('../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../logic/useEa')>();
     return {...actual, useEaMonth: vi.fn(), closeEaMonth: vi.fn()};

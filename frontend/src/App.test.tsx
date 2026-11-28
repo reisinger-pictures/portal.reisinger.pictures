@@ -5,6 +5,7 @@ import {ProtectedRoute} from './App';
 import App from './App';
 import {useAuth} from './logic/useAuth';
 import {usePermissions} from './logic/usePermissions';
+import type {Permissions} from './logic/usePermissions';
 
 vi.mock('./logic/useAuth', () => ({
     useAuth: vi.fn(),
@@ -82,6 +83,7 @@ describe('ProtectedRoute trailing-slash normalization', () => {
             isSuperAdmin: true,
             isPhotographer: true,
             isOrgAdmin: false,
+            isAccounting: false,
             showOrgsSection: true,
             canEditMetadata: true,
             isPowerUser: true,
@@ -147,6 +149,73 @@ describe('ProtectedRoute trailing-slash normalization', () => {
 
         expect(screen.getByRole('heading', {name: 'Authentifizierung'})).toBeInTheDocument();
         expect(screen.queryByRole('heading', {name: 'Privates Profil'})).not.toBeInTheDocument();
+        expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/');
+    });
+
+    const accountingPermissions = (): Permissions => ({
+        isStaff: true,
+        isSuperAdmin: false,
+        isAdmin: false,
+        isPhotographer: false,
+        isOrgAdmin: false,
+        isAccounting: true,
+        canEditMetadata: false,
+        isPowerUser: false,
+        canAccessB2BFeatures: true,
+        canAccessProjectsBoard: false,
+        canAccessProductionBoard: false,
+        showOrgsSection: true,
+        showCRM: true,
+        showInvoicing: true,
+        showPayouts: false,
+    });
+
+    it('lets the accounting role into the EA cockpit route (D-98)', () => {
+        vi.mocked(usePermissions).mockReturnValue(accountingPermissions());
+
+        render(
+            <MemoryRouter initialEntries={['/steuern']}>
+                <Routes>
+                    <Route
+                        path="/steuern"
+                        element={(
+                            <ProtectedRoute requiredFeature="ea">
+                                <section><h1>EA cockpit</h1></section>
+                            </ProtectedRoute>
+                        )}
+                    />
+                    <Route path="/" element={<main><h1>Portal</h1></main>}/>
+                </Routes>
+                <CurrentLocation/>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('heading', {name: 'EA cockpit'})).toBeInTheDocument();
+        expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/steuern');
+    });
+
+    it('keeps the accounting role out of b2b management routes (D-98)', () => {
+        vi.mocked(usePermissions).mockReturnValue(accountingPermissions());
+
+        render(
+            <MemoryRouter initialEntries={['/admin-orders']}>
+                <Routes>
+                    <Route path="/" element={<main><h1>Portal</h1></main>}/>
+                    <Route
+                        path="/admin-orders"
+                        element={(
+                            <ProtectedRoute requiredFeature="b2b">
+                                <section><h1>Bestellungen & Anfragen</h1></section>
+                            </ProtectedRoute>
+                        )}
+                    />
+                </Routes>
+                <CurrentLocation/>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('heading', {name: 'Portal'})).toBeInTheDocument();
+        expect(screen.queryByRole('heading', {name: 'Bestellungen & Anfragen'})).not.toBeInTheDocument();
         expect(screen.getByRole('status', {name: 'Aktuelle Route'})).toHaveTextContent('/');
     });
 });

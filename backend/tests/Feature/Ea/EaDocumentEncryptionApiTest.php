@@ -42,6 +42,7 @@ class EaDocumentEncryptionApiTest extends EaBookkeepingTestCase
             'file' => UploadedFile::fake()->createWithContent('geheim.pdf', self::PLAIN),
             'year' => 2026,
             'month' => 5,
+            'receipt_no' => 'R-GEHEIM',
         ]);
         $upload->assertCreated();
 
@@ -95,13 +96,23 @@ class EaDocumentEncryptionApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
             'year' => 2026,
+            'month' => 5,
             'receipt_no' => 'R-100',
         ])->assertCreated();
 
-        $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
-            'file' => UploadedFile::fake()->createWithContent('ohne.pdf', 'andere bytes'),
+        // #130: Ein Upload ohne Belegnummer/Monat ist nicht mehr möglich. Ein
+        // Altbestand ohne Zuordnung bleibt aber in der Liste sichtbar und hat
+        // weiterhin keine verknüpften Buchungen.
+        EaDocument::create([
+            'brand' => $brand,
             'year' => 2026,
-        ])->assertCreated();
+            'original_name' => 'ohne.pdf',
+            'storage_path' => 'ea/'.$brand.'/ohne.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 12,
+            'sha256' => hash('sha256', 'andere bytes'),
+            'status' => 'uploaded',
+        ]);
 
         $response = $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/documents');
@@ -123,11 +134,15 @@ class EaDocumentEncryptionApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('script.txt', 1, 'text/plain'),
             'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-TYP',
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('gross.pdf', 10241, 'application/pdf'),
             'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-GROSS',
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
 
         $this->assertDatabaseCount('ea_documents', 0);

@@ -21,6 +21,28 @@ class MonthStatementTest extends TestCase
         ];
     }
 
+    /** @return list<array<string, mixed>> */
+    private function travels(): array
+    {
+        return [
+            [
+                'month' => 5, 'receipt_no' => 'TRIP-1', 'purpose' => 'Geschäftlich',
+                'business_cents' => 4200, 'total_cents' => 5000,
+                'note' => 'Kundentermin Wien', 'country' => 'Österreich',
+            ],
+            [
+                'month' => 5, 'receipt_no' => 'TRIP-2', 'purpose' => 'Privat',
+                // Ein Altwert darf die private Reise nicht abziehbar machen.
+                'business_cents' => 9999, 'total_cents' => 1200,
+                'note' => 'Private Fahrt', 'country' => 'Österreich',
+            ],
+            [
+                'month' => 6, 'receipt_no' => 'TRIP-6', 'purpose' => 'Geschäftlich',
+                'business_cents' => 777, 'total_cents' => 777, 'country' => 'Österreich',
+            ],
+        ];
+    }
+
     /** EUE-116/118 — Zeilen E/A/WEB/FR und die fünf Summen. */
     public function test_lines_and_totals(): void
     {
@@ -28,7 +50,7 @@ class MonthStatementTest extends TestCase
             2026,
             5,
             $this->entries(),
-            [['description' => 'Ware A', 'amount_cents' => 1000]],
+            [['description' => 'Ware A', 'amount_cents' => 1000, 'receipt_no' => 'WE-1']],
             [['project' => 'P1', 'hours_minutes' => 180, 'month' => 5]],
         );
 
@@ -100,6 +122,115 @@ class MonthStatementTest extends TestCase
             'provider' => 'Trust/Test',
             'is_test' => true,
         ], $view['signature']);
+    }
+
+    /** #132 — Reisen erscheinen als FR-Zeilen und zählen nur betrieblich. */
+    public function test_travel_lines_use_only_the_business_amount(): void
+    {
+        $view = MonthStatement::build(2026, 5, [], [], [], [], $this->travels());
+
+        $travelLines = array_values(array_filter(
+            $view['lines'],
+            static fn (array $line): bool => $line['type'] === 'FR',
+        ));
+
+        // Der Monatsfilter lässt die Juni-Reise weg.
+        $this->assertCount(2, $travelLines);
+        $this->assertSame(['TRIP-1', 'TRIP-2'], array_column($travelLines, 'receipt_no'));
+
+        $this->assertSame(5000, $travelLines[0]['amount_cents']);
+        $this->assertSame(4200, $travelLines[0]['business_amount_cents']);
+        $this->assertSame('Kundentermin Wien', $travelLines[0]['description']);
+
+        // EUE-073: eine private Reise trägt 0, auch wenn ein Altwert gesetzt ist.
+        $this->assertSame(1200, $travelLines[1]['amount_cents']);
+        $this->assertSame(0, $travelLines[1]['business_amount_cents']);
+
+        $this->assertSame(4200, $view['totals']['travel_cents']);
+        $this->assertIsInt($view['totals']['travel_cents']);
+    }
+
+    /**
+     * #137 — Gewinn aus allen Excel-Quellen: A, WEB (nur WE), FR, AV und
+     * Erwerbsteuer. Eine verknüpfte AfA-Buchung zählt genau einmal, eine
+     * manuelle AV-Buchung bleibt in ihrem Monat.
+     */
+    public function test_profit_uses_every_expense_source_without_double_counting(): void
+    {
+        $view = MonthStatement::build(
+            2026,
+            5,
+            [
+                ['id' => 1, 'kind' => 'income', 'code' => '9040', 'description' => 'Honorar', 'amount_cents' => 50000, 'month' => 5],
+                ['id' => 2, 'kind' => 'expense', 'code' => '9230', 'description' => 'Software', 'amount_cents' => 2000, 'month' => 5],
+                ['id' => 3, 'kind' => 'expense', 'code' => '9230', 'description' => 'IG Ware', 'amount_cents' => 10000, 'month' => 5, 'vat_kind' => 'IG-Erwerb 20 %'],
+                // System-AfA: über die Jahreszeile (id 4) erfasst, nicht in A.
+                ['id' => 4, 'kind' => 'expense', 'code' => '9130', 'description' => 'AfA Mai', 'amount_cents' => 1111, 'business_amount_cents' => 1111, 'month' => 5],
+                // Manuelle AV-Buchung ohne verknüpfte Jahreszeile.
+                ['id' => 5, 'kind' => 'expense', 'code' => '9134', 'description' => 'AfA manuell', 'amount_cents' => 500, 'business_amount_cents' => 500, 'month' => 5],
+            ],
+            [
+                // Nur WE-Belege zählen betrieblich, mit ihrem Anteil.
+                ['receipt_no' => 'WE-1', 'amount_cents' => 3000, 'business_share' => 50],
+                // Reine Dokumentation einer A-Buchung.
+                ['receipt_no' => 'R-1', 'amount_cents' => 999, 'business_share' => 100],
+            ],
+            [],
+            [],
+            [['month' => 5, 'receipt_no' => 'TRIP-1', 'purpose' => 'Geschäftlich', 'business_cents' => 4200, 'total_cents' => 5000]],
+            [
+                ['year' => 2026, 'ea_entry_id' => 4, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 1111, 'asset' => ['purchase_date' => '2026-05-10']],
+                // Vorjahres-Anschaffung: zählt nur im Jänner.
+                ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 2222, 'asset' => ['purchase_date' => '2025-03-01']],
+                // Zeile eines anderen Jahres wird ignoriert.
+                ['year' => 2025, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 9999, 'asset' => ['purchase_date' => '2025-03-01']],
+            ],
+        );
+
+        // A: Software 2000 + IG-Erwerb 10000; die beiden AV-Buchungen fehlen.
+        $this->assertSame(12000, $view['totals']['expense_cents']);
+        $this->assertSame(1500, $view['totals']['warehouse_cents']);
+        $this->assertSame(4200, $view['totals']['travel_cents']);
+        // AV: 1111 aus der Jahreszeile + 500 aus der manuellen Buchung.
+        $this->assertSame(1611, $view['totals']['av_cents']);
+        // 20 % auf 10000 ct IG-Bemessungsgrundlage.
+        $this->assertSame(2000, $view['totals']['vat_acquisition_cents']);
+
+        // 50000 − 12000 − 1500 − 4200 − 1611 − 2000.
+        $this->assertSame(28689, $view['income_tax']['profit_cents']);
+        $this->assertIsInt($view['totals']['av_cents']);
+        $this->assertIsInt($view['totals']['vat_acquisition_cents']);
+
+        // Die Zeilen bleiben vollständig; nur die Summen sind aufgeteilt.
+        $aRows = array_values(array_filter(
+            $view['lines'],
+            static fn (array $line): bool => $line['type'] === 'A',
+        ));
+        $this->assertCount(4, $aRows);
+    }
+
+    /** #137 — im Jänner zählen die AfA-Zeilen der Vorjahres-Anschaffungen. */
+    public function test_january_includes_previous_year_asset_depreciation(): void
+    {
+        $view = MonthStatement::build(
+            2026,
+            1,
+            [['kind' => 'income', 'code' => '9040', 'description' => 'Honorar', 'amount_cents' => 10000, 'month' => 1]],
+            [],
+            [],
+            [],
+            [],
+            [
+                ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 6000, 'asset' => ['purchase_date' => '2025-07-01']],
+                ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 800, 'asset' => ['purchase_date' => '2026-01-15']],
+                ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 400, 'asset' => ['purchase_date' => '2026-02-15']],
+                ['year' => 2026, 'scope' => 'private', 'method' => 'linear', 'business_use_cents' => 999, 'asset' => ['purchase_date' => '2025-01-01']],
+            ],
+        );
+
+        // 6000 Vorjahr + 800 Jänner-Anschaffung; Februar und privat zählen nicht.
+        $this->assertSame(6800, $view['totals']['av_cents']);
+        $this->assertSame(3200, $view['income_tax']['profit_cents']);
     }
 
     /** EUE-030 — der 50-%-Betriebsanteil landet als ganze Cent-Summe. */

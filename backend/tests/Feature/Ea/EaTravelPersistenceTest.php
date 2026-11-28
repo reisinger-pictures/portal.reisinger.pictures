@@ -26,6 +26,7 @@ class EaTravelPersistenceTest extends EaBookkeepingTestCase
             'kilometres' => 120,
             'passengers' => 1,
             'country' => 'Österreich',
+            'purpose' => 'Geschäftlich',
             'days' => 2,
             'meals' => 1,
             'with_receipts' => true,

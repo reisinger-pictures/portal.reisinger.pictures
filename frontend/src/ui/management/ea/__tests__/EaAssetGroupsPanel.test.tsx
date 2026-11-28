@@ -12,6 +12,7 @@ import {
     useEaAssets,
     type EaAsset,
     type EaAssetGroup,
+    type EaPlanYear,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetGroupsPanel from '../EaAssetGroupsPanel';
@@ -39,6 +40,19 @@ const group = (overrides: Partial<EaAssetGroup> = {}): EaAssetGroup => ({
     asset_ids: [1],
     assets: [{id: 1, name: 'Kamera', invoice_no: 'R-1', cost_cents: 200000}],
     years: [],
+    ...overrides,
+});
+
+const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
+    year: 2026,
+    method: 'linear',
+    depreciation_cents: 20000,
+    book_value_cents: 180000,
+    private_use_percent: 0,
+    private_use_cents: 0,
+    business_use_cents: 20000,
+    status: 'open',
+    ea_entry_id: null,
     ...overrides,
 });
 
@@ -99,6 +113,8 @@ describe('EaAssetGroupsPanel (#57)', () => {
 
         expect(within(panel).getByRole('textbox', {name: 'Name der Gruppe'})).toBeRequired();
         expect(within(panel).getByRole('combobox', {name: 'Betriebsanteil'})).toBeRequired();
+        // #116/D-104: the create button only activates on a valid form.
+        expect(within(panel).getByRole('button', {name: 'Gruppe anlegen'})).toBeDisabled();
         await user.click(within(panel).getByRole('button', {name: 'Gruppe anlegen'}));
         expect(createEaAssetGroup).not.toHaveBeenCalled();
     });
@@ -128,6 +144,24 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(assignEaAssetToGroup).toHaveBeenCalledWith(1, 2);
         expect(revalidateEa).toHaveBeenCalled();
         expect(within(panel).getByRole('status')).toHaveTextContent(/zugeordnet/);
+    });
+
+    it('nimmt Anlagegüter mit gebuchtem Jahr nicht in die Zuordnung auf (#121)', () => {
+        setData(
+            [group()],
+            [
+                asset({id: 2, name: 'Notebook', years: [plan()]}),
+                asset({id: 3, name: 'Gebuchtes Gut', years: [plan({status: 'booked', ea_entry_id: 9})]}),
+            ],
+        );
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+        const select = within(panel).getByRole('combobox', {name: 'Anlagegut zuordnen'});
+
+        expect(within(select).getByRole('option', {name: 'Notebook'})).toBeInTheDocument();
+        expect(within(select).queryByRole('option', {name: 'Gebuchtes Gut'})).not.toBeInTheDocument();
+        expect(within(panel).getByText(/gebuchten Jahr erscheinen nicht in der Zuordnung/)).toBeVisible();
     });
 
     it('löst ein Mitglied aus der Gruppe', async () => {

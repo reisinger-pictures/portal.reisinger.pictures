@@ -1,30 +1,72 @@
 import { useState } from 'react';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import {
     calculateEaTravel,
+    EUR_MONTHS,
     type EaReference,
     type EaTravelResult,
 } from '../../../logic/useEa';
+import {
+    createEaTravelTrip,
+    deleteEaTravelTrip,
+    useEaTravelTrips,
+    type EaTravelTrip,
+} from '../../../logic/eaTravelApi';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
 interface Props {
     reference?: EaReference;
+    /** Business year from the cockpit; 2026 is the first bookable year. */
+    year?: number;
+    /** Month from the cockpit — the saved trip belongs to it (FR line). */
+    month?: number;
 }
 
-interface FormState {
-    vehicle: string;
-    kilometres: string;
-    passengers: string;
-    country: string;
-    days: string;
-    meals: string;
-    withReceipts: boolean;
-    businessShare: string;
-}
+// Factory, called inside the component: a `t` macro at module scope would be
+// evaluated before i18n.activate() (see main.tsx). The bounds mirror the API
+// rules (#120/D-104), so an invalid entry is rejected before the request.
+const createTravelSchema = () => z.object({
+    // Empty means "first vehicle of the reference"; the derive step fills it.
+    vehicle: z.string(),
+    kilometres: z.string().refine((value) => {
+        const kilometres = Number(value);
+        return value.trim() !== '' && Number.isInteger(kilometres)
+            && kilometres >= 0 && kilometres <= 1000000;
+    }, t`Bitte eine Kilometerzahl zwischen 0 und 1.000.000 angeben`),
+    passengers: z.string().refine((value) => {
+        const passengers = Number(value);
+        return value.trim() !== '' && Number.isInteger(passengers)
+            && passengers >= 0 && passengers <= 6;
+    }, t`Bitte 0 bis 6 Mitfahrer angeben`),
+    country: z.string().min(1, t`Bitte ein Reiseziel wählen`),
+    days: z.string().refine((value) => {
+        const days = Number(value);
+        return value.trim() !== '' && Number.isInteger(days) && days >= 1 && days <= 366;
+    }, t`Bitte 1 bis 366 Reisetage angeben`),
+    meals: z.string().refine((value) => ['0', '1', '2'].includes(value),
+        t`Bitte null bis zwei Mahlzeiten wählen`),
+    withReceipts: z.boolean(),
+    businessShare: z.string().refine((value) => {
+        const share = Number(value);
+        return value.trim() !== '' && Number.isInteger(share)
+            && share >= 0 && share <= 100 && share % 5 === 0;
+    }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
+    // #127: private trips are persisted with purpose = Privat and 0 % share.
+    purpose: z.enum(['Geschäftlich', 'Privat']),
+    // EUE-077: required at save time; the maximum is validated here, the
+    // non-empty check drives the disabled save button and the inline message.
+    receiptNo: z.string().max(64, t`Die Belegnummer darf höchstens 64 Zeichen lang sein`),
+});
 
-const INITIAL: FormState = {
+type TravelFormValues = z.infer<ReturnType<typeof createTravelSchema>>;
+
+const INITIAL: TravelFormValues = {
     vehicle: '',
     kilometres: '100',
     passengers: '0',
@@ -33,191 +75,451 @@ const INITIAL: FormState = {
     meals: '0',
     withReceipts: true,
     businessShare: '100',
+    purpose: 'Geschäftlich',
+    receiptNo: '',
 };
 
-export default function EaTravelPanel({reference}: Props) {
-    const [form, setForm] = useState<FormState>(INITIAL);
+// The receipt number belongs to the save step: editing it must not invalidate
+// the calculation that is being saved, so it is registered separately.
+type TravelField = 'vehicle' | 'kilometres' | 'passengers' | 'country' | 'days'
+    | 'meals' | 'withReceipts' | 'businessShare';
+
+export default function EaTravelPanel({reference, year = 2026, month = 1}: Props) {
+    const trips = useEaTravelTrips(year, month);
     const [result, setResult] = useState<EaTravelResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [saveMessage, setSaveMessage] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
+    const [deletingId, setDeletingId] = useState<number | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const {
+        register,
+        control,
+        handleSubmit,
+        setValue,
+        resetField,
+        formState: {errors, isValid},
+    } = useForm<TravelFormValues>({
+        resolver: zodResolver(createTravelSchema()),
+        defaultValues: INITIAL,
+        // `onChange` keeps `isValid` live for the disabled buttons. With
+        // `onTouched` the last edited field stays untouched until focus moves,
+        // so the button remained disabled after all fields were filled (#116).
+        mode: 'onChange',
+    });
 
     const vehicles = reference?.vehicle_types ?? [];
     const countries = reference?.travel.countries ?? [];
-    const vehicle = form.vehicle === '' ? (vehicles[0]?.name ?? '') : form.vehicle;
+    const vehicleInput = useWatch({control, name: 'vehicle'});
+    const purpose = useWatch({control, name: 'purpose'});
+    const receiptNo = useWatch({control, name: 'receiptNo'});
+    const daysInput = useWatch({control, name: 'days'});
+    const vehicle = vehicleInput === '' ? (vehicles[0]?.name ?? '') : vehicleInput;
+    // #144: a vehicle that is not in `reference.vehicle_types` has no rate in
+    // the catalogue. There is no silent fallback: the panel says so and blocks
+    // the request instead of booking PKW kilometres for an unknown type.
+    const vehicleUnknown = reference !== undefined
+        && (vehicles.length === 0 || (vehicleInput !== '' && !vehicles.some((entry) => entry.name === vehicleInput)));
+    const isPrivate = purpose === 'Privat';
+    const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
+    const receiptNoValid = receiptNo.trim() !== '';
+    // #142: EUE-070 caps the day allowance at five days and the night
+    // allowance at 15 nights; the amounts shown are the capped server values.
+    const daysCount = Number(daysInput);
+    const ruleStatus = daysCount > 15
+        ? t`5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt.`
+        : daysCount > 5
+            ? t`5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt.`
+            : t`5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten.`;
+    // The calculate button needs the trip facts, the save button additionally
+    // a receipt number (EUE-077); a disabled button blocks the request.
+    const canCalculate = isValid && vehicle !== '' && !vehicleUnknown;
+    const canSave = canCalculate && receiptNoValid;
 
-    const update = (key: keyof FormState, value: string | boolean) => {
-        setForm((current) => ({...current, [key]: value}));
+    // A changed input invalidates the displayed calculation: the guided flow is
+    // calculate → check → save, never "save what was shown before".
+    const clearOutcome = () => {
+        setResult(null);
+        setError(null);
+        setSaveError(null);
+        setSaveMessage(null);
     };
 
-    const isValid = vehicle !== ''
-        && Number(form.kilometres) >= 0
-        && Number(form.days) >= 1
-        && Number(form.businessShare) % 5 === 0;
+    const field = (name: TravelField) => register(name, {onChange: clearOutcome});
 
-    const submit = async () => {
-        if (!isValid || isLoading) return;
+    // #127: a private trip is never deductible — the share follows the purpose
+    // instead of being an independent input.
+    const purposeField = register('purpose', {
+        onChange: (event) => {
+            const privateTrip = event.target.value === 'Privat';
+            setValue('businessShare', privateTrip ? '0' : '100', {shouldValidate: true});
+            clearOutcome();
+        },
+    });
+
+    const travelInput = (values: TravelFormValues) => ({
+        year,
+        month,
+        vehicle: values.vehicle === '' ? (vehicles[0]?.name ?? '') : values.vehicle,
+        kilometres: Number(values.kilometres),
+        passengers: Number(values.passengers),
+        country: values.country,
+        purpose: values.purpose,
+        days: Number(values.days),
+        meals: Number(values.meals),
+        with_receipts: values.withReceipts,
+        business_share: Number(values.businessShare),
+    });
+
+    const calculate = async (values: TravelFormValues) => {
+        if (isLoading) return;
 
         setIsLoading(true);
         setError(null);
+        setSaveError(null);
+        setSaveMessage(null);
 
         try {
-            const response = await calculateEaTravel({
-                year: 2026,
-                vehicle,
-                kilometres: Number(form.kilometres),
-                passengers: Number(form.passengers),
-                country: form.country,
-                days: Number(form.days),
-                meals: Number(form.meals),
-                with_receipts: form.withReceipts,
-                business_share: Number(form.businessShare),
-            });
+            const response = await calculateEaTravel(travelInput(values));
             setResult(response);
         } catch {
             setResult(null);
-            setError('Die Reisekosten konnten nicht berechnet werden. Prüfen Sie Fahrzeug, Land und Zeitraum und versuchen Sie es erneut.');
+            setError(t`Die Reisekosten konnten nicht berechnet werden. Prüfen Sie Fahrzeug, Land und Zeitraum und versuchen Sie es erneut.`);
         } finally {
             setIsLoading(false);
         }
     };
 
+    const save = async (values: TravelFormValues) => {
+        if (!result || isSaving || !canSave) return;
+
+        setIsSaving(true);
+        setSaveError(null);
+        setSaveMessage(null);
+
+        try {
+            await createEaTravelTrip({...travelInput(values), receipt_no: values.receiptNo.trim()});
+            setResult(null);
+            resetField('receiptNo');
+            setSaveMessage(t`Reise gespeichert.`);
+            await trips.mutate();
+        } catch {
+            setSaveError(t`Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer – sie darf nur einmal vergeben sein – und versuchen Sie es erneut.`);
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const remove = async (trip: EaTravelTrip) => {
+        if (deletingId !== null) return;
+
+        const label = trip.receipt_no ?? `#${trip.id}`;
+        if (!window.confirm(t`Reise ${label} wirklich löschen?`)) return;
+
+        setDeletingId(trip.id);
+        setDeleteError(null);
+
+        try {
+            await deleteEaTravelTrip(trip.id);
+            await trips.mutate();
+        } catch {
+            setDeleteError(t`Die Reise konnte nicht gelöscht werden. Versuchen Sie es erneut.`);
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
     return (
-        <div className="card bg-base-100 border border-base-300 shadow-sm">
-            <div className="card-body p-6">
-                <h2 className="card-title text-primary"><Trans>Reisekosten</Trans></h2>
-                <p className="text-sm opacity-70">
-                    <Trans>Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung.</Trans>
-                </p>
+        <>
+            <div className="card bg-base-100 border border-base-300 shadow-sm">
+                <div className="card-body p-6">
+                    <h2 className="card-title text-primary"><Trans>Reisekosten</Trans></h2>
+                    <p className="text-sm opacity-70">
+                        <Trans>Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung.</Trans>
+                    </p>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Fahrzeug</Trans></span>
-                        <select
-                            className="select select-bordered"
-                            value={vehicle}
-                            onChange={(event) => update('vehicle', event.target.value)}
-                            required
-                        >
-                            {vehicles.map((entry) => (
-                                <option key={entry.name} value={entry.name}>{entry.name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Kilometer</Trans></span>
-                        <input
-                            type="number"
-                            min={0}
-                            className="input input-bordered"
-                            value={form.kilometres}
-                            onChange={(event) => update('kilometres', event.target.value)}
-                            required
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Mitfahrer</Trans></span>
-                        <input
-                            type="number"
-                            min={0}
-                            max={6}
-                            className="input input-bordered"
-                            value={form.passengers}
-                            onChange={(event) => update('passengers', event.target.value)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Reiseziel</Trans></span>
-                        <select
-                            className="select select-bordered"
-                            value={form.country}
-                            onChange={(event) => update('country', event.target.value)}
-                            required
-                        >
-                            {countries.map((entry) => (
-                                <option key={entry.country} value={entry.country}>{entry.country}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Tage</Trans></span>
-                        <input
-                            type="number"
-                            min={1}
-                            className="input input-bordered"
-                            value={form.days}
-                            onChange={(event) => update('days', event.target.value)}
-                            required
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Mahlzeiten</Trans></span>
-                        <select
-                            className="select select-bordered"
-                            value={form.meals}
-                            onChange={(event) => update('meals', event.target.value)}
-                        >
-                            <option value="0"><Trans>keine</Trans></option>
-                            <option value="1"><Trans>eine</Trans></option>
-                            <option value="2"><Trans>zwei</Trans></option>
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Belege vorhanden</Trans></span>
-                        <input
-                            type="checkbox"
-                            className="toggle toggle-primary mt-2"
-                            checked={form.withReceipts}
-                            onChange={(event) => update('withReceipts', event.target.checked)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                        <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step={5}
-                            className="input input-bordered"
-                            value={form.businessShare}
-                            onChange={(event) => update('businessShare', event.target.value)}
-                            required
-                        />
-                    </label>
-                </div>
-
-                <div className="mt-4">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={!isValid || isLoading}>
-                        <Trans>Reisekosten berechnen</Trans>
-                    </button>
-                </div>
-
-                {error && (
-                    <div className="alert alert-error mt-4" role="alert">
-                        <span>{error}</span>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Fahrzeug</Trans></span>
+                            <select className="select select-bordered" {...field('vehicle')} required>
+                                {vehicles.map((entry) => (
+                                    <option key={entry.name} value={entry.name}>{entry.name}</option>
+                                ))}
+                            </select>
+                            {errors.vehicle && <span className="text-error text-xs mt-1">{errors.vehicle.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Kilometer</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                className="input input-bordered"
+                                {...field('kilometres')}
+                                required
+                            />
+                            {errors.kilometres && <span className="text-error text-xs mt-1">{errors.kilometres.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Mitfahrer</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                max={6}
+                                className="input input-bordered"
+                                {...field('passengers')}
+                            />
+                            {errors.passengers && <span className="text-error text-xs mt-1">{errors.passengers.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Reiseziel</Trans></span>
+                            <select className="select select-bordered" {...field('country')} required>
+                                {countries.map((entry) => (
+                                    <option key={entry.country} value={entry.country}>{entry.country}</option>
+                                ))}
+                            </select>
+                            {errors.country && <span className="text-error text-xs mt-1">{errors.country.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
+                            <select className="select select-bordered" {...purposeField} required>
+                                <option value="Geschäftlich"><Trans>Geschäftlich</Trans></option>
+                                <option value="Privat"><Trans>Privat</Trans></option>
+                            </select>
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Tage</Trans></span>
+                            <input
+                                type="number"
+                                min={1}
+                                max={366}
+                                className="input input-bordered"
+                                {...field('days')}
+                                required
+                            />
+                            {errors.days && <span className="text-error text-xs mt-1">{errors.days.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Mahlzeiten</Trans></span>
+                            <select className="select select-bordered" {...field('meals')}>
+                                <option value="0"><Trans>keine</Trans></option>
+                                <option value="1"><Trans>eine</Trans></option>
+                                <option value="2"><Trans>zwei</Trans></option>
+                            </select>
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Belege vorhanden</Trans></span>
+                            <input
+                                type="checkbox"
+                                className="toggle toggle-primary mt-2"
+                                {...field('withReceipts')}
+                            />
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={5}
+                                className={isPrivate ? 'input input-bordered bg-base-200' : 'input input-bordered'}
+                                {...field('businessShare')}
+                                readOnly={isPrivate}
+                                required
+                            />
+                            {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                        </label>
                     </div>
-                )}
 
-                {result && (
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
-                        <div>
-                            <dt className="text-sm opacity-60"><Trans>Kilometergeld</Trans></dt>
-                            <dd className="text-xl font-semibold">{cents(result.kilometre_cents)}</dd>
+                    {vehicleUnknown && (
+                        <div className="alert alert-warning mt-4" role="status" data-testid="ea-travel-vehicle-unknown">
+                            <span><Trans>Transportmittel ist im Katalog nicht definiert.</Trans></span>
                         </div>
-                        <div>
-                            <dt className="text-sm opacity-60"><Trans>Tagesgeld</Trans></dt>
-                            <dd className="text-xl font-semibold">{cents(result.day_cents)}</dd>
+                    )}
+
+                    {isPrivate && (
+                        <div className="alert alert-info mt-4" role="status" data-testid="ea-travel-private-hint">
+                            <span><Trans>Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %.</Trans></span>
                         </div>
-                        <div>
-                            <dt className="text-sm opacity-60"><Trans>Nächtigung</Trans></dt>
-                            <dd className="text-xl font-semibold">{cents(result.night_cents)}</dd>
+                    )}
+
+                    <div className="mt-4">
+                        <button type="button" className="btn btn-primary btn-sm"
+                            onClick={() => void handleSubmit(calculate)()}
+                            disabled={!canCalculate || isLoading}>
+                            <Trans>Reisekosten berechnen</Trans>
+                        </button>
+                    </div>
+
+                    {error && (
+                        <div className="alert alert-error mt-4" role="alert">
+                            <span>{error}</span>
                         </div>
-                        <div>
-                            <dt className="text-sm opacity-60"><Trans>Betrieblicher Anteil</Trans></dt>
-                            <dd className="text-xl font-semibold text-primary">{cents(result.business_cents)}</dd>
+                    )}
+
+                    {result && (
+                        <div className="mt-6">
+                            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div>
+                                    <dt className="text-sm opacity-60"><Trans>Kilometergeld</Trans></dt>
+                                    <dd className="text-xl font-semibold">{cents(result.kilometre_cents)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-sm opacity-60"><Trans>Tagesgeld</Trans></dt>
+                                    <dd className="text-xl font-semibold">{cents(result.day_cents)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-sm opacity-60"><Trans>Nächtigung</Trans></dt>
+                                    <dd className="text-xl font-semibold">{cents(result.night_cents)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-sm opacity-60"><Trans>Betrieblicher Anteil</Trans></dt>
+                                    <dd className="text-xl font-semibold text-primary">{cents(result.business_cents)}</dd>
+                                </div>
+                            </dl>
+                            <div className="mt-4 rounded-box border border-base-300 bg-base-200 px-4 py-3"
+                                role="status" data-testid="ea-travel-rule-status">
+                                <p className="text-sm">{ruleStatus}</p>
+                            </div>
                         </div>
-                    </dl>
-                )}
+                    )}
+
+                    {result && (
+                        <div className="mt-6 border-t border-base-300 pt-4">
+                            <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
+                            <p className="text-sm opacity-70 mt-1">
+                                <Trans>Die Reise wird als Ausgabe für {monthLabel} {year} gebucht. Die Belegnummer ist Pflicht.</Trans>
+                            </p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Belegnummer</Trans></span>
+                                    <input
+                                        type="text"
+                                        className="input input-bordered"
+                                        maxLength={64}
+                                        {...register('receiptNo')}
+                                        required
+                                    />
+                                    {!receiptNoValid && (
+                                        <span className="text-error text-xs mt-1" data-testid="ea-travel-receipt-error">
+                                            <Trans>Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden.</Trans>
+                                        </span>
+                                    )}
+                                    {errors.receiptNo && <span className="text-error text-xs mt-1">{errors.receiptNo.message}</span>}
+                                </label>
+                            </div>
+
+                            {saveError && (
+                                <div className="alert alert-error mt-4" role="alert">
+                                    <span>{saveError}</span>
+                                </div>
+                            )}
+
+                            <div className="mt-4 flex items-center gap-3">
+                                <button type="button" className="btn btn-primary btn-sm"
+                                    onClick={() => void handleSubmit(save)()}
+                                    disabled={!canSave || isSaving}>
+                                    <Trans>Reise speichern</Trans>
+                                </button>
+                                {isSaving && <span className="loading loading-spinner loading-sm" role="status"/>}
+                            </div>
+                        </div>
+                    )}
+
+                    {saveMessage && (
+                        <div className="alert alert-success mt-4" role="status">
+                            <span>{saveMessage}</span>
+                        </div>
+                    )}
+                </div>
             </div>
-        </div>
+
+            <div className="card bg-base-100 border border-base-300 shadow-sm">
+                <div className="card-body p-6">
+                    <h2 className="card-title text-primary"><Trans>Gespeicherte Reisen</Trans></h2>
+                    <p className="text-sm opacity-70">
+                        <Trans>Reisen des Brands für {monthLabel} {year}. Sie zählen im Monatsbericht als Ausgabe.</Trans>
+                    </p>
+
+                    {trips.isLoading && (
+                        <span className="loading loading-spinner loading-md mt-4" role="status"/>
+                    )}
+
+                    {trips.error && (
+                        <div className="alert alert-error mt-4" role="alert">
+                            <span><Trans>Die gespeicherten Reisen konnten nicht geladen werden.</Trans></span>
+                            <button type="button" className="btn btn-sm" onClick={() => void trips.mutate()}>
+                                <Trans>Erneut laden</Trans>
+                            </button>
+                        </div>
+                    )}
+
+                    {deleteError && (
+                        <div className="alert alert-error mt-4" role="alert">
+                            <span>{deleteError}</span>
+                        </div>
+                    )}
+
+                    {trips.data && trips.data.trips.length === 0 && (
+                        <p className="opacity-70 mt-4"><Trans>Noch keine Reise für diesen Monat gespeichert.</Trans></p>
+                    )}
+
+                    {trips.data && trips.data.trips.length > 0 && (
+                        <div className="overflow-x-auto mt-4">
+                            <table className="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th><Trans>Belegnummer</Trans></th>
+                                        <th><Trans>Fahrzeug</Trans></th>
+                                        <th><Trans>Reiseziel</Trans></th>
+                                        <th className="text-right"><Trans>Tage</Trans></th>
+                                        <th className="text-right"><Trans>Kilometer</Trans></th>
+                                        <th className="text-right"><Trans>Gesamt</Trans></th>
+                                        <th className="text-right"><Trans>Betrieblich</Trans></th>
+                                        <th><span className="sr-only"><Trans>Aktion</Trans></span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {trips.data.trips.map((trip) => {
+                                        const tripLabel = trip.receipt_no ?? String(trip.id);
+                                        return (
+                                        <tr key={trip.id} data-testid={`ea-travel-trip-${trip.id}`}>
+                                            <td>{trip.receipt_no ?? '—'}</td>
+                                            <td>{trip.vehicle}</td>
+                                            <td>{trip.country}</td>
+                                            <td className="text-right">{trip.days}</td>
+                                            <td className="text-right">{trip.kilometres.toLocaleString('de-AT')}</td>
+                                            <td className="text-right">{cents(trip.total_cents)}</td>
+                                            <td className="text-right">{cents(trip.business_cents)}</td>
+                                            <td className="text-right">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-ghost btn-xs text-error"
+                                                    onClick={() => void remove(trip)}
+                                                    disabled={deletingId !== null}
+                                                    aria-label={t`Reise ${tripLabel} löschen`}
+                                                >
+                                                    <Trans>Löschen</Trans>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        );
+                                    })}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th colSpan={5}><Trans>Summe</Trans></th>
+                                        <th className="text-right">{cents(trips.data.total_cents)}</th>
+                                        <th className="text-right">{cents(trips.data.business_cents)}</th>
+                                        <th></th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </>
     );
 }

@@ -14,12 +14,19 @@ import {
     updateEaAssetGroup,
     useEaAssetGroups,
     useEaAssets,
+    type EaAsset,
 } from '../../../logic/useEa';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
 /** #57: die API akzeptiert 0–100 in 5-%-Schritten. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
+
+// #121/D-89: a booked AfA year is immutable, so the API rejects a later
+// grouping. The same rule as `EaAssetsPanel.hasBookedYear` keeps such assets out
+// of the selection instead of answering with a 422.
+const hasBookedYear = (asset: EaAsset): boolean =>
+    asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
 
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
@@ -46,15 +53,20 @@ export default function EaAssetGroupsPanel() {
     const [creating, setCreating] = useState(false);
     const [busyId, setBusyId] = useState<number | null>(null);
     const [assignments, setAssignments] = useState<Record<number, string>>({});
-    const {register, handleSubmit, reset, formState: {errors}} = useForm<GroupFormValues>({
+    const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<GroupFormValues>({
         resolver: zodResolver(createGroupSchema()),
         defaultValues: INITIAL,
-        mode: 'onTouched',
+        // `onChange` keeps `isValid` live for the disabled create button. With
+        // `onTouched` the last edited field stays untouched until focus moves,
+        // so the button remained disabled after all fields were filled (#116).
+        mode: 'onChange',
     });
 
     const list = groups.data?.groups ?? [];
-    // Legacy rows without the group field are treated as ungrouped.
-    const ungrouped = (assets.data?.assets ?? []).filter((asset) => (asset.ea_asset_group_id ?? null) === null);
+    // Legacy rows without the group field are treated as ungrouped; assets with
+    // a booked year are never offered because their grouping is immutable.
+    const assignable = (assets.data?.assets ?? []).filter((asset) =>
+        (asset.ea_asset_group_id ?? null) === null && !hasBookedYear(asset));
 
     const create = async (values: GroupFormValues) => {
         setCreating(true);
@@ -145,6 +157,9 @@ export default function EaAssetGroupsPanel() {
                 <p className="text-sm opacity-70">
                     <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern.</Trans>
                 </p>
+                <p className="text-sm opacity-70 mt-2">
+                    <Trans>Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich.</Trans>
+                </p>
 
                 {message && <p className="alert alert-info mt-3" role="status">{message}</p>}
 
@@ -163,7 +178,7 @@ export default function EaAssetGroupsPanel() {
                         </select>
                         {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
-                    <button type="submit" className="btn btn-primary" disabled={creating}>
+                    <button type="submit" className="btn btn-primary" disabled={creating || !isValid}>
                         <Trans>Gruppe anlegen</Trans>
                     </button>
                 </form>
@@ -228,7 +243,7 @@ export default function EaAssetGroupsPanel() {
                                                     ...previous, [group.id]: event.target.value,
                                                 }))}>
                                                 <option value=""><Trans>Anlagegut wählen</Trans></option>
-                                                {ungrouped.map((asset) => (
+                                                {assignable.map((asset) => (
                                                     <option key={asset.id} value={asset.id}>{asset.name}</option>
                                                 ))}
                                             </select>

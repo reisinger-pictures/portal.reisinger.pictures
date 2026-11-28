@@ -31,6 +31,10 @@ use Throwable;
  * zugeordnete Kennzahl gilt der Journal-Fallback 9230; bei 0 % Betriebsanteil
  * vergibt die Journalregel bewusst keine Kennzahl.
  *
+ * Reise-Eigenbelege tragen die Reise-Kennzahl 9160 statt 9230: die Art des
+ * Eigenbelegs wird explizit abgebildet (kein Raten aus dem Freitext), alle
+ * anderen Arten behalten den bisherigen Fallback 9230.
+ *
  * Portal #91: der Monats-Eigenbeleg ist zugleich der Belegnachweis der
  * Buchung. Er wird als verschlüsseltes `EaDocument` gespeichert und die
  * Buchung trägt eine daraus abgeleitete, deterministische Belegnummer. Ohne
@@ -38,6 +42,20 @@ use Throwable;
  */
 class EaEigenbelegController extends Controller
 {
+    /** D-107: fester Systemname, nie leer und kein Freitext aus dem Request. */
+    private const CATEGORY = 'Eigenbeleg';
+
+    /**
+     * Arten, deren Eigenbeleg die Reise-Kennzahl 9160 trägt.
+     *
+     * Die Namen sind die gepinnten Vorgaben aus `EaKindService` (Ausgaben);
+     * der Vergleich normalisiert nur Groß-/Kleinschreibung und Leerraum.
+     * Jede andere Art behält den Journal-Fallback 9230.
+     *
+     * @var list<string>
+     */
+    private const TRAVEL_EIGENBELEG_KINDS = ['reisen/diäten', 'nächtigung'];
+
     public function __construct(
         private readonly BoundFileEncryption $encryption,
         private readonly EaPdfService $pdf,
@@ -63,7 +81,7 @@ class EaEigenbelegController extends Controller
         $share = isset($data['business_share']) ? (int) $data['business_share'] : 100;
         $kind = $data['kind_type'] ?? 'Eigenbeleg';
         $mapped = isset($data['e1a_code']) && $data['e1a_code'] !== '' ? $data['e1a_code'] : null;
-        $code = JournalRules::expenseCode($kind, $share, $mapped);
+        $code = $this->expenseCode($kind, $share, $mapped);
         $brand = BrandRegistry::currentId();
 
         $entry = null;
@@ -84,7 +102,7 @@ class EaEigenbelegController extends Controller
                     'day' => (int) $data['day'],
                     'direction' => 'expense',
                     'kind_type' => $kind,
-                    'category' => $data['category'] ?? 'Eigenbeleg',
+                    'category' => self::CATEGORY,
                     'description' => $data['description'],
                     'e1a_code' => $code !== '' ? $code : null,
                     'business_share' => $share,
@@ -186,6 +204,22 @@ class EaEigenbelegController extends Controller
     private function receiptNumber(EaEntry $entry): string
     {
         return sprintf('EB-%d-%02d-%d', (int) $entry->year, (int) $entry->month, (int) $entry->id);
+    }
+
+    /**
+     * Kennzahl des Eigenbelegs: eine ausdrücklich zugeordnete Kennzahl und der
+     * Privatanteil (0 %) behalten die Journalregel. Ohne Zuordnung tragen
+     * Reise-Arten 9160, alle anderen Arten den unveränderten Fallback 9230.
+     */
+    private function expenseCode(string $kind, int $share, ?string $mapped): string
+    {
+        $normalized = mb_strtolower(trim($kind));
+
+        if ($share > 0 && $mapped === null && in_array($normalized, self::TRAVEL_EIGENBELEG_KINDS, true)) {
+            return '9160';
+        }
+
+        return JournalRules::expenseCode($kind, $share, $mapped);
     }
 
     /**

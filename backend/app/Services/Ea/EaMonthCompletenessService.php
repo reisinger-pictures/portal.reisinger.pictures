@@ -6,6 +6,8 @@ namespace App\Services\Ea;
 
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Models\EaTravelTrip;
+use App\Models\EaWarehouseEntry;
 
 /**
  * EAR · Vollständigkeit der Beleglage eines Monats (Portal #91).
@@ -18,6 +20,15 @@ use App\Models\EaEntry;
  * `ea_entries`) und ist brand- sowie monats-scoped: Belegnummern sind freier
  * Text und nicht eindeutig, ein Beleg aus einem anderen Monat darf die
  * Buchung deshalb nicht decken.
+ *
+ * D-100: Wareneingänge (`ea_warehouse_entries`) zählen wie Journalzeilen. Ein
+ * Wareneingang ohne passenden Beleg im selben Monat blockiert Signatur und
+ * Monatsbericht ebenso.
+ *
+ * #132: Reisen (`ea_travel_trips`) zählen ebenfalls. Eine Reise ohne Beleg im
+ * selben Monat ist eine Lücke, auch wenn ihr Betrag über die Kennzahl 9160 ins
+ * Journal einfließt. Reisen ohne Monat sind keinem Abschluss zuordenbar und
+ * bleiben außen vor.
  *
  * Buchungen ohne Belegnummer fallen auf ihre ID zurück, damit die Antwort
  * jede offene Zeile eindeutig benennt.
@@ -37,10 +48,6 @@ final class EaMonthCompletenessService
             ->where('month', $month)
             ->get(['id', 'receipt_no', 'kind_type']);
 
-        if ($entries->isEmpty()) {
-            return [];
-        }
-
         // Systembuchungen haben keine Fremdbelege: die AfA-Buchung stammt aus
         // dem Anlagegut-Plan (`AV-<id>-<Jahr>`), die Gruppen-Entnahme aus der
         // Anlagegruppe (`GR-<id>`). Ihre Quelle — der AfA-Plan bzw. der
@@ -51,12 +58,44 @@ final class EaMonthCompletenessService
             || str_starts_with($this->normalize($entry->receipt_no), EaAssetGroupService::RECEIPT_PREFIX))
             ->values();
 
-        if ($entries->isEmpty()) {
+        $warehouse = EaWarehouseEntry::forCurrentBrand()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->get(['id', 'receipt_no']);
+
+        $travel = EaTravelTrip::forCurrentBrand()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->get(['id', 'receipt_no']);
+
+        if ($entries->isEmpty() && $warehouse->isEmpty() && $travel->isEmpty()) {
             return [];
         }
 
-        $receiptNumbers = $entries
-            ->map(fn (EaEntry $entry): string => $this->normalize($entry->receipt_no))
+        // Eine gemeinsame Sicht auf Journal-, Wareneingangs- und Reisezeilen:
+        // alle belegen sich über dieselbe `receipt_no` im selben Monat. Der
+        // Rückfallschlüssel ist je Quelle präfigiert (`entry:`, `warehouse:`,
+        // `travel:`), damit zwei Zeilen mit derselben ID aus verschiedenen
+        // Tabellen nicht zu einer Lücke verschmelzen.
+        $rows = $entries
+            ->map(static fn (EaEntry $entry): array => [
+                'id' => (int) $entry->id,
+                'receipt_no' => $entry->receipt_no,
+                'fallback_key' => 'entry:id:'.$entry->id,
+            ])
+            ->concat($warehouse->map(static fn (EaWarehouseEntry $entry): array => [
+                'id' => (int) $entry->id,
+                'receipt_no' => $entry->receipt_no,
+                'fallback_key' => 'warehouse:id:'.$entry->id,
+            ]))
+            ->concat($travel->map(static fn (EaTravelTrip $trip): array => [
+                'id' => (int) $trip->id,
+                'receipt_no' => $trip->receipt_no,
+                'fallback_key' => 'travel:id:'.$trip->id,
+            ]));
+
+        $receiptNumbers = $rows
+            ->map(fn (array $row): string => $this->normalize($row['receipt_no']))
             ->filter(static fn (string $receiptNo): bool => $receiptNo !== '')
             ->unique()
             ->values()
@@ -76,15 +115,16 @@ final class EaMonthCompletenessService
         }
 
         $missing = [];
-        foreach ($entries as $entry) {
-            $receiptNo = $this->normalize($entry->receipt_no);
+        foreach ($rows as $row) {
+            $receiptNo = $this->normalize($row['receipt_no']);
 
             if ($receiptNo !== '' && isset($known[$receiptNo])) {
                 continue;
             }
 
-            $value = $receiptNo !== '' ? $receiptNo : (int) $entry->id;
-            $missing[is_int($value) ? 'id:'.$value : 'receipt:'.$value] = $value;
+            $value = $receiptNo !== '' ? $receiptNo : $row['id'];
+            $key = $receiptNo !== '' ? 'receipt:'.$receiptNo : $row['fallback_key'];
+            $missing[$key] = $value;
         }
 
         $values = array_values($missing);

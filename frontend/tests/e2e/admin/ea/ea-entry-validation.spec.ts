@@ -1,0 +1,162 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * D-107/D-108/D-110 und EUE-034: die interaktive Validierung im Buchungsdialog
+ * verhindert unvollständige Daten, erlaubt aber eine bestätigte 9100-Buchung
+ * ohne Wareneingang. Alle Dialog- und Tabellenlocators sind auf <main> gescoped
+ * (D-10); die Buchung selbst wird über die echte API geprüft.
+ *
+ * Keine bekannten Flakes.
+ */
+test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = {email: '', password: ''};
+
+    test.beforeEach(async ({request}, testInfo) => {
+        // Desktop only: die Prüfungsspalte der Buchungstabelle ist Gegenstand des Tests.
+        if (testInfo.project.name !== 'Desktop Chrome') test.skip();
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function openBuchungen(page: Page): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', {name: 'Buchungen'}).click();
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', {name: 'Buchungen', exact: true}))
+            .toBeVisible({timeout: 30_000});
+        return main;
+    }
+
+    /** Die Zeile, die am Desktop tatsächlich gerendert wird (D-10: innerhalb von main). */
+    function entryRow(main: Locator, receipt: string): Locator {
+        return main.locator('#ea-buchungen').locator('tr:visible').filter({hasText: receipt}).first();
+    }
+
+    async function fetchEntry(page: Page, headers: Record<string, string>, receipt: string) {
+        const response = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+        expect(response.ok()).toBe(true);
+        const body = await response.json() as {
+            entries: Array<{
+                receipt_no: string | null;
+                kind_type: string;
+                category: string | null;
+                e1a_code: string | null;
+                amount_cents: number;
+            }>;
+        };
+        const found = body.entries.find((item) => item.receipt_no === receipt);
+        if (!found) throw new Error(`entry ${receipt} is missing from GET /api/management/ea/entries`);
+        return found;
+    }
+
+    test('Pflicht-Kategorie blockiert den Save bis zur gültigen Auswahl',
+        {tag: ['@feature:ea-validation']}, async ({page}) => {
+            const headers = await login(page);
+            const main = await openBuchungen(page);
+            const receipt = `E2E-VALID-${Date.now()}`;
+
+            await main.getByRole('button', {name: '+ Ausgabe'}).click();
+            const dialog = main.getByRole('dialog', {name: 'Neue Ausgabe'});
+            const save = dialog.getByRole('button', {name: 'Buchung speichern'});
+            await expect(dialog).toBeVisible();
+            await expect(save).toBeDisabled();
+
+            // Betrag und Belegnummer allein reichen nicht: ohne Kategorie bleibt der Save zu.
+            await dialog.getByLabel('Betrag (€)').fill('25');
+            await dialog.getByLabel('Belegnummer').fill(receipt);
+            await dialog.getByLabel('Beschreibung').fill('E2E Buchung');
+            await expect(save).toBeDisabled();
+
+            await dialog.getByLabel('Kategorie').selectOption({label: 'Software'});
+            await expect(dialog.getByTestId('ea-kind-details'))
+                .toContainText('→ 9190 · Provisionen und Lizenzen · 100 %');
+            await expect(save).toBeEnabled();
+            await save.click();
+            await expect(dialog).toHaveCount(0);
+
+            const row = entryRow(main, receipt);
+            await expect(row).toBeVisible();
+            await expect(row).toContainText('Software');
+
+            const stored = await fetchEntry(page, headers, receipt);
+            expect(stored.kind_type).toBe('Software');
+            expect(stored.category).toBe('Software');
+            expect(stored.e1a_code).toBe('9190');
+            expect(stored.amount_cents).toBe(2500);
+        });
+
+    test('KZ 9100 ohne Wareneingang erst nach ausdrücklicher Bestätigung speichern',
+        {tag: ['@feature:ea-validation']}, async ({page}) => {
+            const headers = await login(page);
+            const main = await openBuchungen(page);
+            const receipt = `E2E-WEB-${Date.now()}`;
+
+            await main.getByRole('button', {name: '+ Ausgabe'}).click();
+            const dialog = main.getByRole('dialog', {name: 'Neue Ausgabe'});
+            const save = dialog.getByRole('button', {name: 'Buchung speichern'});
+
+            await dialog.getByLabel('Kategorie').selectOption({label: 'Wareneinkäufe'});
+            await dialog.getByLabel('Betrag (€)').fill('100');
+            await dialog.getByLabel('Belegnummer').fill(receipt);
+            await dialog.getByLabel('Beschreibung').fill('E2E Wareneinkauf');
+
+            const hint = dialog.getByTestId('ea-web-confirmation');
+            await expect(hint).toContainText('Wareneingang fehlt noch — trotzdem speichern?');
+            await expect(save).toBeDisabled();
+
+            await hint.getByRole('button', {name: 'Trotzdem speichern bestätigen'}).click();
+            await expect(hint).toContainText('Bestätigt.');
+            await expect(save).toBeEnabled();
+            await save.click();
+            await expect(dialog).toHaveCount(0);
+
+            const row = entryRow(main, receipt);
+            await expect(row).toBeVisible();
+            // Keine harte Sperre: der offene Posten bleibt data-getrieben in der Prüfungsspalte.
+            await expect(row).toContainText('Wareneingang ohne zugeordneten Lieferschein');
+
+            const stored = await fetchEntry(page, headers, receipt);
+            expect(stored.kind_type).toBe('Wareneinkäufe');
+            expect(stored.category).toBe('Wareneinkäufe');
+            expect(stored.e1a_code).toBe('9100');
+        });
+
+    test('Vermietung behält E1B 9460 statt der Einnahme-Fallback-Kennzahl 9040',
+        {tag: ['@feature:ea-validation']}, async ({page}) => {
+            const headers = await login(page);
+            const main = await openBuchungen(page);
+            const receipt = `E2E-E1B-${Date.now()}`;
+
+            await main.getByRole('button', {name: '+ Einnahme'}).click();
+            const dialog = main.getByRole('dialog', {name: 'Neue Einnahme'});
+
+            await dialog.getByLabel('Kategorie').selectOption({label: 'Vermietung Einnahmen'});
+            await expect(dialog.getByTestId('ea-kind-details'))
+                .toContainText('→ E1B 9460 · Mieteinnahmen · 100 %');
+            await expect(dialog.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+            await dialog.getByLabel('Betrag (€)').fill('500');
+            await dialog.getByLabel('Belegnummer').fill(receipt);
+            await dialog.getByLabel('Beschreibung').fill('E2E Mieteinnahme');
+            await dialog.getByRole('button', {name: 'Buchung speichern'}).click();
+            await expect(dialog).toHaveCount(0);
+
+            await expect(entryRow(main, receipt)).toBeVisible();
+            const stored = await fetchEntry(page, headers, receipt);
+            expect(stored.e1a_code).toBe('E1B 9460');
+            expect(stored.category).toBe('Vermietung Einnahmen');
+        });
+});

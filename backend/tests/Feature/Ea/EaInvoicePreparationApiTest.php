@@ -95,6 +95,8 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('entry.external_id', 'invoice:'.self::INVOICE);
         $this->assertNotNull($response->json('preparation.paid_at'));
         $this->assertDatabaseCount('ea_entries', 1);
+        // #118: die übernommene Rechnung trägt eine Beschreibung aus der Nr.
+        $this->assertSame('Rechnung '.self::INVOICE, EaEntry::findOrFail($response->json('entry.id'))->description);
 
         $this->assertDatabaseHas('ea_entries', [
             'brand' => 'rp',
@@ -216,6 +218,34 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
 
         $this->assertSame(1, EaEntry::query()->count());
         $this->assertNotNull(EaInvoicePreparation::findOrFail($id)->paid_at);
+    }
+
+    /** #118: eine bezahlte Rechnung trägt keine DESCRIPTION-Warnung. */
+    public function test_a_paid_invoice_has_no_description_badge(): void
+    {
+        $token = $this->tokenFor();
+        $id = $this->createPreparation($token);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$id}/mark-paid", ['paid_date' => '2026-06-15'])
+            ->assertOk();
+
+        $entries = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/entries?year=2026&month=6')
+            ->assertOk()
+            ->json('entries');
+
+        $entry = collect($entries)->firstWhere('receipt_no', self::INVOICE);
+        $this->assertNotNull($entry);
+        $this->assertSame('Rechnung '.self::INVOICE, $entry['description']);
+        $this->assertSame('Rechnung', $entry['category']);
+
+        $failed = array_column(array_filter(
+            $entry['checks'],
+            static fn (array $check): bool => ! $check['ok'],
+        ), 'code');
+        $this->assertNotContains('DESCRIPTION', $failed);
+        $this->assertNotContains('CATEGORY', $failed);
     }
 
     public function test_a_duplicate_that_bypasses_the_lookup_is_answered_with_the_same_422_instead_of_a_500(): void

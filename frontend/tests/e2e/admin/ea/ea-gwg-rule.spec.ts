@@ -66,25 +66,28 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
 
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
-        // Seit #82 sind die beiden Verzeichnisse getrennte Panels; jedes Gut
+        // Seit 2026-11-28 sind die beiden Verzeichnisse eigene Tabs; jedes Gut
         // erscheint nur in seinem eigenen (D-10: Scope über <main>).
         const main = page.getByRole('main');
         const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
-        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
 
-        const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
         const businessRow = businessPanel.getByRole('row').filter({ hasText: businessName });
-        await expect(privateRow).toBeVisible();
         await expect(businessRow).toBeVisible();
-
-        // Privatanlagen sind immer linear: kein GWG-Badge, kein GWG-Hinweis.
-        await expect(privateRow.getByText('GWG', { exact: true })).toHaveCount(0);
-        await expect(privateRow.getByTestId('ea-gwg-hint')).toHaveCount(0);
-        await expect(privateRow.getByText('Privat', { exact: true })).toBeVisible();
 
         // Betriebsgut im Erwerbsjahr unter der Grenze: gepinnter Hinweis wörtlich.
         await expect(businessRow.getByText('GWG', { exact: true })).toBeVisible();
         await expect(businessRow.getByTestId('ea-gwg-hint')).toHaveText(hint);
+
+        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+        const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
+        await expect(privateRow).toBeVisible();
+
+        // Privatanlagen sind immer linear: kein GWG-Badge, kein GWG-Hinweis.
+        // Das per-Zeilen-„Privat"-Badge entfällt seit der eigenen Privat-Ansicht.
+        await expect(privateRow.getByText('GWG', { exact: true })).toHaveCount(0);
+        await expect(privateRow.getByTestId('ea-gwg-hint')).toHaveCount(0);
+        await expect(privateRow.getByText('Privat', { exact: true })).toHaveCount(0);
     });
 });

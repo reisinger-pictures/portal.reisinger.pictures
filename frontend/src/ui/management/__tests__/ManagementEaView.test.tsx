@@ -271,7 +271,7 @@ describe('ManagementEaView', () => {
         locationKeys.length = 0;
     });
 
-    it('shows the standalone cockpit with all twelve tabs, the year selector and the booking tab by default', () => {
+    it('shows the standalone cockpit with all thirteen tabs, the year selector and the booking tab by default', () => {
         mockHooks();
 
         renderView();
@@ -280,7 +280,7 @@ describe('ManagementEaView', () => {
 
         expect(screen.getByRole('heading', {name: 'Einnahmen Ausgaben Rechnung · Test-Portal', level: 1})).toBeVisible();
         expect(screen.getByRole('tablist')).toBeVisible();
-        expect(screen.getAllByRole('tab')).toHaveLength(12);
+        expect(screen.getAllByRole('tab')).toHaveLength(13);
         expect(screen.getByRole('combobox', {name: 'Jahr'})).toHaveValue('2026');
         expect(screen.getByText(/Wirtschaftsjahr 2026/)).toBeVisible();
         expect(view.getByRole('heading', {name: 'Buchungen', level: 2})).toBeVisible();
@@ -458,15 +458,17 @@ describe('ManagementEaView', () => {
     });
 
     it('writes the effective state into the URL for a bare /steuern entry (#76)', () => {
-        mockHooks();
+        withFakeDate('2026-05-10T12:00:00', () => {
+            mockHooks();
 
-        renderView();
+            renderView();
 
-        const search = effectiveSearch();
-        expect(search.get('bereich')).toBe('buchungen');
-        expect(search.get('jahr')).toBe('2026');
-        expect(search.get('monat')).toBe('5');
-        expect(screen.getByRole('heading', {name: 'Mai 2026'})).toBeVisible();
+            const search = effectiveSearch();
+            expect(search.get('bereich')).toBe('buchungen');
+            expect(search.get('jahr')).toBe('2026');
+            expect(search.get('monat')).toBe('5');
+            expect(screen.getByRole('heading', {name: 'Mai 2026'})).toBeVisible();
+        });
     });
 
     it('keeps a valid deep link stable without a second history entry (#76)', () => {
@@ -479,12 +481,14 @@ describe('ManagementEaView', () => {
     });
 
     it('corrects an invalid month parameter to the rendered month (#76)', () => {
-        mockHooks();
+        withFakeDate('2026-05-10T12:00:00', () => {
+            mockHooks();
 
-        renderView('/steuern?monat=99');
+            renderView('/steuern?monat=99');
 
-        expect(screen.getByRole('heading', {name: 'Mai 2026'})).toBeVisible();
-        expect(effectiveSearch().get('monat')).toBe('5');
+            expect(screen.getByRole('heading', {name: 'Mai 2026'})).toBeVisible();
+            expect(effectiveSearch().get('monat')).toBe('5');
+        });
     });
 
     it('offers the running year beyond the last pinned year and defaults to the API default (#78)', () => {
@@ -540,14 +544,14 @@ describe('ManagementEaView', () => {
         });
     });
 
-    it('falls back to the latest booked month when the running month has none (#77)', () => {
+    it('keeps the running month even when it has no bookings (#77, Test-User-Blocker #3)', () => {
         withFakeDate('2026-03-15T12:00:00', () => {
             mockHooks({entryMonths: [1, 2]});
 
             renderView();
 
-            expect(screen.getByRole('heading', {name: 'Februar 2026'})).toBeVisible();
-            expect(effectiveSearch().get('monat')).toBe('2');
+            expect(screen.getByRole('heading', {name: 'März 2026'})).toBeVisible();
+            expect(effectiveSearch().get('monat')).toBe('3');
         });
     });
 
@@ -565,12 +569,55 @@ describe('ManagementEaView', () => {
         });
     });
 
-    it('explains that the month rail only lists months with bookings', () => {
+    it('offers all twelve months and keeps an empty month selectable (Test-User-Blocker #3)', async () => {
+        await withFakeDate('2026-03-15T12:00:00', async () => {
+            mockHooks({entryMonths: [2]});
+
+            renderView();
+
+            for (let value = 1; value <= 12; value += 1) {
+                expect(screen.getByTestId(`ea-month-option-${value}`)).toBeVisible();
+            }
+            expect(screen.getByTestId('ea-month-option-2').querySelector('[data-testid="ea-month-indicator"]'))
+                .not.toBeNull();
+            expect(screen.getByTestId('ea-month-option-10')).toHaveTextContent('leer');
+
+            await userEvent.click(screen.getByTestId('ea-month-option-10'));
+
+            expect(screen.getByRole('heading', {name: 'Oktober 2026'})).toBeVisible();
+            expect(effectiveSearch().get('monat')).toBe('10');
+        });
+    });
+
+    it('keeps a deep link to an empty month stable (Test-User-Blocker #3)', () => {
+        mockHooks({entryMonths: [2]});
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=10');
+
+        expect(screen.getByRole('heading', {name: 'Oktober 2026'})).toBeVisible();
+        expect(screen.getByTestId('location-search')).toHaveTextContent('monat=10');
+    });
+
+    it('explains that every month is selectable and badges the booked ones (Test-User-Blocker #3)', () => {
         mockHooks();
 
         renderView();
 
-        expect(screen.getByText('Es werden nur Monate mit Buchungen angezeigt.')).toBeVisible();
+        expect(screen.getByText('Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.'))
+            .toBeVisible();
+    });
+
+    it('reicht Jahr und Monat aus dem Cockpit an den Reisen-Tab weiter (#97)', async () => {
+        await withFakeDate('2026-05-10T12:00:00', async () => {
+            mockHooks();
+
+            renderView();
+
+            await userEvent.click(screen.getByRole('tab', {name: 'Reisen'}));
+
+            expect(main().getByText('Reisen des Brands für Mai 2026. Sie zählen im Monatsbericht als Ausgabe.'))
+                .toBeVisible();
+        });
     });
 
     it('places the tab row above the month rail and the month KPIs', () => {
@@ -622,7 +669,7 @@ describe('ManagementEaView', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('sends only the leading KZ digits of a descriptive E1a label when saving', async () => {
+    it('sendet Kategorie und führende KZ-Ziffern eines beschreibenden E1a-Labels (D-107)', async () => {
         mockHooks();
         vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
             ...reference,
@@ -636,12 +683,17 @@ describe('ManagementEaView', () => {
 
         await userEvent.click(screen.getByRole('button', {name: '+ Ausgabe'}));
         const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
-        await userEvent.selectOptions(within(dialog).getByLabelText('Art'), 'Software');
+        // D-107: ein Pflicht-Select „Kategorie" ersetzt Art-Select und Freitext.
+        const category = within(dialog).getByLabelText('Kategorie');
+        expect(category).toBeRequired();
+        await userEvent.selectOptions(category, 'Software');
         await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '100');
+        await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Software-Abo');
         await userEvent.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             kind_type: 'Software',
+            category: 'Software',
             e1a_code: '9190',
             amount_cents: 10000,
         }));
@@ -662,9 +714,13 @@ describe('ManagementEaView', () => {
         expect(view.getByRole('heading', {name: 'Belege', level: 2})).toBeVisible();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
-        expect(view.getByRole('heading', {name: 'Anlagenverzeichnis und Private Güter', level: 2})).toBeVisible();
         expect(view.getByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).toBeVisible();
-        expect(view.getByRole('heading', {name: 'Private Güter', level: 2})).toBeVisible();
+        expect(view.getByRole('heading', {name: 'Anlagegruppen'})).toBeVisible();
+        expect(view.queryByRole('heading', {name: 'Private Anlagen', level: 2})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Private Anlagen'}));
+        expect(view.getByRole('heading', {name: 'Private Anlagen', level: 2})).toBeVisible();
+        expect(view.queryByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Monat'}));
         expect(view.getByRole('heading', {name: 'Monatsabschluss', level: 2})).toBeVisible();
@@ -704,6 +760,17 @@ describe('ManagementEaView', () => {
 
         await userEvent.click(screen.getByRole('tab', {name: 'Buchungen'}));
         expect(view.getByRole('heading', {name: 'Buchungen', level: 2})).toBeVisible();
+    });
+
+    it('rendert den Deep-Link bereich=private-anlagen als eigenen Tab', () => {
+        mockHooks();
+
+        renderView('/steuern?bereich=private-anlagen&jahr=2026&monat=5');
+
+        const view = main();
+        expect(view.getByRole('heading', {name: 'Private Anlagen', level: 2})).toBeVisible();
+        expect(view.queryByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Private Anlagen'})).toHaveAttribute('aria-selected', 'true');
     });
 
     it('shows a placeholder instead of technical or empty internals when settings are missing', async () => {
@@ -770,5 +837,16 @@ describe('normalizedEaSearch (#76)', () => {
     it('corresponds to the rendered fallback for a missing or invalid tab', () => {
         expect(normalizedEaSearch(new URLSearchParams(''), 2026, 5, null).get('bereich')).toBe('buchungen');
         expect(normalizedEaSearch(new URLSearchParams('bereich=unbekannt'), 2026, 5, 'unbekannt').get('bereich')).toBe('buchungen');
+    });
+
+    it('preserves the private-anlagen tab in the normalized search', () => {
+        const next = normalizedEaSearch(
+            new URLSearchParams('bereich=private-anlagen&jahr=2026&monat=5'),
+            2026,
+            5,
+            'private-anlagen',
+        );
+
+        expect(next.get('bereich')).toBe('private-anlagen');
     });
 });

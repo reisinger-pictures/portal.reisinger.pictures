@@ -106,7 +106,8 @@ class JournalRulesTest extends TestCase
     public function test_complete_entry_has_no_failed_checks_and_kz_9100_requires_web(): void
     {
         $complete = JournalRules::checks([
-            'kind' => 'expense', 'day' => 5, 'month' => 5, 'category' => 'Büro',
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Büromaterialien', 'category' => 'Büromaterialien',
             'description' => 'Bürobedarf', 'receipt_no' => 'R-1', 'business_share' => 100,
             'amount_cents' => 1000,
         ]);
@@ -116,7 +117,8 @@ class JournalRulesTest extends TestCase
         }
 
         $withWeb = JournalRules::checks([
-            'kind' => 'expense', 'day' => 5, 'month' => 5, 'category' => 'Ware',
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Wareneinkäufe', 'category' => 'Wareneinkäufe',
             'description' => 'Wareneingang', 'receipt_no' => 'R-2', 'business_share' => 100,
             'amount_cents' => 1000, 'e1a_code' => '9100',
         ]);
@@ -124,6 +126,81 @@ class JournalRulesTest extends TestCase
         $web = $this->checkByCode($withWeb, 'WEB');
         $this->assertFalse($web['ok']);
         $this->assertStringContainsString('Lieferschein', $web['message']);
+    }
+
+    /**
+     * D-107: die Kategorie ist der Name der Art, kein Freitext. Eine
+     * abweichende Kategorie ist ein Hinweis; Systemnamen sind regulär gültig,
+     * auch wenn die Buchungsart eine Katalogart bleibt.
+     */
+    public function test_category_checks_the_kind_not_a_free_text(): void
+    {
+        $matching = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Software', 'category' => 'Software',
+            'description' => 'Abo', 'receipt_no' => 'R-3', 'business_share' => 100,
+        ]);
+        $this->assertTrue($this->checkByCode($matching, 'CATEGORY')['ok']);
+
+        $mismatch = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Software', 'category' => 'Freitext',
+            'description' => 'Abo', 'receipt_no' => 'R-3', 'business_share' => 100,
+        ]);
+        $this->assertFalse($this->checkByCode($mismatch, 'CATEGORY')['ok']);
+
+        foreach (JournalRules::SYSTEM_NAMES as $category) {
+            $system = JournalRules::checks([
+                'kind' => 'income', 'day' => 5, 'month' => 5,
+                'kind_type' => 'Dienstleistung', 'category' => $category,
+                'description' => 'Systembuchung', 'business_share' => 100,
+            ]);
+            $this->assertTrue($this->checkByCode($system, 'CATEGORY')['ok'], $category);
+        }
+    }
+
+    /** D-108/EUE-042/043: der WEB-Check ist datengetrieben und FSVG entfällt. */
+    public function test_web_check_is_data_driven_and_skipped_in_fsvg_mode(): void
+    {
+        $entry = [
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Wareneinkäufe', 'category' => 'Wareneinkäufe',
+            'description' => 'Wareneingang', 'receipt_no' => 'WEB-1',
+            'business_share' => 100, 'amount_cents' => 1000, 'e1a_code' => '9100',
+        ];
+
+        $hit = $this->checkByCode(JournalRules::checks($entry, [
+            'web_receipt_numbers' => ['WEB-2', ' WEB-1 '],
+        ]), 'WEB');
+        $this->assertTrue($hit['ok']);
+
+        $miss = $this->checkByCode(JournalRules::checks($entry, [
+            'web_receipt_numbers' => ['WEB-2'],
+        ]), 'WEB');
+        $this->assertFalse($miss['ok']);
+
+        // Ohne Kontext bleibt das Verhalten bestehender Aufrufer unverändert.
+        $this->assertFalse($this->checkByCode(JournalRules::checks($entry), 'WEB')['ok']);
+
+        $fsvg = JournalRules::checks($entry, [
+            'web_receipt_numbers' => [], 'sv_mode' => 'fsvg',
+        ]);
+        $this->assertNotContains('WEB', array_column($fsvg, 'code'));
+    }
+
+    /** EUE-042: eine einzige Regelquelle für die USt-Art-Validierung. */
+    public function test_valid_vat_types_lists_all_pinned_names(): void
+    {
+        $types = JournalRules::validVatTypes();
+
+        $this->assertCount(8, $types);
+        $this->assertContains('IG-Erwerb 4,9 %', $types);
+        $this->assertContains('Reverse Charge 10 %', $types);
+        $this->assertNotContains('Unbekannt', $types);
+
+        foreach ($types as $type) {
+            $this->assertTrue(JournalRules::validVatType($type), $type);
+        }
     }
 
     /** EUE-037/042 — Tagesbereich, USt-Arten, Monatsnamen, Kopfhinweis. */

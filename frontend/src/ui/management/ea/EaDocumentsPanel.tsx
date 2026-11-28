@@ -1,16 +1,18 @@
 import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans, Plural } from '@lingui/react/macro';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
 import {
     createEaCorrectionDocument,
     createEaDocumentPositions,
     deleteEaDocument,
     deleteEaDocumentPosition,
     eaDocumentDownloadUrl,
+    eaDocumentPreviewUrl,
     eaDocumentSignedDownloadUrl,
     EUR_MONTHS,
     importEaEntries,
@@ -61,6 +63,64 @@ const readServerFailure = (cause: unknown): ServerFailure | null => {
 
 const hasSignedVersion = (document: EaDocument): boolean =>
     typeof document.signed_sha256 === 'string' && document.signed_sha256.length > 0;
+
+/** #104: the row renders an image thumbnail, everything else is a PDF preview. */
+const isImageDocument = (document: EaDocument): boolean => {
+    const mime = document.mime_type?.toLowerCase() ?? '';
+    if (mime.startsWith('image/')) return true;
+    return /\.(png|jpe?g|webp)$/i.test(document.original_name);
+};
+
+interface DocumentPreviewDialogProps {
+    document: EaDocument;
+    onClose: () => void;
+}
+
+/**
+ * #104: same-origin preview without a new trust boundary — the authenticated
+ * endpoint is embedded in an iframe, no `window.open`, nothing cached in the
+ * browser. The download link in the row stays the only way to store the file.
+ */
+function DocumentPreviewDialog({document, onClose}: DocumentPreviewDialogProps) {
+    const titleId = useId();
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const name = document.original_name;
+    const previewUrl = eaDocumentPreviewUrl(document.id);
+    const image = isImageDocument(document);
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+                 data-testid="ea-document-preview-dialog"
+                 className="flex max-h-dvh w-full max-w-4xl flex-col gap-3 overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h3 id={titleId} className="text-xl font-semibold">
+                        <Trans>Vorschau: {name}</Trans>
+                    </h3>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
+                        <Trans>Schließen</Trans>
+                    </button>
+                </div>
+                {image ? (
+                    <img
+                        src={previewUrl}
+                        alt={t`Belegvorschau ${name}`}
+                        className="max-h-128 w-full rounded-box border border-base-300 object-contain"
+                    />
+                ) : (
+                    <iframe
+                        src={previewUrl}
+                        title={t`Vorschau ${name}`}
+                        className="h-128 w-full rounded-box border border-base-300"
+                    />
+                )}
+                <p className="text-sm opacity-70">
+                    <Trans>Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert. Zum Aufbewahren verwenden Sie „Öffnen“.</Trans>
+                </p>
+            </div>
+        </div>
+    );
+}
 
 interface SignedCellProps {
     document: EaDocument;
@@ -130,9 +190,16 @@ const readServerError = (cause: unknown, fallback: string): string => {
     return fallback;
 };
 
+/** Sum of the position amounts that already form a valid whole-cent value. */
+const positionSumCents = (positions: {amountCents: string}[]): number =>
+    positions.reduce((sum, position) => {
+        const amount = Number(position.amountCents);
+        return Number.isSafeInteger(amount) && amount > 0 ? sum + amount : sum;
+    }, 0);
+
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
-const createSplitSchema = () => z.object({
+const createSplitSchema = (storedTotalCents: number | null) => z.object({
     totalCents: z.string().refine((value) => {
         if (value.trim() === '') return true;
         const amount = Number(value);
@@ -154,9 +221,31 @@ const createSplitSchema = () => z.object({
         }, t`Nutzungsdauer in ganzen Jahren von 1 bis 50 angeben`),
         label: z.string(),
     })).min(1, t`Mindestens eine Position angeben`),
+}).superRefine((values, context) => {
+    // #59/D-90: the server refuses an over-allocation with 422; the form checks
+    // the same boundary live so an invalid split never leaves the dialog. A
+    // typed total wins, exactly like `EaDocumentPositionService::createPositions`.
+    const typed = values.totalCents.trim() === '' ? null : Number(values.totalCents);
+    const total = typed !== null && Number.isSafeInteger(typed) && typed >= 0 ? typed : storedTotalCents;
+    if (total === null) return;
+    if (positionSumCents(values.positions) > total) {
+        context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['totalCents'],
+            message: t`Die Positionen überschreiten den Belegbetrag`,
+        });
+    }
 });
 
 type SplitFormValues = z.infer<ReturnType<typeof createSplitSchema>>;
+
+// D-106: without both fields a document can never cover a booking, so the
+// upload form treats them as mandatory instead of sending an unassigned file.
+const createUploadSchema = () => z.object({
+    receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
+});
+
+type UploadFormValues = z.infer<ReturnType<typeof createUploadSchema>>;
 
 const emptySplitPosition = () => ({name: '', amountCents: '', businessShare: '100', usefulLifeYears: '', label: ''});
 
@@ -166,19 +255,39 @@ interface DocumentPositionsProps {
 }
 
 /**
- * #59: row-scoped split/merge editor. Everything a test needs stays inside the
- * document's table row (D-10), no separate portal-level landmark.
+ * #59/#102: the split/merge editor. The overview only shows the compact split
+ * state; the full form lives behind the row's action in its own dialog, so a
+ * receipt row stays one line high.
  */
 function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [groupSelection, setGroupSelection] = useState('');
-    const {control, register, handleSubmit, reset, formState: {errors}} = useForm<SplitFormValues>({
-        resolver: zodResolver(createSplitSchema()),
+    const {
+        control,
+        register,
+        handleSubmit,
+        reset,
+        formState: {errors, isValid, touchedFields, isSubmitted},
+    } = useForm<SplitFormValues>({
+        resolver: zodResolver(createSplitSchema(doc.total_cents)),
         defaultValues: {totalCents: '', positions: [emptySplitPosition()]},
-        mode: 'onSubmit',
+        mode: 'onTouched',
     });
     const {fields, append, remove} = useFieldArray({control, name: 'positions'});
+
+    // #99: inline errors only after the field was left or a submit was tried.
+    const showError = (touched: boolean | undefined): boolean => touched === true || isSubmitted;
+
+    // #123: the live Σ-position check mirrors the server's cap (typed total
+    // first, then the stored receipt total) while the user is still typing.
+    const watchedPositions = useWatch({control, name: 'positions'}) ?? [];
+    const watchedTotal = useWatch({control, name: 'totalCents'}) ?? '';
+    const typedTotal = watchedTotal.trim() === '' ? null : Number(watchedTotal);
+    const capCents = typedTotal !== null && Number.isSafeInteger(typedTotal) && typedTotal >= 0
+        ? typedTotal
+        : doc.total_cents;
+    const overAllocated = capCents !== null && positionSumCents(watchedPositions) > capCents;
 
     const alreadySplit = doc.positions.length > 0;
     const total = doc.total_cents === null ? '—' : cents(doc.total_cents);
@@ -257,7 +366,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     };
 
     return (
-        <div className="mt-3 space-y-2" data-testid={`ea-document-positions-${doc.id}`}>
+        <div className="space-y-2" data-testid={`ea-document-positions-${doc.id}`}>
             <h4 className="font-medium"><Trans>Positionen</Trans></h4>
             <p className="text-sm opacity-70">
                 <Trans>Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}</Trans>
@@ -297,7 +406,9 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                     <label className="form-control">
                         <span className="label-text"><Trans>Belegbetrag in Cent</Trans></span>
                         <input type="number" className="input input-bordered input-sm" {...register('totalCents')}/>
-                        {errors.totalCents && <span className="text-error text-xs mt-1">{errors.totalCents.message}</span>}
+                        {!overAllocated && errors.totalCents && showError(touchedFields.totalCents) && (
+                            <span className="text-error text-xs mt-1">{errors.totalCents.message}</span>
+                        )}
                     </label>
                     {fields.map((field, index) => (
                         <div key={field.id} className="rounded-box border border-base-300 p-2 space-y-2"
@@ -306,7 +417,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <span className="label-text"><Trans>Name</Trans></span>
                                 <input type="text" className="input input-bordered input-sm" required
                                     {...register(`positions.${index}.name`)}/>
-                                {errors.positions?.[index]?.name && (
+                                {errors.positions?.[index]?.name && showError(touchedFields.positions?.[index]?.name) && (
                                     <span className="text-error text-xs mt-1">{errors.positions[index]?.name?.message}</span>
                                 )}
                             </label>
@@ -314,7 +425,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <span className="label-text"><Trans>Betrag in Cent</Trans></span>
                                 <input type="number" className="input input-bordered input-sm" required
                                     {...register(`positions.${index}.amountCents`)}/>
-                                {errors.positions?.[index]?.amountCents && (
+                                {errors.positions?.[index]?.amountCents && showError(touchedFields.positions?.[index]?.amountCents) && (
                                     <span className="text-error text-xs mt-1">{errors.positions[index]?.amountCents?.message}</span>
                                 )}
                             </label>
@@ -326,7 +437,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                         <option key={share} value={share}>{share} %</option>
                                     ))}
                                 </select>
-                                {errors.positions?.[index]?.businessShare && (
+                                {errors.positions?.[index]?.businessShare && showError(touchedFields.positions?.[index]?.businessShare) && (
                                     <span className="text-error text-xs mt-1">{errors.positions[index]?.businessShare?.message}</span>
                                 )}
                             </label>
@@ -334,7 +445,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <span className="label-text"><Trans>Nutzungsdauer in Jahren</Trans></span>
                                 <input type="number" className="input input-bordered input-sm" required
                                     min={1} max={50} {...register(`positions.${index}.usefulLifeYears`)}/>
-                                {errors.positions?.[index]?.usefulLifeYears && (
+                                {errors.positions?.[index]?.usefulLifeYears && showError(touchedFields.positions?.[index]?.usefulLifeYears) && (
                                     <span className="text-error text-xs mt-1">{errors.positions[index]?.usefulLifeYears?.message}</span>
                                 )}
                             </label>
@@ -349,12 +460,18 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                             </button>
                         </div>
                     ))}
+                    {overAllocated && (
+                        <p className="text-error text-sm" role="alert"
+                           data-testid="ea-document-positions-overallocation">
+                            <Trans>Die Positionen überschreiten den Belegbetrag</Trans>
+                        </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                         <button type="button" className="btn btn-outline btn-sm"
                             onClick={() => append(emptySplitPosition())}>
                             <Trans>Position hinzufügen</Trans>
                         </button>
-                        <button type="submit" className="btn btn-primary btn-sm">
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || busy}>
                             <Trans>Beleg aufteilen</Trans>
                         </button>
                     </div>
@@ -392,6 +509,37 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     );
 }
 
+interface DocumentPositionsDialogProps {
+    doc: EaDocument;
+    groups: EaAssetGroup[];
+    onClose: () => void;
+}
+
+/** #102: the split form behind a row action, not permanently in the overview. */
+function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialogProps) {
+    const titleId = useId();
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const name = doc.original_name;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+                 data-testid="ea-document-positions-dialog"
+                 className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h3 id={titleId} className="text-xl font-semibold">
+                        <Trans>Aufteilung: {name}</Trans>
+                    </h3>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
+                        <Trans>Schließen</Trans>
+                    </button>
+                </div>
+                <DocumentPositions doc={doc} groups={groups}/>
+            </div>
+        </div>
+    );
+}
+
 export default function EaDocumentsPanel({year, month}: Props) {
     const documents = useEaDocuments(year);
     const groups = useEaAssetGroups();
@@ -415,9 +563,24 @@ export default function EaDocumentsPanel({year, month}: Props) {
             ? lastLoaded.documents
             : undefined;
     const [file, setFile] = useState<File | null>(null);
-    const [receiptNo, setReceiptNo] = useState('');
+    // The month is a required field and follows the cockpit selection; a
+    // changed month must not leave a stale value in the upload form.
+    const [uploadMonth, setUploadMonth] = useState(month);
+    if (uploadMonth !== month) setUploadMonth(month);
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const {
+        register: registerUpload,
+        handleSubmit: handleUploadSubmit,
+        reset: resetUpload,
+        formState: {errors: uploadErrors, isValid: uploadIsValid, touchedFields: uploadTouched, isSubmitted: uploadSubmitted},
+    } = useForm<UploadFormValues>({
+        resolver: zodResolver(createUploadSchema()),
+        defaultValues: {receiptNo: ''},
+        mode: 'onTouched',
+    });
+    const showUploadError = (field: keyof UploadFormValues): boolean =>
+        uploadTouched[field] === true || uploadSubmitted;
     const [csvFile, setCsvFile] = useState<File | null>(null);
     const [isImporting, setIsImporting] = useState(false);
     const [csvMessage, setCsvMessage] = useState<string | null>(null);
@@ -436,11 +599,13 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const [deleteTarget, setDeleteTarget] = useState<EaDocument | null>(null);
     const [deleteFailure, setDeleteFailure] = useState<ServerFailure | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [previewTargetId, setPreviewTargetId] = useState<number | null>(null);
+    const [positionsTargetId, setPositionsTargetId] = useState<number | null>(null);
     const fileInputId = useId();
     const csvInputId = useId();
     const deleteDialogTitleId = useId();
 
-    const submit = async () => {
+    const submit = async (values: UploadFormValues) => {
         if (!file || isSaving) return;
         setIsSaving(true);
         setSaveError(null);
@@ -449,14 +614,17 @@ export default function EaDocumentsPanel({year, month}: Props) {
             await uploadEaDocument({
                 file,
                 year,
-                month,
-                receipt_no: receiptNo === '' ? undefined : receiptNo,
+                month: uploadMonth,
+                receipt_no: values.receiptNo.trim(),
             });
             setFile(null);
-            setReceiptNo('');
+            resetUpload({receiptNo: ''});
             void documents.mutate();
-        } catch {
-            setSaveError(t`Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut.`);
+        } catch (cause) {
+            setSaveError(readServerError(
+                cause,
+                t`Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut.`,
+            ));
         } finally {
             setIsSaving(false);
         }
@@ -618,6 +786,10 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const items = loadedItems;
     const deleteName = deleteTarget?.original_name ?? '';
     const deleteLinkedCount = deleteTarget?.linked_entry_ids.length ?? 0;
+    // Dialogs read the current row from the loaded list, so a post-write
+    // refetch updates the open editor instead of leaving stale values.
+    const previewDocument = items.find((document) => document.id === previewTargetId) ?? null;
+    const positionsDocument = items.find((document) => document.id === positionsTargetId) ?? null;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -652,67 +824,96 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                     <th><Trans>Status</Trans></th>
                                     <th><Trans>Signatur</Trans></th>
                                     <th><Trans>Aktion</Trans></th>
-                                    <th><Trans>Positionen</Trans></th>
+                                    <th><Trans>Aufteilung</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {items.map((document) => (
-                                    <tr key={document.id}>
-                                        <td>
-                                            {document.original_name}
-                                            {ocrHints[document.id] && (
-                                                <span className="block text-xs opacity-70 mt-1">
-                                                    {ocrHints[document.id].supported
-                                                        ? [
-                                                            ocrHints[document.id].receipt_no,
-                                                            ocrHints[document.id].date,
-                                                            ocrHints[document.id].amount_cents === null || ocrHints[document.id].amount_cents === undefined
-                                                                ? null
-                                                                : formatEuro((ocrHints[document.id].amount_cents ?? 0) / 100),
-                                                        ].filter(Boolean).join(' · ') || t`Keine Hinweise erkannt`
-                                                        : ocrHints[document.id].reason}
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td>{document.receipt_no ?? '—'}</td>
-                                        <td>{document.month ?? '—'}</td>
-                                        <td>{formatSize(document.size_bytes)}</td>
-                                        <td>
-                                            {document.status === 'uploaded' ? <Trans>Hochgeladen</Trans>
-                                                : document.status === 'unsigned' ? <Trans>Unsigniert</Trans>
-                                                    : document.status === 'signed' ? <Trans>Signiert</Trans>
-                                                        : document.status}
-                                        </td>
-                                        <td>
-                                            <SignedCell
-                                                document={document}
-                                                uploaded={signedDocs[document.id]}
-                                                failure={signedErrors[document.id]}
-                                                busy={signedBusyId === document.id}
-                                                onUpload={(id, chosen) => void uploadSigned(id, chosen)}
-                                            />
-                                        </td>
-                                        <td>
-                                            <div className="flex flex-wrap gap-1">
-                                                <a className="btn btn-ghost btn-xs" href={eaDocumentDownloadUrl(document.id)}>
-                                                    <Trans>Öffnen</Trans>
-                                                </a>
-                                                <button type="button" className="btn btn-ghost btn-xs"
-                                                    disabled={ocrBusyId === document.id}
-                                                    onClick={() => void runOcr(document.id)}>
-                                                    <Trans>OCR-Hinweise</Trans>
-                                                </button>
-                                                <button type="button" className="btn btn-ghost btn-xs"
-                                                    onClick={() => requestDelete(document)}>
-                                                    <Trans>Entfernen</Trans>
-                                                </button>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <DocumentPositions doc={document} groups={groups.data?.groups ?? []}/>
-                                        </td>
-                                    </tr>
-                                ))}
+                                {items.map((document) => {
+                                    const name = document.original_name;
+                                    const total = document.total_cents === null ? '—' : cents(document.total_cents);
+                                    const allocated = cents(document.allocated_cents);
+                                    const remaining = document.remaining_cents === null ? '—' : cents(document.remaining_cents);
+
+                                    return (
+                                        <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
+                                            <td>
+                                                {name}
+                                                {isImageDocument(document) && (
+                                                    <img
+                                                        src={eaDocumentPreviewUrl(document.id)}
+                                                        alt={t`Belegvorschau ${name}`}
+                                                        loading="lazy"
+                                                        className="mt-1 h-16 w-16 rounded-box border border-base-300 object-cover"
+                                                    />
+                                                )}
+                                                {ocrHints[document.id] && (
+                                                    <span className="block text-xs opacity-70 mt-1">
+                                                        {ocrHints[document.id].supported
+                                                            ? [
+                                                                ocrHints[document.id].receipt_no,
+                                                                ocrHints[document.id].date,
+                                                                ocrHints[document.id].amount_cents === null || ocrHints[document.id].amount_cents === undefined
+                                                                    ? null
+                                                                    : formatEuro((ocrHints[document.id].amount_cents ?? 0) / 100),
+                                                            ].filter(Boolean).join(' · ') || t`Keine Hinweise erkannt`
+                                                            : ocrHints[document.id].reason}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td>{document.receipt_no ?? '—'}</td>
+                                            <td>{document.month ?? '—'}</td>
+                                            <td>{formatSize(document.size_bytes)}</td>
+                                            <td>
+                                                {document.status === 'uploaded' ? <Trans>Hochgeladen</Trans>
+                                                    : document.status === 'unsigned' ? <Trans>Unsigniert</Trans>
+                                                        : document.status === 'signed' ? <Trans>Signiert</Trans>
+                                                            : document.status}
+                                            </td>
+                                            <td>
+                                                <SignedCell
+                                                    document={document}
+                                                    uploaded={signedDocs[document.id]}
+                                                    failure={signedErrors[document.id]}
+                                                    busy={signedBusyId === document.id}
+                                                    onUpload={(id, chosen) => void uploadSigned(id, chosen)}
+                                                />
+                                            </td>
+                                            <td>
+                                                <div className="flex flex-wrap gap-1">
+                                                    <button type="button" className="btn btn-ghost btn-xs"
+                                                        onClick={() => setPreviewTargetId(document.id)}>
+                                                        <Trans>Vorschau</Trans>
+                                                    </button>
+                                                    <a className="btn btn-ghost btn-xs" href={eaDocumentDownloadUrl(document.id)}>
+                                                        <Trans>Öffnen</Trans>
+                                                    </a>
+                                                    <button type="button" className="btn btn-ghost btn-xs"
+                                                        disabled={ocrBusyId === document.id}
+                                                        onClick={() => void runOcr(document.id)}>
+                                                        <Trans>OCR-Hinweise</Trans>
+                                                    </button>
+                                                    <button type="button" className="btn btn-ghost btn-xs"
+                                                        onClick={() => requestDelete(document)}>
+                                                        <Trans>Entfernen</Trans>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div className="flex flex-col items-start gap-1">
+                                                    <span className="text-xs whitespace-nowrap opacity-70">
+                                                        <Trans>Beleg {total} · verteilt {allocated} · offen {remaining}</Trans>
+                                                    </span>
+                                                    <button type="button" className="btn btn-ghost btn-xs"
+                                                        onClick={() => setPositionsTargetId(document.id)}>
+                                                        {document.positions.length === 0
+                                                            ? <Trans>Aufteilen</Trans>
+                                                            : <Trans>Positionen</Trans>}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -721,44 +922,67 @@ export default function EaDocumentsPanel({year, month}: Props) {
                 <div className="divider my-4"/>
 
                 <h3 className="font-semibold"><Trans>Beleg hochladen</Trans></h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
-                    <div className="form-control">
-                        <span className="label-text"><Trans>Datei</Trans></span>
-                        <input
-                            id={fileInputId}
-                            type="file"
-                            className="peer sr-only"
-                            onChange={(event) => setFile(event.target.files?.[0] ?? null)} required/>
-                        <label
-                            htmlFor={fileInputId}
-                            className="btn btn-outline btn-sm w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
-                            <Trans>Datei auswählen</Trans>
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Monat und Belegnummer sind Pflichtfelder. Ohne Belegnummer kann der Beleg keine Buchung belegen.</Trans>
+                </p>
+                <form onSubmit={handleUploadSubmit((values) => void submit(values))} noValidate className="mt-2">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="form-control">
+                            <span className="label-text"><Trans>Datei</Trans></span>
+                            <input
+                                id={fileInputId}
+                                type="file"
+                                className="peer sr-only"
+                                onChange={(event) => setFile(event.target.files?.[0] ?? null)} required/>
+                            <label
+                                htmlFor={fileInputId}
+                                className="btn btn-outline btn-sm w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                                <Trans>Datei auswählen</Trans>
+                            </label>
+                            <span className="text-sm opacity-70 mt-1" aria-live="polite">
+                                {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
+                            </span>
+                            {uploadSubmitted && file === null && (
+                                <span className="text-error text-xs mt-1"><Trans>Bitte eine Datei auswählen</Trans></span>
+                            )}
+                        </div>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Monat</Trans></span>
+                            <select className="select select-bordered" required
+                                    value={uploadMonth}
+                                    onChange={(event) => setUploadMonth(Number(event.target.value))}>
+                                {EUR_MONTHS.map((name, index) => (
+                                    <option key={name} value={index + 1}>{name} {year}</option>
+                                ))}
+                            </select>
                         </label>
-                        <span className="text-sm opacity-70 mt-1" aria-live="polite">
-                            {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
-                        </span>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Belegnummer</Trans></span>
+                            <input type="text" className="input input-bordered" required
+                                   {...registerUpload('receiptNo')}/>
+                            {showUploadError('receiptNo') && uploadErrors.receiptNo && (
+                                <span className="text-error text-xs mt-1">{uploadErrors.receiptNo.message}</span>
+                            )}
+                        </label>
                     </div>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Belegnummer</Trans></span>
-                        <input type="text" className="input input-bordered"
-                            value={receiptNo} onChange={(event) => setReceiptNo(event.target.value)}/>
-                    </label>
-                </div>
 
-                {saveError && (
-                    <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
-                )}
-
-                <div className="mt-4">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={!file || isSaving}>
-                        <Trans>Hochladen</Trans>
-                    </button>
-                    {!file && (
-                        <p className="text-sm opacity-70 mt-2">
-                            <Trans>Wählen Sie zuerst eine Datei aus. Die Belegnummer ist optional.</Trans>
-                        </p>
+                    {saveError && (
+                        <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                     )}
-                </div>
+
+                    <div className="mt-4">
+                        <button type="submit" data-testid="ea-document-upload-submit"
+                                className="btn btn-primary btn-sm"
+                                disabled={!uploadIsValid || file === null || isSaving}>
+                            <Trans>Hochladen</Trans>
+                        </button>
+                        {(!uploadIsValid || file === null) && (
+                            <p className="text-sm opacity-70 mt-2">
+                                <Trans>Wählen Sie eine Datei und tragen Sie Monat sowie Belegnummer ein.</Trans>
+                            </p>
+                        )}
+                    </div>
+                </form>
 
                 <div className="divider my-4"/>
 
@@ -862,6 +1086,18 @@ export default function EaDocumentsPanel({year, month}: Props) {
                 )}
                 {correctionError && (
                     <p className="alert alert-error mt-3" role="alert">{correctionError}</p>
+                )}
+
+                {previewDocument && (
+                    <DocumentPreviewDialog document={previewDocument} onClose={() => setPreviewTargetId(null)}/>
+                )}
+
+                {positionsDocument && (
+                    <DocumentPositionsDialog
+                        doc={positionsDocument}
+                        groups={groups.data?.groups ?? []}
+                        onClose={() => setPositionsTargetId(null)}
+                    />
                 )}
 
                 {/*

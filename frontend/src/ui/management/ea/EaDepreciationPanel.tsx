@@ -85,8 +85,8 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
                 )}
 
                 {projection.data && linearRows.length > 0 && (
-                    <div className="overflow-x-auto mt-2">
-                        <table className="table table-sm">
+                    <div className="mt-2 w-full overflow-x-auto" data-testid="ea-depreciation-scroll">
+                        <table className="table table-sm min-w-max">
                             <thead>
                                 <tr>
                                     <th><Trans>Jahr</Trans></th>

@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import {Link, useNavigate, useSearchParams} from 'react-router-dom';
 import { useBrand } from '../../logic/useBrand';
 import { usePermissions } from '../../logic/usePermissions';
+import { hasEaAccess, hasManagementAccess } from '../../logic/permissionsPolicy';
 import SidebarLoginForm from './SidebarLoginForm';
 import {useAuth} from '../../logic/useAuth';
 import {Gallery, GalleryGroup, GalleryTreeResponse} from '../../logic/useGalleries';
@@ -24,7 +25,11 @@ interface SidebarProps {
 export default function Sidebar(props: SidebarProps) {
     const { logoSrc, portalName, impressumUrl, features } = useBrand();
     const {user, logout} = useAuth();
-    const { isStaff, isAdmin, isSuperAdmin, isPhotographer, isOrgAdmin, showOrgsSection, canAccessProductionBoard } = usePermissions();
+    const permissions = usePermissions();
+    const { isStaff, isAdmin, isSuperAdmin, isPhotographer, isOrgAdmin, showOrgsSection, canAccessProductionBoard } = permissions;
+    // D-98: `accounting` reaches the EA cockpit but no other management surface.
+    const eaAccess = hasEaAccess(permissions);
+    const managementAccess = hasManagementAccess(permissions);
     const navigate = useNavigate();
     const { itemCount } = useCart();
     const [searchParams] = useSearchParams();
@@ -82,7 +87,7 @@ export default function Sidebar(props: SidebarProps) {
                         )}
                         <li><Link to="/search" className={props.currentView === 'search' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--magnify text-lg"></span> <Trans>Suche & Entdecken</Trans></Link></li>
 
-                        {isAdmin && (
+                        {eaAccess && (
                             <>
                                 <li className="menu-title opacity-50 text-xs uppercase tracking-widest mt-4"><Trans>Büro & Dokumente</Trans></li>
                                 {isSuperAdmin && (
@@ -91,8 +96,12 @@ export default function Sidebar(props: SidebarProps) {
                                 {isAdmin && !isSuperAdmin && (
                                     <li><Link to="/admin-projects" className={props.currentView === 'admin-projects' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--view-column text-lg"></span> <Trans>Projekte</Trans></Link></li>
                                 )}
-                                <li><Link to="/admin-orders" className={props.currentView === 'admin-orders' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--receipt-text-check text-lg"></span> <Trans>Shop-Bestellungen</Trans></Link></li>
-                                <li><Link to="/admin-payouts" className={props.currentView === 'admin-payouts' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--cash-multiple text-lg"></span> <Trans>Payouts & Abrechnung</Trans></Link></li>
+                                {isAdmin && (
+                                    <li><Link to="/admin-orders" className={props.currentView === 'admin-orders' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--receipt-text-check text-lg"></span> <Trans>Shop-Bestellungen</Trans></Link></li>
+                                )}
+                                {isAdmin && (
+                                    <li><Link to="/admin-payouts" className={props.currentView === 'admin-payouts' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--cash-multiple text-lg"></span> <Trans>Payouts & Abrechnung</Trans></Link></li>
+                                )}
                                 <li><Link to="/steuern" className={props.currentView === 'steuern' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--calculator text-lg"></span> <Trans>EA Rechnung</Trans></Link></li>
                                 {isSuperAdmin && (
                                     <>
@@ -104,7 +113,9 @@ export default function Sidebar(props: SidebarProps) {
                                         <li><Link to="/admin-contracts" className={props.currentView === 'admin-contracts' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--file-sign text-lg"></span> <Trans>Verträge</Trans></Link></li>
                                     </>
                                 )}
-                                <li><Link to="/admin-models" className={props.currentView === 'admin-models' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--account-search text-lg"></span> <Trans>Models</Trans></Link></li>
+                                {isAdmin && (
+                                    <li><Link to="/admin-models" className={props.currentView === 'admin-models' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--account-search text-lg"></span> <Trans>Models</Trans></Link></li>
+                                )}
                             </>
                         )}
 
@@ -115,16 +126,20 @@ export default function Sidebar(props: SidebarProps) {
                             </>
                         )}
 
-                        <li className="menu-title opacity-50 text-xs uppercase tracking-widest mt-4"><Trans>Verwaltung</Trans></li>
-                        {(isAdmin || isOrgAdmin) && showOrgsSection && features.orgs && (
+                        {managementAccess && (
                             <>
-                                <li><Link to="/orgs" className={props.currentView?.startsWith('orgs') ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--domain text-lg"></span> <Trans>Organisationen</Trans></Link></li>
-                                <li><Link to="/users" className={props.currentView === 'users' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--account-group text-lg"></span> {isOrgAdmin && !isAdmin ? <Trans>Mein Team</Trans> : <Trans>Benutzer & Rechte</Trans>}</Link></li>
+                                <li className="menu-title opacity-50 text-xs uppercase tracking-widest mt-4"><Trans>Verwaltung</Trans></li>
+                                {(isAdmin || isOrgAdmin) && showOrgsSection && features.orgs && (
+                                    <>
+                                        <li><Link to="/orgs" className={props.currentView?.startsWith('orgs') ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--domain text-lg"></span> <Trans>Organisationen</Trans></Link></li>
+                                        <li><Link to="/users" className={props.currentView === 'users' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--account-group text-lg"></span> {isOrgAdmin && !isAdmin ? <Trans>Mein Team</Trans> : <Trans>Benutzer & Rechte</Trans>}</Link></li>
+                                    </>
+                                )}
+                                <li><Link to="/stats" className={props.currentView === 'stats' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--chart-bar text-lg"></span> <Trans>Auswertungen</Trans></Link></li>
+                                {isAdmin && (
+                                    <li><Link to="/settings" className={props.currentView === 'settings' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--cog text-lg"></span> <Trans>Einstellungen</Trans></Link></li>
+                                )}
                             </>
-                        )}
-                        <li><Link to="/stats" className={props.currentView === 'stats' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--chart-bar text-lg"></span> <Trans>Auswertungen</Trans></Link></li>
-                        {isAdmin && (
-                            <li><Link to="/settings" className={props.currentView === 'settings' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--cog text-lg"></span> <Trans>Einstellungen</Trans></Link></li>
                         )}
                     </>
                 )}

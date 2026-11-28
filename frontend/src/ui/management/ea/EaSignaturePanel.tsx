@@ -1,11 +1,23 @@
 import { useState } from 'react';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
+import { Plural, Trans } from '@lingui/react/macro';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { formatLocaleDate } from '../../../logic/utils';
 import {
+    EUR_MONTHS,
     useEaDocuments,
+    useEaMonth,
     useEaSignatures,
+    type EaDocument,
+    type EaMonthLine,
 } from '../../../logic/useEa';
+import {
+    signAllEaSignatures,
+    type EaSignatureBatchResult,
+} from '../../../logic/eaSignatureBatchApi';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaSignatureDialog from './EaSignatureDialog';
 
 interface Props {
@@ -36,14 +48,188 @@ function signedAtLabel(value: string | null): string {
     return Number.isNaN(date.getTime()) ? '—' : formatLocaleDate(date);
 }
 
+const monthName = (month: number): string => EUR_MONTHS[month - 1] ?? String(month);
+
+/**
+ * D-100: AfA (`AV-…`) and group withdrawals (`GR-…`) are system bookings; their
+ * source is the asset plan or the group itself and no receipt document exists
+ * for them. Everything else must have a receipt in the same month.
+ */
+const SYSTEM_RECEIPT_PREFIXES = ['AV-', 'GR-'];
+
+interface MissingReceipts {
+    receipts: string[];
+    count: number;
+}
+
+/**
+ * #123: the client-side counterpart of `EaMonthCompletenessService`. The month
+ * lines and the already loaded documents of that month are enough to name the
+ * gaps before the request. A line without a receipt number has no nameable
+ * receipt (the API falls back to its entry id), so the request goes through and
+ * the 422 stays the fallback for exactly those bookings.
+ */
+const missingReceiptsForMonth = (lines: EaMonthLine[], documents: EaDocument[]): MissingReceipts => {
+    const known = new Set(
+        documents
+            .map((document) => document.receipt_no?.trim() ?? '')
+            .filter((receiptNo) => receiptNo !== ''),
+    );
+
+    const missing = new Set<string>();
+
+    for (const line of lines) {
+        const receiptNo = line.receipt_no?.trim() ?? '';
+        if (receiptNo === '') continue;
+        if (SYSTEM_RECEIPT_PREFIXES.some((prefix) => receiptNo.startsWith(prefix))) continue;
+        if (!known.has(receiptNo)) {
+            missing.add(receiptNo);
+        }
+    }
+
+    return {receipts: [...missing].sort(), count: missing.size};
+};
+
+/**
+ * Built inside the component: a module-scope `t` runs before i18n.activate().
+ * The batch dialog only needs the provider and an optional note; the backend
+ * derives the months and applies the completeness gate per month.
+ */
+const createBatchSchema = () => z.object({
+    provider: z.string().min(1, t`Bitte einen Anbieter wählen`),
+    note: z.string().max(2000, t`Die Notiz darf höchstens 2000 Zeichen enthalten`),
+});
+
+type BatchFormValues = z.infer<ReturnType<typeof createBatchSchema>>;
+
+interface BatchDialogProps {
+    year: number;
+    onClose: () => void;
+    /** Called after the server answered; the parent refreshes the signature list. */
+    onCompleted: (result: EaSignatureBatchResult, isTest: boolean) => void;
+}
+
+/**
+ * Small confirmation dialog for `POST /ea/signatures/sign-all`. It never
+ * selects months itself: the backend only records complete months up to the
+ * current month and leaves already signed months untouched.
+ */
+function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) {
+    const batchSchema = createBatchSchema();
+    const [isSaving, setIsSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const {register, handleSubmit, control, formState: {errors, isValid, touchedFields, isSubmitted}} = useForm<BatchFormValues>({
+        resolver: zodResolver(batchSchema),
+        defaultValues: {provider: '', note: ''},
+        mode: 'onTouched',
+    });
+    // #99/#123: zeigen erst nach Verlassen des Feldes oder einem Submit-Versuch.
+    const showError = (field: keyof BatchFormValues): boolean =>
+        touchedFields[field] === true || isSubmitted;
+    const provider = useWatch({control, name: 'provider'}) ?? '';
+
+    const submit = async (values: BatchFormValues) => {
+        if (isSaving) return;
+        setIsSaving(true);
+        setError(null);
+
+        try {
+            const result = await signAllEaSignatures({
+                year,
+                provider: values.provider,
+                status: 'signed',
+                note: values.note.trim() === '' ? null : values.note.trim(),
+            });
+            onCompleted(result, isTestProvider(values.provider));
+            onClose();
+        } catch (cause) {
+            setError(cause instanceof Error && cause.message.trim() !== ''
+                ? cause.message
+                : t`Die Sammelsignatur konnte nicht erfasst werden. Prüfen Sie den Anbieter und versuchen Sie es erneut.`);
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <div className="modal modal-open" role="presentation">
+            <div className="modal-box max-w-xl" role="dialog" aria-modal="true"
+                 aria-label={t`Alle offenen Monate signieren`} ref={dialogRef}
+                 data-testid="ea-signature-batch-dialog">
+                <h2 className="card-title text-primary">
+                    <Trans>Alle offenen Monate signieren</Trans>
+                </h2>
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert.</Trans>
+                </p>
+
+                <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
+                    <div className="grid grid-cols-1 gap-4">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Anbieter</Trans></span>
+                            <select className="select select-bordered" {...register('provider')} required>
+                                <option value=""><Trans>Bitte wählen</Trans></option>
+                                <option value="signaturdienst"><Trans>Signaturdienst</Trans></option>
+                                <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
+                            </select>
+                            {showError('provider') && errors.provider && (
+                                <span className="text-error text-xs mt-1">{errors.provider.message}</span>
+                            )}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Notiz</Trans></span>
+                            <input type="text" className="input input-bordered" maxLength={2000}
+                                   {...register('note')}/>
+                            {showError('note') && errors.note && (
+                                <span className="text-error text-xs mt-1">{errors.note.message}</span>
+                            )}
+                        </label>
+                    </div>
+
+                    {provider.toLowerCase().includes('test') && (
+                        <div className="alert alert-warning mt-4" role="status">
+                            <span><Trans>Testanbieter: Die erfassten Signaturen sind als Testsignaturen gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans></span>
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="alert alert-error mt-4" role="alert" data-testid="ea-signature-batch-error">
+                            <span>{error}</span>
+                        </div>
+                    )}
+
+                    <div className="modal-action">
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving}>
+                            <Trans>Abbrechen</Trans>
+                        </button>
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving}
+                                data-testid="ea-signature-batch-confirm">
+                            <Trans>Alle offenen Monate signieren</Trans>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
 export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMonth}: Props) {
     const signatures = useEaSignatures(year);
     const documents = useEaDocuments(year);
+    const monthData = useEaMonth(year, month);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [isBatchDialogOpen, setIsBatchDialogOpen] = useState(false);
     const [lastWasTest, setLastWasTest] = useState(false);
+    const [batchResult, setBatchResult] = useState<{result: EaSignatureBatchResult; isTest: boolean} | null>(null);
 
     const signed = (isTest: boolean) => {
         setLastWasTest(isTest);
+        void signatures.mutate();
+    };
+
+    const batchSigned = (result: EaSignatureBatchResult, isTest: boolean) => {
+        setBatchResult({result, isTest});
         void signatures.mutate();
     };
 
@@ -78,6 +264,14 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
 
     const items = signatures.data.signatures;
     const availableDocuments = documents.data?.documents ?? [];
+    // #123: only a fully loaded month and document list can prove a gap; a
+    // pending request would otherwise look like "nothing is documented".
+    const monthCompleteness = documents.data !== undefined && monthData.data !== undefined
+        ? missingReceiptsForMonth(
+            monthData.data.lines,
+            documents.data.documents.filter((document) => document.month === month),
+        )
+        : null;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -89,12 +283,50 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                             <Trans>Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-primary btn-sm"
-                            data-testid="ea-signature-open"
-                            onClick={() => setIsDialogOpen(true)}>
-                        <Trans>Signatur erfassen</Trans>
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" className="btn btn-sm"
+                                data-testid="ea-signature-batch-open"
+                                onClick={() => {
+                                    setBatchResult(null);
+                                    setIsBatchDialogOpen(true);
+                                }}>
+                            <Trans>Alle offenen Monate signieren</Trans>
+                        </button>
+                        <button type="button" className="btn btn-primary btn-sm"
+                                data-testid="ea-signature-open"
+                                onClick={() => setIsDialogOpen(true)}>
+                            <Trans>Signatur erfassen</Trans>
+                        </button>
+                    </div>
                 </div>
+
+                {batchResult && (
+                    <div className="alert alert-success mt-4" role="status" data-testid="ea-signature-batch-result">
+                        <div>
+                            <p className="font-semibold">
+                                <Plural value={batchResult.result.count} one="# Signatur erfasst." other="# Signaturen erfasst."/>
+                            </p>
+                            <p className="text-sm"><Trans>Bereits signierte Monate blieben unverändert.</Trans></p>
+                            {batchResult.isTest && (
+                                <p className="text-sm">
+                                    <Trans>Testanbieter: Diese Signaturen ersetzen keine rechtsverbindliche Signatur.</Trans>
+                                </p>
+                            )}
+                            {batchResult.result.skipped.length > 0 && (
+                                <div className="mt-2">
+                                    <p className="text-sm font-semibold"><Trans>Übersprungene Monate:</Trans></p>
+                                    <ul className="text-sm list-disc list-inside">
+                                        {batchResult.result.skipped.map((entry) => (
+                                            <li key={`${entry.month}-${entry.reason}`}>
+                                                {monthName(entry.month)}: {entry.reason}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {lastWasTest && (
                     <div className="alert alert-warning mt-4" role="status">
@@ -143,10 +375,19 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                         year={year}
                         month={month}
                         documents={availableDocuments}
+                        missingReceipts={monthCompleteness !== null && monthCompleteness.count > 0 ? monthCompleteness : null}
                         onClose={() => setIsDialogOpen(false)}
                         onSigned={signed}
                         onOpenReceipts={onOpenReceipts}
                         onOpenMonth={onOpenMonth}
+                    />
+                )}
+
+                {isBatchDialogOpen && (
+                    <EaSignatureBatchDialog
+                        year={year}
+                        onClose={() => setIsBatchDialogOpen(false)}
+                        onCompleted={batchSigned}
                     />
                 )}
             </div>

@@ -70,6 +70,13 @@ describe('EaDepreciationPanel (D-93, #90)', () => {
         const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent);
         expect(headers).toEqual(expect.arrayContaining(['Jahr', 'Linear', 'Degressiv', 'Differenz', 'Rest degressiv', 'Restbuchwert linear']));
 
+        // #100: Der Verlauf hat einen eigenen horizontalen Scroll-Container,
+        // damit alle fünf Spalten auf schmalen Viewports erreichbar bleiben.
+        const scroll = within(projection).getByTestId('ea-depreciation-scroll');
+        expect(scroll).toHaveClass('overflow-x-auto');
+        expect(scroll).not.toHaveAttribute('style');
+        expect(table).toHaveClass('min-w-max');
+
         // Die fallende Basis macht „30 % vom Rest" sichtbar; das letzte Jahr
         // endet auf dem Erinnerungswert von einem Cent.
         expect(within(table).getByText('14.000,00 €')).toBeVisible();

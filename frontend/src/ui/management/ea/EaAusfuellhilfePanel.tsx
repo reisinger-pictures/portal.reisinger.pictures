@@ -84,7 +84,12 @@ export default function EaAusfuellhilfePanel({year}: Props) {
                                                     <td>
                                                         {field.kz !== null && <span className="badge badge-outline">{field.kz}</span>}
                                                     </td>
-                                                    <td>{field.label_de}</td>
+                                                    <td>
+                                                        {/* #150: E1A!C6 trägt die gespeicherte Branchenkennzahl; der Wert kommt aus der Antwort. */}
+                                                        {field.sheet === 'E1A' && field.cell === 'C6'
+                                                            ? <>C6 – {field.label_de}</>
+                                                            : field.label_de}
+                                                    </td>
                                                     <td className="text-right whitespace-nowrap">
                                                         {fieldValue(field)}
                                                         {field.deviations.map((deviation) => (

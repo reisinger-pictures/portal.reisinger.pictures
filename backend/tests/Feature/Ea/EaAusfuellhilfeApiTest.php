@@ -9,6 +9,7 @@ use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
 use App\Models\EaWarehouseEntry;
+use App\Models\Setting;
 use App\Support\BrandRegistry;
 
 /** D-91/#62/#63: ODS-konforme Werte inklusive PDF, brand-scoped und in Cent. */
@@ -146,6 +147,228 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
         $this->assertNotContains(999999, $all);
     }
 
+    /** EUE-045/099: nur WE-Belege zählen im Wareneingang, sonst doppelt 9100. */
+    public function test_web_documentation_without_a_we_prefix_does_not_reach_kz_9100(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
+            'kind_type' => 'Wareneinkauf', 'e1a_code' => '9100', 'business_share' => 100,
+            'amount_cents' => 7000, 'business_amount_cents' => 7000, 'receipt_no' => 'RE-9',
+        ]);
+        // WEB-Zeile zur selben (Nicht-WE) Belegnummer: reine Dokumentation.
+        EaWarehouseEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'description' => 'Ware', 'supplier' => 'Lieferant', 'expense_kind' => 'Wareneinkäufe',
+            'amount_cents' => 7000, 'business_share' => 100, 'receipt_no' => 'RE-9',
+        ]);
+        // Ein echter WE-Beleg bleibt im Wareneingang und damit in 9100.
+        EaWarehouseEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 6,
+            'description' => 'Ware WE', 'supplier' => 'Lieferant', 'expense_kind' => 'Wareneinkäufe',
+            'amount_cents' => 2000, 'business_share' => 100, 'receipt_no' => 'WE-2',
+        ]);
+
+        $payload = $this->payload();
+
+        $this->assertSame(9000, $this->field($payload, 'E1A', 'E17')['value_cents']);
+    }
+
+    /** EUE-100: E1B-Werbungskosten aus dem Anlagenverzeichnis, brand-isoliert. */
+    public function test_e1b_asset_codes_are_shown_as_e10_e11_and_the_9530_rest(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        $rows = [
+            ['E1B 9500 - Werbungskosten Vermietung', 4300],
+            ['E1B 9135 - Werbungskosten Vermietung', 1800],
+            ['Vermietung Ausgaben', 2300],
+        ];
+
+        foreach ($rows as $index => [$category, $cents]) {
+            $asset = EaAsset::create([
+                'brand' => $brand, 'name' => 'Vermietung '.$index, 'invoice_no' => 'RE-V-'.$index,
+                'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
+                'useful_life_years' => 3, 'business_share' => 100, 'scope' => 'business',
+                'method' => 'linear', 'category' => $category,
+            ]);
+            EaAssetYear::create([
+                'brand' => $brand, 'ea_asset_id' => $asset->id, 'year' => 2026, 'scope' => 'business',
+                'method' => 'linear', 'depreciation_cents' => $cents, 'book_value_cents' => 100000 - $cents,
+                'business_use_cents' => $cents, 'private_use_cents' => 0, 'private_use_percent' => 0,
+            ]);
+        }
+
+        // Fremde Marke: gleiche Kategorie, darf in keiner E1B-Zeile auftauchen.
+        $foreign = EaAsset::create([
+            'brand' => self::OTHER_BRAND, 'name' => 'Fremd', 'invoice_no' => 'RE-F-1',
+            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 999999,
+            'useful_life_years' => 3, 'business_share' => 100, 'scope' => 'business',
+            'method' => 'linear', 'category' => 'E1B 9500 - Werbungskosten Vermietung',
+        ]);
+        EaAssetYear::create([
+            'brand' => self::OTHER_BRAND, 'ea_asset_id' => $foreign->id, 'year' => 2026, 'scope' => 'business',
+            'method' => 'linear', 'depreciation_cents' => 999999, 'book_value_cents' => 0,
+            'business_use_cents' => 999999, 'private_use_cents' => 0, 'private_use_percent' => 0,
+        ]);
+
+        $payload = $this->payload();
+
+        $this->assertSame('9500', $this->field($payload, 'E1B', 'E10')['kz']);
+        $this->assertSame(4300, $this->field($payload, 'E1B', 'E10')['value_cents']);
+        $this->assertSame('9135', $this->field($payload, 'E1B', 'E11')['kz']);
+        $this->assertSame(1800, $this->field($payload, 'E1B', 'E11')['value_cents']);
+        $this->assertNull($this->field($payload, 'E1B', 'E12')['value_cents']);
+        $this->assertSame('9530', $this->field($payload, 'E1B', 'E15')['kz']);
+        $this->assertSame(2300, $this->field($payload, 'E1B', 'E15')['value_cents']);
+        $this->assertSame(-8400, $this->field($payload, 'E1B', 'E18')['value_cents']);
+
+        // E18 = E7 - Summe(E10:E15); die E1B-Zeilen bleiben aus dem E1A.
+        $werbungskosten = 0;
+
+        foreach (['E10', 'E11', 'E12', 'E13', 'E14', 'E15'] as $cell) {
+            $werbungskosten += (int) $this->field($payload, 'E1B', $cell)['value_cents'];
+        }
+
+        $this->assertSame(8400, $werbungskosten);
+        $this->assertNull($this->field($payload, 'E1A', 'E20')['value_cents']);
+        $this->assertNull($this->field($payload, 'E1A', 'E17')['value_cents']);
+    }
+
+    /** #138: per API angelegte E1B-Anlagen landen in E10/E11 statt in E1A. */
+    public function test_e1b_assets_created_via_api_are_classified_as_e10_and_e11(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+
+        foreach ([
+            ['E1B 9135 - Werbungskosten Vermietung', 5400, 1800],
+            ['E1B 9500 - Werbungskosten Vermietung', 12900, 4300],
+        ] as $index => [$category, $cost, $expected]) {
+            $this->withHeaders($headers)
+                ->postJson('/api/management/ea/assets', [
+                    'name' => 'Vermietung API '.$index,
+                    'invoice_no' => 'RE-E1B-API-'.$index,
+                    'supplier' => 'Lieferant',
+                    'purchase_date' => '2026-01-15',
+                    'cost_cents' => $cost,
+                    'useful_life_years' => 3,
+                    'business_share' => 100,
+                    'method' => 'linear',
+                    'category' => $category,
+                ])
+                ->assertCreated();
+
+            $this->assertSame($expected, (int) EaAssetYear::where('year', 2026)
+                ->where('ea_asset_id', EaAsset::where('invoice_no', 'RE-E1B-API-'.$index)->value('id'))
+                ->value('business_use_cents'));
+        }
+
+        $payload = $this->payload();
+
+        $this->assertSame('9135', $this->field($payload, 'E1B', 'E11')['kz']);
+        $this->assertSame(1800, $this->field($payload, 'E1B', 'E11')['value_cents']);
+        $this->assertSame('9500', $this->field($payload, 'E1B', 'E10')['kz']);
+        $this->assertSame(4300, $this->field($payload, 'E1B', 'E10')['value_cents']);
+        $this->assertNull($this->field($payload, 'E1A', 'E20')['value_cents']);
+    }
+
+    /** RT-12/#148: der Abgleich nutzt A/AV/WEB/FR; bei konsistenten Daten Δ = 0. */
+    public function test_reconciliation_uses_all_four_sources_and_reports_no_deviation(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
+            'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'amount_cents' => 100000, 'business_amount_cents' => 100000,
+        ]);
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
+            'kind_type' => 'Wareneinkauf', 'e1a_code' => '9100', 'business_share' => 100,
+            'amount_cents' => 5000, 'business_amount_cents' => 5000,
+        ]);
+        EaWarehouseEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'description' => 'Ware', 'supplier' => 'Lieferant', 'expense_kind' => 'Wareneinkäufe',
+            'amount_cents' => 4000, 'business_share' => 100, 'receipt_no' => 'WE-1',
+        ]);
+        EaTravelTrip::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-1',
+            'vehicle' => 'PKW', 'kilometres' => 60, 'passengers' => 0, 'country' => 'AT',
+            'days' => 1, 'meals' => 0, 'with_receipts' => false, 'business_share' => 100,
+            'e1a_code' => '9160', 'kilometre_cents' => 3000, 'day_cents' => 0,
+            'night_cents' => 0, 'total_cents' => 3000, 'business_cents' => 3000,
+        ]);
+        $asset = EaAsset::create([
+            'brand' => $brand, 'name' => 'Kamera', 'invoice_no' => 'RE-1',
+            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
+            'useful_life_years' => 3, 'business_share' => 100, 'scope' => 'business', 'method' => 'linear',
+        ]);
+        EaAssetYear::create([
+            'brand' => $brand, 'ea_asset_id' => $asset->id, 'year' => 2026, 'scope' => 'business',
+            'method' => 'linear', 'depreciation_cents' => 6000, 'book_value_cents' => 94000,
+            'business_use_cents' => 6000, 'private_use_cents' => 0, 'private_use_percent' => 0,
+        ]);
+
+        $payload = $this->payload();
+
+        // 100000 A-Einnahme + 5000 A + 4000 WEB + 3000 FR + 6000 AV.
+        $this->assertSame(118000, $this->labeled($payload, 'ABGLEICH', 'Summe E1A-Zeilen')['value_cents']);
+        $delta = $this->labeled($payload, 'ABGLEICH', 'Abweichung E1A plus E1B zum Journal');
+        $this->assertNull($delta['value_cents']);
+        $this->assertSame('Keine Abweichung', $delta['value_text']);
+    }
+
+    /** RT-13/#149: 9215 erst ab 25 €; darunter „Falscher Betrag" statt Kennzahl. */
+    public function test_arbeitsplatzpauschale_requires_the_25_euro_minimum(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+
+        $tooLow = $this->withHeaders($headers)->get(self::URL.'?year=2026&e40_cents=1000')
+            ->assertOk()->json();
+        $this->assertSame(1000, $this->field($tooLow, 'E1A', 'E40')['value_cents']);
+        $this->assertNull($this->field($tooLow, 'E1A', 'C40')['value_text']);
+        $this->assertSame('Falscher Betrag', $this->field($tooLow, 'E1A', 'D40')['value_text']);
+
+        $minimum = $this->withHeaders($headers)->get(self::URL.'?year=2026&e40_cents=2500')
+            ->assertOk()->json();
+        $this->assertSame('9215', $this->field($minimum, 'E1A', 'C40')['value_text']);
+        $this->assertNull($this->field($minimum, 'E1A', 'D40')['value_text']);
+
+        $small = $this->withHeaders($headers)->get(self::URL.'?year=2026&e40_cents=20000')
+            ->assertOk()->json();
+        $this->assertSame('9215', $this->field($small, 'E1A', 'C40')['value_text']);
+        $this->assertNull($this->field($small, 'E1A', 'D40')['value_text']);
+
+        $large = $this->withHeaders($headers)->get(self::URL.'?year=2026&e40_cents=120001')
+            ->assertOk()->json();
+        $this->assertNull($this->field($large, 'E1A', 'C40')['value_text']);
+        $this->assertSame('Falscher Betrag', $this->field($large, 'E1A', 'D40')['value_text']);
+    }
+
+    /** RT-14/#150: E1A!C6 zeigt die gespeicherte ÖNACE-Branchenkennzahl. */
+    public function test_e1a_c6_shows_the_saved_branchenkennzahl(): void
+    {
+        $this->assertNull($this->field($this->payload(), 'E1A', 'C6')['value_text']);
+
+        Setting::create([
+            'key' => 'branchenkennzahl',
+            'brand' => BrandRegistry::currentId(),
+            'value' => '742',
+        ]);
+
+        $field = $this->field($this->payload(), 'E1A', 'C6');
+        $this->assertSame('742', $field['value_text']);
+        $this->assertSame('settings.branchenkennzahl', $field['source']);
+
+        // Altdaten außerhalb 11–990 bleiben leer (die Einstellungen validieren).
+        Setting::where('key', 'branchenkennzahl')
+            ->where('brand', BrandRegistry::currentId())
+            ->update(['value' => '1000']);
+        $this->assertNull($this->field($this->payload(), 'E1A', 'C6')['value_text']);
+    }
+
     public function test_pauschalen_come_from_request_inputs_and_are_suppressed_by_arbeitszimmer(): void
     {
         $headers = $this->bearer($this->tokenFor());
@@ -238,6 +461,30 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
         }
 
         $this->fail(sprintf('Feld %s/%s fehlt.', $sectionId, $cell));
+    }
+
+    /**
+     * ABGLEICH-Felder tragen keine Zelladresse; sie werden über ihr Label
+     * gefunden.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function labeled(array $payload, string $sectionId, string $label): array
+    {
+        foreach ($payload['sections'] ?? [] as $section) {
+            if (($section['id'] ?? null) !== $sectionId) {
+                continue;
+            }
+
+            foreach ($section['fields'] ?? [] as $field) {
+                if (($field['label_de'] ?? null) === $label) {
+                    return $field;
+                }
+            }
+        }
+
+        $this->fail(sprintf('Feld %s/%s fehlt.', $sectionId, $label));
     }
 
     /** dompdf flate-komprimiert die Seitenströme. */

@@ -12,6 +12,7 @@ use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\E1aHelpTexts;
 use App\Ea\Reference\EaYear;
 use App\Ea\Reference\IncomeTaxTariff;
+use App\Ea\Reference\KzCatalogue;
 use App\Ea\Reference\ReferenceTables;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
@@ -214,6 +215,9 @@ final class EaAusfuellhilfeService
             $result[] = [
                 'code' => $codes[(string) ($row['expense_kind'] ?? '')] ?? '9100',
                 'kind' => 'expense',
+                // EUE-045: `E1Statement` zählt nur `WE…`-Belege; dafür muss
+                // die Belegnummer die Aggregation erreichen.
+                'receipt_no' => (string) ($row['receipt_no'] ?? ''),
                 'business_amount_cents' => Money::applyShare(
                     (int) ($row['amount_cents'] ?? 0),
                     bcdiv((string) $share, '100', 8),
@@ -225,11 +229,23 @@ final class EaAusfuellhilfeService
     }
 
     /**
+     * EUE-053/100: die AfA-Kennzahl steht in der Kategorie (`e1a_code` bzw.
+     * `asset.category`); E1B-Kategorien behalten ihr Präfix und landen damit
+     * in der Vermietung statt als AfA im E1A. Ohne Kategorie bleibt es bei der
+     * Methode (9130 linear, 9134 degressiv).
+     *
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
     private function assetRows(array $rows): array
     {
+        $categories = [];
+
+        foreach (ReferenceTables::load()->expenseKinds() as $kind) {
+            $categories[(string) ($kind['type'] ?? '')] = (string) ($kind['e1a'] ?? '');
+        }
+
+        $e1bCodes = (new KzCatalogue)->e1bCodes();
         $result = [];
 
         foreach ($rows as $row) {
@@ -252,13 +268,52 @@ final class EaAusfuellhilfeService
             }
 
             $result[] = [
-                'code' => ($row['method'] ?? null) === 'degressive' ? '9134' : '9130',
+                'code' => $this->assetCode($row, $categories, $e1bCodes),
                 'kind' => 'expense',
                 'business_amount_cents' => (int) ($row['business_use_cents'] ?? 0),
             ];
         }
 
         return $result;
+    }
+
+    /**
+     * EUE-023/100: 9135 ist zwischen E1A (AfA) und E1B (Werbungskosten)
+     * geteilt; nur das Präfix entscheidet. Alle anderen E1B-Kennzahlen
+     * (9500, 9510, 9520, 9521, 9530) sind eindeutig.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<string, string>  $categories  Ausgabenart → gepinnte e1a-Angabe
+     * @param  list<string>  $e1bCodes
+     */
+    private function assetCode(array $row, array $categories, array $e1bCodes): string
+    {
+        $asset = is_array($row['asset'] ?? null) ? $row['asset'] : [];
+
+        foreach ([
+            $row['e1a_code'] ?? null,
+            $asset['e1a_code'] ?? null,
+            $row['category'] ?? null,
+            $asset['category'] ?? null,
+        ] as $candidate) {
+            if (! is_string($candidate) || trim($candidate) === '') {
+                continue;
+            }
+
+            $literal = $categories[trim($candidate)] ?? trim($candidate);
+
+            if (preg_match('/\AE1B\s*(\d{4})/i', $literal, $matches) === 1) {
+                return 'E1B '.$matches[1];
+            }
+
+            if (preg_match('/\A(\d{4})/', $literal, $matches) === 1
+                && $matches[1] !== '9135'
+                && in_array($matches[1], $e1bCodes, true)) {
+                return 'E1B '.$matches[1];
+            }
+        }
+
+        return ($row['method'] ?? null) === 'degressive' ? '9134' : '9130';
     }
 
     /**
@@ -348,6 +403,8 @@ final class EaAusfuellhilfeService
         array $input,
     ): array {
         $fields = [];
+        $fields[] = $this->text($order, 'E1A', 'C6', null, 'Branchenkennzahl',
+            $this->branchenkennzahl($year), 'settings.branchenkennzahl');
         $cells = ['9040' => 'E11', '9050' => 'E12', '9060' => 'E13', '9090' => 'E14'];
 
         foreach ($cells as $code => $cell) {
@@ -414,6 +471,7 @@ final class EaAusfuellhilfeService
         $e40 = $this->inputCents($input, 'e40_cents');
         $small = $this->rules->parameterFor('EUE-101', 'Kleine Pauschale bis', $year, 'cents');
         $large = $this->rules->parameterFor('EUE-101', 'Große Pauschale bis', $year, 'cents');
+        $minimum = $this->rules->parameterFor('EUE-101', 'Eingabe Minimum', $year, 'cents');
         $maximum = $this->rules->parameterFor('EUE-102', 'Eingabe Maximum', $year, 'cents');
 
         $fields[] = $this->money($order, 'E1A', 'E39', '9216', 'Ergonomisches Mobiliar',
@@ -423,17 +481,46 @@ final class EaAusfuellhilfeService
 
         $e39Code = ! $suppressed && $e39 > 0 && $e39 <= $maximum ? '9216' : null;
         $e40Code = null;
+        $e40Warning = null;
 
         if (! $suppressed && $e40 > 0) {
-            $e40Code = $e40 <= $small ? '9215' : ($e40 <= $large ? '9217' : null);
+            // EUE-101: 9215 erst ab 25 €, 9217 über 300 bis 1.200 €; alles
+            // andere ist ein falscher Betrag (E1A!D40).
+            $e40Code = $e40 >= $minimum && $e40 <= $small
+                ? '9215'
+                : ($e40 > $small && $e40 <= $large ? '9217' : null);
+            $e40Warning = $e40Code === null ? 'Falscher Betrag' : null;
         }
 
         $fields[] = $this->text($order, 'E1A', 'C39', $e39Code, 'Kennzahl Ergonomisches Mobiliar',
             $e39Code, $this->inputSource('e39_cents'));
         $fields[] = $this->text($order, 'E1A', 'C40', $e40Code, 'Kennzahl Arbeitsplatzpauschale',
             $e40Code, $this->inputSource('e40_cents'));
+        $fields[] = $this->text($order, 'E1A', 'D40', null, 'Hinweis Arbeitsplatzpauschale',
+            $e40Warning, $this->inputSource('e40_cents'));
 
         return $fields;
+    }
+
+    /**
+     * EUE-004: die ÖNACE-Branchenkennzahl steht in den Stammdaten (11–990)
+     * und wird in `E1A!C6` ausgewiesen; ein leerer oder ungültiger Wert bleibt
+     * `null`.
+     */
+    private function branchenkennzahl(int $year): ?string
+    {
+        $raw = $this->settings->get('branchenkennzahl', '');
+        $value = is_scalar($raw) ? trim((string) $raw) : '';
+
+        if (preg_match('/\A(\d+)(?:\.0+)?\z/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        $code = (int) $matches[1];
+        $minimum = $this->rules->parameterFor('EUE-004', 'Branchenkennzahl Minimum', $year, 'count');
+        $maximum = $this->rules->parameterFor('EUE-004', 'Branchenkennzahl Maximum', $year, 'count');
+
+        return $code >= $minimum && $code <= $maximum ? (string) $code : null;
     }
 
     /**
@@ -442,21 +529,29 @@ final class EaAusfuellhilfeService
      */
     private function e1bFields(int &$order, array $annual): array
     {
+        $e1b = is_array($annual['e1b'] ?? null) ? $annual['e1b'] : [];
+
+        // EUE-100: E10:E15 sind die sechs Werbungskosten-Zeilen; E15 ist die
+        // Restzeile mit der Kennzahl 9530. Sie enthält den codierten
+        // 9530-Anteil und alle nicht zugeordneten E1B-Ausgaben, damit
+        // E18 = E7 - Summe(E10:E15) gilt.
+        $rest = (int) ($e1b['E15'] ?? 0) + (int) ($e1b['9530'] ?? 0);
+
         $rows = [
-            ['E7', '9460', 'Einnahmen', '9460'],
-            ['E10', '9500', 'Werbungskosten', '9500'],
-            ['E12', '9510', 'Werbungskosten laut E12', '9510'],
-            ['E13', '9520', 'Werbungskosten laut E13', '9520'],
-            ['E14', '9521', 'Werbungskosten laut E14', '9521'],
-            ['E15', null, 'Sonstige Werbungskosten', 'E15'],
-            ['E18', null, 'Ergebnis', 'E18'],
+            ['E7', '9460', 'Einnahmen', (int) ($e1b['9460'] ?? 0), '9460'],
+            ['E10', '9500', 'Werbungskosten', (int) ($e1b['9500'] ?? 0), '9500'],
+            ['E11', '9135', 'Werbungskosten laut E11', (int) ($e1b['9135'] ?? 0), '9135'],
+            ['E12', '9510', 'Werbungskosten laut E12', (int) ($e1b['9510'] ?? 0), '9510'],
+            ['E13', '9520', 'Werbungskosten laut E13', (int) ($e1b['9520'] ?? 0), '9520'],
+            ['E14', '9521', 'Werbungskosten laut E14', (int) ($e1b['9521'] ?? 0), '9521'],
+            ['E15', '9530', 'Sonstige Werbungskosten', $rest, 'E15'],
+            ['E18', null, 'Ergebnis', (int) ($e1b['E18'] ?? 0), 'E18'],
         ];
 
         $fields = [];
 
-        foreach ($rows as [$cell, $kz, $label, $key]) {
-            $fields[] = $this->money($order, 'E1B', $cell, $kz, $label,
-                (int) ($annual['e1b'][$key] ?? 0), 'e1b.'.$key);
+        foreach ($rows as [$cell, $kz, $label, $cents, $key]) {
+            $fields[] = $this->money($order, 'E1B', $cell, $kz, $label, $cents, 'e1b.'.$key);
         }
 
         return $fields;
@@ -596,10 +691,23 @@ final class EaAusfuellhilfeService
         array $hours,
     ): array {
         $fields = [];
-        $booked = 0;
+        $journalTotal = 0;
 
         foreach ($journal as $row) {
-            $booked += (int) ($row['business_amount_cents'] ?? 0);
+            $journalTotal += (int) ($row['business_amount_cents'] ?? 0);
+        }
+
+        // EUE-129: die E1A/E1B-Zeilen werden aus vier Quellen aggregiert; der
+        // Abgleich muss dieselben vier Quellen heranziehen. Die reine
+        // Journal-Summe ließe AV/WEB/FR als falsches Δ stehen.
+        $sourceTotal = 0;
+
+        foreach (['A', 'AV', 'WEB', 'FR'] as $key) {
+            $source = is_array($annual['sources'][$key] ?? null) ? $annual['sources'][$key] : [];
+            $sourceTotal += (int) ($source['income_cents'] ?? 0)
+                + (int) ($source['expense_cents'] ?? 0)
+                + (int) ($source['e1b_income_cents'] ?? 0)
+                + (int) ($source['e1b_expense_cents'] ?? 0);
         }
 
         $minutes = 0;
@@ -649,9 +757,22 @@ final class EaAusfuellhilfeService
             $lines, 'e1.lines_cents');
         $fields[] = $this->money($order, 'ABGLEICH', null, null, 'Summe E1B', $e1b, 'e1b.total_cents');
         $fields[] = $this->money($order, 'ABGLEICH', null, null, 'Journal-Summe ohne Quellen',
-            $booked, 'journal.business_amount_cents');
-        $fields[] = $this->money($order, 'ABGLEICH', null, null, 'Abweichung E1A plus E1B zum Journal',
-            $lines + $e1b - $booked, 'e1.reconciliation_delta_cents');
+            $journalTotal, 'journal.business_amount_cents');
+        // EUE-129: bei konsistenten Daten ist die Abweichung 0; ein leerer
+        // Wert ist hier ein gemessenes „OK", kein fehlender Wert.
+        $delta = $lines + $e1b - $sourceTotal;
+        $fields[] = $this->field(
+            $order,
+            'ABGLEICH',
+            '',
+            null,
+            'Abweichung E1A plus E1B zum Journal',
+            $delta === 0 ? null : $delta,
+            $delta === 0 ? 'Keine Abweichung' : null,
+            'EUR',
+            'e1.reconciliation_delta_cents',
+            [],
+        );
         $fields[] = $this->money($order, 'ABGLEICH', null, null, 'Vorjahres-AfA',
             $priorAfa, 'assets.prior_year.business_use_cents', ['D-89', 'D-90']);
         $fields[] = $this->money($order, 'ABGLEICH', null, null, 'Restbuchwert',

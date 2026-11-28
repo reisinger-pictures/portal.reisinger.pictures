@@ -39,7 +39,21 @@ final class TravelCalculator
      */
     public function kilometreRateCents(string $vehicle, int $year = 2026, ?int $month = null): int
     {
+        // EUE-011: ohne Fahrzeugtyp-Zuordnung gibt es keinen Kilometersatz.
+        // Der Default der Jahrestabelle darf nicht still auf PKW zurückfallen.
+        if ($this->vehicleKind($vehicle) === null) {
+            return 0;
+        }
+
         return YearTables::travelPerKmCents($vehicle, $year, $month);
+    }
+
+    /**
+     * EUE-011: nur ein zugeordneter Fahrzeugtyp hat einen Kilometersatz.
+     */
+    public function hasKilometreRate(string $vehicle): bool
+    {
+        return $this->vehicleKind($vehicle) !== null;
     }
 
     /** EUE-062/063: Mitfahrerzuschlag je Person und Kilometer in Cent. */
@@ -160,9 +174,13 @@ final class TravelCalculator
     }
 
     /**
-     * EUE-068/069: Tagesgeld und Nächtigung für eine Reise.
+     * EUE-068/069/070: Tagesgeld und Nächtigung für eine Reise.
      *
-     * @return array{day_cents: int, night_cents: int}
+     * `$bookedNights` sind die im selben Zeitraum bereits verbuchten Nächte
+     * (FR!AP4): das Nächtigungsgeld endet bei 15 Nächten abzüglich dieses
+     * Vorbelegs. Ohne Angabe gilt der unbeeinflusste Höchstwert von 15.
+     *
+     * @return array{day_cents: int, night_cents: int, status: string|null}
      */
     public function dailyAllowancesCents(
         string $country,
@@ -170,17 +188,28 @@ final class TravelCalculator
         int $meals,
         bool $withReceipts,
         int $year = 2026,
+        int $bookedNights = 0,
     ): array {
         if ($days < 1) {
             throw new InvalidArgumentException('Eine Reise dauert mindestens einen Tag.');
         }
 
+        if ($bookedNights < 0) {
+            throw new InvalidArgumentException('Bereits verbuchte Nächte dürfen nicht negativ sein.');
+        }
+
         $rates = $this->allowances->for($country, $year);
         $domestic = $this->isDomestic($country);
 
-        // EUE-070: ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. die Nächtigung.
-        $paidDays = min($days, $this->rules->parameterFor('EUE-070', 'Tagesgeld-Grenze', $year, 'count') - 1);
-        $paidNights = min($days, $this->rules->parameterFor('EUE-070', 'Nächtigungsgeld-Grenze', $year, 'count') - 1);
+        // EUE-070 / FR!AL3: die ODS begrenzt die Zwölftel auf 5×12 (Tagesgeld)
+        // bzw. 15×12 abzüglich bereits verbuchter Zwölftel (Nächtigung). Die
+        // gepinnten Grenzen sind 5 und 15 — nicht Grenze−1. Zehn Vorbelegungen
+        // lassen genau fünf Nächte zu (FR!AP3); die rohen Reisezeiten aus
+        // FR!AI/AJ bleiben bewusst unverdrahtet (D-86).
+        $dayLimit = $this->rules->parameterFor('EUE-070', 'Tagesgeld-Grenze', $year, 'count');
+        $nightLimit = $this->rules->parameterFor('EUE-070', 'Nächtigungsgeld-Grenze', $year, 'count');
+        $paidDays = min($days, $dayLimit);
+        $paidNights = min($days, max(0, $nightLimit - $bookedNights));
 
         $day = $paidDays > 0 ? $this->perDiemCents($rates['day_cents'], $meals, $domestic) * $paidDays : 0;
 
@@ -191,6 +220,10 @@ final class TravelCalculator
         return [
             'day_cents' => $day,
             'night_cents' => $nightRate * $paidNights,
+            // FR!AH3: der Reisestatus weist die Kappung aus.
+            'status' => $days > $dayLimit || $paidNights < $days
+                ? sprintf('%d/%d-TAGE-REGEL erreicht', $dayLimit, $nightLimit)
+                : null,
         ];
     }
 
@@ -403,14 +436,20 @@ final class TravelCalculator
         return mb_strtolower(trim($country), 'UTF-8') === 'österreich';
     }
 
-    private function vehicleKind(string $vehicle): string
+    /**
+     * EUE-011: nur bekannte Fahrzeugtypen erhalten einen Kilometersatz.
+     * Ein unbekanntes Transportmittel (und die Kategorie "Andere") bleibt
+     * ohne Zuordnung — kein stiller Rückfall auf PKW.
+     */
+    private function vehicleKind(string $vehicle): ?string
     {
         $normalized = mb_strtolower(trim($vehicle), 'UTF-8');
 
         return match (true) {
             str_contains($normalized, 'motorrad') => 'motorrad',
             str_contains($normalized, 'fahrrad'), str_contains($normalized, 'e-bike') => 'fahrrad',
-            default => 'pkw',
+            str_contains($normalized, 'pkw'), str_contains($normalized, 'kombi'), str_contains($normalized, 'auto') => 'pkw',
+            default => null,
         };
     }
 

@@ -99,7 +99,7 @@ describe('EaProjectAnalyticsPanel', () => {
         expect(within(panel).getByRole('columnheader', {name: 'Projekt'})).toBeVisible();
         expect(within(panel).getByRole('columnheader', {name: 'Jän'})).toBeVisible();
         expect(within(panel).getByRole('columnheader', {name: 'Dez'})).toBeVisible();
-        expect(within(panel).getByRole('columnheader', {name: 'Cent pro Minute'})).toBeVisible();
+        expect(within(panel).getByRole('columnheader', {name: 'Euro pro Stunde'})).toBeVisible();
 
         const january = within(panel).getByTestId('ea-project-cell-Projekt Alpha-1');
         expect(within(january).getByText('1.000,00 €')).toBeVisible();
@@ -120,6 +120,38 @@ describe('EaProjectAnalyticsPanel', () => {
         expect(within(panel).getByText(/Stunden ohne Projekt/)).toBeVisible();
         expect(within(panel).getByText('60 Min.')).toBeVisible();
         expect(within(panel).getByText(/keinem Projekt zuordnen/)).toBeVisible();
+    });
+
+    it('renders euro per hour values, keeps null as dash and formats the total row', () => {
+        const gammaValues: CellValues = {...alphaValues, result_per_hour_cents: 27};
+        renderPanel(analytics({
+            projects: [
+                {
+                    project: 'Projekt Gamma',
+                    months: monthsWith(1, gammaValues),
+                    totals: gammaValues,
+                },
+                {
+                    project: 'Projekt Beta',
+                    months: monthsWith(2, betaValues),
+                    totals: betaValues,
+                },
+            ],
+        }));
+
+        const panel = screen.getByTestId('ea-project-analytics-panel');
+        const table = within(panel).getByRole('table');
+        expect(within(table).getByRole('columnheader', {name: 'Euro pro Stunde'})).toBeVisible();
+
+        const gamma = within(panel).getByTestId('ea-project-row-Projekt Gamma');
+        expect(within(gamma).getByText('16,20 €/h')).toBeVisible();
+        expect(within(gamma).queryByText('27')).toBeNull();
+
+        const beta = within(panel).getByTestId('ea-project-row-Projekt Beta');
+        expect(within(beta).getByText('—')).toBeVisible();
+
+        const totalRow = within(table).getAllByRole('rowgroup')[2];
+        expect(within(totalRow).getByText('300,00 €/h')).toBeVisible();
     });
 
     it('shows the deviation message when a check fails', () => {

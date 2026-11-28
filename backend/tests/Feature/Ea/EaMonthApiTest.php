@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAsset;
+use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Models\EaHour;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
+use App\Models\EaTravelTrip;
 use App\Models\EaWarehouseEntry;
 use App\Support\BrandRegistry;
 
@@ -35,7 +38,7 @@ class EaMonthApiTest extends EaBookkeepingTestCase
         ]);
         EaWarehouseEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 7,
-            'description' => 'Papier', 'amount_cents' => 1500,
+            'description' => 'Papier', 'amount_cents' => 1500, 'receipt_no' => 'WE-1',
         ]);
         EaHour::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 8, 'minutes' => 90,
@@ -60,7 +63,11 @@ class EaMonthApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('totals.income_cents', 12000);
         $response->assertJsonPath('totals.expense_cents', 2000);
         $response->assertJsonPath('totals.warehouse_cents', 1500);
+        $response->assertJsonPath('totals.travel_cents', 0);
+        $response->assertJsonPath('totals.av_cents', 0);
+        $response->assertJsonPath('totals.vat_acquisition_cents', 0);
         $response->assertJsonPath('totals.hours_minutes', 90);
+        $response->assertJsonPath('income_tax.profit_cents', 8500);
         $response->assertJsonPath('report.status', 'closed');
         $response->assertJsonPath('signature.status', 'signed');
         $response->assertJsonPath('signature.is_test', true);
@@ -173,7 +180,7 @@ class EaMonthApiTest extends EaBookkeepingTestCase
                 'day' => 31,
                 'direction' => 'expense',
                 'kind_type' => 'Software',
-                'category' => 'IT',
+                'category' => 'Software',
                 'description' => 'Abo',
                 'business_share' => 100,
                 'amount_cents' => 1000,
@@ -182,7 +189,7 @@ class EaMonthApiTest extends EaBookkeepingTestCase
 
         $response->assertCreated();
         $response->assertJsonPath('entry.day', 31);
-        $response->assertJsonPath('entry.category', 'IT');
+        $response->assertJsonPath('entry.category', 'Software');
         $response->assertJsonPath('entry.description', 'Abo');
         $this->assertIsArray($response->json('entry.checks'));
 
@@ -202,5 +209,99 @@ class EaMonthApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/month/close', ['year' => 2025, 'month' => 5])
             ->assertUnprocessable();
+    }
+
+    /**
+     * #137 — der Monatsgewinn folgt Excel `Monat!J23`: A + WEB + AV + FR +
+     * Erwerbsteuer. Eine gebuchte AfA erscheint über die Jahreszeile im
+     * Anschaffungsmonat, nicht zusätzlich im Dezember.
+     */
+    public function test_month_profit_uses_all_sources_without_double_counting(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
+            'kind_type' => 'Dienstleistung', 'e1a_code' => '9040', 'business_share' => 100,
+            'amount_cents' => 50000, 'business_amount_cents' => 50000, 'receipt_no' => 'R-INC',
+        ]);
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
+            'kind_type' => 'Software', 'e1a_code' => '9230', 'business_share' => 100,
+            'amount_cents' => 2000, 'business_amount_cents' => 2000, 'receipt_no' => 'R-SOFT',
+        ]);
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
+            'kind_type' => 'Ware', 'e1a_code' => '9230', 'business_share' => 100,
+            'amount_cents' => 10000, 'business_amount_cents' => 10000, 'receipt_no' => 'R-IG',
+            'vat_kind' => 'IG-Erwerb 20 %',
+        ]);
+
+        // Nur der WE-Beleg zählt betrieblich; die zweite Zeile ist Dokumentation.
+        EaWarehouseEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 7,
+            'description' => 'Ware', 'amount_cents' => 3000, 'business_share' => 50,
+            'receipt_no' => 'WE-1',
+        ]);
+        EaWarehouseEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 8,
+            'description' => 'Dokumentation', 'amount_cents' => 999, 'business_share' => 100,
+            'receipt_no' => 'R-DOC',
+        ]);
+
+        EaTravelTrip::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-TRAVEL',
+            'vehicle' => 'Privatauto', 'kilometres' => 120, 'passengers' => 0,
+            'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 2, 'meals' => 1, 'with_receipts' => true, 'business_share' => 80,
+            'kilometre_cents' => 3000, 'day_cents' => 1500, 'night_cents' => 500,
+            'total_cents' => 5000, 'business_cents' => 4200, 'note' => 'Reise Mai',
+        ]);
+
+        $asset = EaAsset::create([
+            'brand' => $brand, 'name' => 'AfA-Gut', 'invoice_no' => 'RE-AFA',
+            'supplier' => 'Lieferant', 'purchase_date' => '2026-05-10', 'cost_cents' => 11110,
+            'useful_life_years' => 10, 'business_share' => 100, 'method' => 'linear',
+        ]);
+        $plan = EaAssetYear::create([
+            'brand' => $brand, 'ea_asset_id' => $asset->id, 'year' => 2026, 'scope' => 'business',
+            'method' => 'linear', 'depreciation_cents' => 1111, 'book_value_cents' => 9999,
+            'private_use_percent' => 0, 'private_use_cents' => 0, 'business_use_cents' => 1111,
+            'status' => 'booked',
+        ]);
+        // Die zugehörige Systembuchung liegt im Dezember; sie darf den
+        // Dezembergewinn nicht ein zweites Mal mindern.
+        $afa = EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 12, 'day' => 31,
+            'direction' => 'expense', 'kind_type' => 'AfA', 'category' => 'AfA',
+            'description' => 'Jahresabschluss AfA-Gut', 'e1a_code' => '9130',
+            'business_share' => 100, 'amount_cents' => 1111, 'business_amount_cents' => 1111,
+            'receipt_no' => 'AV-'.$asset->id.'-2026',
+        ]);
+        $plan->update(['ea_entry_id' => $afa->id]);
+
+        $may = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/month?year=2026&month=5')
+            ->assertOk();
+
+        $may->assertJsonPath('totals.income_cents', 50000);
+        $may->assertJsonPath('totals.expense_cents', 12000);
+        $may->assertJsonPath('totals.warehouse_cents', 1500);
+        $may->assertJsonPath('totals.travel_cents', 4200);
+        $may->assertJsonPath('totals.av_cents', 1111);
+        $may->assertJsonPath('totals.vat_acquisition_cents', 2000);
+        // 50000 − 12000 − 1500 − 4200 − 1111 − 2000.
+        $may->assertJsonPath('income_tax.profit_cents', 29189);
+
+        $december = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/month?year=2026&month=12')
+            ->assertOk();
+
+        // Die Dezember-AfA bleibt aus A und aus AV heraus (sie wurde im Mai
+        // über die Jahreszeile berücksichtigt).
+        $december->assertJsonPath('totals.expense_cents', 0);
+        $december->assertJsonPath('totals.av_cents', 0);
+        $december->assertJsonPath('income_tax.profit_cents', 0);
     }
 }

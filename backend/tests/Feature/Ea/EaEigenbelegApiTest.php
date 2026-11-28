@@ -97,6 +97,32 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('entry.business_amount_cents', 2495);
     }
 
+    /**
+     * Reise-Eigenbelege tragen die Reise-Kennzahl 9160, alle anderen Arten
+     * behalten den Journal-Fallback 9230. Die Ableitung kommt aus der Art des
+     * Eigenbelegs, nicht aus einer Zuordnung im Freitext.
+     */
+    public function test_store_derives_the_e1a_code_from_the_eigenbeleg_kind(): void
+    {
+        $token = $this->tokenFor();
+
+        foreach ([
+            'Reisen/Diäten' => '9160',
+            'Nächtigung' => '9160',
+            'Büromaterialien' => '9230',
+        ] as $kind => $expectedCode) {
+            $response = $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/eigenbelege', array_merge($this->monthPayload(), [
+                    'description' => 'Eigenbeleg '.$kind,
+                    'kind_type' => $kind,
+                ]));
+
+            $response->assertCreated()
+                ->assertJsonPath('entry.kind_type', $kind)
+                ->assertJsonPath('entry.e1a_code', $expectedCode);
+        }
+    }
+
     public function test_store_rejects_unknown_year_zero_amount_and_invalid_share(): void
     {
         $token = $this->tokenFor();

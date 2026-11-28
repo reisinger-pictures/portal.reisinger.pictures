@@ -1,6 +1,6 @@
 # E2E Test Execution Strategy
 
-## Status: Current contract (reviewed 2026-09-24)
+## Status: Current contract (reviewed 2026-09-24; shard split 2026-11-28)
 
 This document describes the current Playwright setup in
 `frontend/playwright.config.ts` and `.github/workflows/ci.yml`. Test counts and
@@ -31,33 +31,118 @@ to the generic doubling rule, not an inferred timeout: any change requires a
 new CI measurement and explicit approval. The task board records the same
 decision and the fact that no local Playwright evidence is being claimed.
 
-The current CI matrix has seven entries:
+### Shard split: stable path groups (2026-11-28)
 
-| Matrix entry | Project | Selection | Workers |
-|---|---|---|---:|
-| Desktop (1/3) | Desktop Chrome | Invert Kanban/billing selection, `--shard=1/3` | 2 |
-| Desktop (2/3) | Desktop Chrome | Invert Kanban/billing selection, `--shard=2/3` | 1 |
-| Desktop (3/3) | Desktop Chrome | Invert Kanban/billing selection, `--shard=3/3` | 2 |
-| Mobile (1/3) | Mobile Chrome | Invert Kanban/billing selection, `--shard=1/3` | 2 |
-| Mobile (2/3) | Mobile Chrome | Invert Kanban/billing selection, `--shard=2/3` | 1 |
-| Mobile (3/3) | Mobile Chrome | Invert Kanban/billing selection, `--shard=3/3` | 2 |
-| serial (isolated board/settings suites) | Both projects | `--grep "projects-board|production-board|project-clear-fields|brand-settings|billing-details"` | 1 |
+The matrix has nine entries: four stable file groups per browser project plus
+one serial entry. The groups are disjoint and exhaustive — each test belongs to
+exactly one of them by its file path, so a new spec needs no matrix change and
+cannot silently drop out of the suite.
 
-The first six entries are project-scoped. The serial entry deliberately runs
-without a `--project` restriction so the selected suites are offered to both
-browser projects; explicit project skips (for example, the mobile skip in
-`brand-settings`) remain authoritative. The serial selection currently covers
-these five files:
+| Matrix entry | Project | Test count | Workers |
+|---|---|---:|---:|
+| Desktop (EA/Public) | Desktop Chrome | 50 | 2 |
+| Desktop (Admin) | Desktop Chrome | 81 | 2 |
+| Desktop (Client) | Desktop Chrome | 32 | 1 |
+| Desktop (Photographer/Workspace) | Desktop Chrome | 80 | 2 |
+| Mobile (EA/Public) | Mobile Chrome | 50 | 2 |
+| Mobile (Admin) | Mobile Chrome | 81 | 2 |
+| Mobile (Client) | Mobile Chrome | 32 | 1 |
+| Mobile (Photographer/Workspace) | Mobile Chrome | 80 | 2 |
+| serial (isolated suites) | Both projects | 56 | 1 |
+
+The counts are `npx playwright test --list` output for the tree that introduced
+the split (542 tests, 242 file/project pairs); they drift with the suite and are
+orientation only.
+
+```text
+S = projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds
+
+EA/Public               --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "$S"
+Admin                   --grep "admin/" --grep-invert "admin/ea/|$S"
+Client                  --grep "client/" --grep-invert "$S"
+Photographer/Workspace  --grep-invert "admin/|client/|guest/|brand/|selection/|$S"
+serial                  --grep "$S"
+```
+
+Every project-scoped entry adds `--project="Desktop Chrome"` or
+`--project="Mobile Chrome"`; EA/Public, Admin, and Photographer/Workspace use
+`--workers=2`, Client and serial use `--workers=1`.
+
+Group rules:
+
+- **EA/Public** is `admin/ea/` plus the guest-facing surfaces `guest/`,
+  `brand/`, and `selection/`. The EA area alone is too small to occupy a shard,
+  and the public pages are the lightest block in the suite; together they fill
+  one two-worker entry.
+- **Admin** is everything under `admin/` that is neither EA nor a serial suite.
+- **Client** is exactly `client/` and runs with one worker. Checkout and quota
+  flows react to parallel backend/database/runner load; commit `92221256`
+  ("fix(e2e): stabilize checkout shard and payment verification") pinned them
+  to a single worker for that reason. A dedicated entry gives them that worker
+  without slowing an unrelated shard.
+- **Photographer/Workspace** is defined by exclusion: everything outside the
+  listed prefixes (`photographer/`, `crm/`, `auth/`, `delivery/` today). A new
+  top-level directory is therefore covered without a matrix edit.
+- The selection is prefix-based, not tag-based, because a path is the one
+  attribute every spec has; the functional tags stay the axis for focused runs
+  (`--grep @feature:<name>`), not for sharding.
+
+The serial entry deliberately runs without a `--project` restriction so the
+selected suites are offered to both browser projects; explicit project skips
+remain authoritative. It covers six files:
 
 - `frontend/tests/e2e/admin/boards/projects-board.spec.ts`
 - `frontend/tests/e2e/photographer/production-board.spec.ts`
 - `frontend/tests/e2e/admin/boards/project-clear-fields.spec.ts`
 - `frontend/tests/e2e/admin/settings/brand-settings.spec.ts`
 - `frontend/tests/e2e/admin/commerce/billing-details.spec.ts`
+- `frontend/tests/e2e/admin/ea/ea-booking-kinds.spec.ts`
 
 The first four use Playwright serial mode; billing-details is isolated because
-it writes global settings. This is a scheduling constraint for known shared
-state, not permission for new tests to depend on one another or share fixtures.
+it writes global settings. `ea-booking-kinds` writes the brand-wide booking-kind
+list as one PUT, so two parallel projects would overwrite each other's newly
+created kind; the spec skips Mobile Chrome itself (`test.skip` with an
+`isMobile` predicate) and therefore runs exactly once in the serial entry. This
+is a scheduling constraint for known shared state, not permission for new tests
+to depend on one another or share fixtures.
+
+Measurement base (run `46183016669`, green) for the split that this replaces:
+
+| Entry (old) | Wall time | Workers |
+|---|---:|---:|
+| Desktop 1/3 | 6m55s | 2 |
+| Desktop 2/3 | 8m59s | 1 |
+| Desktop 3/3 | 5m49s | 2 |
+| Mobile 1/3 | 5m30s | 2 |
+| Mobile 2/3 | 8m04s | 1 |
+| Mobile 3/3 | 5m59s | 2 |
+| serial | 4m13s | 1 |
+
+`--shard` splits by file order, not by runtime: the two single-worker entries
+happened to receive the checkout-heavy third of the file list, which is why two
+entries ran ~3m30s longer than the rest for an equal share of files. The
+per-test evidence for the new split comes from the `Desktop (1/3)` job log of
+that run (`gh run view 46183016669 --log --job=141096631010`): 80 selected
+tests, 80 passed in 5.3 min at two workers, and the sum of the per-test
+durations Playwright reported is 625 s — 7.8 s per test serial-equivalent.
+Files without a reported duration are costed at that average. Expected load per
+entry:
+
+| Entry | Load (serial-equivalent) | Workers | Expected wall time |
+|---|---:|---:|---:|
+| EA/Public | ~357 s (24 of 50 tests measured) | 2 | ~3.0 min |
+| Admin | ~660 s (57 of 81 tests measured) | 2 | ~5.5 min |
+| Client | ~250 s (estimated) | 1 | ~4.2 min |
+| Photographer/Workspace | ~625 s (estimated) | 2 | ~5.2 min |
+| serial | 4m13s measured for 27×2 tests; now 28×2 | 1 | ~4.4 min |
+
+The spread is ~3.0 min to ~5.5 min against a median of ~4.7 min (+17 % for the
+slowest entry), down from 5m30s–8m59s against a median of 6m27s (+39 % for the
+slowest old entry).
+
+These are estimates derived from one measured job, not a forecast: the first CI
+run of this matrix replaces them, and the matrix is re-balanced only on that
+measurement (see "Shard maintenance").
 
 ## Functional tag-based execution
 
@@ -138,7 +223,7 @@ startup.
 
 ### CI and deployment
 
-CI runs the full seven-entry E2E matrix on pushes and on normal same-repository
+CI runs the full nine-entry E2E matrix on pushes and on normal same-repository
 pull requests. Dependabot's `pull_request` event is intentionally skipped for
 the secret-dependent E2E job and its aggregate gate because that event has no
 usable repository secrets; the push run on the same head SHA is the sole
@@ -206,13 +291,33 @@ described as a Turnstile failure.
 
 ## Shard maintenance
 
-Do not change shard counts or worker counts from historical timing claims. The
-`1500000` ms global timeout is a bounded CI budget, not an SLA. The explicit
-25-minute decision and its exception to the generic doubling policy are
-recorded above; the former `900000` ms cap was hit by the slowest parallel
-shard in completed run `36035927250` (17m09s, with 26 tests not run), so it was
-replaced with the 25-minute budget. After changing the matrix, measure the
-actual matrix entries and keep the selection in this document and
-`features/infrastructure/28-ci-test-image.md` in sync. Re-balance only when a
-current run demonstrates a problem, and preserve the dedicated serial shard for
-the documented board/settings suites.
+The selection is defined by file path, not by `--shard`. A matrix entry may only
+change on a current measurement:
+
+1. Measure every entry of the last run (wall time and the per-test durations
+   Playwright reports) and compare the parallel entries with each other.
+2. Acceptance: no parallel entry more than ~20 % above the median of the
+   parallel entries. A short entry is harmless — it wastes one runner but does
+   not extend the run — so the ceiling applies only upwards.
+3. Worker counts stay between 1 and 2. Eight-worker local full runs produced
+   twelve distributed 5-s locator timeouts; two workers ran the EA and smoke
+   selections green. Raising workers is a change to the load model, not a
+   balance fix, and needs its own measurement.
+4. The Client entry keeps `--workers=1` (see the group rules above). If its
+   selection grows, prefer moving non-checkout specs to another group over
+   adding a worker.
+5. Re-balance by moving a whole path prefix between groups, never by
+   re-introducing `--shard` and never by splitting a single spec file across
+   entries.
+6. The dedicated serial entry stays: it carries the board suites, the global
+   settings writer `billing-details`, and the brand-wide list writer
+   `ea-booking-kinds`.
+
+The `1500000` ms global timeout is a bounded CI budget, not an SLA, and the
+per-test budget stays `120000` ms. The explicit 25-minute decision and its
+exception to the generic doubling policy are recorded above; the former
+`900000` ms cap was hit by the slowest parallel shard in completed run
+`36035927250` (17m09s, with 26 tests not run), so it was replaced with the
+25-minute budget. Keep the selection in this document and in
+`features/infrastructure/28-ci-test-image.md` in sync with `ci.yml` after a
+measured change.

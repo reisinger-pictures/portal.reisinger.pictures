@@ -64,11 +64,12 @@ final class ProjectAnalytics
             }
 
             $project = self::projectName($entry['project'] ?? null);
-            $groups[$project] ??= self::emptyRow($project);
+            $key = self::key($project);
+            $groups[$key] ??= self::emptyRow($project);
             $direction = $entry['direction'] ?? null;
 
             if ($direction === 'income') {
-                $groups[$project]['months'][$month]['income_cents'] += $cents;
+                $groups[$key]['months'][$month]['income_cents'] += $cents;
                 $incomeBooked += $cents;
 
                 continue;
@@ -84,7 +85,7 @@ final class ProjectAnalytics
                 continue;
             }
 
-            $groups[$project]['months'][$month]['expense_cents'] += $cents;
+            $groups[$key]['months'][$month]['expense_cents'] += $cents;
             $expenseBooked += $cents;
         }
 
@@ -107,8 +108,9 @@ final class ProjectAnalytics
 
             $rawProject = $hour['project'] ?? null;
             $project = self::projectName($rawProject);
-            $groups[$project] ??= self::emptyRow($project);
-            $groups[$project]['months'][$month]['hours_minutes'] += $minutes;
+            $key = self::key($project);
+            $groups[$key] ??= self::emptyRow($project);
+            $groups[$key]['months'][$month]['hours_minutes'] += $minutes;
             $totalMinutes += $minutes;
 
             if (is_string($rawProject) && trim($rawProject) !== '') {
@@ -263,6 +265,17 @@ final class ProjectAnalytics
             'result_cents' => 0,
             'result_per_hour_cents' => null,
         ];
+    }
+
+    /**
+     * RT-10 (issue #146): the reference artifact's COUNTIF compares project
+     * names case-insensitively, so `Alpha` and `alpha` are one group. The first
+     * spelling seen is kept as the row's display name; the normalized key only
+     * decides which rows are aggregated together.
+     */
+    private static function key(mixed $project): string
+    {
+        return mb_strtolower(self::projectName($project), 'UTF-8');
     }
 
     private static function projectName(mixed $project): string

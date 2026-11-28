@@ -10,6 +10,7 @@ use App\Models\EaCustomer;
 use App\Models\EaEntry;
 use App\Models\EaHour;
 use App\Models\EaProject;
+use App\Models\EaTravelTrip;
 use App\Support\BrandRegistry;
 
 class EaAnalyticsApiTest extends EaBookkeepingTestCase
@@ -376,5 +377,134 @@ class EaAnalyticsApiTest extends EaBookkeepingTestCase
         $this->assertContains('P121-INCOME', $codes);
         $this->assertContains('P121-EXPENSE', $codes);
         $this->assertContains('P121-HOURS', $codes);
+    }
+
+    // ── #143: Matrix-Anzeige (EUE-119/120/128/129) ──────────────────────
+
+    public function test_income_matrix_hides_zero_share_kinds_without_changing_sums(): void
+    {
+        // EUE-119 / #143: BE-ART!C3 blendet Arten mit Anteil 0 aus; Q154 bleibt.
+        $brand = BrandRegistry::currentId();
+
+        foreach ([['Honorar', 10000], ['Private Einnahme', 5000]] as [$kind, $amount]) {
+            EaEntry::create([
+                'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+                'direction' => 'income', 'kind_type' => $kind, 'e1a_code' => '9040',
+                'business_share' => 100, 'amount_cents' => $amount,
+                'business_amount_cents' => $amount,
+            ]);
+        }
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/analytics/by-income-type?year=2026');
+
+        $response->assertOk()
+            ->assertJsonPath('total_cents', 15000)
+            ->assertJsonPath('booked_cents', 15000)
+            ->assertJsonPath('delta_cents', 0)
+            ->assertJsonPath('match', true)
+            ->assertJsonPath('status', '✓✓')
+            ->assertJsonPath('month_totals.5', 15000)
+            ->assertJsonCount(12, 'month_checks')
+            ->assertJsonPath('month_checks.4.match', true)
+            ->assertJsonPath('month_checks.4.status', '✓✓');
+
+        $types = collect($response->json('types'))->pluck('type')->all();
+        $this->assertContains('Honorar', $types);
+        $this->assertNotContains('Private Einnahme', $types);
+    }
+
+    public function test_expense_matrix_hides_zero_share_kind_and_keeps_the_remaining_sources(): void
+    {
+        // EUE-120 / #143: BA-ART!C3 — Unternehmer-Lohn hat Stammdaten-Anteil 0.
+        $brand = BrandRegistry::currentId();
+
+        foreach ([['Büro', '9230', 2000], ['Unternehmer-Lohn', '9230', 8000]] as [$kind, $code, $amount]) {
+            EaEntry::create([
+                'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+                'direction' => 'expense', 'kind_type' => $kind, 'e1a_code' => $code,
+                'business_share' => 100, 'amount_cents' => $amount,
+                'business_amount_cents' => $amount,
+            ]);
+        }
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/analytics/by-expense-type?year=2026');
+
+        $response->assertOk()->assertJsonPath('total_cents', 10000);
+        $types = collect($response->json('types'))->pluck('type')->all();
+        $this->assertContains('Büro', $types);
+        $this->assertNotContains('Unternehmer-Lohn', $types);
+    }
+
+    public function test_expense_matrix_gets_a_dedicated_travel_row_analogous_to_e153(): void
+    {
+        // EUE-120 / #143: FR steht als eigene Zeile, nicht nur in sources.FR.
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'direction' => 'expense', 'kind_type' => 'Büro', 'e1a_code' => '9230',
+            'business_share' => 100, 'amount_cents' => 2000,
+            'business_amount_cents' => 2000,
+        ]);
+        $this->createTrip($brand, 5, 4200);
+        $this->createTrip($brand, 6, 1800);
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/analytics/by-expense-type?year=2026');
+
+        $response->assertOk()->assertJsonPath('total_cents', 8000);
+        $types = $response->json('types');
+        $travel = collect($types)->firstWhere('type', 'Reisen (FR)');
+
+        $this->assertNotNull($travel);
+        $this->assertSame(6000, $travel['total_cents']);
+        $this->assertSame(4200, $travel['months'][5]);
+        $this->assertSame(1800, $travel['months'][6]);
+        $this->assertSame(['A' => 0, 'AV' => 0, 'WEB' => 0, 'FR' => 6000], $travel['sources']);
+        $this->assertSame('FR', $travel['source']);
+        $this->assertSame('Reisen (FR)', $types[array_key_last($types)]['type']);
+    }
+
+    public function test_matrix_booked_is_an_independent_sumifs_with_monthly_match_and_delta(): void
+    {
+        // EUE-129 / #143: wäre booked aus derselben Collection gerechnet, wäre
+        // delta immer 0. Die FR-Zeile macht den Unterschied sichtbar.
+        $this->createTrip(BrandRegistry::currentId(), 5, 2000);
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/analytics/by-expense-type?year=2026');
+
+        $response->assertOk()
+            ->assertJsonPath('booked_cents', 0)
+            ->assertJsonPath('total_cents', 2000)
+            ->assertJsonPath('delta_cents', 2000)
+            ->assertJsonPath('match', false)
+            ->assertJsonPath('status', 'Fehler (Δ 20,00 €)')
+            ->assertJsonCount(12, 'month_checks')
+            ->assertJsonPath('month_checks.4.total_cents', 2000)
+            ->assertJsonPath('month_checks.4.booked_cents', 0)
+            ->assertJsonPath('month_checks.4.delta_cents', 2000)
+            ->assertJsonPath('month_checks.4.match', false)
+            ->assertJsonPath('month_checks.4.status', 'Fehler (Δ 20,00 €)')
+            ->assertJsonPath('month_checks.0.total_cents', 0)
+            ->assertJsonPath('month_checks.0.match', true)
+            ->assertJsonPath('month_checks.0.status', '✓✓');
+    }
+
+    /**
+     * @param  int  $businessCents  betrieblicher Reisebetrag des Monats
+     */
+    private function createTrip(string $brand, int $month, int $businessCents): void
+    {
+        EaTravelTrip::create([
+            'brand' => $brand, 'year' => 2026, 'month' => $month,
+            'receipt_no' => 'FR-'.$month, 'vehicle' => 'Privatauto', 'kilometres' => 100,
+            'passengers' => 0, 'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 1, 'meals' => 0, 'with_receipts' => true, 'business_share' => 100,
+            'kilometre_cents' => $businessCents, 'day_cents' => 0, 'night_cents' => 0,
+            'total_cents' => $businessCents, 'business_cents' => $businessCents,
+        ]);
     }
 }

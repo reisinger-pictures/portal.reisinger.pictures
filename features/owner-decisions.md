@@ -664,3 +664,184 @@ This fixes the user-visible flow and its invariant. How "unpaid" is represented,
 how the payment-date gate is enforced and how the contextual correction is
 wired are implementation contracts in the feature specification and their
 issues. The pinned accounting rules and the cleanroom artifacts are unchanged.
+
+### D-96: SHA-Treffer mit abweichenden Metadaten ist ein Konflikt
+
+Der owner hat am 2026-11-28 entschieden (issue #92): liefert ein Beleg-Upload
+den SHA-256 eines bereits gespeicherten Belegs, aber einen abweichenden Monat
+oder eine abweichende Belegnummer, antwortet die API mit **409** und nennt die
+vorhandene Dokument-ID sowie Monat/Belegnummer. Es gibt keine stille
+Umwidmung eines Belegs. Identische Bytes mit identischen Metadaten bleiben
+idempotent (201, vorhandenes Dokument). Die Konfliktmeldung ist deutsch und
+brand-scoped; die Verschlüsselung und die Kontextbindung bleiben unberührt.
+
+### D-97: „Monat abschließen" ist ein echter Schreibschutz
+
+Der owner hat am 2026-11-28 entschieden (issue #94): ein abgeschlossener oder
+signierter Monat ist serverseitig gegen weitere Buchungen, Belege, Stunden,
+Wareneingänge, Anlagen und Gruppenänderungen gesperrt. Der Abschluss verlangt
+eine Bestätigung; das Wiederöffnen ist ein eigener, auditierter Endpunkt und
+nicht bloß ein Statuswechsel. Bestehende Sperrprüfungen (Signatur, PDF,
+Anlagen-Entnahme) bleiben die harten Grenzen und werden auf denselben zentralen
+Guard umgestellt, damit die Meldungen nicht auseinanderlaufen.
+
+### D-98: Die Rolle `accounting` nutzt den EA-Bereich
+
+Der owner hat am 2026-11-28 entschieden (issue #95): `accounting` erhält die
+Navigation zum EA-Bereich und Zugriff auf `/steuern` mit denselben
+EA-Schreibrechten wie `admin`. Die Rolle bleibt auf den eigenen Brand
+beschränkt und erhält keine Admin-Funktionen außerhalb der EA-Rechnung. Die
+Rollenmatrix in `features/` und die E2E-Rollentests sind entsprechend
+anzupassen.
+
+### D-99: Reisekosten werden über die UI gebucht
+
+Der owner hat am 2026-11-28 entschieden (issue #97): der Reisen-Tab ist ein
+geführter Speicher-Flow — berechnen, prüfen, mit Pflicht-Belegnummer speichern,
+auflisten und löschen. Jahr und Monat kommen aus dem Cockpit, nicht aus einer
+hart verdrahteten Konstante. Die bereits vorhandene Persistenz-API und die
+`FR`-Zeile des Monatsberichts werden damit sichtbar und wirksam.
+
+### D-100: Wareneingang unterliegt der Belegpflicht
+
+Der owner hat am 2026-11-28 entschieden (issue #98): Wareneingänge zählen für
+die Signatur- und PDF-Vollständigkeit wie Journalbuchungen. Ein Wareneingang
+ohne passenden Beleg im selben Monat blockiert Signatur und Monatsbericht; die
+Fehlermeldung nennt die betroffenen Belegnummern. Die bestehende Ausnahme für
+Systembuchungen (AfA `AV-…`, Gruppe `GR-…`) bleibt bestehen.
+
+### D-101: Kein gesonderter Änderungsbeleg für den Batch-Edit
+
+Der owner hat am 2026-11-28 klargestellt: beim Setzen des Betriebs-/Privatanteils
+für mehrere Anlagegüter genügt die bestehende Dokumentation. Jede Änderung wird
+im Audit-Log erfasst; das monatliche Übersichts-PDF fasst ohnehin alles zu
+einem Dokument zusammen, das extern signiert und gespeichert wird. Es entsteht
+deshalb **kein** zusätzlicher Änderungsbeleg pro Änderung oder pro Batch.
+
+### D-102: Alle offenen Monate bis zum aktuellen Monat signieren
+
+Der owner hat am 2026-11-28 entschieden: die UI bietet eine Sammelaktion, die
+alle noch nicht signierten Monate bis einschließlich des aktuellen Monats
+erfasst. Bereits vorhandene Signaturen bleiben unberührt; Monate ohne
+vollständige Beleglage werden mit Grund übersprungen und in der Antwort
+ausgewiesen. Die externe Signatur selbst bleibt eine bewusste Handlung des
+Buchhalters — das Portal dokumentiert nur, was bereits signiert wurde.
+
+### D-103: Schlankes PDF als Signaturvorlage
+
+Der owner hat am 2026-11-28 entschieden: erzeugte EA-PDFs, die zur externen
+Signatur vorgesehen sind, bleiben in der Dateigröße möglichst klein und ohne
+dekorativen Aufwand. Fachliche Vollständigkeit und Lesbarkeit sind zu erhalten;
+die PDF-Vorlage darf keinen Styling-„Firlefanz" enthalten.
+
+### D-104: Interaktive Validierung statt nachträglicher Warnungen
+
+Der owner hat am 2026-11-28 anhand der Buchungsliste entschieden: fachliche
+Prüfungen gehören in das Eingabeformular und müssen dort das Speichern
+unvollständiger Daten verhindern. Ein Hinweis in einer Übersicht nach dem
+Speichern ist kein Ersatz für Validierung. Das gilt für alle EA-Eingaben, nicht
+nur für die Buchungen: dieselbe Regel ist im Formular (beim Tippen/Verlassen
+des Feldes und beim Absenden) **und** in der API (422) zu prüfen. Bestehende
+unvollständige Altdaten bleiben korrigierbar. Einzige Ausnahme sind unbezahlte
+vorbereitete Rechnungen (`paid_at === null`), die erst mit Zahlungsdatum
+vollständig sein müssen. Reine Informationen — etwa der SV-Hinweis nur für Q2,
+der GWG-Hinweis im Erwerbsjahr oder der Entnahme-/Eigenbeleg-Status — bleiben
+bewusst nicht blockierend. Der Backend-Audit vom selben Tag ergänzt folgende
+ausdrückliche Ausnahmen: der `WEB`-Hinweis zu KZ 9100 (eine Buchung darf zeitlich
+vor dem Wareneingang liegen), EUE-055/056/057 (Entnahme-Status und
+Plausibilität historischer Anlagenjahre), Systembuchungen `AfA`/`GR-…`, die
+`ok:true`-Info-Checks `CODE`/`RENTAL`/`VAT` sowie die SV-Erinnerung. Umsetzung
+und Ticketliste: [#116](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/116).
+
+### D-105: Monatsabschluss mit unvollständiger Beleglage blockieren
+
+Der owner hat am 2026-11-28 entschieden (issue #125): `POST /ea/month/close`
+weist einen Monat mit fehlenden Belegen mit 422 und
+`missing_receipts`/`count` zurück, **bevor** der Status auf `closed` wechselt.
+Bereits geschlossene Monate bleiben idempotent abschließbar, und das
+Wiederöffnen bleibt der auditierte Weg aus D-97. Konsequenz: ein Monat mit
+Altdaten ohne Beleg ist erst nach Korrektur abschließbar; das ist gegenüber
+dem ODS (nur ⚠-Hinweise) bewusst strenger und folgt D-104.
+
+### D-106: Kein Beleg-Upload ohne Monat und Belegnummer
+
+Der owner hat am 2026-11-28 entschieden (issue #130): ein hochgeladener Beleg
+muss `month` und `receipt_no` haben; das Portal prüft beide Felder interaktiv
+vor dem Absenden, die API antwortet bei Fehlen mit 422. Es gibt keinen
+zuordnungsfreien „Inbox"-Beleg mehr; OCR darf erst nach dem Upload laufen.
+Damit kann jeder Beleg die Belegnummer einer Buchung im selben Monat erfüllen.
+
+### D-107: Kategorie ist der Name der Einnahmen-/Ausgabenart
+
+Der owner hat am 2026-11-28 entschieden (issue #128): eine **Kategorie** ist der
+menschenlesbare Name der gewählten Einnahmen- oder Ausgabenart aus dem
+gepflegten Katalog — die Zeile „Bezeichnung → E1A/E1B-Kennzahl →
+Standard-Betriebsanteil" (`settings-and-references.md` §1.4, Zeilen 229/250;
+EUE-007/008/009). `category` ist damit **kein Freitext und keine Belegart**,
+sondern die dokumentierte Pflichtzuordnung zur Art: sie darf nie leer sein,
+wird beim Wählen der Art aus dem Katalog gesetzt und bleibt als Namens-Snapshot
+gespeichert. Die Kennzahl wird ausschließlich aus derselben Katalogzeile
+abgeleitet (9040/9100/9160/9230 usw.), niemals aus `category` allein. Die UI
+bietet ein einziges Pflichtfeld „Kategorie" (Select) statt Art-Select plus
+Freitext; abweichend mitgesendete Werte weist die API mit 422 zurück.
+Systembuchungen (`AfA`, `Entnahme`, `Eigenbeleg`, `Rechnung`,
+`Rechnungskorrektur`) sind eine geschlossene zweite Namensklasse. Alte
+Freitexte werden nicht still umgeschrieben, sondern im Bearbeiten-Dialog mit
+„aus der Art übernehmen" angeboten. Der Begriff stammt aus der gepinnten
+Anforderungsspezifikation und dort genau aus dem Katalog.
+
+### D-108: KZ 9100 ohne Wareneingang speicherbar, aber bestätigt
+
+Der owner hat am 2026-11-28 entschieden (issue #124): eine Buchung mit KZ 9100
+ohne WEB-Eintrag bleibt speicherbar, weil die Buchung zeitlich vor dem
+Wareneingang liegen darf (EUE-043 ist im Artefakt nur ein `•`-Hinweis und
+nennt die FSVG-Ausnahme). Der Dialog verlangt eine einmalige, explizite
+Bestätigung und zeigt danach einen sichtbaren, verlinkten offenen Posten; der
+Check wird **datengetrieben** (`ok: true` bei passender WEB-Belegnummer,
+`ok: false` nur bei tatsächlich fehlendem Eintrag). Die harte Grenze ist der
+Monatsabschluss nach D-105. Ohne die Datengetriebenheit würde D-105 jeden Monat
+mit 9100-Buchung dauerhaft sperren.
+
+### D-109: Wareneingangsart nur bei eigener Ausgabe Pflicht
+
+Der owner hat am 2026-11-28 entschieden (issue #131): eine Wareneingangszeile
+ohne Ausgaben-Art ist nur zulässig, wenn sie keine eigene betriebliche Ausgabe
+darstellt, sondern ausschließlich die WEB-Dokumentation einer vorhandenen
+A-Buchung ist. Trägt die Zeile einen eigenen Betrag (`WE…`-Belegnummer) oder
+gibt es keine passende A-Buchung, ist die Art Pflicht (422); die stille
+100-%-Annahme entfällt. Die Art bestimmt Betriebsanteil und Klassifikation,
+**nicht** die Kennzahl — WEB geht unabhängig von der Art immer in 9100
+(EUE-099). Vorbelegung (zuletzt verwendete Art, Lieferant, verknüpfte
+A-Buchung) hält den schnellen Erfassungsflow erhalten.
+
+### D-110: Betriebsanteil ist kein Teil des Kategorienamens
+
+Der owner hat am 2026-11-28 entschieden: der menschenlesbare Name einer
+Kategorie enthält **keinen** Privat-/Betriebsanteil (nicht „Laptop 40 % privat").
+Der Anteil ist ein eigenes Feld **je Buchungszeile**: die Katalogzeile liefert
+einen Vorgabewert (`share_percent`), der beim Wählen der Kategorie gesetzt und
+bei Bedarf in 5-%-Schritten überschrieben wird. Die gepinnten Referenztabellen
+bleiben unverändert; die Bereinigung der Namen und die Ableitung des
+Vorgabewerts aus dem alten Suffix erfolgen in der Serviceschicht. Alte Namen
+bleiben als Alias für bestehende Buchungen und den Import erhalten, erscheinen
+aber nicht mehr in der Auswahl.
+
+### D-111: Eigene Kategorien anlegen und entfernen
+
+Der owner hat am 2026-11-28 entschieden: im Einstellungs-Tab können eigene
+Einnahmen-/Ausgabenkategorien angelegt und wieder entfernt werden, wenn sie
+nicht mehr gebraucht werden. Jede Kategorie besteht aus Name,
+E1A/E1B-Zuordnung und Vorgabe-Betriebsanteil; gespeicherte Brand-Listen bleiben
+autoritativ. Entfernen ändert **keine** bestehende Buchung: deren `category`
+ist der Namens-Snapshot aus D-107; eine entfernte Kategorie bleibt in Altdaten
+sichtbar und im Bearbeiten-Dialog als Legacy-Auswahl erreichbar. Es gibt keine
+stille Umwidmung und keinen Backfill.
+
+### D-112: Euro pro Stunde anzeigen, intern ganzzahlig rechnen
+
+Der owner hat am 2026-11-28 klargestellt: die Anzeige darf und soll ein
+menschenlesbares Ergebnis in **Euro pro Stunde** zeigen. Intern bleibt alles
+ganzzahlig: Geld in ganzen Cent, Zeit in ganzen Minuten, Berechnung mit
+Integer-Arithmetik (kein Float, keine Nachkommastellen im State). Die
+Umrechnung erfolgt erst beim Rendern aus Cent-pro-Minute bzw. Cent-pro-Stunde;
+die zugrundeliegenden Werte und Prüfungen bleiben unverändert.

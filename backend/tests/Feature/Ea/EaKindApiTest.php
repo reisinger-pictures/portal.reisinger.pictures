@@ -31,10 +31,39 @@ class EaKindApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/kinds')
             ->assertOk()
-            ->assertJsonCount(34, 'expense')
+            ->assertJsonCount(39, 'expense')
             ->assertJsonCount(9, 'income')
             ->assertJsonPath('expense.0.type', 'Wareneinkäufe')
             ->assertJsonPath('expense.0.e1a', '9100 - Waren');
+    }
+
+    /**
+     * Zusätzliche gepinnte Vorgaben: die Arten fehlen im Cleanroom-Artefakt,
+     * werden aber als Default ausgeliefert. Reise-Arten tragen 9160, die
+     * Einlage-Arten bleiben ohne erfundene Kennzahl (Journal-Fallback 9230).
+     */
+    public function test_the_additional_pinned_expense_kinds_are_served_as_defaults(): void
+    {
+        $token = $this->tokenFor();
+
+        $kinds = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/kinds')
+            ->assertOk()
+            ->json('expense');
+
+        $byType = array_column($kinds, null, 'type');
+
+        foreach ([
+            'Reisen/Diäten' => '9160',
+            'Nächtigung' => '9160',
+            'Sacheinlagen' => null,
+            'Nutzungseinlagen' => null,
+            'Leistungstausch' => null,
+        ] as $type => $e1a) {
+            $this->assertArrayHasKey($type, $byType);
+            $this->assertSame($e1a, $byType[$type]['e1a']);
+            $this->assertNull($byType[$type]['share_percent']);
+        }
     }
 
     public function test_super_admin_saves_kinds_and_the_reference_endpoint_exposes_them(): void
@@ -109,6 +138,9 @@ class EaKindApiTest extends EaBookkeepingTestCase
         // Der ausgelassene Vorgabewert ist wirklich weg und nicht als
         // zweite Zeile neben dem neuen Namen stehen geblieben.
         $this->assertNotContains('Wareneinkäufe', array_column($response->json('expense'), 'type'));
+        // Auch die zusätzlichen gepinnten Defaults gelten nur ohne gespeicherte
+        // Liste; eine gespeicherte Brand-Liste ist vollständig autoritativ.
+        $this->assertNotContains('Reisen/Diäten', array_column($response->json('expense'), 'type'));
     }
 
     public function test_two_brands_keep_their_own_lists(): void
@@ -216,5 +248,101 @@ class EaKindApiTest extends EaBookkeepingTestCase
             (string) $resolver->get(EaKindService::SETTING_KEY), true, 512, JSON_THROW_ON_ERROR,
         )['expense'][0]['type']);
         $this->assertNull($resolver->getForBrand(EaKindService::SETTING_KEY, 'srp'));
+    }
+
+    /** D-110: das Artefakt bleibt gepinnt, die Vorgaben kommen bereinigt aus der Serviceschicht. */
+    public function test_default_names_have_no_private_share_suffix_and_carry_the_business_share(): void
+    {
+        $token = $this->tokenFor();
+
+        $kinds = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/kinds')
+            ->assertOk()
+            ->json('expense');
+
+        $byType = array_column($kinds, null, 'type');
+
+        foreach ([
+            'Laptop' => 60,
+            'Drucker' => 60,
+            'Internetzugang' => 50,
+            'Handyvertrag' => 40,
+        ] as $type => $share) {
+            $this->assertArrayHasKey($type, $byType);
+            $this->assertSame($share, $byType[$type]['share_percent']);
+        }
+
+        $types = array_column($kinds, 'type');
+
+        foreach ([
+            'Laptop 40% privat',
+            'Drucker 40% privat',
+            'Internetzugang 50% privat',
+            'Handyvertrag 60% privat',
+        ] as $legacy) {
+            $this->assertNotContains($legacy, $types);
+        }
+    }
+
+    /** D-110: alte Namen bleiben Auflösungsaliase, aber keine Auswahloptionen. */
+    public function test_legacy_names_resolve_to_their_direction_without_appearing_in_the_selection(): void
+    {
+        $kinds = app(EaKindService::class);
+
+        foreach ([
+            'Laptop 40% privat' => 'expense',
+            '  LAPTOP 40% PRIVAT  ' => 'expense',
+            'Internetzugang 50% privat' => 'expense',
+            'Handyvertrag 60% privat' => 'expense',
+        ] as $name => $direction) {
+            $this->assertSame($direction, $kinds->directionFor($name));
+            $resolved = $kinds->resolveKind($name);
+            $this->assertIsArray($resolved);
+            $this->assertSame($direction, $resolved['direction']);
+            $this->assertNotSame($name, $resolved['type']);
+        }
+
+        $this->assertSame([
+            'direction' => 'expense',
+            'type' => 'Laptop',
+            'e1a' => '9130 - Anlagegüter',
+        ], $kinds->resolveKind('Laptop 40% privat'));
+
+        $this->assertSame('expense', $kinds->directionFor('Laptop'));
+        $this->assertNull($kinds->directionFor('Eine unbekannte Art'));
+
+        $lists = $kinds->lists();
+        $types = array_merge(
+            array_column($lists['expense'], 'type'),
+            array_column($lists['income'], 'type'),
+        );
+
+        foreach (['Laptop 40% privat', 'Internetzugang 50% privat', 'Handyvertrag 60% privat'] as $legacy) {
+            $this->assertNotContains($legacy, $types);
+        }
+    }
+
+    /** D-111: gespeicherte Listen sind autoritativ; Entfernen ist kein Backfill. */
+    public function test_a_saved_list_is_authoritative_and_does_not_restore_removed_defaults(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/kinds', [
+                'expense' => [['type' => 'Werkzeug', 'e1a' => null, 'share_percent' => null]],
+                'income' => [['type' => 'Private Einnahme', 'e1a' => null, 'share_percent' => 0]],
+            ])
+            ->assertOk();
+
+        $this->assertSame(['Werkzeug'], array_column($response->json('expense'), 'type'));
+        $this->assertSame(['Private Einnahme'], array_column($response->json('income'), 'type'));
+
+        $kinds = app(EaKindService::class);
+        $this->assertSame(['Werkzeug'], array_column($kinds->lists()['expense'], 'type'));
+
+        // Der entfernte Default taucht nicht wieder auf …
+        $this->assertNull($kinds->directionFor('Laptop'));
+        // … aber der Legacy-Name löst alte Buchungen und CSV-Zeilen weiter auf.
+        $this->assertSame('expense', $kinds->directionFor('Laptop 40% privat'));
     }
 }

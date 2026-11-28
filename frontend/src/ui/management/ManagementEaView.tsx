@@ -58,6 +58,7 @@ function tabLabel(id: TabId): ReactNode {
         case 'wareneingang': return <Trans>Wareneingang</Trans>;
         case 'belege': return <Trans>Belege</Trans>;
         case 'anlagen': return <Trans>Anlagenverzeichnis</Trans>;
+        case 'private-anlagen': return <Trans>Private Anlagen</Trans>;
         case 'monat': return <Trans>Monat</Trans>;
         case 'auswertungen': return <Trans>Auswertungen</Trans>;
         case 'reisen': return <Trans>Reisen</Trans>;
@@ -368,12 +369,18 @@ export default function ManagementEaView() {
     const allEntries = entries.data?.entries ?? [];
     const monthsWithEntries = Array.from(new Set(allEntries.map((entry) => entry.month))).sort((a, b) => b - a);
     const requestedMonth = Number(searchParams.get('monat'));
-    // #77: der laufende Monat gilt, wenn er im laufenden Jahr Buchungen hat;
-    // sonst der höchste bebuchte Monat, sonst der laufende Monat (immer 1–12).
-    const defaultMonth = year === currentYear && monthsWithEntries.includes(currentMonth)
+    // Jeder Monat des Jahres ist wählbar — auch ein leerer. Ein leerer Monat
+    // ist ein gültiger Arbeitsmonat (Test-User-Blocker #3: eine Buchung im
+    // November entstand nur, weil der leere Oktober nicht wählbar war).
+    // Default: der laufende Monat; in einem vergangenen Jahr der letzte Monat
+    // mit Buchungen, sonst Dezember; in einem künftigen Jahr Januar.
+    const defaultMonth = year === currentYear
         ? currentMonth
-        : (monthsWithEntries[0] ?? currentMonth);
-    const month = monthsWithEntries.includes(requestedMonth) ? requestedMonth : defaultMonth;
+        : (monthsWithEntries[0] ?? (year < currentYear ? 12 : 1));
+    const month = Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
+        ? requestedMonth
+        : defaultMonth;
+    const monthOptions = MONTHS.map((_, index) => index + 1);
 
     // #76: die URL ist der Zustand. Nach dem Rendern steht der effektiv
     // gerenderte Zustand in der Adresse: ungültige Werte werden auf den
@@ -523,12 +530,12 @@ export default function ManagementEaView() {
                 <aside className="lg:col-span-1">
                     <div className="rounded-box border border-base-300 bg-base-100 p-4">
                         <h2 className="font-semibold uppercase text-sm opacity-70"><Trans>Monate</Trans></h2>
-                        <p className="text-xs opacity-60"><Trans>Es werden nur Monate mit Buchungen angezeigt.</Trans></p>
+                        <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.</Trans></p>
                         <div className="mt-3 space-y-2">
                             {monthsWithEntries.length === 0 && (
                                 <p className="text-sm opacity-70"><Trans>Noch keine Buchungen. Legen Sie im Tab Buchungen die erste an.</Trans></p>
                             )}
-                            {monthsWithEntries.map((value) => {
+                            {monthOptions.map((value) => {
                                 const rows = allEntries.filter((entry) => entry.month === value);
                                 const income = rows.filter((entry) => entry.direction === 'income').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
                                 const expense = rows.filter((entry) => entry.direction === 'expense').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
@@ -539,13 +546,23 @@ export default function ManagementEaView() {
                                         type="button"
                                         className={`w-full text-left rounded-box border p-3 ${month === value ? 'border-primary bg-primary/5' : 'border-base-300'}`}
                                         onClick={() => selectMonth(value)}
+                                        data-testid={`ea-month-option-${value}`}
+                                        aria-pressed={month === value}
                                     >
-                                        <div className="flex justify-between font-medium">
+                                        <div className="flex items-center justify-between gap-2 font-medium">
                                             <span>{MONTHS[value - 1]} {year}</span>
-                                            <span>{euro(income - expense)}</span>
+                                            {rowCount > 0
+                                                ? (
+                                                    <span className="badge badge-primary badge-xs"
+                                                        data-testid="ea-month-indicator">
+                                                        {rowCount}
+                                                    </span>
+                                                )
+                                                : <span className="text-xs opacity-60"><Trans>leer</Trans></span>}
                                         </div>
-                                        <div className="text-xs opacity-60">
+                                        <div className="flex justify-between text-xs opacity-60">
                                             <Plural value={rowCount} one="# Buchung" other="# Buchungen" />
+                                            <span>{euro(income - expense)}</span>
                                         </div>
                                     </button>
                                 );
@@ -654,9 +671,8 @@ export default function ManagementEaView() {
                     {tab === 'anlagen' && (
                         <>
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
-                                <h2 className="text-xl font-semibold"><Trans>Anlagenverzeichnis und Private Güter</Trans></h2>
-                                <p className="mt-1 opacity-70">
-                                    <Trans>Zwei getrennte Verzeichnisse mit jeweils eigenen Regeln. Betriebliche Güter ab 50 % gehören ins Anlagenverzeichnis, private Güter unter 50 % zu den Privaten Gütern. Die Buchung erfolgt automatisch im Hintergrund.</Trans>
+                                <p className="opacity-70">
+                                    <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; private Anlagen haben eine eigene Ansicht.</Trans>
                                 </p>
                                 <a href={eaPdfAssetsUrl(year)} className="btn btn-outline btn-sm mt-3" download>
                                     <Trans>Anlagenverzeichnis als PDF</Trans>
@@ -669,15 +685,18 @@ export default function ManagementEaView() {
                                 prefill={assetDraft?.scope === 'business' ? assetDraft.payload : undefined}
                                 onSwitchScope={switchAssetScope}
                             />
-                            <EaAssetsPanel
-                                key={`private-${assetDraft?.version ?? 0}`}
-                                year={year}
-                                scope="private"
-                                prefill={assetDraft?.scope === 'private' ? assetDraft.payload : undefined}
-                                onSwitchScope={switchAssetScope}
-                            />
                             <EaAssetGroupsPanel/>
                         </>
+                    )}
+
+                    {tab === 'private-anlagen' && (
+                        <EaAssetsPanel
+                            key={`private-${assetDraft?.version ?? 0}`}
+                            year={year}
+                            scope="private"
+                            prefill={assetDraft?.scope === 'private' ? assetDraft.payload : undefined}
+                            onSwitchScope={switchAssetScope}
+                        />
                     )}
 
                     {tab === 'monat' && (
@@ -695,7 +714,7 @@ export default function ManagementEaView() {
                         </>
                     )}
 
-                    {tab === 'reisen' && <EaTravelPanel reference={reference.data}/>}
+                    {tab === 'reisen' && <EaTravelPanel reference={reference.data} year={year} month={month}/>}
 
                     {tab === 'steuer' && (
                         <>

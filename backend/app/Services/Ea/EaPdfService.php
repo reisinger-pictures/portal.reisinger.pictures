@@ -28,6 +28,17 @@ final class EaPdfService
         $lines = is_array($statement['lines'] ?? null) ? $statement['lines'] : [];
         $e1 = is_array($statement['e1_by_code'] ?? null) ? $statement['e1_by_code'] : [];
         $vat = is_array($statement['vat'] ?? null) ? $statement['vat'] : [];
+        $incomeTax = is_array($statement['income_tax'] ?? null) ? $statement['income_tax'] : [];
+        // #137: derselbe Gewinn wie in der Domäne; ein Teil-Statement ohne
+        // `income_tax` fällt auf die Summenfelder zurück.
+        $profitCents = (int) ($incomeTax['profit_cents'] ?? (
+            (int) ($totals['income_cents'] ?? 0)
+            - (int) ($totals['expense_cents'] ?? 0)
+            - (int) ($totals['warehouse_cents'] ?? 0)
+            - (int) ($totals['travel_cents'] ?? 0)
+            - (int) ($totals['av_cents'] ?? 0)
+            - (int) ($totals['vat_acquisition_cents'] ?? 0)
+        ));
 
         $rows = '';
 
@@ -40,7 +51,7 @@ final class EaPdfService
                 .'<td>'.$this->text($line['type'] ?? '').'</td>'
                 .'<td>'.$this->text($line['day'] ?? '').'</td>'
                 .'<td>'.$this->text($line['description'] ?? '').'</td>'
-                .'<td class="num">'.$this->euro((int) ($line['amount_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->euro((int) ($line['amount_cents'] ?? 0)).'</td>'
                 .'</tr>';
         }
 
@@ -49,22 +60,23 @@ final class EaPdfService
         foreach (['E1A', 'E1B'] as $group) {
             foreach (is_array($e1[$group] ?? null) ? $e1[$group] : [] as $code => $amount) {
                 $codes .= '<tr><td>'.$this->text($group).'</td><td>'.$this->text($code).'</td>'
-                    .'<td class="num">'.$this->euro((int) $amount).'</td></tr>';
+                    .'<td>'.$this->euro((int) $amount).'</td></tr>';
             }
         }
 
         $html = $this->document('Monatsbericht '.$month.'/'.$year,
             '<h1>Monatsbericht</h1>'
-            .'<p class="meta">Zeitraum: '.$this->text($month).'/'.$this->text($year).'</p>'
+            .'<p>Zeitraum: '.$this->text($month).'/'.$this->text($year).'</p>'
             .$this->table(['Kennzahl', 'Wert'], [
-                '<tr><td>Betriebliche Einnahmen</td><td class="num">'.$this->euro((int) ($totals['income_cents'] ?? 0)).'</td></tr>'
-                .'<tr><td>Betriebliche Ausgaben</td><td class="num">'.$this->euro((int) ($totals['expense_cents'] ?? 0)).'</td></tr>'
-                .'<tr><td>Gewinn</td><td class="num">'.$this->euro(
-                    (int) ($totals['income_cents'] ?? 0) - (int) ($totals['expense_cents'] ?? 0),
-                ).'</td></tr>'
-                .'<tr><td>Wareneingang</td><td class="num">'.$this->euro((int) ($totals['warehouse_cents'] ?? 0)).'</td></tr>'
-                .'<tr><td>Umsatzsteuer</td><td class="num">'.$this->euro((int) ($totals['vat_cents'] ?? 0)).'</td></tr>'
-                .'<tr><td>Stunden</td><td class="num">'.$this->text($totals['hours_minutes'] ?? 0).'</td></tr>',
+                '<tr><td>Betriebliche Einnahmen</td><td>'.$this->euro((int) ($totals['income_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Betriebliche Ausgaben</td><td>'.$this->euro((int) ($totals['expense_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Gewinn</td><td>'.$this->euro($profitCents).'</td></tr>'
+                .'<tr><td>Wareneingang</td><td>'.$this->euro((int) ($totals['warehouse_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Reisekosten</td><td>'.$this->euro((int) ($totals['travel_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Abschreibung (AfA)</td><td>'.$this->euro((int) ($totals['av_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Erwerbsteuer</td><td>'.$this->euro((int) ($totals['vat_acquisition_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Umsatzsteuer</td><td>'.$this->euro((int) ($totals['vat_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Stunden</td><td>'.$this->text($totals['hours_minutes'] ?? 0).'</td></tr>',
             ])
             .'<h2>Buchungen</h2>'
             .$this->table(['Art', 'Tag', 'Beschreibung', 'Betrag'], $rows)
@@ -84,7 +96,7 @@ final class EaPdfService
                 '<tr><td>Jahr</td><td>'.$this->text($year).'</td></tr>'
                 .'<tr><td>Monat</td><td>'.$this->text($month).'</td></tr>'
                 .'<tr><td>Beschreibung</td><td>'.$this->text($description).'</td></tr>'
-                .'<tr><td>Betrag</td><td class="num">'.$this->euro($amountCents).'</td></tr>',
+                .'<tr><td>Betrag</td><td>'.$this->euro($amountCents).'</td></tr>',
             ])
         );
 
@@ -127,24 +139,24 @@ final class EaPdfService
                 .'<td>'.$this->text($asset['name'] ?? '').'</td>'
                 .'<td>'.$this->text($asset['invoice_no'] ?? '').'</td>'
                 .'<td>'.$this->text($asset['purchase_date'] ?? '').'</td>'
-                .'<td class="num">'.$this->euro((int) ($asset['cost_cents'] ?? 0)).'</td>'
-                .'<td class="num">'.$this->euro($business).'</td>'
-                .'<td class="num">'.$this->euro($privateCents).'</td>'
-                .'<td class="num">'.$this->euro($rest).'</td>'
+                .'<td>'.$this->euro((int) ($asset['cost_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->euro($business).'</td>'
+                .'<td>'.$this->euro($privateCents).'</td>'
+                .'<td>'.$this->euro($rest).'</td>'
                 .'</tr>';
         }
 
         $html = $this->document('Anlagenverzeichnis '.$year,
             '<h1>Anlagenverzeichnis</h1>'
-            .'<p class="meta">Jahr: '.$this->text($year).'</p>'
+            .'<p>Jahr: '.$this->text($year).'</p>'
             .$this->table(
                 ['Anlagegut', 'Rechnungsnummer', 'Anschaffung', 'Kosten', 'AfA betrieblich', 'Privatanteil', 'Restbuchwert'],
                 $rows,
             )
             .$this->table(['Summe', 'Wert'], [
-                '<tr><td>Betriebliche AfA</td><td class="num">'.$this->euro($booking).'</td></tr>'
-                .'<tr><td>Privatanteil</td><td class="num">'.$this->euro($private).'</td></tr>'
-                .'<tr><td>Restbuchwert</td><td class="num">'.$this->euro($residual).'</td></tr>',
+                '<tr><td>Betriebliche AfA</td><td>'.$this->euro($booking).'</td></tr>'
+                .'<tr><td>Privatanteil</td><td>'.$this->euro($private).'</td></tr>'
+                .'<tr><td>Restbuchwert</td><td>'.$this->euro($residual).'</td></tr>',
             ])
         );
 
@@ -167,7 +179,7 @@ final class EaPdfService
             }
 
             $rows .= '<tr><td>'.$this->text($code).'</td>'
-                .'<td class="num">'.$this->euro((int) $amount).'</td></tr>';
+                .'<td>'.$this->euro((int) $amount).'</td></tr>';
         }
 
         if ($rows === '') {
@@ -188,8 +200,8 @@ final class EaPdfService
     {
         $year = (int) ($data['year'] ?? 0);
         $body = '<h1>Werte für FinanzOnline</h1>'
-            .'<p class="meta">Jahr: '.$this->text($year).'</p>'
-            .'<p class="meta">'.$this->text($data['notice'] ?? '').'</p>';
+            .'<p>Jahr: '.$this->text($year).'</p>'
+            .'<p>'.$this->text($data['notice'] ?? '').'</p>';
 
         foreach (is_array($data['sections'] ?? null) ? $data['sections'] : [] as $section) {
             if (! is_array($section)) {
@@ -219,7 +231,7 @@ final class EaPdfService
                     .'<td>'.$this->text($field['cell'] ?? '').'</td>'
                     .'<td>'.$this->text($field['kz'] ?? '').'</td>'
                     .'<td>'.$this->text($field['label_de'] ?? '').'</td>'
-                    .'<td class="num">'.$value.'</td>'
+                    .'<td>'.$value.'</td>'
                     .'<td>'.$this->text(implode(', ', $codes)).'</td>'
                     .'</tr>';
             }
@@ -235,17 +247,16 @@ final class EaPdfService
         return $this->render($this->document('Ausfuellhilfe '.$year, $body));
     }
 
+    /**
+     * Schlankes Dokument ohne dekoratives CSS: nur Struktur (Überschriften,
+     * Absätze, Tabellen). Die Formatierung kommt aus dompdfs eigenem
+     * Standard-Stylesheet, das kein eingebettetes Asset und keinen
+     * zusätzlichen Content-Stream erzeugt.
+     */
     private function document(string $title, string $body): string
     {
         return '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8">'
-            .'<title>'.$this->text($title).'</title><style>'
-            .'body{font-family:Helvetica,Arial,sans-serif;font-size:10px;color:#222;}'
-            .'h1{font-size:18px;margin:0 0 12px;}h2{font-size:13px;margin:18px 0 6px;}'
-            .'.meta{color:#555;margin-bottom:12px;}'
-            .'table{border-collapse:collapse;width:100%;margin-bottom:12px;}'
-            .'th,td{border:1px solid #bbb;padding:4px 6px;text-align:left;vertical-align:top;}'
-            .'th{background:#eee;}td.num{text-align:right;}'
-            .'</style></head><body>'.$body.'</body></html>';
+            .'<title>'.$this->text($title).'</title></head><body>'.$body.'</body></html>';
     }
 
     /**
@@ -283,6 +294,10 @@ final class EaPdfService
 
     private function render(string $html): string
     {
-        return (string) Pdf::loadHTML($html)->setPaper('a4')->output();
+        return (string) Pdf::loadHTML($html)
+            ->setPaper('a4')
+            ->setWarnings(false)
+            ->setOption('enable_font_subsetting', true)
+            ->output();
     }
 }

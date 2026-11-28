@@ -1,0 +1,94 @@
+import useSWR from 'swr';
+import {apiMutate, fetcher} from '../api';
+import {revalidateEa} from './useEa';
+
+/**
+ * EAR · Reisekosten-Persistenz (D-83a/D-99).
+ *
+ * All amounts are whole cents, exactly as the API delivers them; the UI divides
+ * by 100 only for display. The list is brand-scoped server-side, and a write
+ * revalidates every EAR key so the month report (`FR` line) and the entries
+ * reflect the new trip without a page reload.
+ */
+
+const SWR_OPTIONS = {revalidateOnFocus: false} as const;
+
+/** One stored trip as `EaTravelController::serialize()` returns it. */
+export interface EaTravelTrip {
+    id: number;
+    year: number;
+    month: number | null;
+    receipt_no: string | null;
+    vehicle: string;
+    kilometres: number;
+    start_km: number | null;
+    end_km: number | null;
+    passengers: number;
+    country: string;
+    purpose: string | null;
+    e1a_code: string | null;
+    deductible: boolean;
+    days: number;
+    meals: number;
+    with_receipts: boolean;
+    business_share: number;
+    kilometre_cents: number;
+    day_cents: number;
+    night_cents: number;
+    total_cents: number;
+    business_cents: number;
+    note: string | null;
+}
+
+export interface EaTravelTripsResponse {
+    trips: EaTravelTrip[];
+    /** Whole cents over all trips of the query scope. */
+    total_cents: number;
+    business_cents: number;
+}
+
+/**
+ * `GET /ea/travel` — stored trips of the current brand. The cockpit always
+ * passes its month so the list matches the month report.
+ */
+export function useEaTravelTrips(year: number, month?: number) {
+    const suffix = month === undefined ? '' : `&month=${month}`;
+    return useSWR<EaTravelTripsResponse>(
+        `/api/management/ea/travel?year=${year}${suffix}`,
+        fetcher,
+        SWR_OPTIONS,
+    );
+}
+
+/**
+ * `POST /ea/travel` payload. It carries the same inputs as `travel/calc`; the
+ * server recomputes the row, so a stale client result can never become a
+ * booking. `receipt_no` is required here (EUE-077).
+ */
+export interface EaTravelTripPayload {
+    year: number;
+    month?: number;
+    vehicle: string;
+    kilometres: number;
+    passengers: number;
+    country: string;
+    purpose?: 'Geschäftlich' | 'Privat';
+    days: number;
+    meals: number;
+    with_receipts: boolean;
+    business_share: number;
+    receipt_no: string;
+    note?: string | null;
+}
+
+export async function createEaTravelTrip(payload: EaTravelTripPayload): Promise<{trip: EaTravelTrip}> {
+    const result = await apiMutate<{trip: EaTravelTrip}>('/api/management/ea/travel', 'POST', payload);
+    await revalidateEa();
+    return result;
+}
+
+/** `DELETE /ea/travel/{id}` — brand-scoped; the audit log keeps the record. */
+export async function deleteEaTravelTrip(id: number): Promise<void> {
+    await apiMutate(`/api/management/ea/travel/${id}`, 'DELETE');
+    await revalidateEa();
+}

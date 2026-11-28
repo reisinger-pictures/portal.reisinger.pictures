@@ -174,39 +174,33 @@ unwirksam", nicht „unbekannte Option".
 
 ## Aktuelle Shard-Strategie
 
-`strategy.matrix.include` in `ci.yml` enthält aktuell sieben parallele
-Matrix-Einträge: drei Desktop-, drei Mobile- und einen dedizierten seriellen
-Eintrag.
+`strategy.matrix.include` in `ci.yml` enthält aktuell **neun** Einträge: je
+vier prefix-basierte Gruppen für Desktop und Mobile plus einen dedizierten
+seriellen Eintrag. `--shard=x/3` wurde durch stabile Dateigruppen ersetzt
+(Issue #103); Playwright teilte nach Dateireihenfolge, nicht nach Laufzeit.
 
-| Matrix-Eintrag | Projekt | Filter/Args | Workers |
-|---|---|---|---:|
-| Desktop (1/3) | Desktop Chrome | `--grep-invert "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details" --shard=1/3` | 2 |
-| Desktop (2/3) | Desktop Chrome | `--grep-invert "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details" --shard=2/3` | 1 |
-| Desktop (3/3) | Desktop Chrome | `--grep-invert "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details" --shard=3/3` | 2 |
-| Mobile (1/3) | Mobile Chrome | `--grep-invert "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details" --shard=1/3` | 2 |
-| Mobile (2/3) | Mobile Chrome | `--grep-invert "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details" --shard=2/3` | 1 |
-| Mobile (3/3) | Mobile Chrome | `--grep-invert "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details" --shard=3/3` | 2 |
-| serial (isolated board/settings suites) | beide Projekte | `--grep "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details"` | 1 |
+| Matrix-Eintrag | Projekt | Auswahl (zusätzlich zum gemeinsamen `--grep-invert` der isolierten Suites) | Workers | Tests |
+|---|---|---|---:|---:|
+| Desktop/Mobile (EA/Public) | je ein Projekt | `--grep "admin/ea/\|guest/\|brand/\|selection/"` | 2 | 50 je Projekt |
+| Desktop/Mobile (Admin) | je ein Projekt | `--grep "admin/"`, `--grep-invert "admin/ea/"` | 2 | 81 je Projekt |
+| Desktop/Mobile (Client) | je ein Projekt | `--grep "client/"` | 1 | 32 je Projekt |
+| Desktop/Mobile (Photographer/Workspace) | je ein Projekt | `--grep-invert "admin/\|client/\|guest/\|brand/\|selection/"` | 2 | 80 je Projekt |
+| serial (isolated suites) | beide Projekte | `--grep "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds"`, ohne `--project` | 1 | 56 |
 
-`--project` begrenzt die ersten sechs Einträge auf die jeweilige Browser-
-Projektkonfiguration. Der serielle Eintrag läuft ohne `--project`, damit die
-ausgewählten Specs in Desktop und Mobile angeboten werden; explizite
-Projekt-Skips (z. B. der Mobile-Skip in `brand-settings`) bleiben maßgeblich.
-Die Auswahl umfasst die beiden Board-Suites
-(`tests/e2e/admin/boards/projects-board.spec.ts` und
-`tests/e2e/photographer/production-board.spec.ts`), `project-clear-fields`,
-`brand-settings` und `billing-details`. Die ersten vier Suites verwenden
-Playwright-Serial-Modus; `billing-details` wird wegen der globalen Settings
-ebenfalls isoliert. Das ist eine Testplanungs-Ausnahme, keine Erlaubnis für
-gemeinsame Fixtures.
+Alle Einträge behalten `--grep-invert "projects-board\|production-board\
+|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds"`.
+`ea-booking-kinds` läuft jetzt im seriellen Eintrag: es schreibt die
+brandweite Artenliste als Ganzes und überspringt Mobile bereits selbst.
 
-Die früheren Zeit- und Shard-Messungen sind historisch und keine aktuelle
-Garantie. Der Playwright-Global-Budget beträgt 25 Minuten (`1500000` ms). Im
-abgeschlossenen CI-Run `36035927250` brauchte der langsamste parallele Shard
-17m09s und erreichte damit den bisherigen 900000-ms-Cap; 26 Tests blieben
-nicht ausgeführt. Der 25-Minuten-Budget lässt damit rund 7m51s Puffer. Nach einer Matrix-
-Änderung müssen die tatsächlichen Entry-Dauern gemessen und Matrix, Image-Doku
-und E2E-Strategie gemeinsam aktualisiert werden.
+Messgrundlage ist der CI-Run `46183016669` (2026-11-28): Desktop
+6m55s / 8m59s / 5m49s, Mobile 5m30s / 8m04s / 5m59s, serial 4m13s. Die alten
+2/3-Shards liefen mit `--workers=1` und waren 39 % langsamer als der Median.
+Die neue Aufteilung schätzt 3,0 / 5,5 / 4,2 / 5,2 min (Desktop) bei
+--workers=2, ausgenommen `client/` mit bewusst `--workers=1`
+(Checkout-/Quota-Flakes unter Parallelisierung, Commit `92221256`). Der
+25-Minuten-Global-Budget (`1500000` ms) bleibt unverändert. Nach einer
+Matrix-Änderung müssen Entry-Dauern gemessen und Matrix, Image-Doku und
+E2E-Strategie gemeinsam aktualisiert werden.
 
 ## Invarianten (nicht regredieren)
 

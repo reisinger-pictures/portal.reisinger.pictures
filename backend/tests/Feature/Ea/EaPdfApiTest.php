@@ -8,6 +8,7 @@ use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Models\EaTravelTrip;
 use App\Support\BrandRegistry;
 
 /**
@@ -49,6 +50,33 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             'description' => 'FOREIGN_MONTHLY_XYZ',
         ]);
 
+        // #132: Reisen des Monats erscheinen als FR-Zeile; die eigene Reise
+        // braucht wie jede Buchung einen Beleg, die fremde wird ignoriert.
+        EaTravelTrip::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-TRAVEL',
+            'vehicle' => 'Privatauto', 'kilometres' => 120, 'passengers' => 0,
+            'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 2, 'meals' => 1, 'with_receipts' => true, 'business_share' => 80,
+            'kilometre_cents' => 3000, 'day_cents' => 1500, 'night_cents' => 500,
+            'total_cents' => 5000, 'business_cents' => 4200,
+            'note' => 'TRAVEL_MONTHLY_XYZ',
+        ]);
+        EaDocument::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-TRAVEL',
+            'original_name' => 'reise.pdf', 'storage_path' => 'ea/'.$brand.'/reise.pdf',
+            'mime_type' => 'application/pdf', 'size_bytes' => 10, 'sha256' => str_repeat('c', 64),
+            'status' => 'uploaded',
+        ]);
+        EaTravelTrip::create([
+            'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-TRAVEL-FREMD',
+            'vehicle' => 'Privatauto', 'kilometres' => 50, 'passengers' => 0,
+            'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 1, 'meals' => 0, 'with_receipts' => false, 'business_share' => 100,
+            'kilometre_cents' => 1, 'day_cents' => 2, 'night_cents' => 3,
+            'total_cents' => 6, 'business_cents' => 5,
+            'note' => 'FOREIGN_TRAVEL_XYZ',
+        ]);
+
         $response = $this->withHeaders($this->bearer($token))
             ->get('/api/management/ea/pdf/month?year=2026&month=5');
 
@@ -63,7 +91,29 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('Umsatzsteuer-Kennzahlen', $text);
         $this->assertStringContainsString('016', $text);
         $this->assertStringContainsString('MONTHLY_MARKER_XYZ', $text);
+        // #132: die FR-Zeile der Reise und die separate Reisekosten-Summe
+        // erscheinen im Monatsbericht, fremde Reisen nicht.
+        $this->assertStringContainsString('TRAVEL_MONTHLY_XYZ', $text);
+        $this->assertStringContainsString('Reisekosten', $text);
+        $this->assertStringContainsString('42,00', $text);
+        $this->assertStringNotContainsString('FOREIGN_TRAVEL_XYZ', $text);
         $this->assertStringNotContainsString('FOREIGN_MONTHLY_XYZ', $text);
+
+        // Monatsansicht und PDF teilen MonthStatement als Quelle: die Reise
+        // erscheint auch im JSON-Vertrag, und zwar betrieblich in Cent.
+        $month = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/month?year=2026&month=5')
+            ->assertOk();
+
+        $travelLines = array_values(array_filter(
+            $month->json('lines'),
+            static fn (array $line): bool => $line['type'] === 'FR' && $line['receipt_no'] === 'R-TRAVEL',
+        ));
+
+        $this->assertCount(1, $travelLines);
+        $this->assertSame(4200, $travelLines[0]['business_amount_cents']);
+        $this->assertSame(5000, $travelLines[0]['amount_cents']);
+        $this->assertSame(4200, $month->json('totals.travel_cents'));
     }
 
     public function test_eigenbeleg_pdf_shows_description_and_euro_amount(): void

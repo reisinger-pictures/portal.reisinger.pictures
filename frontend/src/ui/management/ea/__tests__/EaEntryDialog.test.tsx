@@ -14,6 +14,10 @@ const reference = {
     expense_kinds: [
         {type: 'Privatanteil', e1a: null, share_percent: 0},
         {type: 'Bürobedarf', e1a: '9230 - Bürobedarf', share_percent: 100},
+        // D-107/D-108: die Kategorie „Wareneinkäufe" trägt KZ 9100.
+        {type: 'Wareneinkäufe', e1a: '9100 - Waren', share_percent: 100},
+        // D-110: ohne Kataloganteil gilt 100 % als Vorgabe.
+        {type: 'Ohne Vorgabe', e1a: null, share_percent: null},
     ],
     income_kinds: [],
     payment_methods: [
@@ -26,7 +30,11 @@ const reference = {
 
 const incomeReference = {
     ...reference,
-    income_kinds: [{type: 'Honorar', e1a: '9040 - Honorare', share_percent: 100}],
+    income_kinds: [
+        {type: 'Honorar', e1a: '9040 - Honorare', share_percent: 100},
+        // EUE-034: E1B muss als E1B ankommen, nicht als 9040/E1A.
+        {type: 'Vermietung Einnahmen', e1a: 'E1B 9460 - Mieteinnahmen', share_percent: 100},
+    ],
 } as unknown as EaReference;
 
 const entry = (month: number, receiptNo: string | null): EaEntry =>
@@ -51,6 +59,14 @@ function renderDialog(
     );
 }
 
+const saveButton = () => screen.getByRole('button', {name: 'Buchung speichern'});
+const categorySelect = () => screen.getByLabelText('Kategorie');
+
+/** D-104: die Beschreibung ist Pflicht, jeder gültige Save-Fall füllt sie aus. */
+const fillDescription = async (user: ReturnType<typeof userEvent.setup>, text = 'E2E Buchung') => {
+    await user.type(screen.getByLabelText('Beschreibung'), text);
+};
+
 describe('EaEntryDialog', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -61,11 +77,12 @@ describe('EaEntryDialog', () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Privatanteil');
+        await user.selectOptions(categorySelect(), 'Privatanteil');
         expect(screen.getByLabelText('Betriebsanteil (%)')).toHaveValue(0);
 
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             business_share: 0,
@@ -73,15 +90,39 @@ describe('EaEntryDialog', () => {
         }));
     });
 
+    // D-110: kein Anteil in der Katalogzeile → 100 % Vorgabe, überschreibbar.
+    it('defaults to 100 % when the catalog row has no share (D-110)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Ohne Vorgabe');
+        const share = screen.getByLabelText('Betriebsanteil (%)');
+        expect(share).toHaveValue(100);
+        await user.clear(share);
+        await user.type(share, '60');
+        expect(share).toHaveValue(60);
+
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            kind_type: 'Ohne Vorgabe',
+            category: 'Ohne Vorgabe',
+            business_share: 60,
+        }));
+    });
+
     it('sends payment method and project id from the reference lists (EUE-005/006)', async () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
         await user.selectOptions(screen.getByLabelText('Zahlungsart'), 'Bar');
         await user.selectOptions(screen.getByLabelText('Projekt'), '7');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             payment_method: 'Bar',
@@ -93,9 +134,10 @@ describe('EaEntryDialog', () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             payment_method: null,
@@ -107,29 +149,223 @@ describe('EaEntryDialog', () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), 'abc');
         await user.tab();
 
-        expect(screen.getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
         expect(createEaEntry).not.toHaveBeenCalled();
     });
 
-    it('rejects a negative amount and a fractional-share value', async () => {
+    it('rejects an unparseable amount and a fractional-share value', async () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
-        await user.type(screen.getByLabelText('Betrag (€)'), '-5');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '-5x');
         const share = screen.getByLabelText('Betriebsanteil (%)');
         await user.clear(share);
         await user.type(share, '7');
         await user.tab();
 
-        expect(screen.getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
         expect(screen.getByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(saveButton()).toBeDisabled();
+    });
+
+    // #105: Korrekturbuchungen sind negativ (−70,00 € R-2026-005, −5,00 € A1-GUT).
+    it('akzeptiert einen negativen Betrag und sendet die negativen Cent (#105)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '-70,00');
+        await fillDescription(user);
+        expect(screen.getByText('Negative Beträge kennzeichnen eine Korrektur.')).toBeVisible();
+        expect(saveButton()).toBeEnabled();
+
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            amount_cents: -7000,
+            business_share: 100,
+        }));
+    });
+
+    it('rundet einen negativen Betrag ohne Nachkommastellen auf ganze Cent (#105)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '-5');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            amount_cents: -500,
+        }));
+    });
+
+    // D-107: category ist der Katalogname, identisch mit kind_type — kein Freitext.
+    it('sendet den gewählten Katalognamen als Kategorie und Art (D-107)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            kind_type: 'Bürobedarf',
+            category: 'Bürobedarf',
+            e1a_code: '9230',
+        }));
+    });
+
+    it('zeigt Kennzahl, Name und Standardanteil aus derselben Katalogzeile (D-107)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('Kennzahl und Standardanteil');
+        await user.selectOptions(categorySelect(), 'Wareneinkäufe');
+
+        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('→ 9100 · Waren · 100 %');
+        expect(screen.getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
+    });
+
+    it('blockiert den Save bei leerer Pflicht-Kategorie (D-107)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.type(screen.getByLabelText('Betrag (€)'), '10');
+        await user.selectOptions(categorySelect(), '');
+
+        expect(screen.getByText('Bitte eine Kategorie auswählen')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+    });
+
+    // D-108: 9100 ohne WEB bleibt speicherbar, aber nur nach Bestätigung.
+    it('verlangt bei KZ 9100 eine ausdrückliche Bestätigung vor dem Speichern (D-108)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Wareneinkäufe');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+
+        expect(screen.getByTestId('ea-web-confirmation'))
+            .toHaveTextContent('Wareneingang fehlt noch — trotzdem speichern?');
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+
+        await fillDescription(user);
+        await user.click(screen.getByRole('button', {name: 'Trotzdem speichern bestätigen'}));
+
+        expect(saveButton()).toBeEnabled();
+        await user.click(saveButton());
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            kind_type: 'Wareneinkäufe',
+            category: 'Wareneinkäufe',
+            e1a_code: '9100',
+        }));
+    });
+
+    it('fordert die WEB-Bestätigung nach einem Kategoriewechsel erneut an (D-108)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Wareneinkäufe');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(screen.getByRole('button', {name: 'Trotzdem speichern bestätigen'}));
+        expect(saveButton()).toBeEnabled();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        expect(screen.queryByTestId('ea-web-confirmation')).not.toBeInTheDocument();
+        expect(saveButton()).toBeEnabled();
+
+        await user.selectOptions(categorySelect(), 'Wareneinkäufe');
+        expect(screen.queryByTestId('ea-web-confirmation'))
+            .toHaveTextContent('Wareneingang fehlt noch — trotzdem speichern?');
+        expect(saveButton()).toBeDisabled();
+    });
+
+    // EUE-034: E1B darf nicht zu 9040/E1A werden.
+    it('sendet bei Vermietung E1B 9460 statt 9040 (EUE-034)', async () => {
+        const user = userEvent.setup();
+        renderDialog('income', [], incomeReference);
+
+        await user.selectOptions(categorySelect(), 'Vermietung Einnahmen');
+        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('→ E1B 9460 · Mieteinnahmen · 100 %');
+        await user.type(screen.getByLabelText('Betrag (€)'), '500');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            kind_type: 'Vermietung Einnahmen',
+            category: 'Vermietung Einnahmen',
+            e1a_code: 'E1B 9460',
+        }));
+    });
+
+    it('lässt eine normale Einnahme unverändert bei 9040 (EUE-034)', async () => {
+        const user = userEvent.setup();
+        renderDialog('income', [], incomeReference);
+
+        await user.selectOptions(categorySelect(), 'Honorar');
+        await user.type(screen.getByLabelText('Betrag (€)'), '120');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            e1a_code: '9040',
+        }));
+    });
+
+    it('sendet die getrimmte Beschreibung im Payload (#106)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user, 'Papier und Toner');
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            description: 'Papier und Toner',
+        }));
+    });
+
+    // D-104: unvollständige Buchungen werden im Formular blockiert, nicht erst per 422.
+    it('verlangt eine Beschreibung, bevor gespeichert wird (D-104)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        const description = screen.getByLabelText('Beschreibung');
+        await user.type(description, 'x');
+        await user.clear(description);
+
+        expect(screen.getByText('Bitte eine Beschreibung angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+    });
+
+    it('lehnt eine Beschreibung über 190 Zeichen ab (#106)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        fireEvent.change(screen.getByLabelText('Beschreibung'), {target: {value: 'B'.repeat(191)}});
+        await user.tab();
+
+        expect(screen.getByText('Beschreibung darf höchstens 190 Zeichen lang sein')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
     });
 
     it('rejects a month outside 1..12', async () => {
@@ -145,81 +381,22 @@ describe('EaEntryDialog', () => {
         await user.tab();
 
         expect(screen.getByText('Monat zwischen 1 und 12 wählen')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(saveButton()).toBeDisabled();
     });
 
     it('accepts a zero amount with a comma separator and rounds fractional cents', async () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), '0,00');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             amount_cents: 0,
             business_share: 100,
             e1a_code: '9230',
-        }));
-    });
-
-    it('requires a kind and shows a German error when none is selected', async () => {
-        const user = userEvent.setup();
-        renderDialog();
-
-        await user.type(screen.getByLabelText('Betrag (€)'), '10');
-        const art = screen.getByLabelText('Art');
-        art.focus();
-        await user.tab();
-
-        expect(screen.getByText('Bitte eine Art auswählen')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
-    });
-
-    it('sendet die gewählte USt-Behandlung als vat_kind, sonst null (EUE-039/040)', async () => {
-        const user = userEvent.setup();
-        renderDialog();
-
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
-        await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.selectOptions(screen.getByLabelText('USt-Behandlung'), 'IG-Erwerb 20 %');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
-
-        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
-            vat_kind: 'IG-Erwerb 20 %',
-        }));
-    });
-
-    it('sendet vat_kind null ohne Auswahl (EUE-039/040)', async () => {
-        const user = userEvent.setup();
-        renderDialog();
-
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
-        await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
-
-        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
-            vat_kind: null,
-        }));
-    });
-
-    it('sendet den Katalog-Typ unverändert als kind_type (EUE-029-Vertragskette)', async () => {
-        // Echter Typ aus tables.json/ausgaben_arten — die Usage-Counts des
-        // Referenz-Endpunkts werden genau über diesen Wert gematcht.
-        const realCatalog = {
-            ...reference,
-            expense_kinds: [{type: 'Wareneinkäufe', e1a: '9100 - Waren', share_percent: 100}],
-        } as unknown as EaReference;
-        renderDialog('expense', [], realCatalog);
-        const user = userEvent.setup();
-
-        await user.selectOptions(screen.getByLabelText('Art'), 'Wareneinkäufe');
-        await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
-
-        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
-            kind_type: 'Wareneinkäufe',
-            e1a_code: '9100',
         }));
     });
 
@@ -232,9 +409,10 @@ describe('EaEntryDialog', () => {
         expect(screen.queryByRole('option', {name: 'Bürobedarf'})).toBeNull();
         expect(screen.getByRole('option', {name: 'Honorar'})).toBeInTheDocument();
 
-        await user.selectOptions(screen.getByLabelText('Art'), 'Honorar');
+        await user.selectOptions(categorySelect(), 'Honorar');
         await user.type(screen.getByLabelText('Betrag (€)'), '120');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             direction: 'income',
@@ -273,7 +451,7 @@ describe('EaEntryDialog', () => {
         await user.tab();
 
         expect(screen.getByText('Bitte ein gültiges Datum (JJJJ-MM-TT) angeben')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(saveButton()).toBeDisabled();
         expect(createEaEntry).not.toHaveBeenCalled();
     });
 
@@ -295,9 +473,10 @@ describe('EaEntryDialog', () => {
 
         await user.selectOptions(screen.getByLabelText('Monat'), '3');
         fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-03-15'}});
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             year: 2026,
@@ -312,7 +491,6 @@ describe('EaEntryDialog', () => {
 
         expect(screen.getByLabelText('Monat')).toHaveValue('5');
         expect(screen.getByLabelText('Datum')).toHaveValue('2026-05-01');
-        // Receipt suggestion follows the initial month, not January.
         expect(screen.getByLabelText('Belegnummer')).toHaveValue('B-202605-001');
     });
 
@@ -356,13 +534,43 @@ describe('EaEntryDialog', () => {
         renderDialog();
 
         fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-07-04'}});
-        await user.selectOptions(screen.getByLabelText('Art'), 'Bürobedarf');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
-        await user.click(screen.getByRole('button', {name: 'Buchung speichern'}));
+        await fillDescription(user);
+        await user.click(saveButton());
 
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             month: 7,
             day: 4,
+        }));
+    });
+
+    it('sendet die gewählte USt-Behandlung als vat_kind, sonst null (EUE-039/040)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await user.selectOptions(screen.getByLabelText('USt-Behandlung'), 'IG-Erwerb 20 %');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            vat_kind: 'IG-Erwerb 20 %',
+        }));
+    });
+
+    it('sendet vat_kind null ohne Auswahl (EUE-039/040)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            vat_kind: null,
         }));
     });
 });

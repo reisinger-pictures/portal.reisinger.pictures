@@ -54,6 +54,8 @@ test.describe('EAR sub-application', () => {
         // Eindeutige Belegnummer: der E2E-Brand wird zwischen Läufen geteilt.
         const receiptNo = `E2E-BUCH-${Date.now()}`;
         await dialog.getByLabel('Belegnummer').fill(receiptNo);
+        // D-104: Beschreibung ist Pflicht und wird im Formular geprüft.
+        await dialog.getByLabel('Beschreibung').fill('E2E Softwarelizenz');
         // EUE-005/006: Zahlungsart und Projekt sind im Buchungsdialog wählbar.
         await expect(dialog.getByLabel('Zahlungsart')).toBeVisible();
         await dialog.getByLabel('Zahlungsart').selectOption({ label: 'Bar' });

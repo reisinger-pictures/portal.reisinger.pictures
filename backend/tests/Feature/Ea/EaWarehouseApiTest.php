@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 /**
- * D-83b: WEB-Pflichtfelder, gültige Ausgaben-Art und der aus dem Katalog
- * abgeleitete Betriebsanteil. Der Client kann den Anteil nicht setzen.
+ * D-83b/D-109: WEB-Pflichtfelder, gültige Ausgaben-Art und der aus dem Katalog
+ * abgeleitete Betriebsanteil. Der Client kann den Anteil nicht setzen; ohne
+ * eigene A-Buchung ist die Art auch bei Belegen ohne WE-Präfix Pflicht.
  */
 class EaWarehouseApiTest extends EaBookkeepingTestCase
 {
@@ -95,7 +96,7 @@ class EaWarehouseApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_warehouse_entries', 0);
     }
 
-    public function test_non_we_receipt_needs_no_expense_kind_and_uses_full_share(): void
+    public function test_non_we_receipt_without_a_booking_requires_expense_kind(): void
     {
         $token = $this->tokenFor();
 
@@ -104,9 +105,17 @@ class EaWarehouseApiTest extends EaBookkeepingTestCase
                 'receipt_no' => 'R-2026-0077',
                 'expense_kind' => null,
             ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expense_kind');
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/warehouse', array_merge($this->payload(), [
+                'receipt_no' => 'R-2026-0077',
+                'expense_kind' => 'Wareneinkäufe',
+            ]))
             ->assertCreated()
             ->assertJsonPath('entry.business_share', 100)
-            ->assertJsonPath('entry.expense_kind', null);
+            ->assertJsonPath('entry.expense_kind', 'Wareneinkäufe');
     }
 
     public function test_client_cannot_set_the_business_share(): void

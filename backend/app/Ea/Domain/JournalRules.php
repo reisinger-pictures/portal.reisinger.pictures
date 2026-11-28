@@ -47,6 +47,21 @@ final class JournalRules
         'Reverse Charge 10 %' => [1, 10],
     ];
 
+    /**
+     * D-107: geschlossene Namensklasse serverseitig erzeugter Buchungen.
+     * Diese Namen sind reguläre Kategorien — kein Freitext, keine Belegart,
+     * und sie dürfen nie leer sein.
+     *
+     * @var list<string>
+     */
+    public const SYSTEM_NAMES = [
+        'AfA',
+        'Entnahme',
+        'Eigenbeleg',
+        'Rechnung',
+        'Rechnungskorrektur',
+    ];
+
     public static function headerHint(): string
     {
         return self::HEADER_HINT;
@@ -127,10 +142,24 @@ final class JournalRules
         ];
     }
 
+    /**
+     * EUE-042: die bekannten USt-Arten einschließlich der Punkt-Schreibweise.
+     * Einzige Regelquelle für die API-Validierung und die Journalprüfung.
+     *
+     * @return list<string>
+     */
+    public static function validVatTypes(): array
+    {
+        return array_values(array_unique(array_merge(
+            array_keys(self::IG_RATES),
+            array_keys(self::RC_RATES),
+        )));
+    }
+
     /** EUE-042: die bekannten USt-Arten einschließlich der Punkt-Schreibweise. */
     public static function validVatType(string $vatType): bool
     {
-        return isset(self::IG_RATES[$vatType]) || isset(self::RC_RATES[$vatType]);
+        return in_array($vatType, self::validVatTypes(), true);
     }
 
     /**
@@ -155,10 +184,16 @@ final class JournalRules
     /**
      * EUE-036/042: alle Prüfungen einer Buchungszeile.
      *
+     * Der optionale Kontext ist rein datengetrieben: `web_receipt_numbers`
+     * enthält die Belegnummern der WEB-Zeilen desselben Brands/Jahres/Monats,
+     * `sv_mode` den aktiven SV-Modus. Aufrufer ohne Kontext behalten ihr
+     * bisheriges Verhalten (kein WEB-Treffer → Hinweis).
+     *
      * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>  $context
      * @return list<array{code: string, ok: bool, message: string, hint: string}>
      */
-    public static function checks(array $entry): array
+    public static function checks(array $entry, array $context = []): array
     {
         $checks = [];
         $direction = self::direction($entry);
@@ -175,14 +210,32 @@ final class JournalRules
             );
         }
 
-        if (trim((string) ($entry['category'] ?? '')) === '') {
-            $checks[] = self::check(
+        // D-107: die Kategorie ist der Name der gewählten Einnahmen-/Ausgabenart
+        // aus dem Katalog — kein Freitext und keine Belegart. Sie wird aus
+        // `kind_type` abgeleitet und muss mit der gespeicherten Art überein-
+        // stimmen. Systembuchungen tragen stattdessen einen Namen aus der
+        // geschlossenen Klasse (AfA, Entnahme, …); dieser ist regulär gültig,
+        // auch wenn ihre Art eine Katalogart wie „Dienstleistung" bleibt.
+        $category = trim((string) ($entry['category'] ?? ''));
+        $kindType = trim((string) ($entry['kind_type'] ?? ''));
+        $systemName = in_array($category, self::SYSTEM_NAMES, true);
+        $categoryMatches = $systemName || ($kindType !== '' && $kindType === $category);
+
+        $checks[] = $categoryMatches
+            ? self::check(
+                'CATEGORY',
+                true,
+                sprintf('Kategorie "%s" zugeordnet.', $category),
+                'Die Kategorie ist aus der Buchungsart bzw. der geschlossenen Systemnamensklasse abgeleitet.',
+            )
+            : self::check(
                 'CATEGORY',
                 false,
-                '⚠ Kategorie fehlt.',
-                'Bitte eine Einnahmen- oder Ausgaben-Art wählen; sonst gilt der Fallback-Code.',
+                $category === ''
+                    ? '⚠ Kategorie fehlt.'
+                    : '⚠ Kategorie passt nicht zur Buchungsart.',
+                'Bitte die Kategorie aus der gewählten Einnahmen- oder Ausgabenart übernehmen; sonst gilt der Fallback-Code.',
             );
-        }
 
         if (trim((string) ($entry['description'] ?? '')) === '') {
             $checks[] = self::check(
@@ -247,14 +300,32 @@ final class JournalRules
             );
         }
 
-        // EUE-043: KZ 9100 (Wareneingang) verlangt einen passenden WEB-Eintrag.
-        if ($code === '9100') {
-            $checks[] = self::check(
-                'WEB',
-                false,
-                '⚠ Wareneingang ohne zugeordneten Lieferschein.',
-                'Bitte den Wareneingang im WEB-Panel erfassen und zuordnen.',
-            );
+        // D-108/EUE-042/043: KZ 9100 bleibt ohne WEB-Eintrag speicherbar; der
+        // Check ist datengetrieben und entfällt im FSVG-Modus vollständig.
+        // Ohne Kontext bleibt das Verhalten bestehender Aufrufer unverändert.
+        $svMode = isset($context['sv_mode']) ? strtolower(trim((string) $context['sv_mode'])) : '';
+
+        if ($code === '9100' && $svMode !== 'fsvg') {
+            $receipt = trim((string) ($entry['receipt_no'] ?? ''));
+            $webNumbers = $context['web_receipt_numbers'] ?? [];
+            $matched = is_array($webNumbers) && $receipt !== '' && in_array($receipt, array_map(
+                static fn (mixed $number): string => trim((string) $number),
+                $webNumbers,
+            ), true);
+
+            $checks[] = $matched
+                ? self::check(
+                    'WEB',
+                    true,
+                    'Wareneingang mit passendem Lieferschein zugeordnet.',
+                    'Der Wareneingang ist im WEB-Panel erfasst und zugeordnet.',
+                )
+                : self::check(
+                    'WEB',
+                    false,
+                    '⚠ Wareneingang ohne zugeordneten Lieferschein.',
+                    'Bitte den Wareneingang im WEB-Panel erfassen und zuordnen.',
+                );
         }
 
         if (self::isRental($code)) {

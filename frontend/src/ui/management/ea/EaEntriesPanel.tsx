@@ -1,8 +1,29 @@
+import { useId, useState } from 'react';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
-import { EUR_MONTHS as MONTHS, type EaEntriesResponse, type EaEntry } from '../../../logic/useEa';
+import {
+    deleteEaEntry,
+    EUR_MONTHS as MONTHS,
+    revalidateEa,
+    type EaEntriesResponse,
+    type EaEntry,
+} from '../../../logic/useEa';
+import EaEntryEditDialog from './EaEntryEditDialog';
 
 const cents = (value: number): string => formatEuro(value / 100);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Reads the server's German reason from `ApiError.info`, never from raw JSON. */
+const readServerError = (cause: unknown, fallback: string): string => {
+    const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
+    if (isRecord(info) && typeof info.error === 'string' && info.error.length > 0) return info.error;
+    if (isRecord(info) && typeof info.message === 'string' && info.message.length > 0) return info.message;
+    return fallback;
+};
 
 interface Props {
     data?: EaEntriesResponse;
@@ -24,9 +45,99 @@ const canCorrect = (entry: EaEntry): boolean => {
     return typeof entry.external_id === 'string' && entry.external_id.startsWith('invoice:');
 };
 
+interface EntryDeleteDialogProps {
+    entry: EaEntry;
+    onClose: () => void;
+}
+
+/**
+ * #93: deleting a booking is never a one-click action. The dialog names the
+ * receipt, the amount and the month, and the server audits the delete (and
+ * refuses it for a closed month).
+ */
+function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
+    const titleId = useId();
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const monthName = MONTHS[entry.month - 1] ?? String(entry.month);
+    const monthLabel = `${monthName} ${entry.year}`;
+    const amount = cents(entry.amount_cents);
+    const kindType = entry.kind_type;
+
+    const confirm = async () => {
+        if (isDeleting) return;
+        setIsDeleting(true);
+        setError(null);
+
+        try {
+            await deleteEaEntry(entry.id);
+            // Journal, summary and month view read the same key family; a failed
+            // refetch must not report the successful delete as an error.
+            await revalidateEa().catch(() => undefined);
+            onClose();
+        } catch (cause) {
+            setError(readServerError(
+                cause,
+                t`Die Buchung konnte nicht gelöscht werden. Prüfen Sie den Monatsabschluss und versuchen Sie es erneut.`,
+            ));
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+                 data-testid="ea-entry-delete-dialog"
+                 className="max-h-dvh w-full max-w-lg overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                <h3 id={titleId} className="text-xl font-semibold"><Trans>Buchung löschen?</Trans></h3>
+                <p className="mt-2">
+                    <Trans>Sie löschen die Buchung „{kindType}“ über {amount} dauerhaft. Das lässt sich nicht rückgängig machen.</Trans>
+                </p>
+
+                <dl className="mt-4 grid grid-cols-1 gap-2 rounded-box bg-base-200 p-3 text-sm sm:grid-cols-3">
+                    <div>
+                        <dt className="opacity-70"><Trans>Belegnummer</Trans></dt>
+                        <dd className="font-semibold">{entry.receipt_no?.trim() || '—'}</dd>
+                    </div>
+                    <div>
+                        <dt className="opacity-70"><Trans>Betrag</Trans></dt>
+                        <dd className="font-semibold">{amount}</dd>
+                    </div>
+                    <div>
+                        <dt className="opacity-70"><Trans>Monat</Trans></dt>
+                        <dd className="font-semibold">{monthLabel}</dd>
+                    </div>
+                </dl>
+
+                <p className="mt-3 text-sm opacity-70">
+                    <Trans>Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab.</Trans>
+                </p>
+
+                {error && (
+                    <div className="alert alert-error mt-4" role="alert"><span>{error}</span></div>
+                )}
+
+                <div className="modal-action">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isDeleting}>
+                        <Trans>Abbrechen</Trans>
+                    </button>
+                    <button type="button" className="btn btn-error btn-sm" onClick={() => void confirm()} disabled={isDeleting}>
+                        <Trans>Buchung löschen</Trans>
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function EaEntriesPanel({
     data, isLoading, error, onRetry, onCreateExpense, onCreateIncome, onCreateInvoice, onCorrect,
 }: Props) {
+    const [editTarget, setEditTarget] = useState<EaEntry | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<EaEntry | null>(null);
+
     if (isLoading) {
         return (
             <div className="card bg-base-100 border border-base-300 shadow-sm" role="status">
@@ -38,7 +149,7 @@ export default function EaEntriesPanel({
         );
     }
 
-    if (error || !data) {
+    if (!data) {
         return (
             <div className="card bg-base-100 border border-base-300 shadow-sm" role="alert">
                 <div className="card-body p-6">
@@ -76,6 +187,21 @@ export default function EaEntriesPanel({
                         </button>
                     </div>
                 </div>
+
+                {/*
+                 * A background revalidation may fail while the last loaded list
+                 * is still valid — that is a notice, never a replacement for the
+                 * bookings. A successful write revalidates the same keys, which
+                 * clears the SWR error again.
+                 */}
+                {error ? (
+                    <div className="alert alert-error mt-4" role="alert" data-testid="ea-entries-refresh-error">
+                        <span><Trans>Die Buchungen konnten nicht aktualisiert werden. Der zuletzt geladene Stand bleibt sichtbar.</Trans></span>
+                        <button type="button" className="btn btn-sm" onClick={onRetry}>
+                            <Trans>Erneut laden</Trans>
+                        </button>
+                    </div>
+                ) : null}
 
                 {data.entries.length === 0 ? (
                     <p className="opacity-70 mt-4">
@@ -115,12 +241,22 @@ export default function EaEntriesPanel({
                                                 ))}
                                             </div>
                                         )}
-                                        {canCorrect(entry) && (
-                                            <button type="button" className="btn btn-outline btn-xs"
-                                                onClick={() => onCorrect(entry)}>
-                                                <Trans>Korrektur</Trans>
+                                        <div className="flex flex-wrap gap-1">
+                                            <button type="button" className="btn btn-ghost btn-xs"
+                                                onClick={() => setEditTarget(entry)}>
+                                                <Trans>Bearbeiten</Trans>
                                             </button>
-                                        )}
+                                            <button type="button" className="btn btn-ghost btn-xs"
+                                                onClick={() => setDeleteTarget(entry)}>
+                                                <Trans>Löschen</Trans>
+                                            </button>
+                                            {canCorrect(entry) && (
+                                                <button type="button" className="btn btn-outline btn-xs"
+                                                    onClick={() => onCorrect(entry)}>
+                                                    <Trans>Korrektur</Trans>
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 </article>
                             ))}
@@ -162,12 +298,22 @@ export default function EaEntriesPanel({
                                                 ))}
                                             </td>
                                             <td>
-                                                {canCorrect(entry) && (
-                                                    <button type="button" className="btn btn-outline btn-xs"
-                                                        onClick={() => onCorrect(entry)}>
-                                                        <Trans>Korrektur</Trans>
+                                                <div className="flex flex-wrap gap-1">
+                                                    <button type="button" className="btn btn-ghost btn-xs"
+                                                        onClick={() => setEditTarget(entry)}>
+                                                        <Trans>Bearbeiten</Trans>
                                                     </button>
-                                                )}
+                                                    <button type="button" className="btn btn-ghost btn-xs"
+                                                        onClick={() => setDeleteTarget(entry)}>
+                                                        <Trans>Löschen</Trans>
+                                                    </button>
+                                                    {canCorrect(entry) && (
+                                                        <button type="button" className="btn btn-outline btn-xs"
+                                                            onClick={() => onCorrect(entry)}>
+                                                            <Trans>Korrektur</Trans>
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -175,6 +321,13 @@ export default function EaEntriesPanel({
                             </table>
                         </div>
                     </>
+                )}
+
+                {editTarget && (
+                    <EaEntryEditDialog entry={editTarget} onClose={() => setEditTarget(null)}/>
+                )}
+                {deleteTarget && (
+                    <EntryDeleteDialog entry={deleteTarget} onClose={() => setDeleteTarget(null)}/>
                 )}
             </div>
         </div>

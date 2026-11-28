@@ -1,0 +1,362 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { calculateEaTravel, type EaReference, type EaTravelResult } from '../../../../logic/useEa';
+import {
+    createEaTravelTrip,
+    deleteEaTravelTrip,
+    useEaTravelTrips,
+    type EaTravelTrip,
+} from '../../../../logic/eaTravelApi';
+import { renderWithProviders } from '../../../../test-setup';
+import EaTravelPanel from '../EaTravelPanel';
+
+vi.mock('../../../../logic/useEa', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
+    return {
+        ...actual,
+        calculateEaTravel: vi.fn(),
+    };
+});
+
+vi.mock('../../../../logic/eaTravelApi', () => ({
+    createEaTravelTrip: vi.fn(),
+    deleteEaTravelTrip: vi.fn(),
+    useEaTravelTrips: vi.fn(),
+}));
+
+function swrResult<R>(data: unknown, mutate: () => Promise<unknown> = vi.fn()): R {
+    return {data, error: undefined, isLoading: false, mutate} as unknown as R;
+}
+
+const reference = {
+    business_year: 2026,
+    expense_kinds: [],
+    income_kinds: [],
+    vat_kinds: [],
+    vehicle_types: [{name: 'Pkw', category: 'car'}],
+    payment_methods: [],
+    projects: [],
+    travel: {
+        countries: [{country: 'Österreich', day_cents: 3000, night_cents: 1700}],
+        domestic: {day_cents: 3000, night_cents: 1700},
+    },
+    holidays: [],
+    income_tax: {
+        stages: [],
+        tax_free_threshold_cents: 1353900,
+        basic_allowance: {limit_cents: 3300000, rate_per_10000: 1500, maximum_cents: 495000},
+    },
+    social_insurance: {amounts_cents: {}, rates_per_10000: {}},
+} as unknown as EaReference;
+
+const calculated: EaTravelResult = {
+    year: 2026,
+    kilometres: 120,
+    kilometre_cents: 5000,
+    day_cents: 3000,
+    night_cents: 0,
+    total_cents: 8000,
+    business_cents: 8000,
+    deductible: true,
+};
+
+const savedTrip = (overrides: Partial<EaTravelTrip> = {}): EaTravelTrip => ({
+    id: 7,
+    year: 2026,
+    month: 1,
+    receipt_no: 'RE-1',
+    vehicle: 'Pkw',
+    kilometres: 120,
+    start_km: null,
+    end_km: null,
+    passengers: 0,
+    country: 'Österreich',
+    purpose: null,
+    e1a_code: '9160',
+    deductible: true,
+    days: 1,
+    meals: 0,
+    with_receipts: true,
+    business_share: 100,
+    kilometre_cents: 5000,
+    day_cents: 3000,
+    night_cents: 0,
+    total_cents: 8000,
+    business_cents: 8000,
+    note: null,
+    ...overrides,
+});
+
+function renderPanel(
+    trips: EaTravelTrip[],
+    mutate: () => Promise<unknown> = vi.fn(),
+    ref: EaReference = reference,
+) {
+    vi.mocked(useEaTravelTrips).mockReturnValue(swrResult<ReturnType<typeof useEaTravelTrips>>(
+        {
+            trips,
+            total_cents: trips.reduce((sum, trip) => sum + trip.total_cents, 0),
+            business_cents: trips.reduce((sum, trip) => sum + trip.business_cents, 0),
+        },
+        mutate,
+    ));
+    return renderWithProviders(<EaTravelPanel reference={ref} year={2026} month={3}/>);
+}
+
+async function calculate(user: ReturnType<typeof userEvent.setup>) {
+    const button = screen.getByRole('button', {name: 'Reisekosten berechnen'});
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await screen.findByText('Betrieblicher Anteil');
+}
+
+describe('EaTravelPanel (D-99, #120, #127)', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+        vi.mocked(calculateEaTravel).mockReset();
+        vi.mocked(calculateEaTravel).mockResolvedValue(calculated);
+        vi.mocked(createEaTravelTrip).mockReset();
+        vi.mocked(createEaTravelTrip).mockResolvedValue({trip: savedTrip()});
+        vi.mocked(deleteEaTravelTrip).mockReset();
+        vi.mocked(deleteEaTravelTrip).mockResolvedValue(undefined);
+        vi.mocked(useEaTravelTrips).mockReset();
+    });
+
+    it('ist zunächst ein Rechner ohne Speicher- oder Listeninhalt', () => {
+        renderPanel([]);
+
+        expect(screen.getByRole('heading', {name: 'Reisekosten', level: 2})).toBeVisible();
+        expect(screen.queryByRole('button', {name: 'Reise speichern'})).not.toBeInTheDocument();
+        expect(screen.getByText('Noch keine Reise für diesen Monat gespeichert.')).toBeVisible();
+    });
+
+    it('berechnet mit Jahr und Monat aus dem Cockpit statt mit einer Konstante', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await calculate(user);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            year: 2026,
+            month: 3,
+            vehicle: 'Pkw',
+            country: 'Österreich',
+            purpose: 'Geschäftlich',
+        }));
+        expect(screen.getByText('Reise speichern', {selector: 'h3'})).toBeVisible();
+    });
+
+    it('prüft die Grenzen von Mitfahrern, Tagen und Kilometern am Feld (#120)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        const passengers = screen.getByLabelText('Mitfahrer');
+        expect(passengers).toHaveAttribute('max', '6');
+        await user.clear(passengers);
+        await user.type(passengers, '7');
+        expect(await screen.findByText('Bitte 0 bis 6 Mitfahrer angeben')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+
+        await user.clear(passengers);
+        await user.type(passengers, '6');
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeEnabled());
+
+        const days = screen.getByLabelText('Tage');
+        expect(days).toHaveAttribute('max', '366');
+        await user.clear(days);
+        await user.type(days, '367');
+        expect(await screen.findByText('Bitte 1 bis 366 Reisetage angeben')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+
+        await user.clear(days);
+        await user.type(days, '0');
+        expect(await screen.findByText('Bitte 1 bis 366 Reisetage angeben')).toBeVisible();
+
+        await user.clear(days);
+        await user.type(days, '2');
+        const kilometres = screen.getByLabelText('Kilometer');
+        await user.clear(kilometres);
+        await user.type(kilometres, '-1');
+        expect(await screen.findByText('Bitte eine Kilometerzahl zwischen 0 und 1.000.000 angeben')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+        expect(calculateEaTravel).not.toHaveBeenCalled();
+    });
+
+    it('erfasst die Reiseveranlassung; privat setzt den Betriebsanteil auf 0 (#127)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        const purpose = screen.getByLabelText('Reiseveranlassung');
+        expect(purpose).toHaveValue('Geschäftlich');
+        await user.selectOptions(purpose, 'Privat');
+
+        const share = screen.getByLabelText('Betriebsanteil (%)');
+        expect(share).toHaveValue(0);
+        expect(share).toHaveAttribute('readonly');
+        expect(screen.getByTestId('ea-travel-private-hint')).toHaveTextContent('Private Reisen sind nicht abziehbar');
+
+        await calculate(user);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            purpose: 'Privat',
+            business_share: 0,
+        }));
+    });
+
+    it('stellt den Betriebsanteil beim Wechsel zurück auf geschäftlich wieder her (#127)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        const purpose = screen.getByLabelText('Reiseveranlassung');
+        await user.selectOptions(purpose, 'Privat');
+        await user.selectOptions(purpose, 'Geschäftlich');
+
+        expect(screen.getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
+        expect(screen.queryByTestId('ea-travel-private-hint')).not.toBeInTheDocument();
+    });
+
+    it('verlangt beim Speichern eine Belegnummer und blockiert den Button (#120)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await calculate(user);
+
+        const saveButton = screen.getByRole('button', {name: 'Reise speichern'});
+        expect(saveButton).toBeDisabled();
+        expect(screen.getByTestId('ea-travel-receipt-error')).toHaveTextContent('Bitte eine Belegnummer angeben.');
+
+        await user.type(screen.getByLabelText(/Belegnummer/), 'RE-2026-3');
+
+        expect(screen.queryByTestId('ea-travel-receipt-error')).not.toBeInTheDocument();
+        expect(saveButton).toBeEnabled();
+        expect(createEaTravelTrip).not.toHaveBeenCalled();
+    });
+
+    it('speichert die geprüfte Reise mit Belegnummer und aktualisiert die Liste', async () => {
+        const user = userEvent.setup();
+        const mutate = vi.fn().mockResolvedValue(undefined);
+        renderPanel([], mutate);
+
+        await calculate(user);
+        await user.type(screen.getByLabelText(/Belegnummer/), 'RE-2026-3');
+        await user.click(screen.getByRole('button', {name: 'Reise speichern'}));
+
+        expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
+            year: 2026,
+            month: 3,
+            vehicle: 'Pkw',
+            country: 'Österreich',
+            kilometres: 100,
+            purpose: 'Geschäftlich',
+            receipt_no: 'RE-2026-3',
+        }));
+        expect(await screen.findByText('Reise gespeichert.')).toBeVisible();
+        expect(mutate).toHaveBeenCalled();
+    });
+
+    it('listet gespeicherte Reisen und löscht sie nach Bestätigung', async () => {
+        const user = userEvent.setup();
+        const mutate = vi.fn().mockResolvedValue(undefined);
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        renderPanel([savedTrip()], mutate);
+
+        expect(screen.getByText('RE-1')).toBeVisible();
+        expect(screen.getAllByText(/80,00/).length).toBeGreaterThan(0);
+
+        await user.click(screen.getByRole('button', {name: 'Reise RE-1 löschen'}));
+
+        expect(deleteEaTravelTrip).toHaveBeenCalledWith(7);
+        expect(mutate).toHaveBeenCalled();
+    });
+
+    it('zeigt die gespeicherte Reise in der Liste, auch wenn sie privat war (#127)', () => {
+        renderPanel([savedTrip({purpose: 'Privat', business_cents: 0})]);
+
+        const row = screen.getByTestId('ea-travel-trip-7');
+        expect(within(row).getByText('RE-1')).toBeVisible();
+        expect(within(row).getByText('0,00 €')).toBeVisible();
+    });
+
+    it('löscht nicht, wenn die Bestätigung abgelehnt wird', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(window, 'confirm').mockReturnValue(false);
+        renderPanel([savedTrip()]);
+
+        await user.click(screen.getByRole('button', {name: 'Reise RE-1 löschen'}));
+
+        expect(deleteEaTravelTrip).not.toHaveBeenCalled();
+    });
+
+    it('zeigt den Status der 5-Tage-Regel und den gekappten Tagesgeldbetrag (#142)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            day_cents: 15000,
+            night_cents: 10200,
+            total_cents: 30200,
+            business_cents: 30200,
+        });
+        renderPanel([]);
+
+        const days = screen.getByLabelText('Tage');
+        await user.clear(days);
+        await user.type(days, '7');
+        await calculate(user);
+
+        expect(screen.getByTestId('ea-travel-rule-status'))
+            .toHaveTextContent('5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt.');
+        // The capped amount comes from the server result, not from a client recalculation.
+        expect(screen.getByText('150,00 €')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeInTheDocument();
+    });
+
+    it('meldet die 15-Nächte-Kappung bei längeren Reisen (#142)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            day_cents: 15000,
+            night_cents: 25500,
+            total_cents: 45500,
+            business_cents: 45500,
+        });
+        renderPanel([]);
+
+        const days = screen.getByLabelText('Tage');
+        await user.clear(days);
+        await user.type(days, '20');
+        await calculate(user);
+
+        expect(screen.getByTestId('ea-travel-rule-status')).toHaveTextContent(
+            '5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt.',
+        );
+    });
+
+    it('zeigt bei einer kurzen Reise den Status innerhalb der Grenzen (#142)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await calculate(user);
+
+        expect(screen.getByTestId('ea-travel-rule-status')).toHaveTextContent(
+            '5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten.',
+        );
+    });
+
+    it('meldet ein unbekanntes Transportmittel und blockiert das Speichern (#144)', () => {
+        renderPanel([], vi.fn(), {
+            ...reference,
+            vehicle_types: [],
+        } as unknown as EaReference);
+
+        expect(screen.getByTestId('ea-travel-vehicle-unknown'))
+            .toHaveTextContent('Transportmittel ist im Katalog nicht definiert.');
+        // No silent fallback: the select stays empty and no request is prepared.
+        const vehicle = screen.getByLabelText('Fahrzeug') as HTMLSelectElement;
+        expect(vehicle.tagName).toBe('SELECT');
+        expect(vehicle.options).toHaveLength(0);
+        expect(vehicle.value).toBe('');
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+        expect(calculateEaTravel).not.toHaveBeenCalled();
+    });
+});

@@ -10,11 +10,14 @@ use App\Models\EaAuditLog;
 use App\Models\EaCustomer;
 use App\Models\EaEntry;
 use App\Models\EaProject;
+use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaKindService;
+use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -28,7 +31,10 @@ use InvalidArgumentException;
  */
 class EaEntryController extends Controller
 {
-    public function __construct(private readonly EaKindService $kinds) {}
+    public function __construct(
+        private readonly EaKindService $kinds,
+        private readonly SettingResolver $settings,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -97,9 +103,15 @@ class EaEntryController extends Controller
         'day' => ['tag', 'day'],
         'date' => ['datum', 'buchungsdatum', 'buchungstag', 'date'],
         'direction' => ['richtung', 'art', 'e/a', 'einnahme/ausgabe', 'typ', 'direction'],
-        'category' => ['kategorie', 'buchungsart', 'einnahmenart', 'ausgabenart', 'category'],
+        // D-107: diese Spalten benennen die Einnahmen-/Ausgabenart aus dem
+        // Katalog, also `kind_type`. Die Kategorie wird daraus abgeleitet,
+        // nie als eigener Freitext aus der CSV übernommen.
+        'category' => ['category'],
         'description' => ['beschreibung', 'bezeichnung', 'verwendungszweck', 'kommentar', 'text', 'description'],
-        'kind_type' => ['leistung', 'art der buchung', 'kind_type', 'buchungstyp'],
+        'kind_type' => [
+            'leistung', 'art der buchung', 'kind_type', 'buchungstyp',
+            'kategorie', 'buchungsart', 'einnahmenart', 'ausgabenart',
+        ],
         'amount' => ['betrag', 'betrag(ea)', 'brutto', 'bruttobetrag', 'betrag in ea', 'amount', 'amount_cents'],
         'business_share' => ['betriebsanteil', 'betriebsanteil(%)', 'betriebsanteil prozent', 'anteil', 'anteil(%)', 'business_share'],
         'e1a_code' => ['e1a', 'e1a kennzahl', 'kennzahl', 'kz', 'e1a_code'],
@@ -342,13 +354,26 @@ class EaEntryController extends Controller
             $day = (int) $row['day'];
         }
 
+        $kindType = $row['kind_type'] ?? $row['category'] ?? $row['description'] ?? 'Buchung';
+        $category = $row['category'] ?? null;
+        if ($category !== null && ! isset($row['kind_type'])) {
+            // D-110: die englische Spalte `category` benennt die Art. Ein
+            // Legacy-Name wird über den Katalog auf den kanonischen Namen
+            // aufgelöst, bevor validateEntry die Kategorie prüft; der rohe
+            // Alias wäre sonst ein 422 gegen die abgeleitete Kategorie.
+            $category = $this->catalogueKind((string) $kindType)['type'] ?? $category;
+        }
+
         return [
             'year' => $year,
             'month' => $month,
             'day' => $day,
             'direction' => $this->parseCsvDirection($row['direction'] ?? ''),
-            'kind_type' => $row['kind_type'] ?? $row['category'] ?? $row['description'] ?? 'Buchung',
-            'category' => $row['category'] ?? null,
+            // D-107: die CSV-Spalte „Kategorie" benennt die Art. Ein
+            // mitgelieferter `category`-Wert wird von validateEntry gegen die
+            // daraus abgeleitete Kategorie geprüft, nie als Freitext übernommen.
+            'kind_type' => $kindType,
+            'category' => $category,
             'description' => $row['description'] ?? null,
             'e1a_code' => $row['e1a_code'] ?? null,
             'business_share' => isset($row['business_share']) && $row['business_share'] !== ''
@@ -472,12 +497,22 @@ class EaEntryController extends Controller
             'day' => 'required|integer|min:1|max:31',
             'direction' => 'required|in:income,expense',
             'kind_type' => 'required|string|max:190',
-            'category' => 'nullable|string|max:190',
-            'description' => 'nullable|string|max:190',
+            // D-107: die Kategorie ist Pflicht, wird aber serverseitig aus der
+            // Katalogart gesetzt. Ein mitgesendeter, abweichender Wert ist ein
+            // 422; ein fehlender Wert ist erlaubt.
+            'category' => ['nullable', 'string', 'max:190'],
+            'description' => 'required|string|max:190',
             'e1a_code' => 'nullable|string|max:8',
             'business_share' => 'required|integer|min:0|max:100|multiple_of:5',
-            'amount_cents' => 'required|integer|min:0',
-            'vat_kind' => 'nullable|string|max:64',
+            // Korrekturbuchungen sind negativ (z. B. −70,00 € R-2026-005,
+            // −5,00 € A1-GUT). 0 bleibt wie bisher zulässig; nur der Betrag
+            // ist ganzzahlig in Cent, das Vorzeichen ist Teil der Buchung.
+            'amount_cents' => 'required|integer',
+            // EUE-042: nur die gepinnten USt-Arten; '' bedeutet „nicht gesetzt“.
+            'vat_kind' => [
+                'nullable', 'string', 'max:64',
+                Rule::in(array_merge([''], JournalRules::validVatTypes())),
+            ],
             'payment_method' => 'nullable|string|max:64',
             'ea_project_id' => 'nullable|integer',
             'ea_customer_id' => 'nullable|integer',
@@ -504,28 +539,78 @@ class EaEntryController extends Controller
             EaCustomer::forCurrentBrand()->findOrFail((int) $data['ea_customer_id']);
         }
 
-        // Portal #81, Entscheidungspunkt 3: die Richtung ist aus der verwalteten
-        // Buchungsart ableitbar und wird serverseitig fail-closed geprüft. Nur
-        // kuratierte Arten (genau eine der beiden Listen) tragen diese Aussage;
-        // unbekannte Freitext-Arten aus CSV-Import und Altdaten bleiben
-        // zulässig, weil sie keiner Liste zugeordnet werden können.
-        $expectedDirection = $this->kinds->directionFor((string) $data['kind_type']);
+        // D-107: die Art muss eine definierte, eindeutige Katalogzeile des
+        // aktuellen Brands sein. Freitexte aus Altdaten bleiben über CSV/Modell
+        // lesbar, aber neue API-Schreibpfade fallen closed. Die Kategorie und
+        // — falls nicht ausdrücklich übermittelt — die Kennzahl kommen aus
+        // genau dieser Zeile, nicht aus dem Freitext oder dem Fallback 9230.
+        $kind = $this->catalogueKind((string) $data['kind_type']);
 
-        if ($expectedDirection !== null && $expectedDirection !== $data['direction']) {
+        if ($kind === null) {
+            throw ValidationException::withMessages([
+                'kind_type' => sprintf(
+                    'Die Buchungsart "%s" ist keine definierte Einnahmen- oder Ausgabenart im Katalog.',
+                    $data['kind_type'],
+                ),
+            ]);
+        }
+
+        if ($kind['direction'] !== $data['direction']) {
             throw ValidationException::withMessages([
                 'direction' => sprintf(
                     'Die Buchungsart "%s" ist eine %s; die Richtung kann nicht "%s" sein.',
-                    $data['kind_type'],
-                    $expectedDirection === 'income' ? 'Einnahmenart' : 'Ausgabenart',
+                    $kind['type'],
+                    $kind['direction'] === 'income' ? 'Einnahmenart' : 'Ausgabenart',
                     $data['direction'],
                 ),
             ]);
+        }
+
+        if (isset($data['category'])
+            && trim((string) $data['category']) !== ''
+            && trim((string) $data['category']) !== $kind['type']) {
+            throw ValidationException::withMessages([
+                'category' => sprintf(
+                    'Die Kategorie muss "%s" aus der gewählten Art sein; "%s" ist nicht zulässig.',
+                    $kind['type'],
+                    (string) $data['category'],
+                ),
+            ]);
+        }
+
+        $data['kind_type'] = $kind['type'];
+        $data['category'] = $kind['type'];
+
+        if ((! isset($data['e1a_code']) || $data['e1a_code'] === '')
+            && is_string($kind['e1a'])) {
+            // E1B-Codes behalten zwingend ihr Präfix: `E1Statement` und
+            // `JournalRules::isRental()` lesen die Zugehörigkeit daraus. Ein
+            // nacktes 9460 würde sonst als E1A/9040 gebucht.
+            if (preg_match('/^E1B\s*(\d{4})/iu', $kind['e1a'], $matches) === 1) {
+                $data['e1a_code'] = 'E1B '.$matches[1];
+            } elseif (preg_match('/\A\d+/', $kind['e1a'], $matches) === 1) {
+                $data['e1a_code'] = mb_substr($matches[0], 0, 8);
+            }
         }
 
         $data['day'] = (int) $data['day'];
         $data['receipt_no'] = trim((string) $data['receipt_no']);
 
         return $data;
+    }
+
+    /**
+     * Eindeutige Katalogzeile der Art im aktuellen Brand. Der Service löst
+     * neben den gepflegten Namen auch überlieferte Aliase (z. B.
+     * „Laptop 40% privat" → „Laptop") eindeutig auf; mehrdeutige oder
+     * unbekannte Namen liefern null und werden vom Aufrufer als 422 abgelehnt.
+     * Gespeichert wird der kanonische Name als Namens-Snapshot.
+     *
+     * @return array{direction: string, type: string, e1a: string|null}|null
+     */
+    private function catalogueKind(string $kindType): ?array
+    {
+        return $this->kinds->resolveKind($kindType);
     }
 
     /**
@@ -623,6 +708,10 @@ class EaEntryController extends Controller
     }
 
     /**
+     * Betriebsbetrag als ganze Cent. `Share::apply()` rechnet über
+     * `Money::divideCents()` und erhält das Vorzeichen: ein negativer Betrag
+     * (Korrekturbuchung) wird nicht auf 0 geklemmt und nicht doppelt negiert.
+     *
      * @param  array<string, mixed>  $data
      */
     private function businessAmount(array $data): int
@@ -650,6 +739,30 @@ class EaEntryController extends Controller
                 'business_amount_cents' => $entry->business_amount_cents,
             ],
         ]);
+    }
+
+    /**
+     * D-108/EUE-042/043: der WEB-Check wird aus echten WEB-Zeilen desselben
+     * Brands/Jahres/Monats beantwortet; im FSVG-Modus entfällt er. Aufrufer
+     * ohne diesen Kontext (z. B. die Monatsauswertung) behalten ihr Verhalten.
+     *
+     * @return array{web_receipt_numbers: list<string>, sv_mode: string}
+     */
+    private function journalContext(EaEntry $entry): array
+    {
+        $webReceiptNumbers = EaWarehouseEntry::forCurrentBrand()
+            ->where('year', $entry->year)
+            ->where('month', $entry->month)
+            ->pluck('receipt_no')
+            ->filter(static fn (mixed $number): bool => is_string($number) && trim($number) !== '')
+            ->map(static fn (string $number): string => trim($number))
+            ->values()
+            ->all();
+
+        return [
+            'web_receipt_numbers' => $webReceiptNumbers,
+            'sv_mode' => (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg'),
+        ];
     }
 
     /**
@@ -683,7 +796,10 @@ class EaEntryController extends Controller
                 && str_starts_with($entry->external_id, 'invoice:'),
             'note' => $entry->note,
             'checks' => class_exists(JournalRules::class)
-                ? JournalRules::checks(array_merge($entry->toArray(), ['kind' => $entry->direction]))
+                ? JournalRules::checks(
+                    array_merge($entry->toArray(), ['kind' => $entry->direction]),
+                    $this->journalContext($entry),
+                )
                 : [],
         ];
     }

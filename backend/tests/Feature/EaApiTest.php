@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\EaAsset;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaProject;
@@ -60,7 +61,7 @@ class EaApiTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('business_year', 2026);
         $response->assertJsonPath('units.money', 'cents');
-        $response->assertJsonCount(34, 'expense_kinds');
+        $response->assertJsonCount(39, 'expense_kinds');
         $response->assertJsonCount(9, 'income_kinds');
         $response->assertJsonCount(7, 'vat_kinds');
         $response->assertJsonCount(174, 'travel.countries');
@@ -145,6 +146,7 @@ class EaApiTest extends TestCase
             'day' => 5,
             'direction' => 'expense',
             'kind_type' => 'Software',
+            'description' => 'Software-Abo',
             'e1a_code' => '9190',
             'business_share' => 60,
             'amount_cents' => 10000,
@@ -154,6 +156,10 @@ class EaApiTest extends TestCase
         $response->assertCreated();
         $response->assertJsonPath('entry.business_amount_cents', 6000);
         $response->assertJsonPath('entry.amount_cents', 10000);
+        // D-107: Kategorie und Kennzahl stammen aus derselben Katalogzeile.
+        $response->assertJsonPath('entry.kind_type', 'Software');
+        $response->assertJsonPath('entry.category', 'Software');
+        $response->assertJsonPath('entry.e1a_code', '9190');
 
         $this->assertDatabaseHas('ea_entries', [
             'business_share' => 60,
@@ -179,6 +185,7 @@ class EaApiTest extends TestCase
             'month' => 5,
             'direction' => 'expense',
             'kind_type' => 'Software',
+            'description' => 'Software-Abo',
             'business_share' => 60,
             'amount_cents' => 10000,
         ];
@@ -272,8 +279,10 @@ class EaApiTest extends TestCase
     }
 
     /**
-     * EUE-053/058: die AV-Hinweise sind Antwortfelder, keine 422-Fehler, und
-     * die AfA-KZ-Whitelist kommt aus dem gepinnten Regeltext (nicht hartcodiert).
+     * EUE-053/058: neue Eingaben mit einer Kategorie ohne AfA-Kennzahl oder
+     * einem Kaufdatum im Zukunftsjahr lehnt #121/D-104 mit 422 ab; die
+     * AfA-KZ-Whitelist kommt aus dem gepinnten Regeltext (nicht hartcodiert).
+     * Für Altbestand bleiben die Hinweise Antwortfelder.
      */
     public function test_asset_exposes_pinned_afa_and_future_year_warnings(): void
     {
@@ -290,25 +299,59 @@ class EaApiTest extends TestCase
             'method' => 'linear',
         ];
 
-        $bad = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
-            [...$payload, 'category' => 'Wareneinkäufe']);
-        $bad->assertCreated();
-        $bad->assertJsonPath('asset.warnings.0.code', 'EUE-053');
-        $bad->assertJsonPath('asset.warnings.0.text', '⚠ Ausgaben-Art muss zu einer AfA-Kennzahl zugeordnet sein');
-        $bad->assertJsonPath('asset.warnings.1.code', 'EUE-058');
-        $bad->assertJsonPath('asset.warnings.1.text', '⚠ Jahr liegt in der Zukunft');
+        $badCategory = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
+            [...$payload, 'purchase_date' => '2026-01-15', 'category' => 'Wareneinkäufe']);
+        $badCategory->assertUnprocessable();
+        $badCategory->assertJsonPath(
+            'errors.category.0',
+            'Die Kategorie ist keiner AfA-Kennzahl zugeordnet. Bitte eine Kategorie aus dem AfA-Katalog wählen.',
+        );
 
-        $good = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
+        $future = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
             [...$payload, 'category' => 'Firmen-Drucker']);
+        $future->assertUnprocessable();
+        $future->assertJsonPath(
+            'errors.purchase_date.0',
+            'Das Kaufdatum darf nicht in einem Jahr nach dem aktuellen Buchungsjahr liegen.',
+        );
+
+        // Die Whitelist akzeptiert eine echte AfA-Kategorie; im laufenden Jahr
+        // entsteht weder ein EUE-053- noch ein EUE-058-Hinweis.
+        $good = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
+            [...$payload, 'purchase_date' => '2026-01-15', 'category' => 'Firmen-Drucker']);
         $good->assertCreated();
-        $good->assertJsonCount(1, 'asset.warnings');
-        $good->assertJsonPath('asset.warnings.0.code', 'EUE-058');
+        $goodCodes = array_column($good->json('asset.warnings'), 'code');
+        $this->assertNotContains('EUE-053', $goodCodes);
+        $this->assertNotContains('EUE-058', $goodCodes);
+
+        // Altbestand: direkt angelegte Zeilen (vor #121) bleiben lesbar und
+        // tragen die Hinweise unverändert als Antwortfeld.
+        $legacy = EaAsset::create([
+            'brand' => BrandRegistry::currentId(),
+            'name' => 'Altbestand Drucker',
+            'invoice_no' => 'R-2-ALT',
+            'supplier' => 'Fotohandel',
+            'purchase_date' => '2027-01-15',
+            'cost_cents' => 200000,
+            'useful_life_years' => 5,
+            'business_share' => 100,
+            'method' => 'linear',
+            'category' => 'Wareneinkäufe',
+        ]);
+
+        $list = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
+        $list->assertOk();
+        $warnings = collect(collect($list->json('assets'))->firstWhere('id', $legacy->id)['warnings'])->keyBy('code');
+
+        $this->assertSame('⚠ Ausgaben-Art muss zu einer AfA-Kennzahl zugeordnet sein', $warnings['EUE-053']['text']);
+        $this->assertSame('⚠ Jahr liegt in der Zukunft', $warnings['EUE-058']['text']);
     }
 
     /**
      * EUE-058: "Jahr liegt in der Zukunft" vergleicht gegen das laufende
      * Buchungsjahr, nicht gegen das letzte gepinnte Regeljahr. In 2027 ist ein
-     * 2027 gekauftes Gut kein Zukunftsfall.
+     * 2027 gekauftes Gut kein Zukunftsfall (#121: das Zukunftsjahr selbst ist
+     * bei neuen Eingaben ein 422).
      */
     public function test_eue_058_compares_the_purchase_year_with_the_current_booking_year(): void
     {
@@ -336,8 +379,31 @@ class EaApiTest extends TestCase
             'invoice_no' => 'R-4',
             'purchase_date' => '2028-01-15',
         ]);
-        $future->assertCreated();
-        $this->assertContains('EUE-058', array_column($future->json('asset.warnings'), 'code'));
+        $future->assertUnprocessable();
+        $future->assertJsonPath(
+            'errors.purchase_date.0',
+            'Das Kaufdatum darf nicht in einem Jahr nach dem aktuellen Buchungsjahr liegen.',
+        );
+
+        // Altbestand aus der Zeit vor #121: der Hinweis bleibt als Antwortfeld
+        // sichtbar, obwohl neue Eingaben mit diesem Datum abgelehnt werden.
+        $legacy = EaAsset::create([
+            'brand' => BrandRegistry::currentId(),
+            'name' => 'Drucker 2028 Altbestand',
+            'invoice_no' => 'R-4-ALT',
+            'supplier' => 'Fotohandel',
+            'purchase_date' => '2028-01-15',
+            'cost_cents' => 200000,
+            'useful_life_years' => 5,
+            'business_share' => 100,
+            'method' => 'linear',
+            'category' => 'Firmen-Drucker',
+        ]);
+
+        $list = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
+        $list->assertOk();
+        $codes = array_column(collect($list->json('assets'))->firstWhere('id', $legacy->id)['warnings'], 'code');
+        $this->assertContains('EUE-058', $codes);
     }
 
     public function test_degressive_comparison_matches_the_pinned_example(): void

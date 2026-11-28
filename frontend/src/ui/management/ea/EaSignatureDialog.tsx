@@ -15,6 +15,12 @@ interface Props {
     year: number;
     month: number;
     documents: EaDocument[];
+    /**
+     * #123: client-side completeness pre-check of the month, derived by the
+     * panel from the loaded month data and documents. The API stays the
+     * fallback for everything the browser cannot see (e.g. warehouse rows).
+     */
+    missingReceipts?: {receipts: string[]; count: number} | null;
     onClose: () => void;
     /** Called after the server accepted the record; `isTest` marks a test provider. */
     onSigned: (isTest: boolean) => void;
@@ -63,10 +69,24 @@ const readCompletenessFailure = (cause: unknown): CompletenessFailure | null => 
     return {message, missing};
 };
 
+/**
+ * The same German sentence the API answers with (#91): the pre-check must name
+ * the month, the count and the missing receipt numbers, not just a generic
+ * hint. `07/` uses the API's zero-padded month format.
+ */
+const buildPrecheckFailure = (year: number, month: number, missing: string[], count: number): CompletenessFailure => {
+    const monthKey = `${String(month).padStart(2, '0')}/${year}`;
+    return {
+        message: t`Der Monat ${monthKey} ist unvollständig: ${count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.`,
+        missing,
+    };
+};
+
 export default function EaSignatureDialog({
     year,
     month,
     documents,
+    missingReceipts = null,
     onClose,
     onSigned,
     onOpenReceipts,
@@ -77,17 +97,29 @@ export default function EaSignatureDialog({
     const [failure, setFailure] = useState<CompletenessFailure | null>(null);
     const [genericError, setGenericError] = useState<string | null>(null);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const {register, handleSubmit, control, formState: {errors}} = useForm<FormValues>({
+    const {register, handleSubmit, control, formState: {errors, touchedFields, isSubmitted, isValid}} = useForm<FormValues>({
         resolver: zodResolver(schema),
         defaultValues: {provider: '', documentId: '', note: ''},
         mode: 'onTouched',
     });
+    // #99: Fehler erst nach Berühren/Verlassen oder einem Submit-Versuch.
+    const showError = (field: keyof FormValues): boolean =>
+        touchedFields[field] === true || isSubmitted;
     const provider = useWatch({control, name: 'provider'}) ?? '';
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const missingList = failure ? failure.missing.join(', ') : '';
 
     const submit = async (values: FormValues) => {
         if (isSaving) return;
+
+        // #123: if the already loaded data already proves an incomplete month,
+        // say so before the request; the API stays the fallback for the rest.
+        if (missingReceipts !== null && missingReceipts.count > 0) {
+            setGenericError(null);
+            setFailure(buildPrecheckFailure(year, month, missingReceipts.receipts, missingReceipts.count));
+            return;
+        }
+
         setIsSaving(true);
         setFailure(null);
         setGenericError(null);
@@ -136,7 +168,7 @@ export default function EaSignatureDialog({
                                 <option value="signaturdienst"><Trans>Signaturdienst</Trans></option>
                                 <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
                             </select>
-                            {errors.provider && (
+                            {showError('provider') && errors.provider && (
                                 <span className="text-error text-xs mt-1">{errors.provider.message}</span>
                             )}
                         </label>
@@ -153,7 +185,7 @@ export default function EaSignatureDialog({
                             <span className="label-text"><Trans>Notiz</Trans></span>
                             <input type="text" className="input input-bordered" maxLength={2000}
                                    {...register('note')}/>
-                            {errors.note && (
+                            {showError('note') && errors.note && (
                                 <span className="text-error text-xs mt-1">{errors.note.message}</span>
                             )}
                         </label>
@@ -213,7 +245,7 @@ export default function EaSignatureDialog({
                         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving}>
                             <Trans>Abbrechen</Trans>
                         </button>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving}
                                 data-testid="ea-signature-confirm">
                             <Trans>Vorhandene Signatur erfassen</Trans>
                         </button>

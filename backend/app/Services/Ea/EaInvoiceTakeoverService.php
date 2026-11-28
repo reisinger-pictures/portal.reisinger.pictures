@@ -87,6 +87,9 @@ class EaInvoiceTakeoverService
             'direction' => 'income',
             'kind_type' => self::KIND_TYPE,
             'category' => self::CATEGORY,
+            // #118: auch automatisch übernommene Rechnungen brauchen eine
+            // Beschreibung, damit das Journal keinen DESCRIPTION-Hinweis trägt.
+            'description' => self::description($data->invoiceNumber),
             'e1a_code' => ReferenceTables::INCOME_FALLBACK_E1A,
             'business_share' => self::BUSINESS_SHARE,
             'amount_cents' => $data->amountCents,
@@ -99,6 +102,12 @@ class EaInvoiceTakeoverService
         $this->audit('invoice_takeover_created', $entry, $data);
 
         return $entry;
+    }
+
+    /** #118: die Beschreibung ist aus der Rechnungsnummer ableitbar. */
+    private static function description(string $invoiceNumber): string
+    {
+        return mb_substr('Rechnung '.$invoiceNumber, 0, 190);
     }
 
     /**

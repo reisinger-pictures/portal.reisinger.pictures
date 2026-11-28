@@ -89,14 +89,77 @@ class TravelCalculatorTest extends TestCase
 
     public function test_five_and_fifteen_day_rule_stops_day_and_night_money(): void
     {
-        // EUE-070: ab Tag 5 kein Tagesgeld, ab Tag 15 keine Nächtigung.
+        // EUE-070 / #142: 5 Zwölftel Tagesgeld, höchstens 15 Nächte.
         $short = $this->calculator->dailyAllowancesCents('Österreich', 3, 0, true);
         $long = $this->calculator->dailyAllowancesCents('Österreich', 20, 0, true);
 
         $this->assertSame(9000, $short['day_cents']);
         $this->assertSame(5100, $short['night_cents']);
-        $this->assertSame(12000, $long['day_cents']);
-        $this->assertSame(23800, $long['night_cents']);
+        $this->assertNull($short['status']);
+        $this->assertSame(15000, $long['day_cents']);
+        $this->assertSame(25500, $long['night_cents']);
+        $this->assertSame('5/15-TAGE-REGEL erreicht', $long['status']);
+    }
+
+    public function test_allowances_cap_at_exactly_five_days_and_fifteen_nights(): void
+    {
+        // EUE-070 / FR!AL3 (5 Zwölftel), AP3/AP4 (5 bzw. 15 Nächte) — die
+        // Grenzen sind 5 und 15, nicht Grenze−1.
+        $cases = [
+            [5, 15000, 8500, null],
+            [6, 15000, 10200, '5/15-TAGE-REGEL erreicht'],
+            [15, 15000, 25500, '5/15-TAGE-REGEL erreicht'],
+            [16, 15000, 25500, '5/15-TAGE-REGEL erreicht'],
+        ];
+
+        foreach ($cases as [$days, $dayCents, $nightCents, $status]) {
+            $result = $this->calculator->dailyAllowancesCents('Österreich', $days, 0, true);
+
+            $this->assertSame($dayCents, $result['day_cents'], "Tagesgeld bei {$days} Tagen");
+            $this->assertSame($nightCents, $result['night_cents'], "Nächtigung bei {$days} Nächten");
+            $this->assertSame($status, $result['status'], "Status bei {$days} Tagen");
+        }
+    }
+
+    public function test_nights_run_out_after_fifteen_minus_previously_booked_nights(): void
+    {
+        // EUE-070 / FR!AP3/AP4: zehn bereits verbuchte Nächte lassen genau
+        // fünf weitere zu; eine sechste Nacht wird nicht mehr bezahlt.
+        $five = $this->calculator->dailyAllowancesCents('Österreich', 5, 0, true, 2026, 10);
+        $six = $this->calculator->dailyAllowancesCents('Österreich', 6, 0, true, 2026, 10);
+
+        $this->assertSame(8500, $five['night_cents']);
+        $this->assertNull($five['status']);
+        $this->assertSame(8500, $six['night_cents']);
+        $this->assertSame('5/15-TAGE-REGEL erreicht', $six['status']);
+
+        $exhausted = $this->calculator->dailyAllowancesCents('Österreich', 3, 0, true, 2026, 15);
+        $this->assertSame(0, $exhausted['night_cents']);
+        $this->assertSame('5/15-TAGE-REGEL erreicht', $exhausted['status']);
+    }
+
+    public function test_negative_booked_nights_are_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->calculator->dailyAllowancesCents('Österreich', 2, 0, true, 2026, -1);
+    }
+
+    public function test_unknown_vehicle_has_no_kilometre_rate(): void
+    {
+        // EUE-011: ohne Zuordnung bleibt das Transportmittel ohne Kilometersatz.
+        $this->assertTrue($this->calculator->hasKilometreRate('Privatauto'));
+        $this->assertFalse($this->calculator->hasKilometreRate('Raumschiff'));
+        $this->assertSame(0, $this->calculator->kilometreRateCents('Raumschiff'));
+        $this->assertSame(0, $this->calculator->kilometreAllowanceCents('Raumschiff', 120));
+        $this->assertSame(0, $this->calculator->passengerSurchargeCents('Raumschiff'));
+
+        // Die Kategorie "Andere" (z. B. Flug) hat ebenfalls keinen Satz; Tag
+        // und Nächtigung bleiben davon unberührt.
+        $this->assertSame(0, $this->calculator->kilometreAllowanceCents('Flug', 500));
+        $this->assertSame(
+            4700,
+            $this->calculator->businessTravelCostsCents('Raumschiff', 120, 0, 'Österreich', 1, 0, true, 100),
+        );
     }
 
     public function test_night_without_receipt_uses_the_flat_rate(): void

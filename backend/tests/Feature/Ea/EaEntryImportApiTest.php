@@ -63,7 +63,7 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $csv = implode("\n", [
             'Datum,Art,Kategorie,Beschreibung,Betrag,Betriebsanteil,Belegnummer',
-            '10.04.2026,Ausgabe,Büro,Papier,"1.234,56",100,B-1',
+            '10.04.2026,Ausgabe,Büromaterialien,Papier,"1.234,56",100,B-1',
             '11.04.2026,Einnahme,Dienstleistung,Honorar,"20,00",0,B-2',
         ]);
 
@@ -101,7 +101,7 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
     public function test_import_is_brand_scoped(): void
     {
         $token = $this->tokenFor();
-        $csv = "Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer\n05.05.2026;Einnahme;Art;Text;10,00;100;B-1";
+        $csv = "Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer\n05.05.2026;Einnahme;Dienstleistung;Text;10,00;100;B-1";
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
             'file' => UploadedFile::fake()->createWithContent('buchungen.csv', $csv),
@@ -205,15 +205,15 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         $csv = implode("\n", [
             'Datum;Art;Leistung;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
             // Grundzeile
-            '05.05.2026;Ausgabe;Material;Position A;10,00;100;R-10',
+            '05.05.2026;Ausgabe;Rohstoffe;Position A;10,00;100;R-10',
             // andere Art (kind_type), sonst gleich
-            '05.05.2026;Ausgabe;Porto;Position B;10,00;100;R-10',
+            '05.05.2026;Ausgabe;Wareneinkäufe;Position B;10,00;100;R-10',
             // anderer Tag, sonst gleich
-            '06.05.2026;Ausgabe;Material;Position C;10,00;100;R-10',
+            '06.05.2026;Ausgabe;Rohstoffe;Position C;10,00;100;R-10',
             // anderer Betriebsanteil, sonst gleich
-            '05.05.2026;Ausgabe;Material;Position D;10,00;50;R-10',
+            '05.05.2026;Ausgabe;Rohstoffe;Position D;10,00;50;R-10',
             // exakte Wiederholung der Grundzeile → Duplikat
-            '05.05.2026;Ausgabe;Material;Position A erneut;10,00;100;R-10',
+            '05.05.2026;Ausgabe;Rohstoffe;Position A erneut;10,00;100;R-10',
         ]);
 
         $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
@@ -231,7 +231,7 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         $entries = EaEntry::forCurrentBrand()->orderBy('id')->get();
         $this->assertCount(4, $entries);
         $this->assertSame([5, 5, 6, 5], $entries->map(static fn (EaEntry $entry): int => (int) $entry->day)->all());
-        $this->assertSame(['Material', 'Porto', 'Material', 'Material'], $entries->pluck('kind_type')->all());
+        $this->assertSame(['Rohstoffe', 'Wareneinkäufe', 'Rohstoffe', 'Rohstoffe'], $entries->pluck('kind_type')->all());
         $this->assertSame([100, 100, 100, 50], $entries->map(static fn (EaEntry $entry): int => (int) $entry->business_share)->all());
     }
 
@@ -241,13 +241,13 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         EaEntry::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'expense', 'kind_type' => 'Porto', 'business_share' => 100,
+            'direction' => 'expense', 'kind_type' => 'Software', 'business_share' => 100,
             'amount_cents' => 350, 'business_amount_cents' => 350, 'receipt_no' => 'R 4',
         ]);
 
         $csv = implode("\n", [
             'Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
-            '05.05.2026;Ausgabe;Porto;Porto;3,50;100;R  4',
+            '05.05.2026;Ausgabe;Software;Abo;3,50;100;R  4',
         ]);
 
         $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
@@ -268,13 +268,13 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         EaEntry::create([
             'brand' => self::OTHER_BRAND,
             'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Honorar', 'business_share' => 100,
+            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'business_share' => 100,
             'amount_cents' => 1000, 'business_amount_cents' => 1000, 'receipt_no' => 'R-5',
         ]);
 
         $csv = implode("\n", [
             'Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
-            '05.05.2026;Einnahme;Honorar;Honorar;10,00;100;R-5',
+            '05.05.2026;Einnahme;Dienstleistung;Honorar;10,00;100;R-5',
         ]);
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
@@ -287,5 +287,61 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
 
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
         $this->assertSame(1, EaEntry::where('brand', self::OTHER_BRAND)->count());
+    }
+
+    /** D-110: die englische `category`-Spalte löst einen Legacy-Alias der Art auf. */
+    public function test_import_resolves_a_legacy_kind_alias_from_the_english_category_column(): void
+    {
+        $token = $this->tokenFor();
+        $csv = implode("\n", [
+            'Date;Direction;Category;Description;Amount;Business Share;Receipt No',
+            '05.05.2026;Ausgabe;Drucker 40% privat;Toner;19,90;100;R-LEGACY',
+        ]);
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
+            'file' => UploadedFile::fake()->createWithContent('buchungen.csv', $csv),
+            'year' => 2026,
+            'month' => 5,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('skipped', 0)
+            ->assertJsonPath('errors', []);
+
+        $entry = EaEntry::forCurrentBrand()->firstOrFail();
+        $this->assertSame('Drucker', $entry->kind_type);
+        $this->assertSame('Drucker', $entry->category);
+        $this->assertSame('R-LEGACY', $entry->receipt_no);
+    }
+
+    /** D-107: eine unbekannte Kategorie ist ein Zeilenfehler, kein 9230-Fallback. */
+    public function test_import_skips_an_unknown_category_and_reports_its_line(): void
+    {
+        $token = $this->tokenFor();
+        $csv = implode("\n", [
+            'Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
+            '05.05.2026;Ausgabe;Software;Abo;19,90;100;R-1',
+            '06.05.2026;Ausgabe;Unbekannte Art;Abo;10,00;100;R-2',
+            '07.05.2026;Ausgabe;Wareneinkäufe;Waren;5,00;100;R-3',
+        ]);
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
+            'file' => UploadedFile::fake()->createWithContent('buchungen.csv', $csv),
+            'year' => 2026,
+            'month' => 5,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('created', 2)
+            ->assertJsonPath('skipped', 1);
+
+        $this->assertSame([3], array_column($response->json('errors'), 'line'));
+        $this->assertStringContainsString('keine definierte Einnahmen- oder Ausgabenart', (string) $response->json('errors.0.message'));
+
+        $entries = EaEntry::forCurrentBrand()->orderBy('id')->get();
+        $this->assertSame(['Software', 'Wareneinkäufe'], $entries->pluck('category')->all());
+        $this->assertSame(['9190', '9100'], $entries->pluck('e1a_code')->all());
+        $this->assertSame(['R-1', 'R-3'], $entries->pluck('receipt_no')->all());
     }
 }

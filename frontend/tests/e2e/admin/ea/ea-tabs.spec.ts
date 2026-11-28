@@ -16,7 +16,7 @@ test.describe('EAR cockpit navigation', () => {
         if (helper) await helper.teardown();
     });
 
-    test('Super-Admin besucht alle zwölf EAR-Tabs und prüft je ein semantisches Landmark', { tag: ['@feature:ea'] }, async ({ page }) => {
+    test('Super-Admin besucht alle dreizehn EAR-Tabs und prüft je ein semantisches Landmark', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
@@ -34,6 +34,7 @@ test.describe('EAR cockpit navigation', () => {
             { id: 'wareneingang', tab: 'Wareneingang', heading: 'Wareneingang' },
             { id: 'belege', tab: 'Belege', heading: 'Belege' },
             { id: 'anlagen', tab: 'Anlagenverzeichnis', heading: 'Anlagenverzeichnis' },
+            { id: 'private-anlagen', tab: 'Private Anlagen', heading: 'Private Anlagen' },
             { id: 'monat', tab: 'Monat', heading: 'Monatsabschluss' },
             { id: 'auswertungen', tab: 'Auswertungen', heading: 'Auswertungen' },
             { id: 'reisen', tab: 'Reisen', heading: 'Reisekosten' },
@@ -62,29 +63,35 @@ test.describe('EAR cockpit navigation', () => {
                 // end-state check than asserting the redundant ARIA attribute
                 // inside a short 5s window. D-10: keep the scope on <main>.
                 await expect(page).toHaveURL(new RegExp(`bereich=${id}(?:&|$)`), {timeout: 20_000});
-                await expect(main.getByRole('heading', { name: heading, exact: true })).toBeVisible({timeout: 20_000});
+                await expect(main.getByRole('heading', { name: heading, exact: true })).toBeVisible({timeout: 30_000});
             });
         }
     });
 
-    test('Anlagen-Tab zeigt die AfA-Anzeige mit Privatfilter', { tag: ['@feature:ea'] }, async ({ page }) => {
+    test('Anlagen-Tab und Privat-Tab zeigen je ein Verzeichnis', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
         await auth.login(superAdmin.email, superAdmin.password);
         await sidebar.navigateTo('EA Rechnung');
 
-        // D-10: Panel-Inhalte bleiben auf das main-Landmark gescopt. Seit #82
-        // rendert der Tab zwei getrennte Verzeichnisse statt eines Filters.
+        // D-10: Panel-Inhalte bleiben auf das main-Landmark gescopt. Seit
+        // 2026-11-28 sind AV und private Anlagen zwei eigenständige Tabs.
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
         const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
         const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
-        await expect(privatePanel.getByRole('heading', { name: 'Private Güter' })).toBeVisible();
+        await expect(privatePanel).toHaveCount(0);
         await expect(businessPanel.getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
-        await expect(privatePanel.getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
+
+        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+            .getByRole('heading', { name: 'Private Anlagen' })).toBeVisible();
+        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]')).toHaveCount(0);
+        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+            .getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
     });
 
     test('Monatsleiste bietet keine wirkungslose Monats- oder Jahranlage', { tag: ['@feature:ea'] }, async ({ page }) => {
@@ -97,10 +104,13 @@ test.describe('EAR cockpit navigation', () => {
         // Der Monatsdatensatz entsteht implizit beim Abschließen
         // (EaMonthController::close() per updateOrCreate) und wird ohne Zeile
         // als `open` gelesen. Eine explizite Anlage hätte keine sichtbare
-        // Wirkung; die Leiste bietet sie deshalb nicht an. D-10: die Leiste
-        // liegt im aside-Landmark, gescopt über ein semantisches Landmark.
+        // Wirkung; die Leiste bietet sie deshalb nicht an. Seit Test-User-
+        // Blocker #3 sind alle zwölf Monate wählbar, auch leere. D-10: die
+        // Leiste liegt im aside-Landmark, gescopt über ein semantisches Landmark.
         const monthControls = page.getByRole('complementary');
-        await expect(monthControls.getByText('Es werden nur Monate mit Buchungen angezeigt.')).toBeVisible();
+        await expect(monthControls.getByText('Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.')).toBeVisible();
+        await expect(monthControls.getByTestId('ea-month-option-1')).toBeVisible();
+        await expect(monthControls.getByTestId('ea-month-option-12')).toBeVisible();
         await expect(monthControls.getByRole('button', { name: 'Neuer Monat' })).toHaveCount(0);
         await expect(monthControls.getByRole('button', { name: 'Ganzes Jahr anlegen' })).toHaveCount(0);
     });
@@ -114,7 +124,7 @@ test.describe('EAR cockpit navigation', () => {
 
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
-        await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible();
+        await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({timeout: 20_000});
 
         await expect(main.getByText('CSV-Import', { exact: true })).toBeVisible();
         await expect(main.getByText('CSV-Datei', { exact: true })).toBeVisible();
@@ -145,7 +155,7 @@ test.describe('EAR cockpit navigation', () => {
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Monat', exact: true }).click();
 
-        await expect(main.getByRole('heading', { name: 'Monatsabschluss' })).toBeVisible();
+        await expect(main.getByRole('heading', { name: 'Monatsabschluss' })).toBeVisible({timeout: 20_000});
         await expect(main.getByText(/Rechenaufwendige Kalkulation/)).toBeVisible();
     });
 

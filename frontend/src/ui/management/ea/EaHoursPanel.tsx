@@ -1,21 +1,45 @@
 import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { createEaHour, useEaHours } from '../../../logic/useEa';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { createEaHour, useEaHours, useEaReference } from '../../../logic/useEa';
 
 interface Props {
     year: number;
     month: number;
 }
 
-interface FormState {
-    day: string;
-    hours: string;
-    project: string;
-    description: string;
-}
+// Factory, called inside the component: a `t` macro at module scope would be
+// evaluated before i18n.activate() (see main.tsx).
+const createHoursSchema = () => z.object({
+    // #119: the API stores `day` as required (1–31). The form therefore asks
+    // for it and never sends `null` any more.
+    day: z.string().refine((value) => {
+        const day = Number(value);
+        return value.trim() !== '' && Number.isInteger(day) && day >= 1 && day <= 31;
+    }, t`Tag zwischen 1 und 31 angeben`),
+    hours: z.string().refine((value) => {
+        const minutes = Math.round(Number(value.replace(',', '.')) * 60);
+        return Number.isFinite(minutes) && minutes > 0;
+    }, t`Geben Sie eine positive Stundenzahl an`),
+    project: z.string(),
+    description: z.string(),
+});
 
-const INITIAL: FormState = {day: '', hours: '', project: '', description: ''};
+type HoursFormValues = z.infer<ReturnType<typeof createHoursSchema>>;
+
+const minutesOf = (value: string): number => Math.round(Number(value.replace(',', '.')) * 60);
+
+// #119: suggest today's day of month inside the selected month, so the field is
+// never empty by default; the entry is still booked in the cockpit month.
+const initialValues = (): HoursFormValues => ({
+    day: String(new Date().getDate()),
+    hours: '',
+    project: '',
+    description: '',
+});
 
 const formatDuration = (minutes: number): string => {
     const wholeHours = Math.floor(minutes / 60);
@@ -25,21 +49,23 @@ const formatDuration = (minutes: number): string => {
 
 export default function EaHoursPanel({year, month}: Props) {
     const hours = useEaHours(year, month);
-    const [form, setForm] = useState<FormState>(INITIAL);
+    // #145: EUE-006 allows only the brand-scoped project catalogue
+    // (`reference.ea_projects`); free text no longer reaches the API.
+    const reference = useEaReference();
+    const projects = reference.data?.ea_projects ?? [];
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<HoursFormValues>({
+        resolver: zodResolver(createHoursSchema()),
+        defaultValues: initialValues(),
+        // `onChange` keeps `isValid` live for the disabled save button. With
+        // `onTouched` the last edited field stays untouched until focus moves,
+        // so the button remained disabled after all fields were filled (#116).
+        mode: 'onChange',
+    });
 
-    const minutes = Math.round(Number(form.hours.replace(',', '.')) * 60);
-    const day = Number(form.day);
-    const isValid = Number.isFinite(minutes) && minutes > 0
-        && (form.day === '' || (Number.isInteger(day) && day >= 1 && day <= 31));
-
-    const update = (key: keyof FormState, value: string) => {
-        setForm((current) => ({...current, [key]: value}));
-    };
-
-    const submit = async () => {
-        if (!isValid || isSaving) return;
+    const submit = async (values: HoursFormValues) => {
+        if (isSaving) return;
         setIsSaving(true);
         setSaveError(null);
 
@@ -47,12 +73,12 @@ export default function EaHoursPanel({year, month}: Props) {
             await createEaHour({
                 year,
                 month,
-                day: form.day === '' ? null : day,
-                minutes,
-                project: form.project === '' ? null : form.project,
-                description: form.description === '' ? null : form.description,
+                day: Number(values.day),
+                minutes: minutesOf(values.hours),
+                project: values.project.trim() === '' ? null : values.project.trim(),
+                description: values.description.trim() === '' ? null : values.description.trim(),
             });
-            setForm(INITIAL);
+            reset(initialValues());
             void hours.mutate();
         } catch {
             setSaveError(t`Die Stunden konnten nicht gespeichert werden. Prüfen Sie den Zeitraum und versuchen Sie es erneut.`);
@@ -140,23 +166,28 @@ export default function EaHoursPanel({year, month}: Props) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                     <label className="form-control">
                         <span className="label-text"><Trans>Tag</Trans></span>
-                        <input type="number" min={1} max={31} className="input input-bordered"
-                            value={form.day} onChange={(event) => update('day', event.target.value)}/>
+                        <input type="number" min={1} max={31} step={1} className="input input-bordered"
+                            {...register('day')} required/>
+                        {errors.day && <span className="text-error text-xs mt-1">{errors.day.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Stunden</Trans></span>
                         <input type="text" inputMode="decimal" className="input input-bordered"
-                            value={form.hours} onChange={(event) => update('hours', event.target.value)} required/>
+                            {...register('hours')} required/>
+                        {errors.hours && <span className="text-error text-xs mt-1">{errors.hours.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Projekt</Trans></span>
-                        <input type="text" className="input input-bordered"
-                            value={form.project} onChange={(event) => update('project', event.target.value)}/>
+                        <select className="select select-bordered" {...register('project')}>
+                            <option value=""><Trans>Kein Projekt</Trans></option>
+                            {projects.map((project) => (
+                                <option key={project.id} value={project.name}>{project.name}</option>
+                            ))}
+                        </select>
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Beschreibung</Trans></span>
-                        <input type="text" className="input input-bordered"
-                            value={form.description} onChange={(event) => update('description', event.target.value)}/>
+                        <input type="text" className="input input-bordered" {...register('description')}/>
                     </label>
                 </div>
 
@@ -165,14 +196,10 @@ export default function EaHoursPanel({year, month}: Props) {
                 )}
 
                 <div className="mt-4">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={!isValid || isSaving}>
+                    <button type="button" className="btn btn-primary btn-sm"
+                        onClick={() => void handleSubmit(submit)()} disabled={!isValid || isSaving}>
                         <Trans>Stunden speichern</Trans>
                     </button>
-                    {!isValid && (
-                        <p className="text-sm opacity-70 mt-2">
-                            <Trans>Geben Sie einen positiven Zeitwert an; der Tag ist optional.</Trans>
-                        </p>
-                    )}
                 </div>
             </div>
         </div>

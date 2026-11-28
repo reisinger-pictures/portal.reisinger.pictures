@@ -8,10 +8,12 @@ use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaHour;
+use App\Models\EaProject;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
 /**
@@ -55,8 +57,12 @@ class EaHourController extends Controller
             'month' => 'required|integer|min:1|max:12',
             'day' => 'required|integer|min:1|max:31',
             'minutes' => 'required|integer|gt:0',
-            'project' => 'nullable|string|max:190',
+            // EUE-006: die Projektliste des Brands ist die einzige zulässige
+            // Auswahl. Leer bleibt erlaubt und landet in „Ohne Projekt“.
+            'project' => ['nullable', 'string', 'max:190', Rule::in($this->projectNames())],
             'description' => 'nullable|string|max:190',
+        ], [
+            'project.in' => 'Das Projekt ist im Katalog nicht definiert.',
         ]);
 
         $hour = EaHour::create([
@@ -100,6 +106,22 @@ class EaHourController extends Controller
             'project' => $hour->project,
             'description' => $hour->description,
         ];
+    }
+
+    /**
+     * EUE-006 / #145: nur Projekte des aktuellen Brands sind buchbar. Der leere
+     * Wert bleibt ausdrücklich zulässig (Stunden ohne Projektzuordnung).
+     *
+     * @return list<string>
+     */
+    private function projectNames(): array
+    {
+        return array_merge(
+            [''],
+            EaProject::forCurrentBrand()->pluck('name')
+                ->map(static fn (mixed $name): string => (string) $name)
+                ->all(),
+        );
     }
 
     /**

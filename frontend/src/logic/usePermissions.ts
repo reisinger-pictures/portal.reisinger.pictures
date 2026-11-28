@@ -7,6 +7,14 @@ export interface Permissions {
     isAdmin: boolean;
     isPhotographer: boolean;
     isOrgAdmin: boolean;
+    /**
+     * The `accounting` role (D-98). It reaches the EA cockpit with the same
+     * write rights as an admin, but stays on its own brand and gets no other
+     * admin surface. Optional in the type because most permission fixtures
+     * predate the field; `computePermissions` always sets it, and a missing
+     * value reads as "not accounting" (fail-closed).
+     */
+    isAccounting?: boolean;
     canEditMetadata: boolean;
     isPowerUser: boolean;
     canAccessB2BFeatures: boolean;
@@ -26,12 +34,30 @@ export interface Permissions {
     orgScope?: OrgScope | null;
 }
 
+/**
+ * The `accounting` capability as `/api/auth/me` reports it.
+ *
+ * The server-resolved `is_accounting` flag is authoritative once present. While
+ * a payload predates it, the role list of the very same response is the
+ * fallback — the exact source `AuthorizationService::isAccounting()` resolves.
+ * Reading it structurally keeps this module independent of the payload type's
+ * home in `api.ts`.
+ */
+export function isAccountingUser(user: AuthMeUser | null | undefined): boolean {
+    if (!user) return false;
+    if ('is_accounting' in user && typeof user.is_accounting === 'boolean') {
+        return user.is_accounting;
+    }
+    return (user.roles ?? []).includes('accounting');
+}
+
 export function computePermissions(user: AuthMeUser | null | undefined): Permissions {
     const isSuperAdmin = !!user?.is_super_admin;
     const isAdmin = !!user?.is_admin;
     const isPhotographer = !!user?.is_photographer;
     const isOrgAdmin = !!user?.is_org_admin;
-    const isStaff = isSuperAdmin || isAdmin || isPhotographer || isOrgAdmin;
+    const isAccounting = isAccountingUser(user);
+    const isStaff = isSuperAdmin || isAdmin || isPhotographer || isOrgAdmin || isAccounting;
     const canEditMetadata = !!user?.can_edit_metadata;
     const isPowerUser = !!user?.is_power_user;
     const canAccessB2BFeatures = isStaff;
@@ -42,6 +68,7 @@ export function computePermissions(user: AuthMeUser | null | undefined): Permiss
         isAdmin,
         isPhotographer,
         isOrgAdmin,
+        isAccounting,
         canEditMetadata,
         isPowerUser,
         canAccessB2BFeatures,

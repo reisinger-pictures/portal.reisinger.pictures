@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { apiMutate } from '../../../api';
 import { formatEuro, formatPercent } from '../../../logic/formatCurrency';
+import { useUI } from '../../components/UIContext';
 import {
     closeEaMonth,
     e1ByCodeRows,
@@ -96,25 +98,113 @@ const withWarning = (value: unknown): string => {
     return text.startsWith('⚠') ? text : `⚠ ${text}`;
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+interface CloseCompletenessFailure {
+    message: string;
+    missing: string[];
+}
+
+/**
+ * #129/D-105: the close endpoint answers an incomplete month with
+ * `{message, error, missing_receipts, count}`. `handleApiError` would prefer the
+ * short `error`, so the panel reads the substantive body itself and names the
+ * missing receipt numbers instead of only a generic sentence.
+ */
+const readCloseCompletenessFailure = (cause: unknown): CloseCompletenessFailure | null => {
+    const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
+    if (!isRecord(info)) return null;
+
+    const {message, count, missing_receipts: missingReceipts} = info;
+    if (typeof message !== 'string' || message.trim() === '') return null;
+    if (typeof count !== 'number' && !Array.isArray(missingReceipts)) return null;
+
+    const missing = Array.isArray(missingReceipts)
+        ? missingReceipts
+            .filter((value): value is string | number => typeof value === 'string' || typeof value === 'number')
+            .map(String)
+        : [];
+
+    return {message, missing};
+};
+
 export default function EaMonthPanel({year, month, onMonthChange}: Props) {
     const monthData = useEaMonth(year, month);
+    const { confirm } = useUI();
     const [isClosing, setIsClosing] = useState(false);
+    const [isReopening, setIsReopening] = useState(false);
     const [closeMessage, setCloseMessage] = useState<string | null>(null);
     const [closeError, setCloseError] = useState<string | null>(null);
+    const [closeMissing, setCloseMissing] = useState<string[]>([]);
+    const monthLabel = MONTHS[month - 1] ?? String(month);
 
+    // D-97: Der Abschluss ist ein echter Schreibschutz für den Monat und
+    // verlangt deshalb eine Bestätigung.
     const close = async () => {
+        const confirmed = await confirm({
+            title: t`Monat abschließen?`,
+            message: t`Soll ${monthLabel} ${year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt.`,
+            confirmText: t`Abschließen`,
+            confirmColor: 'primary',
+        });
+        if (!confirmed) return;
+
         setIsClosing(true);
         setCloseMessage(null);
         setCloseError(null);
+        setCloseMissing([]);
 
         try {
             await closeEaMonth({year, month});
             setCloseMessage(t`Der Monat ist abgeschlossen. Der Vorgang ist im Prüfprotokoll dokumentiert.`);
             void monthData.mutate();
-        } catch {
-            setCloseError(t`Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.`);
+        } catch (cause) {
+            // D-105: ein unvollständiger Monat wird vor dem Statuswechsel mit
+            // 422 und den fehlenden Belegnummern abgewiesen.
+            const failure = readCloseCompletenessFailure(cause);
+            if (failure !== null) {
+                setCloseError(failure.message);
+                setCloseMissing(failure.missing);
+            } else {
+                setCloseError(t`Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.`);
+            }
         } finally {
             setIsClosing(false);
+        }
+    };
+
+    // D-97: Wiederöffnen ist ein eigener, auditierter Vorgang.
+    const reopen = async () => {
+        const confirmed = await confirm({
+            title: t`Monat wieder öffnen?`,
+            message: t`Soll ${monthLabel} ${year} wieder geöffnet werden? Der Vorgang wird im Prüfprotokoll dokumentiert und der Schreibschutz endet.`,
+            confirmText: t`Wieder öffnen`,
+            confirmColor: 'warning',
+        });
+        if (!confirmed) return;
+
+        setIsReopening(true);
+        setCloseMessage(null);
+        setCloseError(null);
+        setCloseMissing([]);
+
+        try {
+            await apiMutate('/api/management/ea/month/reopen', 'POST', {year, month});
+            setCloseMessage(t`Der Monat ist wieder geöffnet. Der Vorgang ist im Prüfprotokoll dokumentiert.`);
+            void monthData.mutate();
+        } catch (error) {
+            // Der Server begründet eine Ablehnung auf Deutsch (z. B. ein
+            // signierter Monat bleibt geschlossen). Netzwerkfehler haben keine
+            // statusbehaftete Serverantwort und bekommen den generischen Satz.
+            const rejection = error as {status?: number; message?: string};
+            setCloseError(
+                typeof rejection.status === 'number' && typeof rejection.message === 'string' && rejection.message.length > 0
+                    ? rejection.message
+                    : t`Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.`,
+            );
+        } finally {
+            setIsReopening(false);
         }
     };
 
@@ -153,6 +243,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
     const rates = Object.entries(data.social_insurance.rates_per_10000);
     const reportStatus = reportStatusLabel(data.report.status);
     const signatureStatus = signatureStatusLabel(data.signature.status);
+    const missingList = closeMissing.join(', ');
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -367,15 +458,32 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                 <div className="divider my-4"/>
 
                 <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={close} disabled={isClosing}>
-                        <Trans>Monat abschließen</Trans>
-                    </button>
+                    {data.report.status === 'closed' ? (
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => void reopen()}
+                            disabled={isReopening} data-testid="ea-month-reopen">
+                            <Trans>Wiederöffnen</Trans>
+                        </button>
+                    ) : (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void close()}
+                            disabled={isClosing} data-testid="ea-month-close">
+                            <Trans>Monat abschließen</Trans>
+                        </button>
+                    )}
                     <span className="text-sm opacity-70">
                         <Trans>Status: {reportStatus} · Signatur: {signatureStatus}</Trans>
                     </span>
                 </div>
                 {closeMessage && <p className="alert alert-success mt-3" role="status">{closeMessage}</p>}
-                {closeError && <p className="alert alert-error mt-3" role="alert">{closeError}</p>}
+                {closeError && (
+                    <div className="alert alert-error mt-3" role="alert" data-testid="ea-month-close-error">
+                        <span>{closeError}</span>
+                        {closeMissing.length > 0 && (
+                            <span className="text-sm">
+                                <Trans>Fehlende Belege: {missingList}</Trans>
+                            </span>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );

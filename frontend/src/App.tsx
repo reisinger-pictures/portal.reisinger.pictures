@@ -2,6 +2,7 @@ import {Navigate, Route, Routes, useLocation, useParams} from 'react-router-dom'
 import ErrorMessage from './ui/components/ErrorMessage';
 import {useAuth} from './logic/useAuth';
 import {usePermissions} from './logic/usePermissions';
+import {hasEaAccess, hasManagementAccess} from './logic/permissionsPolicy';
 import ErrorBoundary from './ui/components/ErrorBoundary';
 import UIProvider from './ui/components/UIProvider';
 import { useUI } from './ui/components/UIContext';
@@ -38,12 +39,12 @@ const ClientCartView = lazy(() => import('./ui/client/ClientCartView'));
 const CheckoutReturnView = lazy(() => import('./ui/client/CheckoutReturnView'));
 const ClientOrdersView = lazy(() => import('./ui/client/ClientOrdersView'));
 
-interface ProtectedRouteProps { children: React.ReactNode; requiredFeature?: 'b2b' }
+interface ProtectedRouteProps { children: React.ReactNode; requiredFeature?: 'b2b' | 'ea' }
 
 export function ProtectedRoute({children, requiredFeature}: ProtectedRouteProps) {
     const location = useLocation();
     const {user, isLoading, isError} = useAuth();
-    const {canAccessB2BFeatures} = usePermissions();
+    const permissions = usePermissions();
     const canonicalPath = location.pathname.replace(/\/+$/, '') || '/';
 
     if (canonicalPath !== location.pathname) {
@@ -52,7 +53,10 @@ export function ProtectedRoute({children, requiredFeature}: ProtectedRouteProps)
     if (isLoading) return <div className="flex h-screen items-center justify-center"><span
         data-testid="app-loader" className="loading loading-spinner loading-lg text-primary"></span></div>;
     if (isError || !user) return <Navigate to="/" replace/>;
-    if (requiredFeature === 'b2b' && !canAccessB2BFeatures) return <Navigate to="/" replace/>;
+    // D-98: the accounting role reaches the EA cockpit only; every other
+    // management route stays with the non-accounting staff roles.
+    if (requiredFeature === 'b2b' && !hasManagementAccess(permissions)) return <Navigate to="/" replace/>;
+    if (requiredFeature === 'ea' && !hasEaAccess(permissions)) return <Navigate to="/" replace/>;
     return <>{children}</>;
 }
 
@@ -113,8 +117,8 @@ export default function App() {
                             <Route path="/reset-password" element={<ResetPassword/>}/>
 
                             <Route path="/meta/:id" element={
-                                <ProtectedRoute><ErrorBoundary><ManagementMetaGalleryView/></ErrorBoundary></ProtectedRoute>}/>
-                            <Route path="/galleries" element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                                <ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementMetaGalleryView/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/galleries" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/galleries/*" element={<ErrorBoundary><GalleryView/></ErrorBoundary>}/>
                             <Route path="/photos/:id" element={<ErrorBoundary><PhotoDetailView/></ErrorBoundary>}/>
                             <Route path="/invite/:token" element={<ErrorBoundary><InviteView/></ErrorBoundary>}/>
@@ -132,12 +136,12 @@ export default function App() {
                             <Route path="/" element={<ErrorBoundary><ProtectedDashboard/></ErrorBoundary>}/>
 
                             <Route path="/users"
-                                element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                                element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/profile" element={<ProtectedRoute><ErrorBoundary><UserProfileView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/settings"
-                                element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                                element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/stats"
-                                element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                                element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                                             <Route path="/privacy" element={<ErrorBoundary><Privacy/></ErrorBoundary>}/>
                             <Route path="/impressum" element={<ErrorBoundary><Impressum/></ErrorBoundary>}/>
                             <Route path="/license-terms" element={<ErrorBoundary><LicenseTerms/></ErrorBoundary>}/>
@@ -152,7 +156,7 @@ export default function App() {
                             <Route path="/tenants" element={<Navigate to="/orgs" replace />}/>
                             <Route path="/tenants/:id" element={<TenantRedirect />}/>
                             <Route path="/admin-orders" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
-                            <Route path="/steuern" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/steuern" element={<ProtectedRoute requiredFeature="ea"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/ea" element={<Navigate to="/steuern" replace/>}/>
                             <Route path="/admin-manual-invoice" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-manual-offer" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
@@ -163,7 +167,7 @@ export default function App() {
                             <Route path="/admin-contracts" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-model-invites" element={<Navigate to="/admin-models" replace/>}/>
                             <Route path="/admin-models" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
-                            <Route path="/admin-coupons" element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/admin-coupons" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/admin-projects" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/boards" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/my-payouts" element={<ProtectedRoute><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>

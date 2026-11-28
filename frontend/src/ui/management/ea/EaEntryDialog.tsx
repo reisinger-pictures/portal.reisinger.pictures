@@ -8,6 +8,7 @@ import {
     createEaEntry,
     EUR_MONTHS as MONTHS,
     type EaEntry,
+    type EaEntryPayload,
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
@@ -26,13 +27,17 @@ interface Props {
     onCreated: () => void;
 }
 
-/** Mirrors the previous `Math.round(Number(value.replace(',', '.')) * 100)` plus its guards. */
+/**
+ * Mirrors the previous `Math.round(Number(value.replace(',', '.')) * 100)` plus
+ * its guards. Negative cents are corrections (R-2026-005, A1-GUT) and pass
+ * through unchanged; the backend stores the sign as part of the booking.
+ */
 const amountCentsOrNull = (value: string): number | null => {
     if (value.trim() === '') return null;
     const amount = Number(value.replace(',', '.'));
     if (!Number.isFinite(amount)) return null;
     const cents = Math.round(amount * 100);
-    return Number.isFinite(cents) && cents >= 0 ? cents : null;
+    return Number.isFinite(cents) ? cents : null;
 };
 
 const isBusinessShare = (value: string): boolean => {
@@ -77,13 +82,19 @@ const createEaEntrySchema = () => z.object({
     }, t`Monat zwischen 1 und 12 wählen`),
     // #80: the exact booking day, validated as an ISO date.
     date: z.string().refine(isIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
-    kindType: z.string().min(1, t`Bitte eine Art auswählen`),
+    // D-107: die Kategorie ist der Pflicht-Name der Einnahmen-/Ausgabenart aus
+    // dem Katalog; es gibt kein Freitext-Feld mehr.
+    kindType: z.string().min(1, t`Bitte eine Kategorie auswählen`),
     amountEuro: z.string().refine((value) => amountCentsOrNull(value) !== null,
-        t`Bitte einen gültigen Betrag angeben`),
+        t`Bitte einen gültigen Betrag in Euro angeben`),
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
     // #79: required and prefilled with a suggestion, but editable.
     receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
+    // D-104 / API: eine Buchung ohne Beschreibung ist unvollständig und wird
+    // interaktiv blockiert, statt erst vom Server mit 422 abgelehnt zu werden.
+    description: z.string().trim().min(1, t`Bitte eine Beschreibung angeben`)
+        .max(190, t`Beschreibung darf höchstens 190 Zeichen lang sein`),
     // EUE-005/006: optionale Zuordnung, '' bedeutet "nicht gesetzt".
     paymentMethod: z.string(),
     projectId: z.string(),
@@ -99,15 +110,31 @@ const DEFAULT_MONTH = 1;
 // The reference table stores descriptive labels such as
 // "9190 - Provisionen und Lizenzen", but `e1a_code` only accepts up to 8
 // characters. Keep the leading KZ digits, mirroring EaAssetController.
+/**
+ * EUE-034: `9100 - Waren` → `9100`, aber `E1B 9460 - Mieteinnahmen` → `E1B 9460`.
+ * Das E1B-Präfix ist fachlich relevant (E1Statement::codeFor gruppiert danach);
+ * führende Ziffern allein würden Mieteinnahmen fälschlich als 9040/E1A buchen.
+ */
 const kzFromE1a = (e1a: string | null | undefined): string | null => {
-    const match = e1a?.match(/^\d+/);
+    const value = e1a?.trim() ?? '';
+    const e1b = /^E1B\s*(\d+)/i.exec(value);
+    if (e1b) return `E1B ${e1b[1]}`;
+    const e1aPrefix = /^E1A\s*(\d+)/i.exec(value);
+    if (e1aPrefix) return e1aPrefix[1];
+    const match = /^\d+/.exec(value);
     return match ? match[0] : null;
 };
+
+/** D-107: `9100 - Waren` → `Waren`; `E1B 9460 – Mieteinnahmen` → `Mieteinnahmen`. */
+const catalogName = (e1a: string | null | undefined): string =>
+    (e1a ?? '').replace(/^\s*(?:E1A|E1B)?\s*\d+\s*[-–—:.]?\s*/i, '').trim();
 
 export default function EaEntryDialog({year, month: selectedMonth, direction, entries, reference, onClose, onCreated}: Props) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // D-108: KZ 9100 bleibt speicherbar, verlangt aber eine ausdrückliche Bestätigung.
+    const [webConfirmed, setWebConfirmed] = useState(false);
     const eaEntrySchema = createEaEntrySchema();
     const list = entries ?? [];
     const initialMonth = selectedMonth !== undefined && selectedMonth >= 1 && selectedMonth <= 12
@@ -122,18 +149,30 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
             amountEuro: '',
             businessShare: '100',
             receiptNo: suggestReceiptNo(list, year, initialMonth),
+            description: '',
             paymentMethod: '',
             projectId: '',
             vatKind: '',
         },
-        // `onTouched` keeps isValid live for the disabled submit button without
-        // firing validation on the very first keystroke.
-        mode: 'onTouched',
+        // `onChange` keeps `isValid` live for the disabled submit button. With
+        // `onTouched` the last edited field stays untouched until focus moves,
+        // so the button remained disabled after all fields were filled (#116).
+        mode: 'onChange',
     });
 
     const kinds = direction === 'income'
         ? (reference?.income_kinds ?? [])
         : (reference?.expense_kinds ?? []);
+
+    // D-107: Kennzahl und Standardanteil kommen lesend aus derselben
+    // Katalogzeile wie der Kategoriename – nie aus dem Freitext.
+    const kindTypeValue = useWatch({control, name: 'kindType'}) ?? '';
+    const selectedKind = kinds.find((candidate) => candidate.type === kindTypeValue);
+    const selectedCode = kzFromE1a(selectedKind?.e1a);
+    const selectedName = catalogName(selectedKind?.e1a);
+    const selectedShare = selectedKind?.share_percent ?? 100;
+    const codeText = selectedCode ?? t`ohne KZ`;
+    const needsWebConfirmation = selectedCode === '9100';
 
     // #80: live Privatanteil, derived from the business share during rendering.
     const businessShareValue = useWatch({control, name: 'businessShare'}) ?? '';
@@ -145,16 +184,14 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
         ? 100 - businessShareNumber
         : null;
 
-    // EUE-033/048: die Art aus dem Referenzartefakt bestimmt den Betriebsanteil
-    // (z. B. 0 % für private Posten). Der Wert bleibt überschreibbar.
-    const selectKind = (type: string) => {
+    // D-107/D-110: die gewählte Kategorie setzt kind_type und den Vorgabewert
+    // aus ihrer Katalogzeile. Ohne Anteil gilt 100 %; der Wert ist in jedem Fall
+    // überschreibbar. Ein Wechsel fordert die WEB-Bestätigung neu an.
+    const selectCategory = (type: string) => {
         const kind = kinds.find((candidate) => candidate.type === type);
-        const share = kind?.share_percent;
-
         setValue('kindType', type, {shouldValidate: true});
-        if (share !== null && share !== undefined) {
-            setValue('businessShare', String(share), {shouldValidate: true});
-        }
+        setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
+        setWebConfirmed(false);
     };
 
     // #79/#80: the date is the single source of truth for the booking day and
@@ -185,27 +222,38 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
         const amountCents = Math.round(Number(values.amountEuro.replace(',', '.')) * 100);
         const share = Number(values.businessShare);
         const kind = kinds.find((candidate) => candidate.type === values.kindType);
+        const code = kzFromE1a(kind?.e1a);
+        // D-108: die 9100-Buchung bleibt erlaubt, aber nur nach Bestätigung.
+        if (code === '9100' && !webConfirmed) return;
+
+        const payload: EaEntryPayload = {
+            year,
+            // #80: the date field is the single source of truth for month
+            // and day; the visible month select mirrors it.
+            month: Number(values.date.slice(5, 7)),
+            // #80: only the day is taken from the date field.
+            day: Number(dayFromDate(values.date)),
+            // #79: fixed by the caller, not selectable in the dialog.
+            direction,
+            // D-107: die Kategorie ist der Katalogname, identisch mit der Art.
+            kind_type: values.kindType,
+            category: values.kindType,
+            // EUE-033/048: bei 0 % ist die Buchung privat und erhält keine KZ.
+            e1a_code: share === 0 ? null : code,
+            business_share: share,
+            // Korrekturen sind negativ (−70,00 € R-2026-005, −5,00 € A1-GUT)
+            // und gehen mit Vorzeichen unverändert an den Server.
+            amount_cents: amountCents,
+            receipt_no: values.receiptNo,
+            // D-104: die Beschreibung ist Pflicht und wird getrimmt gesendet.
+            description: values.description.trim(),
+            payment_method: values.paymentMethod === '' ? null : values.paymentMethod,
+            ea_project_id: values.projectId === '' ? null : Number(values.projectId),
+            vat_kind: values.vatKind === '' ? null : values.vatKind,
+        };
 
         try {
-            await createEaEntry({
-                year,
-                // #80: the date field is the single source of truth for month
-                // and day; the visible month select mirrors it.
-                month: Number(values.date.slice(5, 7)),
-                // #80: only the day is taken from the date field.
-                day: Number(dayFromDate(values.date)),
-                // #79: fixed by the caller, not selectable in the dialog.
-                direction,
-                kind_type: values.kindType,
-                // EUE-033/048: bei 0 % ist die Buchung privat und erhält keine KZ.
-                e1a_code: share === 0 ? null : kzFromE1a(kind?.e1a),
-                business_share: share,
-                amount_cents: amountCents,
-                receipt_no: values.receiptNo,
-                payment_method: values.paymentMethod === '' ? null : values.paymentMethod,
-                ea_project_id: values.projectId === '' ? null : Number(values.projectId),
-                vat_kind: values.vatKind === '' ? null : values.vatKind,
-            });
+            await createEaEntry(payload);
             onCreated();
             onClose();
         } catch {
@@ -218,7 +266,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-entry-dialog-title"
-                 className="w-full max-w-2xl rounded-box bg-base-100 p-6 shadow-xl">
+                 className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <h2 id="ea-entry-dialog-title" className="text-xl font-semibold">
@@ -255,23 +303,35 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                             }} required/>
                         {errors.date && <span className="text-error text-xs mt-1">{errors.date.message}</span>}
                     </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Art</Trans></span>
-                        <select className="select select-bordered" {...register('kindType')}
-                            onChange={(event) => selectKind(event.target.value)} required>
-                            <option value="">—</option>
-                            {kinds.map((kind) => (
-                                <option key={kind.type} value={kind.type}>{kind.type}</option>
-                            ))}
-                        </select>
-                        {errors.kindType && <span className="text-error text-xs mt-1">{errors.kindType.message}</span>}
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                        <input type="text" inputMode="decimal" className="input input-bordered"
-                            {...register('amountEuro')} required/>
+                    <div>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Kategorie</Trans></span>
+                            <select className="select select-bordered" {...register('kindType')}
+                                onChange={(event) => selectCategory(event.target.value)} required>
+                                <option value="">—</option>
+                                {kinds.map((kind) => (
+                                    <option key={kind.type} value={kind.type}>{kind.type}</option>
+                                ))}
+                            </select>
+                            {errors.kindType && <span className="text-error text-xs mt-1">{errors.kindType.message}</span>}
+                        </label>
+                        <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
+                            {selectedKind
+                                ? <Trans>→ {codeText} · {selectedName} · {selectedShare} %</Trans>
+                                : <Trans>Kennzahl und Standardanteil erscheinen nach der Auswahl.</Trans>}
+                        </span>
+                    </div>
+                    <div>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Betrag (€)</Trans></span>
+                            <input type="text" inputMode="decimal" className="input input-bordered"
+                                {...register('amountEuro')} required/>
+                        </label>
+                        <span className="text-xs opacity-70 mt-1">
+                            <Trans>Negative Beträge kennzeichnen eine Korrektur.</Trans>
+                        </span>
                         {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
-                    </label>
+                    </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
@@ -317,6 +377,11 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                             ))}
                         </select>
                     </label>
+                    <label className="form-control md:col-span-2">
+                        <span className="label-text"><Trans>Beschreibung</Trans></span>
+                        <input type="text" className="input input-bordered" {...register('description')} required/>
+                        {errors.description && <span className="text-error text-xs mt-1">{errors.description.message}</span>}
+                    </label>
                 </div>
 
                 <div className="rounded-box border border-base-300 bg-base-200/50 p-3 mt-4 text-sm">
@@ -326,9 +391,26 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                     </p>
                 </div>
 
+                {needsWebConfirmation && (
+                    <div className="alert alert-warning alert-soft mt-4 text-sm" role="status"
+                         data-testid="ea-web-confirmation">
+                        <span><Trans>Wareneingang fehlt noch — trotzdem speichern?</Trans></span>
+                        {webConfirmed ? (
+                            <span className="text-xs">
+                                <Trans>Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar.</Trans>
+                            </span>
+                        ) : (
+                            <button type="button" className="btn btn-warning btn-xs"
+                                onClick={() => setWebConfirmed(true)}>
+                                <Trans>Trotzdem speichern bestätigen</Trans>
+                            </button>
+                        )}
+                    </div>
+                )}
+
                 {!isValid && (
                     <p className="text-sm opacity-70 mt-4">
-                        <Trans>Datum, Art und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten.</Trans>
+                        <Trans>Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten.</Trans>
                     </p>
                 )}
                 {saveError && (
@@ -337,7 +419,8 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
 
                 <div className="flex justify-end gap-2 mt-6">
                     <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
-                    <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)} disabled={!isValid || isSaving}>
+                    <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
+                        disabled={!isValid || isSaving || (needsWebConfirmation && !webConfirmed)}>
                         <Trans>Buchung speichern</Trans>
                     </button>
                 </div>

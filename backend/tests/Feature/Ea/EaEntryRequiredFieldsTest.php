@@ -28,6 +28,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
             'day' => 19,
             'direction' => 'expense',
             'kind_type' => 'Software',
+            'description' => 'Software-Abo',
             'business_share' => 100,
             'amount_cents' => 1000,
             'receipt_no' => 'B-2026-1',
@@ -146,10 +147,10 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Freitext-Arten aus CSV-Import und Altdaten stehen in keiner kuratierten
-     * Liste und bleiben in beiden Richtungen zulässig.
+     * D-107: Freitext-Arten aus Altdaten bleiben über CSV/Modell lesbar, sind
+     * aber keine gültige Katalogkategorie für neue API-Schreibpfade.
      */
-    public function test_an_unknown_free_text_kind_keeps_both_directions_allowed(): void
+    public function test_an_unknown_free_text_kind_is_rejected_on_new_api_writes(): void
     {
         $token = $this->tokenFor();
 
@@ -158,9 +159,10 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
                 'kind_type' => 'Freitext-XYZ',
                 'direction' => 'expense',
             ]))
-            ->assertCreated()
-            ->assertJsonPath('entry.kind_type', 'Freitext-XYZ')
-            ->assertJsonPath('entry.direction', 'expense');
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('kind_type');
+
+        $this->assertDatabaseCount('ea_entries', 0);
     }
 
     public function test_import_skips_a_row_without_a_receipt_no(): void

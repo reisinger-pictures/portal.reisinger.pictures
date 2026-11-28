@@ -1,6 +1,7 @@
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {formatEuro} from '../../../logic/formatCurrency';
+import {formatEaHourlyRate} from '../../../logic/eaHourlyRate';
 import {
     EUR_MONTHS as MONTHS,
     useEaProjectAnalytics,
@@ -9,6 +10,7 @@ import {
 
 const cents = (value: number): string => formatEuro(value / 100);
 const minutes = (value: number): string => `${value} Min.`;
+const hourlyRate = (value: number | null): string => value === null ? '—' : formatEaHourlyRate(value);
 
 // Wie in BE-ART/BA-ART wird der Anteil auf eine Dezimalstelle gerundet. Das ist
 // ein Anteil in 0–100 %, kein Basispunkt-Wert aus der Preisdomäne.
@@ -90,7 +92,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                             {MONTHS.map((month) => <th key={month} className="text-right">{month.slice(0, 3)}</th>)}
                                             <th className="text-right"><Trans>Summe</Trans></th>
                                             <th className="text-right"><Trans>Anteil</Trans></th>
-                                            <th className="text-right"><Trans>Cent pro Minute</Trans></th>
+                                            <th className="text-right"><Trans>Euro pro Stunde</Trans></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -113,9 +115,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                                     {share(row.totals.income_cents, data.totals.income_cents)}
                                                 </td>
                                                 <td className="text-right">
-                                                    {row.totals.result_per_hour_cents === null
-                                                        ? '—'
-                                                        : row.totals.result_per_hour_cents}
+                                                    {hourlyRate(row.totals.result_per_hour_cents)}
                                                 </td>
                                             </tr>
                                         ))}
@@ -133,9 +133,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                             </td>
                                             <td className="text-right">100,0 %</td>
                                             <td className="text-right">
-                                                {data.totals.result_per_hour_cents === null
-                                                    ? '—'
-                                                    : data.totals.result_per_hour_cents}
+                                                {hourlyRate(data.totals.result_per_hour_cents)}
                                             </td>
                                         </tr>
                                     </tfoot>
@@ -168,7 +166,9 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                 Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen
                                 keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte.
                                 Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet.
-                                „Cent pro Minute" ist das Ergebnis geteilt durch die erfassten Minuten.
+                                „Euro pro Stunde" ist das Ergebnis in ganzen Cent geteilt durch die erfassten
+                                ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim
+                                Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet.
                             </Trans>
                         </p>
                     </>

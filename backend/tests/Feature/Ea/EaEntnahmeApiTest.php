@@ -35,6 +35,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'ENT-1')->firstOrFail();
         $this->assertSame('income', $entry->direction);
         $this->assertSame('Entnahme', $entry->kind_type);
+        $this->assertSame('Entnahme', $entry->category);
         $this->assertSame('9040', $entry->e1a_code);
         $this->assertSame(2026, (int) $entry->year);
         $this->assertSame(1, (int) $entry->month);
@@ -48,6 +49,37 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('asset.entnahme.done', true);
         $response->assertJsonPath('asset.entnahme.entry_id', $entry->id);
         $response->assertJsonPath('asset.entnahme.amount_cents', 120000);
+    }
+
+    /** D-107: die Entnahme ist eine Systembuchung ohne CATEGORY-Hinweis. */
+    public function test_the_entnahme_has_no_category_badge(): void
+    {
+        $token = $this->tokenFor();
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Teilprivates Gut',
+            'invoice_no' => 'ENT-BADGE-1',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 50,
+            'method' => 'linear',
+        ])->assertCreated();
+
+        $entries = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/entries?year=2026&month=1')
+            ->assertOk()
+            ->json('entries');
+
+        $entry = collect($entries)->firstWhere('kind_type', 'Entnahme');
+        $this->assertNotNull($entry);
+        $this->assertSame('Entnahme', $entry['category']);
+
+        $failed = array_column(array_filter(
+            $entry['checks'],
+            static fn (array $check): bool => ! $check['ok'],
+        ), 'code');
+        $this->assertNotContains('CATEGORY', $failed);
     }
 
     public function test_a_fully_business_asset_gets_no_entnahme_entry(): void

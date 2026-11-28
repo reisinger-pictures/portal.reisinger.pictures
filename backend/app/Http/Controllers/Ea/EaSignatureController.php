@@ -131,6 +131,125 @@ class EaSignatureController extends Controller
         ]);
     }
 
+    /**
+     * Nachtrag zu D-97/#94: alle vollständigen, noch unsignierten Monate bis
+     * zum aktuellen Monat in einem Vorgang signieren.
+     *
+     * Der Zeitraum ist das angeforderte Jahr (Default: aktuelles Buchungsjahr)
+     * von Januar bis zum aktuellen Monat; ein früheres Jahr wird vollständig
+     * (1–12) betrachtet. Jeder Monat ohne vorhandene Signatur durchläuft
+     * dieselbe Vollständigkeitsprüfung wie {@see self::store()}: vollständige
+     * Monate werden signiert, unvollständige als `skipped` mit Grund
+     * `missing_receipts` gemeldet (kein Fehler). Vorhandene Signaturen —
+     * auch die eines anderen Brands — bleiben unangetastet. Der Aufruf ist
+     * idempotent.
+     */
+    public function signAll(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'year' => $this->yearRule(),
+            'ea_document_id' => 'nullable|integer',
+            'provider' => 'required|string|max:64',
+            'status' => 'nullable|in:pending,signed,failed',
+            'note' => 'nullable|string|max:2000',
+        ]);
+
+        if (! empty($data['ea_document_id'])) {
+            EaDocument::forCurrentBrand()->findOrFail((int) $data['ea_document_id']);
+        }
+
+        $year = (int) ($data['year'] ?? EaYear::currentOrLast());
+        $status = $data['status'] ?? 'signed';
+        $currentYear = (int) now()->format('Y');
+        $lastMonth = $year < $currentYear ? 12 : min(12, (int) now()->format('n'));
+
+        $created = [];
+        $skipped = [];
+
+        for ($month = 1; $month <= $lastMonth; $month++) {
+            $existing = EaSignature::forCurrentBrand()
+                ->where('year', $year)
+                ->where('month', $month)
+                ->first();
+
+            if ($existing !== null) {
+                $skipped[] = [
+                    'year' => $year,
+                    'month' => $month,
+                    'reason' => 'already_signed',
+                ];
+
+                continue;
+            }
+
+            $missing = $this->completeness->missingReceipts($year, $month);
+
+            if ($missing !== []) {
+                $skipped[] = [
+                    'year' => $year,
+                    'month' => $month,
+                    'reason' => 'missing_receipts',
+                    'missing_receipts' => $missing,
+                    'count' => count($missing),
+                ];
+
+                continue;
+            }
+
+            // firstOrCreate statt updateOrCreate: hat ein paralleler Aufruf den
+            // Monat inzwischen angelegt, wird dessen Signatur weder überschrieben
+            // noch auditiert, sondern als `already_signed` gemeldet.
+            $signature = EaSignature::firstOrCreate(
+                [
+                    'brand' => BrandRegistry::currentId(),
+                    'year' => $year,
+                    'month' => $month,
+                ],
+                [
+                    'ea_document_id' => isset($data['ea_document_id']) ? (int) $data['ea_document_id'] : null,
+                    'provider' => $data['provider'],
+                    'status' => $status,
+                    'signed_at' => $status === 'signed' ? now() : null,
+                    'note' => $data['note'] ?? null,
+                ],
+            );
+
+            if (! $signature->wasRecentlyCreated) {
+                $skipped[] = [
+                    'year' => $year,
+                    'month' => $month,
+                    'reason' => 'already_signed',
+                ];
+
+                continue;
+            }
+
+            // Nur die hier tatsächlich neu angelegte Signatur wird auditiert.
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'signed',
+                'subject_type' => 'ea_signature',
+                'subject_id' => $signature->id,
+                'payload' => [
+                    'year' => $signature->year,
+                    'month' => $signature->month,
+                    'provider' => $signature->provider,
+                    'status' => $signature->status,
+                    'is_test' => $this->isTest($signature->provider),
+                ],
+            ]);
+
+            $created[] = $this->serialize($signature->refresh());
+        }
+
+        return response()->json([
+            'created' => $created,
+            'skipped' => $skipped,
+            'count' => count($created),
+        ]);
+    }
+
     private function isTest(string $provider): bool
     {
         return str_contains(mb_strtolower($provider), 'test');

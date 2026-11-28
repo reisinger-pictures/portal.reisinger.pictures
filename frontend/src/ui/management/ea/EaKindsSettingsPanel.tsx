@@ -13,15 +13,17 @@ import { z } from 'zod';
 import {
     saveEaKinds,
     useEaKinds,
+    useEaReference,
     type EaKind,
     type EaKindLists,
+    type EaReference,
 } from '../../../logic/useEa';
 
 interface KindRowValues {
     type: string;
-    /** Leerzeichen-bedeutete leere Kennzahl entspricht `null`. */
+    /** Der Rohwert aus der Liste; Labels alter Zeilen bleiben erhalten. */
     e1a: string;
-    /** Leer bedeutet "kein Standard-Anteil" (`null`). */
+    /** Leer bedeutet "kein Standard-Anteil" (`null`) aus Altbeständen. */
     share: string;
 }
 
@@ -29,6 +31,92 @@ interface KindsFormValues {
     expense: KindRowValues[];
     income: KindRowValues[];
 }
+
+/** D-110/111: the KZ catalogue is served by `GET /ea/reference`. */
+interface KzOption {
+    value: string;
+    label: string;
+}
+
+const kzEntrySchema = z.union([
+    z.string(),
+    z.object({code: z.string(), label: z.string().optional()}),
+    z.object({kz: z.string(), bezeichnung: z.string().optional()}),
+]);
+
+const kzCatalogueSchema = z.object({
+    expense_codes: z.array(kzEntrySchema).optional(),
+    income_codes: z.array(kzEntrySchema).optional(),
+    e1b_codes: z.array(kzEntrySchema).optional(),
+    labels: z.record(z.string(), z.string()).optional(),
+});
+
+type KzEntry = z.infer<typeof kzEntrySchema>;
+
+interface KzCatalogue {
+    expense_codes?: KzEntry[];
+    income_codes?: KzEntry[];
+    e1b_codes?: KzEntry[];
+    labels?: Record<string, string>;
+}
+
+/**
+ * The catalogue is served by the API and may arrive as vectors, as labelled
+ * entries, or as a code→label map. Unknown shapes degrade to an empty select.
+ */
+const readKzCatalogue = (reference: EaReference | undefined): KzCatalogue | null => {
+    const raw = (reference as unknown as {kz_catalogue?: unknown} | undefined)?.kz_catalogue;
+    const labelMap = z.record(z.string(), z.string()).safeParse(raw);
+    if (labelMap.success) {
+        return {
+            expense_codes: Object.keys(labelMap.data),
+            income_codes: Object.keys(labelMap.data),
+            labels: labelMap.data,
+        };
+    }
+    const flat = z.array(kzEntrySchema).safeParse(raw);
+    if (flat.success) {
+        return {expense_codes: flat.data, income_codes: flat.data, e1b_codes: []};
+    }
+    const vectors = kzCatalogueSchema.safeParse(raw);
+    return vectors.success ? vectors.data : null;
+};
+
+const kzCodeOf = (value: string): string => value.match(/^\d+/)?.[0] ?? value;
+
+const toKzOption = (entry: KzEntry, labels: Record<string, string> | undefined): KzOption => {
+    if (typeof entry === 'string') {
+        const label = labels?.[entry];
+        return {value: entry, label: label === undefined ? entry : `${entry} - ${label}`};
+    }
+    const code = 'code' in entry ? entry.code : entry.kz;
+    const label = 'code' in entry ? entry.label : entry.bezeichnung;
+    const knownLabel = label ?? labels?.[code];
+    return {value: code, label: knownLabel === undefined ? code : `${code} - ${knownLabel}`};
+};
+
+/** E1B codes (including the shared 9135) are selectable for expenses as well. */
+const kzOptionsFor = (catalogue: KzCatalogue | null, direction: 'expense' | 'income'): KzOption[] => {
+    if (catalogue === null) return [];
+    const entries = direction === 'expense'
+        ? [...(catalogue.expense_codes ?? []), ...(catalogue.e1b_codes ?? [])]
+        : (catalogue.income_codes ?? []);
+    const byCode = new Map<string, KzOption>();
+    for (const entry of entries) {
+        const option = toKzOption(entry, catalogue.labels);
+        const code = kzCodeOf(option.value);
+        const existing = byCode.get(code);
+        if (existing === undefined || (existing.label === existing.value && option.label !== option.value)) {
+            byCode.set(code, option);
+        }
+    }
+    return [...byCode.values()];
+};
+
+/** D-110: an old category name may still carry the share in its label. */
+const LEGACY_SHARE_SUFFIX = /(?:^|\s)\d{1,3}\s*%/u;
+
+const hasLegacyShareSuffix = (name: string): boolean => LEGACY_SHARE_SUFFIX.test(name);
 
 const shareIsValid = (value: string): boolean => {
     if (value.trim() === '') return true;
@@ -65,6 +153,7 @@ const toFormValues = (lists: EaKindLists): KindsFormValues => ({
     income: toFormRows(lists.income),
 });
 
+/** A row that was not touched keeps its stored KZ string, including old labels. */
 const toPayload = (rows: KindRowValues[]): EaKind[] => rows.map((row) => ({
     type: row.type.trim(),
     e1a: row.e1a.trim() === '' ? null : row.e1a.trim(),
@@ -87,13 +176,15 @@ interface KindListSectionProps {
     legend: string;
     direction: 'expense' | 'income';
     rows: ReadonlyArray<{id: string}>;
+    values: ReadonlyArray<Partial<KindRowValues> | undefined>;
+    kzOptions: KzOption[];
     register: UseFormRegister<KindsFormValues>;
     errors: FieldErrors<KindsFormValues>;
     onAdd: () => void;
     onRemove: (index: number) => void;
 }
 
-function KindListSection({legend, direction, rows, register, errors, onAdd, onRemove}: KindListSectionProps) {
+function KindListSection({legend, direction, rows, values, kzOptions, register, errors, onAdd, onRemove}: KindListSectionProps) {
     const label = direction === 'expense' ? t`Ausgaben` : t`Einnahmen`;
     const rowErrors = direction === 'expense' ? errors.expense : errors.income;
 
@@ -101,15 +192,21 @@ function KindListSection({legend, direction, rows, register, errors, onAdd, onRe
         <fieldset className="rounded-box border border-base-300 bg-base-100 p-4">
             <legend className="px-2 font-semibold">{legend}</legend>
             <p className="text-sm opacity-70 mb-3">
-                <Trans>Art, E1a-Kennzahl und Standard-Betriebsanteil je Zeile. Leere Kennzahl oder Anteil bleiben ungesetzt.</Trans>
+                <Trans>Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt.</Trans>
             </p>
             <div className="space-y-3">
                 {rows.map((row, index) => {
                     const position = index + 1;
+                    const currentType = values[index]?.type ?? '';
+                    const currentKz = values[index]?.e1a ?? '';
+                    const hasCurrentKz = currentKz.trim() !== '';
+                    const selectOptions = hasCurrentKz && !kzOptions.some((option) => option.value === currentKz)
+                        ? [...kzOptions, {value: currentKz, label: currentKz}]
+                        : kzOptions;
                     return (
                     <div key={row.id} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-start">
                         <label className="form-control">
-                            <span className="label-text"><Trans>Art</Trans></span>
+                            <span className="label-text"><Trans>Name</Trans></span>
                             <input
                                 type="text"
                                 className="input input-bordered input-sm"
@@ -117,21 +214,30 @@ function KindListSection({legend, direction, rows, register, errors, onAdd, onRe
                                 {...register(`${direction}.${index}.type`)}
                                 required
                             />
+                            {hasLegacyShareSuffix(currentType) && (
+                                <span className="text-xs opacity-70" role="note">
+                                    <Trans>Anteil bitte im eigenen Feld pflegen</Trans>
+                                </span>
+                            )}
                             {rowErrors?.[index]?.type?.message && (
                                 <span className="text-error text-xs mt-1">{rowErrors[index].type?.message}</span>
                             )}
                         </label>
                         <label className="form-control">
-                            <span className="label-text"><Trans>E1a-Kennzahl</Trans></span>
-                            <input
-                                type="text"
-                                className="input input-bordered input-sm"
+                            <span className="label-text"><Trans>E1A/E1B-Kennzahl</Trans></span>
+                            <select
+                                className="select select-bordered select-sm"
                                 aria-label={t`E1a-Kennzahl ${position} (${label})`}
                                 {...register(`${direction}.${index}.e1a`)}
-                            />
+                            >
+                                <option value="">{t`Keine Kennzahl`}</option>
+                                {selectOptions.map((option) => (
+                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
+                            </select>
                         </label>
                         <label className="form-control">
-                            <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                            <span className="label-text"><Trans>Vorgabe-Betriebsanteil (%)</Trans></span>
                             <input
                                 type="number"
                                 min={0}
@@ -140,6 +246,7 @@ function KindListSection({legend, direction, rows, register, errors, onAdd, onRe
                                 className="input input-bordered input-sm"
                                 aria-label={t`Betriebsanteil ${position} (${label})`}
                                 {...register(`${direction}.${index}.share`)}
+                                required
                             />
                             {rowErrors?.[index]?.share?.message && (
                                 <span className="text-error text-xs mt-1">{rowErrors[index].share?.message}</span>
@@ -152,7 +259,7 @@ function KindListSection({legend, direction, rows, register, errors, onAdd, onRe
                                 onClick={() => onRemove(index)}
                                 aria-label={t`Art ${position} (${label}) entfernen`}
                             >
-                                <span className="iconify mdi--delete" aria-hidden="true"/> <Trans>Entfernen</Trans>
+                                <span className="iconify mdi--delete" aria-hidden="true"/> <Trans>Kategorie entfernen</Trans>
                             </button>
                         </div>
                     </div>
@@ -162,11 +269,13 @@ function KindListSection({legend, direction, rows, register, errors, onAdd, onRe
                     <p className="text-sm opacity-70"><Trans>Noch keine Arten in dieser Richtung.</Trans></p>
                 )}
             </div>
-            <button type="button" className="btn btn-outline btn-sm mt-3" onClick={onAdd}>
-                <span className="iconify mdi--plus" aria-hidden="true"/>
-                {direction === 'expense'
-                    ? <Trans>Ausgaben-Art hinzufügen</Trans>
-                    : <Trans>Einnahmen-Art hinzufügen</Trans>}
+            <button
+                type="button"
+                className="btn btn-outline btn-sm mt-3"
+                onClick={onAdd}
+                aria-label={direction === 'expense' ? t`Ausgaben-Art hinzufügen` : t`Einnahmen-Art hinzufügen`}
+            >
+                <span className="iconify mdi--plus" aria-hidden="true"/> <Trans>Kategorie hinzufügen</Trans>
             </button>
         </fieldset>
     );
@@ -174,10 +283,11 @@ function KindListSection({legend, direction, rows, register, errors, onAdd, onRe
 
 interface KindsFormProps {
     initial: EaKindLists;
+    kzOptions: {expense: KzOption[]; income: KzOption[]};
     onSaved: (success: boolean) => void;
 }
 
-function EaKindsForm({initial, onSaved}: KindsFormProps) {
+function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
     const [isSaving, setIsSaving] = useState(false);
     const {register, control, handleSubmit, formState: {errors, isValid}} = useForm<KindsFormValues>({
         resolver: zodResolver(createKindsSchema()),
@@ -230,6 +340,8 @@ function EaKindsForm({initial, onSaved}: KindsFormProps) {
                 legend={t`Ausgaben-Arten`}
                 direction="expense"
                 rows={expense.fields}
+                values={expenseValues}
+                kzOptions={kzOptions.expense}
                 register={register}
                 errors={errors}
                 onAdd={() => expense.append({...EMPTY_ROW})}
@@ -239,11 +351,17 @@ function EaKindsForm({initial, onSaved}: KindsFormProps) {
                 legend={t`Einnahmen-Arten`}
                 direction="income"
                 rows={income.fields}
+                values={incomeValues}
+                kzOptions={kzOptions.income}
                 register={register}
                 errors={errors}
                 onAdd={() => income.append({...EMPTY_ROW})}
                 onRemove={income.remove}
             />
+
+            <p className="text-sm opacity-70">
+                <Trans>Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten.</Trans>
+            </p>
 
             {hasDuplicates && (
                 <p className="alert alert-error" role="alert">
@@ -260,6 +378,7 @@ function EaKindsForm({initial, onSaved}: KindsFormProps) {
 
 export default function EaKindsSettingsPanel({onKindsSaved}: {onKindsSaved?: () => void} = {}) {
     const kinds = useEaKinds();
+    const reference = useEaReference();
     const [message, setMessage] = useState<{kind: 'success' | 'error'; text: string} | null>(null);
 
     if (kinds.isLoading && !kinds.data) {
@@ -302,9 +421,15 @@ export default function EaKindsSettingsPanel({onKindsSaved}: {onKindsSaved?: () 
         }
     };
 
+    const catalogue = readKzCatalogue(reference.data);
+    const kzOptions = {
+        expense: kzOptionsFor(catalogue, 'expense'),
+        income: kzOptionsFor(catalogue, 'income'),
+    };
+
     return (
         <div className="space-y-3">
-            <EaKindsForm key={JSON.stringify(kinds.data)} initial={kinds.data} onSaved={onSaved}/>
+            <EaKindsForm key={JSON.stringify(kinds.data)} initial={kinds.data} kzOptions={kzOptions} onSaved={onSaved}/>
             {message?.kind === 'success' && (
                 <p className="alert alert-success" role="status">{message.text}</p>
             )}

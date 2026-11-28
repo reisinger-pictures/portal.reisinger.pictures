@@ -100,10 +100,13 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
 ```
 
 Portal #58 ergänzt zwei **nicht blockierende** Hinweise zur realen SV-Buchung
-(38,00 € je Quartal, KZ 9225). `GET /ea/summary` liefert zusätzlich
-`sv_reminder` mit `target_per_quarter_cents` (3800), `quarters`
-(`quarter`, `booked_cents`, `done` für Q1–Q4), `open_quarters` und einem
-deutschen `message` (null, wenn alle Quartale gedeckt sind). Die Summe zählt
+(38,85 € im gepinnten Zahlungsplan, KZ 9225; Issue #110). `GET /ea/summary`
+liefert zusätzlich `sv_reminder` mit `target_per_quarter_cents` (3885),
+`quarters` (`quarter`, `booked_cents`, `done` für Q1–Q4), `open_quarters` und
+einem deutschen `message` (null, wenn der gedeckte Quartalswert erreicht ist).
+`open_quarters` und `message` nennen ausschließlich **Q2** — der einzige im
+gepinnten Sheet belegte Zahlungstermin; Q1/Q3/Q4 werden nicht gemahnt. Die
+Summe zählt
 brand-scoped alle 9225-Buchungen der jeweiligen Quartalsmonate; mehrere
 Buchungen addieren sich in ganzen Cent. Der Wert wird **nicht** aus
 `svMonthly()` hergeleitet und verändert weder `booked_sv_cents` noch die
@@ -134,9 +137,11 @@ idempotent (200, auch beim zweiten Aufruf) und erzeugt einen Audit-Eintrag.
 `GET /ea/entries` liefert zusätzlich je Buchung `checks: [{code, ok, message,
 hint}]`, `external_id` und das serverseitig abgeleitete `correctable`. Letzteres
 ist nur für eine übernommene Rechnung wahr (`direction: "income"` und
-`external_id` mit Präfix `invoice:`); eine manuelle Einnahme mit Belegnummer ist
-nicht korrigierbar. Die Felder `category` und `description` sind optional;
-fehlende Werte erzeugen einen Hinweis mit Lösungsweg statt eines Fehlers. `#80`: `day`
+`external_id` mit Präfix `invoice:`); bearbeitet werden können jedoch **alle**
+Buchungen in einem eigenen Dialog (#93). `category` wird nach D-107 aus
+`kind_type` abgeleitet und gespeichert; ein abweichender Wert wird mit 422
+abgewiesen. `description` ist seit D-104 Pflicht — fehlende Werte erzeugen
+einen 422-Feldfehler, nicht nur einen Hinweis. `#80`: `day`
 (1–31) und `receipt_no` (1–64 Zeichen, nicht leer) sind bei jeder Buchung und
 auch beim CSV-Import **Pflicht**. Eine Zeile ohne diese Werte wird mit Grund
 übersprungen, nicht still angelegt. Der Entity-Header einer Buchung trägt den
@@ -176,6 +181,24 @@ wenn die Art in genau einer der beiden verwalteten Listen vorkommt
 wird mit 422 abgewiesen (Issue #81, fail-closed). Eine Art, die in beiden Listen
 steht oder in keiner (Freitext aus Altdaten/CSV-Import), behält das explizit
 gesendete `direction`; `direction` bleibt deshalb Pflichtfeld im Vertrag.
+
+`amount_cents` ist eine **ganze Zahl mit Vorzeichen**: negative Werte sind
+Korrekturbuchungen (z. B. `R-2026-005` −70,00 €, `A1-GUT` −5,00 €) und werden
+unverändert gespeichert, einschließlich des anteiligen
+`business_amount_cents` (kein Klemmen auf 0, keine Doppelnegation; Issue #105).
+`category` ist kein Freitext mehr, sondern der aus `kind_type` abgeleitete
+Namens-Snapshot (D-107); `description` ist ein Pflichttext bis 190 Zeichen
+(D-104). Beide werden über `POST`/`PUT` übermittelt. Die Bearbeiten-Aktion
+der Buchungsliste ist **nicht** an `correctable` gebunden — dieses Flag
+bezeichnet weiterhin nur übernommene Rechnungen; jede Buchung lässt sich über
+einen eigenen Dialog korrigieren (Issue #93).
+
+Zusätzlich zu den gepinnten Default-Arten stehen `Reisen/Diäten` und
+`Nächtigung` (KZ `9160`), `Sacheinlagen`, `Nutzungseinlagen` und
+`Leistungstausch` (KZ `null` → Fallback `9230`) als Defaults zur Verfügung.
+Eine gespeicherte Brand-Liste ersetzt die Defaults weiterhin vollständig
+(Issue #109). Reise-Eigenbelege erhalten `9160`, alle anderen `9230`. Der
+SV-Hinweis ist auf Q2 mit 3885 ct gepinnt (Issue #110).
 
 ### Vorbereitete Rechnungen (#87, D-95)
 
@@ -224,8 +247,13 @@ Endpunkts. Siehe
 ## Belege, Stunden, Wareneingang, Anträge, Signaturen
 
 - `GET/POST /ea/documents` — Upload als `multipart/form-data` mit `file`,
-  `year`, `month?`, `receipt_no?`. Antwort `{document: {...}}` ohne
-  Storage-Pfad. Die Datei liegt im privaten Disk, `sha256` wird gespeichert.
+  `year`, `month`, `receipt_no`. **Beide Zuordnungsfelder sind Pflicht**
+  ([D-106](../owner-decisions.md#d-106-kein-beleg-upload-ohne-monat-und-belegnummer));
+  fehlt eines, antwortet die API mit 422 und deutschem `{message, error}`. Die
+  UI prüft interaktiv vor dem Absenden. Es gibt keinen zuordnungsfreien
+  „Inbox"-Beleg; OCR darf erst nach dem Upload laufen. Antwort
+  `{document: {...}}` ohne Storage-Pfad. Die Datei liegt im privaten Disk,
+  `sha256` wird gespeichert.
 - `GET /ea/documents/{id}/download` — authentifizierter Download,
   fremde ID → 404. `DELETE /ea/documents/{id}` löscht Metadatum, Datei und
   schreibt einen Audit-Eintrag — aber nur nach der Client-Bestätigung und nur,
@@ -266,6 +294,28 @@ Endpunkts. Siehe
   Beleg: AfA-Buchungen (`kind_type = "AfA"`, Belegnummer `AV-<id>-<Jahr>`) und
   Gruppenentnahmen (`GR-<group id>`) stehen deshalb nicht in der Lückenliste.
   Ein bereits vollständiger Monat bleibt idempotent signierbar.
+- `POST /ea/signatures/sign-all` — Sammelaktion ([D-102](../owner-decisions.md#d-102-alle-offenen-monate-bis-zum-aktuellen-monat-signieren)):
+  `{year?, provider, status?, note?, ea_document_id?}`. Default-Jahr ist
+  `currentOrLast()`; der Monatsbereich reicht von 1 bis `min(12, aktueller
+  Monat)`, bei einem vergangenen Jahr bis 12. Für jeden Monat ohne vorhandene
+  Signatur gilt dieselbe Vollständigkeitsprüfung wie bei `POST /signatures`.
+  Antwort `{created: [{year, month}], skipped: [{year, month, reason,
+  missing_receipts}], count}`. Unvollständige Monate werden mit
+  `reason: missing_receipts` übersprungen, nicht als Fehler; bereits vorhandene
+  Signaturen bleiben unangetastet. Pro neu erstellter Signatur entsteht ein
+  `signed`-Audit-Eintrag. Der Aufruf ist idempotent (zweiter Aufruf: `count: 0`)
+  und wird vom Monats-Guard nicht blockiert — die Signatur ist der Nachweis.
+- `GET /ea/documents/{id}/preview` — inline-Vorschau eines Beleg-PDFs bzw.
+  Belegbildes (Issue #104). Wie der Download brand-scoped; fremde IDs → 404.
+  Die UI zeigt die Vorschau in der Read-Only-Detailansicht des Eigenbelegs und
+  in der Belegzeile, ohne die Datei zu speichern.
+- `POST /ea/month/close` ist idempotent und auditiert einen Abschluss nur einmal;
+  bei unvollständiger Beleglage liefert er **vor** dem Statuswechsel 422 mit
+  `{message, error, missing_receipts, count}`
+  ([D-105](../owner-decisions.md#d-105-monatsabschluss-mit-unvollständiger-beleglage-blockieren)).
+  `POST /ea/month/reopen` öffnet den Monat mit `month_reopened`-Audit wieder
+  ([D-97](../owner-decisions.md#d-97-monat-abschließen-ist-echter-schreibschutz)).
+  Beide Endpunkte liegen außerhalb des Schreib-Guards.
 - `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;
   unvollständige Monate → 422. `eigenbeleg`, `assets` und `ausfuellhilfe` sind
@@ -308,7 +358,12 @@ liefern die Werte der gepinnten ODS-Ausfüllhilfe in **ODS-Reihenfolge**, mit
 deutschen Labels, ganzen Cent und `null` für „leer" (nie `0`). Die Abschnitte
 sind `E1A`, `E1B`, `UST`, `UEBERSICHT`, `ABGLEICH`; jedes Feld trägt
 `order`, `sheet`, `cell`, `kz`, `label_de`, `value_cents`, `value_text`,
-`unit`, `source` und `deviations[]`. Das PDF ist eine interne Arbeitsunterlage
+`unit`, `source` und `deviations[]`. `E1A!C6` zeigt die gespeicherte
+Branchenkennzahl (11–990, sonst `null`); `E1A!C40/D40` nutzen das gepinnte
+25-€-Minimum (unter 25 €: `C40 = null`, `D40 = "Falscher Betrag"`). Der
+ABGLEICH-Vergleich nutzt alle vier Quellen (A/AV/WEB/FR) als `sourceTotal`;
+bei Konsistenz ist die Abweichung `value_cents = null` mit
+`value_text = "Keine Abweichung"`. Das PDF ist eine interne Arbeitsunterlage
 (`Ausfuellhilfe-<year>.pdf`), kein amtliches Formular.
 
 Die E1A-Werte aggregiert `E1Statement::annual()` aus brand-scope Journalen mit
@@ -376,12 +431,20 @@ berechnet (die Gruppenentnahme sinkt oder verschwindet, wenn die Gruppe leer
 wird). Ein gebuchtes AfA-Jahr, eine gebuchte Jahreszeile oder eine Entnahme in
 einem abgeschlossenen/signierten Monat → 422.
 
-Die Gruppen-Endpunkte (`POST /ea/asset-groups`, Zuordnung/Mitgliedschaft,
-Gruppenanteil) haben **noch keine** Monatsprüfung: eine neue oder zuvor leere
-Gruppe kann ihre `GR-`-Entnahme im aktuellen Monat anlegen, auch wenn er
-signiert ist. Das gehört zum offenen, entscheidungsbedürftigen [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94)
-(Schreibschutz für abgeschlossene Monate) und ist für diesen Stand bewusst
-nicht gelöst; die Einzelgut-Pfade sind dagegen vollständig gesperrt.
+Der zentrale Monats-Guard (`EnsureEaMonthWritable`, [D-97](../owner-decisions.md#d-97-monat-abschließen-ist-echter-schreibschutz))
+prüft heute auch die Gruppen-Endpunkte (`POST /ea/asset-groups`,
+Zuordnung/Mitgliedschaft, Gruppenanteil) einschließlich der `GR-`-Entnahme und
+der betroffenen Mitgliedsmonate. Eine Änderung in einem abgeschlossenen oder
+signierten Monat wird mit 422 und `{error, locked, year, month}` abgewiesen.
+Die anderen Schreibpfade (Buchungen, Eigenbelege, Belege/Positionen, Stunden,
+Wareneingang, Reisen, Anlagen, Rechnungsvorbereitung) laufen über denselben
+Guard; Rechnungskorrekturen behalten ihre eigene, idempotente Sperre im
+`EaInvoiceCorrectionService`. Bewusst frei bleiben Monatsverwaltung,
+Signatur-Erfassung inklusive Sammelaktion, Berichtigungs-PDFs, reine
+Berechnungen und Einstellungen. Nicht vollständig abgedeckt sind `POST
+/entries/import` (Monate stehen in den CSV-Zeilen), `POST /assets`
+(Zielmonat in `purchase_date`), `POST /assets/carry-over` und Pfade ohne
+Monatsbezug; hier greifen die jeweils bestehenden fachlichen Prüfungen.
 
 Bei `scope = private` erzeugt das Portal den Eigenbeleg **automatisch** mit dem
 AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaAssetEigenbelegService`);

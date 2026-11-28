@@ -146,28 +146,28 @@ final class VatReturnService
                 continue;
             }
 
-            $amount = self::businessAmountCents($entry);
-
             if (self::direction($entry) === 'income') {
                 // EUE-034: Mieteinnahmen gehören in die E1B, nicht in KZ 016.
                 if (! self::isRentalEntry($entry)) {
-                    $income += $amount;
+                    $income += self::businessAmountCents($entry);
                 }
 
                 continue;
             }
 
+            // EUE-084/085: USt-Basis ist der Bruttobetrag, unabhängig vom Betriebsanteil.
+            $gross = self::grossAmountCents($entry);
             $vatKind = trim((string) ($entry['vat_kind'] ?? ''));
 
             if (isset(JournalRules::RC_RATES[$vatKind])) {
-                $reverse += JournalRules::vatCents($amount, $vatKind)['rc_vat_cents'];
+                $reverse += JournalRules::vatCents($gross, $vatKind)['rc_vat_cents'];
 
                 continue;
             }
 
             if (isset(JournalRules::IG_RATES[$vatKind])) {
                 $rate = self::igRate($vatKind);
-                $bases[$rate] = ($bases[$rate] ?? 0) + $amount;
+                $bases[$rate] = ($bases[$rate] ?? 0) + $gross;
             }
         }
 
@@ -221,6 +221,14 @@ final class VatReturnService
             'IG-Erwerb 13 %' => 13,
             default => 49,
         };
+    }
+
+    /** @param array<string, mixed> $entry */
+    private static function grossAmountCents(array $entry): int
+    {
+        $amount = $entry['amount_cents'] ?? null;
+
+        return is_int($amount) ? $amount : 0;
     }
 
     /** @param array<string, mixed> $entry */

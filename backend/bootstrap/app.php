@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuthenticateJwtCookie;
 use App\Http\Middleware\BrandContextMiddleware;
+use App\Http\Middleware\EnsureEaMonthWritable;
 use App\Http\Middleware\ManagementMiddleware;
 use App\Http\Middleware\ProtectApiMutations;
 use App\Http\Middleware\SetSecurityHeaders;
@@ -30,6 +31,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'management' => ManagementMiddleware::class,
             'super_admin' => SuperAdminMiddleware::class,
+            // D-97/#94: abgeschlossene und signierte Monate sind serverseitig
+            // schreibgeschützt. Der Guard greift nur für mutierende Requests
+            // unter /api/management/ea/* und löst den Zielmonat selbst auf.
+            'ea_month_writable' => EnsureEaMonthWritable::class,
         ]);
 
         // Diese App ist API-only und hat keine `login`-Route. Laravels

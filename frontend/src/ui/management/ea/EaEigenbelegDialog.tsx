@@ -101,7 +101,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-eigenbeleg-title"
-                 className="w-full max-w-xl rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-eigenbeleg-dialog">
+                 className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-eigenbeleg-dialog">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <h2 id="ea-eigenbeleg-title" className="text-xl font-semibold"><Trans>Eigenbeleg erzeugen</Trans></h2>

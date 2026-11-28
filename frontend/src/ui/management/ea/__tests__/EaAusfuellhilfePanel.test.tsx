@@ -70,6 +70,41 @@ function mockPayload(value: unknown) {
     );
 }
 
+/** #150: the API serves E1A!C6 as a text field with the stored ÖNACE code or null. */
+function payloadWithC6(valueText: string | null): EaAusfuellhilfe {
+    return {
+        ...payload,
+        sections: payload.sections.map((section) => section.id === 'e1a'
+            ? {
+                ...section,
+                fields: [
+                    {
+                        order: 0,
+                        sheet: 'E1A',
+                        cell: 'C6',
+                        kz: null,
+                        label_de: 'Branchenkennzahl',
+                        value_cents: null,
+                        value_text: valueText,
+                        unit: 'TEXT',
+                        source: 'settings.branchenkennzahl',
+                        deviations: [],
+                    },
+                    ...section.fields,
+                ],
+            }
+            : section),
+    };
+}
+
+function c6Row(): HTMLElement {
+    const section = screen.getByRole('heading', {name: 'E1A-Kennzahlen'}).closest('section');
+    expect(section).not.toBeNull();
+    const row = within(section as HTMLElement).getAllByRole('row')[1];
+    expect(within(row).getByText('E1A!C6')).toBeVisible();
+    return row;
+}
+
 describe('EaAusfuellhilfePanel', () => {
     it('shows the D-91 boundary notice and a downloadable PDF link', () => {
         mockPayload(payload);
@@ -116,5 +151,28 @@ describe('EaAusfuellhilfePanel', () => {
 
         expect(screen.getByRole('alert')).toHaveTextContent('Die Ausfüllhilfe konnte nicht geladen werden.');
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
+
+    it('shows E1A!C6 with the saved Branchenkennzahl without recalculating it', () => {
+        mockPayload(payloadWithC6('742'));
+        renderWithProviders(<EaAusfuellhilfePanel year={2026}/>);
+
+        const row = c6Row();
+        expect(row).toHaveTextContent('C6 – Branchenkennzahl');
+        expect(row).toHaveTextContent('settings.branchenkennzahl');
+        const valueCell = within(row).getAllByRole('cell')[4];
+        expect(valueCell).toHaveTextContent('742');
+        expect(valueCell).not.toHaveTextContent('€');
+    });
+
+    it('shows an empty marker when the E1A!C6 Branchenkennzahl is null', () => {
+        mockPayload(payloadWithC6(null));
+        renderWithProviders(<EaAusfuellhilfePanel year={2026}/>);
+
+        const row = c6Row();
+        expect(row).toHaveTextContent('C6 – Branchenkennzahl');
+        const valueCell = within(row).getAllByRole('cell')[4];
+        expect(valueCell).toHaveTextContent('—');
+        expect(valueCell).not.toHaveTextContent('€');
     });
 });

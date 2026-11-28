@@ -10,11 +10,13 @@ use App\Ea\Reference\EaYear;
 use InvalidArgumentException;
 
 /**
- * EAR · E1A/E1B-Aggregation (EUE-095, EUE-099, EUE-100).
+ * EAR · E1A/E1B-Aggregation (EUE-045, EUE-095, EUE-099, EUE-100).
  *
  * Reine Buchungszeilen → Kennzahlen-Summen in ganzen Cent. Vermietungszeilen
  * (E1B-Präfix oder 9460) werden aus dem Betriebsergebnis herausgerechnet und
- * in die E1B-Gruppe geführt. Kein Datenbankzugriff, keine Uhr, kein Float.
+ * in die E1B-Gruppe geführt. Im Wareneingang bildet nur ein `WE…`-Beleg einen
+ * betrieblichen Betrag; alle anderen Zeilen sind reine Dokumentation. Kein
+ * Datenbankzugriff, keine Uhr, kein Float.
  */
 final class E1Statement
 {
@@ -65,9 +67,7 @@ final class E1Statement
                 continue; // Privatanteil ohne Kennzahl zählt nicht in E1A/E1B.
             }
 
-            $group = JournalRules::isRental($code) || str_starts_with(strtoupper($code), 'E1B')
-                ? self::GROUP_E1B
-                : self::GROUP_E1A;
+            $group = self::isE1bCode($code) ? self::GROUP_E1B : self::GROUP_E1A;
             $code = self::normaliseCode($code);
             $amount = self::amountFor($entry);
 
@@ -139,12 +139,14 @@ final class E1Statement
      * Anlagenverzeichnis und `FR` das Reiseblatt. Jede Quelle wird mit
      * `fromEntries()` aggregiert; die Kennzahlen werden anschließend per
      * Präfix-SUMIF (EUE-099/100) auf die Zeilen der Ausfüllhilfe verteilt.
+     * Im Wareneingang zählt nur eine Zeile mit `WE…`-Belegnummer in das
+     * Betriebsergebnis (EUE-045); die übrigen WEB-Zeilen sind Dokumentation.
      * 9040 und 9230 sind Restgrößen. Es entsteht keine neue Regel: die
      * Reihenfolge der Ausgabenzeilen kommt aus `E1aHelpTexts`, die Kataloge
      * bleiben unverändert. Nullwerte werden erst in der Antwort auf `null`
      * abgebildet; hier wird weiter in ganzen Cent gerechnet.
      *
-     * @param  array{A?: list<array<string, mixed>>, AV?: list<array<string, mixed>>, WEB?: list<array<string, mixed>>, FR?: list<array<string, mixed>>}  $sources
+     * @param  array{A?: list<array<string, mixed>>, AV?: list<array<string, mixed>>, WEB?: list<array<string, mixed>>, FR?: list<array<string, mixed>>}  $sources  WEB-Zeilen tragen ihre Belegnummer in `receipt_no`/`voucher_no`.
      * @return array{
      *     year: int,
      *     sources: array<string, array<string, mixed>>,
@@ -164,7 +166,15 @@ final class E1Statement
 
         foreach (['A', 'AV', 'WEB', 'FR'] as $key) {
             $rows = $sources[$key] ?? [];
-            $statement = self::fromEntries(is_array($rows) ? $rows : [], $year);
+            $rows = is_array($rows) ? $rows : [];
+
+            // EUE-045: nur `WE…`-Belege bilden im Wareneingang einen
+            // betrieblichen Betrag; alle anderen Zeilen sind Dokumentation.
+            if ($key === 'WEB') {
+                $rows = self::businessWebRows($rows);
+            }
+
+            $statement = self::fromEntries($rows, $year);
             $perSource[$key] = [
                 'codes' => [
                     self::GROUP_E1A => $statement['e1a'],
@@ -261,6 +271,48 @@ final class E1Statement
     }
 
     /**
+     * EUE-045: `WEB!Q3` bildet einen betrieblichen Betrag nur bei einer
+     * Belegnummer mit Präfix `WE`; ohne diesen Präfix bleibt der Wert leer und
+     * die Zeile ist reine Dokumentation. Die Prüfung ist wie das ODS
+     * `COUNTIF(E3;"WE*")` case-insensitiv.
+     *
+     * Eine Zeile ohne ganzzahligen Betrag (weder `business_amount_cents` noch
+     * `amount_cents`) trägt ebenfalls nichts bei und wird nicht als
+     * unvollständig gewertet: der gepinnte Vertrag setzt
+     * `business_amount_cents` für Nicht-WE-Zeilen auf `null`.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function businessWebRows(array $rows): array
+    {
+        $result = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $receipt = $row['receipt_no'] ?? $row['voucher_no'] ?? '';
+
+            if (! is_string($receipt) || ! str_starts_with(strtoupper(trim($receipt)), 'WE')) {
+                continue;
+            }
+
+            $business = $row['business_amount_cents'] ?? null;
+            $amount = $row['amount_cents'] ?? null;
+
+            if (! is_int($business) && ! is_int($amount)) {
+                continue;
+            }
+
+            $result[] = $row;
+        }
+
+        return $result;
+    }
+
+    /**
      * Nettosumme aller E1A-Zeilen (Einnahmen minus Ausgaben).
      *
      * @param  list<array<string, mixed>>  $entries
@@ -278,7 +330,7 @@ final class E1Statement
 
             $code = self::codeFor($entry);
 
-            if ($code === '' || JournalRules::isRental($code) || str_starts_with(strtoupper($code), 'E1B')) {
+            if ($code === '' || self::isE1bCode($code)) {
                 continue;
             }
 
@@ -355,6 +407,29 @@ final class E1Statement
     private static function normaliseCode(string $code): string
     {
         return trim(preg_replace('/^E1B\s*/i', '', trim($code)) ?? $code);
+    }
+
+    /**
+     * EUE-023/100: eine Zeile gehört zur Vermietung, wenn sie das Präfix `E1B`
+     * trägt oder eine Mieteinnahme (9460) ist. 9135 ist die einzige zwischen
+     * E1A (AfA) und E1B (Werbungskosten) geteilte Kennzahl; ohne Präfix bleibt
+     * sie die AfA. Die übrigen E1B-Kennzahlen (9500, 9510, 9520, 9521, 9530)
+     * sind eindeutig und werden auch ohne Präfix der E1B zugeordnet — sonst
+     * fiele eine solche Anlagenzeile als unbekannte E1A-Kennzahl in 9230.
+     */
+    private static function isE1bCode(string $code): bool
+    {
+        $normalized = strtoupper(trim($code));
+
+        if (str_starts_with($normalized, 'E1B') || JournalRules::isRental($code)) {
+            return true;
+        }
+
+        if (preg_match('/\A(\d{4})/', $normalized, $matches) !== 1) {
+            return false;
+        }
+
+        return $matches[1] !== '9135' && in_array($matches[1], self::E1B_CODES, true);
     }
 
     /** @param array<string, mixed> $entry */

@@ -26,8 +26,15 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * submit is anchored on the POST that must result from it.
  *
  * All locators are scoped to <main> and the document's own row (D-10).
+ * Since #102 the split form is not rendered inline: the row shows only the
+ * compact split state, and "Aufteilen"/"Positionen" opens the editor dialog.
+ * Since #123/D-104 the same dialog refuses an over-allocation before the
+ * request (live German message, disabled submit); the API's 422 remains the
+ * fallback for caps the browser cannot see.
  * Documents are created via the real upload endpoint with distinct byte content
  * (upload is idempotent by sha256), the group via the real group endpoint.
+ * The upload fixture carries `month` and `receipt_no` because D-106 made both
+ * mandatory; the backend rejects an unassigned receipt with 422.
  * E2E runs in CI only on this host (RAM policy).
  */
 const PNG_A = Buffer.from(
@@ -74,7 +81,10 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', {name: 'Belege', exact: true}).click();
         const main = page.getByRole('main');
-        await expect(main.getByRole('heading', {name: 'Belege', exact: true})).toBeVisible();
+        // The panel renders its own loading card first; the heading appears
+        // only once the year's documents are loaded. Under parallel mobile load
+        // that can exceed the 5 s default of `expect`.
+        await expect(main.getByRole('heading', {name: 'Belege', exact: true})).toBeVisible({timeout: 30_000});
         return main;
     }
 
@@ -96,8 +106,26 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         return (await response.json() as {document: {id: number}}).document;
     }
 
-    function documentCell(main: Locator, id: number): Locator {
-        return main.getByTestId(`ea-document-positions-${id}`);
+    function documentRow(main: Locator, id: number): Locator {
+        return main.getByTestId(`ea-document-row-${id}`);
+    }
+
+    function positionsDialog(main: Locator): Locator {
+        return main.getByRole('dialog', {name: /^Aufteilung:/});
+    }
+
+    /** #102: the editor is behind the row action, not part of the overview. */
+    async function openPositions(main: Locator, id: number): Promise<Locator> {
+        await documentRow(main, id).getByRole('button', {name: /^(Aufteilen|Positionen)$/}).click();
+        const dialog = positionsDialog(main);
+        await expect(dialog).toBeVisible();
+        return dialog.getByTestId(`ea-document-positions-${id}`);
+    }
+
+    async function closePositions(main: Locator): Promise<void> {
+        const dialog = positionsDialog(main);
+        await dialog.getByRole('button', {name: 'Schließen'}).click();
+        await expect(dialog).toHaveCount(0);
     }
 
     /** The row editor's confirmation line (`role="status"`) of one document. */
@@ -165,11 +193,24 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         }
     }
 
-    async function assignToGroup(cell: Locator, groupId: number, groupName: string) {
+    async function assignToGroup(
+        page: Page,
+        cell: Locator,
+        documentId: number,
+        groupId: number,
+        groupName: string,
+    ) {
         const select = cell.getByTestId('ea-document-group-select');
         await expect(select).toContainText(groupName);
         await select.selectOption(String(groupId));
+        await expect(select).toHaveValue(String(groupId));
+        // Anchor the click on the PUT it must cause: a silent no-op names the
+        // endpoint instead of only reporting a missing confirmation.
+        const submitted = page.waitForResponse((response) =>
+            response.request().method() === 'PUT'
+            && new URL(response.url()).pathname === `/api/management/ea/documents/${documentId}/group`, {timeout: 20_000});
         await cell.getByRole('button', {name: 'Zuordnen', exact: true}).click();
+        expect((await submitted).status()).toBe(200);
         await expect(rowStatus(cell)).toContainText('der Gruppe zugeordnet');
     }
 
@@ -188,20 +229,31 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const groupId = (await groupResponse.json() as {group: {id: number}}).group.id;
 
         const main = await openBelege(page);
-        const cellA = documentCell(main, docA.id);
-        const cellB = documentCell(main, docB.id);
-        await expect(cellA).toBeVisible();
-        await expect(cellB).toBeVisible();
+        await expect(documentRow(main, docA.id)).toBeVisible();
+        await expect(documentRow(main, docB.id)).toBeVisible();
+        // #102: the overview carries the compact split state, not the form.
+        await expect(documentRow(main, docA.id)).toContainText(/Beleg .* verteilt .* offen /);
 
         // (1) SPLIT: one receipt → two independently booked assets.
         const objective = `Objektiv-${suffix}`;
         const accessory = `Zubehör-${suffix}`;
+        const cellA = await openPositions(main, docA.id);
+        // #123/D-104: an over-allocation is named live and blocks the submit
+        // before the API's 422 would be the only guard.
+        await cellA.locator('input[name="totalCents"]').fill('100000');
+        await cellA.locator('input[name="positions.0.amountCents"]').fill('200000');
+        await expect(cellA.getByTestId('ea-document-positions-overallocation'))
+            .toHaveText('Die Positionen überschreiten den Belegbetrag');
+        await expect(cellA.getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
         await splitDocument(page, cellA, docA.id, '300000', [
             {name: objective, amountCents: '200000', businessShare: '100', usefulLifeYears: '3', label: 'Body'},
             {name: accessory, amountCents: '100000', businessShare: '75', usefulLifeYears: '3'},
         ]);
         await expect(cellA).toContainText(/verteilt:\s*3\.000,00/);
         await expect(cellA).toContainText(/offen:\s*0,00/);
+        await closePositions(main);
+        await expect(documentRow(main, docA.id)).toContainText(/verteilt 3\.000,00/);
+        await expect(documentRow(main, docA.id)).toContainText(/offen 0,00/);
 
         const positionsA = await page.request.get(`/api/management/ea/documents/${docA.id}/positions`, {headers});
         expect(positionsA.ok()).toBe(true);
@@ -226,6 +278,7 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         // (2) MERGE: the second receipt is split as well, then both receipts
         // are assigned to the same group through the row editor.
         const shutter = `Blende-${suffix}`;
+        const cellB = await openPositions(main, docB.id);
         await splitDocument(page, cellB, docB.id, '240000', [
             {name: shutter, amountCents: '240000', businessShare: '60', usefulLifeYears: '3'},
         ]);
@@ -235,12 +288,18 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         expect(splitB.positions).toHaveLength(1);
         expect(splitB.document.allocated_cents).toBe(240000);
         expect(splitB.document.remaining_cents).toBe(0);
+        await closePositions(main);
 
-        await assignToGroup(cellA, groupId, groupName);
-        await assignToGroup(cellB, groupId, groupName);
+        const cellA2 = await openPositions(main, docA.id);
+        await assignToGroup(page, cellA2, docA.id, groupId, groupName);
+        await closePositions(main);
+
+        const cellB2 = await openPositions(main, docB.id);
+        await assignToGroup(page, cellB2, docB.id, groupId, groupName);
         // The row keeps working: the message is still readable after the
         // post-write refetch (the regression that removed this spec).
-        await expect(rowStatus(cellB)).toContainText('der Gruppe zugeordnet');
+        await expect(rowStatus(cellB2)).toContainText('der Gruppe zugeordnet');
+        await closePositions(main);
 
         const updated = await page.request.get('/api/management/ea/asset-groups', {headers});
         expect(updated.ok()).toBe(true);

@@ -149,6 +149,9 @@ export interface EaEntry {
     external_id?: string | null;
     /** Server-derived: only taken-over invoices support a contextual correction. */
     correctable?: boolean;
+    /** EUE-036: the journal checks flag a missing category/description. */
+    category?: string | null;
+    description?: string | null;
     note: string | null;
     checks?: {code: string; ok: boolean; message: string; hint: string}[];
 }
@@ -874,6 +877,9 @@ export interface EaEntryPayload {
     day: number;
     direction: 'income' | 'expense';
     kind_type: string;
+    /** EUE-036: journal checks require a category and a description. */
+    category?: string | null;
+    description?: string | null;
     e1a_code?: string | null;
     business_share: number;
     amount_cents: number;
@@ -888,6 +894,20 @@ export interface EaEntryPayload {
 
 export async function createEaEntry(payload: EaEntryPayload): Promise<void> {
     await apiMutate('/api/management/ea/entries', 'POST', payload);
+}
+
+/**
+ * #93: `PUT /ea/entries/{id}` — the full validated entry. The server keeps the
+ * business amount and the audit trail authoritative; the caller revalidates the
+ * journal after the write.
+ */
+export function updateEaEntry(id: number, payload: EaEntryPayload): Promise<{entry: EaEntry}> {
+    return apiMutate<{entry: EaEntry}>(`/api/management/ea/entries/${id}`, 'PUT', payload);
+}
+
+/** #93: `DELETE /ea/entries/{id}` — the server audits and enforces the month lock. */
+export async function deleteEaEntry(id: number): Promise<void> {
+    await apiMutate(`/api/management/ea/entries/${id}`, 'DELETE');
 }
 
 /** #71: a partial refund of an automatic invoice, booked as negative income. */
@@ -1328,6 +1348,16 @@ export async function uploadEaDocument(payload: {
 
 export function eaDocumentDownloadUrl(id: number): string {
     return `/api/management/ea/documents/${id}/download`;
+}
+
+/**
+ * #104: same-origin inline preview of the stored bytes. The response is
+ * `Content-Disposition: inline` with `Cache-Control: no-store`, so the file is
+ * rendered but never persisted by the browser. It is deliberately not a
+ * download URL: the download endpoints stay untouched.
+ */
+export function eaDocumentPreviewUrl(id: number): string {
+    return `/api/management/ea/documents/${id}/preview`;
 }
 
 /** Kinds of unsigned correction PDF the accounting engine can produce. */

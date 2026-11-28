@@ -1,8 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { computePermissions } from '../usePermissions';
+import { hasEaAccess, hasManagementAccess } from '../permissionsPolicy';
 import type { AuthMeUser } from '../useAuth';
 
-function user(overrides: Partial<AuthMeUser> = {}): AuthMeUser {
+/**
+ * The API payload may already carry the server-resolved flag; the fixture keeps
+ * it optional so both paths (flag and role list) are testable.
+ */
+type AuthMeUserPayload = AuthMeUser & { is_accounting?: boolean };
+
+function user(overrides: Partial<AuthMeUserPayload> = {}): AuthMeUserPayload {
     return {
         id: 'u1',
         guest_id: null,
@@ -39,6 +46,9 @@ describe('computePermissions', () => {
         expect(p.isAdmin).toBe(false);
         expect(p.isPhotographer).toBe(false);
         expect(p.isOrgAdmin).toBe(false);
+        expect(p.isAccounting).toBe(false);
+        expect(hasEaAccess(p)).toBe(false);
+        expect(hasManagementAccess(p)).toBe(false);
         expect(p.canEditMetadata).toBe(false);
         expect(p.isPowerUser).toBe(false);
         expect(p.canAccessB2BFeatures).toBe(false);
@@ -186,6 +196,56 @@ describe('computePermissions', () => {
                 transient_meta_galleries: ['g1'],
             });
             expect(computePermissions(transientWithMetaEdit).canEditMetadata).toBe(true);
+        });
+    });
+
+    describe('accounting role (D-98)', () => {
+        it('reads the server flag when present and falls back to the role list', () => {
+            expect(computePermissions(user({is_accounting: true})).isAccounting).toBe(true);
+            expect(computePermissions(user({roles: ['accounting']})).isAccounting).toBe(true);
+            expect(computePermissions(user({is_accounting: false, roles: ['accounting']})).isAccounting).toBe(false);
+        });
+
+        it('treats accounting as staff with B2B features but not as management', () => {
+            const p = computePermissions(user({roles: ['accounting']}));
+            expect(p.isStaff).toBe(true);
+            expect(p.canAccessB2BFeatures).toBe(true);
+            expect(p.showInvoicing).toBe(true);
+            expect(p.showCRM).toBe(true);
+            expect(hasEaAccess(p)).toBe(true);
+            expect(hasManagementAccess(p)).toBe(false);
+        });
+
+        it('grants no admin surface beyond the EA cockpit', () => {
+            const p = computePermissions(user({is_accounting: true}));
+            expect(p.isAdmin).toBe(false);
+            expect(p.isSuperAdmin).toBe(false);
+            expect(p.canAccessProjectsBoard).toBe(false);
+            expect(p.canAccessProductionBoard).toBe(false);
+            expect(p.showPayouts).toBe(false);
+        });
+
+        it('keeps the EA cockpit open to admins and closed to the other staff roles', () => {
+            expect(hasEaAccess(computePermissions(user({is_admin: true})))).toBe(true);
+            expect(hasEaAccess(computePermissions(user({is_super_admin: true})))).toBe(true);
+            expect(hasEaAccess(computePermissions(user({is_photographer: true})))).toBe(false);
+            expect(hasEaAccess(computePermissions(user({is_org_admin: true})))).toBe(false);
+            expect(hasEaAccess(computePermissions(user({roles: ['client']})))).toBe(false);
+        });
+
+        it('keeps management access with the non-accounting staff roles', () => {
+            expect(hasManagementAccess(computePermissions(user({is_admin: true})))).toBe(true);
+            expect(hasManagementAccess(computePermissions(user({is_super_admin: true})))).toBe(true);
+            expect(hasManagementAccess(computePermissions(user({is_photographer: true})))).toBe(true);
+            expect(hasManagementAccess(computePermissions(user({is_org_admin: true})))).toBe(true);
+            expect(hasManagementAccess(computePermissions(user({roles: ['client']})))).toBe(false);
+            expect(hasManagementAccess(computePermissions(user({is_accounting: true})))).toBe(false);
+        });
+
+        it('a super admin keeps both the EA cockpit and management', () => {
+            const p = computePermissions(user({is_super_admin: true, is_accounting: true}));
+            expect(hasEaAccess(p)).toBe(true);
+            expect(hasManagementAccess(p)).toBe(true);
         });
     });
 });

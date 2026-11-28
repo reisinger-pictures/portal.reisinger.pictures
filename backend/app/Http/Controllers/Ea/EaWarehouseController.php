@@ -8,6 +8,7 @@ use App\Ea\Reference\EaYear;
 use App\Ea\Reference\ReferenceTables;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
+use App\Models\EaEntry;
 use App\Models\EaWarehouseEntry;
 use App\Support\BrandRegistry;
 use Closure;
@@ -23,7 +24,9 @@ use InvalidArgumentException;
  * Summe im Monatsabschluss und wird nicht in die Buchungen gemischt. Die
  * WEB-Pflichtfelder und die Ausgaben-Art-Validierung folgen EUE-047; der
  * betriebliche Anteil kommt aus der gepinnten Ausgabenarten-Zuordnung (EUE-045)
- * und wird nie vom Client übernommen.
+ * und wird nie vom Client übernommen. D-109: nur die reine WEB-Dokumentation
+ * einer vorhandenen A-Buchung darf ohne Art bleiben und erbt deren Anteil;
+ * die Kennzahl bleibt unabhängig davon immer 9100 (EUE-099).
  */
 class EaWarehouseController extends Controller
 {
@@ -55,8 +58,10 @@ class EaWarehouseController extends Controller
     public function store(Request $request): JsonResponse
     {
         $kinds = ReferenceTables::load()->expenseKinds();
-        $receiptNo = $request->input('receipt_no');
-        $isWeReceipt = is_string($receiptNo) && str_starts_with(strtoupper($receiptNo), 'WE');
+        $receiptInput = $request->input('receipt_no');
+        $receiptNo = is_string($receiptInput) ? trim($receiptInput) : '';
+        $isWeReceipt = str_starts_with(strtoupper($receiptNo), 'WE');
+        $linkedEntry = $isWeReceipt ? null : $this->linkedExpense($request, $receiptNo);
 
         $data = $request->validate([
             'year' => $this->yearRule(),
@@ -67,16 +72,32 @@ class EaWarehouseController extends Controller
             'amount_cents' => 'required|integer|min:0',
             'receipt_no' => 'required|string|max:64',
             'expense_kind' => [
-                $isWeReceipt ? 'required' : 'nullable',
+                $isWeReceipt || $linkedEntry === null ? 'required' : 'nullable',
                 'string',
                 'max:190',
                 Rule::in(array_column($kinds, 'type')),
             ],
             // Nie eine Eingabe: der Anteil wird aus dem Katalog abgeleitet.
             'business_share' => 'prohibited',
+        ], [
+            'expense_kind.required' => $isWeReceipt
+                ? 'Bei Belegnummern mit WE ist die Ausgaben-Art erforderlich.'
+                : 'Ohne passende A-Buchung ist die Ausgaben-Art erforderlich.',
+            'expense_kind.in' => 'Die Ausgaben-Art ist nicht definiert.',
         ]);
 
-        $share = $this->businessShare((string) ($data['expense_kind'] ?? ''), $kinds);
+        $kind = isset($data['expense_kind']) ? (string) $data['expense_kind'] : '';
+        if ($kind === '' && $linkedEntry === null) {
+            // Nach der Validierung unreachable; nie still 100 % annehmen.
+            abort(422, 'Ohne passende A-Buchung ist die Ausgaben-Art erforderlich.');
+        }
+
+        // D-109: die Art bestimmt den Anteil; fehlt sie, erbt die reine
+        // Dokumentationszeile ihn von der zugehörigen A-Buchung (EUE-046).
+        $share = $kind === ''
+            ? (int) $linkedEntry->business_share
+            : $this->businessShare($kind, $kinds);
+
         $entry = EaWarehouseEntry::create([
             'brand' => BrandRegistry::currentId(),
             'year' => (int) ($data['year'] ?? EaYear::currentOrLast()),
@@ -102,6 +123,7 @@ class EaWarehouseController extends Controller
                 'amount_cents' => $entry->amount_cents,
                 'business_share' => $share,
                 'expense_kind' => $entry->expense_kind,
+                'linked_entry_id' => $linkedEntry?->id,
             ],
         ]);
 
@@ -111,15 +133,13 @@ class EaWarehouseController extends Controller
     /**
      * EUE-045: der Anteil kommt aus der Ausgabenarten-Zuordnung. Ohne
      * hinterlegten Anteil gilt der volle Betrag (ODS: `IF(P="",1,P)`).
+     * Eine leere Art erreicht diese Methode nicht mehr (D-109): dann erbt
+     * die WEB-Zeile den Anteil der A-Buchung.
      *
      * @param  list<array{type: string, e1a: string|null, share_percent: int|null}>  $kinds
      */
     private function businessShare(string $kind, array $kinds): int
     {
-        if ($kind === '') {
-            return 100;
-        }
-
         foreach ($kinds as $candidate) {
             if (($candidate['type'] ?? '') === $kind) {
                 return $candidate['share_percent'] ?? 100;
@@ -127,6 +147,32 @@ class EaWarehouseController extends Controller
         }
 
         return 100;
+    }
+
+    /**
+     * D-109/EUE-046: eine WEB-Zeile ohne WE-Präfix dokumentiert genau dann eine
+     * A-Buchung, wenn dieselbe Belegnummer im selben Brand, Jahr und Monat als
+     * Ausgabe existiert. Einnahmen und andere Zeiträume zählen nicht.
+     */
+    private function linkedExpense(Request $request, string $receiptNo): ?EaEntry
+    {
+        if ($receiptNo === '') {
+            return null;
+        }
+
+        $year = $request->input('year') ?? EaYear::currentOrLast();
+        $month = $request->input('month');
+
+        if (! is_numeric($year) || ! is_numeric($month)) {
+            return null;
+        }
+
+        return EaEntry::forCurrentBrand()
+            ->where('direction', 'expense')
+            ->where('year', (int) $year)
+            ->where('month', (int) $month)
+            ->where('receipt_no', $receiptNo)
+            ->first();
     }
 
     /**

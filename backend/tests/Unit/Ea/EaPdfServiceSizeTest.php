@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Ea;
+
+use App\Services\Ea\EaPdfService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Tests\TestCase;
+
+/**
+ * Owner-Forderung 2026-11-28: Das zu signierende PDF (Eigenbeleg und die
+ * Korrektur-PDFs) soll möglichst klein sein — schlankes HTML ohne
+ * dekoratives CSS. Der Eigenbeleg steht dabei für die gemeinsame Vorlage,
+ * die auch monthly() und assets() verwenden.
+ */
+class EaPdfServiceSizeTest extends TestCase
+{
+    /** Feste, realistische Obergrenze für ein kurzes Dokument. */
+    private const MAX_BYTES = 12288;
+
+    public function test_eigenbeleg_is_a_small_pdf(): void
+    {
+        $pdf = app(EaPdfService::class)->eigenbeleg(2026, 5, 'Bahnfahrt zum Kunden', 12345);
+
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertLessThan(self::MAX_BYTES, strlen($pdf));
+    }
+
+    public function test_monthly_assets_and_ausfuellhilfe_stay_small(): void
+    {
+        $service = app(EaPdfService::class);
+
+        $monthly = $service->monthly([
+            'year' => 2026,
+            'month' => 5,
+            'totals' => [
+                'income_cents' => 500000,
+                'expense_cents' => 123456,
+                'warehouse_cents' => 1000,
+                'vat_cents' => 2000,
+                'hours_minutes' => 120,
+            ],
+            'lines' => [
+                ['type' => 'Einnahme', 'day' => 3, 'description' => 'Porträtauftrag', 'amount_cents' => 500000],
+                ['type' => 'Ausgabe', 'day' => 7, 'description' => 'Kamera', 'amount_cents' => -123456],
+            ],
+            'e1_by_code' => ['E1A' => ['9040' => 500000], 'E1B' => ['9120' => 123456]],
+            'vat' => ['kennzahlen' => ['000' => 1000, '029' => 2000]],
+        ]);
+
+        $assets = $service->assets(2026, [[
+            'name' => 'Kamera',
+            'invoice_no' => 'RE-1',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 250000,
+            'years' => [[
+                'year' => 2026,
+                'business_use_cents' => 50000,
+                'private_use_cents' => 10000,
+                'book_value_cents' => 190000,
+            ]],
+        ]]);
+
+        $ausfuellhilfe = $service->ausfuellhilfe([
+            'year' => 2026,
+            'notice' => 'Hinweis',
+            'sections' => [[
+                'id' => 'S1',
+                'title_de' => 'Einkünfte',
+                'fields' => [[
+                    'cell' => 'B1',
+                    'kz' => '9040',
+                    'label_de' => 'Umsatz',
+                    'value_cents' => 500000,
+                    'deviations' => [],
+                ]],
+            ]],
+        ]);
+
+        foreach (['monthly' => $monthly, 'assets' => $assets, 'ausfuellhilfe' => $ausfuellhilfe] as $kind => $pdf) {
+            $this->assertStringStartsWith('%PDF', $pdf, $kind);
+            $this->assertLessThan(self::MAX_BYTES, strlen($pdf), $kind);
+        }
+    }
+
+    public function test_slim_template_is_smaller_than_the_legacy_css_template(): void
+    {
+        $slim = app(EaPdfService::class)->eigenbeleg(2026, 5, 'Bahnfahrt zum Kunden', 12345);
+        $legacy = $this->legacyEigenbelegPdf();
+
+        $this->assertStringStartsWith('%PDF', $legacy);
+        $this->assertLessThan(strlen($legacy), strlen($slim));
+    }
+
+    /**
+     * Die Vorlage vor der Umstellung: gleicher fachlicher Inhalt, aber mit
+     * dem dekorativen CSS-Block (Rahmen, Zebra-Hintergrund, Hilfsklassen).
+     */
+    private function legacyEigenbelegPdf(): string
+    {
+        $body = '<h1>Eigenbeleg</h1>'
+            .'<table><thead><tr><th>Feld</th><th>Wert</th></tr></thead><tbody>'
+            .'<tr><td>Jahr</td><td>2026</td></tr>'
+            .'<tr><td>Monat</td><td>5</td></tr>'
+            .'<tr><td>Beschreibung</td><td>Bahnfahrt zum Kunden</td></tr>'
+            .'<tr><td>Betrag</td><td class="num">123,45 €</td></tr>'
+            .'</tbody></table>';
+
+        $html = '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8">'
+            .'<title>Eigenbeleg 5/2026</title><style>'
+            .'body{font-family:Helvetica,Arial,sans-serif;font-size:10px;color:#222;}'
+            .'h1{font-size:18px;margin:0 0 12px;}h2{font-size:13px;margin:18px 0 6px;}'
+            .'.meta{color:#555;margin-bottom:12px;}'
+            .'table{border-collapse:collapse;width:100%;margin-bottom:12px;}'
+            .'th,td{border:1px solid #bbb;padding:4px 6px;text-align:left;vertical-align:top;}'
+            .'th{background:#eee;}td.num{text-align:right;}'
+            .'</style></head><body>'.$body.'</body></html>';
+
+        return (string) Pdf::loadHTML($html)->setPaper('a4')->output();
+    }
+}

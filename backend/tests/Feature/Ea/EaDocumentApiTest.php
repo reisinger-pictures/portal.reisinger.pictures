@@ -139,6 +139,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
             'file' => UploadedFile::fake()->image('beleg.png', 20, 20),
             'year' => 2026,
             'month' => 5,
+            'receipt_no' => 'R-OCR-BILD',
         ]);
         $id = $upload->json('document.id');
 
@@ -158,6 +159,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
             'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
             'year' => 2026,
             'month' => 5,
+            'receipt_no' => 'R-OCR-PDF',
         ]);
         $id = $upload->json('document.id');
 
@@ -170,7 +172,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
     public function test_duplicate_upload_is_idempotent(): void
     {
         $token = $this->tokenFor();
-        $payload = ['year' => 2026, 'month' => 5];
+        $payload = ['year' => 2026, 'month' => 5, 'receipt_no' => 'R-DOPPELT'];
 
         $first = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', array_merge($payload, [
             'file' => UploadedFile::fake()->createWithContent('beleg.pdf', '%PDF-1.4 test'),
@@ -180,7 +182,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         ]));
 
         $first->assertCreated();
-        $second->assertOk();
+        $second->assertCreated();
         $this->assertSame($first->json('document.id'), $second->json('document.id'));
         $this->assertDatabaseCount('ea_documents', 1);
         $this->assertDatabaseCount('ea_audit_logs', 1);
@@ -193,16 +195,22 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('script.txt', 1, 'text/plain'),
             'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-TYP',
         ])->assertUnprocessable();
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('gross.pdf', 10241, 'application/pdf'),
             'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-GROSS',
         ])->assertUnprocessable();
 
         $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->create('beleg.pdf', 1, 'application/pdf'),
             'year' => 2025,
+            'month' => 5,
+            'receipt_no' => 'R-JAHR',
         ])->assertUnprocessable();
 
         $this->assertDatabaseCount('ea_documents', 0);
@@ -232,7 +240,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
 
         $file = UploadedFile::fake()->createWithContent('eigen.pdf', '%PDF-1.4 eigen');
         $upload = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
-            'file' => $file, 'year' => 2026,
+            'file' => $file, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-EIGEN',
         ]);
         $id = $upload->json('document.id');
         $storagePath = EaDocument::forCurrentBrand()->findOrFail($id)->storage_path;
@@ -276,26 +284,35 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         Storage::disk('local')->assertExists($document->storage_path);
     }
 
+    /**
+     * D-97/#94: Der zentrale Schreibschutz antwortet vor dem Controller. Der
+     * Upload muss deshalb vor dem Abschluss passieren; der Beleg selbst bleibt
+     * als Nachweis erhalten.
+     */
     public function test_document_for_a_booking_in_a_closed_month_cannot_be_deleted(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
         $this->createEntry($brand, 'R-21', 2026, 5);
+        $id = $this->uploadedDocumentId($token, 2026, 5, 'R-21');
         EaMonthlyReport::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5,
             'status' => 'closed', 'closed_at' => now(),
         ]);
-        $id = $this->uploadedDocumentId($token, 2026, 5, 'R-21');
 
         $response = $this->withHeaders($this->bearer($token))
             ->deleteJson("/api/management/ea/documents/{$id}");
 
         $response->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Beleg ist Nachweis für eine Buchung im abgeschlossenen Monat 05/2026.');
-        $this->assertNotEmpty($response->json('action'));
+            ->assertJsonPath('error', 'Der Monat 05/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.')
+            ->assertJsonPath('locked', 'closed');
         $this->assertDatabaseHas('ea_documents', ['id' => $id]);
     }
 
+    /**
+     * D-97/#94: Ein signierter Monat ist ebenso gesperrt; der Guard antwortet
+     * vor dem Controller, der Beleg bleibt als Nachweis erhalten.
+     */
     public function test_document_for_a_booking_in_a_signed_open_month_cannot_be_deleted(): void
     {
         $token = $this->tokenFor();
@@ -305,19 +322,19 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         EaMonthlyReport::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'status' => 'open',
         ]);
+        $id = $this->uploadedDocumentId($token, 2026, 5, 'R-24');
+        $document = EaDocument::forCurrentBrand()->findOrFail($id);
         EaSignature::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5,
             'provider' => 'Externe Signatur', 'status' => 'signed', 'signed_at' => now(),
         ]);
-        $id = $this->uploadedDocumentId($token, 2026, 5, 'R-24');
-        $document = EaDocument::forCurrentBrand()->findOrFail($id);
 
         $response = $this->withHeaders($this->bearer($token))
             ->deleteJson("/api/management/ea/documents/{$id}");
 
         $response->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Beleg ist Nachweis für eine Buchung im signierten Monat 05/2026.');
-        $this->assertNotEmpty($response->json('action'));
+            ->assertJsonPath('error', 'Der Monat 05/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.')
+            ->assertJsonPath('locked', 'signed');
         $this->assertDatabaseHas('ea_documents', ['id' => $id]);
         Storage::disk('local')->assertExists($document->storage_path);
     }

@@ -44,20 +44,65 @@ class VatReturnServiceTest extends TestCase
         $this->assertFalse($result['empty']);
     }
 
-    /**
-     * EUE-039/040 — die ODS verwendet ausdrücklich die Brutto-Basis: A!L2
-     * ("Bruttobetrag, also den Betrag inkl. Steuern … direkt im Blatt UST
-     * verwendet") und E1A!C8 ("USt-Bruttosystem"). Der Regelsatz-Wortlaut
-     * "Nettobetrag" widerspricht seiner eigenen Formel und gilt als Tippfehler.
-     */
+    /** EUE-085 — die Basis ist der Bruttobetrag, nicht Netto- oder Betriebsanteil. */
     public function test_ig_base_is_the_gross_amount_not_a_net_amount(): void
     {
-        $result = VatReturnService::forMonth([
-            ['kind' => 'expense', 'code' => '9130', 'amount_cents' => 119000, 'month' => 5, 'vat_kind' => 'IG-Erwerb 20 %'],
-        ]);
+        $entry = ['kind' => 'expense', 'code' => '9130', 'amount_cents' => 119000, 'month' => 5, 'vat_kind' => 'IG-Erwerb 20 %'];
+        $result = VatReturnService::forMonth([$entry]);
 
         $this->assertSame(119000, $result['kennzahlen']['072']);
         $this->assertSame(23800, $result['zahllast_cents']);
+
+        $shared = VatReturnService::forMonth([$entry + [
+            'business_share' => 50,
+            'business_amount_cents' => 59500,
+        ]]);
+
+        $this->assertSame($result['kennzahlen'], $shared['kennzahlen']);
+        $this->assertSame($result['zahllast_cents'], $shared['zahllast_cents']);
+    }
+
+    /** EUE-084/085 — 50 % Betriebsanteil ändert keine Kennzahl und keine Zahllast. */
+    public function test_business_share_does_not_change_kennzahlen_or_zahllast(): void
+    {
+        $full = VatReturnService::forMonth($this->vatEntries(100));
+        $half = VatReturnService::forMonth($this->vatEntries(50));
+
+        $this->assertSame($full['kennzahlen'], $half['kennzahlen']);
+        $this->assertSame($full['zahllast_cents'], $half['zahllast_cents']);
+        $this->assertSame(400, $half['kennzahlen']['057']);
+        $this->assertSame(190000, $half['kennzahlen']['070']);
+        $this->assertSame(100000, $half['kennzahlen']['072']);
+        $this->assertSame(50000, $half['kennzahlen']['073']);
+        $this->assertSame(30000, $half['kennzahlen']['008']);
+        $this->assertSame(10000, $half['kennzahlen']['125']);
+        $this->assertSame(29790, $half['zahllast_cents']);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function vatEntries(int $share): array
+    {
+        $entries = [];
+
+        foreach ([
+            'Reverse Charge 20 %' => 2000,
+            'IG-Erwerb 20 %' => 100000,
+            'IG-Erwerb 10 %' => 50000,
+            'IG-Erwerb 13 %' => 30000,
+            'IG-Erwerb 4,9 %' => 10000,
+        ] as $vatKind => $amount) {
+            $entries[] = [
+                'kind' => 'expense',
+                'code' => '9130',
+                'amount_cents' => $amount,
+                'business_amount_cents' => intdiv($amount * $share, 100),
+                'business_share' => $share,
+                'month' => 5,
+                'vat_kind' => $vatKind,
+            ];
+        }
+
+        return $entries;
     }
 
     /** EUE-034 — Mieteinnahmen erhöhen nicht KZ 016/000. */

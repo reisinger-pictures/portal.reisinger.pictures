@@ -31,18 +31,40 @@ class EaTravelController extends Controller
 
     private const PURPOSE_BUSINESS = 'Geschäftlich';
 
+    /** Interne Kurzform derselben Veranlassung an der API-Grenze. */
+    private const PURPOSE_PRIVATE_TOKEN = 'private';
+
+    private const PURPOSE_BUSINESS_TOKEN = 'business';
+
     /** EUE-081: Reisekennzahl im Ausgabenjournal. */
     private const TRAVEL_E1A_CODE = '9160';
+
+    /** EUE-011b: ein nicht definiertes Transportmittel erhält keinen Kilometersatz. */
+    private const UNKNOWN_VEHICLE_MESSAGE = 'Transportmittel ist im Katalog nicht definiert';
 
     /** EUE-073: gespeicherte Veranlassung privat → nicht abziehbar. */
     private static function isPrivatePurpose(?string $purpose): bool
     {
-        return $purpose !== null && mb_strtolower(trim($purpose), 'UTF-8') === 'privat';
+        return $purpose !== null
+            && in_array(mb_strtolower(trim($purpose), 'UTF-8'), ['privat', self::PURPOSE_PRIVATE_TOKEN], true);
+    }
+
+    /**
+     * #132: die API nimmt die ODS-Bezeichnung und die interne Kurzform an;
+     * gespeichert und ausgeliefert wird immer die ODS-Bezeichnung.
+     */
+    private static function normalizePurpose(string $purpose): string
+    {
+        return match (mb_strtolower(trim($purpose), 'UTF-8')) {
+            self::PURPOSE_PRIVATE_TOKEN, 'privat' => self::PURPOSE_PRIVATE,
+            self::PURPOSE_BUSINESS_TOKEN, 'geschäftlich' => self::PURPOSE_BUSINESS,
+            default => $purpose,
+        };
     }
 
     public function calculate(Request $request): JsonResponse
     {
-        $data = $request->validate($this->travelRules());
+        $data = $request->validate($this->travelRules(), $this->validationMessages());
         $gate = $this->countryTableGate((int) $data['year']);
 
         return $gate ?? response()->json($this->compute($data));
@@ -78,10 +100,50 @@ class EaTravelController extends Controller
     /** Speichert eine serverseitig berechnete Reisezeile (D-83a). */
     public function store(Request $request): JsonResponse
     {
+        // #132: eine Reise ist nur dann einem Monatsabschluss zuordenbar, wenn
+        // Monat und Veranlassung feststehen. Beide Pflichtfelder antworten mit
+        // deutschem Text als `{message, error}`.
+        $requiredField = $this->missingStoreField($request);
+
+        if ($requiredField !== null) {
+            return $requiredField;
+        }
+
         $data = $request->validate(array_merge($this->travelRules(), [
+            'month' => 'required|integer|min:1|max:12',
+            'purpose' => ['required', 'string', Rule::in([
+                self::PURPOSE_BUSINESS,
+                self::PURPOSE_PRIVATE,
+                self::PURPOSE_BUSINESS_TOKEN,
+                self::PURPOSE_PRIVATE_TOKEN,
+            ])],
             'receipt_no' => 'required|string|max:64',
             'note' => 'nullable|string|max:500',
+        ]), array_merge($this->validationMessages(), [
+            'month.required' => 'Bitte den Monat der Reise angeben.',
+            'month.integer' => 'Der Monat der Reise muss eine Zahl sein.',
+            'month.min' => 'Der Monat der Reise muss zwischen 1 und 12 liegen.',
+            'month.max' => 'Der Monat der Reise muss zwischen 1 und 12 liegen.',
+            'purpose.required' => 'Bitte die Veranlassung der Reise angeben (Geschäftlich oder Privat).',
+            'purpose.in' => 'Die Veranlassung der Reise muss Geschäftlich oder Privat sein.',
         ]));
+
+        // EUE-073: die interne Kurzform `private` sagt ausdrücklich „kein
+        // betrieblicher Anteil" — ein solcher Anteil daneben ist ein
+        // Widerspruch. Die ODS-Bezeichnung `Privat` setzt den Anteil
+        // serverseitig auf 0 (bestehender Vertrag, siehe `compute()`).
+        if (mb_strtolower(trim((string) $data['purpose']), 'UTF-8') === self::PURPOSE_PRIVATE_TOKEN
+            && (int) $data['business_share'] > 0) {
+            $message = 'Bei privater Veranlassung muss der betriebliche Anteil 0 % betragen.';
+
+            return response()->json([
+                'message' => $message,
+                'error' => $message,
+            ], 422);
+        }
+
+        $data['purpose'] = self::normalizePurpose((string) $data['purpose']);
+
         $gate = $this->countryTableGate((int) $data['year']);
 
         if ($gate !== null) {
@@ -96,6 +158,17 @@ class EaTravelController extends Controller
         }
 
         $result = $this->compute($data);
+
+        // EUE-011b: ohne Katalogzuordnung darf keine Reise mit Kilometergeld
+        // gespeichert werden. Die Validierung liefert denselben Hinweis; die
+        // Prüfung hier hält den Schreibpfad zusätzlich dicht.
+        if ($result['message'] !== null) {
+            return response()->json([
+                'message' => $result['message'],
+                'error' => $result['message'],
+            ], 422);
+        }
+
         $trip = EaTravelTrip::create([
             'brand' => BrandRegistry::currentId(),
             'year' => $result['year'],
@@ -133,6 +206,41 @@ class EaTravelController extends Controller
         $this->audit('deleted', $trip);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * #132: `month` und `purpose` sind beim Speichern Pflicht. Die Prüfung
+     * läuft vor der generischen Validierung, damit die Antwort wie bei den
+     * übrigen fachlichen Ablehnungen `{message, error}` trägt.
+     */
+    private function missingStoreField(Request $request): ?JsonResponse
+    {
+        $required = [
+            'month' => 'Bitte den Monat der Reise angeben.',
+            'purpose' => 'Bitte die Veranlassung der Reise angeben (Geschäftlich oder Privat).',
+        ];
+
+        foreach ($required as $field => $message) {
+            if (! $request->filled($field)) {
+                return response()->json([
+                    'message' => $message,
+                    'error' => $message,
+                ], 422);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * EUE-011b: deutscher Hinweis statt des generischen Laravel-Textes, wenn
+     * das Transportmittel nicht im Katalog definiert ist.
+     *
+     * @return array<string, string>
+     */
+    private function validationMessages(): array
+    {
+        return ['vehicle.in' => self::UNKNOWN_VEHICLE_MESSAGE];
     }
 
     /**
@@ -220,8 +328,13 @@ class EaTravelController extends Controller
         $share = (int) $data['business_share'];
         $year = (int) $data['year'];
         $month = isset($data['month']) ? (int) $data['month'] : null;
+        $vehicle = (string) $data['vehicle'];
+        $catalogueNames = array_column(ReferenceTables::load()->vehicleTypes(), 'name');
+        $vehicleMessage = in_array($vehicle, $catalogueNames, true)
+            ? null
+            : self::UNKNOWN_VEHICLE_MESSAGE;
 
-        $drive = $calculator->kilometreAllowanceCents($data['vehicle'], $kilometres, $passengers, $year, $month);
+        $drive = $calculator->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
         $daily = $calculator->dailyAllowancesCents($data['country'], $days, $meals, $withReceipts, $year);
         $total = $drive + $daily['day_cents'] + $daily['night_cents'];
 
@@ -231,7 +344,7 @@ class EaTravelController extends Controller
         $businessCents = $isPrivate
             ? 0
             : $calculator->businessTravelCostsCents(
-                $data['vehicle'],
+                $vehicle,
                 $kilometres,
                 $passengers,
                 $data['country'],
@@ -250,6 +363,10 @@ class EaTravelController extends Controller
             'total_cents' => $total,
             'business_cents' => $businessCents,
             'deductible' => ! $isPrivate,
+            // EUE-070/FR!AH3: Kappung deutsch ausgewiesen; EUE-011b: Hinweis,
+            // wenn das Transportmittel nicht im Katalog definiert ist.
+            'status' => $daily['status'],
+            'message' => $vehicleMessage,
         ];
     }
 
