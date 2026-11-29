@@ -1626,12 +1626,12 @@ msgid "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 A
 msgstr "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
-msgid "Bei WE-Belegen ist die Ausgaben-Art erforderlich."
-msgstr "Bei WE-Belegen ist die Ausgaben-Art erforderlich."
+#~ msgid "Bei WE-Belegen ist die Ausgaben-Art erforderlich."
+#~ msgstr "Bei WE-Belegen ist die Ausgaben-Art erforderlich."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
-msgid "Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
-msgstr "Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
+#~ msgid "Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
+#~ msgstr "Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Beide Buchungen tragen dieselbe Belegnummer und Beschreibung. Die Kennzahlen und Kategorien kommen aus den gewählten Katalogarten."
@@ -1940,8 +1940,8 @@ msgstr "Bestätigen"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar."
-msgstr "Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar."
+#~ msgid "Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar."
+#~ msgstr "Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar."
 
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Beste Übereinstimmung"
@@ -2429,6 +2429,10 @@ msgstr "Bitte eine Art angeben"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Bitte eine Ausgabe-Kategorie auswählen"
 msgstr "Bitte eine Ausgabe-Kategorie auswählen"
+
+#: src/ui/management/ea/EaWarehousePanel.tsx
+msgid "Bitte eine Ausgaben-Art angeben."
+msgstr "Bitte eine Ausgaben-Art angeben."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Bitte eine Begründung mit mindestens fünf Zeichen angeben."
@@ -6274,6 +6278,10 @@ msgstr "Jahre"
 msgid "Jede Buchungsart hat einen eigenen Dialog. Wählen Sie zuerst, was Sie erfassen möchten."
 msgstr "Jede Buchungsart hat einen eigenen Dialog. Wählen Sie zuerst, was Sie erfassen möchten."
 
+#: src/ui/management/ea/EaWarehousePanel.tsx
+msgid "Jede Zeile braucht eine Ausgaben-Art; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
+msgstr "Jede Zeile braucht eine Ausgaben-Art; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
+
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Jeder Account benötigt eine Brand-Zuweisung (U-02)."
 msgstr "Jeder Account benötigt eine Brand-Zuweisung (U-02)."
@@ -8550,8 +8558,8 @@ msgid "ohne KZ"
 msgstr "ohne KZ"
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
-msgid "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
-msgstr "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
+#~ msgid "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
+#~ msgstr "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "OK"
@@ -10413,8 +10421,12 @@ msgstr "Tag zwischen 1 und 31 angeben"
 #~ msgstr "Tag, Beschreibung, Lieferant, Belegnummer und Betrag angeben; bei WE-Belegen ist die Ausgaben-Art erforderlich."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
-msgid "Tag, Beschreibung, Lieferant, Belegnummer und Betrag angeben; bei WE-Belegen und ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
-msgstr "Tag, Beschreibung, Lieferant, Belegnummer und Betrag angeben; bei WE-Belegen und ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
+#~ msgid "Tag, Beschreibung, Lieferant, Belegnummer und Betrag angeben; bei WE-Belegen und ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
+#~ msgstr "Tag, Beschreibung, Lieferant, Belegnummer und Betrag angeben; bei WE-Belegen und ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
+
+#: src/ui/management/ea/EaWarehousePanel.tsx
+msgid "Tag, Beschreibung, Lieferant, Belegnummer, Betrag und Ausgaben-Art angeben."
+msgstr "Tag, Beschreibung, Lieferant, Belegnummer, Betrag und Ausgaben-Art angeben."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tage"
@@ -10576,8 +10588,8 @@ msgstr "Trotzdem fortfahren"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Trotzdem speichern bestätigen"
-msgstr "Trotzdem speichern bestätigen"
+#~ msgid "Trotzdem speichern bestätigen"
+#~ msgstr "Trotzdem speichern bestätigen"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
@@ -11295,8 +11307,8 @@ msgstr "Wareneingang"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Wareneingang fehlt noch — trotzdem speichern?"
-msgstr "Wareneingang fehlt noch — trotzdem speichern?"
+#~ msgid "Wareneingang fehlt noch — trotzdem speichern?"
+#~ msgstr "Wareneingang fehlt noch — trotzdem speichern?"
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Wareneingang nicht verfügbar"

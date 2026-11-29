@@ -97,7 +97,7 @@ async function fillBasics(user: ReturnType<typeof userEvent.setup>, receiptNo: s
     await user.type(screen.getByLabelText('Belegnummer'), receiptNo);
 }
 
-describe('EaWarehousePanel (D-109, #131)', () => {
+describe('EaWarehousePanel (D-121, #131)', () => {
     beforeEach(() => {
         vi.mocked(createEaWarehouse).mockReset();
         vi.mocked(createEaWarehouse).mockResolvedValue(undefined);
@@ -114,20 +114,26 @@ describe('EaWarehousePanel (D-109, #131)', () => {
         expect(screen.getAllByText(/12,50/).length).toBeGreaterThan(0);
     });
 
-    it('verlangt bei WE-Belegen eine Art und schaltet den Button erst frei, wenn sie gesetzt ist', async () => {
+    it('verlangt bei jeder Zeile eine Art und schaltet den Button erst frei, wenn sie gesetzt ist', async () => {
         const user = userEvent.setup();
         renderPanel();
 
         await fillBasics(user, 'WE-2026-0002');
 
-        expect(await screen.findByText('Bei WE-Belegen ist die Ausgaben-Art erforderlich.')).toBeVisible();
         const save = screen.getByRole('button', {name: 'Wareneingang speichern'});
         expect(save).toBeDisabled();
 
-        await user.selectOptions(screen.getByRole('combobox'), 'Klimaticket');
+        // Die Meldung erscheint, sobald das Feld berührt wurde.
+        const kind = screen.getByRole('combobox');
+        await user.selectOptions(kind, 'Klimaticket');
+        await user.selectOptions(kind, '');
+        expect(await screen.findByText('Bitte eine Ausgaben-Art angeben.')).toBeVisible();
+        expect(save).toBeDisabled();
+
+        await user.selectOptions(kind, 'Klimaticket');
 
         await waitFor(() => expect(save).toBeEnabled());
-        expect(screen.queryByText('Bei WE-Belegen ist die Ausgaben-Art erforderlich.')).not.toBeInTheDocument();
+        expect(screen.queryByText('Bitte eine Ausgaben-Art angeben.')).not.toBeInTheDocument();
 
         await user.click(save);
 
@@ -143,40 +149,40 @@ describe('EaWarehousePanel (D-109, #131)', () => {
         }));
     });
 
-    it('verlangt ohne passende A-Buchung eine Art, auch ohne WE-Präfix', async () => {
+    it('verlangt die Art auch bei einer passenden A-Buchung (D-121)', async () => {
         const user = userEvent.setup();
-        renderPanel([], [
-            expense({receipt_no: 'R-2026-0099', month: 6}),
-            expense({receipt_no: 'R-2026-0100', direction: 'income'}),
-        ]);
+        renderPanel([], [expense()]);
 
-        await fillBasics(user, 'R-404');
+        await fillBasics(user, 'R-2026-0077');
 
-        expect(await screen.findByText('Ohne passende A-Buchung ist die Ausgaben-Art erforderlich.')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Wareneingang speichern'})).toBeDisabled();
         expect(createEaWarehouse).not.toHaveBeenCalled();
     });
 
-    it('erbt die Art aus der verknüpften A-Buchung und lässt sie leer', async () => {
+    it('speichert die gewählte Art und erbt sie nicht von der A-Buchung (D-121)', async () => {
         const user = userEvent.setup();
         renderPanel([warehouseEntry({expense_kind: 'Klimaticket'})], [expense()]);
 
         await fillBasics(user, 'R-2026-0077');
 
-        expect(screen.getByLabelText('Ausgaben-Art')).toHaveValue('Wareneinkäufe');
+        // Die Vorbelegung kommt aus dem letzten Wareneingang, nicht aus der
+        // A-Buchung; zurücksetzen sperrt den Button wieder.
+        const kind = screen.getByLabelText('Ausgaben-Art');
+        expect(kind).toHaveValue('Klimaticket');
         const save = screen.getByRole('button', {name: 'Wareneingang speichern'});
         await waitFor(() => expect(save).toBeEnabled());
-        expect(screen.queryByText('Ohne passende A-Buchung ist die Ausgaben-Art erforderlich.')).not.toBeInTheDocument();
 
-        // Die Art darf bewusst leer bleiben: die A-Buchung dokumentiert den
-        // betrieblichen Anteil, die WEB-Zeile trägt keine eigene Klassifikation.
-        await user.selectOptions(screen.getByLabelText('Ausgaben-Art'), '');
+        await user.selectOptions(kind, '');
+        await waitFor(() => expect(save).toBeDisabled());
+        expect(screen.getByText('Bitte eine Ausgaben-Art angeben.')).toBeVisible();
+
+        await user.selectOptions(kind, 'Wareneinkäufe');
         await waitFor(() => expect(save).toBeEnabled());
         await user.click(save);
 
         await waitFor(() => expect(createEaWarehouse).toHaveBeenCalledWith(expect.objectContaining({
             receipt_no: 'R-2026-0077',
-            expense_kind: null,
+            expense_kind: 'Wareneinkäufe',
         })));
     });
 

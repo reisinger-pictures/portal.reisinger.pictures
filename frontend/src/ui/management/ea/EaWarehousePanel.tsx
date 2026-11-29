@@ -1,16 +1,14 @@
-import {useEffect, useState, type ChangeEvent} from 'react';
+import {useState} from 'react';
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useForm, useWatch} from 'react-hook-form';
+import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 import {formatEuro} from '../../../logic/formatCurrency';
 import {
     createEaWarehouse,
-    useEaEntries,
     useEaReference,
     useEaWarehouse,
-    type EaEntry,
     type EaKind,
     type EaWarehouseEntry,
 } from '../../../logic/useEa';
@@ -32,23 +30,10 @@ interface FormValues {
     amountEuro: string;
 }
 
-const isWeReceipt = (receiptNo: string): boolean => /^WE/i.test(receiptNo.trim());
-
-const linkedEntryOf = (aEntries: EaEntry[], month: number, receiptNo: string): EaEntry | undefined => {
-    const receipt = receiptNo.trim();
-    if (receipt === '' || isWeReceipt(receipt)) return undefined;
-
-    return aEntries.find((entry) => entry.direction === 'expense'
-        && entry.month === month
-        && entry.receipt_no?.trim() === receipt);
-};
-
 // Factory: the `t` macros must be evaluated at render time, after i18n.activate().
-const createWarehouseSchema = (
-    aEntries: EaEntry[],
-    month: number,
-    kindMessages: {we: string; missing: string},
-) => z.object({
+// D-121: jede Wareneingangszeile braucht eine Ausgaben-Art; die frühere
+// Ausnahme für die reine Dokumentation einer A-Buchung ist entfallen.
+const createWarehouseSchema = () => z.object({
     day: z.string().refine((value) => {
         const day = Number(value);
         return value.trim() !== '' && Number.isInteger(day) && day >= 1 && day <= 31;
@@ -60,20 +45,7 @@ const createWarehouseSchema = (
     description: z.string().trim().min(1, t`Bitte eine Warenbezeichnung angeben.`),
     supplier: z.string().trim().min(1, t`Bitte einen Lieferanten angeben.`),
     receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben.`),
-    expenseKind: z.string(),
-}).superRefine((values, context) => {
-    const receipt = values.receiptNo.trim();
-    if (receipt === '') return; // Die Belegnummer hat bereits eigenen Fehler.
-
-    const we = isWeReceipt(receipt);
-    const needsKind = we || linkedEntryOf(aEntries, month, receipt) === undefined;
-    if (needsKind && values.expenseKind.trim() === '') {
-        context.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['expenseKind'],
-            message: we ? kindMessages.we : kindMessages.missing,
-        });
-    }
+    expenseKind: z.string().trim().min(1, t`Bitte eine Ausgaben-Art angeben.`),
 });
 
 const defaults = (entries: EaWarehouseEntry[]): FormValues => {
@@ -92,63 +64,26 @@ interface FormProps {
     year: number;
     month: number;
     entries: EaWarehouseEntry[];
-    aEntries: EaEntry[];
     expenseKinds: EaKind[];
     onSaved: () => void;
 }
 
-function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}: FormProps) {
+function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProps) {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const initial = defaults(entries);
     const {
-        control,
         register,
         handleSubmit,
-        getValues,
-        setValue,
-        trigger,
         reset,
         formState: {errors, isValid},
     } = useForm<FormValues>({
-        resolver: zodResolver(createWarehouseSchema(aEntries, month, {
-            we: t`Bei WE-Belegen ist die Ausgaben-Art erforderlich.`,
-            missing: t`Ohne passende A-Buchung ist die Ausgaben-Art erforderlich.`,
-        })),
+        resolver: zodResolver(createWarehouseSchema()),
         defaultValues: initial,
         // `onChange` hält `isValid` live, damit der Speichern-Button erst nach
         // der letzten gültigen Eingabe freigeschaltet wird (#116).
         mode: 'onChange',
     });
-
-    const receiptNo = useWatch({control, name: 'receiptNo'});
-    const we = isWeReceipt(receiptNo);
-    const hasLinkedEntry = linkedEntryOf(aEntries, month, receiptNo) !== undefined;
-    const kindRequired = we || !hasLinkedEntry;
-
-    // Vorbelegung aus dem Kontext: die verknüpfte A-Buchung gewinnt, solange
-    // die Art noch nicht bewusst überschrieben wurde. Sonst gilt die zuletzt
-    // verwendete WEB-Art aus `defaults`.
-    const receiptField = register('receiptNo', {
-        onChange: (event: ChangeEvent<HTMLInputElement>) => {
-            const linked = linkedEntryOf(aEntries, month, event.target.value);
-            if (linked === undefined) return;
-
-            const current = getValues('expenseKind');
-            if (current !== '' && current !== initial.expenseKind) return;
-            if (!expenseKinds.some((kind) => kind.type === linked.kind_type)) return;
-
-            setValue('expenseKind', linked.kind_type, {shouldDirty: true});
-        },
-    });
-
-    // Die Art-Bedingung hängt vom Beleg ab. react-hook-form filtert onChange
-    // auf das geänderte Feld; die Validierung der Art läuft deshalb nach dem
-    // Rendern mit dem jetzt gültigen Resolver (wie in EaAssetCreateDialog).
-    useEffect(() => {
-        if (receiptNo.trim() === '') return;
-        void trigger('expenseKind');
-    }, [aEntries, kindRequired, receiptNo, trigger]);
 
     const submit = async (values: FormValues) => {
         if (isSaving) return;
@@ -163,7 +98,7 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
                 day: Number(values.day),
                 description: values.description.trim(),
                 supplier: values.supplier.trim(),
-                expense_kind: values.expenseKind.trim() === '' ? null : values.expenseKind.trim(),
+                expense_kind: values.expenseKind.trim(),
                 amount_cents: amountCents,
                 receipt_no: values.receiptNo.trim(),
             });
@@ -186,7 +121,7 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
         <>
             <h3 className="font-semibold"><Trans>Neuer Wareneingang</Trans></h3>
             <p className="text-sm opacity-70">
-                <Trans>Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100.</Trans>
+                <Trans>Jede Zeile braucht eine Ausgaben-Art; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100.</Trans>
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                 <label className="form-control">
@@ -215,13 +150,13 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
                 </label>
                 <label className="form-control md:col-span-2">
                     <span className="label-text"><Trans>Belegnummer</Trans></span>
-                    <input type="text" className="input input-bordered" {...receiptField} required/>
+                    <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
                     {errors.receiptNo && <span className="text-error-strong text-xs mt-1" role="alert">{errors.receiptNo.message}</span>}
                 </label>
                 <label className="form-control md:col-span-2">
                     <span className="label-text"><Trans>Ausgaben-Art</Trans></span>
                     <select className={errors.expenseKind ? 'select select-bordered select-error' : 'select select-bordered'}
-                        {...register('expenseKind')} required={kindRequired}
+                        {...register('expenseKind')} required
                         aria-invalid={errors.expenseKind !== undefined}>
                         <option value="">—</option>
                         {expenseKinds.map((kind) => (
@@ -243,7 +178,7 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
                 </button>
                 {!isValid && (
                     <p className="text-sm opacity-70 mt-2">
-                        <Trans>Tag, Beschreibung, Lieferant, Belegnummer und Betrag angeben; bei WE-Belegen und ohne passende A-Buchung ist die Ausgaben-Art erforderlich.</Trans>
+                        <Trans>Tag, Beschreibung, Lieferant, Belegnummer, Betrag und Ausgaben-Art angeben.</Trans>
                     </p>
                 )}
             </div>
@@ -254,7 +189,6 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
 export default function EaWarehousePanel({year, month}: Props) {
     const warehouse = useEaWarehouse(year, month);
     const reference = useEaReference();
-    const entries = useEaEntries(year);
 
     if (warehouse.isLoading) {
         return (
@@ -339,7 +273,6 @@ export default function EaWarehousePanel({year, month}: Props) {
                     year={year}
                     month={month}
                     entries={rows}
-                    aEntries={entries.data?.entries ?? []}
                     expenseKinds={reference.data?.expense_kinds ?? []}
                     onSaved={() => void warehouse.mutate()}
                 />

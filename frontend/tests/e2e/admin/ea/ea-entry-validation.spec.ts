@@ -5,14 +5,15 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * D-107/D-108/D-110 und EUE-034: die interaktive Validierung im Buchungsdialog
- * verhindert unvollständige Daten, erlaubt aber eine bestätigte 9100-Buchung
- * ohne Wareneingang. Alle Dialog- und Tabellenlocators sind auf <main> gescoped
+ * D-107/D-110/D-117 und EUE-034: die interaktive Validierung im Buchungsdialog
+ * verhindert unvollständige Daten; eine 9100-Buchung ohne Wareneingang speichert
+ * direkt, und der offene WEB-Posten blockiert den Monatsabschluss (D-118).
+ * Alle Dialog- und Tabellenlocators sind auf <main> gescoped
  * (D-10); die Buchung selbst wird über die echte API geprüft.
  *
  * Keine bekannten Flakes.
  */
-test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
+test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

@@ -8,11 +8,11 @@ use App\Models\EaEntry;
 use App\Support\BrandRegistry;
 
 /**
- * D-109 (issue #131): die Ausgaben-Art ist Pflicht, sobald die Wareneingangs-
- * zeile einen eigenen betrieblichen Betrag trägt (WE-Beleg) oder keine
- * passende A-Buchung existiert. Nur die reine WEB-Dokumentation einer
- * vorhandenen A-Buchung darf ohne Art bleiben und erbt deren Betriebsanteil;
- * die Kennzahl bleibt immer 9100 (EUE-099).
+ * D-121 (issue #131): **jede** Wareneingangszeile braucht eine Ausgaben-Art;
+ * der schnelle Flow „nur Betrag und Belegnummer" ist entfallen. Die frühere
+ * Ausnahme für die reine WEB-Dokumentation einer vorhandenen A-Buchung
+ * (D-109) ist abgelöst: es gibt weder eine Anteils-Erbschaft noch einen
+ * `linked_entry`-Fallback. Die Kennzahl bleibt immer 9100 (EUE-099).
  */
 class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
 {
@@ -53,7 +53,20 @@ class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
         ], $overrides));
     }
 
-    public function test_we_receipt_requires_a_kind_even_when_an_a_booking_exists(): void
+    public function test_every_warehouse_row_requires_an_expense_kind(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/warehouse', $this->payload())
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expense_kind')
+            ->assertJsonPath('errors.expense_kind.0', 'Die Ausgaben-Art ist erforderlich.');
+
+        $this->assertDatabaseCount('ea_warehouse_entries', 0);
+    }
+
+    public function test_a_we_receipt_requires_an_expense_kind_even_when_a_booking_exists(): void
     {
         $token = $this->tokenFor();
         $this->booking(['receipt_no' => 'WE-2026-0001']);
@@ -64,45 +77,27 @@ class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
             ]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('expense_kind')
-            ->assertJsonPath('errors.expense_kind.0', 'Bei Belegnummern mit WE ist die Ausgaben-Art erforderlich.');
+            ->assertJsonPath('errors.expense_kind.0', 'Die Ausgaben-Art ist erforderlich.');
 
         $this->assertDatabaseCount('ea_warehouse_entries', 0);
     }
 
-    public function test_non_we_receipt_without_a_booking_requires_a_kind(): void
-    {
-        $token = $this->tokenFor();
-
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/warehouse', $this->payload(['receipt_no' => 'R-404']))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('expense_kind')
-            ->assertJsonPath('errors.expense_kind.0', 'Ohne passende A-Buchung ist die Ausgaben-Art erforderlich.');
-
-        $this->assertDatabaseCount('ea_warehouse_entries', 0);
-    }
-
-    public function test_documentation_line_without_a_kind_inherits_the_a_booking_share(): void
+    /** D-121: die A-Buchung verleiht der WEB-Zeile keine Ausnahme mehr. */
+    public function test_a_documentation_line_without_a_kind_is_rejected_even_with_a_booking(): void
     {
         $token = $this->tokenFor();
         $this->booking();
 
-        $created = $this->withHeaders($this->bearer($token))
+        $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/warehouse', $this->payload())
-            ->assertCreated()
-            ->json('entry');
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expense_kind');
 
-        $this->assertNull($created['expense_kind']);
-        // Keine stille 100-%-Annahme mehr: die A-Buchung trägt 60 %.
-        $this->assertSame(60, $created['business_share']);
-        $this->assertDatabaseHas('ea_warehouse_entries', [
-            'id' => $created['id'],
-            'expense_kind' => null,
-            'business_share' => 60,
-        ]);
+        $this->assertDatabaseCount('ea_warehouse_entries', 0);
     }
 
-    public function test_explicit_kind_determines_the_share_not_the_linked_booking(): void
+    /** D-121: der Anteil kommt aus der Katalogart, nie aus der A-Buchung. */
+    public function test_the_catalogue_kind_determines_the_share_not_the_booking(): void
     {
         $token = $this->tokenFor();
         $this->booking();
@@ -120,6 +115,8 @@ class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
 
+        // Auch für eine passende A-Buchung in einem anderen Zeitraum oder
+        // Brand bleibt die Art Pflicht.
         $this->booking(['month' => 6]);
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/warehouse', $this->payload())
@@ -147,7 +144,7 @@ class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_warehouse_entries', 0);
     }
 
-    public function test_undefined_kind_is_rejected_for_a_documentation_line(): void
+    public function test_undefined_kind_is_rejected(): void
     {
         $token = $this->tokenFor();
         $this->booking();
@@ -163,13 +160,16 @@ class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_warehouse_entries', 0);
     }
 
-    public function test_inherited_share_cannot_be_set_by_the_client(): void
+    public function test_the_share_cannot_be_set_by_the_client(): void
     {
         $token = $this->tokenFor();
         $this->booking();
 
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/warehouse', $this->payload(['business_share' => 100]))
+            ->postJson('/api/management/ea/warehouse', $this->payload([
+                'expense_kind' => 'Klimaticket',
+                'business_share' => 100,
+            ]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('business_share');
 
