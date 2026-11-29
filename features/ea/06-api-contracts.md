@@ -561,9 +561,17 @@ bei Konsistenz ist die Abweichung `value_cents = null` mit
 Die E1A-Werte aggregiert `E1Statement::annual()` aus brand-scope Journalen mit
 Quellenzuordnung: `9100` enthält WEB, `9130/9134/9135` das Anlagenverzeichnis,
 `9160` die Reisen; `9040` und `9230` sind Restgrößen, E1B-Beiträge werden
-ausgeschlossen. Die UST-Werte stammen aus `VatReturnService::forYear()`, die SV
-aus `EaOverviewService::svMonthly()`. Es werden **keine** neuen Regeln oder
-Artefakte eingeführt; abweichende Konventionen erscheinen als Marker
+ausgeschlossen. Im Abschnitt `E1B` trägt `C18` die Kennzahl `9414` (Wert
+`9414.0`) und `E18` das Vermietungsergebnis mit derselben Kennzahl. Die
+Zeilenbezeichnungen folgen den Belegzellen des Artefakts (`E7`
+Mieteinnahmen, `E10` Gebäude-AfA, `E15` Sonstige Kosten, `E18`
+Vermietungsergebnis); `E10`/`E11` weisen die Quelle `A+AV` aus, das Artefakt
+nennt nur AV — die veröffentlichten Beträge bleiben unverändert. Die
+UST-Kopfzeilen `C2`/`AB2` werden in der im Artefakt festgelegten
+Großschreibung ausgeliefert. Die UST-Werte stammen aus
+`VatReturnService::forYear()`, die SV aus `EaOverviewService::svMonthly()`. Es
+werden **keine** neuen Regeln oder Artefakte eingeführt; abweichende
+Konventionen erscheinen als Marker
 (D-79 110,22 €, D-85 private Eigenbelege, D-86 Reise-Struktur, D-87 KZ 066
 unentschieden, D-88 U23-Interpretation, D-89/D-90 Gruppen/Positionen).
 

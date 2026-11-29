@@ -534,24 +534,33 @@ final class EaAusfuellhilfeService
         // EUE-100: E10:E15 sind die sechs Werbungskosten-Zeilen; E15 ist die
         // Restzeile mit der Kennzahl 9530. Sie enthält den codierten
         // 9530-Anteil und alle nicht zugeordneten E1B-Ausgaben, damit
-        // E18 = E7 - Summe(E10:E15) gilt.
+        // E18 = E7 - Summe(E10:E15) gilt. Die Bezeichnungen folgen den
+        // Belegzellen des Artefakts (E7 Mieteinnahmen, E10 Gebäude-AfA,
+        // E15 Sonstige Kosten, E18 Vermietungsergebnis); C18 trägt die
+        // Kennzahl 9414.0 des Ergebnisses.
         $rest = (int) ($e1b['E15'] ?? 0) + (int) ($e1b['9530'] ?? 0);
-
-        $rows = [
-            ['E7', '9460', 'Einnahmen', (int) ($e1b['9460'] ?? 0), '9460'],
-            ['E10', '9500', 'Werbungskosten', (int) ($e1b['9500'] ?? 0), '9500'],
-            ['E11', '9135', 'Werbungskosten laut E11', (int) ($e1b['9135'] ?? 0), '9135'],
-            ['E12', '9510', 'Werbungskosten laut E12', (int) ($e1b['9510'] ?? 0), '9510'],
-            ['E13', '9520', 'Werbungskosten laut E13', (int) ($e1b['9520'] ?? 0), '9520'],
-            ['E14', '9521', 'Werbungskosten laut E14', (int) ($e1b['9521'] ?? 0), '9521'],
-            ['E15', '9530', 'Sonstige Werbungskosten', $rest, 'E15'],
-            ['E18', null, 'Ergebnis', (int) ($e1b['E18'] ?? 0), 'E18'],
-        ];
 
         $fields = [];
 
-        foreach ($rows as [$cell, $kz, $label, $cents, $key]) {
-            $fields[] = $this->money($order, 'E1B', $cell, $kz, $label, $cents, 'e1b.'.$key);
+        $fields[] = $this->text($order, 'E1B', 'C18', '9414', 'Kennzahl Vermietungsergebnis',
+            '9414.0', 'e1b.9414');
+
+        $rows = [
+            ['E7', '9460', 'Mieteinnahmen', (int) ($e1b['9460'] ?? 0), 'e1b.9460'],
+            // E10/E11 kommen aus A+AV (Journal und Anlagenverzeichnis); das
+            // Artefakt nennt nur AV, das Ergebnis bleibt für die gepinnten
+            // Buchungen identisch. Die Quelle wird hier ausgewiesen.
+            ['E10', '9500', 'Gebäude-AfA', (int) ($e1b['9500'] ?? 0), 'e1b.A+AV.9500'],
+            ['E11', '9135', 'Beschleunigte Gebäude-AfA', (int) ($e1b['9135'] ?? 0), 'e1b.A+AV.9135'],
+            ['E12', '9510', 'Werbungskosten 9510', (int) ($e1b['9510'] ?? 0), 'e1b.9510'],
+            ['E13', '9520', 'Werbungskosten 9520', (int) ($e1b['9520'] ?? 0), 'e1b.9520'],
+            ['E14', '9521', 'Werbungskosten 9521', (int) ($e1b['9521'] ?? 0), 'e1b.9521'],
+            ['E15', '9530', 'Sonstige Kosten', $rest, 'e1b.E15'],
+            ['E18', '9414', 'Vermietungsergebnis', (int) ($e1b['E18'] ?? 0), 'e1b.E18'],
+        ];
+
+        foreach ($rows as [$cell, $kz, $label, $cents, $source]) {
+            $fields[] = $this->money($order, 'E1B', $cell, $kz, $label, $cents, $source);
         }
 
         return $fields;
@@ -589,10 +598,12 @@ final class EaAusfuellhilfeService
             }
         }
 
+        // EUE-088: die Kopfzeilen stehen im Artefakt als UPPER(…) – die
+        // ausgewiesene Textzeile ist daher grossgeschrieben.
         $fields[] = $this->text($order, 'UST', 'C2', null, '1. Umsatzsteuervoranmeldung',
-            '1. Umsatzsteuervoranmeldung', 'vat.blocks.voranmeldung', ['D-87']);
+            '1. UMSATZSTEUERVORANMELDUNG', 'vat.blocks.voranmeldung', ['D-87']);
         $fields[] = $this->text($order, 'UST', 'AB2', null, '2. Umsatzsteuererklärung',
-            '2. Umsatzsteuererklärung', 'vat.blocks.erklaerung');
+            '2. UMSATZSTEUERERKLÄRUNG', 'vat.blocks.erklaerung');
 
         return $fields;
     }

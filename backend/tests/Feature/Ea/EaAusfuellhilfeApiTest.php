@@ -236,6 +236,58 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
         $this->assertNull($this->field($payload, 'E1A', 'E17')['value_cents']);
     }
 
+    /** #196: E1B!C18 trägt die Kennzahl 9414; die Zeilen folgen den Belegzellen. */
+    public function test_e1b_result_exposes_kennzahl_9414_and_artifact_labels(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
+            'kind_type' => 'Vermietung', 'category' => 'Vermietung', 'e1a_code' => 'E1B 9460',
+            'business_share' => 100, 'amount_cents' => 100000, 'business_amount_cents' => 100000,
+        ]);
+
+        $rows = [
+            ['E1B 9500 - Werbungskosten Vermietung', 4300],
+            ['E1B 9135 - Werbungskosten Vermietung', 1800],
+            ['Vermietung Ausgaben', 2300],
+        ];
+
+        foreach ($rows as $index => [$category, $cents]) {
+            $asset = EaAsset::create([
+                'brand' => $brand, 'name' => 'Vermietung '.$index, 'invoice_no' => 'RE-KZ-'.$index,
+                'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
+                'useful_life_years' => 3, 'business_share' => 100, 'scope' => 'business',
+                'method' => 'linear', 'category' => $category,
+            ]);
+            EaAssetYear::create([
+                'brand' => $brand, 'ea_asset_id' => $asset->id, 'year' => 2026, 'scope' => 'business',
+                'method' => 'linear', 'depreciation_cents' => $cents, 'book_value_cents' => 100000 - $cents,
+                'business_use_cents' => $cents, 'private_use_cents' => 0, 'private_use_percent' => 0,
+            ]);
+        }
+
+        $payload = $this->payload();
+        $c18 = $this->field($payload, 'E1B', 'C18');
+        $e18 = $this->field($payload, 'E1B', 'E18');
+
+        $this->assertSame('9414', $c18['kz']);
+        $this->assertSame('9414.0', $c18['value_text']);
+        $this->assertSame('9414', $e18['kz']);
+        $this->assertSame(91600, $e18['value_cents']);
+        $this->assertSame('Vermietungsergebnis', $e18['label_de']);
+        $this->assertSame('Mieteinnahmen', $this->field($payload, 'E1B', 'E7')['label_de']);
+        $this->assertSame('Gebäude-AfA', $this->field($payload, 'E1B', 'E10')['label_de']);
+        $this->assertSame('Sonstige Kosten', $this->field($payload, 'E1B', 'E15')['label_de']);
+        $this->assertSame(4300, $this->field($payload, 'E1B', 'E10')['value_cents']);
+        $this->assertSame(1800, $this->field($payload, 'E1B', 'E11')['value_cents']);
+        $this->assertSame(2300, $this->field($payload, 'E1B', 'E15')['value_cents']);
+        $this->assertSame('e1b.A+AV.9500', $this->field($payload, 'E1B', 'E10')['source']);
+        $this->assertSame('e1b.A+AV.9135', $this->field($payload, 'E1B', 'E11')['source']);
+        $this->assertSame('1. UMSATZSTEUERVORANMELDUNG', $this->field($payload, 'UST', 'C2')['value_text']);
+        $this->assertSame('2. UMSATZSTEUERERKLÄRUNG', $this->field($payload, 'UST', 'AB2')['value_text']);
+    }
+
     /** #138: per API angelegte E1B-Anlagen landen in E10/E11 statt in E1A. */
     public function test_e1b_assets_created_via_api_are_classified_as_e10_and_e11(): void
     {

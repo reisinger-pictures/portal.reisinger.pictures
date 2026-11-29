@@ -175,4 +175,68 @@ describe('EaAusfuellhilfePanel', () => {
         expect(valueCell).toHaveTextContent('—');
         expect(valueCell).not.toHaveTextContent('€');
     });
+
+    /** #196: the rental result row shows KZ 9414 and the pinned cell labels. */
+    it('shows the E1B rental result with its Kennzahl 9414 and artifact labels', () => {
+        mockPayload({
+            ...payload,
+            sections: [
+                ...payload.sections,
+                {
+                    id: 'E1B',
+                    title_de: 'E1B Vermietung und Verpachtung',
+                    fields: [
+                        {
+                            order: 1,
+                            sheet: 'E1B',
+                            cell: 'C18',
+                            kz: '9414',
+                            label_de: 'Kennzahl Vermietungsergebnis',
+                            value_cents: null,
+                            value_text: '9414.0',
+                            unit: 'TEXT',
+                            source: 'e1b.9414',
+                            deviations: [],
+                        },
+                        {
+                            order: 2,
+                            sheet: 'E1B',
+                            cell: 'E18',
+                            kz: '9414',
+                            label_de: 'Vermietungsergebnis',
+                            value_cents: 91600,
+                            value_text: null,
+                            unit: 'EUR',
+                            source: 'e1b.E18',
+                            deviations: [],
+                        },
+                        {
+                            order: 3,
+                            sheet: 'E1B',
+                            cell: 'E7',
+                            kz: '9460',
+                            label_de: 'Mieteinnahmen',
+                            value_cents: 100000,
+                            value_text: null,
+                            unit: 'EUR',
+                            source: 'e1b.9460',
+                            deviations: [],
+                        },
+                    ],
+                },
+            ],
+        });
+        renderWithProviders(<EaAusfuellhilfePanel year={2026}/>);
+
+        const section = screen.getByRole('heading', {name: 'E1B Vermietung und Verpachtung'}).closest('section');
+        expect(section).not.toBeNull();
+        const rows = within(section as HTMLElement).getAllByRole('row');
+        expect(rows[1]).toHaveTextContent('E1B!C18');
+        expect(rows[1]).toHaveTextContent('9414');
+        expect(within(rows[1]).getAllByRole('cell')[4]).toHaveTextContent('9414.0');
+        expect(rows[2]).toHaveTextContent('Vermietungsergebnis');
+        expect(within(rows[2]).getAllByRole('cell')[4]).toHaveTextContent('916,00');
+        expect(rows[3]).toHaveTextContent('Mieteinnahmen');
+        expect(rows[3]).not.toHaveTextContent('Werbungskosten laut E');
+    });
 });
