@@ -1,0 +1,117 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * #112: the status cell of a private asset stays a short Eigenbeleg badge. A
+ * click opens the read-only detail view with the PDF preview; the edit form is
+ * only reached through the explicit „Bearbeiten" action — never implicitly.
+ *
+ * The private asset is created through the real endpoint, because creating the
+ * auto-generated Eigenbeleg is backend behaviour (#101) and the subject here is
+ * the detail dialog. Locators stay scoped to <main> and to the asset's own
+ * rendered row/card (D-10); the panel renders a table from `md` and cards below.
+ */
+test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = {email: '', password: ''};
+
+    test.beforeEach(async ({request}) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function createPrivateAsset(
+        page: Page,
+        headers: Record<string, string>,
+        name: string,
+    ): Promise<{id: number}> {
+        const response = await page.request.post('/api/management/ea/assets', {
+            headers,
+            data: {
+                name,
+                invoice_no: `EB-${name}`,
+                supplier: 'Lieferant',
+                purchase_date: '2026-01-15',
+                cost_cents: 240000,
+                useful_life_years: 3,
+                business_share: 30,
+                method: 'linear',
+            },
+        });
+        expect(response.status(), await response.text()).toBe(201);
+        return (await response.json() as {asset: {id: number}}).asset;
+    }
+
+    async function openPrivateAssets(page: Page): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
+        await page.getByRole('tab', {name: 'Private Anlagen', exact: true}).click();
+
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', {name: 'Private Anlagen', exact: true}))
+            .toBeVisible({timeout: 30_000});
+        return main;
+    }
+
+    /** The asset row rendered at this viewport (desktop table or mobile card). */
+    function visibleAsset(main: Locator, name: string): Locator {
+        return main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+            .locator('article:visible, tr:visible')
+            .filter({hasText: name})
+            .first();
+    }
+
+    test('öffnet aus dem Status-Badge die Vorschau und erst auf „Bearbeiten" das Formular',
+        {tag: ['@feature:ea']}, async ({page}) => {
+            const headers = await login(page);
+            const name = `E2E-Eigenbeleg-${Date.now()}`;
+            const asset = await createPrivateAsset(page, headers, name);
+            const eigenbelegNo = `EB-${asset.id}-2026`;
+
+            const main = await openPrivateAssets(page);
+            const row = visibleAsset(main, name);
+            await expect(row).toBeVisible({timeout: 20_000});
+
+            // #101: die Statuszelle bleibt ein kurzes Badge; die Details stehen
+            // im Titel und im Dialog.
+            const badge = row.getByRole('button', {name: `Eigenbeleg ${eigenbelegNo}`});
+            await expect(badge).toBeVisible();
+            await badge.click();
+
+            const detail = main.getByTestId('ea-eigenbeleg-detail-dialog');
+            await expect(detail).toBeVisible();
+            await expect(detail.getByRole('heading', {name: `Eigenbeleg ${eigenbelegNo}`})).toBeVisible();
+
+            const values = detail.getByTestId('ea-eigenbeleg-detail-values');
+            await expect(values).toContainText('Theoretische AfA');
+            await expect(values).toContainText('Betriebliche Nutzung');
+            await expect(values).toContainText('Eigenbeleg');
+            await expect(values).toContainText('Erstellt am');
+
+            // Read-only: die Vorschau ist da, es gibt kein Eingabefeld.
+            const preview = detail.getByTestId('ea-eigenbeleg-detail-preview');
+            await expect(preview).toHaveAttribute('src', /\/api\/management\/ea\/pdf\/eigenbeleg\?/);
+            await expect(preview).toHaveAttribute('title', /Eigenbeleg-Vorschau/);
+            await expect(preview).toBeVisible();
+            await expect(detail.locator('input, select, textarea')).toHaveCount(0);
+
+            // Erst der explizite Schritt öffnet das bestehende Formular.
+            await detail.getByTestId('ea-eigenbeleg-detail-edit').click();
+            await expect(detail).toHaveCount(0);
+            const edit = main.getByTestId('ea-eigenbeleg-dialog');
+            await expect(edit).toBeVisible();
+            await expect(edit.getByRole('heading', {name: 'Eigenbeleg erzeugen'})).toBeVisible();
+        });
+});
