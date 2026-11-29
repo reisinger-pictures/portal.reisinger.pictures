@@ -80,6 +80,35 @@ keep them stable for the lifetime of the stored file.
 age proofs. This class is additive and intended for the upcoming
 bookkeeping/receipt storage only.
 
+## Derived OCR plaintext
+
+The OCR analysis of a receipt is stored as derived plaintext in
+`ea_document_ocr_analyses.text` (Portal #183, migration V078), next to status,
+typed reason, the printed external number and the amount candidates. The row is
+brand-scoped (`brand` column plus the `(brand, ea_document_id)` unique key) and
+its text is reachable only through the authenticated `/api/management/ea/...`
+endpoints: the receipt list deliberately omits `text`, while the upload and the
+repeat-analysis responses return it (Portal #187). No public or unauthenticated
+path serves it.
+
+The accepted boundary is explicit: the derived text is **not** encrypted at
+rest in the database. It therefore appears as plaintext in the nightly database
+dump, exactly like other derived accounting values, while the original receipt
+bytes remain ciphertext in the private storage tree and therefore in its file
+backup, not in the database. The text is thus a lossy rendering of receipt
+content that the dump does not otherwise contain — a dump reader sees only
+these extracted lines, not the receipt. That is accepted because the OCR text
+is advisory (no booking, no draft value, no audit entry) and because the dump is
+a protected artifact in its own right, not a published dataset. This paragraph
+documents the boundary rather than changing it; no access path was widened and
+no security finding was raised for it.
+
+Our own `receipt_no` stays the only matching number for month, completeness and
+signature. `external_receipt_no` is the number printed on the receipt: a hint
+that may be missing or repeated (for example a correction carrying the original
+invoice number), never the key to a booking and never compared against
+`receipt_no`.
+
 ## Gates
 
 - Unit tests: `backend/tests/Unit/Support/BoundFileEncryptionTest.php`. They
