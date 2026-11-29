@@ -493,12 +493,51 @@ class EaAnalyticsApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('month_checks.0.status', '✓✓');
     }
 
+    public function test_booked_travel_is_counted_once_and_reconciles(): void
+    {
+        // #189: die gebuchte Reise liegt als KZ-9160-Zeile im Journal und darf
+        // nicht zusätzlich als FR-Zeile in die Ausgabenmatrix zählen.
+        $brand = BrandRegistry::currentId();
+        $trip = $this->createTrip($brand, 5, 12000);
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 1,
+            'direction' => 'expense', 'kind_type' => 'Reisen/Diäten', 'category' => 'Reisen/Diäten',
+            'e1a_code' => '9160', 'business_share' => 100,
+            'amount_cents' => 12000, 'business_amount_cents' => 12000,
+            'external_id' => 'travel:'.$trip->id,
+        ]);
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/analytics/by-expense-type?year=2026');
+
+        $response->assertOk()
+            ->assertJsonPath('total_cents', 12000)
+            ->assertJsonPath('booked_cents', 12000)
+            ->assertJsonPath('delta_cents', 0)
+            ->assertJsonPath('match', true)
+            ->assertJsonPath('status', '✓✓')
+            ->assertJsonPath('month_checks.4.total_cents', 12000)
+            ->assertJsonPath('month_checks.4.booked_cents', 12000)
+            ->assertJsonPath('month_checks.4.delta_cents', 0)
+            ->assertJsonPath('month_checks.4.match', true)
+            ->assertJsonPath('month_checks.4.status', '✓✓');
+
+        $types = $response->json('types');
+        $this->assertCount(1, $types);
+        $this->assertSame('Reisen/Diäten', $types[0]['type']);
+        $this->assertSame(12000, $types[0]['total_cents']);
+        $this->assertSame(12000, $types[0]['months'][5]);
+        $this->assertSame(12000, $types[0]['sources']['FR']);
+        $this->assertStringNotContainsString('Fehler (Δ', (string) json_encode($response->json()));
+    }
+
     /**
      * @param  int  $businessCents  betrieblicher Reisebetrag des Monats
      */
-    private function createTrip(string $brand, int $month, int $businessCents): void
+    private function createTrip(string $brand, int $month, int $businessCents): EaTravelTrip
     {
-        EaTravelTrip::create([
+        return EaTravelTrip::create([
             'brand' => $brand, 'year' => 2026, 'month' => $month,
             'receipt_no' => 'FR-'.$month, 'vehicle' => 'Privatauto', 'kilometres' => 100,
             'passengers' => 0, 'country' => 'Österreich', 'purpose' => 'Geschäftlich',

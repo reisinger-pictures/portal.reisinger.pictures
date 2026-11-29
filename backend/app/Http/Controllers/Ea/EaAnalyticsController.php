@@ -428,9 +428,18 @@ class EaAnalyticsController extends Controller
         $travelRow = null;
 
         if ($withSources && $trips !== null) {
+            $bookedTripIds = $this->bookedTravelTripIds($entries);
             $travelMonths = array_fill(1, 12, 0);
 
             foreach ($trips as $trip) {
+                // D-126 / #189: eine über den Eigenbeleg-Pfad gebuchte Reise
+                // steckt bereits als KZ-9160-Zeile im Journal (siehe
+                // MonthStatement::travelLines) und darf nicht zusätzlich als
+                // FR-Zeile gezählt werden.
+                if (isset($bookedTripIds[(int) $trip->id])) {
+                    continue;
+                }
+
                 $travelMonths[(int) $trip->month] += (int) $trip->business_cents;
             }
 
@@ -512,6 +521,28 @@ class EaAnalyticsController extends Controller
             'status' => $allMatch ? '✓✓' : 'Fehler (Δ '.$this->euros($delta).' €)',
             'month_checks' => $monthChecks,
         ];
+    }
+
+    /**
+     * D-126 / #189: Reise-IDs, deren Buchungen bereits im Journal liegen.
+     * Spiegelt MonthStatement::bookedTravelTripIds für die Ausgabenmatrix.
+     *
+     * @param  Collection<int, EaEntry>  $entries
+     * @return array<int, true>
+     */
+    private function bookedTravelTripIds(Collection $entries): array
+    {
+        $ids = [];
+
+        foreach ($entries as $entry) {
+            $externalId = trim((string) $entry->external_id);
+
+            if (preg_match('/^travel:(\d+)(?::|$)/', $externalId, $matches) === 1) {
+                $ids[(int) $matches[1]] = true;
+            }
+        }
+
+        return $ids;
     }
 
     /**
