@@ -23,7 +23,7 @@
 | `ea_customers` | Kunden | Name, Brand; Löschen nur Archivieren |
 | `ea_projects` | Projekte | Name, Brand, aktiv/archiviert |
 | `ea_entries` | Buchungen (Einnahme/Ausgabe) | Jahr 2026, Monat 1–12, Richtung, Art, Betrag in Cent, Betriebsanteil in 5-%-Schritten, Belegnummer, optionale externe ID der Rechnungsübernahme |
-| `ea_assets` | Anlagegüter | Belegnummer, Anschaffungsdatum, Kosten in Cent, Nutzungsjahre 0/2–99, Betriebsanteil ≥ 50 %, AfA-Kennzahl, Methode |
+| `ea_assets` | Anlagegüter | Belegnummer, Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil ≥ 50 %, AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
 | `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
 | `ea_travel_trips` | gespeicherte Reisezeilen (D-83a) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Betriebsanteil; Cent-Beträge vom Server berechnet |
@@ -523,6 +523,33 @@ lesbar; der alte Pfad wird nicht umgeschrieben.
 
 **Rollback.** `down()` ist leer; ein erneuter Unique-Index würde bereits
 vorhandene Mehrfach-Uploads ungültig machen.
+
+### Schema-Entscheidung V082 (Wirtschaftsgutarten, #151/D-128)
+
+**Entscheidung (2026-11-29):** Ein Anlagegut trägt seine Wirtschaftsgutart.
+Bewegliche Güter (`movable`, Default und damit der Altbestand) behalten
+Teilwert, KZ 9130, die AfA über die Restnutzungsdauer und die
+GWG-Sofortabschreibung unter 1.000 € netto. Gebäude (`building`) werden linear
+mit **2,5 % oder 1,5 % pro Jahr** abgeschrieben; der Satz ist die
+Rechengrundlage, kein daraus abgeleitetes ganzzahliges Nutzungsjahr.
+Grund und Boden (`land`) ist der ausdrückliche Sonderfall: **keine
+AfA-Kennzahl, keine Nutzungsdauer, kein AfA-Plan** — der Ansatz bleibt
+Anschaffungskosten/Teilwert, steuerlich erst bei Veräußerung relevant.
+
+**Schema.** `ea_assets` erhält `asset_kind` (`string(16)`, Default `movable`),
+`building_rate_per_10000` (`integer`, nullable; 250 = 2,5 %, 150 = 1,5 %) und
+macht `useful_life_years` nullable, weil Grund und Boden keine Nutzungsdauer
+besitzt. Ein mitgesendeter Wert wird für `land` ignoriert und als `null`
+gespeichert; dasselbe gilt für `category`. Gebäude tragen weiterhin eine
+Nutzungsdauer als Stammdatum (2–99), aber der Jahresplan folgt dem Satz.
+
+**Backfill.** Keiner. Bestehende Güter, Jahreszeilen und Pläne bleiben
+unverändert; der Spalten-Default `movable` erhält ihr bisheriges Verhalten.
+Für Grund und Boden entstehen weder Jahreszeilen noch Eigenbelege noch
+AfA-Buchungen; die Entnahme bei Anschaffung bleibt wie bei den anderen Arten.
+
+**Rollback.** `down()` ist nach Repository-Policy leer. Die Spalten sind
+additiv bzw. nullable; ein älterer Leser ignoriert sie.
 
 ## Beziehungen
 

@@ -224,6 +224,8 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             purchase_date: '2026-01-01',
             cost_cents: 200000,
             useful_life_years: 10,
+            asset_kind: 'movable',
+            building_rate_per_10000: null,
             business_share: 100,
             method: 'linear',
             degressive_rate: null,
@@ -468,5 +470,62 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(await within(dialog).findByText('Das Anschaffungsdatum darf nicht in der Zukunft liegen')).toBeVisible();
         expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeDisabled();
         expect(createEaAsset).not.toHaveBeenCalled();
+    });
+
+    // D-128 (#151): Grund und Boden ist ein ausdrücklicher Sonderfall — keine
+    // Nutzungsdauer, keine AfA-Kategorie, keine Projektion und kein Plan.
+    it('legt Grund und Boden ohne Nutzungsdauer und ohne AfA-Kategorie an', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await user.selectOptions(within(dialog).getByLabelText('Wirtschaftsgutart'), 'land');
+
+        expect(within(dialog).queryByLabelText('Nutzungsdauer (Jahre)')).not.toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/AfA-Kategorie/)).not.toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
+        expect(within(dialog).queryByTestId('ea-depreciation-projection')).not.toBeInTheDocument();
+        expect(within(dialog).getByText(/Grund und Boden wird nicht abgeschrieben/)).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Anlegen'})).toBeDisabled();
+
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByRole('button', {name: 'Anlegen'})).toBeEnabled());
+        await user.click(within(dialog).getByRole('button', {name: 'Anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            asset_kind: 'land',
+            useful_life_years: null,
+            building_rate_per_10000: null,
+            category: null,
+            method: 'linear',
+            degressive_rate: null,
+        })));
+    });
+
+    // D-128 (#151): Gebäude werden linear mit 2,5 % oder 1,5 % pro Jahr
+    // abgeschrieben; der Satz ist der maßgebliche Payload-Wert.
+    it('bietet Gebäuden 2,5 % oder 1,5 % pro Jahr und sendet den gewählten Satz', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await user.selectOptions(within(dialog).getByLabelText('Wirtschaftsgutart'), 'building');
+
+        const rate = within(dialog).getByLabelText('AfA-Satz pro Jahr');
+        expect(rate).toHaveValue('250');
+        expect(within(dialog).getByRole('option', {name: '2,5 % pro Jahr'})).toBeInTheDocument();
+        expect(within(dialog).getByRole('option', {name: '1,5 % pro Jahr'})).toBeInTheDocument();
+        expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
+
+        await fillIdentity(user);
+        await user.selectOptions(rate, '150');
+        await waitFor(() => expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeEnabled());
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            asset_kind: 'building',
+            building_rate_per_10000: 150,
+            method: 'linear',
+        })));
     });
 });

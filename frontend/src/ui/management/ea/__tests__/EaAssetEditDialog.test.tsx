@@ -267,4 +267,58 @@ describe('EaAssetEditDialog (#84)', () => {
         await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
         expect(onClose).toHaveBeenCalledTimes(2);
     });
+
+    // D-128 (#151): Grund und Boden hat keine Nutzungsdauer, keine Kategorie
+    // und keinen AfA-Plan; der Dialog blendet die AfA-Felder aus.
+    it('bearbeitet Grund und Boden ohne Nutzungsdauer und AfA-Kategorie', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({asset_kind: 'land', useful_life_years: null, category: null})}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Wirtschaftsgutart')).toHaveValue('land');
+        expect(within(dialog).queryByLabelText('Nutzungsdauer (Jahre)')).not.toBeInTheDocument();
+        expect(within(dialog).queryByLabelText('AfA-Kategorie')).not.toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
+        expect(within(dialog).getByText(/Abschreibung: keine AfA/)).toBeVisible();
+
+        await waitFor(() => expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled());
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            asset_kind: 'land',
+            useful_life_years: null,
+            building_rate_per_10000: null,
+            category: null,
+            method: 'linear',
+        })));
+    });
+
+    // D-128 (#151): Gebäude tragen einen festen Jahressatz; der Dialog zeigt
+    // 2,5 % / 1,5 % und schreibt den gewählten Satz zurück.
+    it('bietet Gebäuden den AfA-Satz und speichert den gewechselten Satz', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({asset_kind: 'building', building_rate_per_10000: 250, useful_life_years: 40})}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const rate = within(dialog).getByLabelText('AfA-Satz pro Jahr');
+        expect(rate).toHaveValue('250');
+        expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
+        expect(within(dialog).getByText(/Abschreibung: linear mit 2,5 % pro Jahr/)).toBeVisible();
+
+        await user.selectOptions(rate, '150');
+        await waitFor(() => expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled());
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            asset_kind: 'building',
+            building_rate_per_10000: 150,
+            method: 'linear',
+        })));
+    });
 });
