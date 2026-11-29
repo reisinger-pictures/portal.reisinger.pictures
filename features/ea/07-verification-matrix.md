@@ -6,8 +6,9 @@
 > Paritätsfixture. Regel-IDs und Fachwirkung stammen aus dem Regelkatalog,
 > Werte aus den versionierten Artefakten, Testnachweise aus dem Portal-Repo.
 > Bei Abweichung ist der Fixture-Wert maßgeblich; die Portalseite wird
-> korrigiert, nicht die Fixture. Externe steuerliche Prüfung bleibt
-> Abnahmegate; eine QES wird ohne validierte Kette nicht behauptet.
+> korrigiert, nicht die Fixture. Die externe steuerliche Prüfung wird laut D-94
+> nicht durchgeführt und ist kein Abnahmegate; eine QES wird ohne validierte
+> Kette nicht behauptet.
 
 >
 > **Evidenzgrenze B08 (D-88, 2026-11-23):** Die Integrationsnotiz

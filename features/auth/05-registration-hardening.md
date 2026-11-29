@@ -132,6 +132,6 @@ not replace the host checks.
 
 ## Related
 
-- [Owner decision D-92](../owner-decisions.md#d-92)
+- [Owner decision D-92](../owner-decisions.md#d-92-the-25112026-registration-wave-is-an-incident-not-an-authorized-pentest)
 - [AUTH-2 account-existence oracle (fixed)](../security/findings-registry.md) — registration identity is unchanged
 - [Atomic rate counters and D-38](../tech/07-architectural-decisions.md)
