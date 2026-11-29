@@ -81,15 +81,18 @@ export async function saveEaPaymentOpeningBalances(balances: OpeningBalances): P
 }
 
 /**
- * EUE-122: the monthly cells are server values; the client only displays them.
- * `in_cents`/`out_cents` are the gross flows (brutto, not the business share).
+ * EUE-122 / #190: the monthly cells are server values; the client only displays
+ * them. `in_cents`/`out_cents` are the gross flows (brutto, not the business
+ * share). The SOLL values and deltas are separate per side (E/A) and monthly.
  */
 export interface EaPaymentFlowMonth extends EaPaymentMethodMonth {
     correction_cents?: number | null;
-    soll_cents?: number | null;
+    soll_income_cents?: number | null;
+    soll_expense_cents?: number | null;
+    income_delta_cents?: number | null;
+    expense_delta_cents?: number | null;
     balance_cents?: number | null;
     status?: string | null;
-    delta_cents?: number | null;
     match?: boolean;
 }
 
@@ -97,8 +100,11 @@ export interface EaPaymentFlowRow extends Omit<EaPaymentMethodRow, 'months'> {
     months: EaPaymentFlowMonth[];
     /** Year totals from the API; no gross totals exist, so none are summed here. */
     correction_cents?: number | null;
-    soll_cents?: number | null;
-    delta_cents?: number | null;
+    soll_income_cents?: number | null;
+    soll_expense_cents?: number | null;
+    income_delta_cents?: number | null;
+    expense_delta_cents?: number | null;
+    balance_cents?: number | null;
     match?: boolean;
 }
 

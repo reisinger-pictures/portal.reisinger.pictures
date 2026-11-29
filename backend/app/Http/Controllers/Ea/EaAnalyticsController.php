@@ -31,7 +31,7 @@ use JsonException;
  *
  * Alle Summen sind ganze Cent und entstehen aus dem betrieblichen Betrag, der
  * bereits an der Schreibgrenze berechnet wurde. Es gibt keine Float-Summe und
- * keine Nachrechnung im Client. Der Zahlartenabgleich (#139/#141) rechnet
+ * keine Nachrechnung im Client. Der Zahlartenabgleich (#139/#141/#190) rechnet
  * bewusst mit dem Bruttobetrag, weil er den Geldfluss und nicht den
  * betrieblichen Anteil abbildet.
  */
@@ -40,7 +40,11 @@ class EaAnalyticsController extends Controller
     /** #139: brand-scoped Startsaldi je Zahlart (JSON-Map Zahlart → Cent|null). */
     private const OPENING_BALANCES_KEY = 'ea_payment_opening_balances';
 
-    /** #141: optionale SOLL-Werte je Zahlart und Monat (JSON-Map). */
+    /**
+     * #141 / #190: optionale SOLL-Werte je Zahlart und Monat, getrennt nach
+     * Seite (E/A). JSON-Map Zahlart → {income: Monat→Cent, expense: Monat→Cent};
+     * die Werte sind monatlich und unkumulativ wie ZA!E9 und ZA!E12.
+     */
     private const SOLL_KEY = 'ea_payment_soll';
 
     /** #141: optionale Korrekturen je Zahlart und Monat (JSON-Map). */
@@ -197,9 +201,11 @@ class EaAnalyticsController extends Controller
     }
 
     /**
-     * EUE-122 / #139 / #141: Zahlungsart × Monat — Startsaldo ± Brutto-Zu-
-     * flüsse/-Abflüsse (+ optionale Korrektur) = Endsaldo, geprüft gegen das
-     * optionale SOLL. Alle Werte sind ganze Cent.
+     * EUE-122 / #139 / #141 / #190: Zahlungsart × Monat — Startsaldo ±
+     * Brutto-Zuflüsse/-Abflüsse (+ optionale Korrektur) = Endsaldo. Der
+     * Abgleich nutzt zwei monatliche SOLL-Werte (E/A, ZA!E9/E12) statt eines
+     * kumulativen Werts gegen den Endsaldo; die Saldo-Logik bleibt unverändert.
+     * Alle Werte sind ganze Cent.
      */
     public function paymentReconciliation(Request $request): JsonResponse
     {
@@ -223,7 +229,10 @@ class EaAnalyticsController extends Controller
             $balance = $opening ?? 0;
             $months = [];
             $statuses = [];
-            $sollTotal = 0;
+            $incomeSollTotal = 0;
+            $expenseSollTotal = 0;
+            $incomeDeltaTotal = 0;
+            $expenseDeltaTotal = 0;
             $correctionTotal = 0;
 
             for ($month = 1; $month <= 12; $month++) {
@@ -244,30 +253,36 @@ class EaAnalyticsController extends Controller
                 }
 
                 $correction = $this->monthlyCents($correctionMap, $kind, $month);
-                $soll = $this->monthlySoll($sollMap, $kind, $month);
+                $incomeSoll = $this->monthlySoll($sollMap, $kind, $month, 'income');
+                $expenseSoll = $this->monthlySoll($sollMap, $kind, $month, 'expense');
                 $balance += $in - $out + $correction;
-                $delta = $soll === null ? null : $balance - $soll;
-                $status = $delta === null
-                    ? ''
-                    : ($delta === 0
-                        ? ($correction === 0 ? '✓✓' : '✓')
-                        : 'Fehler (Δ '.$this->euros($delta).' €)');
+
+                // #190: getrennte monatliche Abweichungen gegen die unkumulativen
+                // SOLL-Werte — nicht gegen den kumulativen Endsaldo.
+                $incomeDelta = $incomeSoll === null ? null : $in - $incomeSoll;
+                $expenseDelta = $expenseSoll === null ? null : $out - $expenseSoll;
+                $status = $this->sollStatus($incomeSoll, $expenseSoll, $incomeDelta, $expenseDelta);
 
                 if ($status !== '') {
                     $statuses[] = $status;
                 }
 
-                $sollTotal += $soll ?? 0;
+                $incomeSollTotal += $incomeSoll ?? 0;
+                $expenseSollTotal += $expenseSoll ?? 0;
+                $incomeDeltaTotal += $incomeDelta ?? 0;
+                $expenseDeltaTotal += $expenseDelta ?? 0;
                 $correctionTotal += $correction;
                 $months[] = [
                     'month' => $month,
                     'in_cents' => $in,
                     'out_cents' => $out,
                     'correction_cents' => $correction,
-                    'soll_cents' => $soll,
+                    'soll_income_cents' => $incomeSoll,
+                    'soll_expense_cents' => $expenseSoll,
+                    'income_delta_cents' => $incomeDelta,
+                    'expense_delta_cents' => $expenseDelta,
                     'balance_cents' => $balance,
                     'closing_cents' => $balance,
-                    'delta_cents' => $delta,
                     'status' => $status,
                 ];
             }
@@ -277,7 +292,10 @@ class EaAnalyticsController extends Controller
                 'opening_balance_cents' => $opening,
                 'closing_balance_cents' => $balance,
                 'correction_cents' => $correctionTotal,
-                'soll_cents' => $sollTotal,
+                'soll_income_cents' => $incomeSollTotal,
+                'soll_expense_cents' => $expenseSollTotal,
+                'income_delta_cents' => $incomeDeltaTotal,
+                'expense_delta_cents' => $expenseDeltaTotal,
                 'status' => $this->rollupStatus($statuses),
                 'months' => $months,
             ];
@@ -333,10 +351,12 @@ class EaAnalyticsController extends Controller
                 'in_cents' => $in,
                 'out_cents' => $out,
                 'correction_cents' => 0,
-                'soll_cents' => null,
+                'soll_income_cents' => null,
+                'soll_expense_cents' => null,
+                'income_delta_cents' => null,
+                'expense_delta_cents' => null,
                 'balance_cents' => $in - $out,
                 'closing_cents' => $in - $out,
-                'delta_cents' => null,
                 'status' => '',
             ];
         }
@@ -353,7 +373,10 @@ class EaAnalyticsController extends Controller
                 'opening_balance_cents' => null,
                 'closing_balance_cents' => $closing,
                 'correction_cents' => 0,
-                'soll_cents' => null,
+                'soll_income_cents' => null,
+                'soll_expense_cents' => null,
+                'income_delta_cents' => null,
+                'expense_delta_cents' => null,
                 'status' => '',
                 'months' => $unassigned,
             ];
@@ -612,11 +635,22 @@ class EaAnalyticsController extends Controller
     /** @param  array<string, mixed>  $map */
     private function monthlyCents(array $map, string $method, int $month): int
     {
-        return $this->monthlySoll($map, $method, $month) ?? 0;
+        $row = $map[$method] ?? null;
+
+        if (! is_array($row)) {
+            return 0;
+        }
+
+        return $this->centsOrNull($row[(string) $month] ?? $row[$month] ?? null) ?? 0;
     }
 
-    /** Fehlt Zahlart oder Monat, gibt es kein SOLL — also auch keinen Status. */
-    private function monthlySoll(array $map, string $method, int $month): ?int
+    /**
+     * #190: monatliches SOLL einer Seite (ZA!E9/E12). Fehlt Zahlart, Seite
+     * oder Monat, gibt es kein SOLL — also auch keinen Status und kein Delta.
+     *
+     * @param  array<string, mixed>  $map
+     */
+    private function monthlySoll(array $map, string $method, int $month, string $side): ?int
     {
         $row = $map[$method] ?? null;
 
@@ -624,7 +658,45 @@ class EaAnalyticsController extends Controller
             return null;
         }
 
-        return $this->centsOrNull($row[(string) $month] ?? $row[$month] ?? null);
+        $sideMap = $row[$side] ?? null;
+
+        if (! is_array($sideMap)) {
+            return null;
+        }
+
+        return $this->centsOrNull($sideMap[(string) $month] ?? $sideMap[$month] ?? null);
+    }
+
+    /**
+     * #190: ✓✓ nur bei SOLL auf beiden Seiten und ausgeglichenen monatlichen
+     * Abweichungen. Ein Korrekturbetrag senkt den Status nicht; er wirkt nur
+     * auf den Saldo. Fehler nennen die betroffene Seite getrennt.
+     */
+    private function sollStatus(
+        ?int $incomeSoll,
+        ?int $expenseSoll,
+        ?int $incomeDelta,
+        ?int $expenseDelta,
+    ): string {
+        $errors = [];
+
+        if ($incomeDelta !== null && $incomeDelta !== 0) {
+            $errors[] = 'E-Fehler Δ '.$this->euros($incomeDelta).' €';
+        }
+
+        if ($expenseDelta !== null && $expenseDelta !== 0) {
+            $errors[] = 'A-Fehler Δ '.$this->euros($expenseDelta).' €';
+        }
+
+        if ($errors !== []) {
+            return implode(' · ', $errors);
+        }
+
+        if ($incomeSoll !== null && $expenseSoll !== null) {
+            return '✓✓';
+        }
+
+        return $incomeSoll !== null || $expenseSoll !== null ? '✓' : '';
     }
 
     /** @param  list<string>  $statuses */
@@ -635,7 +707,7 @@ class EaAnalyticsController extends Controller
         }
 
         foreach ($statuses as $status) {
-            if (str_starts_with($status, 'Fehler')) {
+            if (str_contains($status, 'Fehler')) {
                 return $status;
             }
         }

@@ -199,10 +199,10 @@ class EaPaymentReconciliationApiTest extends EaBookkeepingTestCase
         $this->assertSame(-5000, $rest['closing_balance_cents']);
     }
 
-    public function test_soll_and_correction_drive_the_e14_status(): void
+    public function test_soll_presence_drives_the_e14_status_not_the_opening_balance(): void
     {
-        // #141 / EUE-129: ✓/✓✓/Fehler (Δ €) aus dem SOLL-Abgleich, nicht aus der
-        // Anwesenheit eines Startsaldos.
+        // #141 / #190: Status aus den getrennten E/A-SOLL-Werten, nicht aus der
+        // Anwesenheit eines Startsaldos oder aus der Korrektur.
         $brand = BrandRegistry::currentId();
 
         EaEntry::create([
@@ -221,7 +221,10 @@ class EaPaymentReconciliationApiTest extends EaBookkeepingTestCase
         $resolver = app(SettingResolver::class);
         $resolver->set(self::SETTING_OPENING, json_encode(['Bankkonto' => 10000]));
         $resolver->set(self::SETTING_SOLL, json_encode([
-            'Bankkonto' => ['5' => 85000, '6' => 90000, '7' => 80000],
+            'Bankkonto' => [
+                'income' => ['5' => 100000, '6' => 90000, '7' => 80000],
+                'expense' => ['5' => 25000, '6' => 70000, '7' => 80000],
+            ],
         ]));
         $resolver->set(self::SETTING_CORRECTIONS, json_encode([
             'Bankkonto' => ['6' => 5000],
@@ -235,17 +238,101 @@ class EaPaymentReconciliationApiTest extends EaBookkeepingTestCase
         $cash = collect($response->json('methods'))->firstWhere('method', 'Bar');
 
         $this->assertSame('✓✓', $bank['months'][4]['status']);
-        $this->assertSame(0, $bank['months'][4]['delta_cents']);
-        $this->assertSame('✓', $bank['months'][5]['status']);
+        $this->assertSame(0, $bank['months'][4]['income_delta_cents']);
+        $this->assertSame(0, $bank['months'][4]['expense_delta_cents']);
+        // Die Korrektur bleibt im Saldo, senkt aber nicht den ✓✓-Status.
         $this->assertSame(90000, $bank['months'][5]['closing_cents']);
-        $this->assertSame('Fehler (Δ 100,00 €)', $bank['months'][6]['status']);
-        $this->assertSame(10000, $bank['months'][6]['delta_cents']);
-        $this->assertSame('Fehler (Δ 100,00 €)', $bank['status']);
+        $this->assertSame('E-Fehler Δ -900,00 € · A-Fehler Δ -700,00 €', $bank['months'][5]['status']);
+        $this->assertSame('E-Fehler Δ -900,00 € · A-Fehler Δ -700,00 €', $bank['status']);
         // Ohne SOLL kein Status — auch nicht wegen eines gesetzten Startsaldos.
         $this->assertSame('', $cash['status']);
         foreach ($cash['months'] as $month) {
             $this->assertSame('', $month['status']);
+            $this->assertNull($month['soll_income_cents']);
+            $this->assertNull($month['soll_expense_cents']);
+            $this->assertNull($month['income_delta_cents']);
+            $this->assertNull($month['expense_delta_cents']);
         }
+    }
+
+    public function test_only_income_soll_gives_a_single_check_and_no_expense_delta(): void
+    {
+        // #190 / ZA!E9: nur die Einnahmenseite hat ein SOLL; die A-Seite bleibt
+        // ohne Abweichung und ohne Statusbeitrag.
+        app(SettingResolver::class)->set(self::SETTING_SOLL, json_encode([
+            'Bankkonto' => [
+                'income' => ['5' => 0, '6' => 5000],
+            ],
+        ]));
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/payment-reconciliation?year=2026');
+
+        $response->assertOk();
+        $bank = collect($response->json('methods'))->firstWhere('method', 'Bankkonto');
+
+        $this->assertSame('✓', $bank['months'][4]['status']);
+        $this->assertSame(0, $bank['months'][4]['income_delta_cents']);
+        $this->assertNull($bank['months'][4]['soll_expense_cents']);
+        $this->assertNull($bank['months'][4]['expense_delta_cents']);
+
+        $this->assertSame('E-Fehler Δ -50,00 €', $bank['months'][5]['status']);
+        $this->assertSame(-5000, $bank['months'][5]['income_delta_cents']);
+        $this->assertNull($bank['months'][5]['expense_delta_cents']);
+        $this->assertSame('E-Fehler Δ -50,00 €', $bank['status']);
+        $this->assertSame(5000, $bank['soll_income_cents']);
+        $this->assertSame(0, $bank['soll_expense_cents']);
+        $this->assertSame(-5000, $bank['income_delta_cents']);
+        $this->assertSame(0, $bank['expense_delta_cents']);
+    }
+
+    public function test_both_solls_with_a_correction_keep_double_check_and_separate_deltas(): void
+    {
+        // #190 / ZA!E12+E14: zwei SOLL-Werte, getrennte E/A-Deltas und ✓✓ trotz
+        // Korrektur; einseitige Fehler bleiben als E-Fehler/A-Fehler sichtbar.
+        $brand = BrandRegistry::currentId();
+
+        foreach ([['income', 100000], ['expense', 25000]] as [$direction, $amount]) {
+            EaEntry::create([
+                'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+                'direction' => $direction, 'kind_type' => 'Buchung', 'category' => 'Buchung',
+                'e1a_code' => '9040', 'payment_method' => 'Bankkonto', 'business_share' => 100,
+                'amount_cents' => $amount, 'business_amount_cents' => $amount,
+            ]);
+        }
+
+        $resolver = app(SettingResolver::class);
+        $resolver->set(self::SETTING_SOLL, json_encode([
+            'Bankkonto' => [
+                'income' => ['5' => 100000, '6' => 5000],
+                'expense' => ['5' => 25000, '6' => 25000],
+            ],
+        ]));
+        $resolver->set(self::SETTING_CORRECTIONS, json_encode([
+            'Bankkonto' => ['5' => 5000],
+        ]));
+
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->getJson('/api/management/ea/payment-reconciliation?year=2026');
+
+        $response->assertOk();
+        $bank = collect($response->json('methods'))->firstWhere('method', 'Bankkonto');
+
+        $this->assertSame('✓✓', $bank['months'][4]['status']);
+        $this->assertSame(5000, $bank['months'][4]['correction_cents']);
+        $this->assertSame(80000, $bank['months'][4]['closing_cents']);
+        $this->assertSame(0, $bank['months'][4]['income_delta_cents']);
+        $this->assertSame(0, $bank['months'][4]['expense_delta_cents']);
+
+        $this->assertSame(
+            'E-Fehler Δ -50,00 € · A-Fehler Δ -250,00 €',
+            $bank['months'][5]['status'],
+        );
+        $this->assertSame(-5000, $bank['months'][5]['income_delta_cents']);
+        $this->assertSame(-25000, $bank['months'][5]['expense_delta_cents']);
+        $this->assertSame(105000, $bank['soll_income_cents']);
+        $this->assertSame(50000, $bank['soll_expense_cents']);
+        $this->assertSame('E-Fehler Δ -50,00 € · A-Fehler Δ -250,00 €', $bank['status']);
     }
 
     public function test_reconciliation_values_are_whole_cents(): void

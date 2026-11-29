@@ -9771,6 +9771,27 @@ msgstr "Scope-Lizenz"
 msgid "Scope-Lizenzierung"
 msgstr "Scope-Lizenzierung"
 
+#. placeholder {0}: money(row.soll_income_cents)
+#. placeholder {1}: money(row.soll_expense_cents)
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+#~ msgid "SE {0} · SA {1}"
+#~ msgstr "SE {0} · SA {1}"
+
+#. placeholder {0}: money(month?.soll_income_cents)
+#. placeholder {1}: money(month?.soll_expense_cents)
+#. placeholder {2}: money(month?.correction_cents)
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+#~ msgid "SE {0} · SA {1} · K {2}"
+#~ msgstr "SE {0} · SA {1} · K {2}"
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "SE {incomeSoll} · SA {expenseSoll} · K {correction}"
+msgstr "SE {incomeSoll} · SA {expenseSoll} · K {correction}"
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "SE {incomeSollTotal} · SA {expenseSollTotal}"
+msgstr "SE {incomeSollTotal} · SA {expenseSollTotal}"
+
 #: src/logic/modelRegistration.ts
 msgid "Sehr gerne"
 msgstr "Sehr gerne"
@@ -9993,8 +10014,8 @@ msgid "Sofortige Bezahlung über dein Online-Banking."
 msgstr "Sofortige Bezahlung über dein Online-Banking."
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
-msgid "SOLL"
-msgstr "SOLL"
+#~ msgid "SOLL"
+#~ msgstr "SOLL"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Soll {monthLabel} {year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt."
@@ -10007,6 +10028,10 @@ msgstr "Soll {monthLabel} {year} wieder geöffnet werden? Der Vorgang wird im Pr
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
 msgstr "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "SOLL E/A"
+msgstr "SOLL E/A"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Sonder-AfA"
@@ -11663,8 +11688,12 @@ msgid "Workflow"
 msgstr "Workflow"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
-msgid "Z / A · S / K"
-msgstr "Z / A · S / K"
+#~ msgid "Z / A · S / K"
+#~ msgstr "Z / A · S / K"
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "Z / A · SE / SA / K"
+msgstr "Z / A · SE / SA / K"
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "z. B. 12/345/67890"
@@ -12137,3 +12166,13 @@ msgstr "Δ Abweichung Projekte: {deviation}."
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Δ Abweichung zum Journal: {deltaText}."
 msgstr "Δ Abweichung zum Journal: {deltaText}."
+
+#. placeholder {0}: money(month?.income_delta_cents)
+#. placeholder {1}: money(month?.expense_delta_cents)
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+#~ msgid "ΔE {0} · ΔA {1}"
+#~ msgstr "ΔE {0} · ΔA {1}"
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "ΔE {incomeDelta} · ΔA {expenseDelta}"
+msgstr "ΔE {incomeDelta} · ΔA {expenseDelta}"

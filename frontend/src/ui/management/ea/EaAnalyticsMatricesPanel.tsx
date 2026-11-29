@@ -10,6 +10,7 @@ import {
     parseGermanEuroCents,
     saveEaPaymentOpeningBalances,
     type EaMonthlyCheck,
+    type EaPaymentFlowMonth,
     type EaPaymentFlowReconciliation,
     type EaPaymentFlowRow,
     type EaTypeMatrixExtended,
@@ -49,15 +50,19 @@ function paymentRows(data: EaPaymentFlowReconciliation): EaPaymentFlowRow[] {
     return rows;
 }
 
-/** Status und Δ kommen aus dem SOLL-Abgleich der API, nicht aus dem Browser. */
-function flowStatus(row: {status?: string | null; delta_cents?: number | null}): string {
+/** Status inklusive E/A-Fehler und Δ kommt aus der API, nicht aus dem Browser. */
+function flowStatus(row: {status?: string | null}): string {
     const status = row.status?.trim() ?? '';
-    if (status === '') return '—';
-    if (status === '✓' || status === '✓✓') return status;
-    if (row.delta_cents !== null && row.delta_cents !== undefined && !status.includes('Δ')) {
-        return `${status} (Δ ${cents(row.delta_cents)})`;
-    }
-    return status;
+    return status === '' ? '—' : status;
+}
+
+/** #190: getrennte monatliche Abweichungen der Einnahmen- und Ausgabenseite. */
+function flowDeltas(month: EaPaymentFlowMonth | undefined): string {
+    if (month?.income_delta_cents === null && month?.expense_delta_cents === null) return '';
+    if (month?.income_delta_cents === undefined && month?.expense_delta_cents === undefined) return '';
+    const incomeDelta = money(month.income_delta_cents);
+    const expenseDelta = money(month.expense_delta_cents);
+    return t`ΔE ${incomeDelta} · ΔA ${expenseDelta}`;
 }
 
 function monthCheckLabel(check: EaMonthlyCheck | undefined): string {
@@ -247,14 +252,14 @@ function PaymentTable({data}: PaymentTableProps) {
                             <th rowSpan={2}><Trans>Zahlungsart</Trans></th>
                             <th rowSpan={2} className="text-right"><Trans>Startsaldo</Trans></th>
                             {MONTHS.map((month) => <th key={month} className="text-center">{month.slice(0, 3)}</th>)}
-                            <th rowSpan={2} className="text-right"><Trans>SOLL</Trans></th>
+                            <th rowSpan={2} className="text-right"><Trans>SOLL E/A</Trans></th>
                             <th rowSpan={2} className="text-right"><Trans>Korrektur</Trans></th>
                             <th rowSpan={2} className="text-right"><Trans>Endsaldo</Trans></th>
                             <th rowSpan={2} className="text-right"><Trans>Abgleich</Trans></th>
                         </tr>
                         <tr>
                             {MONTHS.map((month) => (
-                                <th key={month} className="text-center text-xs opacity-70"><Trans>Z / A · S / K</Trans></th>
+                                <th key={month} className="text-center text-xs opacity-70"><Trans>Z / A · SE / SA / K</Trans></th>
                             ))}
                         </tr>
                     </thead>
@@ -265,6 +270,8 @@ function PaymentTable({data}: PaymentTableProps) {
                             const error = fieldIndex === undefined
                                 ? undefined
                                 : errors.openings?.[fieldIndex]?.value?.message;
+                            const incomeSollTotal = money(row.soll_income_cents);
+                            const expenseSollTotal = money(row.soll_expense_cents);
                             return (
                                 <tr key={`${row.method}-${rowIndex}`}>
                                     <td>{row.method}</td>
@@ -293,18 +300,27 @@ function PaymentTable({data}: PaymentTableProps) {
                                     {MONTHS.map((_, monthIndex) => {
                                         const month = row.months.find((entry) => entry.month === monthIndex + 1);
                                         const status = month ? flowStatus(month) : '—';
+                                        const incomeSoll = money(month?.soll_income_cents);
+                                        const expenseSoll = money(month?.soll_expense_cents);
+                                        const correction = money(month?.correction_cents);
+                                        const deltas = flowDeltas(month);
                                         return (
                                             <td key={monthIndex} className="text-right align-top">
                                                 <div>{money(month?.in_cents)}</div>
                                                 <div className="opacity-70">{money(month?.out_cents)}</div>
                                                 <div className="text-xs opacity-70">
-                                                    S {money(month?.soll_cents)} · K {money(month?.correction_cents)}
+                                                    {t`SE ${incomeSoll} · SA ${expenseSoll} · K ${correction}`}
                                                 </div>
+                                                {deltas !== '' && (
+                                                    <div className="text-xs opacity-70">{deltas}</div>
+                                                )}
                                                 {status !== '—' && <div className="text-xs">{status}</div>}
                                             </td>
                                         );
                                     })}
-                                    <td className="text-right">{money(row.soll_cents)}</td>
+                                    <td className="text-right">
+                                        {t`SE ${incomeSollTotal} · SA ${expenseSollTotal}`}
+                                    </td>
                                     <td className="text-right">{money(row.correction_cents)}</td>
                                     <td className="text-right font-semibold">{money(row.closing_balance_cents)}</td>
                                     <td className="text-right">{flowStatus(row)}</td>

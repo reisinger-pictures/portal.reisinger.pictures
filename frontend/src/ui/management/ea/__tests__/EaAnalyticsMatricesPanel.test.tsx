@@ -98,7 +98,8 @@ const expenseMatrix: EaTypeMatrixExtended = {
 };
 
 // Spiegelt die Felder von `EaAnalyticsController::paymentReconciliation()`:
-// `in_cents`/`out_cents` sind die Bruttoflüsse, `soll_cents` der SOLL-Wert.
+// `in_cents`/`out_cents` sind die Bruttoflüsse; SOLL und Delta gibt es #190
+// getrennt für die Einnahmen- (E) und Ausgabenseite (A), monatlich je Zelle.
 const paymentData = {
     year: 2026,
     methods: [
@@ -106,7 +107,10 @@ const paymentData = {
             method: 'Bar',
             opening_balance_cents: 10000,
             closing_balance_cents: 90000,
-            soll_cents: 25000,
+            soll_income_cents: 100000,
+            soll_expense_cents: 20000,
+            income_delta_cents: 0,
+            expense_delta_cents: 0,
             correction_cents: -5000,
             status: '✓✓',
             months: [{
@@ -114,39 +118,53 @@ const paymentData = {
                 in_cents: 100000,
                 out_cents: 20000,
                 correction_cents: -5000,
-                soll_cents: 25000,
+                soll_income_cents: 100000,
+                soll_expense_cents: 20000,
+                income_delta_cents: 0,
+                expense_delta_cents: 0,
                 balance_cents: 90000,
                 closing_cents: 90000,
-                delta_cents: 0,
-                status: '✓',
+                status: '✓✓',
             }],
         },
         {
             method: 'Bankkonto',
             opening_balance_cents: null,
             closing_balance_cents: 50000,
-            soll_cents: 60000,
+            soll_income_cents: 61234,
+            soll_expense_cents: 10500,
+            income_delta_cents: -1234,
+            expense_delta_cents: -500,
             correction_cents: 0,
-            status: 'Fehler (Δ -12,34 €)',
+            status: 'E-Fehler Δ -12,34 € · A-Fehler Δ -5,00 €',
             months: [{
                 month: 1,
                 in_cents: 60000,
                 out_cents: 10000,
                 correction_cents: 0,
-                soll_cents: 60000,
+                soll_income_cents: 60000,
+                soll_expense_cents: 10000,
+                income_delta_cents: -1234,
+                expense_delta_cents: -500,
                 closing_cents: 50000,
-                delta_cents: -1234,
-                status: 'Fehler (Δ -12,34 €)',
+                status: 'E-Fehler Δ -12,34 € · A-Fehler Δ -5,00 €',
             }],
         },
         {
             method: 'Ohne Zahlart',
             opening_balance_cents: null,
             closing_balance_cents: 0,
-            soll_cents: null,
+            soll_income_cents: null,
+            soll_expense_cents: null,
+            income_delta_cents: null,
+            expense_delta_cents: null,
             correction_cents: 0,
             status: '',
-            months: [{month: 1, in_cents: 3000, out_cents: 0, closing_cents: 3000, status: ''}],
+            months: [{
+                month: 1, in_cents: 3000, out_cents: 0, closing_cents: 3000,
+                soll_income_cents: null, soll_expense_cents: null,
+                income_delta_cents: null, expense_delta_cents: null, status: '',
+            }],
         },
     ],
 };
@@ -186,29 +204,35 @@ describe('EaAnalyticsMatricesPanel', () => {
         expect(screen.getByText(/Fehler \(Δ -5,00\s*€\)/)).toBeVisible();
     });
 
-    it('renders gross flows per month, SOLL/correction totals, the status and the Ohne-Zahlart rest row', () => {
+    it('renders separate E/A SOLL values, deltas and statuses in the ZA table', () => {
         renderPanel();
 
         expect(screen.getByText('Zahlungsart (ZA)')).toBeVisible();
-        expect(screen.getAllByText('Z / A · S / K').length).toBe(12);
+        expect(screen.getAllByText('Z / A · SE / SA / K').length).toBe(12);
+        expect(screen.getByText('SOLL E/A')).toBeVisible();
         expect(screen.getByText('Korrektur')).toBeVisible();
-        expect(screen.getByText('SOLL')).toBeVisible();
 
         const bar = screen.getByText('Bar').closest('tr');
         expect(bar).not.toBeNull();
         const row = within(bar as HTMLElement);
-        expect(row.getByText('✓✓')).toBeVisible();
-        expect(row.getByText('✓')).toBeVisible();
-        expect(row.getAllByText(/1\.000,00\s*€/).length).toBeGreaterThan(0);
-        expect(row.getAllByText(/250,00\s*€/).length).toBeGreaterThan(0);
+        expect(row.getByText(/SE 1\.000,00\s*€ · SA 200,00\s*€ · K -50,00\s*€/)).toBeVisible();
+        expect(row.getByText(/ΔE 0,00\s*€ · ΔA 0,00\s*€/)).toBeVisible();
+        expect(row.getByText(/^SE 1\.000,00\s*€ · SA 200,00\s*€$/)).toBeVisible();
+        expect(row.getAllByText('✓✓').length).toBe(2);
 
         const bank = screen.getByText('Bankkonto').closest('tr');
         expect(bank).not.toBeNull();
-        expect(within(bank as HTMLElement).getAllByText(/Fehler \(Δ -12,34\s*€\)/).length).toBeGreaterThan(0);
+        const bankRow = within(bank as HTMLElement);
+        expect(bankRow.getByText(/SE 612,34\s*€ · SA 105,00\s*€/)).toBeVisible();
+        expect(bankRow.getByText(/ΔE -12,34\s*€ · ΔA -5,00\s*€/)).toBeVisible();
+        expect(bankRow.getAllByText(/E-Fehler Δ -12,34\s*€ · A-Fehler Δ -5,00\s*€/).length).toBe(2);
 
         const rest = screen.getByText('Ohne Zahlart').closest('tr');
         expect(rest).not.toBeNull();
-        expect(within(rest as HTMLElement).getByText(/30,00\s*€/)).toBeVisible();
+        const restRow = within(rest as HTMLElement);
+        expect(restRow.getByText(/30,00\s*€/)).toBeVisible();
+        expect(restRow.getAllByText(/SE — · SA —/).length).toBeGreaterThan(0);
+        expect(restRow.queryByText(/ΔE|ΔA/)).toBeNull();
     });
 
     it('validates German euro input interactively and saves whole cents including empty as null', async () => {

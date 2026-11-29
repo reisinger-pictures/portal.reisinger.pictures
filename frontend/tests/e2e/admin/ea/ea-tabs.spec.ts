@@ -222,4 +222,21 @@ test.describe('EAR cockpit navigation', () => {
         await expect(main.getByRole('heading', { name: 'Ausgaben nach Art (BA-ART)' })).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Zahlungsart (ZA)' })).toBeVisible();
     });
+
+    test('ZA zeigt SOLL und Abweichung getrennt für Einnahmen und Ausgaben', { tag: ['@feature:ea-za-soll'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        await auth.login(superAdmin.email, superAdmin.password);
+        await sidebar.navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        await page.getByRole('tab', { name: 'Auswertungen', exact: true }).click();
+
+        await expect(main.getByRole('heading', { name: 'Zahlungsart (ZA)' })).toBeVisible({ timeout: 20_000 });
+        await expect(main.getByRole('columnheader', { name: 'SOLL E/A' })).toBeVisible();
+        await expect(main.getByText('Z / A · SE / SA / K').first()).toBeVisible();
+        // Jede Zahlartenzeile weist beide SOLL-Seiten aus, auch ohne gesetzte Werte.
+        await expect(main.getByText(/SE .* · SA .* · K /).first()).toBeVisible();
+    });
 });
