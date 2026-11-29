@@ -170,7 +170,7 @@ Dev-Instanz (`portal.test` / Datenbank `portal_db`) unberührt:
 
 *Hinweis: Die Dev-Instanz (`portal.test`) bleibt davon völlig unberührt — die E2E-Daten liegen ausschließlich in der E2E-PostgreSQL-DB und dem Test-Search-Container. Mails nutzen das native Homebrew-Mailpit (Ports 1025/8025) — kein Docker-Mailpit-Container.*
 
-E2E-DB und Port 8001 sind pro Maschine geteilt. Solange ein Lauf die DB hält, bricht ein zweiter Start mit einer Meldung ab, die die PID des Halters nennt (`E2E_LOCK_WAIT_SECONDS=<Sekunden>` wartet stattdessen) — er setzt die DB nicht mitten im laufenden Lauf zurück.
+E2E-DB und Port 8001 sind pro Benutzer geteilt (jeder Worktree erreicht dieselben Container). Solange ein Lauf die DB hält, bricht ein zweiter Start mit einer Meldung ab, die die PID des Halters nennt (`E2E_LOCK_WAIT_SECONDS=<Sekunden>` wartet stattdessen) — er setzt die DB nicht mitten im laufenden Lauf zurück.
 
 ### Mailpit (lokal & Tests)
 Das native **Homebrew-Mailpit** (`brew install mailpit`, Service via

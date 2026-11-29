@@ -223,12 +223,17 @@ the `Location` Scout index. This supplies the stable Salzburg/Graz/Linz contract
 for location E2E specs without network access in `DatabaseSeeder` or production
 startup.
 
-That database and port are shared per machine, also across worktrees, and
-`migrate:fresh` destroys state a concurrent run depends on. `scripts/e2e-up.sh`
+That database and port are shared within the user's machine session — every
+worktree of that user reaches the same containers — and `migrate:fresh`
+destroys state a concurrent run depends on. `scripts/e2e-up.sh`
 therefore takes a reset lock (`scripts/e2e-lock.sh`) before the reset and holds
 it until its `artisan serve` process ends; a second starter fails with a message
 naming the holder's PID instead of resetting the database under the running
-suite (`E2E_LOCK_WAIT_SECONDS` waits instead of failing). Playwright probes
+suite (`E2E_LOCK_WAIT_SECONDS` waits instead of failing). Because every finished
+run leaves a lock file with a dead PID, the stale-reap path is the normal one: it
+is serialized under a guard and re-checks the observed lock content before
+deleting, so N starters that see the same dead PID still produce exactly one
+winner (`tests/infrastructure/e2e-lock-contract.sh`). Playwright probes
 readiness with `GET /api/ping` — a real API answer from the application, not a
 bare port check — so a foreign listener on :8001 cannot satisfy it.
 

@@ -60,10 +60,13 @@ export default defineConfig({
     // exists, which is why `port` is no longer the readiness probe.)
     //
     // `reuseExistingServer` stays true. Readiness cannot prove *which* database
-    // a reused backend serves — that is what the reset lock in
-    // `scripts/e2e-up.sh` is for: a second starter can no longer reset the E2E
-    // database under a running backend, and `scripts/e2e-up.sh` names DB and
-    // port in its log so a reused server is identifiable from it.
+    // a reused backend serves, and this config cannot tell either — it starts
+    // no server of its own when the probe answers, and `stdout: 'ignore'` below
+    // discards the harness log that names DB and port. The protection against
+    // the dangerous overlap is the reset lock in `scripts/e2e-up.sh`: a second
+    // starter cannot reset the E2E database under a running backend. A human
+    // identifying a reused backend checks the lock file or the harness output
+    // (`E2E_LOCK_FILE`, e.g. `$TMPDIR/portal-e2e-5433-portal_test_db.lock`).
     //
     // Omitted under CI on purpose: the workflow starts its own backend on :8000
     // and its own Vite on :4321, and a second starter would race them. CI is

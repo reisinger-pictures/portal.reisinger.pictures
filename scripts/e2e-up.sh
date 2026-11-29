@@ -72,9 +72,11 @@ readonly E2E_FTP_EVENT_SECRET="${E2E_FTP_EVENT_SECRET:-e2e-local-dummy-event-sec
 readonly E2E_SFTPGO_READY_TIMEOUT_SECONDS="${E2E_SFTPGO_READY_TIMEOUT_SECONDS:-60}"
 
 # Reset-Sperre (Schritt 0b). Der Pfad leitet sich aus DB-Port und DB-Name ab und
-# liegt im maschinenweiten Temp-Verzeichnis, NICHT im Repo: die geteilte Ressource
+# liegt im Temp-Verzeichnis des Benutzers, NICHT im Repo: die geteilte Ressource
 # ist die DB auf 5433, nicht der Checkout — ein Lock im Repo würde einen zweiten
-# Worktree auf derselben Maschine nicht sehen.
+# Worktree desselben Benutzers nicht sehen. (macOS-TMPDIR ist pro Benutzer; ein
+# zweiter Benutzer auf derselben Maschine ist kein unterstützter Aufbau — die
+# Test-Container laufen als der aufrufende Benutzer auf denselben Ports.)
 E2E_LOCK_ROOT="${E2E_LOCK_ROOT:-${TMPDIR:-/tmp}}"
 E2E_LOCK_ROOT="${E2E_LOCK_ROOT%/}"
 readonly E2E_LOCK_FILE="${E2E_LOCK_FILE:-${E2E_LOCK_ROOT}/portal-e2e-${E2E_DB_PORT}-${E2E_DB_DATABASE}.lock}"

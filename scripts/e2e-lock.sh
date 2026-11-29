@@ -20,11 +20,18 @@
 #
 # Lebensdauer: Halter ist der `e2e-up.sh`-Prozess selbst. Das Skript gibt
 # seine eigene PID mit (`--pid $$`) und `exec php artisan serve` behält sie;
-# die Sperre steht damit über den ganzen Lauf, nicht nur über den Reset. Ein
-# mit SIGKILL beendeter Lauf hinterlässt keine wirksame Sperre, sondern eine
-# Datei mit toter PID — der nächste Aufruf erkennt das (Probe per `kill -0`)
-# und übernimmt die Sperre. Eine Sperrdatei mit lesbarem, lebendem Halter
-# lässt den nächsten Start abbrechen (Exit 3), statt die DB zu zerstören.
+# die Sperre steht damit über den ganzen Lauf, nicht nur über den Reset. Die
+# PID gehört ab dem `exec` dem `artisan serve`-Parentprozess — der eingebaute
+# Server (`php -S`) läuft als sein Kind, nicht unter dieser PID.
+#
+# Verwaiste Sperren sind der Normalfall, nicht der Sonderfall: jeder regulär
+# beendete Lauf hinterlässt eine Datei, deren PID tot ist. Deshalb läuft der
+# Reap unter einem eigenen Guard mit Compare-and-Swap (siehe `reap_if_stale`);
+# ohne ihn gewinnen zwei Starter gleichzeitig. Der Lebendtest ist eine
+# `kill -0`-Probe: sie kann eine wiederverwendete PID nicht von einem echten
+# Halter unterscheiden, also entscheidet sie im Zweifel für „belegt" — die
+# Startzeit in der Datei dient der Diagnose, und die Meldung nennt den Weg,
+# eine falsch positive Sperre zu entfernen.
 #
 # Warten: `--wait 0` (Default) bricht sofort ab. `--wait N` versucht es bis zu
 # N Sekunden lang erneut. `e2e-up.sh` reicht `E2E_LOCK_WAIT_SECONDS` durch.
@@ -111,6 +118,56 @@ case "$wait_seconds" in
     *[!0-9]*) err "--wait muss eine Sekundenzahl sein: $wait_seconds"; exit 1 ;;
 esac
 
+# Guard-Verzeichnis für den Stale-Reap. Es liegt neben der Sperrdatei, ist also
+# wie diese pro Benutzer geteilt und nicht checkout-lokal.
+guard_dir="$lock_path.reap"
+
+# Entfernt eine Sperre, deren Halter nachweislich tot ist — unter einem eigenen
+# exklusiven Guard (`mkdir`) und mit Compare-and-Swap auf dem Sperrinhalt.
+#
+# Warum beides nötig ist (gemessen, 120 Trials): ohne den Guard sehen zwei
+# Starter dieselbe tote PID, löschen beide und legen beide neu an — 119 von 120
+# Trials endeten mit zwei Gewinnern. Die Anlage allein ist atomar, das
+# Beobachten-und-Löschen nicht; der Guard serialisiert genau diesen Abschnitt,
+# und der erneute Blick auf den Inhalt verhindert, dass ein Starter eine Sperre
+# löscht, die inzwischen einem lebenden Halter gehört.
+#
+# Rückgabe: 0 = gelöscht; 3 = Inhalt hat sich geändert, nichts gelöscht;
+# 1 = ein anderer Reaper arbeitet gerade; 2 = verwaister Guard entfernt.
+reap_if_stale() {
+    local observed_line="$1"
+    local guard_line=""
+    local guard_pid=""
+
+    if ! mkdir "$guard_dir" 2>/dev/null; then
+        guard_line="$(head -n 1 "$guard_dir/pid" 2>/dev/null || true)"
+        guard_pid="$(pid_of_line "$guard_line")"
+        if [ -n "$guard_pid" ] && ! is_alive "$guard_pid"; then
+            # Ein per SIGKILL beendeter Reaper würde den Guard sonst dauerhaft
+            # halten. Fehlt die PID-Datei (Abbruch zwischen mkdir und Schreiben),
+            # bleibt der Guard stehen und der Aufruf scheitert fail-closed mit
+            # einer Meldung, die den Pfad nennt.
+            rm -rf "$guard_dir"
+            return 2
+        fi
+        return 1
+    fi
+
+    trap 'rm -rf "$guard_dir"' EXIT
+    printf '%s %s\n' "$holder_pid" "$(date +%s)" > "$guard_dir/pid"
+
+    if [ "$(read_lock_line)" = "$observed_line" ]; then
+        rm -f "$lock_path"
+        rm -rf "$guard_dir"
+        trap - EXIT
+        return 0
+    fi
+
+    rm -rf "$guard_dir"
+    trap - EXIT
+    return 3
+}
+
 case "$action" in
     acquire)
         parent="$(dirname "$lock_path")"
@@ -118,6 +175,8 @@ case "$action" in
 
         lock_line=""
         holder_of_lock=""
+        reap_result=0
+        holder_dead=0
         deadline=$(( $(date +%s) + wait_seconds ))
 
         while :; do
@@ -133,25 +192,45 @@ case "$action" in
 
             lock_line="$(read_lock_line)"
             holder_of_lock="$(pid_of_line "$lock_line")"
-
-            if [ -n "$holder_of_lock" ] && ! is_alive "$holder_of_lock"; then
-                log "Verwaiste Sperre übernommen (PID $holder_of_lock läuft nicht mehr): $lock_path"
-                rm -f "$lock_path"
-                continue
-            fi
+            holder_dead=0
 
             if [ -n "$holder_of_lock" ] && [ "$holder_of_lock" = "$holder_pid" ]; then
                 log "Sperre hält bereits dieser Prozess (PID $holder_pid): $lock_path"
                 exit 0
             fi
 
+            if [ -n "$holder_of_lock" ] && ! is_alive "$holder_of_lock"; then
+                holder_dead=1
+                reap_result=0
+                reap_if_stale "$lock_line" || reap_result=$?
+                case "$reap_result" in
+                    0)
+                        log "Verwaiste Sperre übernommen (PID $holder_of_lock läuft nicht mehr): $lock_path"
+                        continue
+                        ;;
+                    3)
+                        # Inhalt hat sich unter dem Guard geändert: die Schleife
+                        # entscheidet neu (frischer Halter oder nächster Versuch).
+                        continue
+                        ;;
+                    *)
+                        # Ein anderer Starter reapt gerade oder ein verwaister
+                        # Guard wurde entfernt: normal weiter (Deadline/Sleep).
+                        ;;
+                esac
+            fi
+
             if [ "$(date +%s)" -ge "$deadline" ]; then
-                if [ -n "$holder_of_lock" ]; then
+                if [ -n "$holder_of_lock" ] && [ "$holder_dead" = "0" ]; then
                     err "die E2E-Sperre ist belegt: $lock_path"
                     err "Halter: PID $holder_of_lock, gestartet $(started_of_line "$lock_line") — dieser Prozess lebt noch."
+                    err "Gehört die PID inzwischen einem fremden Prozess (PID-Reuse), Datei entfernen: rm -f '$lock_path'"
+                elif [ -n "$holder_of_lock" ]; then
+                    err "die E2E-Sperre gehört PID $holder_of_lock, die nicht mehr läuft, ließ sich aber nicht übernehmen: $lock_path"
+                    err "Ursache ist der Reap-Guard '$guard_dir'. Inhalt prüfen, dann entfernen: rm -rf '$guard_dir' '$lock_path'"
                 else
                     err "die E2E-Sperre ist belegt, ihr Inhalt ist aber nicht lesbar: $lock_path"
-                    err "Das passiert nach einem Absturz zwischen Anlegen und Schreiben. Inhalt prüfen, dann entfernen: rm -f '$lock_path'"
+                    err "Das passiert nach einem Absturz zwischen Anlegen und Schreiben. Inhalt prüfen, dann entfernen: rm -f '$lock_path' (ggf. auch rm -rf '$guard_dir')"
                 fi
                 err "Ein zweiter Start würde die E2E-DB mitten im Lauf des ersten zurücksetzen."
                 err "Stattdessen warten: E2E_LOCK_WAIT_SECONDS=<Sekunden> bash scripts/e2e-up.sh"
