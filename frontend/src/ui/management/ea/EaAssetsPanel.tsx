@@ -76,6 +76,7 @@ interface AssetActionsProps {
     busy: boolean;
     switching: boolean;
     reason: string;
+    idPrefix: string;
     onBook: (plan: EaPlanYear) => void;
     onCreateEigenbeleg: (plan: EaPlanYear) => void;
     onEdit: () => void;
@@ -95,12 +96,14 @@ interface AssetActionsProps {
  * table height.
  */
 function AssetActions({
-    asset, plan, isPrivate, booked, busy, switching, reason,
+    asset, plan, isPrivate, booked, busy, switching, reason, idPrefix,
     onBook, onCreateEigenbeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
     const switched = asset.switched_to_linear_at != null;
+    // Table and card share this markup; the id must stay unique per copy.
+    const reasonId = `reason-${idPrefix}-${asset.id}`;
 
     return (
         <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
@@ -133,8 +136,8 @@ function AssetActions({
             {!isPrivate && asset.method === 'degressiv' && !switched && (
                 switching ? (
                     <div className="flex flex-col gap-1">
-                        <label className="sr-only" htmlFor={`reason-${asset.id}`}>{reasonLabel}</label>
-                        <input id={`reason-${asset.id}`} className="input input-bordered input-xs w-full"
+                        <label className="sr-only" htmlFor={reasonId}>{reasonLabel}</label>
+                        <input id={reasonId} className="input input-bordered input-xs w-full"
                             value={reason} onChange={(event) => onReasonChange(event.target.value)} />
                         <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                             disabled={busy || reason.trim().length < 5}
@@ -151,6 +154,187 @@ function AssetActions({
                 )
             )}
         </div>
+    );
+}
+
+interface AssetFlagsProps {
+    asset: EaAsset;
+    scope: EaAssetScope;
+    isGwg: boolean;
+}
+
+/** Name-cell flags and warnings, shared by the desktop table and the mobile card. */
+function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
+    const isPrivate = scopeOf(asset) === 'private';
+    const hint = asset.switch_hint;
+    const hintYear = hint?.year ?? 0;
+    const hintAdvantage = hint ? cents(hint.advantage_cents) : '';
+    const exceptionLabel = asset.immaterial_exception
+        ? EXCEPTION_LABELS[asset.immaterial_exception] ?? asset.immaterial_exception
+        : '';
+
+    return (
+        <>
+            {isGwg && <span className="badge badge-info badge-outline ml-2"><Trans>GWG</Trans></span>}
+            {isGwg && <span className="ml-2 text-xs text-info" data-testid="ea-gwg-hint">{GWG_HINT}</span>}
+            {scope === 'business' && isPrivate && <span className="badge badge-warning badge-outline ml-2"><Trans>Privat</Trans></span>}
+            {asset.is_used && <span className="badge badge-warning badge-outline ml-2"><Trans>Gebraucht</Trans></span>}
+            {asset.is_immaterial && <span className="badge badge-info badge-outline ml-2"><Trans>Immateriell</Trans></span>}
+            {asset.immaterial_exception && (
+                <span className="block text-xs text-info mt-1">
+                    <Trans>Ausnahme: {exceptionLabel}</Trans>
+                </span>
+            )}
+            {asset.special_depreciation && <span className="badge badge-warning badge-outline ml-2"><Trans>Sonder-AfA</Trans></span>}
+            {asset.is_electric_vehicle && <span className="badge badge-success badge-outline ml-2"><Trans>Elektroauto</Trans></span>}
+            {asset.warnings?.map((warning) => (
+                <span key={warning.code} className="block text-xs text-warning mt-1">
+                    {warning.text}
+                </span>
+            ))}
+            {hint && !isPrivate && (
+                <span className="block text-xs text-warning mt-1" role="status">
+                    <Trans>
+                        Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}.
+                    </Trans>
+                </span>
+            )}
+        </>
+    );
+}
+
+// EUE-055 fires when the business share is below 100 % but at least the
+// EUE-054 minimum of 50 %, i.e. any private share above 0 %. Since the
+// backend caps private_use_percent at 50 % through business_share >= 50,
+// a "> 50 %" threshold would be unreachable for every creatable asset.
+// D-85 routes sub-50 % assets to the private directory instead, where the
+// EUE-054 withdrawal question does not apply.
+const withdrawalHint = (plan: EaPlanYear): boolean =>
+    plan.private_use_percent > 0 && plan.private_use_percent < 100;
+
+interface AssetStatusProps {
+    asset: EaAsset;
+    plan: EaPlanYear | undefined;
+    isPrivate: boolean;
+    onShowEigenbeleg: () => void;
+}
+
+/** #101: the status stays a short badge; the detail values live in the title. */
+function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusProps) {
+    const eigenbelegNo = plan?.eigenbeleg_no ?? '';
+    const eigenbelegDone = plan?.eigenbeleg_no != null || plan?.eigenbeleg_created_at != null;
+    const switched = asset.switched_to_linear_at != null;
+    const withdrawalTitle = t`Entnahme bei Anschaffung (EUE-055)`;
+    // Lingui-Makros erlauben im Text nur einfache
+    // Variablen, keine Ausdrücke oder Property-Zugriffe.
+    const theoreticalText = plan?.theoretical_depreciation_cents != null
+        ? cents(plan.theoretical_depreciation_cents)
+        : (plan ? cents(plan.depreciation_cents) : '—');
+    const usageText = plan?.usage_percent != null ? `${plan.usage_percent} %` : '—';
+    const eigenbelegAmountText = plan?.eigenbeleg_cents != null
+        ? cents(plan.eigenbeleg_cents) : '—';
+    const eigenbelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Eigenbeleg ${eigenbelegAmountText}`;
+
+    return (
+        <>
+            {isPrivate ? (
+                eigenbelegDone ? (
+                    <button type="button" className="badge badge-success badge-outline"
+                        title={eigenbelegDetail}
+                        onClick={onShowEigenbeleg}
+                        data-testid="ea-asset-status-badge">
+                        <Trans>Eigenbeleg {eigenbelegNo}</Trans>
+                    </button>
+                ) : (
+                    <span className="badge badge-ghost badge-outline"
+                        data-testid="ea-asset-status-badge">
+                        <Trans>Eigenbeleg offen</Trans>
+                    </span>
+                )
+            ) : (
+                plan && plan.ea_entry_id != null ? (
+                    <span className="badge badge-success badge-outline"
+                        data-testid="ea-asset-status-badge">
+                        <Trans>Gebucht</Trans>
+                    </span>
+                ) : (
+                    <span className="badge badge-ghost badge-outline"
+                        data-testid="ea-asset-status-badge">
+                        <Trans>Offen</Trans>
+                    </span>
+                )
+            )}
+            {plan && !isPrivate && withdrawalHint(plan) && (
+                asset.entnahme?.done ? (
+                    <span className="badge badge-success badge-outline ml-1" title={withdrawalTitle}>
+                        <Trans>Entnahme erledigt</Trans>
+                    </span>
+                ) : (
+                    <span className="badge badge-warning badge-outline ml-1" title={withdrawalTitle}>
+                        <Trans>Entnahme fehlt</Trans>
+                    </span>
+                )
+            )}
+            {switched && <span className="badge badge-neutral badge-outline ml-1"><Trans>Linear (fest)</Trans></span>}
+        </>
+    );
+}
+
+interface AssetDocumentsProps {
+    asset: EaAsset;
+    documents: EaAssetDocument[];
+    selection: string;
+    busy: boolean;
+    idPrefix: string;
+    onSelectionChange: (value: string) => void;
+    onAttach: () => void;
+    onDetach: (document: EaAssetDocument) => void;
+}
+
+/**
+ * #154: the document list used to render `original_name` untruncated and the
+ * picker at its auto width, which inflated the table's min-content far beyond
+ * the viewport. Both are capped; the full filename stays in the `title`.
+ */
+function AssetDocuments({
+    asset, documents, selection, busy, idPrefix, onSelectionChange, onAttach, onDetach,
+}: AssetDocumentsProps) {
+    const documentLabel = t`Beleg`;
+    const selectId = `document-${idPrefix}-${asset.id}`;
+
+    return (
+        <>
+            <ul className="text-xs" data-testid="ea-asset-documents">
+                {(asset.documents ?? []).map((document) => (
+                    <li key={document.id} className="flex items-center gap-1">
+                        <span className="max-w-40 truncate" title={document.original_name}>{document.original_name}</span>
+                        <button type="button" className="btn btn-ghost btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                            disabled={busy}
+                            onClick={() => onDetach(document)}>
+                            <Trans>Lösen</Trans>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-1 mt-1">
+                <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
+                <select id={selectId} className="select select-bordered select-xs max-w-40"
+                    value={selection}
+                    onChange={(event) => onSelectionChange(event.target.value)}>
+                    <option value=""><Trans>Beleg wählen</Trans></option>
+                    {documents.map((document) => (
+                        <option key={document.id} value={document.id}>
+                            {document.receipt_no ?? document.original_name}
+                        </option>
+                    ))}
+                </select>
+                <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                    disabled={busy || selection === ''}
+                    onClick={onAttach}>
+                    <Trans>Beleg anhängen</Trans>
+                </button>
+            </div>
+        </>
     );
 }
 
@@ -179,8 +363,6 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     const [documentBusyId, setDocumentBusyId] = useState<number | null>(null);
     const [linkSelection, setLinkSelection] = useState<Record<number, string>>({});
 
-    const documentLabel = t`Beleg`;
-    const withdrawalTitle = t`Entnahme bei Anschaffung (EUE-055)`;
     const all = assets.data?.assets ?? [];
     const shown = all.filter((asset) => scopeOf(asset) === scope);
     // D-93: the GWG area and the GWG badge share one rule — only the
@@ -387,14 +569,6 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         }
     };
 
-    // EUE-055 fires when the business share is below 100 % but at least the
-    // EUE-054 minimum of 50 %, i.e. any private share above 0 %. Since the
-    // backend caps private_use_percent at 50 % through business_share >= 50,
-    // a "> 50 %" threshold would be unreachable for every creatable asset.
-    // D-85 routes sub-50 % assets to the private directory instead, where the
-    // EUE-054 withdrawal question does not apply.
-    const withdrawalHint = (plan: EaPlanYear) => plan.private_use_percent > 0 && plan.private_use_percent < 100;
-
     const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Private Anlagen`;
     const gwgLimitText = cents(gwgLimitCents);
 
@@ -481,8 +655,98 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             : <Trans>Für „Private Anlagen" sind keine Anlagen erfasst.</Trans>}
                     </p>
                 ) : (
-                    <div className="overflow-x-auto mt-3">
-                        <table className="table table-sm w-full" data-testid="ea-assets-table">
+                    <div className="mt-3 md:overflow-x-auto">
+                        {/* #154: below `md` the table cannot fit a phone; the cards
+                            carry the same values, actions and receipt picker. */}
+                        <div className="md:hidden space-y-3" data-testid="ea-assets-cards">
+                            {shown.map((asset) => {
+                                const plan = asset.years.find((candidate) => candidate.year === year);
+                                const isGwg = gwgEligible(asset, year, gwgLimitCents);
+                                const isPrivate = scopeOf(asset) === 'private';
+                                const booked = hasBookedYear(asset);
+                                const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
+                                // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
+                                const methodText = asset.method === 'degressiv'
+                                    ? t`degressiv`
+                                    : `${asset.useful_life_years} ${t`Jahre`}`;
+                                return (
+                                    <article key={asset.id} className="card card-compact bg-base-200 border border-base-300"
+                                             data-testid="ea-asset-card">
+                                        <div className="card-body gap-3">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <h3 className="font-semibold break-words">{asset.name}</h3>
+                                                    <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
+                                                </div>
+                                                <input type="checkbox" className="checkbox checkbox-sm shrink-0"
+                                                    aria-label={t`Anlagegut auswählen`}
+                                                    checked={selectedIds.includes(asset.id)}
+                                                    onChange={() => toggleSelection(asset.id)}
+                                                    disabled={booked || isBatchBusy}
+                                                    title={bookedTitle} />
+                                            </div>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                                <dt className="opacity-60"><Trans>Abschreibung</Trans></dt>
+                                                <dd className="text-right" data-testid="ea-asset-method">{methodText}</dd>
+                                                <dt className="opacity-60"><Trans>Anschaffung</Trans></dt>
+                                                <dd className="text-right">{cents(asset.cost_cents)}</dd>
+                                                <dt className="opacity-60"><Trans>AfA {year}</Trans></dt>
+                                                <dd className="text-right">{plan ? cents(plan.depreciation_cents) : '—'}</dd>
+                                                {scope === 'business' && (
+                                                    <>
+                                                        <dt className="opacity-60"><Trans>Betriebl. Anteil</Trans></dt>
+                                                        <dd className="text-right">
+                                                            {plan ? cents(plan.business_use_cents) : '—'}
+                                                        </dd>
+                                                        <dt className="opacity-60"><Trans>Privatanteil</Trans></dt>
+                                                        <dd className="text-right">
+                                                            {plan ? cents(plan.depreciation_cents - plan.business_use_cents) : '—'}
+                                                        </dd>
+                                                    </>
+                                                )}
+                                            </dl>
+                                            <div className="flex flex-wrap items-center gap-1" data-testid="ea-asset-status">
+                                                <AssetStatus asset={asset} plan={plan} isPrivate={isPrivate}
+                                                    onShowEigenbeleg={() => {
+                                                        if (plan) setEigenbelegDetail({asset, plan});
+                                                    }} />
+                                            </div>
+                                            <AssetActions
+                                                asset={asset}
+                                                plan={plan}
+                                                isPrivate={isPrivate}
+                                                booked={booked}
+                                                busy={busyId === asset.id}
+                                                switching={switchingId === asset.id}
+                                                reason={reason}
+                                                idPrefix="card"
+                                                onBook={(target) => void bookAfA(asset, target)}
+                                                onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})}
+                                                onEdit={() => setEditing(asset)}
+                                                onRemove={() => void remove(asset)}
+                                                onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
+                                                onReasonChange={setReason}
+                                                onConfirmSwitch={() => void switchToLinear(asset)}
+                                            />
+                                            <AssetDocuments
+                                                asset={asset}
+                                                documents={documents.data?.documents ?? []}
+                                                selection={linkSelection[asset.id] ?? ''}
+                                                busy={documentBusyId === asset.id}
+                                                idPrefix="card"
+                                                onSelectionChange={(value) => setLinkSelection((previous) => ({
+                                                    ...previous, [asset.id]: value,
+                                                }))}
+                                                onAttach={() => void attach(asset)}
+                                                onDetach={(document) => void detach(asset, document)}
+                                            />
+                                        </div>
+                                    </article>
+                                );
+                            })}
+                        </div>
+
+                        <table className="hidden md:table table table-sm w-full" data-testid="ea-assets-table">
                             <thead>
                                 <tr>
                                     <th className="w-8">
@@ -508,32 +772,12 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     const plan = asset.years.find((candidate) => candidate.year === year);
                                     // D-93: GWG nur im Erwerbsjahr, nie für Privatanlagen.
                                     const isGwg = gwgEligible(asset, year, gwgLimitCents);
-                                    const switched = asset.switched_to_linear_at != null;
                                     const isPrivate = scopeOf(asset) === 'private';
                                     const booked = hasBookedYear(asset);
-                                    const eigenbelegNo = plan?.eigenbeleg_no ?? '';
-                                    const eigenbelegDone = plan?.eigenbeleg_no != null || plan?.eigenbeleg_created_at != null;
-                                    // Lingui-Makros erlauben im Text nur einfache
-                                    // Variablen, keine Ausdrücke oder Property-Zugriffe.
-                                    const theoreticalText = plan?.theoretical_depreciation_cents != null
-                                        ? cents(plan.theoretical_depreciation_cents)
-                                        : (plan ? cents(plan.depreciation_cents) : '—');
-                                    const usageText = plan?.usage_percent != null ? `${plan.usage_percent} %` : '—';
-                                    const eigenbelegAmountText = plan?.eigenbeleg_cents != null
-                                        ? cents(plan.eigenbeleg_cents) : '—';
-                                    // #101: Die Statuszelle bleibt ein kurzes Badge; die
-                                    // Detailwerte stehen im title und im aufklappbaren Detail.
-                                    const eigenbelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Eigenbeleg ${eigenbelegAmountText}`;
                                     // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
                                     const methodText = asset.method === 'degressiv'
                                         ? t`degressiv`
                                         : `${asset.useful_life_years} ${t`Jahre`}`;
-                                    const hint = asset.switch_hint;
-                                    const hintYear = hint?.year ?? 0;
-                                    const hintAdvantage = hint ? cents(hint.advantage_cents) : '';
-                                    const exceptionLabel = asset.immaterial_exception
-                                        ? EXCEPTION_LABELS[asset.immaterial_exception] ?? asset.immaterial_exception
-                                        : '';
                                     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                     return (
                                         <tr key={asset.id}>
@@ -546,31 +790,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     title={bookedTitle} />
                                             </td>
                                             <td>
-                                                <span className="font-medium">{asset.name}</span>
-                                                {isGwg && <span className="badge badge-info badge-outline ml-2"><Trans>GWG</Trans></span>}
-                                                {isGwg && <span className="ml-2 text-xs text-info" data-testid="ea-gwg-hint">{GWG_HINT}</span>}
-                                                {scope === 'business' && isPrivate && <span className="badge badge-warning badge-outline ml-2"><Trans>Privat</Trans></span>}
-                                                {asset.is_used && <span className="badge badge-warning badge-outline ml-2"><Trans>Gebraucht</Trans></span>}
-                                                {asset.is_immaterial && <span className="badge badge-info badge-outline ml-2"><Trans>Immateriell</Trans></span>}
-                                                {asset.immaterial_exception && (
-                                                    <span className="block text-xs text-info mt-1">
-                                                        <Trans>Ausnahme: {exceptionLabel}</Trans>
-                                                    </span>
-                                                )}
-                                                {asset.special_depreciation && <span className="badge badge-warning badge-outline ml-2"><Trans>Sonder-AfA</Trans></span>}
-                                                {asset.is_electric_vehicle && <span className="badge badge-success badge-outline ml-2"><Trans>Elektroauto</Trans></span>}
-                                                {asset.warnings?.map((warning) => (
-                                                    <span key={warning.code} className="block text-xs text-warning mt-1">
-                                                        {warning.text}
-                                                    </span>
-                                                ))}
-                                                {hint && !isPrivate && (
-                                                    <span className="block text-xs text-warning mt-1" role="status">
-                                                        <Trans>
-                                                            Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}.
-                                                        </Trans>
-                                                    </span>
-                                                )}
+                                                <span className="font-medium break-words">{asset.name}</span>
+                                                <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                             </td>
                                             <td data-testid="ea-asset-method">{methodText}</td>
                                             <td className="whitespace-nowrap text-right">{cents(asset.cost_cents)}</td>
@@ -586,45 +807,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 </>
                                             )}
                                             <td data-testid="ea-asset-status">
-                                                {isPrivate ? (
-                                                    eigenbelegDone ? (
-                                                        <button type="button" className="badge badge-success badge-outline"
-                                                            title={eigenbelegDetail}
-                                                            onClick={() => setEigenbelegDetail({asset, plan})}
-                                                            data-testid="ea-asset-status-badge">
-                                                            <Trans>Eigenbeleg {eigenbelegNo}</Trans>
-                                                        </button>
-                                                    ) : (
-                                                        <span className="badge badge-ghost badge-outline"
-                                                            data-testid="ea-asset-status-badge">
-                                                            <Trans>Eigenbeleg offen</Trans>
-                                                        </span>
-                                                    )
-                                                ) : (
-                                                    plan && plan.ea_entry_id != null ? (
-                                                        <span className="badge badge-success badge-outline"
-                                                            data-testid="ea-asset-status-badge">
-                                                            <Trans>Gebucht</Trans>
-                                                        </span>
-                                                    ) : (
-                                                        <span className="badge badge-ghost badge-outline"
-                                                            data-testid="ea-asset-status-badge">
-                                                            <Trans>Offen</Trans>
-                                                        </span>
-                                                    )
-                                                )}
-                                                {plan && !isPrivate && withdrawalHint(plan) && (
-                                                    asset.entnahme?.done ? (
-                                                        <span className="badge badge-success badge-outline ml-1" title={withdrawalTitle}>
-                                                            <Trans>Entnahme erledigt</Trans>
-                                                        </span>
-                                                    ) : (
-                                                        <span className="badge badge-warning badge-outline ml-1" title={withdrawalTitle}>
-                                                            <Trans>Entnahme fehlt</Trans>
-                                                        </span>
-                                                    )
-                                                )}
-                                                {switched && <span className="badge badge-neutral badge-outline ml-1"><Trans>Linear (fest)</Trans></span>}
+                                                <AssetStatus asset={asset} plan={plan} isPrivate={isPrivate}
+                                                    onShowEigenbeleg={() => {
+                                                        if (plan) setEigenbelegDetail({asset, plan});
+                                                    }} />
                                             </td>
                                             <td>
                                                 <AssetActions
@@ -635,6 +821,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     busy={busyId === asset.id}
                                                     switching={switchingId === asset.id}
                                                     reason={reason}
+                                                    idPrefix="table"
                                                     onBook={(target) => void bookAfA(asset, target)}
                                                     onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})}
                                                     onEdit={() => setEditing(asset)}
@@ -645,38 +832,18 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 />
                                             </td>
                                             <td>
-                                                <ul className="text-xs" data-testid="ea-asset-documents">
-                                                    {(asset.documents ?? []).map((document) => (
-                                                        <li key={document.id} className="flex items-center gap-1">
-                                                            <span>{document.original_name}</span>
-                                                            <button type="button" className="btn btn-ghost btn-xs"
-                                                                disabled={documentBusyId === asset.id}
-                                                                onClick={() => void detach(asset, document)}>
-                                                                <Trans>Lösen</Trans>
-                                                            </button>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                                <div className="flex flex-wrap items-center gap-1 mt-1">
-                                                    <label className="sr-only" htmlFor={`document-${asset.id}`}>{documentLabel}</label>
-                                                    <select id={`document-${asset.id}`} className="select select-bordered select-xs"
-                                                        value={linkSelection[asset.id] ?? ''}
-                                                        onChange={(event) => setLinkSelection((previous) => ({
-                                                            ...previous, [asset.id]: event.target.value,
-                                                        }))}>
-                                                        <option value=""><Trans>Beleg wählen</Trans></option>
-                                                        {(documents.data?.documents ?? []).map((document) => (
-                                                            <option key={document.id} value={document.id}>
-                                                                {document.receipt_no ?? document.original_name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                    <button type="button" className="btn btn-outline btn-xs"
-                                                        disabled={documentBusyId === asset.id || (linkSelection[asset.id] ?? '') === ''}
-                                                        onClick={() => void attach(asset)}>
-                                                        <Trans>Beleg anhängen</Trans>
-                                                    </button>
-                                                </div>
+                                                <AssetDocuments
+                                                    asset={asset}
+                                                    documents={documents.data?.documents ?? []}
+                                                    selection={linkSelection[asset.id] ?? ''}
+                                                    busy={documentBusyId === asset.id}
+                                                    idPrefix="table"
+                                                    onSelectionChange={(value) => setLinkSelection((previous) => ({
+                                                        ...previous, [asset.id]: value,
+                                                    }))}
+                                                    onAttach={() => void attach(asset)}
+                                                    onDetach={(document) => void detach(asset, document)}
+                                                />
                                             </td>
                                         </tr>
                                     );

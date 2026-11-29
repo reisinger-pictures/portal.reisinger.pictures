@@ -18,6 +18,7 @@ import {
     useEaReference,
     type EaAsset,
     type EaAssetComparison,
+    type EaDocument,
     type EaPlanYear,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -115,6 +116,41 @@ function renderPanel(node: ReactElement) {
     );
 }
 
+/**
+ * #154: the panel renders the table from `md` upwards and the cards below it;
+ * jsdom applies no media query, so both markups are in the DOM and a test
+ * must name the list it means.
+ */
+function desktopTable() {
+    return within(screen.getByRole('table'));
+}
+
+function assetCards() {
+    return within(screen.getByTestId('ea-assets-cards'));
+}
+
+/** Signed receipt fixture for the yearly directory the picker reads from. */
+const receiptDocument: EaDocument = {
+    id: 7,
+    year: 2026,
+    month: null,
+    receipt_no: 'R-7',
+    original_name: 'rechnung.pdf',
+    mime_type: 'application/pdf',
+    size_bytes: 12,
+    status: 'signed',
+    sha256: 'abc',
+    signed_at: null,
+    signed_sha256: null,
+    signed_storage_path: null,
+    signed_size_bytes: null,
+    linked_entry_ids: [],
+    total_cents: null,
+    allocated_cents: 0,
+    remaining_cents: null,
+    positions: [],
+};
+
 describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     beforeEach(() => {
         confirmMock.mockReset();
@@ -145,8 +181,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Anlagenverzeichnis');
-        expect(screen.getByText('Betrieb-Kamera')).toBeVisible();
-        expect(screen.queryByText('Privat-Notebook')).not.toBeInTheDocument();
+        expect(desktopTable().getByText('Betrieb-Kamera')).toBeVisible();
+        expect(desktopTable().queryByText('Privat-Notebook')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Privateinlagen'})).not.toBeInTheDocument();
     });
 
@@ -159,8 +195,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
 
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Private Anlagen');
-        expect(screen.getByText('Privat-Notebook')).toBeVisible();
-        expect(screen.queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
+        expect(desktopTable().getByText('Privat-Notebook')).toBeVisible();
+        expect(desktopTable().queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
     });
 
     it('lässt in der Privat-Ansicht das redundante „Privat"-Badge und die konstanten Anteilsspalten weg (Nachtrag 2026-11-28)', () => {
@@ -178,7 +214,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent ?? '');
         expect(headers).not.toContain('Betriebl. Anteil');
         expect(headers).not.toContain('Privatanteil');
-        const row = screen.getByText('Privat-Kamera').closest('tr') as HTMLElement;
+        const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
         expect(within(row).queryByText('Privat', {exact: true})).not.toBeInTheDocument();
     });
 
@@ -214,7 +250,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
 
-        const status = screen.getByTestId('ea-asset-status');
+        const status = desktopTable().getByTestId('ea-asset-status');
         const badge = within(status).getByTestId('ea-asset-status-badge');
         expect(badge).toHaveTextContent(/^Eigenbeleg EB-2-2026$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Theoretische AfA'));
@@ -283,8 +319,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const linearRow = screen.getByText('Linear-Gut').closest('tr') as HTMLElement;
-        const degressiveRow = screen.getByText('Degressiv-Gut').closest('tr') as HTMLElement;
+        const linearRow = desktopTable().getByText('Linear-Gut').closest('tr') as HTMLElement;
+        const degressiveRow = desktopTable().getByText('Degressiv-Gut').closest('tr') as HTMLElement;
         expect(within(linearRow).getByTestId('ea-asset-method')).toHaveTextContent('10 Jahre');
         expect(within(degressiveRow).getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
         expect(within(degressiveRow).getByTestId('ea-asset-method')).not.toHaveTextContent('%');
@@ -297,7 +333,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const panel = screen.getByTestId('ea-assets-panel');
-        await user.click(within(panel).getByRole('button', {name: 'AfA buchen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'AfA buchen'}));
 
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
         expect(within(panel).getByRole('status')).toHaveTextContent(/AV-1-2026/);
@@ -311,8 +347,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const openRow = screen.getByText('Offenes Gut').closest('tr') as HTMLElement;
-        const bookedRow = screen.getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        const openRow = desktopTable().getByText('Offenes Gut').closest('tr') as HTMLElement;
+        const bookedRow = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
 
         expect(within(openRow).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
         expect(within(openRow).getByRole('button', {name: 'Löschen'})).toBeEnabled();
@@ -326,7 +362,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(screen.getByRole('button', {name: 'Bearbeiten'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Bearbeiten'}));
         const dialog = await screen.findByTestId('ea-asset-edit-dialog');
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Altes Gut');
 
@@ -346,7 +382,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(screen.getByRole('button', {name: 'Löschen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Löschen'}));
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({confirmColor: 'error'}));
         await waitFor(() => expect(deleteEaAsset).toHaveBeenCalledWith(1));
@@ -360,7 +396,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(screen.getByRole('button', {name: 'Löschen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Löschen'}));
 
         expect(confirmMock).toHaveBeenCalled();
         expect(deleteEaAsset).not.toHaveBeenCalled();
@@ -408,7 +444,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(screen.queryByTestId('ea-gwg-section')).not.toBeInTheDocument();
-        const row = screen.getByText('Genau an der Grenze').closest('tr') as HTMLElement;
+        const row = desktopTable().getByText('Genau an der Grenze').closest('tr') as HTMLElement;
         expect(within(row).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
     });
 
@@ -452,7 +488,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
-        await user.click(within(panel).getByRole('button', {name: 'Eigenbeleg erzeugen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Eigenbeleg erzeugen'}));
 
         const dialog = await screen.findByTestId('ea-eigenbeleg-dialog');
         expect(within(dialog).getByTestId('ea-eigenbeleg-theoretical')).toHaveTextContent(/200,00/);
@@ -500,21 +536,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const user = userEvent.setup();
         setAssets(asset({documents: []}));
         vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
-            documents: [{
-                id: 7,
-                year: 2026,
-                month: null,
-                receipt_no: 'R-7',
-                original_name: 'rechnung.pdf',
-                mime_type: 'application/pdf',
-                size_bytes: 12,
-                status: 'signed',
-                sha256: 'abc',
-                signed_at: null,
-                signed_sha256: null,
-                signed_storage_path: null,
-                signed_size_bytes: null,
-            }],
+            documents: [receiptDocument],
         }));
         vi.mocked(attachEaAssetDocument).mockResolvedValue({
             document: {id: 7, receipt_no: 'R-7', original_name: 'rechnung.pdf', sha256: 'abc'},
@@ -524,8 +546,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
-        await user.selectOptions(within(panel).getByLabelText('Beleg'), '7');
-        await user.click(within(panel).getByRole('button', {name: 'Beleg anhängen'}));
+        await user.selectOptions(desktopTable().getByLabelText('Beleg'), '7');
+        await user.click(desktopTable().getByRole('button', {name: 'Beleg anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
@@ -539,10 +561,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(detachEaAssetDocument).mockResolvedValue(undefined);
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
-        const panel = screen.getByTestId('ea-assets-panel');
 
-        expect(within(panel).getByText('rechnung.pdf')).toBeVisible();
-        await user.click(within(panel).getByRole('button', {name: 'Lösen'}));
+        expect(desktopTable().getByText('rechnung.pdf')).toBeVisible();
+        await user.click(desktopTable().getByRole('button', {name: 'Lösen'}));
 
         expect(detachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
@@ -554,10 +575,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        await user.click(screen.getByRole('button', {name: 'Zu linear wechseln'}));
-        const input = screen.getByRole('textbox', {name: 'Begründung'});
+        await user.click(desktopTable().getByRole('button', {name: 'Zu linear wechseln'}));
+        const input = desktopTable().getByRole('textbox', {name: 'Begründung'});
         await user.type(input, 'Wirtschaftlichkeitsprüfung 2026');
-        await user.click(screen.getByRole('button', {name: 'Bestätigen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Bestätigen'}));
 
         expect(switchEaAssetToLinear).toHaveBeenCalledWith(1, 2026, 'Wirtschaftlichkeitsprüfung 2026');
         expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/Gebuchte Jahre bleiben unverändert/);
@@ -577,8 +598,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(screen.getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
-        expect(screen.getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
+        expect(desktopTable().getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
+        expect(desktopTable().getByRole('button', {name: 'AfA buchen'})).toBeEnabled();
     });
 
     it('zeigt die DEG-Ausschlussmerkmale (DEG-006/007/008)', () => {
@@ -592,11 +613,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        expect(screen.getByText('Gebraucht')).toBeVisible();
-        expect(screen.getByText('Immateriell')).toBeVisible();
-        expect(screen.getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
-        expect(screen.getByText('Sonder-AfA')).toBeVisible();
-        expect(screen.getByText('Elektroauto')).toBeVisible();
+        expect(desktopTable().getByText('Gebraucht')).toBeVisible();
+        expect(desktopTable().getByText('Immateriell')).toBeVisible();
+        expect(desktopTable().getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
+        expect(desktopTable().getByText('Sonder-AfA')).toBeVisible();
+        expect(desktopTable().getByText('Elektroauto')).toBeVisible();
     });
 
     it('setzt den Betriebsanteil für ausgewählte Anlagen nach Bestätigung sequenziell (Owner 2026-11-28)', async () => {
@@ -610,8 +631,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const rowA = screen.getByText('Kamera A').closest('tr') as HTMLElement;
-        const rowB = screen.getByText('Kamera B').closest('tr') as HTMLElement;
+        const rowA = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
+        const rowB = desktopTable().getByText('Kamera B').closest('tr') as HTMLElement;
         await user.click(within(rowA).getByLabelText('Anlagegut auswählen'));
         await user.click(within(rowB).getByLabelText('Anlagegut auswählen'));
         expect(screen.getByTestId('ea-batch-count')).toHaveTextContent('2 ausgewählt');
@@ -645,7 +666,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = screen.getByText('Kamera A').closest('tr') as HTMLElement;
+        const row = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
         await user.click(within(row).getByLabelText('Anlagegut auswählen'));
         await user.click(screen.getByTestId('ea-batch-apply'));
 
@@ -658,7 +679,89 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        const row = screen.getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        const row = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
         expect(within(row).getByLabelText('Anlagegut auswählen')).toBeDisabled();
+    });
+
+    it('rendert unterhalb von md eine Karte je Anlagegut mit Werten, Status und Auswahl (#154)', () => {
+        setAssets(
+            asset({id: 1, name: 'Kamera A'}),
+            asset({id: 2, name: 'Kamera B'}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.getByTestId('ea-assets-cards')).toHaveClass('md:hidden');
+        expect(screen.getByTestId('ea-assets-table')).toHaveClass('hidden', 'md:table');
+
+        const cards = assetCards().getAllByRole('article');
+        expect(cards).toHaveLength(2);
+        const first = within(cards[0]!);
+        expect(first.getByRole('heading', {name: 'Kamera A'})).toBeVisible();
+        expect(first.getByText('Abschreibung')).toBeVisible();
+        expect(first.getByText('10 Jahre')).toBeVisible();
+        expect(first.getByText('AfA 2026')).toBeVisible();
+        expect(first.getByTestId('ea-asset-status')).toHaveTextContent('Offen');
+        expect(first.getByLabelText('Anlagegut auswählen')).toBeEnabled();
+        expect(first.getByRole('button', {name: 'Bearbeiten'})).toBeVisible();
+        expect(first.getByLabelText('Beleg')).toBeInTheDocument();
+    });
+
+    it('wählt ein Anlagegut über die Karte für die Batch-Änderung aus (#154)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Kamera A'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        await user.click(within(card).getByLabelText('Anlagegut auswählen'));
+
+        expect(screen.getByTestId('ea-batch-count')).toHaveTextContent('1 ausgewählt');
+        expect(screen.getByTestId('ea-batch-apply')).toBeEnabled();
+    });
+
+    it('öffnet den Bearbeiten-Dialog aus der Karte (#154)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Kamera A'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(within(assetCards().getByRole('article')).getByRole('button', {name: 'Bearbeiten'}));
+
+        const dialog = await screen.findByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Kamera A');
+    });
+
+    it('hängt einen Beleg aus der Karte an (#154)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({documents: []}));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [receiptDocument],
+        }));
+        vi.mocked(attachEaAssetDocument).mockResolvedValue({
+            document: {id: 7, receipt_no: 'R-7', original_name: 'rechnung.pdf', sha256: 'abc'},
+            already_linked: false,
+        });
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        await user.selectOptions(within(card).getByLabelText('Beleg'), '7');
+        await user.click(within(card).getByRole('button', {name: 'Beleg anhängen'}));
+
+        expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
+    });
+
+    it('kürzt lange Belegnamen und hält den vollen Namen im title (#154)', () => {
+        const longName = 'rechnung-mit-sehr-langem-dateinamen-2026.pdf';
+        setAssets(asset({
+            documents: [{id: 7, receipt_no: 'R-7', original_name: longName, sha256: 'abc'}],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const documentName = desktopTable().getByText(longName);
+        expect(documentName).toHaveClass('truncate', 'max-w-40');
+        expect(documentName).toHaveAttribute('title', longName);
     });
 });

@@ -106,13 +106,13 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
         // Jedes Verzeichnis zeigt nur seine Güter; der frühere Filter entfällt.
         // Die Listen laden nach den API-Fixtures (20 s wegen paralleler Worker).
-        await expect(businessPanel.getByRole('row').filter({ hasText: businessName })).toBeVisible({ timeout: 20_000 });
+        await expect(visibleAsset(businessPanel, businessName)).toBeVisible({ timeout: 20_000 });
         await expect(businessPanel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
 
         await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
         const privatePanel = scopePanel(main, 'private');
         await expect(privatePanel.getByRole('heading', { name: 'Private Anlagen' })).toBeVisible();
-        const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
+        const privateRow = visibleAsset(privatePanel, privateName);
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
         await expect(privatePanel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
 
@@ -189,7 +189,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
         const main = await openPrivateAssets(page);
         const privatePanel = scopePanel(main, 'private');
-        const row = privatePanel.getByRole('row').filter({ hasText: name });
+        const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
         await expect(row.getByText('Eigenbeleg offen')).toBeVisible();
 
@@ -276,7 +276,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // Erst nach allen Fixtures mounten: SWR lädt die Listen genau einmal.
         const main = await openAssets(page);
         const businessPanel = scopePanel(main, 'business');
-        const row = businessPanel.getByRole('row').filter({ hasText: name });
+        const row = visibleAsset(businessPanel, name);
         await expect(row).toBeVisible();
         await row.getByRole('combobox').selectOption({ label: document.original_name });
 
@@ -297,4 +297,70 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect((await detached).ok()).toBe(true);
         await expect(businessPanel.getByRole('status').filter({ hasText: /gelöst/ })).toBeVisible();
     });
+
+    /**
+     * #154/UX-02: below `md` the 815 px wide table no longer fits a phone and
+     * is replaced by one card per asset. The card must carry what the table
+     * offered — the row checkbox, edit and receipt assignment — and must not
+     * push the page into horizontal scrolling.
+     */
+    test('bedient Auswahl, Bearbeiten und Belegzuordnung aus der Mobile-Karte (UX-02)',
+        { tag: ['@feature:ea-assets', '@mobile'] }, async ({ page }) => {
+            test.skip(test.info().project.name !== 'Mobile Chrome', 'Die Karte ersetzt die Tabelle nur unterhalb von md');
+
+            const headers = await login(page);
+            const suffix = Date.now();
+            const name = `UX02-${suffix}`;
+            const renamed = `UX02-Neu-${suffix}`;
+            const asset = await createAsset(page, headers, name, 100, year);
+
+            const correction = await page.request.post('/api/management/ea/documents/corrections', {
+                headers,
+                data: { kind: 'assets', year },
+            });
+            expect(correction.status()).toBe(201);
+            const receiptDoc = (await correction.json() as { document: { id: number; original_name: string } }).document;
+
+            const main = await openAssets(page);
+            const panel = scopePanel(main, 'business');
+            await expect(panel.getByTestId('ea-assets-table')).toBeHidden();
+
+            const card = panel.getByTestId('ea-asset-card').filter({ hasText: name }).first();
+            await expect(card).toBeVisible({ timeout: 20_000 });
+
+            // The table used to be 815 px wide inside a 308 px scroll container;
+            // the card layout must not leave a page-level scrollbar behind.
+            // (`receiptDoc`, not `document`, so the DOM global stays reachable.)
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth
+                - document.documentElement.clientWidth);
+            expect(overflow).toBeLessThanOrEqual(1);
+
+            // Selection: the per-row checkbox now lives on the card.
+            await card.getByLabel('Anlagegut auswählen').check();
+            await expect(panel.getByTestId('ea-batch-count')).toContainText('1 ausgewählt');
+            await card.getByLabel('Anlagegut auswählen').uncheck();
+
+            // Edit from the card.
+            await card.getByRole('button', { name: 'Bearbeiten' }).click();
+            const dialog = main.getByRole('dialog', { name: 'Anlagegut bearbeiten' });
+            await expect(dialog).toBeVisible();
+            await dialog.getByLabel('Bezeichnung').fill(renamed);
+            await dialog.getByTestId('ea-asset-edit-save').click();
+            await expect(dialog).toHaveCount(0);
+
+            const renamedCard = panel.getByTestId('ea-asset-card').filter({ hasText: renamed }).first();
+            await expect(renamedCard).toBeVisible({ timeout: 20_000 });
+
+            // Receipt assignment from the card.
+            await renamedCard.getByRole('combobox').selectOption({ label: receiptDoc.original_name });
+            const attached = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents`)
+                && [200, 201].includes(response.status()));
+            await renamedCard.getByRole('button', { name: 'Beleg anhängen' }).click();
+            expect((await attached).ok()).toBe(true);
+            await expect(panel.getByRole('status').filter({ hasText: receiptDoc.original_name })).toBeVisible();
+            await expect(renamedCard.getByTestId('ea-asset-documents').getByText(receiptDoc.original_name))
+                .toBeVisible({ timeout: 10_000 });
+        });
 });

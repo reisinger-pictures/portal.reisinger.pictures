@@ -70,7 +70,9 @@ test.describe('EAR · DEG-Ausschlüsse', () => {
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
-        const row = main.getByRole('row').filter({ hasText: name });
+        // #154: the table is replaced by cards below `md`; both markups stay in
+        // the DOM, so the viewport picks its own list.
+        const row = main.locator('article:visible, tr:visible').filter({hasText: name}).first();
         await expect(row.getByText('Immateriell')).toBeVisible({ timeout: 20_000 });
         await expect(row.getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
         await expect(row.getByText('Sonder-AfA')).toBeVisible();

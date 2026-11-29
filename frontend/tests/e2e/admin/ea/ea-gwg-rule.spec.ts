@@ -72,7 +72,9 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
 
-        const businessRow = businessPanel.getByRole('row').filter({ hasText: businessName });
+        // #154: `:visible` follows the table/card switch at the `md` breakpoint.
+        const businessRow = businessPanel.locator('article:visible, tr:visible')
+            .filter({ hasText: businessName }).first();
         await expect(businessRow).toBeVisible();
 
         // Betriebsgut im Erwerbsjahr unter der Grenze: gepinnter Hinweis wörtlich.
@@ -81,7 +83,8 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
 
         await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
         const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
-        const privateRow = privatePanel.getByRole('row').filter({ hasText: privateName });
+        const privateRow = privatePanel.locator('article:visible, tr:visible')
+            .filter({ hasText: privateName }).first();
         await expect(privateRow).toBeVisible();
 
         // Privatanlagen sind immer linear: kein GWG-Badge, kein GWG-Hinweis.

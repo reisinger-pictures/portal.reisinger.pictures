@@ -53,7 +53,8 @@ test.describe('EAR · DEG-013 Wechsel-Erinnerung', () => {
         // Wechseljahr 2027, Vorteil 336,00 € (DEG-011/013).
         // Das Brand ist über E2E-Shards/tests geteilt; der eindeutige Name hält
         // die Zeile trotzdem eindeutig.
-        const row = main.getByRole('row').filter({ hasText: name });
+        // #154: cards below `md`, table from `md`; `:visible` selects the rendered one.
+        const row = main.locator('article:visible, tr:visible').filter({hasText: name}).first();
         await expect(row.getByText(/Wechsel zur linearen AfA ab Jahr 2027 empfohlen/)).toBeVisible();
         await expect(row.getByText(/336,00/)).toBeVisible();
         // Der Hinweis blockiert keine Buchung und ist ausdrücklich kein Fehler.
