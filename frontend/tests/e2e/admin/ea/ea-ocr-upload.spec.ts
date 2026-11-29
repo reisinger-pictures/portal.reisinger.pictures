@@ -77,7 +77,10 @@ test.describe('EAR Belege — Upload mit OCR (#183)', () => {
                 response.request().method() === 'POST'
                 && response.url().endsWith('/api/management/ea/documents/ocr'));
 
-            await main.getByLabel('Datei auswählen').setInputFiles({
+            // Der Belege-Tab enthält auch den CSV-Import mit dem Label
+            // „CSV-Datei auswählen"; die exakte Variante bleibt eindeutig
+            // (gemessen: 1 Treffer statt 2 beim Substring-Match).
+            await main.getByLabel('Datei auswählen', { exact: true }).setInputFiles({
                 name: 'ocr-beleg.png',
                 mimeType: 'image/png',
                 buffer: uniquePng(),

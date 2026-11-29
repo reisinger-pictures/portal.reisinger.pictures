@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -19,16 +20,26 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * (features/ea/05-ui.md); Q1/Q3/Q4 erscheinen hier nicht.
  */
 test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
+    // Beide Tests brauchen beim Start den „fehlt"-Zustand im geteilten Brand.
+    // `fullyParallel` darf sie nicht gleichzeitig laufen lassen.
+    test.describe.configure({ mode: 'serial' });
+
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
+    let preparedReceiptNos: string[] = [];
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        preparedReceiptNos = [];
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    test.afterEach(async ({ page }) => {
+        try {
+            await removePreparedBookings(page, preparedReceiptNos);
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
 
     async function openPreparedDialog(page: Page) {
@@ -49,6 +60,31 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         await expect(dialog).toBeVisible();
 
         return {main, missing, dialog};
+    }
+
+    /**
+     * Der E2E-Brand wird zwischen Specs und Shards geteilt. Eine gebuchte
+     * 9225-Zeile lässt die Erinnerung verschwinden und würde die folgende Spec
+     * ihres Ausgangszustands berauben. Die Belegnummern werden deshalb schon
+     * beim Anlegen registriert und im `afterEach` entfernt — auch wenn der Test
+     * vorher abbricht. Der hochgeladene Beleg bleibt dabei bewusst liegen; die
+     * Buchung ist der Zustand, den die Erinnerung auswertet.
+     */
+    async function removePreparedBookings(page: Page, receiptNos: string[]): Promise<void> {
+        if (receiptNos.length === 0) return;
+        const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+        const response = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+        expect(response.ok()).toBe(true);
+        const body = await response.json() as {
+            entries: Array<{ id: number; receipt_no: string | null }>;
+        };
+        for (const receiptNo of receiptNos) {
+            // Ein abgebrochener Test kann vor dem Speichern enden.
+            const booked = body.entries.find((entry) => entry.receipt_no === receiptNo);
+            if (!booked) continue;
+            const removed = await page.request.delete(`/api/management/ea/entries/${booked.id}`, { headers });
+            expect(removed.ok()).toBe(true);
+        }
     }
 
     /** Gültiges 1×1-PNG mit einmaligem Anhang, damit der SHA nicht kollidiert. */
@@ -75,7 +111,9 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         await expect(dialog.getByLabel('Beschreibung')).toHaveValue('Sozialversicherung Q2 2026');
 
         // Eindeutige Belegnummer: der E2E-Brand wird zwischen Läufen geteilt.
-        await dialog.getByLabel('Belegnummer').fill(`E2E-SV-${Date.now()}`);
+        const receiptNo = `E2E-SV-${Date.now()}`;
+        preparedReceiptNos.push(receiptNo);
+        await dialog.getByLabel('Belegnummer').fill(receiptNo);
         await dialog.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(dialog).toHaveCount(0);
 
@@ -87,6 +125,7 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
     test('lädt die SV-Abbuchung im Entwurf hoch, prüft sie und speichert', { tag: ['@feature:ea-sv'] }, async ({ page }) => {
         const {main, missing, dialog} = await openPreparedDialog(page);
         const receiptNo = `E2E-SV-OCR-${Date.now()}`;
+        preparedReceiptNos.push(receiptNo);
 
         await expect(dialog.getByTestId('ea-sv-receipt')).toBeVisible();
         await dialog.getByLabel('Belegnummer').fill(receiptNo);
