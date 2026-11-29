@@ -179,4 +179,51 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
             expect(stored.e1a_code).toBe('E1B 9460');
             expect(stored.category).toBe('Vermietung Einnahmen');
         });
+
+    // D-116 (#119): the hours form asks for date and time, and the server
+    // derives year, month and day from that timestamp. The cockpit month stays
+    // the list scope, so the test books inside the prefilled month.
+    test('Stunden erfassen Datum und Uhrzeit ohne Tag oder Monat im Request',
+        {tag: ['@feature:ea-validation']}, async ({page}) => {
+            const headers = await login(page);
+
+            await new SidebarHelper(page).navigateTo('EA Rechnung');
+            await page.getByRole('tab', {name: 'Monat', exact: true}).click();
+            const main = page.getByRole('main');
+            await expect(main.getByRole('heading', {name: 'Stundenbuch', exact: true}))
+                .toBeVisible({timeout: 30_000});
+
+            const dateInput = main.getByLabel('Datum');
+            await expect(dateInput).toHaveAttribute('type', 'date');
+            const prefilled = await dateInput.inputValue();
+            expect(prefilled).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+            const targetDate = `${prefilled.slice(0, 8)}12`;
+            await dateInput.fill(targetDate);
+            await main.getByLabel('Uhrzeit').fill('09:30');
+            await main.getByLabel('Stunden').fill('1,5');
+            await main.getByRole('button', {name: 'Stunden speichern'}).click();
+
+            const [year, month, day] = targetDate.split('-').map(Number);
+            const displayDate = `${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`;
+            const row = main.getByRole('row').filter({hasText: displayDate}).first();
+            await expect(row).toBeVisible();
+            await expect(row).toContainText('09:30');
+            await expect(row).toContainText('1 h 30 min');
+
+            const response = await page.request.get(
+                `/api/management/ea/hours?year=${year}&month=${month}`,
+                {headers},
+            );
+            expect(response.ok()).toBe(true);
+            const body = await response.json() as {
+                hours: Array<{date: string; time: string; year: number; month: number; day: number; minutes: number}>;
+            };
+            const stored = body.hours.find((entry) => entry.date === targetDate && entry.time === '09:30');
+            if (!stored) throw new Error(`hour ${targetDate} 09:30 is missing from GET /ea/hours`);
+            expect(stored.year).toBe(year);
+            expect(stored.month).toBe(month);
+            expect(stored.day).toBe(day);
+            expect(stored.minutes).toBe(90);
+        });
 });

@@ -50,9 +50,30 @@ zeigt dann nur den Monat. Ein Monatsbericht entsteht erst beim Abschluss.
 lässt bestehende Buchungen unverändert; neue Tabellen sind unabhängig.
 
 Nachtrag 2026-11-29 ([D-116](../owner-decisions.md#d-116-stunden-tragen-datum-und-uhrzeit),
-Issue #119): `ea_hours` erhält **Datum und Uhrzeit** statt eines Tags; Monat und
+Issue #119): `ea_hours` trägt **Datum und Uhrzeit** statt eines Tags; Monat und
 Sortierung leiten sich aus dem Zeitstempel ab. Die additive Migration und ihr
-Backfill (Tag *N* → *N.* des Monats) folgen der Schema-Entscheidung AD-2.
+Backfill (Tag *N* → *N.* des Monats) sind unten als eigene Schema-Entscheidung
+dokumentiert.
+
+### Schema-Entscheidung V079 (#119/D-116)
+
+**Schema.** `ea_hours` erhält eine nullable Zeitstempelspalte `started_at`
+sowie den Index `(brand, started_at)`. `year`, `month` und `day` bleiben als
+abgeleitete, kompatible Spalten erhalten und werden vom Schreibpfad gemeinsam
+mit `started_at` gesetzt; bestehende Auswertungen (Analytics, Monatsansicht,
+Projektstunden) lesen damit unverändert weiter. Es wird keine Spalte entfernt
+und keine Zeile gelöscht.
+
+**Backfill.** Jede Bestandszeile mit `day = N` wird auf den *N.* ihres
+`year`/`month` um 00:00 Uhr abgebildet. Liegt *N* über der Monatslänge (etwa
+31. Februar), wird auf den letzten Tag des Monats geklemmt, statt in den
+Folgemonat zu rollen — die Dauer und der Monat bleiben damit erhalten. Zeilen
+mit bereits gesetztem `started_at` bleiben unberührt; der Lauf ist
+wiederholbar. Neue Zeilen senden nur `date` und `time`; der Server leitet
+`year`, `month`, `day` und die Sortierung ab.
+
+**Rollback.** `down()` ist nach Repository-Policy leer. Die neue Spalte ist
+nullable; ein älterer Leser ignoriert sie.
 
 ### Schema-Entscheidung V063 (#34)
 

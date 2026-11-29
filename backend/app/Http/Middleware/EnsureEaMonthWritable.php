@@ -214,6 +214,17 @@ final class EnsureEaMonthWritable
                     $this->add($targets, (int) $trip->year, $trip->month);
                 }
                 break;
+
+            case 'api.management.ea.hours.store':
+                // D-116: Stunden senden kein Jahr/Monat mehr; der Zielmonat
+                // folgt dem Datum, genau wie ihn der Controller ableitet.
+                $date = $request->input('date');
+
+                if (is_string($date)
+                    && preg_match('/^(\d{4})-(\d{2})-\d{2}$/', $date, $matches) === 1) {
+                    $this->add($targets, (int) $matches[1], (int) $matches[2]);
+                }
+                break;
         }
 
         // Jahr/Monat aus dem Body bzw. Query: Buchungen, Belege, Stunden,

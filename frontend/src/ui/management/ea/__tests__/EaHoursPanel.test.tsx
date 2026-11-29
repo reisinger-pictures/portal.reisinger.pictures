@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaHour,
@@ -34,6 +34,19 @@ const reference = {
     ],
 } as unknown as EaReference;
 
+const hour = (overrides: Partial<EaHour> = {}): EaHour => ({
+    id: 1,
+    date: '2026-03-12',
+    time: '09:30',
+    year: 2026,
+    month: 3,
+    day: 12,
+    minutes: 90,
+    project: 'Website',
+    description: null,
+    ...overrides,
+});
+
 function renderPanel(
     entries: EaHour[] = [],
     mutate: () => Promise<unknown> = vi.fn(),
@@ -46,9 +59,7 @@ function renderPanel(
     return renderWithProviders(<EaHoursPanel year={2026} month={3}/>);
 }
 
-const today = new Date().getDate();
-
-describe('EaHoursPanel (#119, #145, D-104)', () => {
+describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
     beforeEach(() => {
         vi.mocked(createEaHour).mockReset();
         vi.mocked(createEaHour).mockResolvedValue(undefined);
@@ -56,38 +67,55 @@ describe('EaHoursPanel (#119, #145, D-104)', () => {
         vi.mocked(useEaReference).mockReset();
     });
 
-    it('schlägt den heutigen Tag vor und verlangt ihn als Pflichtfeld', () => {
+    it('erfasst Datum und Uhrzeit und schlägt einen Tag im gewählten Monat vor', () => {
         renderPanel();
 
-        const day = screen.getByLabelText('Tag');
-        expect(day).toHaveValue(today);
-        expect(day).toBeRequired();
-        expect(day).toHaveAttribute('min', '1');
-        expect(day).toHaveAttribute('max', '31');
+        const date = screen.getByLabelText('Datum');
+        expect(date).toHaveAttribute('type', 'date');
+        expect((date as HTMLInputElement).value).toMatch(/^2026-03-\d{2}$/);
+        expect(date).toBeRequired();
+
+        const time = screen.getByLabelText('Uhrzeit');
+        expect(time).toHaveAttribute('type', 'time');
+        expect((time as HTMLInputElement).value).toMatch(/^\d{2}:\d{2}$/);
+        expect(time).toBeRequired();
+
         // Without hours the save button stays disabled.
         expect(screen.getByRole('button', {name: 'Stunden speichern'})).toBeDisabled();
     });
 
-    it('speichert Tag und Dauer ohne 422 und leert anschließend das Formular', async () => {
+    it('speichert Datum, Uhrzeit und Dauer ohne Monat oder Tag im Payload', async () => {
         const user = userEvent.setup();
         const mutate = vi.fn().mockResolvedValue(undefined);
         renderPanel([], mutate);
 
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-03-12'}});
+        fireEvent.change(screen.getByLabelText('Uhrzeit'), {target: {value: '09:30'}});
         await user.type(screen.getByLabelText('Stunden'), '1,5');
         await user.selectOptions(screen.getByLabelText('Projekt'), 'Website');
         await user.click(screen.getByRole('button', {name: 'Stunden speichern'}));
 
         expect(createEaHour).toHaveBeenCalledWith({
-            year: 2026,
-            month: 3,
-            day: today,
+            date: '2026-03-12',
+            time: '09:30',
             minutes: 90,
             project: 'Website',
             description: null,
         });
         expect(mutate).toHaveBeenCalled();
         expect(screen.getByLabelText('Stunden')).toHaveValue('');
-        expect(screen.getByLabelText('Tag')).toHaveValue(today);
+        expect((screen.getByLabelText('Datum') as HTMLInputElement).value).toMatch(/^2026-03-\d{2}$/);
+    });
+
+    it('zeigt Datum, Uhrzeit und Dauer der gespeicherten Zeilen', () => {
+        renderPanel([hour(), hour({id: 2, date: '2026-03-14', time: '18:00', minutes: 45, project: null})]);
+
+        const rows = screen.getAllByRole('row').slice(1);
+        expect(within(rows[0]).getByText('12.03.2026')).toBeVisible();
+        expect(within(rows[0]).getByText('09:30')).toBeVisible();
+        expect(within(rows[0]).getByText('1 h 30 min')).toBeVisible();
+        expect(within(rows[1]).getByText('14.03.2026')).toBeVisible();
+        expect(within(rows[1]).getByText('18:00')).toBeVisible();
     });
 
     it('wählt das Projekt aus dem Katalog und erlaubt es leer (#145)', async () => {
@@ -106,27 +134,24 @@ describe('EaHoursPanel (#119, #145, D-104)', () => {
         expect(createEaHour).toHaveBeenCalledWith(expect.objectContaining({project: null}));
     });
 
-    it('blockiert den Tag außerhalb von 1 bis 31 mit Inline-Meldung', async () => {
-        const user = userEvent.setup();
+    it('blockiert ein unmögliches Datum mit Inline-Meldung', async () => {
         renderPanel();
 
-        const day = screen.getByLabelText('Tag');
-        await user.clear(day);
-        await user.type(day, '32');
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: '2026-02-30'}});
 
-        expect(await screen.findByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
+        expect(await screen.findByText('Bitte ein gültiges Datum angeben')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Stunden speichern'})).toBeDisabled();
         expect(createEaHour).not.toHaveBeenCalled();
     });
 
-    it('verlangt einen Tag und meldet ein leeres Feld', async () => {
+    it('verlangt Datum und Uhrzeit und meldet ein leeres Feld', async () => {
         const user = userEvent.setup();
         renderPanel();
 
         await user.type(screen.getByLabelText('Stunden'), '2');
-        await user.clear(screen.getByLabelText('Tag'));
+        fireEvent.change(screen.getByLabelText('Datum'), {target: {value: ''}});
 
-        expect(await screen.findByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
+        expect(await screen.findByText('Bitte ein gültiges Datum angeben')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Stunden speichern'})).toBeDisabled();
     });
 

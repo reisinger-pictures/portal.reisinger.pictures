@@ -14,12 +14,17 @@ interface Props {
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
 const createHoursSchema = () => z.object({
-    // #119: the API stores `day` as required (1–31). The form therefore asks
-    // for it and never sends `null` any more.
-    day: z.string().refine((value) => {
-        const day = Number(value);
-        return value.trim() !== '' && Number.isInteger(day) && day >= 1 && day <= 31;
-    }, t`Tag zwischen 1 und 31 angeben`),
+    // D-116 (#119): date and time are the input; month and day are derived by
+    // the server. The form never sends a bare day again.
+    date: z.string().refine((value) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const [year, month, day] = value.split('-').map(Number);
+        const parsed = new Date(year, month - 1, day);
+        return parsed.getFullYear() === year
+            && parsed.getMonth() === month - 1
+            && parsed.getDate() === day;
+    }, t`Bitte ein gültiges Datum angeben`),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, t`Bitte eine Uhrzeit als HH:MM angeben`),
     hours: z.string().refine((value) => {
         const minutes = Math.round(Number(value.replace(',', '.')) * 60);
         return Number.isFinite(minutes) && minutes > 0;
@@ -32,14 +37,29 @@ type HoursFormValues = z.infer<ReturnType<typeof createHoursSchema>>;
 
 const minutesOf = (value: string): number => Math.round(Number(value.replace(',', '.')) * 60);
 
-// #119: suggest today's day of month inside the selected month, so the field is
-// never empty by default; the entry is still booked in the cockpit month.
-const initialValues = (): HoursFormValues => ({
-    day: String(new Date().getDate()),
-    hours: '',
-    project: '',
-    description: '',
-});
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+// D-116: suggest "today/now" when the cockpit month is the current month;
+// otherwise the first day of the selected month, so a save never lands in a
+// different month than the one the panel is showing.
+const initialValues = (year: number, month: number): HoursFormValues => {
+    const now = new Date();
+    const inCurrentMonth = now.getFullYear() === year && now.getMonth() + 1 === month;
+    const day = inCurrentMonth ? now.getDate() : 1;
+
+    return {
+        date: `${year}-${pad(month)}-${pad(day)}`,
+        time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+        hours: '',
+        project: '',
+        description: '',
+    };
+};
+
+const formatDate = (date: string): string => {
+    const [year, month, day] = date.split('-');
+    return year && month && day ? `${day}.${month}.${year}` : date;
+};
 
 const formatDuration = (minutes: number): string => {
     const wholeHours = Math.floor(minutes / 60);
@@ -57,7 +77,7 @@ export default function EaHoursPanel({year, month}: Props) {
     const [saveError, setSaveError] = useState<string | null>(null);
     const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<HoursFormValues>({
         resolver: zodResolver(createHoursSchema()),
-        defaultValues: initialValues(),
+        defaultValues: initialValues(year, month),
         // `onChange` keeps `isValid` live for the disabled save button. With
         // `onTouched` the last edited field stays untouched until focus moves,
         // so the button remained disabled after all fields were filled (#116).
@@ -71,14 +91,13 @@ export default function EaHoursPanel({year, month}: Props) {
 
         try {
             await createEaHour({
-                year,
-                month,
-                day: Number(values.day),
+                date: values.date,
+                time: values.time,
                 minutes: minutesOf(values.hours),
                 project: values.project.trim() === '' ? null : values.project.trim(),
                 description: values.description.trim() === '' ? null : values.description.trim(),
             });
-            reset(initialValues());
+            reset(initialValues(year, month));
             void hours.mutate();
         } catch {
             setSaveError(t`Die Stunden konnten nicht gespeichert werden. Prüfen Sie den Zeitraum und versuchen Sie es erneut.`);
@@ -140,7 +159,8 @@ export default function EaHoursPanel({year, month}: Props) {
                         <table className="table table-sm">
                             <thead>
                                 <tr>
-                                    <th><Trans>Tag</Trans></th>
+                                    <th><Trans>Datum</Trans></th>
+                                    <th><Trans>Uhrzeit</Trans></th>
                                     <th><Trans>Dauer</Trans></th>
                                     <th><Trans>Projekt</Trans></th>
                                     <th><Trans>Beschreibung</Trans></th>
@@ -149,7 +169,8 @@ export default function EaHoursPanel({year, month}: Props) {
                             <tbody>
                                 {entries.map((entry) => (
                                     <tr key={entry.id}>
-                                        <td>{entry.day ?? '—'}</td>
+                                        <td>{formatDate(entry.date)}</td>
+                                        <td>{entry.time}</td>
                                         <td>{formatDuration(entry.minutes)}</td>
                                         <td>{entry.project ?? '—'}</td>
                                         <td>{entry.description ?? '—'}</td>
@@ -165,10 +186,16 @@ export default function EaHoursPanel({year, month}: Props) {
                 <h3 className="font-semibold"><Trans>Stunden eintragen</Trans></h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                     <label className="form-control">
-                        <span className="label-text"><Trans>Tag</Trans></span>
-                        <input type="number" min={1} max={31} step={1} className="input input-bordered"
-                            {...register('day')} required/>
-                        {errors.day && <span className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
+                        <span className="label-text"><Trans>Datum</Trans></span>
+                        <input type="date" className="input input-bordered"
+                            {...register('date')} required/>
+                        {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Uhrzeit</Trans></span>
+                        <input type="time" className="input input-bordered"
+                            {...register('time')} required/>
+                        {errors.time && <span className="text-error-strong text-xs mt-1">{errors.time.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Stunden</Trans></span>

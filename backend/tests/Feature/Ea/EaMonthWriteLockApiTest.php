@@ -200,7 +200,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         $this->assertLocked(
             $this->withHeaders($this->bearer($token))
                 ->postJson('/api/management/ea/hours', [
-                    'year' => 2026, 'month' => 5, 'day' => 5, 'minutes' => 90,
+                    'date' => '2026-05-05', 'time' => '09:00', 'minutes' => 90,
                 ]),
             2026,
             5,
@@ -450,7 +450,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         $this->assertLocked(
             $this->withHeaders($this->bearer($token))
                 ->postJson('/api/management/ea/hours', [
-                    'year' => 2026, 'month' => 5, 'day' => 5, 'minutes' => 90,
+                    'date' => '2026-05-05', 'time' => '09:00', 'minutes' => 90,
                 ]),
             2026,
             5,
@@ -612,7 +612,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/hours', [
-                'year' => 2026, 'month' => 5, 'day' => 5, 'minutes' => 90,
+                'date' => '2026-05-05', 'time' => '09:00', 'minutes' => 90,
             ])
             ->assertCreated();
 
@@ -660,7 +660,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/hours', [
-                'year' => 2026, 'month' => 5, 'day' => 5, 'minutes' => 60,
+                'date' => '2026-05-05', 'time' => '09:00', 'minutes' => 60,
             ])
             ->assertCreated();
 

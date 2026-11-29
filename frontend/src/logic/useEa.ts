@@ -647,6 +647,11 @@ export interface EaDocumentPositionsPayload {
 /** `GET/POST /ea/hours` — time is always whole minutes. */
 export interface EaHour {
     id: number;
+    /** D-116: derived from `started_at` on the server. */
+    date: string;
+    /** HH:MM of the timestamp. */
+    time: string;
+    started_at?: string | null;
     year: number;
     month: number;
     day: number | null;
@@ -1605,9 +1610,9 @@ export async function setEaDocumentGroup(
 }
 
 export async function createEaHour(payload: {
-    year: number;
-    month: number;
-    day?: number | null;
+    /** D-116: the server derives year, month and day from this timestamp. */
+    date: string;
+    time: string;
     minutes: number;
     project?: string | null;
     description?: string | null;
