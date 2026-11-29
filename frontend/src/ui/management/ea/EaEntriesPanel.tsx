@@ -228,6 +228,13 @@ export default function EaEntriesPanel({
                                             </span>
                                             <span>{entry.kind_type}</span>
                                         </div>
+                                        {/* #159: the category is a second fact in the same
+                                            Art cell, so it gets a visible label instead of
+                                            a new column. */}
+                                        <p className="text-xs">
+                                            <span className="opacity-60"><Trans>Kategorie</Trans></span>{' '}
+                                            <span data-testid="ea-entry-category">{entry.category?.trim() ? entry.category : '—'}</span>
+                                        </p>
                                         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                                             <dt className="opacity-60"><Trans>Anteil</Trans></dt>
                                             <dd className="text-right">{entry.business_share} %</dd>
@@ -289,10 +296,19 @@ export default function EaEntriesPanel({
                                         <tr key={entry.id}>
                                             <td>{MONTHS[entry.month - 1]}</td>
                                             <td>
-                                                <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline mr-2`}>
-                                                    {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
-                                                </span>
-                                                {entry.kind_type}
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                    <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
+                                                        {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
+                                                    </span>
+                                                    <span>{entry.kind_type}</span>
+                                                </div>
+                                                {/* #159: stacked inside the existing Art cell (D-107
+                                                    keeps the category separate from the kind), no new
+                                                    column. */}
+                                                <p className="mt-1 text-xs">
+                                                    <span className="opacity-60"><Trans>Kategorie</Trans></span>{' '}
+                                                    <span data-testid="ea-entry-category">{entry.category?.trim() ? entry.category : '—'}</span>
+                                                </p>
                                             </td>
                                             <td className="text-right">{cents(entry.amount_cents)}</td>
                                             <td className="text-right">{entry.business_share} %</td>

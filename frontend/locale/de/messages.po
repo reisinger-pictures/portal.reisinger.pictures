@@ -6129,6 +6129,7 @@ msgid "Katalog-Eintrag bearbeiten"
 msgstr "Katalog-Eintrag bearbeiten"
 
 #: src/ui/management/components/ModelDetailModal.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ManagementModelsView.tsx

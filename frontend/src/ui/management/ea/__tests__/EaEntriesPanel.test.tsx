@@ -139,6 +139,49 @@ describe('EaEntriesPanel', () => {
         expect(table.getByText('R-1')).toBeVisible();
     });
 
+    // #159: the Art cell carries both facts; the category gets a visible label
+    // instead of a new column (a new column would squeeze the table again).
+    it('zeigt die Kategorie mit sichtbarem Label in der bestehenden Art-Zelle (#159)', () => {
+        renderPanel({
+            entries: [{
+                id: 1, year: 2026, month: 5, direction: 'expense', kind_type: 'Software',
+                category: 'Büro', e1a_code: '9190', business_share: 60, amount_cents: 10000,
+                business_amount_cents: 6000, vat_kind: null, payment_method: null, project: null,
+                customer: null, receipt_no: null, note: null, checks: [],
+            }],
+            totals: {income_cents: 0, expense_cents: 10000},
+        });
+
+        const card = screen.getAllByRole('article')[0]!;
+        expect(within(card).getByText('Kategorie')).toBeVisible();
+        expect(within(card).getByTestId('ea-entry-category')).toHaveTextContent('Büro');
+        expect(within(card).getByText('Software')).toBeVisible();
+
+        const table = within(screen.getByRole('table'));
+        expect(table.getByText('Kategorie')).toBeVisible();
+        expect(table.getByTestId('ea-entry-category')).toHaveTextContent('Büro');
+        expect(table.getByText('Software')).toBeVisible();
+        expect(table.getAllByRole('columnheader')).toHaveLength(8);
+    });
+
+    it('kennzeichnet eine fehlende Kategorie in Karte und Tabelle als Strich (#159)', () => {
+        renderIncomePanel({});
+
+        const card = screen.getAllByRole('article')[0]!;
+        expect(within(card).getByTestId('ea-entry-category')).toHaveTextContent('—');
+        expect(within(screen.getByRole('table')).getByTestId('ea-entry-category')).toHaveTextContent('—');
+    });
+
+    // Leere oder reine Leerzeichen-Werte sind fachlich keine Kategorie; sie
+    // dürfen keine leere Zeile statt des Strichs erzeugen.
+    it('behandelt eine leere Kategorie wie eine fehlende (#159)', () => {
+        renderIncomePanel({category: '  '});
+
+        const card = screen.getAllByRole('article')[0]!;
+        expect(within(card).getByTestId('ea-entry-category')).toHaveTextContent('—');
+        expect(within(screen.getByRole('table')).getByTestId('ea-entry-category')).toHaveTextContent('—');
+    });
+
     it('offers one button per booking type and no generic booking button', () => {
         renderPanel();
         expect(screen.getByRole('button', {name: '+ Ausgabe'})).toBeVisible();
