@@ -76,7 +76,9 @@ export function OcrAnalysisCell({analysis, documentId, showText = false}: OcrAna
             <span className={statusClass(analysis.status)}>{ocrStatusLabel(analysis.status)}</span>
             {details.length > 0 && <span className="mt-1 block">{details.join(' · ')}</span>}
             {analysis.reason !== null && <span className="mt-1 block">{analysis.reason}</span>}
-            {showText && analysis.text !== null && <EaOcrText text={analysis.text} candidates={analysis.candidates}/>}
+            {showText && typeof analysis.text === 'string' && analysis.text !== '' && (
+                <EaOcrText text={analysis.text} candidates={analysis.candidates}/>
+            )}
         </span>
     );
 }

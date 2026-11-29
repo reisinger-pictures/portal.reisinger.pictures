@@ -109,25 +109,36 @@ final class EaDocumentOcrService
      * Einheitliche API-Form der gespeicherten Analyse. `external_receipt_no` ist
      * nie die eigene `receipt_no`; sie wird nur als Hinweis angezeigt.
      *
+     * #187: Die **Liste** liefert den erkannten Text nicht mit — sie rendert nur
+     * Badge und Kennzahlen. Detail- und Upload-Antworten bleiben unverändert und
+     * enthalten ihn, damit die SV-Prüfung ihn anzeigen kann.
+     *
      * @return array<string, mixed>|null
      */
-    public function serializeDocument(EaDocument $document): ?array
+    public function serializeDocument(EaDocument $document, bool $includeText = true): ?array
     {
         return $document->ocrAnalysis === null
             ? null
-            : $this->serialize($document->ocrAnalysis);
+            : $this->serialize($document->ocrAnalysis, $includeText);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function serialize(EaDocumentOcrAnalysis $analysis): array
+    public function serialize(EaDocumentOcrAnalysis $analysis, bool $includeText = true): array
     {
-        return [
+        $payload = [
             'status' => $analysis->status,
             'reason_code' => $analysis->reason_code,
             'reason' => $analysis->reason,
-            'text' => $analysis->text,
+        ];
+
+        if ($includeText) {
+            $payload['text'] = $analysis->text;
+        }
+
+        return [
+            ...$payload,
             'external_receipt_no' => $analysis->external_receipt_no,
             'date' => $analysis->document_date?->format('Y-m-d'),
             'amount_cents' => $analysis->amount_cents,

@@ -328,7 +328,9 @@ Endpunkts. Siehe
   Hinweis und keine Zuordnung), `date`, `amount_cents`,
   `expected_amount_cents`, `expected_date`, `candidates`
   (`[{start, end, cents, role, matches_draft}]` mit **UTF-8-Byte-Offsets** in
-  `text`) und `checked_at`.
+  `text`) und `checked_at`. Die **Liste** (`GET /ea/documents`) lässt `text`
+  weg, weil sie nur Badge und Kennzahlen rendert (#187); Upload- und
+  Wiederholungsantwort enthalten ihn unverändert.
 
   **Vergleich (#180).** Gibt es genau einen gelabelten Gesamtbetrag
   (`Summe|Gesamt|Endbetrag|Zahlbetrag|Total|Amount due|abgebucht|Abbuchung`),

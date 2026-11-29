@@ -584,7 +584,11 @@ export interface EaOcrAnalysis {
     reason_code: string | null;
     /** German sentence shown unchanged to the user. */
     reason: string | null;
-    text: string | null;
+    /**
+     * The recognised text. The receipt list omits it (#187); upload and
+     * repeat-analysis responses deliver it.
+     */
+    text?: string | null;
     /**
      * The number printed on the receipt — never our own `receipt_no`. It is a
      * hint only and cannot be used to match a booking.

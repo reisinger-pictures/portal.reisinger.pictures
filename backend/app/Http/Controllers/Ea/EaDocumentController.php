@@ -109,7 +109,9 @@ class EaDocumentController extends Controller
 
         return response()->json([
             'documents' => $documents
-                ->map(fn (EaDocument $document): array => $this->serialize($document, $entriesByReceipt))
+                // #187: die Liste zeigt nur Badge und Kennzahlen; der erkannte
+                // Text gehört zur Detail-/Upload-Antwort.
+                ->map(fn (EaDocument $document): array => $this->serialize($document, $entriesByReceipt, false))
                 ->values(),
         ]);
     }
@@ -807,10 +809,14 @@ class EaDocumentController extends Controller
     }
 
     /**
+     * #187: `$includeOcrText` ist in der Liste `false` — sie rendert nur Badge
+     * und Kennzahlen, der erkannte Text bleibt der Detail-/Upload-Antwort
+     * vorbehalten. Alle anderen Antworten liefern ihn unverändert.
+     *
      * @param  array<string, list<array{id: int, year: int, month: int}>>  $entriesByReceipt
      * @return array<string, mixed>
      */
-    private function serialize(EaDocument $document, array $entriesByReceipt): array
+    private function serialize(EaDocument $document, array $entriesByReceipt, bool $includeOcrText = true): array
     {
         // `storage_path` wird bewusst nicht ausgeliefert.
         $allocation = $this->positions->serializeDocument($document);
@@ -846,7 +852,7 @@ class EaDocumentController extends Controller
                 : (int) $document->signed_size_bytes,
             'signed_at' => $document->signed_at?->toIso8601String(),
             // #183: die gespeicherte OCR-Analyse (null, solange keine lief).
-            'ocr' => $this->documentOcr->serializeDocument($document),
+            'ocr' => $this->documentOcr->serializeDocument($document, $includeOcrText),
         ];
     }
 

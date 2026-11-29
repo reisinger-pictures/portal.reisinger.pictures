@@ -215,6 +215,32 @@ describe('EaDocumentsPanel signed upload', () => {
         expect(within(row).queryByRole('button', {name: /Buchen/})).not.toBeInTheDocument();
     });
 
+    it('rendert die Listenform der Analyse ohne OCR-Text (#187)', () => {
+        // Listen-Antworten lassen `text` weg; die Zeile zeigt nur Badge und
+        // Kennzahlen und darf daran nicht scheitern.
+        const listAnalysis: EaOcrAnalysis = {
+            status: 'ok',
+            reason_code: null,
+            reason: null,
+            external_receipt_no: 'R-LISTE',
+            date: '2026-05-15',
+            amount_cents: 123456,
+            expected_amount_cents: 123456,
+            expected_date: null,
+            candidates: [],
+            checked_at: '2026-11-29T10:00:00+00:00',
+        };
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [{...unsignedDocument, ocr: listAnalysis}],
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        expect(within(row).getByTestId('ea-document-ocr-42')).toHaveTextContent('Betrag bestätigt');
+        expect(within(row).queryByTestId('ea-ocr-text')).not.toBeInTheDocument();
+    });
+
     it('zeigt eine gespeicherte Abweichung ohne Buchung (#183)', () => {
         vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
             documents: [{

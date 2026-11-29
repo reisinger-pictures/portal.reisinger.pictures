@@ -349,6 +349,45 @@ class EaDocumentOcrApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_document_ocr_analyses', 0);
     }
 
+    public function test_the_document_list_omits_the_recognised_text(): void
+    {
+        $token = $this->tokenFor();
+        $this->fakeImageOcr("Musterfirma\nGesamt 42,50 €");
+
+        $created = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [
+            'file' => UploadedFile::fake()->image('beleg.png', 20, 20),
+            'year' => 2026,
+            'month' => 6,
+            'receipt_no' => 'R-TEXT',
+            'expected_amount_cents' => 4250,
+        ])->assertCreated();
+
+        // Die Upload-Antwort trägt den Text — er ist die Grundlage der
+        // SV-Anzeige im Dialog.
+        $created->assertJsonPath('ocr.text', "Musterfirma\nGesamt 42,50 €");
+        $created->assertJsonPath('document.ocr.text', "Musterfirma\nGesamt 42,50 €");
+
+        $id = (int) $created->json('document.id');
+
+        // Die Liste rendert nur Badge und Kennzahlen und liefert keinen Text.
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/documents?year=2026');
+        $response->assertOk();
+
+        $document = collect($response->json('documents'))->firstWhere('id', $id);
+        $this->assertNotNull($document);
+        $this->assertArrayNotHasKey('text', $document['ocr']);
+        $this->assertSame('ok', $document['ocr']['status']);
+        $this->assertSame(4250, $document['ocr']['amount_cents']);
+        $this->assertSame(4250, $document['ocr']['expected_amount_cents']);
+
+        // Die Detail-/Wiederholungsantwort liefert den Text weiterhin.
+        $this->withHeaders($this->bearer($token))
+            ->postJson("/api/management/ea/documents/{$id}/ocr")
+            ->assertOk()
+            ->assertJsonPath('ocr.text', "Musterfirma\nGesamt 42,50 €")
+            ->assertJsonPath('document.ocr.text', "Musterfirma\nGesamt 42,50 €");
+    }
+
     private function fakeImageOcr(string $text): void
     {
         $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
