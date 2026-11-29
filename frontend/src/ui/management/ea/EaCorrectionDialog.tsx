@@ -57,7 +57,7 @@ export default function EaCorrectionDialog({entry, onClose, onCreated}: Props) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const {register, handleSubmit, formState: {errors}} = useForm<CorrectionFormValues>({
+    const {register, handleSubmit, formState: {errors, isValid}} = useForm<CorrectionFormValues>({
         resolver: zodResolver(createCorrectionSchema()),
         defaultValues: INITIAL,
         mode: 'onTouched',
@@ -166,7 +166,7 @@ export default function EaCorrectionDialog({entry, onClose, onCreated}: Props) {
 
                     <div className="flex justify-end gap-2">
                         <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
-                        <button type="submit" className="btn btn-primary" disabled={!canCorrect || isSaving}>
+                        <button type="submit" className="btn btn-primary" disabled={!isValid || !canCorrect || isSaving}>
                             <Trans>Rechnungskorrektur buchen</Trans>
                         </button>
                     </div>

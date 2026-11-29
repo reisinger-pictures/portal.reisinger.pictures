@@ -103,14 +103,32 @@ describe('EaCorrectionDialog', () => {
         expect(createEaInvoiceCorrection).not.toHaveBeenCalled();
     });
 
+    it('sperrt das Buchen, solange das Formular unvollständig ist', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const submit = screen.getByRole('button', {name: 'Rechnungskorrektur buchen'});
+        expect(submit).toBeDisabled();
+
+        await user.type(screen.getByLabelText('Rückzahlung (€)'), '70,00');
+        expect(submit).toBeDisabled();
+
+        await user.type(screen.getByLabelText('Grund der Korrektur'), 'Teilweise erstattet');
+        await waitFor(() => expect(submit).toBeEnabled());
+    });
+
     it('validiert Rückzahlungsbetrag und Grund auf Deutsch', async () => {
         const user = userEvent.setup();
         renderDialog();
 
-        await user.click(screen.getByRole('button', {name: 'Rechnungskorrektur buchen'}));
+        await user.click(screen.getByLabelText('Rückzahlung (€)'));
+        await user.tab();
+        await user.click(screen.getByLabelText('Grund der Korrektur'));
+        await user.tab();
 
         expect(await screen.findByText('Bitte einen gültigen Rückzahlungsbetrag über null angeben')).toBeVisible();
         expect(screen.getByText('Bitte einen Grund für die Korrektur angeben')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Rechnungskorrektur buchen'})).toBeDisabled();
         expect(createEaInvoiceCorrection).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
     });
