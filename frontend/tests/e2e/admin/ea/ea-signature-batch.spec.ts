@@ -93,6 +93,8 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
                 day: 10,
                 direction: 'expense',
                 kind_type: 'Software',
+                // D-119: die Kategorie ist Pflicht und der Katalogname der Art.
+                category: 'Software',
                 business_share: 100,
                 amount_cents: 1000,
                 receipt_no: `E2E-SIG-${Date.now()}`,

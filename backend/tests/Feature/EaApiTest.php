@@ -146,6 +146,8 @@ class EaApiTest extends TestCase
             'day' => 5,
             'direction' => 'expense',
             'kind_type' => 'Software',
+            // D-119: die Kategorie ist Pflicht und der Katalogname der Art.
+            'category' => 'Software',
             'description' => 'Software-Abo',
             'e1a_code' => '9190',
             'business_share' => 60,
@@ -185,6 +187,7 @@ class EaApiTest extends TestCase
             'month' => 5,
             'direction' => 'expense',
             'kind_type' => 'Software',
+            'category' => 'Software',
             'description' => 'Software-Abo',
             'business_share' => 60,
             'amount_cents' => 10000,
@@ -224,6 +227,7 @@ class EaApiTest extends TestCase
                 'month' => 2,
                 'direction' => 'income',
                 'kind_type' => 'Dienstleistung',
+                'category' => 'Dienstleistung',
                 'business_share' => 100,
                 'amount_cents' => 5000,
             ])

@@ -57,7 +57,10 @@ test.describe('EUE-121 Projekte-Auswertung', () => {
             const created = await request.post('/api/management/ea/entries', {
                 data: {
                     year: 2026, month: 11, day: 10, direction: 'income',
-                    kind_type: 'Dienstleistung', e1a_code: '9040',
+                    kind_type: 'Dienstleistung',
+                    // D-119: die Kategorie ist Pflicht und der Katalogname der Art.
+                    category: 'Dienstleistung',
+                    e1a_code: '9040',
                     // #80: die Belegnummer ist Pflicht und dient als Duplikatgrenze.
                     receipt_no: `E2E-PROJ-${Date.now()}`,
                     business_share: 100, amount_cents: 123456,

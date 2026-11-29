@@ -71,6 +71,8 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
                     day: 1,
                     direction: 'expense',
                     kind_type: 'Software',
+                    // D-119: die Kategorie ist Pflicht und der Katalogname der Art.
+                    category: 'Software',
                     business_share: 60,
                     amount_cents: 10000,
                     receipt_no: receipt,
