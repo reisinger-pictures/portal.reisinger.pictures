@@ -78,6 +78,8 @@ export interface EaTravelTripPayload {
     with_receipts: boolean;
     business_share: number;
     receipt_no: string;
+    /** D-126: own receipt for the overnight part; omitted/`null` keeps it in the trip booking. */
+    night_receipt_no?: string | null;
     note?: string | null;
 }
 

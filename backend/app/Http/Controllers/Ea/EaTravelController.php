@@ -8,13 +8,18 @@ use App\Ea\Reference\EaYear;
 use App\Ea\Reference\ReferenceTables;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
+use App\Models\EaDocument;
+use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
+use App\Services\Ea\EaTravelBookingService;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * EAR · Reisekosten (EUE-062 … EUE-081, D-83a).
@@ -48,6 +53,8 @@ class EaTravelController extends Controller
         return $purpose !== null
             && in_array(mb_strtolower(trim($purpose), 'UTF-8'), ['privat', self::PURPOSE_PRIVATE_TOKEN], true);
     }
+
+    public function __construct(private readonly EaTravelBookingService $booking) {}
 
     /**
      * #132: die API nimmt die ODS-Bezeichnung und die interne Kurzform an;
@@ -118,6 +125,9 @@ class EaTravelController extends Controller
                 self::PURPOSE_PRIVATE_TOKEN,
             ])],
             'receipt_no' => 'required|string|max:64',
+            // D-126: die Übernachtung darf einen eigenen Beleg haben. Ob das
+            // fachlich möglich ist, entscheidet die berechnete Nächtigung.
+            'night_receipt_no' => 'nullable|string|max:64',
             'note' => 'nullable|string|max:500',
         ]), array_merge($this->validationMessages(), [
             'month.required' => 'Bitte den Monat der Reise angeben.',
@@ -169,40 +179,138 @@ class EaTravelController extends Controller
             ], 422);
         }
 
-        $trip = EaTravelTrip::create([
-            'brand' => BrandRegistry::currentId(),
-            'year' => $result['year'],
-            'month' => isset($data['month']) ? (int) $data['month'] : null,
-            'receipt_no' => trim((string) $data['receipt_no']),
-            'start_km' => isset($data['start_km']) ? (int) $data['start_km'] : null,
-            'end_km' => isset($data['end_km']) ? (int) $data['end_km'] : null,
-            'purpose' => $data['purpose'] ?? null,
-            'e1a_code' => self::TRAVEL_E1A_CODE,
-            'vehicle' => (string) $data['vehicle'],
-            'kilometres' => $result['kilometres'],
-            'passengers' => (int) ($data['passengers'] ?? 0),
-            'country' => (string) $data['country'],
-            'days' => (int) $data['days'],
-            'meals' => (int) $data['meals'],
-            'with_receipts' => (bool) $data['with_receipts'],
-            'business_share' => (int) $data['business_share'],
-            'kilometre_cents' => $result['kilometre_cents'],
-            'day_cents' => $result['day_cents'],
-            'night_cents' => $result['night_cents'],
-            'total_cents' => $result['total_cents'],
-            'business_cents' => $result['business_cents'],
-            'note' => $data['note'] ?? null,
-        ]);
+        $tripReceiptNo = trim((string) $data['receipt_no']);
+        $nightReceiptNo = trim((string) ($data['night_receipt_no'] ?? ''));
+
+        if ($nightReceiptNo !== '') {
+            // D-126: eine eigene Übernachtungsbelegnummer ergibt nur Sinn,
+            // wenn die Reise überhaupt eine Nächtigung erzeugt, und sie muss
+            // von der Reisebelegnummer verschieden sein.
+            if ((int) $result['night_cents'] <= 0) {
+                $message = 'Für diese Reise entsteht keine Nächtigung; eine eigene Belegnummer für die Übernachtung ist daher nicht zulässig.';
+
+                return response()->json(['message' => $message, 'error' => $message], 422);
+            }
+
+            if ($nightReceiptNo === $tripReceiptNo) {
+                $message = 'Die Belegnummer der Übernachtung muss sich von der Reisebelegnummer unterscheiden.';
+
+                return response()->json(['message' => $message, 'error' => $message], 422);
+            }
+
+            // EUE-077: eine Belegnummer gehört zu genau einer Zeile des Brands.
+            if (EaTravelTrip::forCurrentBrand()->where('receipt_no', $nightReceiptNo)->exists()
+                || EaEntry::forCurrentBrand()->where('receipt_no', $nightReceiptNo)->exists()) {
+                return response()->json([
+                    'message' => 'Diese Belegnummer ist bereits vergeben.',
+                ], 422);
+            }
+        }
+
+        /** @var list<string> $storagePaths */
+        $storagePaths = [];
+
+        try {
+            [$trip, $entries, $documents] = DB::transaction(function () use ($data, $result, $tripReceiptNo, $nightReceiptNo, &$storagePaths): array {
+                $trip = EaTravelTrip::create([
+                    'brand' => BrandRegistry::currentId(),
+                    'year' => $result['year'],
+                    'month' => isset($data['month']) ? (int) $data['month'] : null,
+                    'receipt_no' => $tripReceiptNo,
+                    'start_km' => isset($data['start_km']) ? (int) $data['start_km'] : null,
+                    'end_km' => isset($data['end_km']) ? (int) $data['end_km'] : null,
+                    'purpose' => $data['purpose'] ?? null,
+                    'e1a_code' => self::TRAVEL_E1A_CODE,
+                    'vehicle' => (string) $data['vehicle'],
+                    'kilometres' => $result['kilometres'],
+                    'passengers' => (int) ($data['passengers'] ?? 0),
+                    'country' => (string) $data['country'],
+                    'days' => (int) $data['days'],
+                    'meals' => (int) $data['meals'],
+                    'with_receipts' => (bool) $data['with_receipts'],
+                    'business_share' => (int) $data['business_share'],
+                    'kilometre_cents' => $result['kilometre_cents'],
+                    'day_cents' => $result['day_cents'],
+                    'night_cents' => $result['night_cents'],
+                    'total_cents' => $result['total_cents'],
+                    'business_cents' => $result['business_cents'],
+                    'note' => $data['note'] ?? null,
+                ]);
+
+                $booked = $this->booking->book(
+                    $trip,
+                    $nightReceiptNo !== '' ? $nightReceiptNo : null,
+                    $storagePaths,
+                );
+
+                return [$trip, $booked['entries'], $booked['documents']];
+            });
+        } catch (Throwable $exception) {
+            $this->booking->discardFiles($storagePaths);
+
+            throw $exception;
+        }
 
         $this->audit('created', $trip);
 
-        return response()->json(['trip' => $this->serialize($trip)], 201);
+        foreach ($entries as $entry) {
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'created',
+                'subject_type' => 'ea_entry',
+                'subject_id' => $entry->id,
+                'payload' => [
+                    'year' => $entry->year,
+                    'month' => $entry->month,
+                    'direction' => $entry->direction,
+                    'amount_cents' => $entry->amount_cents,
+                    'business_amount_cents' => $entry->business_amount_cents,
+                    'receipt_no' => $entry->receipt_no,
+                    'travel_trip_id' => $trip->id,
+                    'eigenbeleg' => true,
+                ],
+            ]);
+        }
+
+        foreach ($documents as $document) {
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'eigenbeleg_created',
+                'subject_type' => 'ea_document',
+                'subject_id' => $document->id,
+                'payload' => [
+                    'year' => $document->year,
+                    'month' => $document->month,
+                    'receipt_no' => $document->receipt_no,
+                    'mime_type' => $document->mime_type,
+                    'size_bytes' => $document->size_bytes,
+                    'sha256' => $document->sha256,
+                    'travel_trip_id' => $trip->id,
+                ],
+            ]);
+        }
+
+        return response()->json([
+            'trip' => $this->serialize($trip),
+            'entries' => array_map(fn (EaEntry $entry): array => $this->booking->serializeEntry($entry), $entries),
+            'documents' => array_map(fn (EaDocument $document): array => $this->booking->serializeDocument($document), $documents),
+        ], 201);
     }
 
     public function destroy(int $id): JsonResponse
     {
         $trip = EaTravelTrip::forCurrentBrand()->findOrFail($id);
-        $trip->delete();
+
+        // D-126: das Löschen der Reise entfernt die aus ihr erzeugten
+        // Buchungen und Eigenbelege mit; sonst blieben verwaiste Belege im
+        // Monat und die Vollständigkeitsprüfung würde sie weiterzählen.
+        DB::transaction(function () use ($trip): void {
+            $this->booking->removeForTrip($trip);
+            $trip->delete();
+        });
+
         $this->audit('deleted', $trip);
 
         return response()->json(['success' => true]);

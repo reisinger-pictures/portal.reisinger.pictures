@@ -489,6 +489,14 @@ Belege und Buchungen bleiben unberührt.
   Begründung; gebuchte Jahre bleiben unverändert (DEG-009 … DEG-014).
 - Privatanteil > 50 % und < 100 % verlangt eine Entnahme-Buchung unter
   derselben Belegnummer (EUE-055).
+- Reise → Buchung(en) und Eigenbeleg(e): die Verknüpfung läuft über
+  `ea_entries.external_id = travel:<id>` bzw. `travel:<id>:night` (D-126);
+  eine eigene Fremdschlüsselspalte braucht es dafür nicht. Dieselbe
+  Belegnummer verbindet Reise, Buchung und Beleg für die
+  Vollständigkeitsprüfung, ohne sie doppelt zu zählen.
+- Ein Reiseteil mit `0` Cent (etwa eine Reise ohne Kilometer, Tage und
+  Nächtigung) erzeugt weder Buchung noch Eigenbeleg; die Reise bleibt mit
+  ihren 0-Cent-Summen gespeichert und löschbar.
 
 ## API-Vertrag
 

@@ -251,8 +251,96 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
             purpose: 'Geschäftlich',
             receipt_no: 'RE-2026-3',
         }));
-        expect(await screen.findByText('Reise gespeichert.')).toBeVisible();
+        expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
         expect(mutate).toHaveBeenCalled();
+    });
+
+    it('bietet bei einer Übernachtung einen eigenen Beleg an und bucht ihn getrennt (#97)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            night_cents: 1700,
+            total_cents: 9700,
+            business_cents: 9700,
+        });
+        renderPanel([]);
+
+        await calculate(user);
+
+        const toggle = screen.getByLabelText('Übernachtung mit eigenem Beleg');
+        expect(toggle).not.toBeChecked();
+        const saveButton = screen.getByRole('button', {name: 'Reise speichern'});
+        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-2026-3');
+        expect(saveButton).toBeEnabled();
+
+        await user.click(toggle);
+        expect(screen.getByTestId('ea-travel-night-receipt-error'))
+            .toHaveTextContent('Bitte eine eigene Belegnummer für die Übernachtung angeben.');
+        expect(saveButton).toBeDisabled();
+
+        await user.type(screen.getByLabelText('Belegnummer Übernachtung'), 'RE-HOTEL-3');
+        expect(screen.queryByTestId('ea-travel-night-receipt-error')).not.toBeInTheDocument();
+        expect(saveButton).toBeEnabled();
+
+        await user.click(saveButton);
+
+        expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
+            receipt_no: 'RE-2026-3',
+            night_receipt_no: 'RE-HOTEL-3',
+        }));
+        expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
+    });
+
+    it('verlangt für die Übernachtung eine andere Belegnummer als für die Reise (#97)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            night_cents: 1700,
+            total_cents: 9700,
+            business_cents: 9700,
+        });
+        renderPanel([]);
+
+        await calculate(user);
+        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-2026-3');
+        await user.click(screen.getByLabelText('Übernachtung mit eigenem Beleg'));
+        await user.type(screen.getByLabelText('Belegnummer Übernachtung'), 'RE-2026-3');
+
+        expect(await screen.findByText('Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden.')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeDisabled();
+        expect(createEaTravelTrip).not.toHaveBeenCalled();
+    });
+
+    it('sendet nach einer Neuberechnung ohne Nächtigung keine Übernachtungs-Belegenummer (F1)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValueOnce({
+            ...calculated,
+            night_cents: 1700,
+            total_cents: 9700,
+            business_cents: 9700,
+        });
+        renderPanel([]);
+
+        await calculate(user);
+        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-2026-3');
+        await user.click(screen.getByLabelText('Übernachtung mit eigenem Beleg'));
+        await user.type(screen.getByLabelText('Belegnummer Übernachtung'), 'RE-HOTEL-3');
+        expect(screen.getByLabelText('Belegnummer Übernachtung')).toHaveValue('RE-HOTEL-3');
+
+        // The trip becomes shorter; the fresh calculation has no night part,
+        // so the field disappears. The stale form value must not survive.
+        await user.clear(screen.getByLabelText(/^Tage/));
+        await user.type(screen.getByLabelText(/^Tage/), '1');
+        await calculate(user);
+
+        expect(screen.queryByLabelText('Übernachtung mit eigenem Beleg')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', {name: 'Reise speichern'}));
+
+        expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
+            receipt_no: 'RE-2026-3',
+            night_receipt_no: null,
+        }));
+        expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
     });
 
     it('listet gespeicherte Reisen und löscht sie nach Bestätigung', async () => {

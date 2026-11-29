@@ -94,7 +94,10 @@ final class MonthStatement
         $hoursSummary = HoursLedger::summarize($monthHours);
         $vat = VatReturnService::forMonth($monthEntries);
 
-        $travelLines = self::travelLines($monthTravel);
+        $travelLines = self::travelLines(
+            $monthTravel,
+            self::bookedTravelTripIds($monthEntries),
+        );
 
         $lines = array_merge(
             self::journalLines('E', $incomeEntries),
@@ -266,10 +269,16 @@ final class MonthStatement
      * betriebliche Betrag kommt ausschließlich aus `business_cents`; eine
      * private Reise trägt 0, auch wenn ein Altwert etwas anderes behauptet.
      *
+     * D-126: Wurde die Reise bereits über den Eigenbeleg-Pfad gebucht
+     * (`external_id = travel:<id>`), trägt die FR-Zeile nur noch den Hinweis.
+     * Der Betrag steckt dann in der A-Buchung mit KZ 9160 und darf nicht ein
+     * zweites Mal über `travel_cents` den Gewinn mindern.
+     *
      * @param  list<array<string, mixed>>  $travel
+     * @param  array<int, true>  $bookedTripIds
      * @return list<array<string, mixed>>
      */
-    private static function travelLines(array $travel): array
+    private static function travelLines(array $travel, array $bookedTripIds = []): array
     {
         $lines = [];
 
@@ -278,6 +287,8 @@ final class MonthStatement
                 continue;
             }
 
+            $booked = isset($bookedTripIds[(int) ($row['id'] ?? 0)]);
+
             // EUE-081/EUE-073: die Reise ist quellenpflichtig; ein fehlender
             // Beleg wird von der Vollständigkeitsprüfung blockiert, hier bleibt
             // die Zeile ein reiner Übernahmehinweis.
@@ -285,7 +296,9 @@ final class MonthStatement
                 'FR',
                 true,
                 'Reisekosten übernommen.',
-                'Kein Abgleichhinweis vorhanden.',
+                $booked
+                    ? 'Reisekosten sind als Buchung mit KZ 9160 gebucht.'
+                    : 'Kein Abgleichhinweis vorhanden.',
             );
 
             $lines[] = [
@@ -293,7 +306,8 @@ final class MonthStatement
                 'day' => null,
                 'description' => self::travelDescription($row),
                 'amount_cents' => (int) ($row['total_cents'] ?? $row['amount_cents'] ?? 0),
-                'business_amount_cents' => self::travelBusinessCents($row),
+                'business_amount_cents' => $booked ? 0 : self::travelBusinessCents($row),
+                'booked' => $booked,
                 'vat_kind' => null,
                 'receipt_no' => $row['receipt_no'] ?? $row['voucher_no'] ?? null,
                 'checks' => [$check],
@@ -303,6 +317,27 @@ final class MonthStatement
         }
 
         return $lines;
+    }
+
+    /**
+     * D-126: Reise-IDs, deren Buchungen bereits im Monat liegen.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @return array<int, true>
+     */
+    private static function bookedTravelTripIds(array $entries): array
+    {
+        $ids = [];
+
+        foreach ($entries as $entry) {
+            $externalId = trim((string) ($entry['external_id'] ?? ''));
+
+            if (preg_match('/^travel:(\d+)(?::|$)/', $externalId, $matches) === 1) {
+                $ids[(int) $matches[1]] = true;
+            }
+        }
+
+        return $ids;
     }
 
     /** @param array<string, mixed> $row */

@@ -1661,6 +1661,10 @@ msgstr "Beim Download hochauflösender Bilder wird Ihr Name bzw. Ihre Kennung so
 msgid "Beim nächsten Speichern wird dein Profil auf den aktuellen Fragenkatalog aktualisiert."
 msgstr "Beim nächsten Speichern wird dein Profil auf den aktuellen Fragenkatalog aktualisiert."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
+msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
+
 #: src/ui/OrgInviteView.tsx
 msgid "Beitreten & Fortfahren"
 msgstr "Beitreten & Fortfahren"
@@ -1785,6 +1789,10 @@ msgstr "Belegnummer"
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Belegnummer im Beleg: {externalReceiptNo}"
 msgstr "Belegnummer im Beleg: {externalReceiptNo}"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Belegnummer Übernachtung"
+msgstr "Belegnummer Übernachtung"
 
 #. placeholder {0}: document.original_name
 #: src/ui/management/ea/EaDocumentsPanel.tsx
@@ -2441,6 +2449,10 @@ msgstr "Bitte eine Belegnummer angeben."
 msgid "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden."
 msgstr "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte eine Belegnummer für die Übernachtung angeben."
+msgstr "Bitte eine Belegnummer für die Übernachtung angeben."
+
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
@@ -2456,6 +2468,10 @@ msgstr "Bitte eine Bezeichnung angeben"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bitte eine Datei auswählen"
 msgstr "Bitte eine Datei auswählen"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte eine eigene Belegnummer für die Übernachtung angeben."
+msgstr "Bitte eine eigene Belegnummer für die Übernachtung angeben."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Bitte eine Einnahme-Kategorie auswählen"
@@ -3593,6 +3609,10 @@ msgstr "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung 
 msgid "Die Belegnummer darf höchstens 64 Zeichen lang sein"
 msgstr "Die Belegnummer darf höchstens 64 Zeichen lang sein"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
+msgstr "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
+
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
 msgstr "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
@@ -3777,8 +3797,8 @@ msgid "Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer �
 msgstr "Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer – sie darf nur einmal vergeben sein – und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Die Reise wird als Ausgabe für {monthLabel} {year} gebucht. Die Belegnummer ist Pflicht."
-msgstr "Die Reise wird als Ausgabe für {monthLabel} {year} gebucht. Die Belegnummer ist Pflicht."
+#~ msgid "Die Reise wird als Ausgabe für {monthLabel} {year} gebucht. Die Belegnummer ist Pflicht."
+#~ msgstr "Die Reise wird als Ausgabe für {monthLabel} {year} gebucht. Die Belegnummer ist Pflicht."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Reisekosten konnten nicht berechnet werden. Prüfen Sie Fahrzeug, Land und Zeitraum und versuchen Sie es erneut."
@@ -7495,6 +7515,10 @@ msgstr "Mit dem Erwerb einer Lizenz erhält der Kunde das einfache, nicht übert
 msgid "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
 msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
+msgstr "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
+
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
 msgstr "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
@@ -9427,8 +9451,12 @@ msgid "Reise {tripLabel} löschen"
 msgstr "Reise {tripLabel} löschen"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Reise gespeichert."
-msgstr "Reise gespeichert."
+msgid "Reise gespeichert und gebucht."
+msgstr "Reise gespeichert und gebucht."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Reise gespeichert."
+#~ msgstr "Reise gespeichert."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Reise speichern"
@@ -10554,6 +10582,10 @@ msgstr "Übergeordnete Meta-Galerie"
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Übergreifend (cross-brand, nur Super-Admin)"
 msgstr "Übergreifend (cross-brand, nur Super-Admin)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Übernachtung mit eigenem Beleg"
+msgstr "Übernachtung mit eigenem Beleg"
 
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Übernahme fehlgeschlagen"

@@ -388,6 +388,19 @@ Endpunkts. Siehe
   `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert die PDF- oder
   Chiffre-Persistenz, bleiben weder Buchung noch Beleg noch Audit-Eintrag
   zurück; auditiert wird nur der vollständig persistierte Zustand.
+- `GET/POST/DELETE /ea/travel` — Reisezeilen (`year`, `month`, `receipt_no`,
+  Fahrzeug, Kilometer, Land, Tage, Mahlzeiten, `purpose`, `business_share`,
+  `night_receipt_no?`). `POST` berechnet serverseitig in ganzen Cent und legt
+  nach [D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen)
+  in derselben Transaktion die Ausgabenbuchung(en) mit KZ `9160` und den/die
+  verschlüsselten Eigenbeleg(e) an: ohne eigenen Beleg eine Zeile für die
+  ganze Reise, mit `night_receipt_no` eine eigene Zeile und ein eigener Beleg
+  für die Übernachtung. Die Belegnummer der Buchung entspricht der Reise
+  (EUE-077), `external_id = travel:<id>` bzw. `travel:<id>:night` macht den
+  Vorgang idempotent. `DELETE` entfernt Reise, Buchungen und Eigenbelege; der
+  Monats-Guard (D-97) gilt für beide Schreibwege. Antwort `{trip, entries,
+  documents}` beim Anlegen, `{trips, total_cents, business_cents}` beim Lesen.
+  Die FR-Zeile bleibt sichtbar, zählt aber nicht doppelt.
 - `GET/POST /ea/hours` — POST-Body `{date, time, minutes, project?,
   description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
   ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],

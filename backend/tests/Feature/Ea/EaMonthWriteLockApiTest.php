@@ -241,7 +241,9 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
             'closed',
         );
 
-        $this->assertSame(2, EaDocument::forCurrentBrand()->count());
+        // Zwei Uploads (LOCK-DOC-1 und der Nachweis LOCK-TRIP-1) plus der bei
+        // D-126 beim Reise-Speichern erzeugte Eigenbeleg.
+        $this->assertSame(3, EaDocument::forCurrentBrand()->count());
         $this->assertSame(0, EaHour::forCurrentBrand()->count());
         $this->assertSame(0, EaWarehouseEntry::forCurrentBrand()->count());
         $this->assertSame(1, EaTravelTrip::forCurrentBrand()->count());

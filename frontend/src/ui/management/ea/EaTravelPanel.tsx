@@ -62,6 +62,26 @@ const createTravelSchema = () => z.object({
     // EUE-077: required at save time; the maximum is validated here, the
     // non-empty check drives the disabled save button and the inline message.
     receiptNo: z.string().max(64, t`Die Belegnummer darf höchstens 64 Zeichen lang sein`),
+    // D-126: the overnight part may carry its own receipt and then becomes its
+    // own booking/eigenbeleg. Without the toggle it stays part of the trip.
+    nightOwnReceipt: z.boolean(),
+    nightReceiptNo: z.string().max(64, t`Die Belegnummer darf höchstens 64 Zeichen lang sein`),
+}).superRefine((values, ctx) => {
+    if (!values.nightOwnReceipt) return;
+
+    if (values.nightReceiptNo.trim() === '') {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['nightReceiptNo'],
+            message: t`Bitte eine Belegnummer für die Übernachtung angeben.`,
+        });
+    } else if (values.nightReceiptNo.trim() === values.receiptNo.trim()) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['nightReceiptNo'],
+            message: t`Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden.`,
+        });
+    }
 });
 
 type TravelFormValues = z.infer<ReturnType<typeof createTravelSchema>>;
@@ -77,6 +97,8 @@ const INITIAL: TravelFormValues = {
     businessShare: '100',
     purpose: 'Geschäftlich',
     receiptNo: '',
+    nightOwnReceipt: false,
+    nightReceiptNo: '',
 };
 
 // The receipt number belongs to the save step: editing it must not invalidate
@@ -115,6 +137,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const vehicleInput = useWatch({control, name: 'vehicle'});
     const purpose = useWatch({control, name: 'purpose'});
     const receiptNo = useWatch({control, name: 'receiptNo'});
+    const nightOwnReceipt = useWatch({control, name: 'nightOwnReceipt'});
+    const nightReceiptNo = useWatch({control, name: 'nightReceiptNo'});
     const daysInput = useWatch({control, name: 'days'});
     const vehicle = vehicleInput === '' ? (vehicles[0]?.name ?? '') : vehicleInput;
     // #144: a vehicle that is not in `reference.vehicle_types` has no rate in
@@ -125,6 +149,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const isPrivate = purpose === 'Privat';
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const receiptNoValid = receiptNo.trim() !== '';
+    const nightReceiptValid = !nightOwnReceipt
+        || (nightReceiptNo.trim() !== '' && nightReceiptNo.trim() !== receiptNo.trim());
     // #142: EUE-070 caps the day allowance at five days and the night
     // allowance at 15 nights; the amounts shown are the capped server values.
     const daysCount = Number(daysInput);
@@ -136,7 +162,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     // The calculate button needs the trip facts, the save button additionally
     // a receipt number (EUE-077); a disabled button blocks the request.
     const canCalculate = isValid && vehicle !== '' && !vehicleUnknown;
-    const canSave = canCalculate && receiptNoValid;
+    const canSave = canCalculate && receiptNoValid && nightReceiptValid;
 
     // A changed input invalidates the displayed calculation: the guided flow is
     // calculate → check → save, never "save what was shown before".
@@ -184,6 +210,14 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         try {
             const response = await calculateEaTravel(travelInput(values));
             setResult(response);
+            // The overnight fields disappear when the new calculation has no
+            // night part. Unmounted RHF fields keep their value, so reset both
+            // explicitly: otherwise a stale `nightReceiptNo` stays registered,
+            // keeps `canSave` true and would be sent without a visible field.
+            if (response.night_cents === 0) {
+                resetField('nightOwnReceipt');
+                resetField('nightReceiptNo');
+            }
         } catch {
             setResult(null);
             setError(t`Die Reisekosten konnten nicht berechnet werden. Prüfen Sie Fahrzeug, Land und Zeitraum und versuchen Sie es erneut.`);
@@ -200,10 +234,22 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         setSaveMessage(null);
 
         try {
-            await createEaTravelTrip({...travelInput(values), receipt_no: values.receiptNo.trim()});
+            await createEaTravelTrip({
+                ...travelInput(values),
+                receipt_no: values.receiptNo.trim(),
+                // Only send the overnight receipt when the shown calculation
+                // actually has a night part and the toggle is set. A stale
+                // form value from an earlier calculation must not reach the
+                // API (it would answer 422 without a visible field).
+                night_receipt_no: result.night_cents > 0 && values.nightOwnReceipt
+                    ? values.nightReceiptNo.trim()
+                    : null,
+            });
             setResult(null);
             resetField('receiptNo');
-            setSaveMessage(t`Reise gespeichert.`);
+            resetField('nightReceiptNo');
+            resetField('nightOwnReceipt');
+            setSaveMessage(t`Reise gespeichert und gebucht.`);
             await trips.mutate();
         } catch {
             setSaveError(t`Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer – sie darf nur einmal vergeben sein – und versuchen Sie es erneut.`);
@@ -398,7 +444,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         <div className="mt-6 border-t border-base-300 pt-4">
                             <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
                             <p className="text-sm opacity-70 mt-1">
-                                <Trans>Die Reise wird als Ausgabe für {monthLabel} {year} gebucht. Die Belegnummer ist Pflicht.</Trans>
+                                <Trans>Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben.</Trans>
                             </p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
                                 <label className="form-control">
@@ -407,6 +453,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                         type="text"
                                         className="input input-bordered"
                                         maxLength={64}
+                                        aria-label={t`Belegnummer`}
                                         {...register('receiptNo')}
                                         required
                                     />
@@ -417,6 +464,45 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     )}
                                     {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                                 </label>
+
+                                {result.night_cents > 0 && (
+                                    <div className="rounded-box border border-base-300 bg-base-200 p-3 md:col-span-2">
+                                        <label className="label cursor-pointer justify-start gap-3 p-0">
+                                            <input
+                                                type="checkbox"
+                                                className="checkbox checkbox-primary"
+                                                {...register('nightOwnReceipt', {
+                                                    onChange: (event) => {
+                                                        if (!event.target.checked) setValue('nightReceiptNo', '');
+                                                    },
+                                                })}
+                                            />
+                                            <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
+                                        </label>
+                                        <p className="text-xs opacity-70 mt-1">
+                                            <Trans>Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise.</Trans>
+                                        </p>
+                                        {nightOwnReceipt && (
+                                            <label className="form-control mt-3">
+                                                <span className="label-text"><Trans>Belegnummer Übernachtung</Trans></span>
+                                                <input
+                                                    type="text"
+                                                    className="input input-bordered"
+                                                    maxLength={64}
+                                                    aria-label={t`Belegnummer Übernachtung`}
+                                                    {...register('nightReceiptNo')}
+                                                    required
+                                                />
+                                                {!nightReceiptValid && (
+                                                    <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-night-receipt-error">
+                                                        <Trans>Bitte eine eigene Belegnummer für die Übernachtung angeben.</Trans>
+                                                    </span>
+                                                )}
+                                                {errors.nightReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.nightReceiptNo.message}</span>}
+                                            </label>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {saveError && (

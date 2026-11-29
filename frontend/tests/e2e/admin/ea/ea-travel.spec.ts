@@ -51,11 +51,11 @@ test.describe('Reisekosten speichern (D-99)', () => {
         await expect(main.getByTestId('ea-travel-receipt-error')).toContainText('Bitte eine Belegnummer angeben.');
 
         const receiptNo = `E2E-${Date.now()}`;
-        await main.getByLabel('Belegnummer').fill(receiptNo);
+        await main.getByLabel('Belegnummer', {exact: true}).fill(receiptNo);
         await expect(saveButton).toBeEnabled();
         await saveButton.click();
 
-        await expect(main.getByText('Reise gespeichert.')).toBeVisible();
+        await expect(main.getByText('Reise gespeichert und gebucht.')).toBeVisible();
         const row = main.getByRole('row', { name: new RegExp(receiptNo) });
         await expect(row).toBeVisible();
         await expect(row).toContainText('Österreich');
@@ -93,10 +93,10 @@ test.describe('Reisekosten speichern (D-99)', () => {
         await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
 
         const receiptNo = `E2E-PRIVAT-${Date.now()}`;
-        await main.getByLabel('Belegnummer').fill(receiptNo);
+        await main.getByLabel('Belegnummer', {exact: true}).fill(receiptNo);
         await main.getByRole('button', { name: 'Reise speichern', exact: true }).click();
 
-        await expect(main.getByText('Reise gespeichert.')).toBeVisible();
+        await expect(main.getByText('Reise gespeichert und gebucht.')).toBeVisible();
         const row = main.getByRole('row', { name: new RegExp(receiptNo) });
         await expect(row).toBeVisible();
         // Privat bleibt der abziehbare Betriebsanteil bei 0,00 €; die Gesamt-
