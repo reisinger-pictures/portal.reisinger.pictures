@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Ea\Domain\E1Statement;
-use App\Models\EaEntry;
 use App\Models\Setting;
 use App\Services\Ea\EaKindService;
 
 /**
- * D-107: die Kategorie ist der Name der gewählten Einnahmen-/Ausgabenart aus
- * dem Katalog. Die API lehnt Freitexte, abweichende Kategorien, fehlende
- * Beschreibungen und unbekannte USt-Arten mit einem deutschen Feldfehler ab;
- * Kategorie und Kennzahl werden aus derselben Katalogzeile abgeleitet.
+ * D-107/D-119: die Kategorie ist der Name der gewählten Einnahmen-/Ausgabenart
+ * aus dem Katalog und **Pflicht** — kein Freitext. Die API lehnt fehlende oder
+ * abweichende Kategorien, Freitexte, fehlende Beschreibungen und unbekannte
+ * USt-Arten mit einem deutschen Feldfehler ab; Kategorie und Kennzahl werden
+ * aus derselben Katalogzeile abgeleitet.
  */
 class EaEntryValidationApiTest extends EaBookkeepingTestCase
 {
@@ -28,7 +28,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 19,
             'direction' => 'expense',
-            'kind_type' => 'Software',
+            'kind_type' => 'Software', 'category' => 'Software',
             'description' => 'Software-Abo',
             'business_share' => 100,
             'amount_cents' => 1990,
@@ -42,7 +42,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $response = $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Freitext-XYZ',
+                'kind_type' => 'Freitext-XYZ', 'category' => 'Freitext-XYZ',
                 'receipt_no' => 'B-2026-UNKNOWN',
             ]))
             ->assertUnprocessable()
@@ -52,7 +52,24 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 0);
     }
 
-    public function test_a_deviating_category_is_rejected_while_a_missing_one_is_derived(): void
+    /** D-119: die Kategorie ist Pflicht und muss der Katalogname sein. */
+    public function test_a_missing_category_is_rejected(): void
+    {
+        $token = $this->tokenFor();
+        $payload = $this->payload();
+        unset($payload['category']);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/entries', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('category');
+
+        $this->assertStringContainsString('Kategorie', (string) $response->json('errors.category.0'));
+        $this->assertDatabaseCount('ea_entries', 0);
+    }
+
+    /** D-119: ein abweichender Wert bleibt 422, auch wenn er ein Katalogname ist. */
+    public function test_a_deviating_category_is_rejected(): void
     {
         $token = $this->tokenFor();
 
@@ -65,17 +82,6 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
             ->assertJsonValidationErrors('category');
 
         $this->assertDatabaseCount('ea_entries', 0);
-
-        $response = $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/entries', $this->payload([
-                'receipt_no' => 'B-2026-DERIVED',
-            ]))
-            ->assertCreated()
-            ->assertJsonPath('entry.kind_type', 'Software')
-            ->assertJsonPath('entry.category', 'Software')
-            ->assertJsonPath('entry.e1a_code', '9190');
-
-        $this->assertSame('Software', EaEntry::findOrFail($response->json('entry.id'))->category);
     }
 
     public function test_a_missing_description_is_rejected(): void
@@ -119,7 +125,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Reisen/Diäten',
+                'kind_type' => 'Reisen/Diäten', 'category' => 'Reisen/Diäten',
                 'description' => 'Korrektur Reisekosten',
                 'business_share' => 50,
                 'amount_cents' => -500,
@@ -152,7 +158,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Kamera S',
+                'kind_type' => 'Kamera S', 'category' => 'Kamera S',
                 'receipt_no' => 'B-2026-FOREIGN-KIND',
             ]))
             ->assertUnprocessable()
@@ -160,7 +166,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Kamera R',
+                'kind_type' => 'Kamera R', 'category' => 'Kamera R',
                 'receipt_no' => 'B-2026-OWN-KIND',
             ]))
             ->assertCreated()
@@ -176,7 +182,9 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Laptop 40% privat',
+                // D-119: die Kategorie ist der kanonische Katalogname; der
+                // Alias bleibt als `kind_type` auflösbar.
+                'kind_type' => 'Laptop 40% privat', 'category' => 'Laptop',
                 'description' => 'Anschaffung Laptop',
                 'business_share' => 60,
                 'receipt_no' => 'B-2026-ALIAS',
@@ -203,7 +211,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
         $rental = $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
                 'direction' => 'income',
-                'kind_type' => 'Mieteinnahmen',
+                'kind_type' => 'Mieteinnahmen', 'category' => 'Mieteinnahmen',
                 'description' => 'Mieteinnahmen Mai',
                 'receipt_no' => 'B-2026-E1B',
             ]))
@@ -213,7 +221,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
         $ordinary = $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
                 'direction' => 'income',
-                'kind_type' => 'Honorare',
+                'kind_type' => 'Honorare', 'category' => 'Honorare',
                 'description' => 'Honorar Mai',
                 'receipt_no' => 'B-2026-E1A',
             ]))
@@ -256,7 +264,7 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
         foreach (['expense', 'income'] as $direction) {
             $this->withHeaders($this->bearer($token))
                 ->postJson('/api/management/ea/entries', $this->payload([
-                    'kind_type' => 'Material',
+                    'kind_type' => 'Material', 'category' => 'Material',
                     'direction' => $direction,
                     'receipt_no' => 'B-2026-DUAL-'.$direction,
                 ]))

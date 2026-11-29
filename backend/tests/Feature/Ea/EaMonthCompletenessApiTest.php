@@ -40,7 +40,7 @@ class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
             'year' => $year,
             'month' => $month,
             'direction' => 'expense',
-            'kind_type' => 'Material',
+            'kind_type' => 'Material', 'category' => 'Material',
             'e1a_code' => '9230',
             'business_share' => 100,
             'amount_cents' => 1000,

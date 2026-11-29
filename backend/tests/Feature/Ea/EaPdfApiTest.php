@@ -31,7 +31,7 @@ class EaPdfApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
-            'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 100000, 'business_amount_cents' => 100000,
             'receipt_no' => 'R-MONTHLY',
             'description' => 'MONTHLY_MARKER_XYZ',
@@ -45,7 +45,7 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         ]);
         EaEntry::create([
             'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'direction' => 'income',
-            'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 999999, 'business_amount_cents' => 999999,
             'description' => 'FOREIGN_MONTHLY_XYZ',
         ]);

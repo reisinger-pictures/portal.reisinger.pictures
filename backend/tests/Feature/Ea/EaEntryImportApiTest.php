@@ -241,7 +241,7 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         EaEntry::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'expense', 'kind_type' => 'Software', 'business_share' => 100,
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software', 'business_share' => 100,
             'amount_cents' => 350, 'business_amount_cents' => 350, 'receipt_no' => 'R 4',
         ]);
 
@@ -268,7 +268,7 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         EaEntry::create([
             'brand' => self::OTHER_BRAND,
             'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'business_share' => 100,
+            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung', 'business_share' => 100,
             'amount_cents' => 1000, 'business_amount_cents' => 1000, 'receipt_no' => 'R-5',
         ]);
 
@@ -313,6 +313,31 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         $this->assertSame('Drucker', $entry->kind_type);
         $this->assertSame('Drucker', $entry->category);
         $this->assertSame('R-LEGACY', $entry->receipt_no);
+    }
+
+    /**
+     * D-119: im CSV-Import bleibt die Kategorie aus der Art abgeleitet; die
+     * Pflicht der interaktiven Schreibpfade gilt hier nicht als Zeilenfehler.
+     */
+    public function test_import_derives_the_required_category_from_the_kind(): void
+    {
+        $token = $this->tokenFor();
+        $csv = implode("\n", [
+            'Datum;Richtung;Buchungsart;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
+            '05.05.2026;Ausgabe;Software;Abo;19,90;100;R-NOCAT',
+        ]);
+
+        $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
+            'file' => UploadedFile::fake()->createWithContent('buchungen.csv', $csv),
+            'year' => 2026,
+            'month' => 5,
+        ])
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('skipped', 0);
+
+        $entry = EaEntry::forCurrentBrand()->firstOrFail();
+        $this->assertSame($entry->kind_type, $entry->category);
     }
 
     /** D-107: eine unbekannte Kategorie ist ein Zeilenfehler, kein 9230-Fallback. */

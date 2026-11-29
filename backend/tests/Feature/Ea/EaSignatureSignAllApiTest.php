@@ -32,7 +32,7 @@ class EaSignatureSignAllApiTest extends EaBookkeepingTestCase
             'month' => $month,
             'day' => 4,
             'direction' => 'expense',
-            'kind_type' => 'Software',
+            'kind_type' => 'Software', 'category' => 'Software',
             'business_share' => 100,
             'amount_cents' => 1000,
             'business_amount_cents' => 1000,

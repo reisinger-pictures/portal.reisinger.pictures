@@ -44,7 +44,7 @@ class EaWarehouseKindValidationApiTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 5,
             'direction' => 'expense',
-            'kind_type' => 'Wareneinkäufe',
+            'kind_type' => 'Wareneinkäufe', 'category' => 'Wareneinkäufe',
             'business_share' => 60,
             'amount_cents' => 1250,
             'business_amount_cents' => 750,

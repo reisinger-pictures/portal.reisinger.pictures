@@ -39,7 +39,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         $asset = $this->createAsset('Belegwechsel-Gut', 70, '2026-05-04', 'LIFE-ALT-1');
 
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
-        $this->assertDatabaseHas('ea_entries', ['receipt_no' => 'LIFE-ALT-1', 'kind_type' => 'Entnahme']);
+        $this->assertDatabaseHas('ea_entries', ['receipt_no' => 'LIFE-ALT-1', 'kind_type' => 'Entnahme', 'category' => 'Entnahme']);
 
         $response = $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$asset->id,

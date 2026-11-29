@@ -134,13 +134,13 @@ class EaPaymentReconciliationApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Honorar', 'e1a_code' => '9040',
+            'direction' => 'income', 'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040',
             'payment_method' => 'Bankkonto', 'business_share' => 50,
             'amount_cents' => 100000, 'business_amount_cents' => 50000,
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 6, 'day' => 5,
-            'direction' => 'expense', 'kind_type' => 'Büro', 'e1a_code' => '9230',
+            'direction' => 'expense', 'kind_type' => 'Büro', 'category' => 'Büro', 'e1a_code' => '9230',
             'payment_method' => 'Bankkonto', 'business_share' => 20,
             'amount_cents' => 25000, 'business_amount_cents' => 5000,
         ]);
@@ -170,7 +170,7 @@ class EaPaymentReconciliationApiTest extends EaBookkeepingTestCase
         ] as [$method, $direction, $amount]) {
             EaEntry::create([
                 'brand' => $brand, 'year' => 2026, 'month' => 3, 'day' => 5,
-                'direction' => $direction, 'kind_type' => 'Buchung', 'e1a_code' => '9040',
+                'direction' => $direction, 'kind_type' => 'Buchung', 'category' => 'Buchung', 'e1a_code' => '9040',
                 'payment_method' => $method, 'business_share' => 100,
                 'amount_cents' => $amount, 'business_amount_cents' => $amount,
             ]);
@@ -207,13 +207,13 @@ class EaPaymentReconciliationApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Honorar', 'e1a_code' => '9040',
+            'direction' => 'income', 'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040',
             'payment_method' => 'Bankkonto', 'business_share' => 100,
             'amount_cents' => 100000, 'business_amount_cents' => 100000,
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 6,
-            'direction' => 'expense', 'kind_type' => 'Büro', 'e1a_code' => '9230',
+            'direction' => 'expense', 'kind_type' => 'Büro', 'category' => 'Büro', 'e1a_code' => '9230',
             'payment_method' => 'Bankkonto', 'business_share' => 100,
             'amount_cents' => 25000, 'business_amount_cents' => 25000,
         ]);

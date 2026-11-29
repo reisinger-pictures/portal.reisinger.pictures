@@ -44,7 +44,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 4,
             'direction' => 'expense',
-            'kind_type' => 'Software',
+            'kind_type' => 'Software', 'category' => 'Software',
             'business_share' => 100,
             'amount_cents' => 1000,
             'business_amount_cents' => 1000,
@@ -359,7 +359,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         return EaEntry::create([
             'brand' => $brand,
             'year' => $year, 'month' => $month, 'day' => 5,
-            'direction' => 'expense', 'kind_type' => 'Porto', 'business_share' => 100,
+            'direction' => 'expense', 'kind_type' => 'Porto', 'category' => 'Porto', 'business_share' => 100,
             'amount_cents' => 350, 'business_amount_cents' => 350, 'receipt_no' => $receiptNo,
         ]);
     }

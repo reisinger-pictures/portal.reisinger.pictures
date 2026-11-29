@@ -86,7 +86,7 @@ class EaDocumentEncryptionApiTest extends EaBookkeepingTestCase
         $brand = BrandRegistry::currentId();
         $attributes = [
             'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'expense', 'kind_type' => 'Porto', 'business_share' => 100,
+            'direction' => 'expense', 'kind_type' => 'Porto', 'category' => 'Porto', 'business_share' => 100,
             'amount_cents' => 350, 'business_amount_cents' => 350, 'receipt_no' => 'R-100',
         ];
 

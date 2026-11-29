@@ -147,7 +147,9 @@ class EaEntryController extends Controller
             $candidate = $this->csvEntryData($values, $defaultYear, $defaultMonth);
 
             try {
-                $validated = $this->validateEntry(Request::create('/ea/import-row', 'POST', $candidate), null);
+                // D-119: der CSV-Import leitet die Kategorie weiterhin aus der
+                // Art ab; die Pflicht gilt für die interaktiven Schreibpfade.
+                $validated = $this->validateEntry(Request::create('/ea/import-row', 'POST', $candidate), null, true);
             } catch (ValidationException $e) {
                 $messages = [];
                 foreach ($e->errors() as $fieldErrors) {
@@ -490,20 +492,28 @@ class EaEntryController extends Controller
     }
 
     /**
+     * @param  bool  $deriveCategory  CSV-Import (D-119): die Kategorie wird aus
+     *                                der Art abgeleitet, statt als Pflichtfeld
+     *                                in der Zeile zu stehen.
      * @return array<string, mixed>
      */
-    private function validateEntry(Request $request, ?EaEntry $entry): array
+    private function validateEntry(Request $request, ?EaEntry $entry, bool $deriveCategory = false): array
     {
+        $categoryRule = $deriveCategory
+            ? ['nullable', 'string', 'max:190']
+            : ['required', 'string', 'max:190'];
+
         $data = $request->validate([
             'year' => $this->yearRule(true),
             'month' => 'required|integer|min:1|max:12',
             'day' => 'required|integer|min:1|max:31',
             'direction' => 'required|in:income,expense',
             'kind_type' => 'required|string|max:190',
-            // D-107: die Kategorie ist Pflicht, wird aber serverseitig aus der
-            // Katalogart gesetzt. Ein mitgesendeter, abweichender Wert ist ein
-            // 422; ein fehlender Wert ist erlaubt.
-            'category' => ['nullable', 'string', 'max:190'],
+            // D-119: die Kategorie ist Pflicht und ausschließlich der
+            // Katalogname der gewählten Art — kein Freitext. Fehlt sie, ist
+            // das ein 422; ein abweichender Wert ebenfalls. Gespeichert wird
+            // immer der kanonische Name der Katalogzeile.
+            'category' => $categoryRule,
             'description' => 'required|string|max:190',
             'e1a_code' => 'nullable|string|max:8',
             'business_share' => 'required|integer|min:0|max:100|multiple_of:5',
@@ -532,10 +542,10 @@ class EaEntryController extends Controller
                 },
             ],
             'note' => 'nullable|string|max:2000',
-            // #172: the owner's own receipt number; free text, independent of
-            // the required system/booking `receipt_no`. Trimmed to null when
-            // blank so "empty" has one representation.
             'own_receipt_no' => 'nullable|string|max:64',
+        ], [
+            // D-119: die API antwortet auf Deutsch; die Kategorie ist Pflicht.
+            'category.required' => 'Bitte eine Kategorie angeben — den Katalognamen der gewählten Einnahmen- oder Ausgabenart.',
         ]);
 
         if (array_key_exists('own_receipt_no', $data)) {

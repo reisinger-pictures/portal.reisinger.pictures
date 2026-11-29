@@ -234,7 +234,7 @@ final class JournalRules
                 $category === ''
                     ? '⚠ Kategorie fehlt.'
                     : '⚠ Kategorie passt nicht zur Buchungsart.',
-                'Bitte die Kategorie aus der gewählten Einnahmen- oder Ausgabenart übernehmen; sonst gilt der Fallback-Code.',
+                'Bitte eine Kategorie angeben — den Katalognamen der gewählten Einnahmen- oder Ausgabenart (D-119).',
             );
 
         if (trim((string) ($entry['description'] ?? '')) === '') {

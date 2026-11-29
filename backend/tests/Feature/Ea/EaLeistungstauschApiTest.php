@@ -60,7 +60,7 @@ class EaLeistungstauschApiTest extends EaBookkeepingTestCase
             'month' => 3,
             'day' => 12,
             'direction' => 'expense',
-            'kind_type' => 'Leistungstausch',
+            'kind_type' => 'Leistungstausch', 'category' => 'Leistungstausch',
             'description' => 'Tausch Fotoshooting gegen Webdesign',
             'business_share' => 60,
             'amount_cents' => 5000,
@@ -351,7 +351,7 @@ class EaLeistungstauschApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->entryPayload([
-                'kind_type' => 'Dienstleistung',
+                'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
                 'direction' => 'expense',
                 'receipt_no' => 'LT-2026-104',
             ]))

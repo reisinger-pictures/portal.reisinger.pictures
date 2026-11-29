@@ -27,7 +27,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 19,
             'direction' => 'expense',
-            'kind_type' => 'Software',
+            'kind_type' => 'Software', 'category' => 'Software',
             'description' => 'Software-Abo',
             'business_share' => 100,
             'amount_cents' => 1000,
@@ -113,7 +113,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Dienstleistung',
+                'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
                 'direction' => 'expense',
             ]))
             ->assertUnprocessable()
@@ -123,7 +123,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Dienstleistung',
+                'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
                 'direction' => 'income',
             ]))
             ->assertCreated()
@@ -139,7 +139,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Software',
+                'kind_type' => 'Software', 'category' => 'Software',
                 'direction' => 'income',
             ]))
             ->assertUnprocessable()
@@ -156,7 +156,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Freitext-XYZ',
+                'kind_type' => 'Freitext-XYZ', 'category' => 'Freitext-XYZ',
                 'direction' => 'expense',
             ]))
             ->assertUnprocessable()

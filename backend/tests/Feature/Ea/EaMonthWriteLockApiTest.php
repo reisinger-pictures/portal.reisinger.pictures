@@ -60,7 +60,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 4,
             'direction' => 'expense',
-            'kind_type' => 'Software',
+            'kind_type' => 'Software', 'category' => 'Software',
             'description' => 'Wartung',
             'business_share' => 100,
             'amount_cents' => 1000,

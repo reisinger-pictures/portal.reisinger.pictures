@@ -27,7 +27,7 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
                 'month' => 3,
                 'day' => 14,
                 'direction' => 'expense',
-                'kind_type' => 'Reisen/Diäten',
+                'kind_type' => 'Reisen/Diäten', 'category' => 'Reisen/Diäten',
                 'description' => 'Korrektur Reisekosten',
                 'e1a_code' => '9160',
                 'business_share' => 100,
@@ -59,7 +59,7 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
                 'month' => 3,
                 'day' => 15,
                 'direction' => 'expense',
-                'kind_type' => 'Reisen/Diäten',
+                'kind_type' => 'Reisen/Diäten', 'category' => 'Reisen/Diäten',
                 'description' => 'Korrektur Reisekosten zum halben Anteil',
                 'e1a_code' => '9160',
                 'business_share' => 50,
@@ -92,7 +92,7 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
                 'month' => 3,
                 'day' => 10,
                 'direction' => 'income',
-                'kind_type' => 'Dienstleistung',
+                'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
                 'description' => 'Korrektur Honorar',
                 'e1a_code' => '9040',
                 'business_share' => 100,
@@ -117,7 +117,7 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
                 'month' => 4,
                 'day' => 1,
                 'direction' => 'expense',
-                'kind_type' => 'Büromaterialien',
+                'kind_type' => 'Büromaterialien', 'category' => 'Büromaterialien',
                 'description' => 'Büromaterialien ohne Betrag',
                 'e1a_code' => '9230',
                 'business_share' => 100,
@@ -135,7 +135,7 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
                 'month' => 4,
                 'day' => 2,
                 'direction' => 'expense',
-                'kind_type' => 'Büromaterialien',
+                'kind_type' => 'Büromaterialien', 'category' => 'Büromaterialien',
                 'description' => 'Büromaterialien zum halben Anteil',
                 'e1a_code' => '9230',
                 'business_share' => 50,
@@ -154,7 +154,7 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
         $brand = BrandRegistry::currentId();
 
         foreach ([
-            ['direction' => 'income', 'kind_type' => 'Dienstleistung', 'e1a_code' => '9040', 'amount_cents' => 100000],
+            ['direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung', 'e1a_code' => '9040', 'amount_cents' => 100000],
             ['direction' => 'expense', 'kind_type' => 'Büromaterialien', 'e1a_code' => '9230', 'amount_cents' => 20000],
             ['direction' => 'expense', 'kind_type' => 'Reisen/Diäten', 'e1a_code' => '9160', 'amount_cents' => -7000],
         ] as $row) {

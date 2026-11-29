@@ -148,6 +148,11 @@ class JournalRulesTest extends TestCase
             'description' => 'Abo', 'receipt_no' => 'R-3', 'business_share' => 100,
         ]);
         $this->assertFalse($this->checkByCode($mismatch, 'CATEGORY')['ok']);
+        // D-119: der Hinweis verlangt eine Kategorie, nicht eine Art.
+        $this->assertStringContainsString(
+            'Bitte eine Kategorie angeben',
+            $this->checkByCode($mismatch, 'CATEGORY')['hint'],
+        );
 
         foreach (JournalRules::SYSTEM_NAMES as $category) {
             $system = JournalRules::checks([

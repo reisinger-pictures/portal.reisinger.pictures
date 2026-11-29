@@ -277,7 +277,7 @@ class EaInvoiceTakeoverTest extends EaBookkeepingTestCase
                 'month' => 5,
                 'day' => 4,
                 'direction' => 'income',
-                'kind_type' => 'Dienstleistung',
+                'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
                 'business_share' => 100,
                 'amount_cents' => 999,
                 'business_amount_cents' => 999,

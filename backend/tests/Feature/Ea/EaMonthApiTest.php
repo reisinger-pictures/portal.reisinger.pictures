@@ -28,12 +28,12 @@ class EaMonthApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'business_share' => 100,
+            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung', 'business_share' => 100,
             'amount_cents' => 12000, 'business_amount_cents' => 12000,
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 6,
-            'direction' => 'expense', 'kind_type' => 'Software', 'business_share' => 50,
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software', 'business_share' => 50,
             'amount_cents' => 4000, 'business_amount_cents' => 2000,
         ]);
         EaWarehouseEntry::create([
@@ -225,17 +225,17 @@ class EaMonthApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
-            'kind_type' => 'Dienstleistung', 'e1a_code' => '9040', 'business_share' => 100,
+            'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 50000, 'business_amount_cents' => 50000, 'receipt_no' => 'R-INC',
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
-            'kind_type' => 'Software', 'e1a_code' => '9230', 'business_share' => 100,
+            'kind_type' => 'Software', 'category' => 'Software', 'e1a_code' => '9230', 'business_share' => 100,
             'amount_cents' => 2000, 'business_amount_cents' => 2000, 'receipt_no' => 'R-SOFT',
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
-            'kind_type' => 'Ware', 'e1a_code' => '9230', 'business_share' => 100,
+            'kind_type' => 'Ware', 'category' => 'Ware', 'e1a_code' => '9230', 'business_share' => 100,
             'amount_cents' => 10000, 'business_amount_cents' => 10000, 'receipt_no' => 'R-IG',
             'vat_kind' => 'IG-Erwerb 20 %',
         ]);

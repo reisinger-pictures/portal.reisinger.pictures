@@ -196,7 +196,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         EaEntry::create([
             'brand' => self::OTHER_BRAND,
             'year' => 2026, 'month' => 1, 'day' => 15,
-            'direction' => 'income', 'kind_type' => 'Entnahme',
+            'direction' => 'income', 'kind_type' => 'Entnahme', 'category' => 'Entnahme',
             'business_share' => 100, 'amount_cents' => 168000,
             'business_amount_cents' => 168000, 'receipt_no' => 'ENT-4',
         ]);

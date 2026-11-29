@@ -29,7 +29,7 @@ class EaEntryCorrectableTest extends EaBookkeepingTestCase
             'month' => 5,
             'day' => 4,
             'direction' => 'income',
-            'kind_type' => 'Dienstleistung',
+            'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
             'e1a_code' => '9040',
             'business_share' => 100,
             'amount_cents' => 10000,
@@ -53,12 +53,12 @@ class EaEntryCorrectableTest extends EaBookkeepingTestCase
         $takenOver = $this->entry(['receipt_no' => 'P-2026-0001', 'external_id' => 'invoice:P-2026-0001']);
         $manualIncome = $this->entry(['receipt_no' => 'R-2']);
         $expense = $this->entry([
-            'direction' => 'expense', 'kind_type' => 'Software', 'e1a_code' => '9190',
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software', 'e1a_code' => '9190',
             'receipt_no' => 'B-1',
         ]);
         // The prefix alone is not enough: an expense stays non-correctable.
         $expenseWithInvoiceId = $this->entry([
-            'direction' => 'expense', 'kind_type' => 'Software', 'e1a_code' => '9190',
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software', 'e1a_code' => '9190',
             'receipt_no' => 'B-2', 'external_id' => 'invoice:B-2',
         ]);
 

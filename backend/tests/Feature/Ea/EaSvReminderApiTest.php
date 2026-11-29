@@ -74,7 +74,7 @@ class EaSvReminderApiTest extends EaBookkeepingTestCase
         EaEntry::create([
             'brand' => self::OTHER_BRAND,
             'year' => 2026, 'month' => 6, 'day' => 15,
-            'direction' => 'expense', 'kind_type' => 'Pflichtversicherungen',
+            'direction' => 'expense', 'kind_type' => 'Pflichtversicherungen', 'category' => 'Pflichtversicherungen',
             'e1a_code' => '9225', 'business_share' => 100,
             'amount_cents' => 3885, 'business_amount_cents' => 3885,
         ]);
@@ -162,7 +162,7 @@ class EaSvReminderApiTest extends EaBookkeepingTestCase
         return EaEntry::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026, 'month' => $month, 'day' => 15,
-            'direction' => 'expense', 'kind_type' => 'Pflichtversicherungen',
+            'direction' => 'expense', 'kind_type' => 'Pflichtversicherungen', 'category' => 'Pflichtversicherungen',
             'e1a_code' => $code, 'business_share' => 100,
             'amount_cents' => $cents, 'business_amount_cents' => $cents,
         ]);

@@ -35,18 +35,18 @@ class EaSummaryApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
-            'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 200000, 'business_amount_cents' => 200000,
             'ea_customer_id' => $customer->id, 'ea_project_id' => $project->id,
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
-            'kind_type' => 'SV', 'e1a_code' => '9225', 'business_share' => 100,
+            'kind_type' => 'SV', 'category' => 'SV', 'e1a_code' => '9225', 'business_share' => 100,
             'amount_cents' => 10000, 'business_amount_cents' => 10000,
         ]);
         EaEntry::create([
             'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'direction' => 'income',
-            'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 999999, 'business_amount_cents' => 999999,
         ]);
 
@@ -109,12 +109,12 @@ class EaSummaryApiTest extends EaBookkeepingTestCase
 
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'income',
-            'kind_type' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040', 'business_share' => 100,
             'amount_cents' => 200000, 'business_amount_cents' => 200000,
         ]);
         EaEntry::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'direction' => 'expense',
-            'kind_type' => 'SV', 'e1a_code' => '9225', 'business_share' => 100,
+            'kind_type' => 'SV', 'category' => 'SV', 'e1a_code' => '9225', 'business_share' => 100,
             'amount_cents' => 10000, 'business_amount_cents' => 10000,
         ]);
         EaAsset::create([

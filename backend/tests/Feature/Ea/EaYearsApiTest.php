@@ -61,7 +61,7 @@ class EaYearsApiTest extends EaBookkeepingTestCase
         foreach ([[2024, 3], [2026, 5], [2026, 11]] as [$year, $month]) {
             EaEntry::create([
                 'brand' => $brand, 'year' => $year, 'month' => $month, 'day' => 5,
-                'direction' => 'income', 'kind_type' => 'Dienstleistung', 'business_share' => 100,
+                'direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung', 'business_share' => 100,
                 'amount_cents' => 10000, 'business_amount_cents' => 10000,
             ]);
         }
@@ -69,7 +69,7 @@ class EaYearsApiTest extends EaBookkeepingTestCase
         // Buchung eines fremden Brands darf die aktiven Jahre nicht beeinflussen.
         EaEntry::create([
             'brand' => self::OTHER_BRAND, 'year' => 2025, 'month' => 1, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'business_share' => 100,
+            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung', 'business_share' => 100,
             'amount_cents' => 10000, 'business_amount_cents' => 10000,
         ]);
 
