@@ -37,6 +37,7 @@ const baseDocument = (overrides: Partial<EaDocument> = {}): EaDocument => ({
     allocated_cents: 0,
     remaining_cents: null,
     positions: [],
+    ocr: null,
     ...overrides,
 });
 

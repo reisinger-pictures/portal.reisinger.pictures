@@ -195,6 +195,7 @@ describe('EaSignaturePanel — Vollständigkeits-Vorprüfung (#123)', () => {
         allocated_cents: 0,
         remaining_cents: null,
         positions: [],
+        ocr: null,
         ...overrides,
     });
 

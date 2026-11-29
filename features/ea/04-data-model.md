@@ -418,6 +418,33 @@ Bezahlt-Schalten-Aufruf ist ein No-Op und erzeugt keine zweite Buchung.
 **Backfill.** Keiner: neue Tabelle, keine bestehenden Zeilen. **Rollback.**
 `down()` ist leer; wie bei allen V-Migrationen wird er nicht ausgeführt.
 
+### Schema-Entscheidung V078 (gespeicherte OCR-Analyse je Beleg, #183)
+
+**Entscheidung (2026-11-29):** Die OCR war beratend **und flüchtig** — ihre
+Hinweise lebten nur im Browser und ein Reload verlor sie. Die Analyse wird
+deshalb gespeichert, ohne dass sie zur Buchung wird: sie schreibt weder
+`ea_entries` noch zusätzliche Audit-Einträge und verändert den Entwurf nicht.
+
+**Schema.** Neue Tabelle `ea_document_ocr_analyses` mit `id`, `brand` (Index),
+`ea_document_id` (**FK** `ea_documents`, `cascadeOnDelete`), `draft_kind`
+(nullable, 32), `status` (24: `ok|deviation|unclear|unsupported`),
+`reason_code` (nullable, 24: `raster|too_large|environment|no_text|mime`),
+`reason` (nullable, 500, deutsche Begründung), `text` (nullable),
+`external_receipt_no` (nullable, 64 — **nur** die im Beleg gedruckte Nummer,
+nie die eigene `ea_documents.receipt_no`), `document_date` (nullable),
+`amount_cents` (nullable bigint, Whole Cents), `expected_amount_cents`
+(nullable), `expected_date` (nullable), `candidates` (nullable JSON) und
+`checked_at` (nullable Timestamp) sowie Zeitstempel. **Unique** über
+`(brand, ea_document_id)`: ein Beleg hat genau eine Analyse, eine erneute
+Prüfung schreibt dieselbe Zeile fort.
+
+**Backfill.** Keiner. Bestehende Belege haben keine Analyse; `GET
+/ea/documents` liefert für sie `ocr: null`, bis eine Prüfung läuft.
+
+**Rollback.** `down()` ist leer; wie bei allen V-Migrationen wird er nicht
+ausgeführt. Ein Rollback würde nur die gespeicherten Analysen verlieren — die
+Belege und Buchungen bleiben unberührt.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.

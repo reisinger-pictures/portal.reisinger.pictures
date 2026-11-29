@@ -5,21 +5,16 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * #54 — E2E-Abdeckung für den OCR-Hinweis (D-82). Seit #160 verarbeitet der
- * Endpunkt auch PDF-Belege: die erste Seite wird mit poppler (`pdftoppm`)
- * gerastert und an Tesseract-deu gegeben. Der Test nutzt bewusst das PDF eines
- * Korrektur-Belegs; die Antwort ist beratend und hängt vom Deployment-Image ab.
+ * #54/#160/#183 — E2E-Abdeckung für die OCR-Analyse (D-82, #183). Seit #160
+ * verarbeitet der Endpunkt auch PDF-Belege: die erste Seite wird mit poppler
+ * (`pdftoppm`) gerastert und an Tesseract-deu gegeben. Der Test nutzt bewusst
+ * das PDF eines Korrektur-Belegs; die Antwort hängt vom Deployment-Image ab.
  *
- * Deshalb zwei zulässige Ausgänge, beide mit derselben Zeilenanzeige:
- *  - `supported: true` mit dem dokumentierten Antwort-Shape; die Zeile zeigt
- *    die erkannten Hinweise oder „Keine Hinweise erkannt" (Text-PDFs liefern in
- *    CI nicht immer alle Muster).
- *  - `supported: false` nur, wenn der Grund NICHT „OCR ist nur für Bildbelege"
- *    lautet — also ein echtes Umgebungs-/Dokumentproblem (z. B. fehlendes
- *    poppler im noch nicht neu gebauten Basis-Image), eine nicht rasterbare
- *    Seite, ein Raster über der Größenobergrenze oder eine gelesene, aber
- *    textlose erste Seite; und nicht die alte PDF-Ablehnung.
- * In beiden Fällen darf OCR keine Buchung anlegen (advisory-only).
+ * Seit #183 ist die Antwort gespeichert und typisiert: `{document, ocr}` mit
+ * `ocr.status` ∈ `ok|deviation|unclear|unsupported`. Die Zeile zeigt den
+ * deutschen Status unabhängig vom Ausgang; `unsupported` trägt den typisierten
+ * `reason_code` und den deutschen `reason`. In jedem Fall darf OCR keine
+ * Buchung anlegen (advisory-only).
  *
  * Flaky-Historie (siehe #54, CI 45221502609 / 45227149316 / 45229695573 /
  * 45231144898): ein has-Locator auf <main> statt auf der Zeile fand den
@@ -28,7 +23,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * (href enthält die Dokument-ID) als `ancestor::tr` bestimmt, wie in der
  * bewährten Signatur-Spec. Playwright läuft hostbedingt nur in CI (RAM-Policy).
  */
-test.describe('EAR Belege — OCR-Hinweis (#54, #160)', () => {
+test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
@@ -65,7 +60,7 @@ test.describe('EAR Belege — OCR-Hinweis (#54, #160)', () => {
         return body.entries.length;
     }
 
-    test('OCR-Hinweis zeigt die echte Antwort in der Belegzeile', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
+    test('OCR-Analyse zeigt die echte Antwort in der Belegzeile', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
         const main = await openBelege(page);
 
         const created = page.waitForResponse((response) =>
@@ -94,13 +89,17 @@ test.describe('EAR Belege — OCR-Hinweis (#54, #160)', () => {
         const ocrResponse = await ocr;
         expect(ocrResponse.status()).toBe(200);
         const ocrBody = await ocrResponse.json() as {
+            document: { id: number; ocr: { status: string } | null };
             ocr: {
-                supported: boolean;
-                reason?: string;
-                text?: string;
-                receipt_no?: string | null;
-                date?: string | null;
-                amount_cents?: number | null;
+                status: 'ok' | 'deviation' | 'unclear' | 'unsupported';
+                reason_code: string | null;
+                reason: string | null;
+                text: string | null;
+                external_receipt_no: string | null;
+                date: string | null;
+                amount_cents: number | null;
+                expected_amount_cents: number | null;
+                candidates: unknown[];
             };
         };
 
@@ -109,39 +108,30 @@ test.describe('EAR Belege — OCR-Hinweis (#54, #160)', () => {
         expect(ocrBody).not.toHaveProperty('entry');
         expect(await bookingCount(page)).toBe(before);
 
-        expect(typeof ocrBody.ocr.supported).toBe('boolean');
+        expect(['ok', 'deviation', 'unclear', 'unsupported']).toContain(ocrBody.ocr.status);
+        // Die gespeicherte Analyse kommt mit dem Beleg zurück (#183).
+        expect(ocrBody.document.ocr?.status).toBe(ocrBody.ocr.status);
 
         // Der Hinweis steht in DERSELBEN Zeile, adressiert über das dedizierte
-        // data-testid des Hinweis-Spans (nicht über beliebigen Zeilentext).
+        // data-testid des Analyse-Spans (nicht über beliebigen Zeilentext).
         const hint = row.getByTestId(`ea-document-ocr-${documentId}`);
+        await expect(hint).toBeVisible();
 
-        if (ocrBody.ocr.supported) {
-            expect(typeof ocrBody.ocr.text).toBe('string');
-            expect((ocrBody.ocr.text ?? '').length).toBeGreaterThan(0);
-            expect(ocrBody.ocr).toHaveProperty('receipt_no');
-            expect(ocrBody.ocr).toHaveProperty('date');
-            expect(ocrBody.ocr).toHaveProperty('amount_cents');
+        const statusLabel = ocrBody.ocr.status === 'ok' ? 'Betrag bestätigt'
+            : ocrBody.ocr.status === 'deviation' ? 'Abweichung zum Entwurf'
+                : ocrBody.ocr.status === 'unclear' ? 'Nicht eindeutig'
+                    : 'OCR nicht möglich';
+        await expect(hint).toHaveText(new RegExp(statusLabel));
 
-            await expect(hint).toBeVisible();
-            await expect(hint).toHaveText(/\S/);
-
-            const { receipt_no, date, amount_cents } = ocrBody.ocr;
-            if (receipt_no === null && date === null && amount_cents === null) {
-                // Ein gelesenes Text-PDF liefert nicht zwingend alle Muster.
-                await expect(hint).toHaveText('Keine Hinweise erkannt');
-            } else {
-                if (receipt_no) expect(await hint.textContent()).toContain(receipt_no);
-                if (date) expect(await hint.textContent()).toContain(date);
-            }
-        } else {
-            const reason = ocrBody.ocr.reason ?? '';
-            expect(reason).not.toBe('');
-            // Die alte PDF-Ablehnung ist überholt (#160): ein PDF ist ein
-            // unterstützter Belegtyp, ein `supported: false` darf nur noch ein
-            // echtes Umgebungs-/Dokumentproblem beschreiben.
-            expect(reason).not.toContain('OCR ist nur für Bildbelege');
-            await expect(hint).toBeVisible();
-            await expect(hint).toHaveText(reason);
+        if (ocrBody.ocr.status === 'unsupported') {
+            // Ein echter Umgebungs-/Dokumentgrund, nicht die alte PDF-Ablehnung.
+            expect(ocrBody.ocr.reason_code).not.toBeNull();
+            expect(ocrBody.ocr.reason ?? '').not.toBe('');
+            expect(ocrBody.ocr.reason ?? '').not.toContain('OCR ist nur für Bildbelege');
+            expect(await hint.textContent()).toContain(ocrBody.ocr.reason ?? '');
+        } else if (ocrBody.ocr.external_receipt_no !== null) {
+            // Die im Beleg gedruckte Nummer, niemals unsere `receipt_no`.
+            expect(await hint.textContent()).toContain(ocrBody.ocr.external_receipt_no);
         }
     });
 });

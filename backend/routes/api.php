@@ -382,6 +382,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/ea/month/create-year', [EaMonthController::class, 'createYear'])->name('api.management.ea.month.create-year');
     Route::get('/management/ea/documents', [EaDocumentController::class, 'index'])->name('api.management.ea.documents.index');
     Route::post('/management/ea/documents', [EaDocumentController::class, 'store'])->name('api.management.ea.documents.store');
+    // Portal #183: Beleg anlegen und im selben Request prüfen.
+    Route::post('/management/ea/documents/ocr', [EaDocumentController::class, 'storeWithOcr'])->name('api.management.ea.documents.store-ocr');
     Route::post('/management/ea/documents/{id}/ocr', [EaDocumentController::class, 'ocr'])->name('api.management.ea.documents.ocr');
     // Portal #59/D-90: 1 Beleg → N Positionen und N Belege → 1 Gruppe.
     // Die statische Positions-Route steht vor den dynamischen `{id}`-Routen.

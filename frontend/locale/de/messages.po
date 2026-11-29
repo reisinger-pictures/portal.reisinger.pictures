@@ -629,6 +629,10 @@ msgstr "Absender-Name"
 msgid "Absolutes Veröffentlichungsverbot (+200€)"
 msgstr "Absolutes Veröffentlichungsverbot (+200€)"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Abweichung zum Entwurf"
+msgstr "Abweichung zum Entwurf"
+
 #: src/ui/OrgInviteView.tsx
 msgid "Account aktivieren & Beitreten"
 msgstr "Account aktivieren & Beitreten"
@@ -1766,6 +1770,10 @@ msgstr "Belege werden geladen …"
 msgid "Belegnummer"
 msgstr "Belegnummer"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Belegnummer im Beleg: {externalReceiptNo}"
+msgstr "Belegnummer im Beleg: {externalReceiptNo}"
+
 #. placeholder {0}: document.original_name
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Belegvorschau {0}"
@@ -1988,6 +1996,10 @@ msgstr "Betrag als ganze Cent angeben"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betrag Ausgabe (€)"
 msgstr "Betrag Ausgabe (€)"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Betrag bestätigt"
+msgstr "Betrag bestätigt"
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betrag Einnahme (€)"
@@ -3008,6 +3020,10 @@ msgstr "Datum, beide Kategorien, Beschreibung und Belegnummer angeben sowie Betr
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 msgstr "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Datum: {documentDate}"
+msgstr "Datum: {documentDate}"
 
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Dauer"
@@ -4595,6 +4611,10 @@ msgstr "Ergonomisches Mobiliar (E39)"
 msgid "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer."
 msgstr "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Erkannt: {recognised}"
+msgstr "Erkannt: {recognised}"
+
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Erklärungen"
 msgstr "Erklärungen"
@@ -4703,6 +4723,10 @@ msgstr "Erstellt am"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Erstellt:"
 msgstr "Erstellt:"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Erwartet: {expected}"
+msgstr "Erwartet: {expected}"
 
 #: src/ui/client/components/LicenseSelectorCard.tsx
 msgid "Erweiterte Rechte als Angebot beim Fotografen anfragen"
@@ -6447,8 +6471,8 @@ msgid "Keine Gutscheincodes vorhanden."
 msgstr "Keine Gutscheincodes vorhanden."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Keine Hinweise erkannt"
-msgstr "Keine Hinweise erkannt"
+#~ msgid "Keine Hinweise erkannt"
+#~ msgstr "Keine Hinweise erkannt"
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Keine Kennzahl"
@@ -8025,6 +8049,10 @@ msgstr "Neueste Entdeckungen"
 msgid "Neueste zuerst"
 msgstr "Neueste zuerst"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Nicht eindeutig"
+msgstr "Nicht eindeutig"
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Nicht erforderlich"
 msgstr "Nicht erforderlich"
@@ -8356,6 +8384,10 @@ msgstr "Oberste Ebene (Root)"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "OCR konnte nicht ausgeführt werden."
 msgstr "OCR konnte nicht ausgeführt werden."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "OCR nicht möglich"
+msgstr "OCR nicht möglich"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "OCR-Hinweise"

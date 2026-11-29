@@ -7,6 +7,7 @@ use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * EAR · Belegmetadaten. Die Datei liegt ausschließlich im privaten Storage;
@@ -51,6 +52,15 @@ class EaDocument extends Model
     public function positions(): HasMany
     {
         return $this->assetDocuments();
+    }
+
+    /**
+     * Portal #183: genau eine gespeicherte OCR-Analyse je Beleg; die erneute
+     * Prüfung schreibt dieselbe Zeile fort.
+     */
+    public function ocrAnalysis(): HasOne
+    {
+        return $this->hasOne(EaDocumentOcrAnalysis::class, 'ea_document_id');
     }
 
     public function scopeForCurrentBrand(Builder $query): Builder

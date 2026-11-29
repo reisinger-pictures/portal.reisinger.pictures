@@ -51,6 +51,7 @@ const document = (overrides: Partial<EaDocument> = {}): EaDocument => ({
     allocated_cents: 30000,
     remaining_cents: 20000,
     positions: [],
+    ocr: null,
     ...overrides,
 });
 
@@ -311,6 +312,19 @@ describe('EaDocumentsPanel Beleg-Upload (#130)', () => {
         setData([]);
         vi.mocked(uploadEaDocument).mockResolvedValue({
             document: document({id: 77, month: 3, receipt_no: 'R-2026-7'}),
+            ocr: {
+                status: 'unclear',
+                reason_code: null,
+                reason: 'Kein Entwurf zum Vergleich hinterlegt.',
+                text: null,
+                external_receipt_no: null,
+                date: null,
+                amount_cents: null,
+                expected_amount_cents: null,
+                expected_date: null,
+                candidates: [],
+                checked_at: null,
+            },
         });
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);

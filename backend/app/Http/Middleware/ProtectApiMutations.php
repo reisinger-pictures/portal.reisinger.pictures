@@ -41,6 +41,8 @@ class ProtectApiMutations
     private const MULTIPART_PATHS = [
         'api/management/upload',
         'api/management/ea/documents',
+        // #183: derselbe Multipart-Upload, nur mit der Prüfung im selben Request.
+        'api/management/ea/documents/ocr',
         'api/management/ea/documents/*/signed',
         'api/management/ea/entries/import',
         'api/management/settings/watermark',

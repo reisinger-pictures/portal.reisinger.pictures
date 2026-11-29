@@ -559,6 +559,47 @@ export interface EaDocument {
     remaining_cents: number | null;
     /** #59: one row per independently billed asset split from this receipt. */
     positions: EaDocumentPosition[];
+    /** #183: the stored, brand-scoped OCR analysis; null until one ran. */
+    ocr: EaOcrAnalysis | null;
+}
+
+/** #183: the outcome of one OCR run, stored per document. */
+export type EaOcrStatus = 'ok' | 'deviation' | 'unclear' | 'unsupported';
+
+/** One amount found in the receipt text, with byte offsets into `text`. */
+export interface EaOcrCandidate {
+    start: number;
+    end: number;
+    cents: number;
+    /** `position`, `sum`, `total`, `net`, `tax`, `discount` or `unknown`. */
+    role: string;
+    matches_draft: boolean;
+}
+
+export interface EaOcrAnalysis {
+    status: EaOcrStatus;
+    /** Typed reason of an unusable run (`raster`, `too_large`, `environment`, `no_text`, `mime`). */
+    reason_code: string | null;
+    /** German sentence shown unchanged to the user. */
+    reason: string | null;
+    text: string | null;
+    /**
+     * The number printed on the receipt — never our own `receipt_no`. It is a
+     * hint only and cannot be used to match a booking.
+     */
+    external_receipt_no: string | null;
+    date: string | null;
+    amount_cents: number | null;
+    expected_amount_cents: number | null;
+    expected_date: string | null;
+    candidates: EaOcrCandidate[];
+    checked_at: string | null;
+}
+
+/** #183: the upload answers with the new document and its first analysis. */
+export interface EaDocumentOcrResponse {
+    document: EaDocument;
+    ocr: EaOcrAnalysis;
 }
 
 export interface EaDocumentsResponse {
@@ -1425,19 +1466,37 @@ export async function closeEaMonth(payload: {year: number; month: number; note?:
 }
 
 /** Uploads a receipt as multipart/form-data. The storage path stays server-side. */
+/**
+ * #183: upload a receipt and analyse it in the same request. The document is
+ * stored first; an OCR problem therefore never loses the upload and comes back
+ * as a typed `ocr.status`/`reason_code` instead of an error. The expectation
+ * values are comparison inputs only — nothing is booked and nothing is applied.
+ */
 export async function uploadEaDocument(payload: {
     file: File;
     year: number;
     month?: number;
     receipt_no?: string;
-}): Promise<EaDocumentResponse> {
+    expected_amount_cents?: number | null;
+    expected_date?: string | null;
+    draft_kind?: string | null;
+}): Promise<EaDocumentOcrResponse> {
     const body = new FormData();
     body.append('file', payload.file);
     body.append('year', String(payload.year));
     if (payload.month !== undefined) body.append('month', String(payload.month));
     if (payload.receipt_no !== undefined) body.append('receipt_no', payload.receipt_no);
+    if (payload.expected_amount_cents !== undefined && payload.expected_amount_cents !== null) {
+        body.append('expected_amount_cents', String(payload.expected_amount_cents));
+    }
+    if (payload.expected_date !== undefined && payload.expected_date !== null) {
+        body.append('expected_date', payload.expected_date);
+    }
+    if (payload.draft_kind !== undefined && payload.draft_kind !== null) {
+        body.append('draft_kind', payload.draft_kind);
+    }
 
-    return apiUpload<EaDocumentResponse>('/api/management/ea/documents', body);
+    return apiUpload<EaDocumentOcrResponse>('/api/management/ea/documents/ocr', body);
 }
 
 export function eaDocumentDownloadUrl(id: number): string {
@@ -1480,18 +1539,16 @@ export function uploadSignedEaDocument(id: number, file: File): Promise<EaDocume
     return apiUpload<EaDocumentResponse>(`/api/management/ea/documents/${id}/signed`, body);
 }
 
-/** D-82: beratende OCR-Hinweise aus einem Belegbild oder PDF-Beleg (nie eine Buchung). */
-export interface EaOcrHints {
-    supported: boolean;
-    reason?: string;
-    text?: string;
-    receipt_no?: string | null;
-    date?: string | null;
-    amount_cents?: number | null;
-}
-
-export function ocrEaDocument(id: number): Promise<{ocr: EaOcrHints}> {
-    return apiMutate<{ocr: EaOcrHints}>(`/api/management/ea/documents/${id}/ocr`, 'POST');
+/**
+ * #183: re-run the analysis of an uploaded receipt. The backend keeps exactly
+ * one analysis row per document, so a repeated call updates instead of adding.
+ * Without new expectations the stored ones stay in effect.
+ */
+export function ocrEaDocument(
+    id: number,
+    expectations?: {expected_amount_cents?: number | null; expected_date?: string | null; draft_kind?: string | null},
+): Promise<EaDocumentOcrResponse> {
+    return apiMutate<EaDocumentOcrResponse>(`/api/management/ea/documents/${id}/ocr`, 'POST', expectations);
 }
 
 /** Authenticated link to the signed PDF bytes. */

@@ -287,9 +287,9 @@ Endpunkts. Siehe
   ([D-106](../owner-decisions.md#d-106-kein-beleg-upload-ohne-monat-und-belegnummer));
   fehlt eines, antwortet die API mit 422 und deutschem `{message, error}`. Die
   UI prüft interaktiv vor dem Absenden. Es gibt keinen zuordnungsfreien
-  „Inbox"-Beleg; OCR darf erst nach dem Upload laufen. Antwort
-  `{document: {...}}` ohne Storage-Pfad. Die Datei liegt im privaten Disk,
-  `sha256` wird gespeichert.
+  „Inbox"-Beleg. Antwort `{document: {...}}` ohne Storage-Pfad. Die Datei liegt
+  im privaten Disk, `sha256` wird gespeichert. Seit #183 trägt jedes Dokument
+  `ocr`: die gespeicherte Analyse (siehe unten) oder `null`, solange keine lief.
 - `GET /ea/documents/{id}/download` — authentifizierter Download,
   fremde ID → 404. `DELETE /ea/documents/{id}` löscht Metadatum, Datei und
   schreibt einen Audit-Eintrag — aber nur nach der Client-Bestätigung und nur,
@@ -299,23 +299,38 @@ Endpunkts. Siehe
   in einem abgeschlossenen **oder signierten** Monat gehört, werden mit 422
   und deutschen `{error, action}` abgewiesen. `linked_entry_ids` und diese
   Prüfung nutzen dieselbe brand-scoped Belegnummern-Zuordnung und denselben
-  Nachweis-Helfer; fremde IDs bleiben 404.
-- `POST /ea/documents/{id}/ocr` — beratende OCR-Hinweise, ausdrücklich **keine
-  Buchung**: der Aufruf schreibt weder Einträge noch Audit-Einträge und ändert
-  den Beleg nicht. Unterstützt `image/png`, `image/jpeg` und
-  `application/pdf`; bei PDFs wird ausschließlich die **erste Seite** mit
-  poppler (`pdftoppm`, begrenzte lange Kante) gerastert und dann wie ein Bild an
-  Tesseract-deu gegeben, damit Belegnummer und Betrag nicht aus verschiedenen
-  Seiten stammen. Antwort in beiden Fällen
-  `{ocr: {supported: true, text, receipt_no, date, amount_cents}}` mit
-  `null`-fähigen Hinweisen. `supported: false` trägt einen deutschen `reason`
-  und unterscheidet: anderer Dateityp, nicht verfügbare OCR-Umgebung
-  (fehlendes Tesseract, Bild wie PDF), nicht rasterbares PDF (verschlüsselt,
-  beschädigt, poppler fehlt), ein Raster über der Größenobergrenze und eine
-  lesbare PDF-Seite ohne erkennbaren Text.
-  Fremde IDs → 404; ein nicht entschlüsselbarer Beleg → 422
-  (`"Der Beleg kann nicht gelesen werden."`). D-82 steuert die
-  Deployment-Abhängigkeiten.
+  Nachweis-Helfer; fremde IDs bleiben 404. Mit dem Beleg wird auch seine
+  gespeicherte OCR-Analyse gelöscht (`cascadeOnDelete`).
+- `POST /ea/documents/ocr` — Beleg anlegen **und** im selben Request prüfen
+  (#183). Dieselben Pflichtfelder und derselbe idempotente Speicherpfad wie
+  `POST /ea/documents` (gleicher `sha256` + gleiche Metadaten ⇒ derselbe Beleg);
+  zusätzlich optional `expected_amount_cents` (Cent), `expected_date`
+  (`Y-m-d`) und `draft_kind` als reine **Vergleichsgrößen**. Antwort `201`
+  `{document, ocr}`. Ein OCR-Problem ist **kein** Upload-Fehler: der Beleg
+  bleibt gespeichert und `ocr.status` ist `unsupported` mit typisiertem
+  `reason_code` und deutschem `reason`. Nichts wird gebucht.
+- `POST /ea/documents/{id}/ocr` — erneute Analyse desselben Belegs (#183,
+  früher D-82-Hinweise). **Idempotent:** sie schreibt dieselbe Analysezeile fort
+  (kein zweiter Beleg, keine zweite Zeile) und antwortet `{document, ocr}`.
+  Fehlen Erwartungswerte im Request, gelten die zuletzt gespeicherten, damit
+  eine Wiederholung den Vergleich fortsetzt. Fremde IDs → 404; ein nicht
+  entschlüsselbarer Beleg → 422 (`"Der Beleg kann nicht gelesen werden."`).
+
+  **Analyseform** (`ocr`): `status` ∈ `ok|deviation|unclear|unsupported`,
+  `reason_code` (`raster|too_large|environment|no_text|mime`, sonst `null`),
+  `reason` (deutsche Begründung oder `null`), `text`, `external_receipt_no`
+  (**nur** die im Beleg gedruckte Nummer — nie unsere `receipt_no`; sie ist ein
+  Hinweis und keine Zuordnung), `date`, `amount_cents`,
+  `expected_amount_cents`, `expected_date`, `candidates`
+  (`[{start, end, cents, role, matches_draft}]` mit Byte-Offsets in `text`)
+  und `checked_at`. `ok` heißt: der erkannte Betrag entspricht dem Entwurf und
+  ein beidseitig vorhandenes Datum stimmt überein. `unclear` heißt: kein
+  Entwurf oder kein Betrag erkannt — die Analyse bleibt beratend. Unterstützt
+  `image/png`, `image/jpeg` und `application/pdf`; bei PDFs wird ausschließlich
+  die **erste Seite** mit poppler (`pdftoppm`, begrenzte lange Kante) gerastert
+  und dann wie ein Bild an Tesseract-deu gegeben, damit Belegnummer und Betrag
+  nicht aus verschiedenen Seiten stammen. Ein anderer Dateityp ergibt
+  `unsupported`/`mime`. D-82 steuert die Deployment-Abhängigkeiten.
 - `POST /ea/eigenbelege` — Monats-Eigenbeleg (`year`, `month`, `day`,
   `description`, `amount_cents`, `business_share?`, …). Er erzeugt die Ausgabe
   **und** persistiert den generierten Eigenbeleg als verschlüsseltes

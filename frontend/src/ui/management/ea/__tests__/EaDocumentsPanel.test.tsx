@@ -10,6 +10,7 @@ import {
     useEaAssetGroups,
     useEaDocuments,
     type EaDocument,
+    type EaOcrAnalysis,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaDocumentsPanel from '../EaDocumentsPanel';
@@ -58,6 +59,21 @@ const unsignedDocument: EaDocument = {
     allocated_cents: 0,
     remaining_cents: null,
     positions: [],
+    ocr: null,
+};
+
+const okAnalysis: EaOcrAnalysis = {
+    status: 'ok',
+    reason_code: null,
+    reason: null,
+    text: 'Gesamt 1.234,56 €',
+    external_receipt_no: 'R-2026-42',
+    date: '2026-05-15',
+    amount_cents: 123456,
+    expected_amount_cents: 123456,
+    expected_date: null,
+    candidates: [],
+    checked_at: '2026-11-29T10:00:00+00:00',
 };
 
 function documentsWithUnsigned() {
@@ -179,15 +195,10 @@ describe('EaDocumentsPanel signed upload', () => {
         expect(within(row).queryByRole('link', {name: 'Signiertes PDF herunterladen'})).not.toBeInTheDocument();
     });
 
-    it('zeigt beratende OCR-Hinweise, ohne daraus eine Buchung zu machen (D-82)', async () => {
+    it('zeigt die gespeicherte OCR-Analyse und macht daraus keine Buchung (#183)', async () => {
         const user = userEvent.setup();
         vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
-        vi.mocked(ocrEaDocument).mockResolvedValue({ocr: {
-            supported: true,
-            receipt_no: 'R-2026-42',
-            date: '2026-05-15',
-            amount_cents: 123456,
-        }});
+        vi.mocked(ocrEaDocument).mockResolvedValue({document: unsignedDocument, ocr: okAnalysis});
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
 
@@ -195,7 +206,53 @@ describe('EaDocumentsPanel signed upload', () => {
         await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
 
         expect(ocrEaDocument).toHaveBeenCalledWith(42);
-        expect(within(row).getByText(/R-2026-42 · 2026-05-15 · 1\.234,56/)).toBeVisible();
+        const analysis = within(row).getByTestId('ea-document-ocr-42');
+        expect(analysis).toHaveTextContent('Betrag bestätigt');
+        expect(analysis).toHaveTextContent('Belegnummer im Beleg: R-2026-42');
+        expect(analysis).toHaveTextContent('Datum: 2026-05-15');
+        expect(analysis).toHaveTextContent('Erkannt: 1.234,56');
+        expect(analysis).toHaveTextContent('Erwartet: 1.234,56');
+        expect(within(row).queryByRole('button', {name: /Buchen/})).not.toBeInTheDocument();
+    });
+
+    it('zeigt eine gespeicherte Abweichung ohne Buchung (#183)', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [{
+                ...unsignedDocument,
+                ocr: {...okAnalysis, status: 'deviation', amount_cents: 9900, expected_amount_cents: 48192, reason: null},
+            }],
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        const analysis = within(row).getByTestId('ea-document-ocr-42');
+        expect(analysis).toHaveTextContent('Abweichung zum Entwurf');
+        expect(analysis).toHaveTextContent('Erkannt: 99,00');
+        expect(analysis).toHaveTextContent('Erwartet: 481,92');
+    });
+
+    it('zeigt bei einem nicht möglichen OCR den deutschen Grund (#183)', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [{
+                ...unsignedDocument,
+                ocr: {
+                    ...okAnalysis,
+                    status: 'unsupported',
+                    reason_code: 'no_text',
+                    reason: 'Der Beleg enthält keinen erkennbaren Text.',
+                    amount_cents: null,
+                    external_receipt_no: null,
+                },
+            }],
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        const analysis = within(row).getByTestId('ea-document-ocr-42');
+        expect(analysis).toHaveTextContent('OCR nicht möglich');
+        expect(analysis).toHaveTextContent('Der Beleg enthält keinen erkennbaren Text.');
     });
 });
 

@@ -29,7 +29,7 @@ import {
     type EaCorrectionKind,
     type EaCorrectionPayload,
     type EaImportResult,
-    type EaOcrHints,
+    type EaOcrAnalysis,
 } from '../../../logic/useEa';
 
 interface Props {
@@ -63,6 +63,21 @@ const readServerFailure = (cause: unknown): ServerFailure | null => {
 
 const hasSignedVersion = (document: EaDocument): boolean =>
     typeof document.signed_sha256 === 'string' && document.signed_sha256.length > 0;
+
+/** Empty analysis used when only the request failed and nothing was stored yet. */
+const documentAnalysisFallback: EaOcrAnalysis = {
+    status: 'unsupported',
+    reason_code: null,
+    reason: null,
+    text: null,
+    external_receipt_no: null,
+    date: null,
+    amount_cents: null,
+    expected_amount_cents: null,
+    expected_date: null,
+    candidates: [],
+    checked_at: null,
+};
 
 /** #104: the row renders an image thumbnail, everything else is a PDF preview. */
 const isImageDocument = (document: EaDocument): boolean => {
@@ -179,6 +194,42 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
 }
 
 const cents = (value: number): string => formatEuro(value / 100);
+
+/**
+ * #183: the stored OCR analysis as one compact line under the file name. The
+ * badge names the outcome; the details show what was read and what the draft
+ * expected, so a deviation is visible without opening the receipt. Nothing
+ * here is a booking: the analysis is advisory by contract.
+ */
+function OcrAnalysisCell({analysis, documentId}: {analysis: EaOcrAnalysis; documentId: number}) {
+    const statusLabel = analysis.status === 'ok' ? t`Betrag bestätigt`
+        : analysis.status === 'deviation' ? t`Abweichung zum Entwurf`
+            : analysis.status === 'unclear' ? t`Nicht eindeutig`
+                : t`OCR nicht möglich`;
+    const statusClass = analysis.status === 'ok' ? 'badge badge-success badge-xs'
+        : analysis.status === 'deviation' ? 'badge badge-warning badge-xs'
+            : 'badge badge-ghost badge-xs';
+    const externalReceiptNo = analysis.external_receipt_no;
+    const documentDate = analysis.date;
+    const amountCents = analysis.amount_cents;
+    const expectedCents = analysis.expected_amount_cents;
+    const recognised = amountCents === null ? null : cents(amountCents);
+    const expected = expectedCents === null ? null : cents(expectedCents);
+    const details = [
+        externalReceiptNo === null ? null : t`Belegnummer im Beleg: ${externalReceiptNo}`,
+        documentDate === null ? null : t`Datum: ${documentDate}`,
+        recognised === null ? null : t`Erkannt: ${recognised}`,
+        expected === null ? null : t`Erwartet: ${expected}`,
+    ].filter((part): part is string => part !== null);
+
+    return (
+        <span data-testid={`ea-document-ocr-${documentId}`} className="mt-1 block text-xs opacity-70">
+            <span className={statusClass}>{statusLabel}</span>
+            {details.length > 0 && <span className="mt-1 block">{details.join(' · ')}</span>}
+            {analysis.reason !== null && <span className="mt-1 block">{analysis.reason}</span>}
+        </span>
+    );
+}
 
 /** #59: the API accepts 0–100 in 5-% steps, just like the group editor. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
@@ -594,7 +645,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const [signedErrors, setSignedErrors] = useState<Record<number, ServerFailure>>({});
     const [signedDocs, setSignedDocs] = useState<Record<number, EaDocument>>({});
     const [signedBusyId, setSignedBusyId] = useState<number | null>(null);
-    const [ocrHints, setOcrHints] = useState<Record<number, EaOcrHints>>({});
+    const [ocrAnalyses, setOcrAnalyses] = useState<Record<number, EaOcrAnalysis>>({});
     const [ocrBusyId, setOcrBusyId] = useState<number | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<EaDocument | null>(null);
     const [deleteFailure, setDeleteFailure] = useState<ServerFailure | null>(null);
@@ -611,12 +662,14 @@ export default function EaDocumentsPanel({year, month}: Props) {
         setSaveError(null);
 
         try {
-            await uploadEaDocument({
+            const {document, ocr} = await uploadEaDocument({
                 file,
                 year,
                 month: uploadMonth,
                 receipt_no: values.receiptNo.trim(),
             });
+            // Der Beleg ist gespeichert, auch wenn OCR nichts lesen konnte.
+            setOcrAnalyses((previous) => ({...previous, [document.id]: ocr}));
             setFile(null);
             resetUpload({receiptNo: ''});
             void documents.mutate();
@@ -715,11 +768,18 @@ export default function EaDocumentsPanel({year, month}: Props) {
         setOcrBusyId(id);
         try {
             const {ocr} = await ocrEaDocument(id);
-            setOcrHints((previous) => ({...previous, [id]: ocr}));
+            setOcrAnalyses((previous) => ({...previous, [id]: ocr}));
         } catch {
-            setOcrHints((previous) => ({
+            // Nur der Request ist gescheitert; die gespeicherte Analyse bleibt
+            // gültig und wird nicht durch einen leeren Zustand ersetzt.
+            setOcrAnalyses((previous) => ({
                 ...previous,
-                [id]: {supported: false, reason: t`OCR konnte nicht ausgeführt werden.`},
+                [id]: {
+                    ...(previous[id] ?? documentAnalysisFallback),
+                    status: 'unsupported',
+                    reason_code: null,
+                    reason: t`OCR konnte nicht ausgeführt werden.`,
+                },
             }));
         } finally {
             setOcrBusyId(null);
@@ -833,6 +893,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                     const total = document.total_cents === null ? '—' : cents(document.total_cents);
                                     const allocated = cents(document.allocated_cents);
                                     const remaining = document.remaining_cents === null ? '—' : cents(document.remaining_cents);
+                                    const analysis = ocrAnalyses[document.id] ?? document.ocr;
 
                                     return (
                                         <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
@@ -846,18 +907,8 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                                         className="mt-1 h-16 w-16 rounded-box border border-base-300 object-cover"
                                                     />
                                                 )}
-                                                {ocrHints[document.id] && (
-                                                    <span data-testid={`ea-document-ocr-${document.id}`} className="block text-xs opacity-70 mt-1">
-                                                        {ocrHints[document.id].supported
-                                                            ? [
-                                                                ocrHints[document.id].receipt_no,
-                                                                ocrHints[document.id].date,
-                                                                ocrHints[document.id].amount_cents === null || ocrHints[document.id].amount_cents === undefined
-                                                                    ? null
-                                                                    : formatEuro((ocrHints[document.id].amount_cents ?? 0) / 100),
-                                                            ].filter(Boolean).join(' · ') || t`Keine Hinweise erkannt`
-                                                            : ocrHints[document.id].reason}
-                                                    </span>
+                                                {analysis !== null && (
+                                                    <OcrAnalysisCell analysis={analysis} documentId={document.id}/>
                                                 )}
                                             </td>
                                             <td>{document.receipt_no ?? '—'}</td>

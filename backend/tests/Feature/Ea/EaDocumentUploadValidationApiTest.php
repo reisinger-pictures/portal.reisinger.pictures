@@ -120,12 +120,14 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         $this->assertSame('uploaded', $stored->status);
         Storage::disk('local')->assertExists($stored->storage_path);
 
-        // Die OCR bleibt der beratende, asynchrone Folgeschritt.
+        // Die OCR bleibt der beratende, asynchrone Folgeschritt; seit #183 wird
+        // die Analyse gespeichert statt nur im Browser gehalten.
         $this->withHeaders($this->bearer($token))
             ->postJson("/api/management/ea/documents/{$stored->id}/ocr")
             ->assertOk()
-            ->assertJsonPath('ocr.supported', true)
-            ->assertJsonPath('ocr.receipt_no', 'R-42');
+            ->assertJsonPath('ocr.status', 'unclear')
+            ->assertJsonPath('ocr.external_receipt_no', 'R-42')
+            ->assertJsonPath('ocr.amount_cents', 1000);
     }
 
     public function test_validation_and_conflict_check_stay_brand_scoped(): void

@@ -16,13 +16,13 @@ use App\Models\EaHour;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
+use App\Services\Ea\EaDocumentOcrService;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaPdfService;
 use App\Services\Ea\EaPdfSignatureService;
-use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Closure;
@@ -72,6 +72,7 @@ class EaDocumentController extends Controller
         private readonly EaPdfSignatureService $signatures,
         private readonly EaDocumentPositionService $positions,
         private readonly EaMonthCompletenessService $completeness,
+        private readonly EaDocumentOcrService $documentOcr,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
     ) {}
 
@@ -92,7 +93,13 @@ class EaDocumentController extends Controller
             $query->where('month', (int) $data['month']);
         }
 
-        $documents = $query->orderByDesc('year')->orderByDesc('month')->orderByDesc('id')->get();
+        // #183: die gespeicherte Analyse kommt mit, damit Hinweise und Fehler
+        // nach einem Reload sichtbar bleiben (kein zweiter Request).
+        $documents = $query->with('ocrAnalysis')
+            ->orderByDesc('year')
+            ->orderByDesc('month')
+            ->orderByDesc('id')
+            ->get();
 
         // Lesende Zuordnung über die Belegnummer: es gibt keine eigene
         // Fremdschlüsselspalte in `ea_entries`, daher bleibt dies eine
@@ -109,6 +116,51 @@ class EaDocumentController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $stored = $this->persistDocument($request);
+
+        if ($stored instanceof JsonResponse) {
+            return $stored;
+        }
+
+        return response()->json(['document' => $this->serialize($stored, [])], 201);
+    }
+
+    /**
+     * Portal #183: Beleg anlegen **und** im selben Request prüfen.
+     *
+     * Dieselbe Validierung und derselbe idempotente Speicherpfad wie `store()`;
+     * zusätzlich dürfen die Erwartungswerte des Entwurfs mitkommen. Ein
+     * OCR-Fehler ist kein Upload-Fehler: der Beleg bleibt gespeichert und die
+     * Analyse trägt den typisierten Grund. Es wird nichts gebucht.
+     */
+    public function storeWithOcr(Request $request): JsonResponse
+    {
+        $expectations = $this->validateExpectations($request);
+        $stored = $this->persistDocument($request);
+
+        if ($stored instanceof JsonResponse) {
+            return $stored;
+        }
+
+        $analysis = $this->documentOcr->analyse(
+            $stored,
+            $expectations['expected_amount_cents'] ?? null,
+            $expectations['expected_date'] ?? null,
+            $expectations['draft_kind'] ?? null,
+        );
+
+        return response()->json([
+            'document' => $this->serialize($stored->fresh('ocrAnalysis'), []),
+            'ocr' => $this->documentOcr->serialize($analysis),
+        ], 201);
+    }
+
+    /**
+     * Legt den Beleg an oder liefert den idempotenten SHA-Treffer. Ein
+     * Fehlerfall ist die fertige JSON-Antwort (422/409), kein halber Datensatz.
+     */
+    private function persistDocument(Request $request): EaDocument|JsonResponse
+    {
         $data = $request->validate([
             'file' => 'required|file|mimes:pdf,png,jpeg|max:10240',
             'year' => $this->yearRule(),
@@ -120,7 +172,7 @@ class EaDocumentController extends Controller
         // Pflicht (getrimmt nicht leer); ohne sie wäre der Beleg weder einer
         // Buchung noch einem Monat zuzuordnen. Die Antwort ist bewusst
         // {message,error} und der Upload selbst bleibt unverändert — die OCR
-        // läuft weiterhin asynchron über den vorhandenen Endpunkt.
+        // läuft je nach Endpunkt direkt mit oder später über die erneute Prüfung.
         $receiptNo = is_string($data['receipt_no'] ?? null) ? trim($data['receipt_no']) : '';
         $missing = [];
 
@@ -158,7 +210,7 @@ class EaDocumentController extends Controller
                 return $this->metadataConflict($existing);
             }
 
-            return response()->json(['document' => $this->serialize($existing, [])], 201);
+            return $existing;
         }
 
         $extension = self::EXTENSIONS[$file->getMimeType()] ?? null;
@@ -194,80 +246,52 @@ class EaDocumentController extends Controller
 
         $this->audit('uploaded', $document);
 
-        return response()->json(['document' => $this->serialize($document, [])], 201);
+        return $document;
     }
 
     /**
-     * D-82: beratende OCR-Hinweise für einen bereits hochgeladenen Beleg.
+     * Optionale Erwartungswerte für den OCR-Vergleich (#183). Sie sind
+     * ausschließlich Prüfgrößen und überschreiben nie den Entwurf.
      *
-     * Der Endpunkt ändert nichts am Beleg und liefert keine URL oder Pfade.
-     * Bilder gehen direkt an Tesseract; PDFs werden auf die erste Seite
-     * gerastert (poppler) und dann gleich behandelt. Nur diese Seite speist
-     * `hints()`, damit Belegnummer und Betrag aus demselben Belegzusammenhang
-     * stammen. Verschlüsselte/beschädigte PDFs, fehlende Werkzeuge, ein zu
-     * großes Raster und eine lesbare Seite ohne erkannten Text führen zu
-     * `supported: false` mit je einem fachlich passenden Grund, nicht zu einem
-     * Upload-Fehler.
+     * @return array<string, mixed>
      */
-    public function ocr(EaReceiptOcrService $ocr, int $id): JsonResponse
+    private function validateExpectations(Request $request): array
+    {
+        return $request->validate([
+            'expected_amount_cents' => 'nullable|integer',
+            'expected_date' => 'nullable|date_format:Y-m-d',
+            'draft_kind' => 'nullable|string|max:32',
+        ]);
+    }
+
+    /**
+     * #183: erneute Prüfung eines bereits hochgeladenen Belegs. Sie schreibt
+     * dieselbe Analysezeile fort (idempotent, kein zweiter Beleg, keine zweite
+     * Zeile) und ändert weder Buchungen noch Audit-Einträge.
+     *
+     * Fehlt ein Erwartungswert im Request, gilt der zuletzt gespeicherte —
+     * sonst verlöre eine Wiederholung den Vergleich, den sie fortsetzen soll.
+     */
+    public function ocr(Request $request, int $id): JsonResponse
     {
         $document = EaDocument::forCurrentBrand()->findOrFail($id);
-
-        $isPdf = $document->mime_type === 'application/pdf';
-
-        if (! $isPdf && ! in_array($document->mime_type, ['image/png', 'image/jpeg'], true)) {
-            return response()->json([
-                'ocr' => [
-                    'supported' => false,
-                    'reason' => 'OCR ist nur für Bildbelege (PNG/JPEG) und PDF-Belege verfügbar.',
-                ],
-            ]);
-        }
+        $data = $this->validateExpectations($request);
+        $previous = $document->ocrAnalysis;
 
         try {
-            $bytes = $this->encryption->read(
-                $document->storage_path,
-                BrandRegistry::currentId(),
-                (string) $document->id,
+            $analysis = $this->documentOcr->analyse(
+                $document,
+                $data['expected_amount_cents'] ?? $previous?->expected_amount_cents,
+                $data['expected_date'] ?? $previous?->expected_date?->format('Y-m-d'),
+                $data['draft_kind'] ?? $previous?->draft_kind,
             );
         } catch (DocumentContextMismatchException) {
             abort(422, 'Der Beleg kann nicht gelesen werden.');
         }
 
-        $text = null;
-        $pdfFailure = null;
-
-        if ($isPdf) {
-            $inspection = $ocr->inspectPdf($bytes);
-            $text = $inspection['text'];
-            $pdfFailure = $inspection['failure'];
-        } else {
-            $text = $ocr->recognise($bytes);
-        }
-
-        if ($text === null) {
-            $reason = match (true) {
-                $pdfFailure === 'too_large' => 'Das gerasterte Belegbild ist zu groß für OCR. Bitte prüfen Sie den Beleg manuell.',
-                $pdfFailure === 'environment' => 'OCR ist in dieser Umgebung nicht verfügbar.',
-                $pdfFailure === 'no_text' => 'Die erste Seite des PDF-Belegs enthält keinen erkennbaren Text. Die Hinweise bleiben beratend — bitte prüfe den Beleg manuell.',
-                $isPdf => 'Für diesen PDF-Beleg ist kein OCR-Text verfügbar: das Dokument ist verschlüsselt oder beschädigt, oder die PDF-Verarbeitung fehlt in dieser Umgebung.',
-                default => 'OCR ist in dieser Umgebung nicht verfügbar.',
-            };
-
-            return response()->json([
-                'ocr' => [
-                    'supported' => false,
-                    'reason' => $reason,
-                ],
-            ]);
-        }
-
         return response()->json([
-            'ocr' => [
-                'supported' => true,
-                'text' => $text,
-                ...$ocr->hints($text),
-            ],
+            'document' => $this->serialize($document->fresh('ocrAnalysis'), []),
+            'ocr' => $this->documentOcr->serialize($analysis),
         ]);
     }
 
@@ -821,6 +845,8 @@ class EaDocumentController extends Controller
                 ? null
                 : (int) $document->signed_size_bytes,
             'signed_at' => $document->signed_at?->toIso8601String(),
+            // #183: die gespeicherte OCR-Analyse (null, solange keine lief).
+            'ocr' => $this->documentOcr->serializeDocument($document),
         ];
     }
 

@@ -156,6 +156,7 @@ const receiptDocument: EaDocument = {
     allocated_cents: 0,
     remaining_cents: null,
     positions: [],
+    ocr: null,
 };
 
 describe('EaAssetsPanel (#82, #84, #89, #90)', () => {

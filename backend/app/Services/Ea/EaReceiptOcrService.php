@@ -47,6 +47,17 @@ final class EaReceiptOcrService
     }
 
     /**
+     * Bildbeleg mit unterscheidbarer Ursache — dieselbe Typisierung wie beim
+     * PDF-Pfad, damit die Analyse „kein Text" von „Werkzeug fehlt" trennt.
+     *
+     * @return array{text: string|null, failure: 'environment'|'no_text'|null}
+     */
+    public function inspectImage(string $bytes): array
+    {
+        return $this->runTesseract($bytes);
+    }
+
+    /**
      * Tesseract-Ergebnis mit unterscheidbarer Ursache: fehlende/kaputte
      * Werkzeuge (`environment`) sind kein „kein Text erkannt" (`no_text`).
      *
@@ -246,5 +257,165 @@ final class EaReceiptOcrService
             'date' => $date,
             'amount_cents' => $amountCents,
         ];
+    }
+
+    /**
+     * Betragskandidaten in ganzen Cent mit Text-Offsets (Portal #180).
+     *
+     * Erkannt werden deutsche (`1.234,56`, `1234,56`, `1 234,56`) und
+     * US-Formatierungen (`1,234.56`), Vorzeichen vor (`-12,34`) und nach
+     * (`12,34-`) der Zahl sowie Klammernegative (`(12,34)`). Es werden
+     * ausschließlich ganze Cent berechnet — kein Float und kein Runden; die
+     * Offsets sind Byte-Offsets im übergebenen Text.
+     *
+     * Absichtlich ohne Rollen und ohne Vergleich mit einem Entwurf: das ist
+     * die Betragsprüfung, die `analysis()` interpretiert.
+     *
+     * @return list<array{start: int, end: int, cents: int}>
+     */
+    public function scanAmounts(string $text): array
+    {
+        // Datumsangaben (`15.05.2026`) tragen Punkt und zwei Ziffern und sähen
+        // sonst wie `15.05` aus. Sie werden durch Leerzeichen gleicher Länge
+        // ersetzt, damit alle übrigen Offsets unverändert bleiben.
+        $text = (string) preg_replace_callback(
+            '/\b\d{1,2}\.\d{1,2}\.\d{2,4}\b/u',
+            static fn (array $match): string => str_repeat(' ', strlen($match[0])),
+            $text,
+        );
+
+        $number = '\d{1,3}(?:\.\d{3})+,\d{2}'
+            .'|\d{1,3}(?:,\d{3})+\.\d{2}'
+            .'|\d{1,3}(?: \d{3})+,\d{2}'
+            .'|\d{1,3}(?: \d{3})+\.\d{2}'
+            .'|\d+,\d{2}'
+            .'|\d+\.\d{2}';
+
+        $pattern = '/(?<![\d.,])(?:'
+            .'\(\s*(?:'.$number.')\s*\)'
+            .'|-\s*(?:'.$number.')'
+            .'|(?:'.$number.')\s*-'
+            .'|(?:'.$number.')'
+            .')(?![\d])/u';
+
+        if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE) === 0) {
+            return [];
+        }
+
+        $amounts = [];
+
+        foreach ($matches[0] as [$token, $offset]) {
+            $cents = $this->centsFromToken($token);
+
+            if ($cents === null) {
+                continue;
+            }
+
+            $amounts[] = [
+                'start' => (int) $offset,
+                'end' => (int) $offset + strlen($token),
+                'cents' => $cents,
+            ];
+        }
+
+        return $amounts;
+    }
+
+    /**
+     * Vergleich der erkannten Beträge mit dem Entwurf (Portal #183).
+     *
+     * Ohne Erwartungswert bleibt der Ausgang `unclear`; ein gefundener Betrag
+     * gilt nur dann als bestätigt, wenn er dem Entwurf in Cent entspricht und
+     * das gefundene Datum — sofern beide Seiten eines haben — dazu passt.
+     * Es wird nichts übernommen: der Entwurf bleibt unverändert.
+     *
+     * @return array{
+     *     status: string,
+     *     reason: string|null,
+     *     date: string|null,
+     *     external_receipt_no: string|null,
+     *     amount_cents: int|null,
+     *     candidates: list<array{start: int, end: int, cents: int, role: string, matches_draft: bool}>
+     * }
+     */
+    public function analysis(string $text, ?int $expectedAmountCents, ?string $expectedDate): array
+    {
+        $hints = $this->hints($text);
+        $candidates = [];
+        $amount = null;
+
+        foreach ($this->scanAmounts($text) as $candidate) {
+            $matchesDraft = $expectedAmountCents !== null && $candidate['cents'] === $expectedAmountCents;
+            $candidates[] = [
+                'start' => $candidate['start'],
+                'end' => $candidate['end'],
+                'cents' => $candidate['cents'],
+                'role' => 'position',
+                'matches_draft' => $matchesDraft,
+            ];
+            $amount = $candidate['cents'];
+        }
+
+        $date = $hints['date'];
+        $dateMismatch = $expectedDate !== null && $date !== null && $date !== $expectedDate;
+
+        [$status, $reason] = match (true) {
+            $expectedAmountCents === null => ['unclear', 'Kein Entwurf zum Vergleich hinterlegt.'],
+            $amount === null => ['unclear', 'Kein Betrag im Beleg erkannt.'],
+            $amount === $expectedAmountCents && ! $dateMismatch => ['ok', null],
+            default => ['deviation', null],
+        };
+
+        return [
+            'status' => $status,
+            'reason' => $reason,
+            'date' => $date,
+            'external_receipt_no' => $hints['receipt_no'],
+            'amount_cents' => $amount,
+            'candidates' => $candidates,
+        ];
+    }
+
+    /**
+     * `1.234,56` / `1234,56` / `1 234,56` / `1,234.56` → ganze Cent.
+     * Vorzeichen stehen vor oder hinter der Zahl oder als Klammernegative.
+     * Ohne Dezimalteil gibt es keinen Kandidaten — Beträge werden nie geraten.
+     */
+    private function centsFromToken(string $token): ?int
+    {
+        $trimmed = trim($token);
+        $negative = str_starts_with($trimmed, '-')
+            || str_ends_with($trimmed, '-')
+            || (str_starts_with($trimmed, '(') && str_ends_with($trimmed, ')'));
+
+        $digits = preg_replace('/[^\d.,]/', '', $trimmed);
+
+        if (! is_string($digits) || $digits === '') {
+            return null;
+        }
+
+        $comma = strrpos($digits, ',');
+        $dot = strrpos($digits, '.');
+        $decimalPosition = max($comma === false ? -1 : $comma, $dot === false ? -1 : $dot);
+
+        if ($decimalPosition < 0) {
+            return null;
+        }
+
+        $decimals = substr($digits, $decimalPosition + 1);
+
+        if (preg_match('/^\d{2}$/', $decimals) !== 1) {
+            return null;
+        }
+
+        $euros = str_replace([',', '.'], '', substr($digits, 0, $decimalPosition));
+
+        if ($euros === '' || preg_match('/^\d+$/', $euros) !== 1) {
+            return null;
+        }
+
+        $cents = (int) $euros * 100 + (int) $decimals;
+
+        return $negative ? -$cents : $cents;
     }
 }
