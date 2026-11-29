@@ -85,7 +85,7 @@ class EaDocumentOcrApiTest extends EaBookkeepingTestCase
     public function test_a_formdata_amount_string_is_cast_to_whole_cents(): void
     {
         $token = $this->tokenFor();
-        $this->fakeImageOcr("Gesamt 42,50 €");
+        $this->fakeImageOcr('Gesamt 42,50 €');
 
         $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [
             'file' => UploadedFile::fake()->image('beleg.png', 20, 20),
