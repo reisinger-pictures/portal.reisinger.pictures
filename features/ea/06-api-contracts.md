@@ -775,6 +775,16 @@ Die Antwort enthält zwei additive Blöcke (EUE-095/103/126):
   `hours_minutes` sind ganze Minuten; bei 0 Minuten bleibt
   `net_per_hour_cents` leer. Alle Geldbeträge sind ganze Cent.
 
+  Mit `ue_prgn_gw` (`kz.U8` aus EUE-104) greift der Prognosezweig (EUE-126,
+  Ü!I15/J12/K12): der Betrag wird in ganzen Cent auf die buchungsfreien Monate
+  verteilt, der Rest bleibt im ersten leeren Monat. Diese Monate behalten
+  `gross_profit_cents: null`, tragen aber `forecast_gross_profit_cents` (I15),
+  `est_sv_cents` und `net_profit_cents` (K12 = I15 − J12) sowie die
+  I12/I14/I16-Werte; `net_per_hour_cents` bleibt ohne Stunden leer. `annual`
+  ergänzt `forecast_gross_profit_cents` und `months_with_forecast`. Die Summe
+  der zwölf `est_sv_cents` bleibt exakt `annual.burden_cents`. Ohne `months`
+  bleibt der Prognosezweig aus: es gibt keinen Monatsraster für die Verteilung.
+
 ## Querschnitt
 
 - Jeder Schreibzugriff schreibt `ea_audit_logs` ohne Dateiinhalte.

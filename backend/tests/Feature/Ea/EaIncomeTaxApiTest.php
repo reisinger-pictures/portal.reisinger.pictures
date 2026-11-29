@@ -201,6 +201,53 @@ class EaIncomeTaxApiTest extends EaBookkeepingTestCase
         $this->assertNull($months[0]['net_profit_cents']);
     }
 
+    public function test_calc_monthly_results_pass_the_business_forecast_to_empty_months(): void
+    {
+        $token = $this->tokenFor();
+        $months = [];
+
+        for ($month = 1; $month <= 6; $month++) {
+            $months[] = ['month' => $month, 'gross_profit_cents' => 100000, 'hours_minutes' => 600];
+        }
+
+        $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/est/calc', [
+            'year' => 2026,
+            'profit_cents' => 900000,
+            'mode' => 'total',
+            'prognose' => true,
+            'business_forecast_cents' => 65000,
+            'employment_income_cents' => 2000000,
+            'prepayment_cents' => 100000,
+            'wage_tax_cents' => 50000,
+            'entries' => [
+                ['direction' => 'income', 'code' => '9040', 'amount_cents' => 900000],
+                ['direction' => 'income', 'code' => 'E1B 9460', 'amount_cents' => 140000],
+            ],
+            'months' => $months,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('kz.U8', 65000)
+            ->assertJsonPath('monthlyResults.annual.forecast_gross_profit_cents', 65000)
+            ->assertJsonPath('monthlyResults.annual.months_with_data', 6)
+            ->assertJsonPath('monthlyResults.annual.months_with_forecast', 6)
+            ->assertJsonPath('monthlyResults.months.0.forecast_gross_profit_cents', null)
+            ->assertJsonPath('monthlyResults.months.6.forecast_gross_profit_cents', 10835)
+            ->assertJsonPath('monthlyResults.months.7.forecast_gross_profit_cents', 10833);
+
+        $monthly = $response->json('monthlyResults');
+        $burdenSum = 0;
+        $forecastSum = 0;
+
+        foreach ($monthly['months'] as $row) {
+            $burdenSum += $row['est_sv_cents'] ?? 0;
+            $forecastSum += $row['forecast_gross_profit_cents'] ?? 0;
+        }
+
+        $this->assertSame(65000, $forecastSum);
+        $this->assertSame($monthly['annual']['burden_cents'], $burdenSum);
+    }
+
     public function test_invalid_mode_and_negative_money_are_rejected(): void
     {
         $token = $this->withHeaders($this->bearer($this->tokenFor()));

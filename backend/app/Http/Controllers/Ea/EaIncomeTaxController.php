@@ -126,6 +126,7 @@ class EaIncomeTaxController extends Controller
             $bookedSv,
             $allocation,
             $data['months'] ?? [],
+            (int) ($extras['kz']['U8'] ?? 0), // EUE-126: ue_prgn_gw aus EUE-104
         );
 
         return response()->json([
@@ -152,7 +153,11 @@ class EaIncomeTaxController extends Controller
     /**
      * EUE-126: Jahresbelastung und Mindest-Sockel aus der gepinnten SV-Engine
      * (EaOverviewService) ableiten und die Monatswerte an die reine Domäne
-     * übergeben. Ohne Monatsdaten bleibt die Struktur vollständig, aber null.
+     * übergeben. Ohne jeden Monatseintrag bleibt die Struktur vollständig,
+     * aber null: es gibt dann keinen Monatsraster, über den `ue_prgn_gw`
+     * auf buchungsfreie Monate verteilt werden könnte (und der Vertrag
+     * `annual: null` gilt unverändert). Der Prognosezweig greift nur bei
+     * mindestens einem übergebenen Monat, also bei gemischten Monaten.
      *
      * @param  array<string, int|null>  $allocation
      * @param  array<mixed>  $monthsInput
@@ -167,6 +172,7 @@ class EaIncomeTaxController extends Controller
         int $bookedSv,
         array $allocation,
         array $monthsInput,
+        int $forecastGrossProfitCents,
     ): array {
         $months = [];
 
@@ -188,6 +194,7 @@ class EaIncomeTaxController extends Controller
                 $rows[] = [
                     'month' => $month,
                     'gross_profit_cents' => null,
+                    'forecast_gross_profit_cents' => null,
                     'hours_minutes' => null,
                     'est_sv_cents' => null,
                     'net_profit_cents' => null,
@@ -230,7 +237,7 @@ class EaIncomeTaxController extends Controller
             'rental_tax_cents' => (int) ($allocation['rental_tax_cents'] ?? 0),
             'sv_cents' => $annualSv,
             'minimum_sv_cents' => $minimumSv,
-        ], $months);
+        ], $months, $forecastGrossProfitCents);
 
         return ['year' => $year, 'mode' => $mode] + $result;
     }

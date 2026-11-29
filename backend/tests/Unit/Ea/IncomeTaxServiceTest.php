@@ -115,7 +115,12 @@ class IncomeTaxServiceTest extends TestCase
         }
     }
 
-    public function test_months_without_data_or_hours_are_null(): void
+    /**
+     * Bewusste Vertragsänderung (EUE-126): "leer" heißt jetzt "ohne Buchung
+     * und ohne Prognose". Ohne `ue_prgn_gw` bleibt der Monat null; mit
+     * Prognose wird er gefüllt (siehe die beiden Tests unten).
+     */
+    public function test_months_without_data_or_hours_are_null_without_forecast(): void
     {
         $result = $this->service->monthlyResults(2026, 'total', [
             'tax_cents' => 380800,
@@ -132,9 +137,93 @@ class IncomeTaxServiceTest extends TestCase
         $this->assertNull($result['months'][0]['net_per_hour_cents']);
         $this->assertSame(100000, $result['months'][0]['gross_profit_cents']);
         $this->assertNull($result['months'][1]['gross_profit_cents']);
+        $this->assertNull($result['months'][1]['forecast_gross_profit_cents']);
         $this->assertNull($result['months'][1]['est_sv_cents']);
         $this->assertNull($result['months'][1]['net_profit_cents']);
         $this->assertNull($result['months'][1]['basis_cents']);
+    }
+
+    /**
+     * EUE-126 (Ü!I15/J12/K12): gemischte Monate. `ue_prgn_gw` wird auf die
+     * buchungsfreien Monate verteilt, der Rest bleibt im ersten leeren Monat.
+     * Die Summe der Monatsbelastungen bleibt die Jahresbelastung.
+     */
+    public function test_forecast_allocates_empty_months_and_keeps_the_annual_sum(): void
+    {
+        $annual = [
+            'tax_cents' => 380800,
+            'employment_tax_cents' => 129220,
+            'business_tax_cents' => 223580,
+            'rental_tax_cents' => 28000,
+            'sv_cents' => 192960,
+            'minimum_sv_cents' => 16080,
+        ];
+        $months = [];
+
+        for ($month = 1; $month <= 6; $month++) {
+            $months[$month] = ['gross_profit_cents' => 100000, 'hours_minutes' => 600];
+        }
+
+        $result = $this->service->monthlyResults(2026, 'total', $annual, $months, 65000);
+
+        $this->assertSame(6, $result['annual']['months_with_data']);
+        $this->assertSame(6, $result['annual']['months_with_forecast']);
+        $this->assertSame(65000, $result['annual']['forecast_gross_profit_cents']);
+        $this->assertSame(1865000, $result['annual']['allocation_basis_cents']);
+        $this->assertSame(251580, $result['annual']['distributable_cents']);
+        $this->assertSame(444540, $result['annual']['burden_cents']);
+
+        // Gebuchte Monate behalten ihren echten Gewinn; Steuerlast sinkt, weil
+        // die Prognosemonate nun in I16 und in den I12-Sockel einfließen.
+        $this->assertSame(100000, $result['months'][0]['gross_profit_cents']);
+        $this->assertNull($result['months'][0]['forecast_gross_profit_cents']);
+        $this->assertSame(43059, $result['months'][0]['est_sv_cents']);
+        $this->assertSame(56941, $result['months'][0]['net_profit_cents']);
+        $this->assertSame(5694, $result['months'][0]['net_per_hour_cents']);
+
+        // 65000 / 6 = 10833 Cent je leerer Monat, Rest 2 im ersten leeren Monat.
+        $this->assertSame(10835, $result['months'][6]['forecast_gross_profit_cents']);
+        $this->assertSame(10833, $result['months'][7]['forecast_gross_profit_cents']);
+        $this->assertNull($result['months'][6]['gross_profit_cents']);
+        $this->assertNull($result['months'][6]['hours_minutes']);
+        $this->assertNull($result['months'][6]['net_per_hour_cents']);
+        $this->assertSame(31031, $result['months'][6]['est_sv_cents']);
+        $this->assertSame(-20196, $result['months'][6]['net_profit_cents']);
+
+        $forecastSum = 0;
+        $burdenSum = 0;
+
+        foreach ($result['months'] as $row) {
+            $forecastSum += $row['forecast_gross_profit_cents'] ?? 0;
+            $burdenSum += $row['est_sv_cents'] ?? 0;
+        }
+
+        $this->assertSame(65000, $forecastSum);
+        $this->assertSame(444540, $burdenSum);
+        $this->assertSame($result['annual']['allocated_cents'], $burdenSum);
+    }
+
+    /** Der ganzzahlige Rest bleibt deterministisch beim ersten leeren Monat. */
+    public function test_forecast_remainder_stays_with_the_first_empty_month(): void
+    {
+        $months = [];
+
+        for ($month = 1; $month <= 6; $month++) {
+            $months[$month] = ['gross_profit_cents' => 100000, 'hours_minutes' => 600];
+        }
+
+        $result = $this->service->monthlyResults(2026, 'total', [
+            'tax_cents' => 380800,
+            'employment_tax_cents' => 129220,
+            'business_tax_cents' => 223580,
+            'rental_tax_cents' => 28000,
+            'sv_cents' => 192960,
+            'minimum_sv_cents' => 16080,
+        ], $months, 7);
+
+        $this->assertSame(2, $result['months'][6]['forecast_gross_profit_cents']);
+        $this->assertSame(1, $result['months'][7]['forecast_gross_profit_cents']);
+        $this->assertSame(1, $result['months'][11]['forecast_gross_profit_cents']);
     }
 
     public function test_unknown_mode_is_rejected(): void
