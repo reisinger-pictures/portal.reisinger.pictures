@@ -164,6 +164,41 @@ class JournalRulesTest extends TestCase
         }
     }
 
+    /**
+     * D-107: ein Systemname trägt die Kennzahl in der Kategorie; die fehlende
+     * Beschreibung ist dort kein Hinweis — weder für AfA noch für eine
+     * Gruppen-Entnahme. Normale Zeilen bleiben rot.
+     */
+    public function test_system_name_category_does_not_require_a_description(): void
+    {
+        $depreciation = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'AfA', 'category' => 'AfA',
+            'receipt_no' => 'AV-1-2026', 'business_share' => 100,
+            'description' => '',
+        ]);
+        $this->assertTrue($this->checkByCode($depreciation, 'CATEGORY')['ok'], 'AfA-Kategorie');
+        $this->assertNotContains('DESCRIPTION', array_column($depreciation, 'code'), 'AfA');
+
+        $withdrawal = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Entnahme', 'category' => 'Entnahme',
+            'receipt_no' => 'GR-42', 'business_share' => 100,
+            'description' => '',
+        ]);
+        $this->assertTrue($this->checkByCode($withdrawal, 'CATEGORY')['ok'], 'GR-Kategorie');
+        $this->assertNotContains('DESCRIPTION', array_column($withdrawal, 'code'), 'GR');
+
+        $normal = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Software', 'category' => 'Software',
+            'receipt_no' => 'R-5', 'business_share' => 100,
+            'description' => '',
+        ]);
+        $this->assertTrue($this->checkByCode($normal, 'CATEGORY')['ok']);
+        $this->assertFalse($this->checkByCode($normal, 'DESCRIPTION')['ok']);
+    }
+
     /** D-108/EUE-042/043: der WEB-Check ist datengetrieben und FSVG entfällt. */
     public function test_web_check_is_data_driven_and_skipped_in_fsvg_mode(): void
     {

@@ -237,7 +237,10 @@ final class JournalRules
                 'Bitte eine Kategorie angeben — den Katalognamen der gewählten Einnahmen- oder Ausgabenart (D-119).',
             );
 
-        if (trim((string) ($entry['description'] ?? '')) === '') {
+        // D-107: bei einem Systemnamen trägt die Kategorie die Kennzahl
+        // (AfA, Entnahme, …); eine zusätzliche Beschreibung ist dort nicht
+        // erforderlich und erzeugt deshalb keinen Hinweis.
+        if (! $systemName && trim((string) ($entry['description'] ?? '')) === '') {
             $checks[] = self::check(
                 'DESCRIPTION',
                 false,
