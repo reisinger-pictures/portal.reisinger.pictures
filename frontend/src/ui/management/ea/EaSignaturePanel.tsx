@@ -174,7 +174,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                                 <option value="test-signaturdienst"><Trans>Test-Signaturdienst</Trans></option>
                             </select>
                             {showError('provider') && errors.provider && (
-                                <span className="text-error text-xs mt-1">{errors.provider.message}</span>
+                                <span className="text-error-strong text-xs mt-1">{errors.provider.message}</span>
                             )}
                         </label>
                         <label className="form-control">
@@ -182,7 +182,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                             <input type="text" className="input input-bordered" maxLength={2000}
                                    {...register('note')}/>
                             {showError('note') && errors.note && (
-                                <span className="text-error text-xs mt-1">{errors.note.message}</span>
+                                <span className="text-error-strong text-xs mt-1">{errors.note.message}</span>
                             )}
                         </label>
                     </div>

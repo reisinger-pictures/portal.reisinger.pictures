@@ -237,18 +237,18 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                         <span className="label-text"><Trans>Rechnungsnummer</Trans></span>
                         <input type="text" className="input input-bordered" placeholder={t`P-2026-0005-0001`}
                             {...register('invoiceNumber')} required/>
-                        {errors.invoiceNumber && <span className="text-error text-xs mt-1">{errors.invoiceNumber.message}</span>}
+                        {errors.invoiceNumber && <span className="text-error-strong text-xs mt-1">{errors.invoiceNumber.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Rechnungsdatum</Trans></span>
                         <input type="date" className="input input-bordered" {...register('invoiceDate')} required/>
-                        {errors.invoiceDate && <span className="text-error text-xs mt-1">{errors.invoiceDate.message}</span>}
+                        {errors.invoiceDate && <span className="text-error-strong text-xs mt-1">{errors.invoiceDate.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betrag (€)</Trans></span>
                         <input type="text" inputMode="decimal" className="input input-bordered" placeholder={t`149,00`}
                             {...register('amountEuro')} required/>
-                        {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
+                        {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Notiz</Trans></span>

@@ -168,13 +168,13 @@ export default function EaHoursPanel({year, month}: Props) {
                         <span className="label-text"><Trans>Tag</Trans></span>
                         <input type="number" min={1} max={31} step={1} className="input input-bordered"
                             {...register('day')} required/>
-                        {errors.day && <span className="text-error text-xs mt-1">{errors.day.message}</span>}
+                        {errors.day && <span className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Stunden</Trans></span>
                         <input type="text" inputMode="decimal" className="input input-bordered"
                             {...register('hours')} required/>
-                        {errors.hours && <span className="text-error text-xs mt-1">{errors.hours.message}</span>}
+                        {errors.hours && <span className="text-error-strong text-xs mt-1">{errors.hours.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Projekt</Trans></span>

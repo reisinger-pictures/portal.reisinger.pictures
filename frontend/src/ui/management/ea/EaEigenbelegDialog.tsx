@@ -132,7 +132,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                     <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                     <input type="number" min={0} max={100} step={5} className="input input-bordered"
                         {...register('share')} required />
-                    {errors.share && <span className="text-error text-xs mt-1">{errors.share.message}</span>}
+                    {errors.share && <span className="text-error-strong text-xs mt-1">{errors.share.message}</span>}
                 </label>
 
                 <div className="grid grid-cols-2 gap-3 mt-3" data-testid="ea-eigenbeleg-preview">

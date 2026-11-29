@@ -262,7 +262,7 @@ export default function EaLeistungstauschDialog({
                                 ))}
                             </select>
                         </label>
-                        {errors.month && <span className="block text-error text-xs mt-1">{errors.month.message}</span>}
+                        {errors.month && <span className="block text-error-strong text-xs mt-1">{errors.month.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
@@ -273,21 +273,21 @@ export default function EaLeistungstauschDialog({
                                     changeDate(event.target.value);
                                 }} required/>
                         </label>
-                        {errors.date && <span className="block text-error text-xs mt-1">{errors.date.message}</span>}
+                        {errors.date && <span className="block text-error-strong text-xs mt-1">{errors.date.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Belegnummer</Trans></span>
                             <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
                         </label>
-                        {errors.receiptNo && <span className="block text-error text-xs mt-1">{errors.receiptNo.message}</span>}
+                        {errors.receiptNo && <span className="block text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Beschreibung</Trans></span>
                             <input type="text" className="input input-bordered" {...register('description')} required/>
                         </label>
-                        {errors.description && <span className="block text-error text-xs mt-1">{errors.description.message}</span>}
+                        {errors.description && <span className="block text-error-strong text-xs mt-1">{errors.description.message}</span>}
                     </div>
                 </div>
 
@@ -310,7 +310,7 @@ export default function EaLeistungstauschDialog({
                                         ))}
                                     </select>
                                 </label>
-                                {errors.incomeType && <span className="block text-error text-xs mt-1">{errors.incomeType.message}</span>}
+                                {errors.incomeType && <span className="block text-error-strong text-xs mt-1">{errors.incomeType.message}</span>}
                             </div>
                             {sameAmounts && (
                                 <div>
@@ -322,7 +322,7 @@ export default function EaLeistungstauschDialog({
                                     <span className="block text-xs opacity-70 mt-1">
                                         <Trans>Der Betrag gilt für Einnahme und Ausgabe.</Trans>
                                     </span>
-                                    {errors.incomeAmountEuro && <span className="block text-error text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
+                                    {errors.incomeAmountEuro && <span className="block text-error-strong text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
                                 </div>
                             )}
                             {!sameAmounts && (
@@ -332,7 +332,7 @@ export default function EaLeistungstauschDialog({
                                         <input type="text" inputMode="decimal" className="input input-bordered"
                                             {...register('incomeAmountEuro')} required/>
                                     </label>
-                                    {errors.incomeAmountEuro && <span className="block text-error text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
+                                    {errors.incomeAmountEuro && <span className="block text-error-strong text-xs mt-1">{errors.incomeAmountEuro.message}</span>}
                                 </div>
                             )}
                             <div>
@@ -341,7 +341,7 @@ export default function EaLeistungstauschDialog({
                                     <input type="number" min={0} max={100} step={5} className="input input-bordered"
                                         {...register('incomeBusinessShare')} required/>
                                 </label>
-                                {errors.incomeBusinessShare && <span className="block text-error text-xs mt-1">{errors.incomeBusinessShare.message}</span>}
+                                {errors.incomeBusinessShare && <span className="block text-error-strong text-xs mt-1">{errors.incomeBusinessShare.message}</span>}
                             </div>
                         </div>
                     </fieldset>
@@ -359,7 +359,7 @@ export default function EaLeistungstauschDialog({
                                         ))}
                                     </select>
                                 </label>
-                                {errors.expenseType && <span className="block text-error text-xs mt-1">{errors.expenseType.message}</span>}
+                                {errors.expenseType && <span className="block text-error-strong text-xs mt-1">{errors.expenseType.message}</span>}
                             </div>
                             {!sameAmounts && (
                                 <div>
@@ -368,7 +368,7 @@ export default function EaLeistungstauschDialog({
                                         <input type="text" inputMode="decimal" className="input input-bordered"
                                             {...register('expenseAmountEuro')} required/>
                                     </label>
-                                    {errors.expenseAmountEuro && <span className="block text-error text-xs mt-1">{errors.expenseAmountEuro.message}</span>}
+                                    {errors.expenseAmountEuro && <span className="block text-error-strong text-xs mt-1">{errors.expenseAmountEuro.message}</span>}
                                 </div>
                             )}
                             <div>
@@ -377,7 +377,7 @@ export default function EaLeistungstauschDialog({
                                     <input type="number" min={0} max={100} step={5} className="input input-bordered"
                                         {...register('expenseBusinessShare')} required/>
                                 </label>
-                                {errors.expenseBusinessShare && <span className="block text-error text-xs mt-1">{errors.expenseBusinessShare.message}</span>}
+                                {errors.expenseBusinessShare && <span className="block text-error-strong text-xs mt-1">{errors.expenseBusinessShare.message}</span>}
                             </div>
                         </div>
                     </fieldset>

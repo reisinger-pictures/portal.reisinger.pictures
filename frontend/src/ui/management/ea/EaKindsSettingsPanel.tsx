@@ -252,7 +252,7 @@ function KindListSection({
                                 </span>
                             )}
                             {rowErrors?.[index]?.type?.message && (
-                                <span className="text-error text-xs mt-1">{rowErrors[index].type?.message}</span>
+                                <span className="text-error-strong text-xs mt-1">{rowErrors[index].type?.message}</span>
                             )}
                         </label>
                         <label className="form-control">
@@ -290,7 +290,7 @@ function KindListSection({
                                 required
                             />
                             {rowErrors?.[index]?.share?.message && (
-                                <span className="text-error text-xs mt-1">{rowErrors[index].share?.message}</span>
+                                <span className="text-error-strong text-xs mt-1">{rowErrors[index].share?.message}</span>
                             )}
                         </label>
                         {showsLife && (
@@ -305,14 +305,14 @@ function KindListSection({
                                     {...register(`${direction}.${index}.life`)}
                                 />
                                 {rowErrors?.[index]?.life?.message && (
-                                    <span className="text-error text-xs mt-1">{rowErrors[index].life?.message}</span>
+                                    <span className="text-error-strong text-xs mt-1">{rowErrors[index].life?.message}</span>
                                 )}
                             </label>
                         )}
                         <div className="flex md:justify-end md:pt-6">
                             <button
                                 type="button"
-                                className="btn btn-ghost btn-sm text-error"
+                                className="btn btn-ghost btn-sm text-error-strong"
                                 onClick={() => onRemove(index)}
                                 aria-label={t`Art ${position} (${label}) entfernen`}
                             >

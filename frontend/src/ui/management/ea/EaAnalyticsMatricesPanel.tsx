@@ -176,7 +176,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                     </table>
                 </div>
             )}
-            <p className={`text-sm mt-2 ${matrix.match ? 'text-success-strong' : 'text-error'}`} role="status">
+            <p className={`text-sm mt-2 ${matrix.match ? 'text-success-strong' : 'text-error-strong'}`} role="status">
                 {matrix.match
                     ? t`✓✓ Abgleich mit dem Journal: kein Unterschied.`
                     : t`Δ Abweichung zum Journal: ${deltaText}.`}
@@ -277,7 +277,7 @@ function PaymentTable({data}: PaymentTableProps) {
                                                     {...register(`openings.${fieldIndex}.value`)}
                                                 />
                                                 {error && (
-                                                    <span className="validator-hint text-error text-xs" role="alert">{error}</span>
+                                                    <span className="validator-hint text-error-strong text-xs" role="alert">{error}</span>
                                                 )}
                                             </div>
                                         )}
@@ -311,11 +311,11 @@ function PaymentTable({data}: PaymentTableProps) {
                     <Trans>Startsaldi speichern</Trans>
                 </button>
                 {!isValid && (
-                    <span className="text-sm text-error" role="status">
+                    <span className="text-sm text-error-strong" role="status">
                         <Trans>Bitte prüfen Sie die eingegebenen Startsaldi.</Trans>
                     </span>
                 )}
-                {saveError && <span className="text-sm text-error" role="alert">{saveError}</span>}
+                {saveError && <span className="text-sm text-error-strong" role="alert">{saveError}</span>}
                 {saved && !saveError && (
                     <span className="text-sm text-success-strong" role="status">
                         <Trans>Die Startsaldi wurden gespeichert.</Trans>

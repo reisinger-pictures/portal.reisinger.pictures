@@ -248,7 +248,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     <option key={entry.name} value={entry.name}>{entry.name}</option>
                                 ))}
                             </select>
-                            {errors.vehicle && <span className="text-error text-xs mt-1">{errors.vehicle.message}</span>}
+                            {errors.vehicle && <span className="text-error-strong text-xs mt-1">{errors.vehicle.message}</span>}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Kilometer</Trans></span>
@@ -259,7 +259,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 {...field('kilometres')}
                                 required
                             />
-                            {errors.kilometres && <span className="text-error text-xs mt-1">{errors.kilometres.message}</span>}
+                            {errors.kilometres && <span className="text-error-strong text-xs mt-1">{errors.kilometres.message}</span>}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Mitfahrer</Trans></span>
@@ -270,7 +270,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 className="input input-bordered"
                                 {...field('passengers')}
                             />
-                            {errors.passengers && <span className="text-error text-xs mt-1">{errors.passengers.message}</span>}
+                            {errors.passengers && <span className="text-error-strong text-xs mt-1">{errors.passengers.message}</span>}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Reiseziel</Trans></span>
@@ -279,7 +279,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     <option key={entry.country} value={entry.country}>{entry.country}</option>
                                 ))}
                             </select>
-                            {errors.country && <span className="text-error text-xs mt-1">{errors.country.message}</span>}
+                            {errors.country && <span className="text-error-strong text-xs mt-1">{errors.country.message}</span>}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
@@ -298,7 +298,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 {...field('days')}
                                 required
                             />
-                            {errors.days && <span className="text-error text-xs mt-1">{errors.days.message}</span>}
+                            {errors.days && <span className="text-error-strong text-xs mt-1">{errors.days.message}</span>}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Mahlzeiten</Trans></span>
@@ -328,7 +328,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 readOnly={isPrivate}
                                 required
                             />
-                            {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                            {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                         </label>
                     </div>
 
@@ -411,11 +411,11 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                         required
                                     />
                                     {!receiptNoValid && (
-                                        <span className="text-error text-xs mt-1" data-testid="ea-travel-receipt-error">
+                                        <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-receipt-error">
                                             <Trans>Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden.</Trans>
                                         </span>
                                     )}
-                                    {errors.receiptNo && <span className="text-error text-xs mt-1">{errors.receiptNo.message}</span>}
+                                    {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                                 </label>
                             </div>
 
@@ -504,7 +504,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                             <td className="text-right">
                                                 <button
                                                     type="button"
-                                                    className="btn btn-ghost btn-xs text-error"
+                                                    className="btn btn-ghost btn-xs text-error-strong"
                                                     onClick={() => void remove(trip)}
                                                     disabled={deletingId !== null}
                                                     aria-label={t`Reise ${tripLabel} löschen`}

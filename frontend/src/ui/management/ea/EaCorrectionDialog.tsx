@@ -152,12 +152,12 @@ export default function EaCorrectionDialog({entry, onClose, onCreated}: Props) {
                         <span className="label-text"><Trans>Rückzahlung (€)</Trans></span>
                         <input type="text" inputMode="decimal" className="input input-bordered" placeholder={t`70,00`}
                             {...register('refundEuro')} required/>
-                        {errors.refundEuro && <span className="text-error text-xs mt-1">{errors.refundEuro.message}</span>}
+                        {errors.refundEuro && <span className="text-error-strong text-xs mt-1">{errors.refundEuro.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Grund der Korrektur</Trans></span>
                         <input type="text" className="input input-bordered" {...register('reason')} required/>
-                        {errors.reason && <span className="text-error text-xs mt-1">{errors.reason.message}</span>}
+                        {errors.reason && <span className="text-error-strong text-xs mt-1">{errors.reason.message}</span>}
                     </label>
 
                     {error && (

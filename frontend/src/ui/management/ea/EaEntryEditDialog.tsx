@@ -269,7 +269,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                     <label className="form-control">
                         <span className="label-text"><Trans>Datum</Trans></span>
                         <input type="date" className="input input-bordered" {...register('date')} required/>
-                        {errors.date && <span className="text-error text-xs mt-1">{errors.date.message}</span>}
+                        {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
                     </label>
                     <div>
                         <label className="form-control">
@@ -281,7 +281,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                     <option key={kind.type} value={kind.type}>{kind.type}</option>
                                 ))}
                             </select>
-                            {errors.kindType && <span className="text-error text-xs mt-1">{errors.kindType.message}</span>}
+                            {errors.kindType && <span className="text-error-strong text-xs mt-1">{errors.kindType.message}</span>}
                         </label>
                         <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
                             {/*
@@ -314,24 +314,24 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                     <label className="form-control">
                         <span className="label-text"><Trans>Beschreibung</Trans></span>
                         <input type="text" className="input input-bordered" {...register('description')} required/>
-                        {errors.description && <span className="text-error text-xs mt-1">{errors.description.message}</span>}
+                        {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betrag (€)</Trans></span>
                         <input type="text" inputMode="decimal" className="input input-bordered"
                             {...register('amountEuro')} required/>
-                        {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
+                        {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                         <input type="number" min={0} max={100} step={5} className="input input-bordered"
                             {...register('businessShare')} required/>
-                        {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                        {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Belegnummer</Trans></span>
                         <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
-                        {errors.receiptNo && <span className="text-error text-xs mt-1">{errors.receiptNo.message}</span>}
+                        {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>

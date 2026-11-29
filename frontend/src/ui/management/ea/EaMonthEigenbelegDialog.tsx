@@ -90,25 +90,25 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                             <span className="label-text"><Trans>Tag</Trans></span>
                             <input type="number" className="input input-bordered input-sm" min={1} max={31}
                                    {...register('day')} required/>
-                            {errors.day && <span className="text-error text-xs mt-1">{errors.day.message}</span>}
+                            {errors.day && <span className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Betrag (€)</Trans></span>
                             <input type="text" inputMode="decimal" className="input input-bordered input-sm"
                                    {...register('amountEuro')} required/>
-                            {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
+                            {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                         </label>
                         <label className="form-control col-span-2">
                             <span className="label-text"><Trans>Beschreibung</Trans></span>
                             <input type="text" className="input input-bordered input-sm"
                                    {...register('description')} required/>
-                            {errors.description && <span className="text-error text-xs mt-1">{errors.description.message}</span>}
+                            {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
                         </label>
                         <label className="form-control col-span-2">
                             <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                             <input type="number" className="input input-bordered input-sm" min={0} max={100} step={5}
                                    {...register('businessShare')} required/>
-                            {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                            {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                         </label>
                         <p className="col-span-2 text-xs opacity-70">
                             <Trans>Privatanteil: {privateShare} %</Trans>

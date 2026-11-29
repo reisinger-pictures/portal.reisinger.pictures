@@ -166,6 +166,10 @@ describe('semantic colour tokens (#163-#166)', () => {
         expect(bareUtilityOffenders('success')).toEqual([]);
     });
 
+    it('keeps error out of body text in the EA panels (#165)', () => {
+        expect(bareUtilityOffenders('error')).toEqual([]);
+    });
+
     it('reports the measured ratios', () => {
         const light = themeTokens('rp-light');
         const rows = [

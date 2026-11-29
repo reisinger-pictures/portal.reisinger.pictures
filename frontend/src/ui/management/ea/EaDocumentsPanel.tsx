@@ -410,7 +410,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                         <span className="label-text"><Trans>Belegbetrag in Cent</Trans></span>
                         <input type="number" className="input input-bordered input-sm" {...register('totalCents')}/>
                         {!overAllocated && errors.totalCents && showError(touchedFields.totalCents) && (
-                            <span className="text-error text-xs mt-1">{errors.totalCents.message}</span>
+                            <span className="text-error-strong text-xs mt-1">{errors.totalCents.message}</span>
                         )}
                     </label>
                     {fields.map((field, index) => (
@@ -421,7 +421,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <input type="text" className="input input-bordered input-sm" required
                                     {...register(`positions.${index}.name`)}/>
                                 {errors.positions?.[index]?.name && showError(touchedFields.positions?.[index]?.name) && (
-                                    <span className="text-error text-xs mt-1">{errors.positions[index]?.name?.message}</span>
+                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.name?.message}</span>
                                 )}
                             </label>
                             <label className="form-control">
@@ -429,7 +429,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <input type="number" className="input input-bordered input-sm" required
                                     {...register(`positions.${index}.amountCents`)}/>
                                 {errors.positions?.[index]?.amountCents && showError(touchedFields.positions?.[index]?.amountCents) && (
-                                    <span className="text-error text-xs mt-1">{errors.positions[index]?.amountCents?.message}</span>
+                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.amountCents?.message}</span>
                                 )}
                             </label>
                             <label className="form-control">
@@ -441,7 +441,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                     ))}
                                 </select>
                                 {errors.positions?.[index]?.businessShare && showError(touchedFields.positions?.[index]?.businessShare) && (
-                                    <span className="text-error text-xs mt-1">{errors.positions[index]?.businessShare?.message}</span>
+                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.businessShare?.message}</span>
                                 )}
                             </label>
                             <label className="form-control">
@@ -449,7 +449,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 <input type="number" className="input input-bordered input-sm" required
                                     min={1} max={50} {...register(`positions.${index}.usefulLifeYears`)}/>
                                 {errors.positions?.[index]?.usefulLifeYears && showError(touchedFields.positions?.[index]?.usefulLifeYears) && (
-                                    <span className="text-error text-xs mt-1">{errors.positions[index]?.usefulLifeYears?.message}</span>
+                                    <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.usefulLifeYears?.message}</span>
                                 )}
                             </label>
                             <label className="form-control">
@@ -464,7 +464,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                         </div>
                     ))}
                     {overAllocated && (
-                        <p className="text-error text-sm" role="alert"
+                        <p className="text-error-strong text-sm" role="alert"
                            data-testid="ea-document-positions-overallocation">
                             <Trans>Die Positionen überschreiten den Belegbetrag</Trans>
                         </p>
@@ -946,7 +946,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                 {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
                             </span>
                             {uploadSubmitted && file === null && (
-                                <span className="text-error text-xs mt-1"><Trans>Bitte eine Datei auswählen</Trans></span>
+                                <span className="text-error-strong text-xs mt-1"><Trans>Bitte eine Datei auswählen</Trans></span>
                             )}
                         </div>
                         <label className="form-control">
@@ -964,7 +964,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                             <input type="text" className="input input-bordered" required
                                    {...registerUpload('receiptNo')}/>
                             {showUploadError('receiptNo') && uploadErrors.receiptNo && (
-                                <span className="text-error text-xs mt-1">{uploadErrors.receiptNo.message}</span>
+                                <span className="text-error-strong text-xs mt-1">{uploadErrors.receiptNo.message}</span>
                             )}
                         </label>
                     </div>
@@ -1033,7 +1033,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                     </ul>
                 )}
                 {csvResult && csvResult.errors.length > 0 && (
-                    <ul className="mt-2 space-y-1 text-sm text-error" aria-label={t`Importfehler`}>
+                    <ul className="mt-2 space-y-1 text-sm text-error-strong" aria-label={t`Importfehler`}>
                         {csvResult.errors.map(({line, message}) => (
                             <li key={`${line}-${message}`}>
                                 <Trans>Zeile {line}: {message}</Trans>

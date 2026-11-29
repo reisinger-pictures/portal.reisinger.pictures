@@ -221,50 +221,50 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     <label className="form-control">
                         <span className="label-text"><Trans>Bezeichnung</Trans></span>
                         <input type="text" className="input input-bordered" {...register('name')} required />
-                        {showError('name') && errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                        {showError('name') && errors.name && <span className="text-error-strong text-xs mt-1">{errors.name.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Rechnungsnummer</Trans></span>
                         <input type="text" className="input input-bordered" {...register('invoiceNo')} required />
-                        {showError('invoiceNo') && errors.invoiceNo && <span className="text-error text-xs mt-1">{errors.invoiceNo.message}</span>}
+                        {showError('invoiceNo') && errors.invoiceNo && <span className="text-error-strong text-xs mt-1">{errors.invoiceNo.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Lieferant</Trans></span>
                         <input type="text" className="input input-bordered" {...register('supplier')} required />
-                        {showError('supplier') && errors.supplier && <span className="text-error text-xs mt-1">{errors.supplier.message}</span>}
+                        {showError('supplier') && errors.supplier && <span className="text-error-strong text-xs mt-1">{errors.supplier.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Anschaffungsdatum</Trans></span>
                         <input type="date" className="input input-bordered" max={today} {...register('purchaseDate')} required />
-                        {showError('purchaseDate') && errors.purchaseDate && <span className="text-error text-xs mt-1">{errors.purchaseDate.message}</span>}
+                        {showError('purchaseDate') && errors.purchaseDate && <span className="text-error-strong text-xs mt-1">{errors.purchaseDate.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Anschaffungskosten (€)</Trans></span>
                         <input type="text" inputMode="decimal" className="input input-bordered" {...register('costEuro')} required />
-                        {showError('costEuro') && errors.costEuro && <span className="text-error text-xs mt-1">{errors.costEuro.message}</span>}
+                        {showError('costEuro') && errors.costEuro && <span className="text-error-strong text-xs mt-1">{errors.costEuro.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Nutzungsdauer (Jahre)</Trans></span>
                         <input type="number" min={2} max={99} className="input input-bordered" {...register('usefulLife')} required />
-                        {showError('usefulLife') && errors.usefulLife && <span className="text-error text-xs mt-1">{errors.usefulLife.message}</span>}
+                        {showError('usefulLife') && errors.usefulLife && <span className="text-error-strong text-xs mt-1">{errors.usefulLife.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                         <input type="number" min={0} max={100} step={5} className="input input-bordered" {...register('businessShare')} required />
-                        {showError('businessShare') && errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                        {showError('businessShare') && errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
                     {asset.method === 'degressive' && (
                         <label className="form-control">
                             <span className="label-text"><Trans>Degressiver Satz (%)</Trans></span>
                             <input type="number" min={1} max={30} step={1} className="input input-bordered" {...register('degressiveRate')} required />
-                            {showError('degressiveRate') && errors.degressiveRate && <span className="text-error text-xs mt-1">{errors.degressiveRate.message}</span>}
+                            {showError('degressiveRate') && errors.degressiveRate && <span className="text-error-strong text-xs mt-1">{errors.degressiveRate.message}</span>}
                         </label>
                     )}
                     <label className="form-control">
                         <span className="label-text"><Trans>AfA-Kategorie</Trans></span>
                         <input type="text" className="input input-bordered"
                             {...register('category', {onChange: () => setCategoryEdited(true)})} required />
-                        {showError('category') && errors.category && <span className="text-error text-xs mt-1">{errors.category.message}</span>}
+                        {showError('category') && errors.category && <span className="text-error-strong text-xs mt-1">{errors.category.message}</span>}
                     </label>
                 </div>
 

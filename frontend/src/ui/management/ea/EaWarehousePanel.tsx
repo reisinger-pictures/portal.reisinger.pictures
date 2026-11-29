@@ -193,30 +193,30 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
                     <span className="label-text"><Trans>Tag</Trans></span>
                     <input type="number" min={1} max={31} step={1} className="input input-bordered"
                         {...register('day')} required/>
-                    {errors.day && <span className="text-error text-xs mt-1" role="alert">{errors.day.message}</span>}
+                    {errors.day && <span className="text-error-strong text-xs mt-1" role="alert">{errors.day.message}</span>}
                 </label>
                 <label className="form-control">
                     <span className="label-text"><Trans>Betrag (€)</Trans></span>
                     <input type="text" inputMode="decimal" className="input input-bordered"
                         {...register('amountEuro')} required/>
-                    {errors.amountEuro && <span className="text-error text-xs mt-1" role="alert">{errors.amountEuro.message}</span>}
+                    {errors.amountEuro && <span className="text-error-strong text-xs mt-1" role="alert">{errors.amountEuro.message}</span>}
                 </label>
                 <label className="form-control md:col-span-2">
                     <span className="label-text"><Trans>Beschreibung</Trans></span>
                     <input type="text" className="input input-bordered"
                         {...register('description')} required/>
-                    {errors.description && <span className="text-error text-xs mt-1" role="alert">{errors.description.message}</span>}
+                    {errors.description && <span className="text-error-strong text-xs mt-1" role="alert">{errors.description.message}</span>}
                 </label>
                 <label className="form-control md:col-span-2">
                     <span className="label-text"><Trans>Lieferant</Trans></span>
                     <input type="text" className="input input-bordered"
                         {...register('supplier')} required/>
-                    {errors.supplier && <span className="text-error text-xs mt-1" role="alert">{errors.supplier.message}</span>}
+                    {errors.supplier && <span className="text-error-strong text-xs mt-1" role="alert">{errors.supplier.message}</span>}
                 </label>
                 <label className="form-control md:col-span-2">
                     <span className="label-text"><Trans>Belegnummer</Trans></span>
                     <input type="text" className="input input-bordered" {...receiptField} required/>
-                    {errors.receiptNo && <span className="text-error text-xs mt-1" role="alert">{errors.receiptNo.message}</span>}
+                    {errors.receiptNo && <span className="text-error-strong text-xs mt-1" role="alert">{errors.receiptNo.message}</span>}
                 </label>
                 <label className="form-control md:col-span-2">
                     <span className="label-text"><Trans>Ausgaben-Art</Trans></span>
@@ -228,7 +228,7 @@ function EaWarehouseForm({year, month, entries, aEntries, expenseKinds, onSaved}
                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                         ))}
                     </select>
-                    {errors.expenseKind && <span className="text-error text-xs mt-1" role="alert">{errors.expenseKind.message}</span>}
+                    {errors.expenseKind && <span className="text-error-strong text-xs mt-1" role="alert">{errors.expenseKind.message}</span>}
                 </label>
             </div>
 

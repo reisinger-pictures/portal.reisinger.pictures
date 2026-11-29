@@ -75,7 +75,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
     // stabil, unabhängig vom Wert.
     const cards = [
         {id: 'income', label: <Trans>Einnahmen</Trans>, value: cents(summary.income_cents), tone: 'text-success-strong'},
-        {id: 'expense', label: <Trans>Ausgaben</Trans>, value: cents(summary.expense_cents), tone: 'text-error'},
+        {id: 'expense', label: <Trans>Ausgaben</Trans>, value: cents(summary.expense_cents), tone: 'text-error-strong'},
         {id: 'afa', label: <Trans>Abschreibungen</Trans>, value: cents(summary.afa_cents), tone: 'text-warning-strong'},
         {id: 'profit', label: <Trans>Gewinn</Trans>, value: cents(summary.profit_cents), tone: 'text-primary'},
     ];

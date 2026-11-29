@@ -273,7 +273,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                         value={ergonomicsEuro}
                         onChange={(event) => setErgonomicsEuro(event.target.value)}
                     />
-                    {ergonomicsError !== null && <span className="text-sm text-error" role="alert">{ergonomicsError}</span>}
+                    {ergonomicsError !== null && <span className="text-sm text-error-strong" role="alert">{ergonomicsError}</span>}
                 </label>
                 <label className="form-control">
                     <span className="label-text flex items-center gap-2">
@@ -289,7 +289,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                         value={workplaceEuro}
                         onChange={(event) => setWorkplaceEuro(event.target.value)}
                     />
-                    {workplaceError !== null && <span className="text-sm text-error" role="alert">{workplaceError}</span>}
+                    {workplaceError !== null && <span className="text-sm text-error-strong" role="alert">{workplaceError}</span>}
                 </label>
                 <label className="form-control">
                     <span className="label-text">{officeLabel}</span>

@@ -135,6 +135,10 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
 
         const remove = screen.getByRole('button', {name: 'Art 1 (Einnahmen) entfernen'});
         expect(remove).toHaveTextContent('Kategorie entfernen');
+        // #165: `text-error` is #ff627d (2.82:1 on white); the destructive label
+        // uses the dark error variant (6.14:1) instead.
+        expect(remove).toHaveClass('text-error-strong');
+        expect(remove).not.toHaveClass('text-error');
         await user.click(remove);
 
         expect(screen.queryByLabelText('Art 1 (Einnahmen)')).toBeNull();

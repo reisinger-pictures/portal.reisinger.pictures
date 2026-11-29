@@ -167,7 +167,7 @@ export default function EaAssetGroupsPanel() {
                     <label className="form-control">
                         <span className="label-text"><Trans>Name der Gruppe</Trans></span>
                         <input type="text" className="input input-bordered" {...register('name')} required />
-                        {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                        {errors.name && <span className="text-error-strong text-xs mt-1">{errors.name.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil</Trans></span>
@@ -176,7 +176,7 @@ export default function EaAssetGroupsPanel() {
                                 <option key={share} value={share}>{share} %</option>
                             ))}
                         </select>
-                        {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                        {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
                     <button type="submit" className="btn btn-primary" disabled={creating || !isValid}>
                         <Trans>Gruppe anlegen</Trans>

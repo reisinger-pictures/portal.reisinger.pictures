@@ -132,7 +132,7 @@ function AssetActions({
                 onClick={onEdit}>
                 <Trans>Bearbeiten</Trans>
             </button>
-            <button type="button" className="btn btn-outline btn-xs text-error whitespace-nowrap min-h-11 md:min-h-0"
+            <button type="button" className="btn btn-outline btn-xs text-error-strong whitespace-nowrap min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
                 onClick={onRemove}>
@@ -833,7 +833,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             <Trans>{changedShareCount} geändert</Trans>
                         </span>
                         {changedShareCount > MAX_SHARE_CHANGES && (
-                            <span className="text-sm text-error" role="alert" data-testid="ea-share-changed-limit">
+                            <span className="text-sm text-error-strong" role="alert" data-testid="ea-share-changed-limit">
                                 <Trans>Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen.</Trans>
                             </span>
                         )}
@@ -950,7 +950,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                             disabled={isBatchBusy || isSimulationBusy || isShareApplyBusy}
                                                             data-testid="ea-asset-share-input" />
                                                         {!draftShareIsValid && (
-                                                            <span className="text-error text-xs" id={shareErrorId}
+                                                            <span className="text-error-strong text-xs" id={shareErrorId}
                                                                 data-testid="ea-asset-share-error">
                                                                 <Trans>{shareMin}–{shareMax} % in 5-%-Schritten</Trans>
                                                             </span>
@@ -1089,7 +1089,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                             disabled={isBatchBusy || isSimulationBusy || isShareApplyBusy}
                                                             data-testid="ea-asset-share-input" />
                                                         {!draftShareIsValid && (
-                                                            <span className="text-error text-xs" id={shareErrorId}
+                                                            <span className="text-error-strong text-xs" id={shareErrorId}
                                                                 data-testid="ea-asset-share-error">
                                                                 <Trans>{shareMin}–{shareMax} % in 5-%-Schritten</Trans>
                                                             </span>

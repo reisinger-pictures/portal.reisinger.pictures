@@ -364,7 +364,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                                 <option key={name} value={String(index + 1)}>{name}</option>
                             ))}
                         </select>
-                        {errors.month && <span className="text-error text-xs mt-1">{errors.month.message}</span>}
+                        {errors.month && <span className="text-error-strong text-xs mt-1">{errors.month.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Datum</Trans></span>
@@ -373,7 +373,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                                 void dateField.onChange(event);
                                 changeDate(event.target.value);
                             }} required/>
-                        {errors.date && <span className="text-error text-xs mt-1">{errors.date.message}</span>}
+                        {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
                     </label>
                     <div>
                         <label className="form-control">
@@ -385,7 +385,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                                     <option key={kind.type} value={kind.type}>{kind.type}</option>
                                 ))}
                             </select>
-                            {errors.kindType && <span className="text-error text-xs mt-1">{errors.kindType.message}</span>}
+                            {errors.kindType && <span className="text-error-strong text-xs mt-1">{errors.kindType.message}</span>}
                         </label>
                         <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
                             {/*
@@ -409,7 +409,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                         <span className="text-xs opacity-70 mt-1">
                             <Trans>Negative Beträge kennzeichnen eine Korrektur.</Trans>
                         </span>
-                        {errors.amountEuro && <span className="text-error text-xs mt-1">{errors.amountEuro.message}</span>}
+                        {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
@@ -422,12 +422,12 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                                 <Trans>Privatanteil: {privateShare} %</Trans>
                             </span>
                         )}
-                        {errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
+                        {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </div>
                     <label className="form-control">
                         <span className="label-text"><Trans>Belegnummer</Trans></span>
                         <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
-                        {errors.receiptNo && <span className="text-error text-xs mt-1">{errors.receiptNo.message}</span>}
+                        {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>
@@ -459,7 +459,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                     <label className="form-control md:col-span-2">
                         <span className="label-text"><Trans>Beschreibung</Trans></span>
                         <input type="text" className="input input-bordered" {...register('description')} required/>
-                        {errors.description && <span className="text-error text-xs mt-1">{errors.description.message}</span>}
+                        {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
                     </label>
                 </div>
 
