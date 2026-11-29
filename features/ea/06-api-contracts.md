@@ -468,6 +468,37 @@ die Gruppenentnahme neu und rechnet die **Gruppen-Eigenbelege** neu, wenn
 Mitgliedschaft, Kosten, Anteil, Nutzungsdauer oder Kaufdatum des Mitglieds
 geändert wurde; die Jahresbeträge hängen an Nutzungsdauer und Kaufdatum.
 
+`POST /ea/assets/share-simulation` ist die **read-only Vorschau** einer
+Anteilsänderung je Anlagegut (Issue #113). Body:
+`{year: int, changes: [{id: int, business_share: int}]}` (1–50 Einträge,
+distinct IDs). `year` folgt derselben Buchungsjahr-Prüfung wie die Übersicht;
+jedes Gut ist brand-scoped, ein fremdes oder unbekanntes Gut wird mit 422
+abgelehnt, ohne Werte zu offenbaren. `business_share` gilt in 5-%-Schritten
+und nur innerhalb des Verzeichnisses des Guts (privat 0–45 %, betrieblich
+50–100 %); ein Wechsel zwischen den Verzeichnissen bleibt dem vollständigen
+Korrekturpfad vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre,
+Gruppenmitglieder (der Gruppenanteil gilt), Güter ohne AfA-Zeile im gewählten
+Jahr und eine automatische Entnahme in einem abgeschlossenen oder signierten
+Monat — jeweils mit dem Grund, den auch das Speichern anwenden würde, statt
+eine Vorschau zu zeigen, die beim Übernehmen nichts bewirkt oder fehlschlägt.
+Für ungebuchte Jahre projiziert der Endpunkt den betrieblichen Betrag mit
+derselben Rechnung wie `EaAssetCreationService::writePlan()`
+(`depreciation_cents − Share::apply(depreciation_cents, 100 − business_share)`,
+gerundet wird der Privatanteil) und die automatische Entnahme EUE-055
+(`Share::apply(cost_cents, 100 − business_share)` im Kaufjahr, nur für ein
+betriebliches Einzelgut mit Anteil unter 100 %; das private Verzeichnis bucht
+keine Entnahme). Er liefert `current_afa_cents`, `simulated_afa_cents`,
+`current_profit_cents`, `simulated_profit_cents`, `profit_delta_cents`,
+`entnahme_delta_cents` sowie je Anlagegut `{id, current_business_share,
+simulated_business_share, current_business_use_cents,
+simulated_business_use_cents, afa_delta_cents, current_entnahme_cents,
+simulated_entnahme_cents, entnahme_year}`. `simulated_profit_cents` enthält den
+Anteil der Entnahme, der im gewählten Jahr wirkt. Die Gewinnregel ist
+`EaOverviewService::profitTotals()` — dieselbe wie `GET /ea/summary`, keine
+zweite Formel. Der Endpunkt schreibt nichts: keine `ea_entries`, kein
+Audit-Log, keine Änderung am Anlagegut. Gespeichert wird erst über
+`PUT /ea/assets/{id}`.
+
 `DELETE /ea/assets/{id}` entfernt Stamm, Jahreszeilen, Beleg-Pivots und die
 automatisch erzeugte Entnahme; bei einem Gruppenmitglied wird die Gruppe neu
 berechnet (die Gruppenentnahme sinkt oder verschwindet, wenn die Gruppe leer

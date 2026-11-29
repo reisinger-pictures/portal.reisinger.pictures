@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import type { ReactElement } from 'react';
@@ -11,6 +11,7 @@ import {
     deleteEaAsset,
     detachEaAssetDocument,
     fetchEaComparison,
+    simulateEaAssetShares,
     switchEaAssetToLinear,
     updateEaAsset,
     useEaAssets,
@@ -20,6 +21,7 @@ import {
     type EaAssetComparison,
     type EaDocument,
     type EaPlanYear,
+    type EaShareSimulation,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetsPanel from '../EaAssetsPanel';
@@ -51,6 +53,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         carryOverEaAssets: vi.fn(),
         attachEaAssetDocument: vi.fn(),
         detachEaAssetDocument: vi.fn(),
+        simulateEaAssetShares: vi.fn(),
     };
 });
 
@@ -110,10 +113,14 @@ function setAssets(...assets: EaAsset[]) {
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
 }
 
-function renderPanel(node: ReactElement) {
-    return renderWithProviders(
-        <SWRConfig value={{provider: () => new Map(), dedupingInterval: 0}}>{node}</SWRConfig>,
+function panelTree(node: ReactElement) {
+    return (
+        <SWRConfig value={{provider: () => new Map(), dedupingInterval: 0}}>{node}</SWRConfig>
     );
+}
+
+function renderPanel(node: ReactElement) {
+    return renderWithProviders(panelTree(node));
 }
 
 /**
@@ -162,6 +169,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(attachEaAssetDocument).mockReset();
         vi.mocked(detachEaAssetDocument).mockReset();
         vi.mocked(carryOverEaAssets).mockReset();
+        vi.mocked(simulateEaAssetShares).mockReset();
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
         vi.mocked(createEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
@@ -848,5 +856,290 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const documentName = desktopTable().getByText(longName);
         expect(documentName).toHaveClass('truncate', 'max-w-40');
         expect(documentName).toHaveAttribute('title', longName);
+    });
+
+    // #113: Anteil je Anlagegut mit Vorschau und ausdrücklicher Bestätigung.
+    const simulation: EaShareSimulation = {
+        year: 2026,
+        current_afa_cents: 20000,
+        simulated_afa_cents: 10000,
+        current_profit_cents: 170000,
+        simulated_profit_cents: 180000,
+        profit_delta_cents: 10000,
+        entnahme_delta_cents: 0,
+        assets: [{
+            id: 1,
+            current_business_share: 100,
+            simulated_business_share: 50,
+            current_business_use_cents: 20000,
+            simulated_business_use_cents: 10000,
+            afa_delta_cents: -10000,
+            current_entnahme_cents: 0,
+            simulated_entnahme_cents: 0,
+            entnahme_year: 2026,
+        }],
+    };
+
+    it('begrenzt den Anteil je Zeile auf das Verzeichnis und blendet gebuchte Güter aus (#113)', () => {
+        setAssets(
+            asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
+            asset({id: 2, name: 'Gebuchtes Gut', scope: 'business', years: [plan({status: 'booked'})]}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const businessRow = desktopTable().getByText('Betrieb-Kamera').closest('tr') as HTMLElement;
+        const businessInput = within(businessRow).getByTestId('ea-asset-share-input');
+        expect(businessInput).toHaveAttribute('min', '50');
+        expect(businessInput).toHaveAttribute('max', '100');
+        expect(businessInput).toHaveAttribute('step', '5');
+
+        const bookedRow = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+        expect(within(bookedRow).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
+        expect(within(bookedRow).getByTestId('ea-asset-share-unavailable'))
+            .toHaveAttribute('title', 'Gebuchte Jahre bleiben unverändert');
+    });
+
+    it('hält private Anteile bei 0–45 % und verhindert ungültige Vorschauen (#113)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Privat-Kamera', scope: 'private', is_private_investment: true, business_share: 30}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        expect(input).toHaveAttribute('min', '0');
+        expect(input).toHaveAttribute('max', '45');
+
+        await user.clear(input);
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
+
+        await user.type(input, '50');
+
+        expect(within(row).getByTestId('ea-asset-share-error')).toHaveTextContent('0–45 % in 5-%-Schritten');
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
+        expect(simulateEaAssetShares).not.toHaveBeenCalled();
+    });
+
+    it('zeigt die Wirkung einer Anteilsänderung read-only an, ohne zu speichern (#113)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
+
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+
+        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 50}]);
+        const preview = await screen.findByTestId('ea-share-simulation-preview');
+        expect(preview).toHaveTextContent('noch nicht gespeichert');
+        expect(within(preview).getByTestId('ea-share-simulation-current-afa')).toHaveTextContent('200,00');
+        expect(within(preview).getByTestId('ea-share-simulation-simulated-afa')).toHaveTextContent('100,00');
+        expect(within(preview).getByTestId('ea-share-simulation-afa-delta')).toHaveTextContent('100,00');
+        expect(within(preview).getByTestId('ea-share-simulation-current-profit')).toHaveTextContent('1.700,00');
+        expect(within(preview).getByTestId('ea-share-simulation-simulated-profit')).toHaveTextContent('1.800,00');
+        expect(within(preview).getByTestId('ea-share-simulation-profit-delta')).toHaveTextContent('100,00');
+        expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('100 %');
+        expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('50 %');
+
+        // Bis zur Bestätigung wird nichts geschrieben.
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('übernimmt nur die geänderten Anlagen nach Bestätigung und revalidiert SWR (#113)', async () => {
+        const user = userEvent.setup();
+        const mutate = vi.fn();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        setAssets(
+            asset({id: 1, name: 'Kamera A', scope: 'business'}),
+            asset({id: 2, name: 'Kamera B', scope: 'business', business_share: 60}),
+        );
+        vi.mocked(useEaAssets).mockReturnValue({
+            data: {
+                assets: [
+                    asset({id: 1, name: 'Kamera A', scope: 'business'}),
+                    asset({id: 2, name: 'Kamera B', scope: 'business', business_share: 60}),
+                ],
+            },
+            error: undefined,
+            isLoading: false,
+            mutate,
+        } as unknown as ReturnType<typeof useEaAssets>);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        await screen.findByTestId('ea-share-simulation-preview');
+
+        await user.click(screen.getByTestId('ea-share-simulation-apply'));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Betriebsanteil für 1 Anlage übernehmen?',
+        }));
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            business_share: 50,
+            is_private_investment: false,
+        }));
+        await waitFor(() => expect(mutate).toHaveBeenCalled());
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/übernommen/);
+        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+    });
+
+    it('speichert die Vorschau nicht ohne Bestätigung (#113)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        await screen.findByTestId('ea-share-simulation-preview');
+
+        await user.click(screen.getByTestId('ea-share-simulation-apply'));
+
+        expect(confirmMock).toHaveBeenCalled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ea-share-simulation-preview')).toBeInTheDocument();
+    });
+
+    it('verwirft Entwurf und Vorschau beim Jahreswechsel (#113)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        setAssets(asset({
+            id: 1,
+            name: 'Kamera',
+            scope: 'business',
+            years: [plan(), plan({year: 2027})],
+        }));
+
+        const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        await screen.findByTestId('ea-share-simulation-preview');
+
+        rerender(panelTree(<EaAssetsPanel year={2027} scope="business"/>));
+
+        // Kein Effekt, keine Geistervorschau: der Entwurf gilt nur für 2026.
+        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input')).toHaveValue(100);
+    });
+
+    it('speichert ein degressives Gut mit dem Draht-Wert (#113)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
+        setAssets(asset({
+            id: 1, name: 'Degressiv', scope: 'business', method: 'degressive', degressive_rate: 25,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const input = within(desktopTable().getByText('Degressiv').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        await screen.findByTestId('ea-share-simulation-preview');
+        await user.click(screen.getByTestId('ea-share-simulation-apply'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
+        // `degressive` ist der Draht-Wert (#162); `degressiv` wäre ein
+        // unbekannter Modus und würde das Speichern verfälschen.
+        expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            method: 'degressive',
+            degressive_rate: 25,
+        }));
+    });
+
+    it('nennt die 50er-Grenze statt sie still zu überschreiten (#113)', () => {
+        const many = Array.from({length: 51}, (_, index) => asset({
+            id: index + 1, name: `Gut ${index + 1}`, scope: 'business',
+        }));
+        setAssets(...many);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        for (const input of screen.getAllByTestId('ea-asset-share-input')) {
+            fireEvent.change(input, {target: {value: '50'}});
+        }
+
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('51 geändert');
+        expect(screen.getByTestId('ea-share-changed-limit')).toHaveTextContent('Höchstens 50 Änderungen');
+        expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
+        expect(simulateEaAssetShares).not.toHaveBeenCalled();
+    });
+
+    it('zeigt den Servergrund einer abgelehnten Vorschau statt einer Sammelmeldung (#113)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Gebucht', scope: 'business'}));
+        vi.mocked(simulateEaAssetShares).mockRejectedValue(
+            new Error('Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden.'),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const input = within(desktopTable().getByText('Gebucht').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+
+        expect(await screen.findByRole('status')).toHaveTextContent(
+            'Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden.',
+        );
+    });
+
+    it('zeigt die automatische Entnahme der Vorschau (#113)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(simulateEaAssetShares).mockResolvedValue({
+            ...simulation,
+            simulated_profit_cents: 300000,
+            profit_delta_cents: 130000,
+            entnahme_delta_cents: 120000,
+            assets: [{
+                ...simulation.assets[0]!,
+                simulated_entnahme_cents: 120000,
+            }],
+        });
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+
+        expect(await screen.findByTestId('ea-share-simulation-entnahme-delta')).toHaveTextContent('+1.200,00');
+        expect(screen.getByTestId('ea-share-simulation-row-1')).toHaveTextContent('1.200,00');
+        expect(screen.getByTestId('ea-share-simulation-simulated-profit')).toHaveTextContent('3.000,00');
     });
 });

@@ -80,6 +80,8 @@ final class EnsureEaMonthWritable
         'api.management.ea.vat.calc',
         'api.management.ea.travel.calc',
         'api.management.ea.est.calc',
+        // #113: die Anteils-Vorschau ist reine Berechnung und schreibt nichts.
+        'api.management.ea.assets.share-simulation',
         // OCR liefert nur beratende Hinweise und ändert den Beleg nicht.
         'api.management.ea.documents.ocr',
     ];

@@ -13,6 +13,7 @@ use App\Http\Controllers\Ea\EaAnalyticsController;
 use App\Http\Controllers\Ea\EaApplicationController;
 use App\Http\Controllers\Ea\EaAssetController;
 use App\Http\Controllers\Ea\EaAssetGroupController;
+use App\Http\Controllers\Ea\EaAssetShareSimulationController;
 use App\Http\Controllers\Ea\EaAusfuellhilfeController;
 use App\Http\Controllers\Ea\EaDocumentController;
 use App\Http\Controllers\Ea\EaDocumentPositionController;
@@ -352,6 +353,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::delete('/management/ea/asset-groups/{id}', [EaAssetGroupController::class, 'destroy'])->name('api.management.ea.asset-groups.destroy');
     Route::get('/management/ea/assets', [EaAssetController::class, 'index'])->name('api.management.ea.assets.index');
     Route::get('/management/ea/assets/compare', [EaAssetController::class, 'compare'])->name('api.management.ea.assets.compare');
+    // #113: read-only Vorschau je Anlagegut; schreibt weder Buchung noch Audit.
+    Route::post('/management/ea/assets/share-simulation', [EaAssetShareSimulationController::class, 'store'])->name('api.management.ea.assets.share-simulation');
     Route::post('/management/ea/vat/calc', [EaVatController::class, 'calculate'])->name('api.management.ea.vat.calc');
     Route::post('/management/ea/travel/calc', [EaTravelController::class, 'calculate'])->name('api.management.ea.travel.calc');
     Route::get('/management/ea/travel', [EaTravelController::class, 'index'])->name('api.management.ea.travel.index');

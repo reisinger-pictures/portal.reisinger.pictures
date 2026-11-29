@@ -1,0 +1,520 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Ea;
+
+use App\Ea\Support\Share;
+use App\Models\EaAsset;
+use App\Models\EaAssetGroup;
+use App\Models\EaAssetYear;
+use App\Models\EaAuditLog;
+use App\Models\EaEntry;
+use App\Models\EaSignature;
+use App\Services\Ea\EaAssetCreationService;
+use App\Services\SettingResolver;
+use App\Support\BrandRegistry;
+
+/**
+ * #113: read-only Vorschau einer Anteilsänderung je Anlagegut.
+ *
+ * Der Endpunkt liefert Cent-genaue AfA- und Gewinnwerte, schreibt nichts und
+ * lehnt ab, was der Schreibpfad ebenfalls nicht ändern würde (fremde Marke,
+ * unbekannte ID, gebuchtes Jahr, Gruppenmitglied, fehlende AfA-Zeile,
+ * Anteil außerhalb des Verzeichnisses). Die Gewinnregel ist dieselbe wie in
+ * der Jahresübersicht.
+ */
+class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
+{
+    private const URL = '/api/management/ea/assets/share-simulation';
+
+    public function test_the_simulation_requires_authentication(): void
+    {
+        $this->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => 1, 'business_share' => 50]],
+        ])->assertUnauthorized();
+    }
+
+    public function test_it_projects_afa_and_profit_cent_exact_without_writing(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        $this->createEntry($brand, 'income', 200000);
+        $this->createEntry($brand, 'expense', 10000);
+
+        // 12345 Cent bei 30 % privat → Privatanteil 8642, betrieblich 3703
+        // (dieselbe Rechnung wie der Schreibpfad); bei 45 % → 5555.
+        $business = $this->createAssetWithYear($brand, 'Kamera', 100, 20000);
+        $private = $this->createAssetWithYear($brand, 'Notebook', 30, 12345);
+
+        $currentNotebookUse = self::businessUseFor(12345, 30);
+        $simulatedNotebookUse = self::businessUseFor(12345, 45);
+        $currentAfa = 20000 + $currentNotebookUse;
+        $simulatedAfa = 10000 + $simulatedNotebookUse;
+        // 100 → 50 legt zusätzlich die Entnahme über 50 % der Kosten an.
+        $entnahmeCents = Share::apply(240000, 50);
+        $currentProfit = 200000 - 10000 - $currentAfa;
+        $simulatedProfit = 200000 - 10000 - $simulatedAfa + $entnahmeCents;
+
+        $entriesBefore = EaEntry::query()->count();
+        $auditBefore = EaAuditLog::query()->count();
+
+        $response = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [
+                ['id' => $business->id, 'business_share' => 50],
+                ['id' => $private->id, 'business_share' => 45],
+            ],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('year', 2026)
+            ->assertJsonPath('current_afa_cents', $currentAfa)
+            ->assertJsonPath('simulated_afa_cents', $simulatedAfa)
+            ->assertJsonPath('current_profit_cents', $currentProfit)
+            ->assertJsonPath('simulated_profit_cents', $simulatedProfit)
+            ->assertJsonPath('profit_delta_cents', $simulatedProfit - $currentProfit)
+            ->assertJsonPath('entnahme_delta_cents', $entnahmeCents)
+            ->assertJsonPath('assets.0.id', $business->id)
+            ->assertJsonPath('assets.0.current_business_share', 100)
+            ->assertJsonPath('assets.0.simulated_business_share', 50)
+            ->assertJsonPath('assets.0.current_business_use_cents', 20000)
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 10000)
+            ->assertJsonPath('assets.0.afa_delta_cents', -10000)
+            ->assertJsonPath('assets.0.current_entnahme_cents', 0)
+            ->assertJsonPath('assets.0.simulated_entnahme_cents', $entnahmeCents)
+            ->assertJsonPath('assets.0.entnahme_year', 2026)
+            ->assertJsonPath('assets.1.id', $private->id)
+            ->assertJsonPath('assets.1.current_business_share', 30)
+            ->assertJsonPath('assets.1.simulated_business_share', 45)
+            ->assertJsonPath('assets.1.current_business_use_cents', $currentNotebookUse)
+            ->assertJsonPath('assets.1.simulated_business_use_cents', $simulatedNotebookUse)
+            ->assertJsonPath('assets.1.afa_delta_cents', $simulatedNotebookUse - $currentNotebookUse)
+            ->assertJsonPath('assets.1.simulated_entnahme_cents', 0);
+
+        // Cent-exakt und ganzzahlig: 5555,25 Cent werden kaufmännisch zu 5555.
+        $this->assertSame(3703, $currentNotebookUse);
+        $this->assertSame(5555, $simulatedNotebookUse);
+        $this->assertSame($entnahmeCents + 8148, $simulatedProfit - $currentProfit);
+
+        // Kein Schreibzugriff: weder Journal noch Audit noch die Anlage selbst.
+        $this->assertSame($entriesBefore, EaEntry::query()->count());
+        $this->assertSame($auditBefore, EaAuditLog::query()->count());
+        $this->assertSame(100, (int) $business->refresh()->business_share);
+        $this->assertSame(30, (int) $private->refresh()->business_share);
+        $this->assertSame(20000, (int) $this->yearRow($business)->business_use_cents);
+        $this->assertSame($currentNotebookUse, (int) $this->yearRow($private)->business_use_cents);
+    }
+
+    public function test_a_share_change_from_fifty_to_one_hundred_removes_the_entnahme(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $this->createEntry($brand, 'income', 200000);
+
+        $asset = $this->createAssetWithYear($brand, 'Gemischtes Gut', 50, 12345);
+        $entnahmeCents = Share::apply(240000, 50);
+        $this->createEntnahme($asset, 2026, 1, $entnahmeCents);
+
+        $currentAfa = self::businessUseFor(12345, 50);
+        $simulatedAfa = 12345;
+        $currentProfit = 200000 - $currentAfa + $entnahmeCents;
+        $simulatedProfit = 200000 - $simulatedAfa;
+
+        $entriesBefore = EaEntry::query()->count();
+        $auditBefore = EaAuditLog::query()->count();
+
+        $response = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 100]],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('current_afa_cents', $currentAfa)
+            ->assertJsonPath('simulated_afa_cents', $simulatedAfa)
+            ->assertJsonPath('current_profit_cents', $currentProfit)
+            ->assertJsonPath('simulated_profit_cents', $simulatedProfit)
+            ->assertJsonPath('profit_delta_cents', $simulatedProfit - $currentProfit)
+            ->assertJsonPath('entnahme_delta_cents', -$entnahmeCents)
+            ->assertJsonPath('assets.0.current_entnahme_cents', $entnahmeCents)
+            ->assertJsonPath('assets.0.simulated_entnahme_cents', 0);
+
+        $this->assertSame($entriesBefore, EaEntry::query()->count());
+        $this->assertSame($auditBefore, EaAuditLog::query()->count());
+        $this->assertSame(50, (int) $asset->refresh()->business_share);
+        $this->assertSame($entnahmeCents, (int) $this->entnahmeEntry($asset)->amount_cents);
+    }
+
+    public function test_the_projection_uses_the_write_path_rounding(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        // 12345 × 50 % = 6172,5 Cent: der Schreibpfad rundet den PRIVATANTEIL
+        // auf 6173 und zieht ihn ab, also bleiben 6172 betrieblich — nicht 6173.
+        $asset = $this->createAssetWithYear($brand, 'Rundung', 100, 12345);
+
+        $response = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 6172)
+            ->assertJsonPath('assets.0.afa_delta_cents', 6172 - 12345);
+    }
+
+    public function test_a_locked_entnahme_month_blocks_the_simulation(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+
+        // 100 → 50 würde die Entnahme im Kaufmonat anlegen; der Monat ist
+        // signiert, also lehnt auch der PUT sie ab.
+        $target = $this->createAssetWithYear($brand, 'Kaufmonat', 100, 20000);
+        EaSignature::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 1,
+            'provider' => 'TestSign', 'status' => 'signed',
+        ]);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $target->id, 'business_share' => 50]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+
+        // 50 → 100 würde die vorhandene Entnahme in einem signierten Monat
+        // ersetzen; auch dieser Fall ist gesperrt.
+        $existing = $this->createAssetWithYear($brand, 'Bestehende Entnahme', 50, 20000);
+        $this->createEntnahme($existing, 2026, 3, Share::apply(240000, 50));
+        EaSignature::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 3,
+            'provider' => 'TestSign', 'status' => 'signed',
+        ]);
+
+        $entriesBefore = EaEntry::query()->count();
+        $auditBefore = EaAuditLog::query()->count();
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $existing->id, 'business_share' => 100]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+
+        $this->assertSame($entriesBefore, EaEntry::query()->count());
+        $this->assertSame($auditBefore, EaAuditLog::query()->count());
+        $this->assertSame(Share::apply(240000, 50), (int) $this->entnahmeEntry($existing)->amount_cents);
+    }
+
+    public function test_the_simulation_uses_the_same_profit_rule_as_the_summary(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        // EUE-115: im gsVG-Modus wird die gebuchte 9225-Ausgabe aus dem
+        // Gewinn herausgerechnet — für Übersicht und Vorschau gleichermaßen.
+        app(SettingResolver::class)->set('ea_sv_mode', 'gsvg');
+
+        $this->createEntry($brand, 'income', 200000);
+        $this->createEntry($brand, 'expense', 10000, '9225');
+        $asset = $this->createAssetWithYear($brand, 'Kamera', 100, 20000);
+
+        $summary = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/summary?year=2026');
+        $summary->assertOk()
+            ->assertJsonPath('afa_cents', 20000)
+            ->assertJsonPath('profit_cents', 180000);
+
+        $simulation = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ]);
+
+        $simulation->assertOk()
+            ->assertJsonPath('current_afa_cents', 20000)
+            ->assertJsonPath('current_profit_cents', 180000)
+            ->assertJsonPath('simulated_afa_cents', 10000)
+            // 200000 − 0 − 10000 AfA + 120000 Entnahme.
+            ->assertJsonPath('simulated_profit_cents', 310000)
+            ->assertJsonPath('profit_delta_cents', 130000);
+    }
+
+    public function test_shares_stay_inside_the_directory_of_the_asset(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $private = $this->createAssetWithYear($brand, 'Privat', 30, 12000);
+        $business = $this->createAssetWithYear($brand, 'Betrieb', 100, 20000);
+        $headers = $this->bearer($token);
+
+        // Private Güter: 0–45 % in 5-%-Schritten.
+        foreach ([50, 55] as $share) {
+            $this->withHeaders($headers)->postJson(self::URL, [
+                'year' => 2026,
+                'changes' => [['id' => $private->id, 'business_share' => $share]],
+            ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.business_share');
+        }
+
+        foreach ([0, 45] as $share) {
+            $this->withHeaders($headers)->postJson(self::URL, [
+                'year' => 2026,
+                'changes' => [['id' => $private->id, 'business_share' => $share]],
+            ])->assertOk();
+        }
+
+        // Betriebliche Güter: 50–100 % in 5-%-Schritten.
+        foreach ([45, 0] as $share) {
+            $this->withHeaders($headers)->postJson(self::URL, [
+                'year' => 2026,
+                'changes' => [['id' => $business->id, 'business_share' => $share]],
+            ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.business_share');
+        }
+
+        foreach ([50, 100] as $share) {
+            $this->withHeaders($headers)->postJson(self::URL, [
+                'year' => 2026,
+                'changes' => [['id' => $business->id, 'business_share' => $share]],
+            ])->assertOk();
+        }
+
+        // 5-%-Schritte und die globale Spanne gelten unverändert.
+        foreach ([47, 105] as $share) {
+            $this->withHeaders($headers)->postJson(self::URL, [
+                'year' => 2026,
+                'changes' => [['id' => $business->id, 'business_share' => $share]],
+            ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.business_share');
+        }
+    }
+
+    public function test_a_foreign_or_unknown_asset_is_rejected_without_leaking_values(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        $foreign = $this->createAssetWithYear(self::OTHER_BRAND, 'Fremdes Gut', 100, 7777777);
+        $headers = $this->bearer($token);
+
+        $response = $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $foreign->id, 'business_share' => 50]],
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors('changes');
+        $this->assertStringNotContainsString('Fremdes Gut', (string) json_encode($response->json()));
+        $this->assertStringNotContainsString('7777777', (string) json_encode($response->json()));
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => 999999, 'business_share' => 50]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes');
+
+        // Die fremde Jahreszeile bleibt unberührt.
+        $this->assertSame(7777777, (int) $this->yearRow($foreign)->business_use_cents);
+    }
+
+    public function test_a_booked_year_cannot_be_simulated_and_stays_unchanged(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $this->createEntry($brand, 'income', 200000);
+        $bookedEntry = EaEntry::forCurrentBrand()->firstOrFail();
+
+        $asset = $this->createAssetWithYear($brand, 'Gebuchtes Gut', 100, 20000, [], [
+            'status' => 'booked',
+            'ea_entry_id' => $bookedEntry->id,
+        ]);
+
+        $headers = $this->bearer($token);
+        $summaryBefore = $this->withHeaders($headers)->getJson('/api/management/ea/summary?year=2026');
+        $summaryBefore->assertOk()->assertJsonPath('afa_cents', 20000);
+        $entriesBefore = EaEntry::query()->count();
+        $auditBefore = EaAuditLog::query()->count();
+
+        $response = $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+        $this->assertSame(20000, (int) $this->yearRow($asset)->business_use_cents);
+        $this->assertSame('booked', $this->yearRow($asset)->status);
+        $this->assertSame($entriesBefore, EaEntry::query()->count());
+        $this->assertSame($auditBefore, EaAuditLog::query()->count());
+
+        $this->withHeaders($headers)->getJson('/api/management/ea/summary?year=2026')
+            ->assertOk()
+            ->assertJsonPath('afa_cents', 20000)
+            ->assertJsonPath('profit_cents', 180000);
+    }
+
+    public function test_a_group_member_or_a_year_without_a_plan_is_rejected(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+
+        $group = EaAssetGroup::create(['brand' => $brand, 'name' => 'Gruppe', 'business_share' => 100]);
+        $member = $this->createAssetWithYear($brand, 'Mitglied', 100, 20000, [
+            'ea_asset_group_id' => $group->id,
+        ]);
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $member->id, 'business_share' => 50]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+
+        $withoutPlan = EaAsset::create([
+            'brand' => $brand,
+            'name' => 'Ohne Plan',
+            'invoice_no' => 'NO-PLAN-1',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2020-01-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 2,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+        ]);
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $withoutPlan->id, 'business_share' => 50]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+    }
+
+    public function test_year_and_list_bounds_are_validated(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $asset = $this->createAssetWithYear($brand, 'Kamera', 100, 20000);
+        $headers = $this->bearer($token);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2025,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('year');
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes');
+
+        $tooMany = array_map(
+            static fn (int $index): array => ['id' => 1000 + $index, 'business_share' => 50],
+            range(1, 51),
+        );
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => $tooMany,
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes');
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [
+                ['id' => $asset->id, 'business_share' => 50],
+                ['id' => $asset->id, 'business_share' => 100],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors('changes.1.id');
+    }
+
+    private function createEntry(string $brand, string $direction, int $cents, string $code = '9000'): void
+    {
+        EaEntry::create([
+            'brand' => $brand,
+            'year' => 2026,
+            'month' => 5,
+            'direction' => $direction,
+            'kind_type' => $direction === 'income' ? 'Honorar' : 'Ausgabe',
+            'e1a_code' => $code,
+            'business_share' => 100,
+            'amount_cents' => $cents,
+            'business_amount_cents' => $cents,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $assetOverrides
+     * @param  array<string, mixed>  $yearOverrides
+     */
+    private function createAssetWithYear(
+        string $brand,
+        string $name,
+        int $share,
+        int $depreciationCents,
+        array $assetOverrides = [],
+        array $yearOverrides = [],
+    ): EaAsset {
+        $asset = EaAsset::create(array_merge([
+            'brand' => $brand,
+            'name' => $name,
+            'invoice_no' => 'SIM-'.str_replace(' ', '-', $name),
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => $share,
+            'scope' => $share < 50 ? 'private' : 'business',
+            'method' => 'linear',
+        ], $assetOverrides));
+
+        $businessCents = self::businessUseFor($depreciationCents, $share);
+
+        EaAssetYear::create(array_merge([
+            'brand' => $brand,
+            'ea_asset_id' => $asset->id,
+            'year' => 2026,
+            'scope' => $asset->scope,
+            'method' => 'linear',
+            'depreciation_cents' => $depreciationCents,
+            'book_value_cents' => 0,
+            'private_use_percent' => 100 - $share,
+            'private_use_cents' => $depreciationCents - $businessCents,
+            'business_use_cents' => $businessCents,
+            'status' => 'planned',
+        ], $yearOverrides));
+
+        return $asset;
+    }
+
+    /**
+     * Dieselbe Rechnung wie {@see EaAssetCreationService}:
+     * gerundet wird der PRIVATANTEIL, der betriebliche Betrag ist der Rest.
+     * Die direkte Multiplikation mit dem Betriebsanteil weicht bei
+     * .5-Cent-Fällen um einen Cent ab.
+     */
+    private static function businessUseFor(int $depreciationCents, int $share): int
+    {
+        return $depreciationCents - Share::apply($depreciationCents, 100 - $share);
+    }
+
+    private function createEntnahme(EaAsset $asset, int $year, int $month, int $cents): EaEntry
+    {
+        return EaEntry::create([
+            'brand' => $asset->brand,
+            'year' => $year,
+            'month' => $month,
+            'day' => 15,
+            'direction' => 'income',
+            'kind_type' => 'Entnahme',
+            'category' => 'Entnahme',
+            'description' => 'Entnahme bei Anschaffung: '.$asset->name,
+            'e1a_code' => '9040',
+            'business_share' => 100,
+            'amount_cents' => $cents,
+            'business_amount_cents' => $cents,
+            'receipt_no' => $asset->invoice_no,
+        ]);
+    }
+
+    private function entnahmeEntry(EaAsset $asset): EaEntry
+    {
+        return EaEntry::query()
+            ->where('receipt_no', $asset->invoice_no)
+            ->where('kind_type', 'Entnahme')
+            ->firstOrFail();
+    }
+
+    private function yearRow(EaAsset $asset): EaAssetYear
+    {
+        return EaAssetYear::query()
+            ->where('ea_asset_id', $asset->id)
+            ->where('year', 2026)
+            ->firstOrFail();
+    }
+}

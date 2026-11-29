@@ -720,6 +720,14 @@ im Audit-Log erfasst; das monatliche Übersichts-PDF fasst ohnehin alles zu
 einem Dokument zusammen, das extern signiert und gespeichert wird. Es entsteht
 deshalb **kein** zusätzlicher Änderungsbeleg pro Änderung oder pro Batch.
 
+Nachtrag 2026-11-29 (Issue #113): die Entscheidung gilt unverändert für die
+Anteilsänderung **je Anlagegut**. Die read-only Vorschau
+(`POST /ea/assets/share-simulation`) schreibt nichts und ist kein Beleg; erst
+die ausdrückliche Bestätigung übernimmt die geänderten Anteile über
+`PUT /ea/assets/{id}`. Die Dokumentation bleibt das Audit-Log und das signierte
+und gespeicherte Monatsübersichts-PDF — weiterhin kein gesonderter
+Änderungsbeleg.
+
 ### D-102: Alle offenen Monate bis zum aktuellen Monat signieren
 
 Der owner hat am 2026-11-28 entschieden: die UI bietet eine Sammelaktion, die

@@ -7,7 +7,9 @@ namespace App\Services\Ea;
 use App\Ea\Parity\Money;
 use App\Ea\Reference\SocialInsurance;
 use App\Ea\Reference\YearTables;
+use App\Models\EaEntry;
 use App\Services\SettingResolver;
+use Illuminate\Support\Collection;
 
 /**
  * EAR · Zusatzwerte der Jahresübersicht (EUE-107 … EUE-115, EUE-114).
@@ -33,6 +35,41 @@ final class EaOverviewService
         $mode = (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg');
 
         return $mode !== SocialInsurance::MODE_UV_ONLY;
+    }
+
+    /**
+     * EUE-107/EUE-115: die eine Gewinnregel der Jahresübersicht.
+     *
+     * Einnahmen minus Ausgaben minus betriebliche AfA. Gebuchte 9225-Beiträge
+     * werden nur bei aktiver SV-Berechnung aus den Ausgaben herausgerechnet;
+     * im UV-Modus bleiben sie stehen. Dieselbe Regel speist die Summen der
+     * Übersicht und die Vorschau einer Anteilsänderung — es gibt keine zweite
+     * Gewinnformel.
+     *
+     * @param  Collection<int, EaEntry>  $entries  brand-scoped Buchungen des Jahres
+     * @return array{income_cents: int, expense_cents: int, booked_sv_cents: int, afa_cents: int, profit_cents: int}
+     */
+    public function profitTotals(Collection $entries, int $afaCents): array
+    {
+        $income = (int) $entries->where('direction', 'income')->sum('business_amount_cents');
+        $expense = (int) $entries->where('direction', 'expense')->sum('business_amount_cents');
+        $bookedSv = 0;
+
+        foreach ($entries as $entry) {
+            if (str_starts_with((string) $entry->e1a_code, '9225')) {
+                $bookedSv += (int) $entry->business_amount_cents;
+            }
+        }
+
+        $expenseForProfit = $expense - ($this->excludeBookedSvFromExpenses() ? $bookedSv : 0);
+
+        return [
+            'income_cents' => $income,
+            'expense_cents' => $expense,
+            'booked_sv_cents' => $bookedSv,
+            'afa_cents' => $afaCents,
+            'profit_cents' => $income - $expenseForProfit - $afaCents,
+        ];
     }
 
     /**

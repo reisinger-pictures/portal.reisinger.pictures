@@ -340,6 +340,51 @@ export async function deleteEaAsset(id: number): Promise<void> {
     await apiMutate(`/api/management/ea/assets/${id}`, 'DELETE');
 }
 
+/** #113: eine geplante Anteilsänderung je Anlagegut; ganze Prozent, 5-%-Schritte. */
+export interface EaShareSimulationChange {
+    id: number;
+    business_share: number;
+}
+
+/** #113: eine Zeile der read-only Vorschau; alle Beträge ganze Cent. */
+export interface EaShareSimulationRow {
+    id: number;
+    current_business_share: number;
+    simulated_business_share: number;
+    current_business_use_cents: number;
+    simulated_business_use_cents: number;
+    afa_delta_cents: number;
+    /** EUE-055: automatische Entnahme vor/nach der Änderung (0 = keine). */
+    current_entnahme_cents: number;
+    simulated_entnahme_cents: number;
+    /** Buchungsjahr der automatischen Entnahme (= Anschaffungsjahr). */
+    entnahme_year: number;
+}
+
+/**
+ * #113: Vorschau einer Anteilsänderung — der Endpunkt schreibt nichts. Er
+ * liefert die Jahres-AfA und den Gesamtgewinn vor/nach der Änderung sowie die
+ * Wirkung je Anlagegut; gespeichert wird erst über `updateEaAsset`.
+ */
+export interface EaShareSimulation {
+    year: number;
+    current_afa_cents: number;
+    simulated_afa_cents: number;
+    current_profit_cents: number;
+    simulated_profit_cents: number;
+    profit_delta_cents: number;
+    /** Wirkung auf die automatische Entnahme im gewählten Jahr. */
+    entnahme_delta_cents: number;
+    assets: EaShareSimulationRow[];
+}
+
+export function simulateEaAssetShares(
+    year: number,
+    changes: EaShareSimulationChange[],
+): Promise<EaShareSimulation> {
+    return apiMutate('/api/management/ea/assets/share-simulation', 'POST', {year, changes});
+}
+
 export interface EaSettings {
     business_year: number;
     default_business_share: number;

@@ -46,24 +46,15 @@ class EaSummaryController extends Controller
         $year = (int) ($data['year'] ?? EaYear::currentOrLast());
 
         $entries = EaEntry::forCurrentBrand()->forYear($year)->get();
-        $income = (int) $entries->where('direction', 'income')->sum('business_amount_cents');
-        $expense = (int) $entries->where('direction', 'expense')->sum('business_amount_cents');
-
         $assetYears = EaAssetYear::forCurrentBrand()->where('year', $year)->get();
         $afa = (int) $assetYears->sum('business_use_cents');
 
-        $bookedSv = 0;
-
-        foreach ($entries as $entry) {
-            if (str_starts_with((string) $entry->e1a_code, '9225')) {
-                $bookedSv += (int) $entry->business_amount_cents;
-            }
-        }
-
-        // EUE-115: 9225 zählt nicht doppelt — bei SV-Berechnung wird es aus
-        // den Ausgaben herausgerechnet, im UV-Modus bleibt es stehen.
-        $expenseForProfit = $expense - ($this->overview->excludeBookedSvFromExpenses() ? $bookedSv : 0);
-        $profit = $income - $expenseForProfit - $afa;
+        // EUE-107/EUE-115: dieselbe Gewinnregel wie die Anteils-Vorschau
+        // (EaOverviewService::profitTotals) — keine zweite Formel.
+        $totals = $this->overview->profitTotals($entries, $afa);
+        $income = $totals['income_cents'];
+        $expense = $totals['expense_cents'];
+        $bookedSv = $totals['booked_sv_cents'];
 
         $svMonthly = $this->overview->svMonthly($year, $income - $expense, $bookedSv);
         $withRelations = EaEntry::forCurrentBrand()->forYear($year)->with(['customer', 'project'])->get();
@@ -79,7 +70,7 @@ class EaSummaryController extends Controller
             // Portal #58: nicht blockierende Erinnerung an die reale 9225-Buchung.
             'sv_reminder' => $this->svReminder->forYear($year, $entries),
             'afa_cents' => $afa,
-            'profit_cents' => $profit,
+            'profit_cents' => $totals['profit_cents'],
             'sv_monthly' => $svMonthly,
             'kv_rate_hidden' => $this->overview->kvRateHidden(),
             'insurance_blocks' => $this->overview->insuranceBlocks($svMonthly),

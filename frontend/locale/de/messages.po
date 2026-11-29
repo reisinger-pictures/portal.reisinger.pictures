@@ -100,6 +100,10 @@ msgstr "{age} Jahre (geb. {birthDateLabel})"
 msgid "{assetName} · Jahr {planYear}"
 msgstr "{assetName} · Jahr {planYear}"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{changedShareCount} geändert"
+msgstr "{changedShareCount} geändert"
+
 #: src/ui/management/components/GalleryCouponsTab.tsx
 msgid "{couponsLength} Coupon{couponsPlural} für diese Galerie"
 msgstr "{couponsLength} Coupon{couponsPlural} für diese Galerie"
@@ -239,6 +243,10 @@ msgstr "{rowCount, plural, one {# Buchung} other {# Buchungen}}"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{selectedCount} ausgewählt"
 msgstr "{selectedCount} ausgewählt"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{shareMin}–{shareMax} % in 5-%-Schritten"
+msgstr "{shareMin}–{shareMax} % in 5-%-Schritten"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "{sharesEarned} Shares"
@@ -658,8 +666,20 @@ msgid "AfA {year}"
 msgstr "AfA {year}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "AfA {year} jetzt"
+msgstr "AfA {year} jetzt"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "AfA {year} neu"
+msgstr "AfA {year} neu"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "AfA buchen"
 msgstr "AfA buchen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "AfA-Differenz"
+msgstr "AfA-Differenz"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -904,6 +924,10 @@ msgstr "Anbieter"
 msgid "Änderungen speichern"
 msgstr "Änderungen speichern"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Änderungen übernehmen"
+msgstr "Änderungen übernehmen"
+
 #: src/ui/components/PhotoHistoryModal.tsx
 msgid "Änderungshistorie (Vor-Zustände)"
 msgstr "Änderungshistorie (Vor-Zustände)"
@@ -1125,6 +1149,22 @@ msgstr "Anteil"
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Anteil bitte im eigenen Feld pflegen"
 msgstr "Anteil bitte im eigenen Feld pflegen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
+msgstr "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anteil jetzt"
+msgstr "Anteil jetzt"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anteil neu"
+msgstr "Anteil neu"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anteil übernehmen"
+msgstr "Anteil übernehmen"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Antrag auf Ausgleich"
@@ -1456,6 +1496,10 @@ msgstr "Auto-Join Domain"
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Auto-Join Policy"
 msgstr "Auto-Join Policy"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Automatische Entnahme im Kaufjahr"
+msgstr "Automatische Entnahme im Kaufjahr"
 
 #: src/ui/InviteView.tsx
 msgid "Automatischer Beitritt fehlgeschlagen. Bitte manuell versuchen."
@@ -1967,6 +2011,14 @@ msgstr "Betreff"
 msgid "Betriebl. Anteil"
 msgstr "Betriebl. Anteil"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Betriebl. Betrag jetzt"
+msgstr "Betriebl. Betrag jetzt"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Betriebl. Betrag neu"
+msgstr "Betriebl. Betrag neu"
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
@@ -2051,6 +2103,14 @@ msgstr "Betriebsanteil Ausgabe (%)"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betriebsanteil Einnahme (%)"
 msgstr "Betriebsanteil Einnahme (%)"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Betriebsanteil für {assetName}"
+msgstr "Betriebsanteil für {assetName}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Betriebsanteil für {count} {assetWord} übernehmen?"
+msgstr "Betriebsanteil für {count} {assetWord} übernehmen?"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Betriebsanteil für {count} Anlagen setzen?"
@@ -3164,6 +3224,10 @@ msgstr "Der Betrag gilt für Einnahme und Ausgabe."
 msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgstr "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil konnte nicht geändert werden."
 msgstr "Der Betriebsanteil konnte nicht geändert werden."
@@ -3175,6 +3239,10 @@ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. A
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
 msgstr "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
+msgstr "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
@@ -3730,6 +3798,14 @@ msgstr "Die vorbereiteten Rechnungen konnten nicht geladen werden."
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
 msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut."
+msgstr "Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
+msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
 
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
 msgid "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert."
@@ -4384,6 +4460,10 @@ msgid "Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot
 msgstr "Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Entnahme (Kaufjahr)"
+msgstr "Entnahme (Kaufjahr)"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Entnahme bei Anschaffung (EUE-055)"
 msgstr "Entnahme bei Anschaffung (EUE-055)"
 
@@ -4398,6 +4478,10 @@ msgstr "Entnahme erledigt"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Entnahme fehlt"
 msgstr "Entnahme fehlt"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Entnahme neu"
+#~ msgstr "Entnahme neu"
 
 #: src/ui/management/eur/EurAssetsPanel.tsx
 #~ msgid "Entnahme prüfen"
@@ -4556,6 +4640,14 @@ msgstr "Erneut prüfen"
 msgid "Erneut versuchen"
 msgstr "Erneut versuchen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+msgstr "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+#~ msgstr "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Erste Verdachtsstelle"
 msgstr "Erste Verdachtsstelle"
@@ -4601,6 +4693,10 @@ msgstr "Erweiterte Rechte als Angebot beim Fotografen anfragen"
 #: src/ui/LicenseTerms.tsx
 msgid "Es gelten die zum Zeitpunkt der Bestellung auf dem Portal ausgewiesenen Preise. Die Zahlung erfolgt wahlweise per Online-Zahlung (über den Zahlungsdienstleister Mollie) oder auf Rechnung. Der Kaufpreis ist mit Bestellung fällig. Die Rechnung wird elektronisch übermittelt."
 msgstr "Es gelten die zum Zeitpunkt der Bestellung auf dem Portal ausgewiesenen Preise. Die Zahlung erfolgt wahlweise per Online-Zahlung (über den Zahlungsdienstleister Mollie) oder auf Rechnung. Der Kaufpreis ist mit Bestellung fällig. Die Rechnung wird elektronisch übermittelt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Es gilt der Anteil der Anlagegruppe"
+msgstr "Es gilt der Anteil der Anlagegruppe"
 
 #: src/ui/LicenseTerms.tsx
 msgid "Es gilt österreichisches Recht unter Ausschluss des UN-Kaufrechts. Sollte eine Bestimmung dieser Bedingungen unwirksam sein, bleibt die Wirksamkeit der übrigen Bestimmungen unberührt. Gerichtsstand ist, soweit gesetzlich zulässig, der Sitz des Fotografen."
@@ -5231,6 +5327,10 @@ msgstr "Für diesen Monat sind keine Prüfhinweise hinterlegt."
 msgid "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchungen oder Wareneingänge, damit der Monat geprüft werden kann."
 msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchungen oder Wareneingänge, damit der Monat geprüft werden kann."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Für dieses Jahr gibt es keine AfA-Zeile"
+msgstr "Für dieses Jahr gibt es keine AfA-Zeile"
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Für dieses Jahr ist noch keine Rechnung vorbereitet."
 msgstr "Für dieses Jahr ist noch keine Rechnung vorbereitet."
@@ -5523,6 +5623,18 @@ msgstr "Gewinn"
 msgid "Gewinn (€)"
 msgstr "Gewinn (€)"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Gewinn jetzt"
+msgstr "Gewinn jetzt"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Gewinn neu"
+msgstr "Gewinn neu"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Gewinn-Differenz"
+msgstr "Gewinn-Differenz"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Global"
@@ -5765,6 +5877,10 @@ msgstr "Hochgeladen am"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Hochladen"
 msgstr "Hochladen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen."
+msgstr "Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Ich akzeptiere die <0>Allgemeinen Geschäftsbedingungen und Lizenzvereinbarungen</0>."
@@ -7798,6 +7914,10 @@ msgstr "Neuen Textbaustein anlegen"
 msgid "Neuen Vertrag erstellen"
 msgstr "Neuen Vertrag erstellen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Neuer Anteil (%)"
+msgstr "Neuer Anteil (%)"
+
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Neuer Antrag"
 msgstr "Neuer Antrag"
@@ -7895,6 +8015,10 @@ msgstr "Nicht hinterlegt"
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "nicht konfiguriert"
 msgstr "nicht konfiguriert"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "nicht simulierbar"
+msgstr "nicht simulierbar"
 
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Nicht verfügbar"
@@ -10843,6 +10967,7 @@ msgid "Verwendungszähler"
 msgstr "Verwendungszähler"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Verwerfen"
 msgstr "Verwerfen"
 
@@ -10948,6 +11073,14 @@ msgstr "Vorschau"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Vorschau {name}"
 msgstr "Vorschau {name}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Vorschau berechnen"
+msgstr "Vorschau berechnen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Vorschau der Anteilsänderung — noch nicht gespeichert"
+msgstr "Vorschau der Anteilsänderung — noch nicht gespeichert"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Vorschau: {name}"

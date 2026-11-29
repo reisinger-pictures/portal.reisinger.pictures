@@ -10,6 +10,7 @@ import {
     carryOverEaAssets,
     deleteEaAsset,
     detachEaAssetDocument,
+    simulateEaAssetShares,
     switchEaAssetToLinear,
     updateEaAsset,
     useEaAssets,
@@ -20,6 +21,7 @@ import {
     type EaCreateAssetPayload,
     type EaEigenbeleg,
     type EaPlanYear,
+    type EaShareSimulation,
 } from '../../../logic/useEa';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
@@ -359,6 +361,42 @@ function AssetDocuments({
     );
 }
 
+/**
+ * #113: D-85 — der Anteil bleibt im Verzeichnis des Guts. Privat 0–45 %,
+ * betrieblich 50–100 %, jeweils in 5-%-Schritten. Ein Wechsel zwischen den
+ * Verzeichnissen ist eine Verzeichnisänderung und läuft über „Bearbeiten".
+ */
+const shareBounds = (scope: EaAssetScope): {min: number; max: number} =>
+    scope === 'private' ? {min: 0, max: 45} : {min: 50, max: 100};
+
+const isDirectoryShare = (share: number, scope: EaAssetScope): boolean => {
+    const {min, max} = shareBounds(scope);
+    return Number.isInteger(share) && share >= min && share <= max && share % 5 === 0;
+};
+
+/**
+ * #113: nur was der Schreibpfad auch ändern würde, ist simulierbar. Gebuchte
+ * Jahre sind final, ein Gruppenmitglied folgt dem Gruppenanteil, und ohne
+ * AfA-Zeile im Jahr gibt es keine Wirkung zu zeigen.
+ */
+const isSimulatableShare = (asset: EaAsset, year: number): boolean =>
+    !hasBookedYear(asset)
+    && asset.ea_asset_group_id == null
+    && asset.years.some((candidate) => candidate.year === year);
+
+const signedCents = (value: number): string => `${value > 0 ? '+' : ''}${formatEuro(value / 100)}`;
+
+/** #113: eine Vorschau betrifft die sichtbare Auswahl, nicht den Bestand. */
+const MAX_SHARE_CHANGES = 50;
+
+interface ShareDraftState {
+    year: number;
+    drafts: Record<number, string>;
+    simulation: EaShareSimulation | null;
+}
+
+const EMPTY_SHARE_DRAFTS: Record<number, string> = {};
+
 export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: EaAssetsPanelProps) {
     const assets = useEaAssets();
     const documents = useEaDocuments(year);
@@ -378,6 +416,17 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [batchShare, setBatchShare] = useState('100');
     const [isBatchBusy, setIsBatchBusy] = useState(false);
+    // #113: je Anlagegut ein eigener Anteil. Die Eingabe bleibt ein Entwurf,
+    // bis die Vorschau bestätigt ist; nichts davon ist gespeichert. Entwurf und
+    // Vorschau gehören zu genau einem Cockpit-Jahr: der Zustand trägt sein
+    // Jahr und wird beim Jahreswechsel beim Lesen verworfen — ohne Effekt.
+    const [shareState, setShareState] = useState<ShareDraftState>({
+        year, drafts: EMPTY_SHARE_DRAFTS, simulation: null,
+    });
+    const shareDrafts = shareState.year === year ? shareState.drafts : EMPTY_SHARE_DRAFTS;
+    const shareSimulation = shareState.year === year ? shareState.simulation : null;
+    const [isSimulationBusy, setIsSimulationBusy] = useState(false);
+    const [isShareApplyBusy, setIsShareApplyBusy] = useState(false);
     const [reason, setReason] = useState('');
     const [message, setMessage] = useState<string | null>(null);
     const [carryOverBusy, setCarryOverBusy] = useState(false);
@@ -406,6 +455,119 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         setSelectedIds((previous) => previous.includes(id)
             ? previous.filter((candidate) => candidate !== id)
             : [...previous, id]);
+    };
+
+    const draftShareValue = (asset: EaAsset): string =>
+        shareDrafts[asset.id] ?? String(asset.business_share);
+
+    const draftShareNumber = (asset: EaAsset): number => {
+        const draft = draftShareValue(asset).trim();
+        // Ein geleertes Feld ist kein 0-%-Anteil.
+        return draft === '' ? Number.NaN : Number(draft);
+    };
+
+    const draftShareValid = (asset: EaAsset): boolean =>
+        isDirectoryShare(draftShareNumber(asset), scopeOf(asset));
+
+    // Nur gültige, tatsächlich geänderte und simulierbare Güter werden
+    // übernommen — auch beim Bestätigen, nicht nur in der Vorschau.
+    const changedShareAssets = shown.filter((asset) =>
+        isSimulatableShare(asset, year)
+        && draftShareValid(asset)
+        && draftShareNumber(asset) !== asset.business_share);
+    const changedShareCount = changedShareAssets.length;
+
+    const updateShareDraft = (asset: EaAsset, value: string) => {
+        setShareState((previous) => ({
+            year,
+            drafts: {...(previous.year === year ? previous.drafts : EMPTY_SHARE_DRAFTS), [asset.id]: value},
+            // Eine geänderte Eingabe macht die alte Vorschau ungültig.
+            simulation: null,
+        }));
+    };
+
+    const setSharePreview = (next: EaShareSimulation | null) => {
+        setShareState((previous) => ({
+            year,
+            drafts: previous.year === year ? previous.drafts : EMPTY_SHARE_DRAFTS,
+            simulation: next,
+        }));
+    };
+
+    const clearShareDrafts = () => {
+        setShareState({year, drafts: EMPTY_SHARE_DRAFTS, simulation: null});
+    };
+
+    const simulateShares = async () => {
+        if (changedShareAssets.length === 0 || changedShareCount > MAX_SHARE_CHANGES
+            || isSimulationBusy || isShareApplyBusy) return;
+        setIsSimulationBusy(true);
+        setMessage(null);
+        try {
+            const result = await simulateEaAssetShares(
+                year,
+                changedShareAssets.map((asset) => ({
+                    id: asset.id,
+                    business_share: draftShareNumber(asset),
+                })),
+            );
+            setSharePreview(result);
+        } catch (error) {
+            setSharePreview(null);
+            // Den Grund des Servers nicht verschlucken: er benennt z. B. ein
+            // gebuchtes Jahr oder einen gesperrten Entnahme-Monat konkret.
+            setMessage(error instanceof Error && error.message !== ''
+                ? error.message
+                : t`Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut.`);
+        } finally {
+            setIsSimulationBusy(false);
+        }
+    };
+
+    const applySimulatedShares = async () => {
+        if (!shareSimulation || changedShareAssets.length === 0 || isShareApplyBusy) return;
+        const targets = [...changedShareAssets];
+        const count = targets.length;
+        const assetWord = count === 1 ? t`Anlage` : t`Anlagen`;
+        const confirmed = await confirm({
+            title: t`Betriebsanteil für ${count} ${assetWord} übernehmen?`,
+            message: t`Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF.`,
+            confirmText: t`Anteil übernehmen`,
+            confirmColor: 'primary',
+        });
+        if (!confirmed) return;
+
+        setIsShareApplyBusy(true);
+        setMessage(null);
+        let updated = 0;
+        try {
+            for (const asset of targets) {
+                const nextShare = draftShareNumber(asset);
+                await updateEaAsset(asset.id, {
+                    name: asset.name,
+                    invoice_no: asset.invoice_no,
+                    supplier: asset.supplier,
+                    purchase_date: asset.purchase_date.slice(0, 10),
+                    cost_cents: asset.cost_cents,
+                    useful_life_years: asset.useful_life_years,
+                    business_share: nextShare,
+                    method: asset.method === 'degressive' ? 'degressive' : 'linear',
+                    degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
+                    category: asset.category ?? '',
+                    is_private_investment: nextShare < 50,
+                });
+                updated += 1;
+            }
+            clearShareDrafts();
+            const updatedWord = updated === 1 ? t`Anlage` : t`Anlagen`;
+            setMessage(t`Der Betriebsanteil von ${updated} ${updatedWord} wurde übernommen.`);
+        } catch {
+            clearShareDrafts();
+            setMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
+        } finally {
+            setIsShareApplyBusy(false);
+            void assets.mutate();
+        }
     };
 
     const toggleAll = () => {
@@ -648,6 +810,29 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     </div>
                 )}
 
+                {shown.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3"
+                         data-testid="ea-share-simulation-bar">
+                        <span className="text-sm opacity-70">
+                            <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung.</Trans>
+                        </span>
+                        <span className="text-sm" data-testid="ea-share-changed-count">
+                            <Trans>{changedShareCount} geändert</Trans>
+                        </span>
+                        {changedShareCount > MAX_SHARE_CHANGES && (
+                            <span className="text-sm text-error" role="alert" data-testid="ea-share-changed-limit">
+                                <Trans>Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen.</Trans>
+                            </span>
+                        )}
+                        <button type="button" className="btn btn-sm btn-outline"
+                            disabled={changedShareAssets.length === 0 || changedShareCount > MAX_SHARE_CHANGES
+                                || isSimulationBusy || isShareApplyBusy}
+                            onClick={() => void simulateShares()} data-testid="ea-share-simulation-run">
+                            <Trans>Vorschau berechnen</Trans>
+                        </button>
+                    </div>
+                )}
+
                 {scope === 'business' && gwgAssets.length > 0 && (
                     <section className="mt-6 rounded-box border border-info/40 bg-base-200 p-4" data-testid="ea-gwg-section">
                         <h3 className="font-semibold text-info">
@@ -776,6 +961,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     <th><Trans>Anlagegut</Trans></th>
                                     <th className="whitespace-nowrap"><Trans>Abschreibung</Trans></th>
                                     <th className="whitespace-nowrap text-right"><Trans>Anschaffung</Trans></th>
+                                    <th className="whitespace-nowrap"><Trans>Neuer Anteil (%)</Trans></th>
                                     <th className="whitespace-nowrap text-right"><Trans>AfA {year}</Trans></th>
                                     {scope === 'business' && (
                                         <th className="whitespace-nowrap text-right"><Trans>Betriebl. Anteil</Trans></th>
@@ -795,6 +981,22 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     const isGwg = gwgEligible(asset, year, gwgLimitCents);
                                     const isPrivate = scopeOf(asset) === 'private';
                                     const booked = hasBookedYear(asset);
+                                    const assetScope = scopeOf(asset);
+                                    const simulatable = isSimulatableShare(asset, year);
+                                    const shareBound = shareBounds(assetScope);
+                                    const shareMin = shareBound.min;
+                                    const shareMax = shareBound.max;
+                                    const assetName = asset.name;
+                                    const draftShare = draftShareValue(asset);
+                                    const draftShareIsValid = draftShareValid(asset);
+                                    const shareErrorId = `ea-asset-share-error-${asset.id}`;
+                                    // #113: der Grund steht am deaktivierten Feld,
+                                    // damit die Zeile nicht stillschweigend fehlt.
+                                    const shareUnavailableHint = booked
+                                        ? t`Gebuchte Jahre bleiben unverändert`
+                                        : asset.ea_asset_group_id != null
+                                            ? t`Es gilt der Anteil der Anlagegruppe`
+                                            : t`Für dieses Jahr gibt es keine AfA-Zeile`;
                                     // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
                                     const methodText = asset.method === 'degressive'
                                         ? t`degressiv`
@@ -816,6 +1018,33 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             </td>
                                             <td data-testid="ea-asset-method">{methodText}</td>
                                             <td className="whitespace-nowrap text-right">{cents(asset.cost_cents)}</td>
+                                            <td>
+                                                {simulatable ? (
+                                                    <span className="flex flex-col gap-1">
+                                                        <input type="number" step={5}
+                                                            min={shareMin} max={shareMax}
+                                                            className="input input-bordered input-xs w-20"
+                                                            aria-label={t`Betriebsanteil für ${assetName}`}
+                                                            aria-invalid={!draftShareIsValid}
+                                                            aria-describedby={draftShareIsValid ? undefined : shareErrorId}
+                                                            value={draftShare}
+                                                            onChange={(event) => updateShareDraft(asset, event.target.value)}
+                                                            disabled={isBatchBusy || isSimulationBusy || isShareApplyBusy}
+                                                            data-testid="ea-asset-share-input" />
+                                                        {!draftShareIsValid && (
+                                                            <span className="text-error text-xs" id={shareErrorId}
+                                                                data-testid="ea-asset-share-error">
+                                                                <Trans>{shareMin}–{shareMax} % in 5-%-Schritten</Trans>
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs opacity-70" title={shareUnavailableHint}
+                                                        data-testid="ea-asset-share-unavailable">
+                                                        <Trans>nicht simulierbar</Trans>
+                                                    </span>
+                                                )}
+                                            </td>
                                             <td className="whitespace-nowrap text-right">{plan ? cents(plan.depreciation_cents) : '—'}</td>
                                             {scope === 'business' && (
                                                 <>
@@ -872,6 +1101,101 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             </tbody>
                         </table>
                     </div>
+                )}
+
+                {shareSimulation && (
+                    <section className="mt-4 rounded-box border border-info/40 bg-base-200 p-4"
+                        data-testid="ea-share-simulation-preview" aria-live="polite">
+                        <h3 className="font-semibold text-info">
+                            <Trans>Vorschau der Anteilsänderung — noch nicht gespeichert</Trans>
+                        </h3>
+                        <p className="text-sm opacity-70 mt-1">
+                            <Trans>Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar.</Trans>
+                        </p>
+                        <dl className="grid grid-cols-2 gap-2 mt-3 text-sm sm:grid-cols-3">
+                            <dt className="opacity-70"><Trans>AfA {year} jetzt</Trans></dt>
+                            <dd className="text-right font-medium" data-testid="ea-share-simulation-current-afa">
+                                {cents(shareSimulation.current_afa_cents)}
+                            </dd>
+                            <dt className="opacity-70"><Trans>AfA {year} neu</Trans></dt>
+                            <dd className="text-right font-medium" data-testid="ea-share-simulation-simulated-afa">
+                                {cents(shareSimulation.simulated_afa_cents)}
+                            </dd>
+                            <dt className="opacity-70"><Trans>AfA-Differenz</Trans></dt>
+                            <dd className="text-right font-medium" data-testid="ea-share-simulation-afa-delta">
+                                {signedCents(shareSimulation.simulated_afa_cents - shareSimulation.current_afa_cents)}
+                            </dd>
+                            <dt className="opacity-70"><Trans>Gewinn jetzt</Trans></dt>
+                            <dd className="text-right font-medium" data-testid="ea-share-simulation-current-profit">
+                                {cents(shareSimulation.current_profit_cents)}
+                            </dd>
+                            <dt className="opacity-70"><Trans>Gewinn neu</Trans></dt>
+                            <dd className="text-right font-medium" data-testid="ea-share-simulation-simulated-profit">
+                                {cents(shareSimulation.simulated_profit_cents)}
+                            </dd>
+                            <dt className="opacity-70"><Trans>Gewinn-Differenz</Trans></dt>
+                            <dd className="text-right font-medium" data-testid="ea-share-simulation-profit-delta">
+                                {signedCents(shareSimulation.profit_delta_cents)}
+                            </dd>
+                            {shareSimulation.entnahme_delta_cents !== 0 && (
+                                <>
+                                    <dt className="opacity-70"><Trans>Automatische Entnahme im Kaufjahr</Trans></dt>
+                                    <dd className="text-right font-medium" data-testid="ea-share-simulation-entnahme-delta">
+                                        {signedCents(shareSimulation.entnahme_delta_cents)}
+                                    </dd>
+                                </>
+                            )}
+                        </dl>
+                        <div className="overflow-x-auto mt-3">
+                            <table className="table table-xs w-full">
+                                <thead>
+                                    <tr>
+                                        <th><Trans>Anlagegut</Trans></th>
+                                        <th className="text-right"><Trans>Anteil jetzt</Trans></th>
+                                        <th className="text-right"><Trans>Anteil neu</Trans></th>
+                                        <th className="text-right"><Trans>Betriebl. Betrag jetzt</Trans></th>
+                                        <th className="text-right"><Trans>Betriebl. Betrag neu</Trans></th>
+                                        <th className="text-right"><Trans>AfA-Differenz</Trans></th>
+                                        <th className="text-right"><Trans>Entnahme (Kaufjahr)</Trans></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {shareSimulation.assets.map((row) => {
+                                        const assetName = shown.find((asset) => asset.id === row.id)?.name ?? '';
+                                        return (
+                                            <tr key={row.id} data-testid={`ea-share-simulation-row-${row.id}`}>
+                                                <td>{assetName}</td>
+                                                <td className="text-right">{row.current_business_share} %</td>
+                                                <td className="text-right">{row.simulated_business_share} %</td>
+                                                <td className="text-right">{cents(row.current_business_use_cents)}</td>
+                                                <td className="text-right">{cents(row.simulated_business_use_cents)}</td>
+                                                <td className="text-right">{signedCents(row.afa_delta_cents)}</td>
+                                                <td className="text-right">
+                                                    {row.simulated_entnahme_cents > 0
+                                                        ? cents(row.simulated_entnahme_cents)
+                                                        : '—'}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="flex justify-end gap-2 mt-3">
+                            <button type="button" className="btn btn-sm btn-outline"
+                                disabled={isShareApplyBusy}
+                                onClick={() => setSharePreview(null)}
+                                data-testid="ea-share-simulation-discard">
+                                <Trans>Verwerfen</Trans>
+                            </button>
+                            <button type="button" className="btn btn-sm btn-primary"
+                                disabled={isShareApplyBusy}
+                                onClick={() => void applySimulatedShares()}
+                                data-testid="ea-share-simulation-apply">
+                                <Trans>Änderungen übernehmen</Trans>
+                            </button>
+                        </div>
+                    </section>
                 )}
 
                 {isCreateOpen && (
