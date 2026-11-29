@@ -29,6 +29,10 @@ msgstr "· {portalName}"
 msgid "„Beste Übereinstimmung\" gewichtet Lust stärker als Erfahrung."
 msgstr "„Beste Übereinstimmung\" gewichtet Lust stärker als Erfahrung."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "„Jahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
+msgstr "„Jahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "„Verzeichnisstruktur: Standard\" ist zwingend"
 msgstr "„Verzeichnisstruktur: Standard\" ist zwingend"
@@ -10640,6 +10644,10 @@ msgstr "Übernachtung mit eigenem Beleg"
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Übernahme fehlgeschlagen"
 msgstr "Übernahme fehlgeschlagen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
+msgstr "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
 
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Übernommen"

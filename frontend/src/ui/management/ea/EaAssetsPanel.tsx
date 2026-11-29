@@ -792,6 +792,11 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
 
     const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Private Anlagen`;
     const gwgLimitText = cents(gwgLimitCents);
+    // #171: der Ein-Klick-Button sagte nicht, was er kopiert. Der Hinweis nennt
+    // die übernommenen Werte und das Vorjahr; er steht sichtbar unter der
+    // Kopfzeile und zusätzlich als Tooltip am Knopf.
+    const previousYear = year - 1;
+    const carryOverTitle = t`Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus ${previousYear}; vorhandene und gebuchte Jahre bleiben unverändert.`;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm" data-testid="ea-assets-panel" data-scope={scope}>
@@ -804,7 +809,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             <Trans>Anlagegut anlegen</Trans>
                         </button>
                         <button type="button" className="btn btn-sm btn-outline" disabled={carryOverBusy}
-                            onClick={() => void carryOver()}>
+                            onClick={() => void carryOver()} title={carryOverTitle}
+                            aria-describedby="ea-carry-over-hint" data-testid="ea-carry-over">
                             <Trans>Jahr übernehmen</Trans>
                         </button>
                     </div>
@@ -815,6 +821,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     ) : (
                         <Trans>Private Anlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
                     )}
+                </p>
+                <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
+                    <Trans>„Jahr übernehmen" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
                 </p>
 
                 {message && <p className="alert alert-info mt-3" role="status">{message}</p>}

@@ -583,6 +583,24 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/80,00/);
     });
 
+    // #171: der Hinweis nennt jetzt, welche Werte das Übernehmen kopiert.
+    it('erklärt vor dem Übernehmen, welche Werte kopiert werden (#171)', () => {
+        setAssets(asset());
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const panel = screen.getByTestId('ea-assets-panel');
+
+        const hint = within(panel).getByTestId('ea-carry-over-hint');
+        expect(hint).toBeVisible();
+        expect(hint).toHaveTextContent('AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil');
+        expect(hint).toHaveTextContent('aus 2025');
+        expect(hint).toHaveTextContent('vorhandene und gebuchte Jahre bleiben unverändert');
+
+        const button = within(panel).getByTestId('ea-carry-over');
+        expect(button).toHaveAttribute('aria-describedby', 'ea-carry-over-hint');
+        expect(button.getAttribute('title')).toContain('2025');
+        expect(button.getAttribute('title')).toContain('gebuchte Jahre bleiben unverändert');
+    });
+
     it('übernimmt das Jahr idempotent (D-85)', async () => {
         const user = userEvent.setup();
         setAssets(asset());

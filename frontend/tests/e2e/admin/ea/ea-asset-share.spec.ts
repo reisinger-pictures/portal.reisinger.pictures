@@ -96,6 +96,12 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         const row = visibleAsset(panel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
 
+        // #171: „Jahr übernehmen" sagt vor dem Klick, welche Werte es kopiert.
+        await expect(panel.getByTestId('ea-carry-over-hint'))
+            .toContainText('AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil');
+        await expect(panel.getByTestId('ea-carry-over'))
+            .toHaveAttribute('aria-describedby', 'ea-carry-over-hint');
+
         const input = row.getByTestId('ea-asset-share-input');
         await expect(input).toHaveAttribute('min', '50');
         await expect(input).toHaveAttribute('max', '100');
