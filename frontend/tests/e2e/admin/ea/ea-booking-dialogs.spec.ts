@@ -61,4 +61,31 @@ test.describe('EA booking dialogs', () => {
         await income.getByRole('button', { name: 'Schließen' }).click();
         await expect(income).toHaveCount(0);
     });
+
+    test('#174: 2026 behält den bisherigen Belegnummern-Vorschlag (D-122-Ausnahme)', { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        // Das Ausnahmejahr hängt am Buchungsjahr, nicht an der Systemuhr: der
+        // Deep-Link pinnt 2026, damit die Erwartung 2027 nicht umkippt.
+        await page.goto('/steuern?bereich=buchungen&jahr=2026');
+
+        const main = page.getByRole('main');
+        await expect(main.getByRole('button', { name: '+ Ausgabe' })).toBeVisible({ timeout: 20_000 });
+
+        // 2026 ist das Ausnahmejahr: der Vorschlag bleibt das nicht
+        // verbindliche B-<Jahr><Monat>-<Nummer> und ist überschreibbar. Erst ab
+        // 2027 gilt der richtungsabhängige E/A-Vorschlag (Vitest pinnt ihn).
+        await main.getByRole('button', { name: '+ Ausgabe' }).click();
+        const expense = main.getByRole('dialog', { name: 'Neue Ausgabe' });
+        await expect(expense.getByLabel('Belegnummer')).toHaveValue(/^B-2026\d{2}-\d{3,}$/);
+        await expense.getByLabel('Belegnummer').fill('EIGENE-2026-01');
+        await expect(expense.getByLabel('Belegnummer')).toHaveValue('EIGENE-2026-01');
+        await expense.getByRole('button', { name: 'Schließen' }).click();
+        await expect(expense).toHaveCount(0);
+
+        await main.getByRole('button', { name: '+ Einnahme' }).click();
+        const income = main.getByRole('dialog', { name: 'Neue Einnahme' });
+        await expect(income.getByLabel('Belegnummer')).toHaveValue(/^B-2026\d{2}-\d{3,}$/);
+        await income.getByRole('button', { name: 'Schließen' }).click();
+        await expect(income).toHaveCount(0);
+    });
 });

@@ -183,7 +183,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
             kindType: draft?.kindType ?? '',
             amountEuro: draft === undefined ? '' : euroInputFromCents(draft.amountCents),
             businessShare: String(draft?.businessShare ?? 100),
-            receiptNo: suggestReceiptNo(list, year, startMonth),
+            receiptNo: suggestReceiptNo(list, year, startMonth, direction),
             description: draft?.description ?? '',
             paymentMethod: '',
             projectId: '',
@@ -240,7 +240,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
         if (!Number.isInteger(month) || month < 1 || month > 12) return;
         const day = Math.min(Number(dayFromDate(getValues('date'))), daysInMonth(year, month));
         setValue('date', dateForMonth(year, month, String(day).padStart(2, '0')), {shouldValidate: true});
-        setValue('receiptNo', suggestReceiptNo(list, year, month), {shouldValidate: true});
+        setValue('receiptNo', suggestReceiptNo(list, year, month, direction), {shouldValidate: true});
     };
 
     const changeDate = (value: string) => {

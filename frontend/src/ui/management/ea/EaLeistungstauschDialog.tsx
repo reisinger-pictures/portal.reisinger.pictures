@@ -28,6 +28,14 @@ interface Props {
 /** D-114/D-115: the one kind that exists as an income and as an expense. */
 const LEISTUNGSTAUSCH = 'Leistungstausch';
 
+/**
+ * D-115 keeps **one** receipt number for both rows. D-122 knows only the
+ * circles E and A, so the shared number is suggested in the E circle (the
+ * document is the received side); the expense row carries the same number
+ * unchanged. No third circle is introduced.
+ */
+const SHARED_RECEIPT_DIRECTION = 'income' as const;
+
 /** Mirrors the amount parsing of `EaEntryDialog`; whole cents only. */
 const amountCentsOrNull = (value: string): number | null => {
     if (value.trim() === '') return null;
@@ -139,7 +147,7 @@ export default function EaLeistungstauschDialog({
             defaultValues: {
                 month: String(initialMonth),
                 date: dateForMonth(year, initialMonth, '01'),
-                receiptNo: suggestReceiptNo(entries, year, initialMonth),
+                receiptNo: suggestReceiptNo(entries, year, initialMonth, SHARED_RECEIPT_DIRECTION),
                 description: '',
                 sameAmounts: true,
                 incomeType: defaultIncomeType,
@@ -177,7 +185,7 @@ export default function EaLeistungstauschDialog({
         if (!Number.isInteger(month) || month < 1 || month > 12) return;
         const day = Math.min(Number(dayFromDate(getValues('date'))), daysInMonth(year, month));
         setValue('date', dateForMonth(year, month, String(day).padStart(2, '0')), {shouldValidate: true});
-        setValue('receiptNo', suggestReceiptNo(entries, year, month), {shouldValidate: true});
+        setValue('receiptNo', suggestReceiptNo(entries, year, month, SHARED_RECEIPT_DIRECTION), {shouldValidate: true});
     };
 
     const changeDate = (value: string) => {
