@@ -6,6 +6,8 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
+use App\Models\EaEntry;
+use App\Services\Ea\EaAssetGroupService;
 
 /**
  * D-128 (#151): Wirtschaftsgutarten in Anlagegruppen.
@@ -81,10 +83,40 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
         // 50.000.000 × 2,5 % = 1.250.000 ct; 40 % Eigenbeleg = 500.000 ct.
         $this->assertSame(1250000, (int) $row->depreciation_cents);
         $this->assertSame(500000, (int) $row->eigenbeleg_cents);
+    }
 
-        // Die Entnahme ist davon unberührt: sie summiert alle Kosten, auch die
-        // des Grundstücks (EUE-055/D-85).
-        $this->assertSame(100000000, (int) EaAssetGroup::findOrFail($groupId)->assets()->sum('cost_cents'));
+    public function test_a_business_group_entnahme_includes_land(): void
+    {
+        $this->travelTo('2026-03-01 09:00:00');
+        $token = $this->tokenFor();
+        $land = $this->createAsset($token, [
+            'name' => 'Betriebsgrundstück',
+            'asset_kind' => 'land',
+            'cost_cents' => 10000000,
+            'purchase_date' => '2010-01-15',
+        ]);
+        $building = $this->createAsset($token, [
+            'name' => 'Betriebsgebäude',
+            'asset_kind' => 'building',
+            'building_rate_per_10000' => 250,
+            'cost_cents' => 12000000,
+            'purchase_date' => '2026-01-15',
+        ]);
+        $groupId = $this->createGroup($token, 'Betriebs-Set', 60);
+        $this->assign($token, $groupId, $land);
+        $this->assign($token, $groupId, $building);
+
+        // EUE-055/D-85: die Entnahme summiert die Kosten ALLER Mitglieder —
+        // (10.000.000 + 12.000.000) × 40 % privat = 8.800.000 ct — auch des
+        // Grundstücks, das selbst keine AfA trägt.
+        $entry = EaEntry::forCurrentBrand()
+            ->where('receipt_no', EaAssetGroupService::RECEIPT_PREFIX.$groupId)
+            ->where('kind_type', 'Entnahme')
+            ->firstOrFail();
+        $this->assertSame(8800000, (int) $entry->amount_cents);
+
+        // Betriebliche Gruppen tragen keinen Eigenbeleg.
+        $this->assertSame(0, EaAssetGroup::findOrFail($groupId)->years()->count());
     }
 
     public function test_a_land_only_group_removes_its_existing_eigenbelege(): void
@@ -148,15 +180,47 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
         $this->assertSame(120000, (int) EaAssetGroup::findOrFail($groupId)
             ->years()->where('year', 2026)->firstOrFail()->depreciation_cents);
 
-        // 1.200.000 × 2,5 % = 30.000 ct.
+        // 1.200.000 × 2,5 % = 30.000 ct. Die Nutzungsdauer bleibt bei 10 —
+        // als Stammdatum für Gebäude zulässig und für den Satzplan irrelevant,
+        // damit nur der Kind-Wechsel den Resync auslöst.
         $this->updateAsset($token, $asset->id, [
             'asset_kind' => 'building',
             'building_rate_per_10000' => 250,
-            'useful_life_years' => 40,
         ]);
 
         $this->assertSame(30000, (int) EaAssetGroup::findOrFail($groupId)
             ->years()->where('year', 2026)->firstOrFail()->depreciation_cents);
+    }
+
+    public function test_a_later_member_joins_the_group_eigenbeleg_only_from_its_acquisition_year(): void
+    {
+        $this->travelTo('2026-03-01 09:00:00');
+        $token = $this->tokenFor();
+        $older = $this->createAsset($token, [
+            'name' => 'Älteres Gut',
+            'cost_cents' => 2500000,
+            'useful_life_years' => 10,
+            'purchase_date' => '2020-01-15',
+        ]);
+        $newer = $this->createAsset($token, [
+            'name' => 'Neueres Gut',
+            'cost_cents' => 2500000,
+            'useful_life_years' => 10,
+            'purchase_date' => '2026-01-15',
+        ]);
+        $groupId = $this->createGroup($token, 'Zuwachs-Set', 40);
+        $this->assign($token, $groupId, $older);
+        $this->assign($token, $groupId, $newer);
+
+        // Je Gut 2.500.000 / 10 = 250.000 ct AfA, 40 % = 100.000 ct
+        // Eigenbeleg. 2020–2025 trägt nur das ältere Gut; ab 2026 beide.
+        $rows = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get();
+        $this->assertSame([2020, 2021, 2022, 2023, 2024, 2025, 2026], $rows->pluck('year')
+            ->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame(
+            [100000, 100000, 100000, 100000, 100000, 100000, 200000],
+            $rows->pluck('eigenbeleg_cents')->map(static fn (mixed $cents): int => (int) $cents)->all(),
+        );
     }
 
     /**

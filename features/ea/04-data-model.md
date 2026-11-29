@@ -549,7 +549,9 @@ Für Grund und Boden entstehen weder Jahreszeilen noch Eigenbelege noch
 AfA-Buchungen; die Entnahme bei Anschaffung bleibt wie bei den anderen Arten.
 In einer privaten Anlagegruppe tragen nur abschreibbare Mitglieder Basis und
 Startjahr des Gruppen-Eigenbelegs; Gebäude enden mit ihrem Satzplan, Grund und
-Boden zählt dort nicht mit.
+Boden zählt dort nicht mit. Jedes Mitglied trägt erst ab seinem eigenen
+Anschaffungsjahr bei — ein später angeschafftes Mitglied erhöht den
+Gruppen-Eigenbeleg nicht rückwirkend.
 
 **Rollback.** `down()` ist nach Repository-Policy leer. Die Spalten sind
 additiv bzw. nullable; ein älterer Leser ignoriert sie.
