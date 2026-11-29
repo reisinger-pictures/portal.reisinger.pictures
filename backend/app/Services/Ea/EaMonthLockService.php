@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Models\EaDocument;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 
@@ -50,5 +51,25 @@ final class EaMonthLockService
         }
 
         return $this->isSigned($year, $month) ? 'signed' : null;
+    }
+
+    /**
+     * D-124: der echte Abschluss tritt nach dem Upload der signierten
+     * Monatsfassung ein. Als Nachweis gilt das bestehende Berichtigungs-PDF des
+     * Monats (`Berichtigung-monthly-<Jahr>-<MM>.pdf`) mit gespeicherter
+     * signierter Fassung; es gibt keinen zweiten Upload-Weg. Eine bloße
+     * Signatur-Erfassung ohne hochgeladene PDF-Fassung genügt nicht.
+     *
+     * Brand-scoped wie die übrigen Prüfungen; ein Beleg aus einem anderen Monat
+     * deckt den Monat nicht.
+     */
+    public function hasSignedMonthPdf(int $year, int $month): bool
+    {
+        return EaDocument::forCurrentBrand()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->where('original_name', sprintf('Berichtigung-monthly-%d-%02d.pdf', $year, $month))
+            ->whereNotNull('signed_storage_path')
+            ->exists();
     }
 }

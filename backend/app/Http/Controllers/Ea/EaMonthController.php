@@ -50,6 +50,25 @@ class EaMonthController extends Controller
         $year = (int) ($data['year'] ?? EaYear::currentOrLast());
         $month = (int) $data['month'];
 
+        $payload = $this->monthPayload($year, $month);
+
+        // D-124: `closed` ist erst nach der signierten Monatsfassung
+        // beanspruchbar; die Ansicht sperrt den Abschluss entsprechend und
+        // nennt den Grund auf Deutsch.
+        $payload['signature']['signed_pdf'] = $this->monthLock->hasSignedMonthPdf($year, $month);
+        $payload['close'] = $this->closeReadiness($year, $month);
+
+        return response()->json(array_replace($this->defaults($year, $month), $payload));
+    }
+
+    /**
+     * Die Monatsansicht als Datenquelle für `GET /ea/month` und den
+     * Abschluss-Guard. Beide Pfade lesen damit dieselben Prüfungen (D-118).
+     *
+     * @return array<string, mixed>
+     */
+    private function monthPayload(int $year, int $month): array
+    {
         $entries = EaEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
         $quarter = intdiv($month - 1, 3) + 1;
         $quarterBookedSv = (int) EaEntry::forCurrentBrand()
@@ -95,14 +114,41 @@ class EaMonthController extends Controller
             );
         }
 
-        // Portal #58: Quartalserinnerung nur in den Quartalsmonaten, rein
-        // hinweisend — der Monatsabschluss bleibt unverändert möglich.
+        // Portal #58: Quartalserinnerung nur in den Quartalsmonaten; seit
+        // D-118 blockiert ein fehlgeschlagener Check den Abschluss und ist
+        // deshalb Teil derselben Prüfquelle.
         $quarterCheck = $this->svReminder->quarterEndCheck($year, $month, $quarterBookedSv);
         if ($quarterCheck !== null) {
             $payload['checks'][] = $quarterCheck;
         }
 
-        return response()->json(array_replace($this->defaults($year, $month), $payload));
+        return $payload;
+    }
+
+    /**
+     * D-124: `POST /ea/month/close` ist erst nach dem Upload der signierten
+     * Monatsfassung möglich; vorher ist `closed` nicht beanspruchbar. Die
+     * Ansicht und der Schreibpfad nutzen dieselbe Prüfung.
+     *
+     * @return array{allowed: bool, blockers: list<array{code: string, message: string}>}
+     */
+    private function closeReadiness(int $year, int $month): array
+    {
+        if ($this->monthLock->hasSignedMonthPdf($year, $month)) {
+            return ['allowed' => true, 'blockers' => []];
+        }
+
+        return [
+            'allowed' => false,
+            'blockers' => [[
+                'code' => 'SIGNED_PDF',
+                'message' => sprintf(
+                    'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
+                    $month,
+                    $year,
+                ),
+            ]],
+        ];
     }
 
     /**
@@ -178,6 +224,26 @@ class EaMonthController extends Controller
 
         $year = (int) ($data['year'] ?? EaYear::currentOrLast());
         $month = (int) $data['month'];
+
+        // D-124: der echte Abschluss tritt nach dem Upload der signierten
+        // Monatsfassung ein. Die Prüfung steht vor dem idempotenten
+        // Early-Return, damit ein Altbestand mit `closed` ohne Nachweis nicht
+        // als abgeschlossen bestätigt wird.
+        if (! $this->monthLock->hasSignedMonthPdf($year, $month)) {
+            $message = sprintf(
+                'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
+                $month,
+                $year,
+            );
+
+            return response()->json([
+                'message' => $message,
+                'error' => 'Ohne signierte PDF-Fassung ist kein Monatsabschluss möglich.',
+                'blocked' => 'signed_pdf',
+                'year' => $year,
+                'month' => $month,
+            ], 422);
+        }
 
         $existing = EaMonthlyReport::forCurrentBrand()
             ->where('year', $year)

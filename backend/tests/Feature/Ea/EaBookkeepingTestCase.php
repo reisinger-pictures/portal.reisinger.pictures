@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Enums\UserRole;
+use App\Models\EaDocument;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BrandRegistry;
@@ -74,5 +75,37 @@ abstract class EaBookkeepingTestCase extends TestCase
         // Validierungsnicht 302 sondern 422 liefert (Anmerkung: post() setzt
         // diesen Header nicht selbst).
         return ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
+    }
+
+    /**
+     * D-124: die signierte Monatsfassung ist die Vorbedingung des echten
+     * Monatsabschlusses. Der Test legt den bestehenden Nachweis an — das
+     * Berichtigungs-PDF des Monats mit gespeicherter signierter Fassung — ohne
+     * einen zweiten Upload-Weg zu erfinden.
+     */
+    protected function signedMonthlyPdf(int $year, int $month): EaDocument
+    {
+        $name = sprintf('Berichtigung-monthly-%d-%02d.pdf', $year, $month);
+
+        return EaDocument::firstOrCreate(
+            [
+                'brand' => BrandRegistry::currentId(),
+                'year' => $year,
+                'month' => $month,
+                'original_name' => $name,
+            ],
+            [
+                'storage_path' => 'ea/test/'.$name,
+                'mime_type' => 'application/pdf',
+                'size_bytes' => 10,
+                'sha256' => hash('sha256', 'unsigned-'.$name),
+                'status' => 'signed',
+                'signed_storage_path' => 'ea/test/signed-'.$name,
+                'signed_sha256' => hash('sha256', 'signed-'.$name),
+                'signed_mime_type' => 'application/pdf',
+                'signed_size_bytes' => 10,
+                'signed_at' => now(),
+            ],
+        );
     }
 }

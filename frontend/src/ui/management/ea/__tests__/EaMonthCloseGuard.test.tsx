@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { closeEaMonth, useEaMonth, type EaMonthData } from '../../../../logic/useEa';
+import { renderWithProviders } from '../../../../test-setup';
+import EaMonthPanel from '../EaMonthPanel';
+
+const { confirmMock } = vi.hoisted(() => ({confirmMock: vi.fn()}));
+
+vi.mock('../../../components/UIContext', () => ({
+    useUI: () => ({
+        confirm: confirmMock,
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    }),
+}));
+
+vi.mock('../../../../logic/useEa', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
+    return {...actual, useEaMonth: vi.fn(), closeEaMonth: vi.fn()};
+});
+
+function swrResult<R>(data: unknown): R {
+    return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
+}
+
+const SIGNED_PDF_MISSING = 'Der Monat 05/2026 kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.';
+
+const base: EaMonthData = {
+    year: 2026,
+    month: 5,
+    lines: [],
+    totals: {income_cents: 0, expense_cents: 0, warehouse_cents: 0, vat_cents: 0, hours_minutes: 0},
+    checks: [],
+    social_insurance: {amounts_cents: {}, rates_per_10000: {}},
+    income_tax: {profit_cents: 0, tax_cents: 0},
+    report: {status: 'open', closed_at: null},
+    signature: {status: 'signed', provider: 'Signaturdienst', is_test: false, signed_pdf: true},
+    close: {allowed: true, blockers: []},
+};
+
+function renderPanel(data: EaMonthData) {
+    vi.mocked(useEaMonth).mockReturnValue(swrResult<ReturnType<typeof useEaMonth>>(data));
+    return renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}/>);
+}
+
+/**
+ * D-124: der echte Abschluss tritt nach dem Upload der signierten
+ * Monatsfassung ein. Die Ansicht bietet „Monat abschließen" erst an, wenn die
+ * API den Monat freigibt, und nennt den Grund auf Deutsch.
+ */
+describe('EaMonthPanel · Abschluss-Guard (D-124)', () => {
+    beforeEach(() => {
+        confirmMock.mockReset();
+        vi.mocked(closeEaMonth).mockReset();
+    });
+
+    it('sperrt den Abschluss ohne signierte PDF-Fassung und nennt den Grund', () => {
+        renderPanel({
+            ...base,
+            signature: {...base.signature, signed_pdf: false},
+            close: {allowed: false, blockers: [{code: 'SIGNED_PDF', message: SIGNED_PDF_MISSING}]},
+        });
+
+        const close = screen.getByTestId('ea-month-close');
+        expect(close).toBeDisabled();
+        expect(screen.getByTestId('ea-month-close-blocked')).toHaveTextContent(SIGNED_PDF_MISSING);
+        expect(screen.queryByText(/Der Monat ist abgeschlossen/)).not.toBeInTheDocument();
+    });
+
+    it('gibt den Abschluss frei, sobald die signierte Fassung vorliegt', () => {
+        renderPanel(base);
+
+        expect(screen.getByTestId('ea-month-close')).toBeEnabled();
+        expect(screen.queryByTestId('ea-month-close-blocked')).not.toBeInTheDocument();
+    });
+
+    it('zeigt den Grund nicht mehr, wenn der Monat bereits geschlossen ist', () => {
+        renderPanel({
+            ...base,
+            report: {status: 'closed', closed_at: '2026-05-31T00:00:00+02:00'},
+        });
+
+        expect(screen.getByTestId('ea-month-reopen')).toBeVisible();
+        expect(screen.queryByTestId('ea-month-close-blocked')).not.toBeInTheDocument();
+    });
+});

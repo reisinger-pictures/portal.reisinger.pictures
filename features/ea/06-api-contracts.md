@@ -128,9 +128,10 @@ brand-scoped alle 9225-Buchungen der jeweiligen Quartalsmonate; mehrere
 Buchungen addieren sich in ganzen Cent. Der Wert wird **nicht** aus
 `svMonthly()` hergeleitet und verändert weder `booked_sv_cents` noch die
 SV-Berechnung (EUE-109/115, D-79 bleiben unberührt). `GET /ea/month` enthält
-in den Quartalsmonaten 3/6/9/12 zusätzlich einen Check mit `code: "SV-9225"`
-im bestehenden `checks`-Array (`JournalRules::check`-Form mit ⚠/💡); außerhalb
-dieser Monate erscheint er nicht. Der Check ist kein Sonderfall: seit
+**nur im Monat 6** einen Check mit `code: "SV-9225"` im bestehenden
+`checks`-Array (`JournalRules::check`-Form mit ⚠/💡); Q1, Q3 und Q4 haben
+keinen belegten Zahlungstermin und liefern deshalb keinen Check. Der Check ist
+kein Sonderfall: seit
 [D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
 blockiert **jeder** Check mit `ok === false` den Monatsabschluss, auch
 `SV-9225`; die frühere Aussage „Der Monatsabschluss bleibt uneingeschränkt
@@ -161,6 +162,23 @@ blockiert ein fehlgeschlagener Check (`ok === false`) den Abschluss
 Die idempotente 200 gilt nur, wenn die signierte Fassung vorliegt und kein Check
 fehlschlägt; erst dann ist der Abschluss ein echter Schreibschutz
 ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
+Die Antworten im Einzelnen: fehlt die signierte Fassung, antwortet der Endpunkt
+mit `{message, error, blocked: "signed_pdf", year, month}`; schlägt ein Check
+fehl, mit `{message, error, blocked: "checks", failed_checks: [{code, ok,
+message, hint}], count, year, month}`. Nur `ok === false` blockiert —
+Info-Checks mit `ok: true` (`CODE`, `RENTAL`, `VAT`) bleiben hinweisend. Die
+Prüfungen stehen vor dem idempotenten Replay, damit ein Altbestand mit offenen
+Checks nicht als abgeschlossen bestätigt wird. Als Nachweis der signierten
+Fassung gilt das bestehende Berichtigungs-PDF des Monats
+(`Berichtigung-monthly-<Jahr>-<MM>.pdf`) mit gespeicherter signierter Fassung —
+es gibt keinen zweiten Upload-Weg. `GET /ea/month` liefert dazu
+`signature.signed_pdf` (bool) und `close: {allowed, blockers: [{code,
+message}]}`; `allowed` ist false, solange die signierte Fassung fehlt oder ein
+Check `ok === false` meldet, und `blockers` nennt je Grund einen Code und den
+deutschen Satz. Die Belegvollständigkeit (D-105) ist **nicht** Teil von
+`close` — sie bleibt eine eigene Vorbedingung des Abschlusses: ein
+unvollständiger Monat meldet `allowed: true` und antwortet erst beim Klick mit
+422 `missing_receipts`.
 
 `GET /ea/entries` liefert zusätzlich je Buchung `checks: [{code, ok, message,
 hint}]`, `external_id` und das serverseitig abgeleitete `correctable`. Letzteres
@@ -477,6 +495,9 @@ Endpunkts. Siehe
   und ohne die signierte Fassung des Monats antwortet der Endpunkt mit 422;
   der echte Schreibschutz tritt erst mit dieser Vorbedingung ein
   ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
+  Die Felder der 422-Antworten stehen in der Beschreibung der Monatsansicht
+  (`blocked: "signed_pdf"` bzw. `blocked: "checks"`, `failed_checks`,
+  `signature.signed_pdf`, `close: {allowed, blockers}`).
   `POST /ea/month/reopen` öffnet den Monat mit `month_reopened`-Audit wieder
   ([D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)).
   Beide Endpunkte liegen außerhalb des Schreib-Guards.

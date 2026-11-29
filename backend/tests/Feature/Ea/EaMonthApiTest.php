@@ -152,6 +152,8 @@ class EaMonthApiTest extends EaBookkeepingTestCase
     public function test_month_close_is_idempotent_and_audited_once(): void
     {
         $token = $this->tokenFor();
+        // D-124: der echte Abschluss verlangt die signierte Monatsfassung.
+        $this->signedMonthlyPdf(2026, 5);
 
         $first = $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/month/close', ['year' => 2026, 'month' => 5, 'note' => 'Abgeschlossen']);

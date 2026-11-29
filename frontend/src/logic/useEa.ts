@@ -516,7 +516,13 @@ export interface EaMonthData {
     social_insurance: {amounts_cents: Record<string, number>; rates_per_10000: Record<string, number>};
     income_tax: {profit_cents: number; tax_cents: number};
     report: {status: string; closed_at: string | null};
-    signature: {status: string; provider: string | null; is_test: boolean};
+    signature: {status: string; provider: string | null; is_test: boolean; signed_pdf?: boolean};
+    /**
+     * D-124/D-118: Vorbedingungen des Monatsabschlusses. `allowed` ist false,
+     * solange die signierte Monatsfassung fehlt oder eine Prüfung
+     * fehlschlägt; `blockers` nennt je Grund einen Code und den deutschen Satz.
+     */
+    close?: {allowed: boolean; blockers: {code: string; message: string}[]};
     /** Keyed by E1A/E1B code (e.g. `9040`, `E1B 9460`); optional for older payloads. */
     e1_by_code?: EaE1ByCode;
     /** EUE-124: die acht USt-Kennzahlen des Monats. */

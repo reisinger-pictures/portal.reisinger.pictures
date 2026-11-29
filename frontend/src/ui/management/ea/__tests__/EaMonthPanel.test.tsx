@@ -56,7 +56,10 @@ const monthData: EaMonthData = {
     },
     income_tax: {profit_cents: 85000, tax_cents: 0},
     report: {status: 'open', closed_at: null},
-    signature: {status: 'none', provider: null, is_test: false},
+    signature: {status: 'none', provider: null, is_test: false, signed_pdf: true},
+    // D-124: die Vorbedingung des Abschlusses kommt aus der API; die Tests zur
+    // Bestätigung laufen im freigegebenen Zustand.
+    close: {allowed: true, blockers: []},
 };
 
 const amountLabels = [

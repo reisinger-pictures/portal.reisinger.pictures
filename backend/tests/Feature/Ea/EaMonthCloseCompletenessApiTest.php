@@ -90,6 +90,11 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
 
     private function close(string $token, int $year = 2026, int $month = 5): TestResponse
     {
+        // D-124: ohne signierte Monatsfassung ist `closed` nicht
+        // beanspruchbar; diese Tests prüfen die Beleglage hinter dieser
+        // Vorbedingung.
+        $this->signedMonthlyPdf($year, $month);
+
         return $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/month/close', ['year' => $year, 'month' => $month]);
     }

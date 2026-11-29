@@ -244,6 +244,10 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
     const reportStatus = reportStatusLabel(data.report.status);
     const signatureStatus = signatureStatusLabel(data.signature.status);
     const missingList = closeMissing.join(', ');
+    // D-124/D-118: der Abschluss ist erst nach der signierten Monatsfassung
+    // und ohne offene Prüfung möglich; die Ansicht nennt den Grund.
+    const closeBlockers = data.close?.blockers ?? [];
+    const closeAllowed = data.close?.allowed ?? false;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -468,7 +472,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                         </button>
                     ) : (
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => void close()}
-                            disabled={isClosing} data-testid="ea-month-close">
+                            disabled={isClosing || !closeAllowed} data-testid="ea-month-close">
                             <Trans>Monat abschließen</Trans>
                         </button>
                     )}
@@ -476,6 +480,15 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                         <Trans>Status: {reportStatus} · Signatur: {signatureStatus}</Trans>
                     </span>
                 </div>
+                {data.report.status !== 'closed' && closeBlockers.length > 0 && (
+                    <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-close-blocked">
+                        <div>
+                            {closeBlockers.map((blocker) => (
+                                <p key={blocker.code}>{blocker.message}</p>
+                            ))}
+                        </div>
+                    </div>
+                )}
                 {closeMessage && <p className="alert alert-success mt-3" role="status">{closeMessage}</p>}
                 {closeError && (
                     <div className="alert alert-error mt-3" role="alert" data-testid="ea-month-close-error">

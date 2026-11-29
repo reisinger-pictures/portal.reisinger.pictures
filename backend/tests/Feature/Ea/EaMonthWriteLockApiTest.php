@@ -39,6 +39,10 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
 
     private function closeMonth(string $token, int $year, int $month): void
     {
+        // D-124: der echte Abschluss tritt nach dem Upload der signierten
+        // Monatsfassung ein.
+        $this->signedMonthlyPdf($year, $month);
+
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/month/close', ['year' => $year, 'month' => $month])
             ->assertOk()
@@ -242,8 +246,11 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         );
 
         // Zwei Uploads (LOCK-DOC-1 und der Nachweis LOCK-TRIP-1) plus der bei
-        // D-126 beim Reise-Speichern erzeugte Eigenbeleg.
-        $this->assertSame(3, EaDocument::forCurrentBrand()->count());
+        // D-126 beim Reise-Speichern erzeugte Eigenbeleg; die signierte
+        // Monatsfassung (D-124) ist Testvorbedingung und zählt nicht.
+        $this->assertSame(3, EaDocument::forCurrentBrand()
+            ->where('original_name', 'not like', 'Berichtigung-monthly-%')
+            ->count());
         $this->assertSame(0, EaHour::forCurrentBrand()->count());
         $this->assertSame(0, EaWarehouseEntry::forCurrentBrand()->count());
         $this->assertSame(1, EaTravelTrip::forCurrentBrand()->count());
