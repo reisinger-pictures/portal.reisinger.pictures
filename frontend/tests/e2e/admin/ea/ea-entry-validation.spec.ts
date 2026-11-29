@@ -8,6 +8,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * D-107/D-110/D-117 und EUE-034: die interaktive Validierung im Buchungsdialog
  * verhindert unvollständige Daten; eine 9100-Buchung ohne Wareneingang speichert
  * direkt, und der offene WEB-Posten blockiert den Monatsabschluss (D-118).
+ * #175 prüft dieselbe Grenze für den Monats-Eigenbeleg.
  * Alle Dialog- und Tabellenlocators sind auf <main> gescoped
  * (D-10); die Buchung selbst wird über die echte API geprüft.
  *
@@ -223,5 +224,45 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             expect(stored.month).toBe(month);
             expect(stored.day).toBe(day);
             expect(stored.minutes).toBe(90);
+        });
+
+    // #175: der Monats-Eigenbeleg speicherte trotz leerer Pflichtfelder; erst
+    // der Server hat mit 422 abgewiesen. Der Knopf spiegelt jetzt dieselben
+    // Regeln wie Betrag und Beschreibung im Buchungsdialog.
+    test('Eigenbeleg verlangt Betrag und Beschreibung, bevor er gespeichert wird (#175)',
+        {tag: ['@feature:ea-validation']}, async ({page}) => {
+            const headers = await login(page);
+            const main = await openBuchungen(page);
+            const description = `E2E-EB-${Date.now()}`;
+
+            await main.getByRole('button', {name: '+ Eigenbeleg'}).click();
+            const dialog = main.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+            const save = dialog.getByRole('button', {name: 'Eigenbeleg speichern'});
+            await expect(dialog).toBeVisible();
+            await expect(save).toBeDisabled();
+
+            // Der Betrag allein reicht nicht: die Beschreibung ist Pflicht.
+            await dialog.getByLabel('Betrag (€)').fill('42,50');
+            await expect(save).toBeDisabled();
+
+            await dialog.getByLabel('Beschreibung').fill(description);
+            await expect(save).toBeEnabled();
+            await save.click();
+
+            // Nach dem Speichern bleibt der Dialog mit dem PDF-Nachweis offen.
+            await expect(dialog.getByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
+            await dialog.getByRole('button', {name: 'Schließen'}).click();
+            await expect(dialog).toHaveCount(0);
+
+            const response = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            expect(response.ok()).toBe(true);
+            const body = await response.json() as {
+                entries: Array<{description: string | null; amount_cents: number; receipt_no: string | null}>;
+            };
+            const stored = body.entries.find((entry) => entry.description === description);
+            if (!stored) throw new Error(`eigenbeleg ${description} is missing from GET /api/management/ea/entries`);
+            expect(stored.amount_cents).toBe(4250);
+            // Der Monats-Eigenbeleg ist selbst der Belegnachweis (Portal #91).
+            expect(stored.receipt_no).toMatch(/^EB-\d{4}-\d{2}-\d+$/);
         });
 });

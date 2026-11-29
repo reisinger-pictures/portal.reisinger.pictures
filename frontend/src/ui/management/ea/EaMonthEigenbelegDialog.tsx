@@ -42,7 +42,7 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
     const [error, setError] = useState<string | null>(null);
     const [created, setCreated] = useState<{description: string; amountCents: number} | null>(null);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const {register, handleSubmit, control, formState: {errors}} = useForm<FormValues>({
+    const {register, handleSubmit, control, formState: {errors, isValid}} = useForm<FormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
             day: String(new Date().getDate()),
@@ -51,7 +51,10 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
             businessShare: '100',
             ownReceiptNo: '',
         },
-        mode: 'onTouched',
+        // #175: `onChange` hält `isValid` live, damit der Speichern-Knopf schon
+        // vor dem ersten Speicherversuch gesperrt bleibt und die Meldung am
+        // Feld erscheint, statt den Nutzer erst mit dem Server-422 zu bremsen.
+        mode: 'onChange',
     });
     const shareValue = useWatch({control, name: 'businessShare'}) ?? '';
     const privateShare = 100 - Number(shareValue);
@@ -99,40 +102,55 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                 </p>
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
                     <div className="grid grid-cols-2 gap-3 items-end">
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Tag</Trans></span>
-                            <input type="number" className="input input-bordered input-sm" min={1} max={31}
-                                   {...register('day')} required/>
+                        {/*
+                          * #175: die Meldung steht außerhalb des `<label>`, damit
+                          * der zugängliche Name des Feldes auch im Fehlerfall nur
+                          * das kurze Label bleibt (wie in den anderen Dialogen).
+                          */}
+                        <div>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Tag</Trans></span>
+                                <input type="number" className="input input-bordered input-sm" min={1} max={31}
+                                       {...register('day')} required/>
+                            </label>
                             {errors.day && <span className="text-error-strong text-xs mt-1">{errors.day.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                            <input type="text" inputMode="decimal" className="input input-bordered input-sm"
-                                   {...register('amountEuro')} required/>
+                        </div>
+                        <div>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Betrag (€)</Trans></span>
+                                <input type="text" inputMode="decimal" className="input input-bordered input-sm"
+                                       {...register('amountEuro')} required/>
+                            </label>
                             {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
-                        </label>
-                        <label className="form-control col-span-2">
-                            <span className="label-text"><Trans>Beschreibung</Trans></span>
-                            <input type="text" className="input input-bordered input-sm"
-                                   {...register('description')} required/>
+                        </div>
+                        <div className="col-span-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Beschreibung</Trans></span>
+                                <input type="text" className="input input-bordered input-sm"
+                                       {...register('description')} required/>
+                            </label>
                             {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
-                        </label>
-                        <label className="form-control col-span-2">
-                            <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
-                            <input type="text" className="input input-bordered input-sm" maxLength={64}
-                                   aria-label={t`Eigene Belegnummer`}
-                                   {...register('ownReceiptNo')}/>
-                            <span className="text-xs opacity-70 mt-1">
-                                <Trans>Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System.</Trans>
-                            </span>
+                        </div>
+                        <div className="col-span-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
+                                <input type="text" className="input input-bordered input-sm" maxLength={64}
+                                       aria-label={t`Eigene Belegnummer`}
+                                       {...register('ownReceiptNo')}/>
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System.</Trans>
+                                </span>
+                            </label>
                             {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
-                        </label>
-                        <label className="form-control col-span-2">
-                            <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                            <input type="number" className="input input-bordered input-sm" min={0} max={100} step={5}
-                                   {...register('businessShare')} required/>
+                        </div>
+                        <div className="col-span-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                                <input type="number" className="input input-bordered input-sm" min={0} max={100} step={5}
+                                       {...register('businessShare')} required/>
+                            </label>
                             {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
-                        </label>
+                        </div>
                         <p className="col-span-2 text-xs opacity-70">
                             <Trans>Privatanteil: {privateShare} %</Trans>
                         </p>
@@ -145,7 +163,8 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                                 <Trans>Eigenbeleg-PDF herunterladen</Trans>
                             </a>
                         )}
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>
+                        <button type="submit" className="btn btn-primary btn-sm"
+                            disabled={!isValid || isSaving} data-testid="ea-month-eigenbeleg-save">
                             <Trans>Eigenbeleg speichern</Trans>
                         </button>
                     </div>

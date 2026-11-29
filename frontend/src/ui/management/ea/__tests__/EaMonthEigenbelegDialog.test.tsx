@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createEaEigenbeleg } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaMonthEigenbelegDialog from '../EaMonthEigenbelegDialog';
+
+vi.mock('../../../../logic/useEa', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
+    return {...actual, createEaEigenbeleg: vi.fn()};
+});
 
 const onClose = vi.fn();
 const onCreated = vi.fn();
@@ -12,6 +18,8 @@ function renderDialog() {
         <EaMonthEigenbelegDialog year={2026} month={11} onClose={onClose} onCreated={onCreated}/>,
     );
 }
+
+const saveButton = () => screen.getByRole('button', {name: 'Eigenbeleg speichern'});
 
 describe('EaMonthEigenbelegDialog · Schließen-Konvention (#176)', () => {
     // #176: der Ausweg saß als beschrifteter „Schließen"-Knopf in der Fußzeile
@@ -29,5 +37,97 @@ describe('EaMonthEigenbelegDialog · Schließen-Konvention (#176)', () => {
 
         await user.click(dismissals[0]);
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('EaMonthEigenbelegDialog · interaktive Validierung (#175)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaEigenbeleg).mockResolvedValue({
+            entry: {id: 1},
+            document: {id: 2},
+        } as unknown as Awaited<ReturnType<typeof createEaEigenbeleg>>);
+    });
+
+    // #175: `disabled={isSaving}` ließ den Knopf auch bei leeren Pflichtfeldern
+    // aktiv; erst der Server hat mit 422 abgewiesen. Jetzt spiegelt der Knopf
+    // dieselben Regeln schon im Dialog.
+    it('deaktiviert das Speichern, solange Betrag oder Beschreibung fehlen (#175)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+        const description = within(dialog).getByLabelText('Beschreibung');
+
+        expect(saveButton()).toBeDisabled();
+
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        expect(saveButton()).toBeDisabled();
+
+        // Die Meldung entsteht beim Tippen und verschwindet mit der Korrektur,
+        // nicht erst beim Verlassen des Feldes.
+        await user.type(description, 'x');
+        await user.clear(description);
+        expect(within(dialog).getByText('Bitte eine Beschreibung angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+
+        await user.type(description, 'Parkgebühr Messe');
+        expect(within(dialog).queryByText('Bitte eine Beschreibung angeben')).not.toBeInTheDocument();
+        expect(saveButton()).toBeEnabled();
+        expect(createEaEigenbeleg).not.toHaveBeenCalled();
+    });
+
+    it('deaktiviert das Speichern bei ungültigem Betrag und ungültigem Tag (#175)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '0');
+        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+
+        await user.clear(within(dialog).getByLabelText('Betrag (€)'));
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.clear(within(dialog).getByLabelText('Tag'));
+        await user.type(within(dialog).getByLabelText('Tag'), '32');
+        expect(within(dialog).getByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+    });
+
+    it('speichert einen vollständigen Eigenbeleg und meldet das Ergebnis (#175)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.click(saveButton());
+
+        expect(createEaEigenbeleg).toHaveBeenCalledWith({
+            year: 2026,
+            month: 11,
+            day: new Date().getDate(),
+            description: 'Parkgebühr Messe',
+            amount_cents: 4250,
+            business_share: 100,
+        });
+        expect(onCreated).toHaveBeenCalledTimes(1);
+        expect(within(dialog).getByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
+    });
+
+    it('zeigt die Servermeldung als Rolle alert, wenn der Server ablehnt (#175)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaEigenbeleg).mockRejectedValueOnce(new Error('422'));
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.click(saveButton());
+
+        expect(await within(dialog).findByRole('alert'))
+            .toHaveTextContent('Der Eigenbeleg konnte nicht erstellt werden.');
+        expect(onCreated).not.toHaveBeenCalled();
+        expect(saveButton()).toBeEnabled();
     });
 });

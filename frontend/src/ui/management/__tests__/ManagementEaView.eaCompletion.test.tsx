@@ -374,11 +374,16 @@ describe('ManagementEaView EAR completion UI', () => {
         await userEvent.clear(day);
         await userEvent.type(day, '32');
         await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), 'abc');
-        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+        // #175: die Meldungen entstehen beim Ändern des jeweiligen Feldes; ein
+        // nie berührtes Feld zeigt seinen Fehler erst nach dem Absenden.
+        const description = within(dialog).getByLabelText('Beschreibung');
+        await userEvent.type(description, 'x');
+        await userEvent.clear(description);
 
         expect(within(dialog).getByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
         expect(within(dialog).getByText('Bitte eine Beschreibung angeben')).toBeVisible();
         expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'})).toBeDisabled();
         expect(createEaEigenbeleg).not.toHaveBeenCalled();
     });
 

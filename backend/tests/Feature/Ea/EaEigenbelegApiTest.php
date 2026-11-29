@@ -144,6 +144,24 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 0);
     }
 
+    /** #175: der Dialog spiegelt diese Regeln, der Endpunkt bleibt die letzte Instanz. */
+    public function test_store_rejects_missing_description_and_invalid_day(): void
+    {
+        $token = $this->tokenFor();
+        $payload = ['year' => 2026, 'month' => 5, 'day' => 5, 'description' => 'Porto', 'amount_cents' => 100];
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['description' => '']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('description');
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['day' => 32]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('day');
+
+        $this->assertDatabaseCount('ea_entries', 0);
+    }
+
     public function test_eigenbeleg_requires_authentication(): void
     {
         $this->postJson('/api/management/ea/eigenbelege', [
