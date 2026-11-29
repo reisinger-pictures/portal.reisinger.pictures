@@ -51,6 +51,24 @@ describe('EaReferencePanel usage counts (EUE-029)', () => {
         expect(incomeCap?.textContent).toContain('999+');
     });
 
+    it('renders the summed A/AV/WEB usage total verbatim (EUE-029)', () => {
+        // [AUDIT-M6]/#198: the backend now sums A, AV and WEB for expense
+        // kinds. A kind used only outside the A journal arrives with a count
+        // > 0 and must not be shown as unused.
+        renderPanel({
+            ...reference,
+            usage_counts: {
+                expense: {'Wareneinkäufe': 3, 'Rohstoffe': 1, 'Fertig- und Einzelteile': 0},
+                income: {'Dienstleistung': 0},
+            },
+        });
+
+        expect(screen.getByText('Wareneinkäufe').closest('li')?.textContent).toContain('3');
+        expect(screen.getByText('Rohstoffe').closest('li')?.textContent).toContain('1');
+        expect(screen.getByText('Fertig- und Einzelteile').closest('li')?.textContent).toContain('❯');
+        expect(screen.getByText('Dienstleistung').closest('li')?.textContent).toContain('❯');
+    });
+
     it('omits the usage section for older payloads without usage_counts', () => {
         renderPanel({...reference, usage_counts: undefined});
 

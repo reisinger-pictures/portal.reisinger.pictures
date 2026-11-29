@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaEntry;
 use App\Models\EaProject;
 use App\Services\Ea\EaKindService;
+use App\Services\Ea\EaUsageCountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -63,24 +64,13 @@ class EaReferenceController extends Controller
         ];
     }
 
-    public function show(EaKindService $kinds): JsonResponse
+    public function show(EaKindService $kinds, EaUsageCountService $usageCounts): JsonResponse
     {
         $tables = ReferenceTables::load();
         $travel = $tables->travel();
         $tariff = $tables->incomeTax();
         $social = $tables->socialInsurance();
         $kindLists = $kinds->lists();
-
-        // EUE-029: Verwendungszähler je Art aus den Journalen des Brands.
-        // Die Katalogliste bleibt unverändert; gezählt werden echte Buchungen.
-        $usageCounts = ['expense' => [], 'income' => []];
-        foreach (EaEntry::forCurrentBrand()
-            ->selectRaw('direction, kind_type, COUNT(*) as usage_count')
-            ->groupBy('direction', 'kind_type')
-            ->get() as $row) {
-            $direction = $row->direction === 'income' ? 'income' : 'expense';
-            $usageCounts[$direction][(string) $row->kind_type] = (int) $row->usage_count;
-        }
 
         return response()->json([
             'business_year' => $tables->businessYear(),
@@ -98,7 +88,8 @@ class EaReferenceController extends Controller
             'vat_kinds' => $tables->vatKinds(),
             'vehicle_types' => $tables->vehicleTypes(),
             'payment_methods' => $tables->paymentMethods(),
-            'usage_counts' => $usageCounts,
+            // EUE-029: A + AV + WEB bei den Ausgaben, E bei den Einnahmen.
+            'usage_counts' => $usageCounts->counts(),
             'projects' => $tables->projects(),
             // EUE-006: die statische Katalogliste `projects` bleibt für die
             // Anzeige erhalten; für die Buchung werden echte, brand-scope

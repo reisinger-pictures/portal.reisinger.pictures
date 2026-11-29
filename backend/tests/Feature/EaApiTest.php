@@ -7,6 +7,7 @@ use App\Models\EaAsset;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaProject;
+use App\Models\EaWarehouseEntry;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BrandRegistry;
@@ -125,6 +126,71 @@ class EaApiTest extends TestCase
         $response->assertJsonPath('usage_counts.expense.Wareneinkäufe', 2);
         $response->assertJsonPath('usage_counts.expense.Rohstoffe', 1);
         $response->assertJsonPath('usage_counts.income', []);
+    }
+
+    /**
+     * AUDIT-M6 / #198 — EUE-029 verlangt die Summe aus A-, AV- und
+     * WEB-Verwendungen. Regression: der Zähler zählte nur `ea_entries` und
+     * übersah Anlagenverzeichnis und Wareneingang.
+     */
+    public function test_reference_counts_expense_kind_across_a_av_and_web_with_brand_scope(): void
+    {
+        $token = $this->tokenFor(UserRole::ADMIN->value);
+        $brand = BrandRegistry::currentId();
+
+        // A: eine echte Ausgabenbuchung im Journal.
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'direction' => 'expense', 'kind_type' => 'Wareneinkäufe', 'business_share' => 100,
+            'amount_cents' => 10000, 'business_amount_cents' => 10000,
+        ]);
+
+        // AV: die Art steht am Anlagegut; die AfA-Buchung selbst heißt „AfA".
+        EaAsset::create([
+            'brand' => $brand, 'name' => 'Kamera', 'invoice_no' => 'R-1', 'supplier' => 'Händler',
+            'purchase_date' => '2026-01-15', 'cost_cents' => 200000, 'useful_life_years' => 5,
+            'business_share' => 100, 'method' => 'linear', 'category' => 'Wareneinkäufe',
+        ]);
+
+        // WEB: Wareneingänge werden nicht in die Buchungen gemischt (D-83b).
+        EaWarehouseEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5, 'description' => 'Ware',
+            'supplier' => 'Lieferant', 'expense_kind' => 'Wareneinkäufe',
+            'amount_cents' => 5000, 'business_share' => 100, 'receipt_no' => 'WE-1',
+        ]);
+
+        // E: Einnahmen zählen weiterhin nur aus dem E-Journal.
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'business_share' => 100,
+            'amount_cents' => 10000, 'business_amount_cents' => 10000,
+        ]);
+
+        // Dieselben Belege in einer fremden Brand zählen nicht mit.
+        EaEntry::create([
+            'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'direction' => 'expense', 'kind_type' => 'Wareneinkäufe', 'business_share' => 100,
+            'amount_cents' => 10000, 'business_amount_cents' => 10000,
+        ]);
+        EaAsset::create([
+            'brand' => self::OTHER_BRAND, 'name' => 'Fremdkamera', 'invoice_no' => 'R-F',
+            'supplier' => 'Händler', 'purchase_date' => '2026-01-15', 'cost_cents' => 200000,
+            'useful_life_years' => 5, 'business_share' => 100, 'method' => 'linear',
+            'category' => 'Fremdware',
+        ]);
+        EaWarehouseEntry::create([
+            'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'day' => 5,
+            'description' => 'Fremdware', 'supplier' => 'Lieferant', 'expense_kind' => 'Fremdware',
+            'amount_cents' => 5000, 'business_share' => 100, 'receipt_no' => 'WE-F',
+        ]);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/reference');
+
+        $response->assertOk();
+        $response->assertJsonPath('usage_counts.expense.Wareneinkäufe', 3);
+        $response->assertJsonPath('usage_counts.income.Dienstleistung', 1);
+        $this->assertArrayNotHasKey('Fremdware', $response->json('usage_counts.expense'));
     }
 
     public function test_photographer_is_rejected_by_management_scope(): void
