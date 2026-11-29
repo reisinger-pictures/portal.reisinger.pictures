@@ -408,6 +408,25 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         // Die Zahlungsbuchung braucht vor dem Abschluss des Juni ihren Beleg (#129).
         $this->uploadDocument($token, 2026, 6, 'P-2026-0094-0001');
 
+        // D-118: im Juni blockiert die fehlende Q2-Zahlung den Abschluss; für
+        // diesen Test wird sie als 9225-Buchung mit Beleg erfasst.
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 6,
+            'day' => 30,
+            'direction' => 'expense',
+            'kind_type' => 'SV-Beiträge',
+            'category' => 'SV-Beiträge',
+            'e1a_code' => '9225',
+            'business_share' => 100,
+            'amount_cents' => 3885,
+            'business_amount_cents' => 3885,
+            'description' => 'Q2-SV-Zahlung',
+            'receipt_no' => 'SV-Q2-2026',
+        ]);
+        $this->uploadDocument($token, 2026, 6, 'SV-Q2-2026');
+
         // Ein bereits bezahlter Vormerkposten ist ein idempotentes Replay ohne
         // neue Buchung und bleibt auch nach dem Abschluss des Buchungsmonats
         // erlaubt.
@@ -417,7 +436,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
             ->putJson('/api/management/ea/invoice-preparations/'.$preparationId.'/mark-paid', ['paid_date' => '2026-06-03'])
             ->assertOk();
 
-        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertDatabaseCount('ea_entries', 2);
     }
 
     public function test_a_signed_month_blocks_the_same_writes(): void

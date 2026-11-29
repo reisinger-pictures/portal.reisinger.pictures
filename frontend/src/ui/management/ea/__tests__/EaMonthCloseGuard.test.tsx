@@ -75,6 +75,17 @@ describe('EaMonthPanel · Abschluss-Guard (D-124)', () => {
         expect(screen.queryByTestId('ea-month-close-blocked')).not.toBeInTheDocument();
     });
 
+    it('sperrt den Abschluss bei einer fehlgeschlagenen Prüfung (D-118)', () => {
+        const message = 'Offene Prüfung WEB: ⚠ Wareneingang ohne zugeordneten Lieferschein. 💡 Bitte den Wareneingang im WEB-Panel erfassen und zuordnen.';
+        renderPanel({
+            ...base,
+            close: {allowed: false, blockers: [{code: 'WEB', message}]},
+        });
+
+        expect(screen.getByTestId('ea-month-close')).toBeDisabled();
+        expect(screen.getByTestId('ea-month-close-blocked')).toHaveTextContent(message);
+    });
+
     it('zeigt den Grund nicht mehr, wenn der Monat bereits geschlossen ist', () => {
         renderPanel({
             ...base,

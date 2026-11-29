@@ -56,7 +56,7 @@ class EaMonthController extends Controller
         // beanspruchbar; die Ansicht sperrt den Abschluss entsprechend und
         // nennt den Grund auf Deutsch.
         $payload['signature']['signed_pdf'] = $this->monthLock->hasSignedMonthPdf($year, $month);
-        $payload['close'] = $this->closeReadiness($year, $month);
+        $payload['close'] = $this->closeReadiness($year, $month, $payload);
 
         return response()->json(array_replace($this->defaults($year, $month), $payload));
     }
@@ -126,29 +126,78 @@ class EaMonthController extends Controller
     }
 
     /**
-     * D-124: `POST /ea/month/close` ist erst nach dem Upload der signierten
-     * Monatsfassung möglich; vorher ist `closed` nicht beanspruchbar. Die
-     * Ansicht und der Schreibpfad nutzen dieselbe Prüfung.
+     * D-124/D-118: Der Abschluss ist erst nach dem Upload der signierten
+     * Monatsfassung und ohne fehlgeschlagene Prüfung möglich; vorher ist
+     * `closed` nicht beanspruchbar. Die Ansicht und der Schreibpfad nutzen
+     * dieselbe Prüfquelle (die Monatszeilen und ihre Checks).
      *
+     * @param  array<string, mixed>  $payload
      * @return array{allowed: bool, blockers: list<array{code: string, message: string}>}
      */
-    private function closeReadiness(int $year, int $month): array
+    private function closeReadiness(int $year, int $month, array $payload): array
     {
-        if ($this->monthLock->hasSignedMonthPdf($year, $month)) {
-            return ['allowed' => true, 'blockers' => []];
-        }
+        $blockers = [];
 
-        return [
-            'allowed' => false,
-            'blockers' => [[
+        if (! $this->monthLock->hasSignedMonthPdf($year, $month)) {
+            $blockers[] = [
                 'code' => 'SIGNED_PDF',
                 'message' => sprintf(
                     'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
                     $month,
                     $year,
                 ),
-            ]],
-        ];
+            ];
+        }
+
+        foreach ($this->failedChecks($payload) as $check) {
+            $blockers[] = [
+                'code' => $check['code'],
+                'message' => sprintf(
+                    'Offene Prüfung %s: %s %s',
+                    $check['code'],
+                    $check['message'],
+                    $check['hint'],
+                ),
+            ];
+        }
+
+        return ['allowed' => $blockers === [], 'blockers' => $blockers];
+    }
+
+    /**
+     * Alle fehlgeschlagenen Prüfungen des Monats: die Monats-Checks und die
+     * Checks jeder Zeile. Nur `ok === false` blockiert; Info-Checks mit
+     * `ok: true` (CODE, RENTAL, VAT …) bleiben hinweisend.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<array{code: string, ok: bool, message: string, hint: string}>
+     */
+    private function failedChecks(array $payload): array
+    {
+        $checks = [];
+
+        foreach ($payload['checks'] ?? [] as $check) {
+            if (is_array($check)) {
+                $checks[] = $check;
+            }
+        }
+
+        foreach ($payload['lines'] ?? [] as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+
+            foreach ($line['checks'] ?? [] as $check) {
+                if (is_array($check)) {
+                    $checks[] = $check;
+                }
+            }
+        }
+
+        return array_values(array_filter(
+            $checks,
+            static fn (array $check): bool => ($check['ok'] ?? true) === false,
+        ));
     }
 
     /**
@@ -249,6 +298,36 @@ class EaMonthController extends Controller
             ->where('year', $year)
             ->where('month', $month)
             ->first();
+
+        // D-118: der Abschluss ist blockiert, solange ein Check des Monats
+        // `ok === false` meldet. Dieselbe Quelle wie `GET /ea/month`; die
+        // Prüfung steht vor dem idempotenten Early-Return, damit ein Altbestand
+        // mit offenen Checks nicht als abgeschlossen bestätigt wird.
+        $failed = $this->failedChecks($this->monthPayload($year, $month));
+
+        if ($failed !== []) {
+            $codes = array_values(array_map(
+                static fn (array $check): string => (string) $check['code'],
+                $failed,
+            ));
+            $count = count($failed);
+
+            return response()->json([
+                'message' => sprintf(
+                    'Der Monat %02d/%d ist noch nicht abschließbar: %d Prüfung(en) sind offen (%s). Bitte die betroffenen Zeilen korrigieren und erneut abschließen.',
+                    $month,
+                    $year,
+                    $count,
+                    implode(', ', $codes),
+                ),
+                'error' => sprintf('Offene Prüfungen blockieren den Monatsabschluss: %s.', implode(', ', $codes)),
+                'blocked' => 'checks',
+                'failed_checks' => $failed,
+                'count' => $count,
+                'year' => $year,
+                'month' => $month,
+            ], 422);
+        }
 
         // D-97: Schließen ist idempotent. Ein bereits geschlossener Monat
         // behält seinen Abschlusszeitpunkt und erzeugt keinen zweiten Audit.

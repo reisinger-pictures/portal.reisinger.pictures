@@ -28,8 +28,10 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
             'brand' => $brand ?? BrandRegistry::currentId(),
             'year' => $year,
             'month' => $month,
+            'day' => 4,
             'direction' => 'expense',
             'kind_type' => 'Material',
+            'category' => 'Material',
             'e1a_code' => '9230',
             'business_share' => 100,
             'amount_cents' => 1000,
@@ -145,8 +147,10 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,
             'month' => 5,
+            'day' => 31,
             'direction' => 'expense',
             'kind_type' => 'AfA',
+            'category' => 'AfA',
             'business_share' => 100,
             'amount_cents' => 1000,
             'business_amount_cents' => 1000,
@@ -157,8 +161,10 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,
             'month' => 5,
+            'day' => 31,
             'direction' => 'expense',
             'kind_type' => 'Entnahme',
+            'category' => 'Entnahme',
             'business_share' => 100,
             'amount_cents' => 500,
             'business_amount_cents' => 500,
@@ -194,10 +200,12 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
 
     public function test_a_travel_document_from_another_month_does_not_cover_the_travel(): void
     {
-        $this->trip('TRIP-6', year: 2026, month: 6);
+        // Juli statt Juni: im Juni blockiert zusätzlich die SV-9225-Prüfung
+        // (D-118), hier ist allein die Belegzuordnung das Thema.
+        $this->trip('TRIP-6', year: 2026, month: 7);
         $this->document('TRIP-6', year: 2026, month: 5);
 
-        $this->close($this->tokenFor(), month: 6)
+        $this->close($this->tokenFor(), month: 7)
             ->assertUnprocessable()
             ->assertJsonPath('missing_receipts', ['TRIP-6'])
             ->assertJsonPath('count', 1);
