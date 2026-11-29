@@ -65,6 +65,11 @@ msgstr "[Name des Fotografen / Unternehmens]"
 msgid "[PLZ, Ort]"
 msgstr "[PLZ, Ort]"
 
+#. placeholder {0}: entries.length
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "{0, plural, one {# Buchung} other {# Buchungen}}"
+msgstr "{0, plural, one {# Buchung} other {# Buchungen}}"
+
 #. placeholder {0}: filteredUsers?.length ?? 0
 #: src/ui/management/components/GalleryAccessModal.tsx
 msgid "{0, plural, one {# Nutzer} other {# Nutzer}}"
@@ -1368,6 +1373,7 @@ msgid "Ausgabe bearbeiten"
 msgstr "Ausgabe bearbeiten"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
@@ -4185,6 +4191,10 @@ msgstr "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Anla
 msgid "Ein Fehler ist aufgetreten."
 msgstr "Ein Fehler ist aufgetreten."
 
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
+msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
+
 #: src/ui/components/ErrorBoundary.tsx
 msgid "Ein unerwarteter Fehler ist aufgetreten"
 msgstr "Ein unerwarteter Fehler ist aufgetreten"
@@ -4322,6 +4332,7 @@ msgid "Einnahme bearbeiten"
 msgstr "Einnahme bearbeiten"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
@@ -8041,6 +8052,10 @@ msgstr "Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an."
 msgid "Noch keine Arten in dieser Richtung."
 msgstr "Noch keine Arten in dieser Richtung."
 
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Noch keine Ausgaben erfasst."
+msgstr "Noch keine Ausgaben erfasst."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch."
 msgstr "Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch."
@@ -8107,6 +8122,10 @@ msgstr "Noch keine Einladungen"
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Noch keine Einladungen angelegt."
 msgstr "Noch keine Einladungen angelegt."
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Noch keine Einnahmen erfasst."
+msgstr "Noch keine Einnahmen erfasst."
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Noch keine Grundhonorare angelegt."
@@ -10165,6 +10184,7 @@ msgid "Sucht..."
 msgstr "Sucht..."
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Summe"

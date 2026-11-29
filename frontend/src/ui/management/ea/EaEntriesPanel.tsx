@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
+import { Plural, Trans } from '@lingui/react/macro';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
 import {
@@ -25,6 +25,10 @@ const readServerError = (cause: unknown, fallback: string): string => {
     return fallback;
 };
 
+/** #181: a section sums only the business amounts of its own direction. */
+const sumBusinessAmounts = (rows: EaEntry[]): number =>
+    rows.reduce((sum, entry) => sum + entry.business_amount_cents, 0);
+
 interface Props {
     data?: EaEntriesResponse;
     isLoading: boolean;
@@ -45,6 +49,202 @@ const canCorrect = (entry: EaEntry): boolean => {
     if (typeof entry.correctable === 'boolean') return entry.correctable;
     return typeof entry.external_id === 'string' && entry.external_id.startsWith('invoice:');
 };
+
+/** Compact check pill; the full text stays in `title` (#156). */
+function CheckPill({check}: {check: {code: string; message: string; hint: string}}) {
+    return (
+        <span className="badge badge-warning badge-outline max-w-40 whitespace-nowrap"
+            title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
+            <span className="truncate">{check.message}</span>
+        </span>
+    );
+}
+
+interface EntrySectionProps {
+    direction: EaEntry['direction'];
+    entries: EaEntry[];
+    onCreate: () => void;
+    onEdit: (entry: EaEntry) => void;
+    onDelete: (entry: EaEntry) => void;
+    onCorrect: (entry: EaEntry) => void;
+}
+
+/**
+ * #181: one clearly separated section per direction with its own whole-cent
+ * sum. The desktop table and the mobile cards follow the same split, and both
+ * keep the per-row actions (Bearbeiten, Löschen, Korrektur) of their entries.
+ *
+ * A Leistungstausch (D-114/D-115) is one income and one expense with a shared
+ * receipt number, so it appears in both sections. Each sum only adds the rows
+ * of its own direction — the barter is never counted twice in one sum, and the
+ * pair cancels out in the balance.
+ */
+function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect}: EntrySectionProps) {
+    const headingId = useId();
+    const isExpense = direction === 'expense';
+    const total = sumBusinessAmounts(entries);
+
+    return (
+        <section aria-labelledby={headingId} data-testid={`ea-entries-section-${direction}`} className="mt-6">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-base-300 pb-2">
+                <div>
+                    <h3 id={headingId} className="text-lg font-semibold">
+                        {isExpense ? <Trans>Ausgaben</Trans> : <Trans>Einnahmen</Trans>}
+                    </h3>
+                    <p className="text-sm opacity-70">
+                        <Plural value={entries.length} one="# Buchung" other="# Buchungen" />
+                    </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-sm">
+                        <span className="opacity-70"><Trans>Summe</Trans></span>{' '}
+                        <span className={`whitespace-nowrap font-semibold ${isExpense ? 'text-rose-700' : 'text-emerald-700'}`}
+                            data-testid={`ea-entries-sum-${direction}`}
+                            data-cents={total}>
+                            {cents(total)}
+                        </span>
+                    </p>
+                    <button type="button" className={`btn btn-sm ${isExpense ? 'btn-error' : 'btn-success'}`}
+                        onClick={onCreate}>
+                        {isExpense ? <Trans>+ Ausgabe</Trans> : <Trans>+ Einnahme</Trans>}
+                    </button>
+                </div>
+            </div>
+
+            {entries.length === 0 ? (
+                <p className="mt-3 text-sm opacity-70">
+                    {isExpense
+                        ? <Trans>Noch keine Ausgaben erfasst.</Trans>
+                        : <Trans>Noch keine Einnahmen erfasst.</Trans>}
+                </p>
+            ) : (
+                <>
+                    <div className="md:hidden mt-3 space-y-3">
+                        {entries.map((entry) => (
+                            <article key={entry.id} className="card card-compact bg-base-200 border border-base-300">
+                                <div className="card-body gap-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h4 className="font-semibold">{MONTHS[entry.month - 1]}</h4>
+                                        <span className="font-semibold">{cents(entry.amount_cents)}</span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
+                                            {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
+                                        </span>
+                                        <span>{entry.kind_type}</span>
+                                    </div>
+                                    {/* #159: the category is a second fact in the same
+                                        Art cell; it gets a visible label instead of a
+                                        new column. */}
+                                    <p className="text-xs">
+                                        <span className="opacity-60"><Trans>Kategorie</Trans></span>{' '}
+                                        <span data-testid="ea-entry-category">{entry.category?.trim() ? entry.category : '—'}</span>
+                                    </p>
+                                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                        <dt className="opacity-60"><Trans>Anteil</Trans></dt>
+                                        <dd className="text-right">{entry.business_share} %</dd>
+                                        <dt className="opacity-60"><Trans>Betrieblich</Trans></dt>
+                                        <dd className="text-right">{cents(entry.business_amount_cents)}</dd>
+                                        <dt className="opacity-60"><Trans>Beleg</Trans></dt>
+                                        <dd className="text-right">{entry.receipt_no ?? '—'}</dd>
+                                    </dl>
+                                    {(entry.checks ?? []).filter((check) => !check.ok).length > 0 && (
+                                        <div className="flex flex-wrap gap-1">
+                                            {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
+                                                <CheckPill key={check.code} check={check}/>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <div className="flex flex-wrap gap-1">
+                                        <button type="button" className="btn btn-ghost btn-xs"
+                                            onClick={() => onEdit(entry)}>
+                                            <Trans>Bearbeiten</Trans>
+                                        </button>
+                                        <button type="button" className="btn btn-ghost btn-xs"
+                                            onClick={() => onDelete(entry)}>
+                                            <Trans>Löschen</Trans>
+                                        </button>
+                                        {canCorrect(entry) && (
+                                            <button type="button" className="btn btn-outline btn-xs"
+                                                onClick={() => onCorrect(entry)}>
+                                                <Trans>Korrektur</Trans>
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                    <div className="hidden md:block overflow-x-auto mt-3">
+                        <table className="table table-sm">
+                            <thead>
+                                <tr>
+                                    <th><Trans>Monat</Trans></th>
+                                    <th><Trans>Art</Trans></th>
+                                    <th className="text-right"><Trans>Betrag</Trans></th>
+                                    <th className="text-right"><Trans>Anteil</Trans></th>
+                                    <th className="text-right"><Trans>Betrieblich</Trans></th>
+                                    <th><Trans>Beleg</Trans></th>
+                                    <th><Trans>Prüfung</Trans></th>
+                                    <th><Trans>Aktion</Trans></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {entries.map((entry) => (
+                                    <tr key={entry.id}>
+                                        <td>{MONTHS[entry.month - 1]}</td>
+                                        <td>
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
+                                                    {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
+                                                </span>
+                                                <span>{entry.kind_type}</span>
+                                            </div>
+                                            {/* #159: stacked inside the existing Art cell (D-107
+                                                keeps the category separate from the kind), no new
+                                                column. */}
+                                            <p className="mt-1 text-xs">
+                                                <span className="opacity-60"><Trans>Kategorie</Trans></span>{' '}
+                                                <span data-testid="ea-entry-category">{entry.category?.trim() ? entry.category : '—'}</span>
+                                            </p>
+                                        </td>
+                                        <td className="text-right">{cents(entry.amount_cents)}</td>
+                                        <td className="text-right">{entry.business_share} %</td>
+                                        <td className="text-right">{cents(entry.business_amount_cents)}</td>
+                                        <td>{entry.receipt_no ?? '—'}</td>
+                                        <td>
+                                            {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
+                                                <CheckPill key={check.code} check={check}/>
+                                            ))}
+                                        </td>
+                                        <td>
+                                            <div className="flex flex-wrap gap-1">
+                                                <button type="button" className="btn btn-ghost btn-xs"
+                                                    onClick={() => onEdit(entry)}>
+                                                    <Trans>Bearbeiten</Trans>
+                                                </button>
+                                                <button type="button" className="btn btn-ghost btn-xs"
+                                                    onClick={() => onDelete(entry)}>
+                                                    <Trans>Löschen</Trans>
+                                                </button>
+                                                {canCorrect(entry) && (
+                                                    <button type="button" className="btn btn-outline btn-xs"
+                                                        onClick={() => onCorrect(entry)}>
+                                                        <Trans>Korrektur</Trans>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}
 
 interface EntryDeleteDialogProps {
     entry: EaEntry;
@@ -167,6 +367,9 @@ export default function EaEntriesPanel({
         );
     }
 
+    const expenseEntries = data.entries.filter((entry) => entry.direction === 'expense');
+    const incomeEntries = data.entries.filter((entry) => entry.direction === 'income');
+
     return (
         <div id="ea-buchungen" className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
@@ -178,12 +381,6 @@ export default function EaEntriesPanel({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" className="btn btn-error btn-sm" onClick={onCreateExpense}>
-                            <Trans>+ Ausgabe</Trans>
-                        </button>
-                        <button type="button" className="btn btn-success btn-sm" onClick={onCreateIncome}>
-                            <Trans>+ Einnahme</Trans>
-                        </button>
                         <button type="button" className="btn btn-info btn-sm" onClick={onCreateLeistungstausch}>
                             <Trans>+ Leistungstausch</Trans>
                         </button>
@@ -192,6 +389,16 @@ export default function EaEntriesPanel({
                         </button>
                     </div>
                 </div>
+
+                {/*
+                 * #181: a barter is booked as one income and one expense with a
+                 * shared receipt (D-115), so it legitimately shows up in both
+                 * sections. The note makes that explicit instead of leaving the
+                 * double appearance unexplained.
+                 */}
+                <p className="mt-2 text-xs opacity-70" data-testid="ea-entries-barter-note">
+                    <Trans>Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf.</Trans>
+                </p>
 
                 {/*
                  * A background revalidation may fail while the last loaded list
@@ -208,149 +415,28 @@ export default function EaEntriesPanel({
                     </div>
                 ) : null}
 
-                {data.entries.length === 0 ? (
+                {data.entries.length === 0 && (
                     <p className="opacity-70 mt-4">
                         <Trans>Noch keine Buchungen erfasst. Wählen Sie oben eine Buchungsart aus.</Trans>
                     </p>
-                ) : (
-                    <>
-                        <div className="md:hidden mt-4 space-y-3">
-                            {data.entries.map((entry) => (
-                                <article key={entry.id} className="card card-compact bg-base-200 border border-base-300">
-                                    <div className="card-body gap-2">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <h3 className="font-semibold">{MONTHS[entry.month - 1]}</h3>
-                                            <span className="font-semibold">{cents(entry.amount_cents)}</span>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
-                                                {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
-                                            </span>
-                                            <span>{entry.kind_type}</span>
-                                        </div>
-                                        {/* #159: the category is a second fact in the same
-                                            Art cell, so it gets a visible label instead of
-                                            a new column. */}
-                                        <p className="text-xs">
-                                            <span className="opacity-60"><Trans>Kategorie</Trans></span>{' '}
-                                            <span data-testid="ea-entry-category">{entry.category?.trim() ? entry.category : '—'}</span>
-                                        </p>
-                                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                                            <dt className="opacity-60"><Trans>Anteil</Trans></dt>
-                                            <dd className="text-right">{entry.business_share} %</dd>
-                                            <dt className="opacity-60"><Trans>Betrieblich</Trans></dt>
-                                            <dd className="text-right">{cents(entry.business_amount_cents)}</dd>
-                                            <dt className="opacity-60"><Trans>Beleg</Trans></dt>
-                                            <dd className="text-right">{entry.receipt_no ?? '—'}</dd>
-                                        </dl>
-                                        {(entry.checks ?? []).filter((check) => !check.ok).length > 0 && (
-                                            <div className="flex flex-wrap gap-1">
-                                                {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
-                                                    // #156: the pill has a fixed height, so a long
-                                                    // check message must not wrap; the title keeps
-                                                    // message and hint complete.
-                                                    <span key={check.code}
-                                                        className="badge badge-warning badge-outline max-w-40 whitespace-nowrap"
-                                                        title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
-                                                        <span className="truncate">{check.message}</span>
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        )}
-                                        <div className="flex flex-wrap gap-1">
-                                            <button type="button" className="btn btn-ghost btn-xs"
-                                                onClick={() => setEditTarget(entry)}>
-                                                <Trans>Bearbeiten</Trans>
-                                            </button>
-                                            <button type="button" className="btn btn-ghost btn-xs"
-                                                onClick={() => setDeleteTarget(entry)}>
-                                                <Trans>Löschen</Trans>
-                                            </button>
-                                            {canCorrect(entry) && (
-                                                <button type="button" className="btn btn-outline btn-xs"
-                                                    onClick={() => onCorrect(entry)}>
-                                                    <Trans>Korrektur</Trans>
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </article>
-                            ))}
-                        </div>
-                        <div className="hidden md:block overflow-x-auto mt-4">
-                            <table className="table table-sm">
-                                <thead>
-                                    <tr>
-                                        <th><Trans>Monat</Trans></th>
-                                        <th><Trans>Art</Trans></th>
-                                        <th className="text-right"><Trans>Betrag</Trans></th>
-                                        <th className="text-right"><Trans>Anteil</Trans></th>
-                                        <th className="text-right"><Trans>Betrieblich</Trans></th>
-                                        <th><Trans>Beleg</Trans></th>
-                                        <th><Trans>Prüfung</Trans></th>
-                                        <th><Trans>Aktion</Trans></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {data.entries.map((entry) => (
-                                        <tr key={entry.id}>
-                                            <td>{MONTHS[entry.month - 1]}</td>
-                                            <td>
-                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                    <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
-                                                        {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
-                                                    </span>
-                                                    <span>{entry.kind_type}</span>
-                                                </div>
-                                                {/* #159: stacked inside the existing Art cell (D-107
-                                                    keeps the category separate from the kind), no new
-                                                    column. */}
-                                                <p className="mt-1 text-xs">
-                                                    <span className="opacity-60"><Trans>Kategorie</Trans></span>{' '}
-                                                    <span data-testid="ea-entry-category">{entry.category?.trim() ? entry.category : '—'}</span>
-                                                </p>
-                                            </td>
-                                            <td className="text-right">{cents(entry.amount_cents)}</td>
-                                            <td className="text-right">{entry.business_share} %</td>
-                                            <td className="text-right">{cents(entry.business_amount_cents)}</td>
-                                            <td>{entry.receipt_no ?? '—'}</td>
-                                            <td>
-                                                {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
-                                                    // #156: no wrapping inside the fixed-height pill;
-                                                    // long messages truncate with the full text in
-                                                    // the title (see the mobile card above).
-                                                    <span key={check.code}
-                                                        className="badge badge-warning badge-outline mr-1 max-w-40 whitespace-nowrap"
-                                                        title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
-                                                        <span className="truncate">{check.message}</span>
-                                                    </span>
-                                                ))}
-                                            </td>
-                                            <td>
-                                                <div className="flex flex-wrap gap-1">
-                                                    <button type="button" className="btn btn-ghost btn-xs"
-                                                        onClick={() => setEditTarget(entry)}>
-                                                        <Trans>Bearbeiten</Trans>
-                                                    </button>
-                                                    <button type="button" className="btn btn-ghost btn-xs"
-                                                        onClick={() => setDeleteTarget(entry)}>
-                                                        <Trans>Löschen</Trans>
-                                                    </button>
-                                                    {canCorrect(entry) && (
-                                                        <button type="button" className="btn btn-outline btn-xs"
-                                                            onClick={() => onCorrect(entry)}>
-                                                            <Trans>Korrektur</Trans>
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </>
                 )}
+
+                <EntrySection
+                    direction="expense"
+                    entries={expenseEntries}
+                    onCreate={onCreateExpense}
+                    onEdit={setEditTarget}
+                    onDelete={setDeleteTarget}
+                    onCorrect={onCorrect}
+                />
+                <EntrySection
+                    direction="income"
+                    entries={incomeEntries}
+                    onCreate={onCreateIncome}
+                    onEdit={setEditTarget}
+                    onDelete={setDeleteTarget}
+                    onCorrect={onCorrect}
+                />
 
                 {editTarget && (
                     <EaEntryEditDialog entry={editTarget} onClose={() => setEditTarget(null)}/>

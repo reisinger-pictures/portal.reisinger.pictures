@@ -74,6 +74,13 @@ const data: EaEntriesResponse = {
     totals: {income_cents: 25000, expense_cents: 10000},
 };
 
+/** #181: the panel renders one `<section>` per direction. */
+const entrySection = (direction: 'expense' | 'income'): HTMLElement =>
+    screen.getByTestId(`ea-entries-section-${direction}`);
+
+const sectionTable = (direction: 'expense' | 'income') =>
+    within(entrySection(direction)).getByRole('table');
+
 function renderPanel(response: EaEntriesResponse = data) {
     return renderWithProviders(
         <EaEntriesPanel
@@ -130,13 +137,15 @@ describe('EaEntriesPanel', () => {
         expect(second.getByText('Einnahme')).toBeVisible();
         expect(second.getByText('Dienstleistung')).toBeVisible();
 
-        const table = within(screen.getByRole('table'));
-        expect(table.getByText('Mai')).toBeVisible();
-        expect(table.getByText('Juni')).toBeVisible();
-        expect(table.getByText('60 %')).toBeVisible();
-        expect(table.getByText(/100,00/)).toBeVisible();
-        expect(table.getByText('Beleg fehlt')).toBeVisible();
-        expect(table.getByText('R-1')).toBeVisible();
+        const expenseTable = within(sectionTable('expense'));
+        expect(expenseTable.getByText('Mai')).toBeVisible();
+        expect(expenseTable.getByText('60 %')).toBeVisible();
+        expect(expenseTable.getByText(/100,00/)).toBeVisible();
+        expect(expenseTable.getByText('Beleg fehlt')).toBeVisible();
+
+        const incomeTable = within(sectionTable('income'));
+        expect(incomeTable.getByText('Juni')).toBeVisible();
+        expect(incomeTable.getByText('R-1')).toBeVisible();
     });
 
     // #159: the Art cell carries both facts; the category gets a visible label
@@ -157,7 +166,7 @@ describe('EaEntriesPanel', () => {
         expect(within(card).getByTestId('ea-entry-category')).toHaveTextContent('Büro');
         expect(within(card).getByText('Software')).toBeVisible();
 
-        const table = within(screen.getByRole('table'));
+        const table = within(sectionTable('expense'));
         expect(table.getByText('Kategorie')).toBeVisible();
         expect(table.getByTestId('ea-entry-category')).toHaveTextContent('Büro');
         expect(table.getByText('Software')).toBeVisible();
@@ -169,7 +178,7 @@ describe('EaEntriesPanel', () => {
 
         const card = screen.getAllByRole('article')[0]!;
         expect(within(card).getByTestId('ea-entry-category')).toHaveTextContent('—');
-        expect(within(screen.getByRole('table')).getByTestId('ea-entry-category')).toHaveTextContent('—');
+        expect(within(sectionTable('income')).getByTestId('ea-entry-category')).toHaveTextContent('—');
     });
 
     // Leere oder reine Leerzeichen-Werte sind fachlich keine Kategorie; sie
@@ -179,7 +188,7 @@ describe('EaEntriesPanel', () => {
 
         const card = screen.getAllByRole('article')[0]!;
         expect(within(card).getByTestId('ea-entry-category')).toHaveTextContent('—');
-        expect(within(screen.getByRole('table')).getByTestId('ea-entry-category')).toHaveTextContent('—');
+        expect(within(sectionTable('income')).getByTestId('ea-entry-category')).toHaveTextContent('—');
     });
 
     it('offers one button per booking type and no generic booking button', () => {
@@ -252,12 +261,15 @@ describe('EaEntriesPanel', () => {
     it('shows the cards only on mobile and the table only from md upwards', () => {
         const {container} = renderPanel();
 
-        const mobile = container.querySelector('.md\\:hidden');
-        const desktop = container.querySelector('.hidden.md\\:block');
-        expect(mobile).not.toBeNull();
-        expect(desktop).not.toBeNull();
-        expect(mobile).toContainElement(screen.getAllByRole('article')[0]!);
-        expect(desktop).toContainElement(screen.getByRole('table'));
+        const mobile = container.querySelectorAll('.md\\:hidden');
+        const desktop = container.querySelectorAll('.hidden.md\\:block');
+        // #181: both sections keep the same card/table split.
+        expect(mobile).toHaveLength(2);
+        expect(desktop).toHaveLength(2);
+        expect(mobile[0]).toContainElement(within(entrySection('expense')).getAllByRole('article')[0]!);
+        expect(mobile[1]).toContainElement(within(entrySection('income')).getAllByRole('article')[0]!);
+        expect(desktop[0]).toContainElement(sectionTable('expense'));
+        expect(desktop[1]).toContainElement(sectionTable('income'));
     });
 
     // D-108: die Bestätigung im Dialog ändert nichts an der datengetriebenen
@@ -280,7 +292,7 @@ describe('EaEntriesPanel', () => {
 
         const card = screen.getAllByRole('article')[0]!;
         expect(within(card).getByText('⚠ Wareneingang ohne zugeordneten Lieferschein.')).toBeVisible();
-        const table = within(screen.getByRole('table'));
+        const table = within(sectionTable('expense'));
         expect(table.getByText('⚠ Wareneingang ohne zugeordneten Lieferschein.')).toBeVisible();
     });
 
@@ -306,7 +318,7 @@ describe('EaEntriesPanel', () => {
         const card = screen.getAllByRole('article')[0]!;
         const badges = [
             within(card).getByText(message).parentElement as HTMLElement,
-            within(screen.getByRole('table')).getByText(message).parentElement as HTMLElement,
+            within(sectionTable('expense')).getByText(message).parentElement as HTMLElement,
         ];
         for (const badge of badges) {
             expect(badge).toHaveClass('whitespace-nowrap', 'max-w-40');
@@ -347,9 +359,9 @@ function renderEditablePanel(entry: EaEntry = editableEntry) {
     return renderPanel({entries: [entry], totals: {income_cents: 0, expense_cents: entry.amount_cents}});
 }
 
-/** The desktop table's action cell; the mobile card carries a second copy. */
+/** The desktop table's action cell of the expense section; the mobile card carries a second copy. */
 function tableAction(name: string) {
-    return within(screen.getByRole('table')).getByRole('button', {name});
+    return within(sectionTable('expense')).getByRole('button', {name});
 }
 
 function editDialog() {
@@ -606,5 +618,121 @@ describe('EaEntriesPanel Fehlerzustand', () => {
         expect(screen.queryByTestId('ea-entries-refresh-error')).not.toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(screen.getAllByRole('article')).toHaveLength(2);
+    });
+});
+
+/** #181/D-115: one barter is exactly one income and one expense, shared receipt. */
+const barterPair = (receiptNo: string): EaEntry[] => (['expense', 'income'] as const).map((direction, index) => ({
+    id: 30 + index, year: 2026, month: 7, direction, kind_type: 'Leistungstausch',
+    category: 'Leistungstausch', e1a_code: '9040', business_share: 100,
+    amount_cents: 25000, business_amount_cents: 25000,
+    vat_kind: null, payment_method: null, project: null, customer: null,
+    receipt_no: receiptNo, note: null, checks: [],
+}));
+
+describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
+    it('trennt die Liste in zwei Abschnitte und summiert je Richtung aus business_amount_cents', () => {
+        renderPanel();
+
+        const expenseSection = entrySection('expense');
+        const incomeSection = entrySection('income');
+
+        expect(within(expenseSection).getByRole('heading', {name: 'Ausgaben'})).toBeVisible();
+        expect(within(incomeSection).getByRole('heading', {name: 'Einnahmen'})).toBeVisible();
+
+        // 60 % von 100,00 € betrieblich, nicht der Bruttobetrag.
+        const expenseSum = within(expenseSection).getByTestId('ea-entries-sum-expense');
+        expect(expenseSum).toHaveTextContent(/60,00\s€/);
+        expect(expenseSum).toHaveAttribute('data-cents', '6000');
+
+        const incomeSum = within(incomeSection).getByTestId('ea-entries-sum-income');
+        expect(incomeSum).toHaveTextContent(/250,00\s€/);
+        expect(incomeSum).toHaveAttribute('data-cents', '25000');
+
+        // Jede Buchung steht nur in ihrem Abschnitt, in Karte und Tabelle.
+        expect(within(expenseSection).getAllByRole('article')).toHaveLength(1);
+        expect(within(incomeSection).getAllByRole('article')).toHaveLength(1);
+        expect(within(sectionTable('expense')).getByText('Mai')).toBeVisible();
+        expect(within(sectionTable('income')).getByText('Juni')).toBeVisible();
+        expect(within(expenseSection).queryByText('R-1')).not.toBeInTheDocument();
+        expect(within(incomeSection).queryByText('Beleg fehlt')).not.toBeInTheDocument();
+    });
+
+    it('zählt einen Leistungstausch je Richtung genau einmal (D-114/D-115)', () => {
+        renderPanel({
+            entries: barterPair('LT-1'),
+            totals: {income_cents: 25000, expense_cents: 25000},
+        });
+
+        const expenseSum = within(entrySection('expense')).getByTestId('ea-entries-sum-expense');
+        const incomeSum = within(entrySection('income')).getByTestId('ea-entries-sum-income');
+
+        // Beide Richtungen tragen die 250,00 € genau einmal — nicht 500,00 € und
+        // nicht 0,00 €. Der Saldo (Einnahmen − Ausgaben) bleibt damit 0.
+        expect(expenseSum).toHaveAttribute('data-cents', '25000');
+        expect(incomeSum).toHaveAttribute('data-cents', '25000');
+        expect(within(entrySection('expense')).getAllByRole('article')).toHaveLength(1);
+        expect(within(entrySection('income')).getAllByRole('article')).toHaveLength(1);
+
+        // Der Hinweis erklärt die Doppelerscheinung, statt sie stillschweigend zu tun.
+        expect(screen.getByTestId('ea-entries-barter-note')).toHaveTextContent('Jede Summe zählt nur die Buchungen ihrer Richtung');
+    });
+
+    it('hält alle Buchungsdialoge und Zeilenaktionen in beiden Abschnitten erreichbar (D-95)', async () => {
+        const user = userEvent.setup();
+        const onCreateExpense = vi.fn();
+        const onCreateIncome = vi.fn();
+        const onCreateLeistungstausch = vi.fn();
+        const onCreateInvoice = vi.fn();
+
+        renderWithProviders(
+            <EaEntriesPanel
+                data={{entries: [...barterPair('LT-2'), incomeEntry({id: 40, receipt_no: 'R-4', correctable: true})], totals: {income_cents: 50000, expense_cents: 25000}}}
+                isLoading={false}
+                error={undefined}
+                onRetry={() => {}}
+                onCreateExpense={onCreateExpense}
+                onCreateIncome={onCreateIncome}
+                onCreateLeistungstausch={onCreateLeistungstausch}
+                onCreateInvoice={onCreateInvoice}
+                onCorrect={() => {}}
+            />,
+        );
+
+        // Je Abschnitt der eigene Dialog-Knopf, beide richtungsübergreifenden
+        // Dialoge einmal in der gemeinsamen Kopfzeile.
+        await user.click(within(entrySection('expense')).getByRole('button', {name: '+ Ausgabe'}));
+        await user.click(within(entrySection('income')).getByRole('button', {name: '+ Einnahme'}));
+        await user.click(screen.getByRole('button', {name: '+ Leistungstausch'}));
+        await user.click(screen.getByRole('button', {name: 'Rechnung erstellen'}));
+
+        expect(onCreateExpense).toHaveBeenCalledTimes(1);
+        expect(onCreateIncome).toHaveBeenCalledTimes(1);
+        expect(onCreateLeistungstausch).toHaveBeenCalledTimes(1);
+        expect(onCreateInvoice).toHaveBeenCalledTimes(1);
+
+        // Bearbeiten und Löschen stehen an jeder Zeile, in Karte und Tabelle, in
+        // beiden Abschnitten.
+        for (const direction of ['expense', 'income'] as const) {
+            expect(within(entrySection(direction)).getAllByRole('button', {name: 'Bearbeiten'}).length)
+                .toBeGreaterThan(0);
+            expect(within(entrySection(direction)).getAllByRole('button', {name: 'Löschen'}).length)
+                .toBeGreaterThan(0);
+        }
+        // Berichtigen (Korrektur) nur an einer übernommenen Rechnung — im
+        // Einnahmen-Abschnitt der Buchung mit Beleg R-4.
+        expect(within(entrySection('income')).getAllByRole('button', {name: 'Korrektur'}).length)
+            .toBeGreaterThan(0);
+        expect(within(entrySection('expense')).queryAllByRole('button', {name: 'Korrektur'})).toHaveLength(0);
+    });
+
+    it('zeigt jeden Abschnitt auch ohne Buchungen mit Summe Null', () => {
+        renderPanel({entries: [], totals: {income_cents: 0, expense_cents: 0}});
+
+        expect(within(entrySection('expense')).getByRole('heading', {name: 'Ausgaben'})).toBeVisible();
+        expect(within(entrySection('expense')).getByTestId('ea-entries-sum-expense')).toHaveAttribute('data-cents', '0');
+        expect(within(entrySection('expense')).getByText('Noch keine Ausgaben erfasst.')).toBeVisible();
+        expect(within(entrySection('income')).getByText('Noch keine Einnahmen erfasst.')).toBeVisible();
+        expect(within(entrySection('income')).getByTestId('ea-entries-sum-income')).toHaveAttribute('data-cents', '0');
     });
 });
