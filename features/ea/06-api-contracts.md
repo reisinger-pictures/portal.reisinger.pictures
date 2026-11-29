@@ -99,6 +99,13 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
 }
 ```
 
+Jede Zeile meldet fehlgeschlagene Prüfungen als deutsche `warnings`. Der
+`RECEIPT`-Check gilt für **beide Richtungen**: eine Einnahme ohne `receipt_no`
+— etwa Altdaten — erscheint damit in den Monats-Warnungen und blockiert den
+Abschluss nach
+[D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
+mit 422 und deutschem `{message, error}`.
+
 Portal #58 ergänzt zwei Hinweise zur realen SV-Buchung
 (38,85 € im gepinnten Zahlungsplan, KZ 9225; Issue #110). `sv_reminder` und
 `message` bleiben **nicht blockierend**; der `SV-9225`-Eintrag im

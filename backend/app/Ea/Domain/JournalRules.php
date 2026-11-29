@@ -274,8 +274,10 @@ final class JournalRules
             );
         }
 
-        // EUE-036: Ausgaben brauchen eine Belegnummer.
-        if ($direction === 'expense' && trim((string) ($entry['receipt_no'] ?? '')) === '') {
+        // EUE-036: Einnahmen und Ausgaben brauchen eine Belegnummer. Altdaten
+        // mit leerer Nummer erscheinen als Warnung und blockieren nach D-118
+        // den Monatsabschluss.
+        if (trim((string) ($entry['receipt_no'] ?? '')) === '') {
             $checks[] = self::check(
                 'RECEIPT',
                 false,

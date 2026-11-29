@@ -102,6 +102,28 @@ class JournalRulesTest extends TestCase
         $this->assertStringContainsString('9230', $code['message']);
     }
 
+    /**
+     * EUE-036: auch Einnahmen brauchen eine Belegnummer; Altdaten ohne Nummer
+     * erzeugen denselben RECEIPT-Hinweis wie eine Ausgabe.
+     */
+    public function test_income_entries_require_a_receipt_number(): void
+    {
+        $entry = [
+            'kind' => 'income', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
+            'description' => 'Honorar', 'business_share' => 100, 'amount_cents' => 1000,
+        ];
+
+        $missing = $this->checkByCode(JournalRules::checks($entry), 'RECEIPT');
+        $this->assertFalse($missing['ok']);
+        $this->assertStringContainsString('Belegnummer fehlt', $missing['message']);
+        $this->assertStringContainsString('⚠', $missing['message']);
+        $this->assertStringContainsString('💡', $missing['hint']);
+
+        $withReceipt = JournalRules::checks(array_merge($entry, ['receipt_no' => 'E-2026-1']));
+        $this->assertNotContains('RECEIPT', array_column($withReceipt, 'code'));
+    }
+
     /** EUE-036/037/043 — gültige Zeile bleibt ok, 9100 verlangt WEB. */
     public function test_complete_entry_has_no_failed_checks_and_kz_9100_requires_web(): void
     {

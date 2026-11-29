@@ -88,6 +88,45 @@ class EaMonthCloseChecksApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaAuditLog::where('action', 'month_closed')->count());
     }
 
+    /**
+     * Alte Einnahmen ohne Belegnummer tauchen in den Monats-Warnungen auf und
+     * blockieren den Abschluss nach D-118 wie eine Ausgabe ohne Beleg.
+     */
+    public function test_an_income_entry_without_a_receipt_number_blocks_the_close(): void
+    {
+        $this->entry([
+            'direction' => 'income',
+            'kind_type' => 'Dienstleistung',
+            'category' => 'Dienstleistung',
+            'e1a_code' => '9040',
+            'description' => 'Honorar',
+            'receipt_no' => null,
+        ]);
+        $this->signedMonthlyPdf(2026, 5);
+        $token = $this->tokenFor();
+
+        $month = $this->month($token)->assertOk();
+        $month->assertJsonPath('close.allowed', false)
+            ->assertJsonPath('close.blockers.0.code', 'RECEIPT');
+
+        $lines = (array) $month->json('lines');
+        $this->assertSame('E', $lines[0]['type'] ?? null);
+        $this->assertContains('⚠ Belegnummer fehlt.', $lines[0]['warnings'] ?? []);
+        $checks = array_values(array_filter(
+            $lines[0]['checks'] ?? [],
+            static fn (array $check): bool => $check['code'] === 'RECEIPT',
+        ));
+        $this->assertFalse($checks[0]['ok'] ?? true);
+
+        $response = $this->close($token)
+            ->assertUnprocessable()
+            ->assertJsonPath('blocked', 'checks')
+            ->assertJsonPath('failed_checks.0.code', 'RECEIPT');
+        $this->assertStringContainsString('noch nicht abschließbar', (string) $response->json('message'));
+        $this->assertStringContainsString('Offene Prüfungen', (string) $response->json('error'));
+        $this->assertDatabaseCount('ea_monthly_reports', 0);
+    }
+
     public function test_all_failed_checks_are_reported_together(): void
     {
         $this->entry(['receipt_no' => null, 'description' => '']);

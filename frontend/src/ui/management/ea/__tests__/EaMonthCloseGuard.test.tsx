@@ -86,6 +86,31 @@ describe('EaMonthPanel · Abschluss-Guard (D-124)', () => {
         expect(screen.getByTestId('ea-month-close-blocked')).toHaveTextContent(message);
     });
 
+    it('weist eine Einnahme ohne Belegnummer als Warnung aus und sperrt den Abschluss', () => {
+        const receiptWarning = '⚠ Belegnummer fehlt.';
+        const blocker = 'Offene Prüfung RECEIPT: Belegnummer fehlt. Bitte eine Belegnummer vergeben, damit der Beleg zuordenbar bleibt.';
+        renderPanel({
+            ...base,
+            lines: [{
+                type: 'E',
+                day: 5,
+                description: 'Honorar',
+                amount_cents: 10000,
+                business_amount_cents: 10000,
+                vat_kind: null,
+                receipt_no: null,
+                warnings: [receiptWarning],
+                hints: ['💡 Bitte eine Belegnummer vergeben, damit der Beleg zuordenbar bleibt.'],
+            }],
+            close: {allowed: false, blockers: [{code: 'RECEIPT', message: blocker}]},
+        });
+
+        expect(screen.getByTestId('ea-month-line-receipt')).toHaveTextContent('—');
+        expect(screen.getByText(receiptWarning)).toBeInTheDocument();
+        expect(screen.getByTestId('ea-month-close')).toBeDisabled();
+        expect(screen.getByTestId('ea-month-close-blocked')).toHaveTextContent(blocker);
+    });
+
     it('zeigt den Grund nicht mehr, wenn der Monat bereits geschlossen ist', () => {
         renderPanel({
             ...base,
