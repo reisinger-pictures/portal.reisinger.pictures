@@ -207,3 +207,27 @@ describe('EaEntryEditDialog · Kennzahl und WEB-Bestätigung (D-108/EUE-034)', (
         }));
     });
 });
+
+describe('EaEntryEditDialog · Dialog-Rahmen (#157)', () => {
+    // #157: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete
+    // Verwerfen-Aktionen mit demselben `onClose`. Jetzt trägt nur die Fußzeile
+    // eine Beschriftung; die Ecke ist ein reines Icon (Name für Screenreader).
+    it('bietet genau eine beschriftete Verwerfen-Aktion und schließt oben über ein reines Icon (#157)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderWithProviders(<EaEntryEditDialog entry={baseEntry} onClose={onClose}/>);
+
+        const dialog = screen.getByTestId('ea-entry-edit-dialog');
+        const dismissals = within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/});
+        expect(dismissals).toHaveLength(2);
+        expect(dismissals
+            .filter((button) => button.textContent?.trim() !== '✕')
+            .map((button) => button.textContent?.trim()))
+            .toEqual(['Abbrechen']);
+
+        await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        expect(onClose).toHaveBeenCalledTimes(2);
+    });
+});

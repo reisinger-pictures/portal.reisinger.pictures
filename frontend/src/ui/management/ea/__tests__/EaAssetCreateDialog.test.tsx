@@ -78,7 +78,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
     });
 
-    it('ist ein Dialog mit Fokusfalle, der sich über Abbrechen und Schließen beendet', async () => {
+    it('ist ein Dialog mit Fokusfalle und genau einer beschrifteten Verwerfen-Aktion (#157)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderDialog({onClose});
@@ -87,6 +87,15 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(dialog).toHaveAttribute('role', 'dialog');
         expect(dialog).toHaveAttribute('aria-modal', 'true');
         expect(within(dialog).getByRole('heading', {name: 'Anlagegut anlegen'})).toBeVisible();
+
+        // #157: nur die Fußzeile trägt eine Beschriftung; die Ecke ist ein reines
+        // Icon (Name für Screenreader), das ebenso wie `Abbrechen` und Escape schließt.
+        const dismissals = within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/});
+        expect(dismissals).toHaveLength(2);
+        expect(dismissals
+            .filter((button) => button.textContent?.trim() !== '✕')
+            .map((button) => button.textContent?.trim()))
+            .toEqual(['Abbrechen']);
 
         await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
         expect(onClose).toHaveBeenCalledTimes(1);

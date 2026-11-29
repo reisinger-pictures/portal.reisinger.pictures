@@ -252,8 +252,11 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             <Trans>Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    {/* #157: eine beschriftete Verwerfen-Aktion (Fußzeile) genügt;
+                        die Ecke bleibt als reines Icon mit Namen für Screenreader. */}
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 
