@@ -106,6 +106,92 @@ class EaSvBookingReminderTest extends TestCase
         $this->assertStringContainsString('SV-Buchung Q2 2026 erfasst', $done['message']);
     }
 
+    public function test_a_missing_q2_is_labelled_and_offers_a_prepared_booking(): void
+    {
+        $result = (new EaSvBookingReminder)->forYear(2026, new Collection, $this->svMonthly());
+
+        $this->assertSame('missing', $result['quarters'][1]['status']);
+        // Q1 ist ebenfalls unbebucht, wird aber ohne belegten Zahlungstermin
+        // nicht gemahnt (#179 hält die Q2-Beschränkung bis zur Owner-Entscheidung).
+        $this->assertSame('missing', $result['quarters'][0]['status']);
+        $this->assertSame([2], $result['open_quarters']);
+
+        $prepared = $result['prepared_booking'];
+        $this->assertNotNull($prepared);
+        $this->assertSame(2, $prepared['quarter']);
+        $this->assertSame(2026, $prepared['year']);
+        // Der gepinnte Zahlungsplan nennt Juni; der Entwurf startet im Quartalsmonat.
+        $this->assertSame(6, $prepared['month']);
+        $this->assertSame('expense', $prepared['direction']);
+        $this->assertSame('9225', $prepared['kz']);
+        $this->assertSame(100, $prepared['business_share']);
+        // April + Mai + Juni à 100 + 200 + 30 + 40 = 370 ct.
+        $this->assertSame(1110, $prepared['amount_cents']);
+    }
+
+    public function test_the_prepared_amount_is_not_the_pinned_quarter_value(): void
+    {
+        $prepared = (new EaSvBookingReminder)
+            ->forYear(2026, new Collection, $this->svMonthly())['prepared_booking'];
+
+        $this->assertNotNull($prepared);
+        $this->assertNotSame(EaSvBookingReminder::QUARTER_TARGET_CENTS, $prepared['amount_cents']);
+    }
+
+    public function test_the_prepared_amount_leaves_out_months_of_other_quarters(): void
+    {
+        $rows = [
+            ['month' => 3, 'kv_cents' => 999, 'pv_cents' => 0, 'svs_cents' => 0, 'uv_cents' => 0],
+            ['month' => 4, 'kv_cents' => 100, 'pv_cents' => 200, 'svs_cents' => 30, 'uv_cents' => 40],
+            ['month' => 6, 'kv_cents' => 1, 'pv_cents' => 2, 'svs_cents' => 3, 'uv_cents' => 4],
+            ['month' => 7, 'kv_cents' => 999, 'pv_cents' => 0, 'svs_cents' => 0, 'uv_cents' => 0],
+        ];
+
+        $prepared = (new EaSvBookingReminder)
+            ->forYear(2026, new Collection, $rows)['prepared_booking'];
+
+        $this->assertNotNull($prepared);
+        $this->assertSame(380, $prepared['amount_cents']);
+    }
+
+    public function test_a_covered_q2_offers_no_prepared_booking(): void
+    {
+        $entries = new Collection([$this->entry(6, '9225', 3885)]);
+
+        $result = (new EaSvBookingReminder)->forYear(2026, $entries, $this->svMonthly());
+
+        $this->assertSame('done', $result['quarters'][1]['status']);
+        $this->assertNull($result['prepared_booking']);
+    }
+
+    public function test_without_a_sv_calculation_no_amount_is_invented(): void
+    {
+        $result = (new EaSvBookingReminder)->forYear(2026, new Collection);
+
+        $this->assertSame([2], $result['open_quarters']);
+        $this->assertNull($result['prepared_booking']);
+    }
+
+    /**
+     * @return list<array{month: int, kv_cents: int, pv_cents: int, svs_cents: int, uv_cents: int}>
+     */
+    private function svMonthly(): array
+    {
+        $rows = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $rows[] = [
+                'month' => $month,
+                'kv_cents' => 100,
+                'pv_cents' => 200,
+                'svs_cents' => 30,
+                'uv_cents' => 40,
+            ];
+        }
+
+        return $rows;
+    }
+
     private function entry(int $month, string $code, int $cents): object
     {
         return (object) [

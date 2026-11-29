@@ -573,4 +573,45 @@ describe('EaEntryDialog', () => {
             vat_kind: null,
         }));
     });
+
+    it('füllt den SV-Entwurf vor und sendet erst nach dem Speichern (#179)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(
+            <EaEntryDialog
+                year={2026}
+                month={3}
+                direction="expense"
+                entries={[]}
+                reference={reference}
+                draft={{
+                    month: 6,
+                    kindType: 'Bürobedarf',
+                    amountCents: 48192,
+                    businessShare: 100,
+                    description: 'Sozialversicherung Q2 2026',
+                }}
+                onClose={() => {}}
+                onCreated={() => {}}
+            />,
+        );
+
+        // Der Entwurf hat noch nichts gebucht.
+        expect(createEaEntry).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Monat')).toHaveValue('6');
+        expect(screen.getByLabelText('Datum')).toHaveValue('2026-06-01');
+        expect(categorySelect()).toHaveValue('Bürobedarf');
+        expect(screen.getByLabelText('Betrag (€)')).toHaveValue('481,92');
+        expect(screen.getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Sozialversicherung Q2 2026');
+
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            month: 6,
+            day: 1,
+            direction: 'expense',
+            amount_cents: 48192,
+            business_share: 100,
+        }));
+    });
 });

@@ -68,7 +68,8 @@ class EaSummaryController extends Controller
             'expense_cents' => $expense,
             'booked_sv_cents' => $bookedSv,
             // Portal #58: nicht blockierende Erinnerung an die reale 9225-Buchung.
-            'sv_reminder' => $this->svReminder->forYear($year, $entries),
+            // #179: der Entwurf nutzt die jahresabhängige SV-Berechnung, nicht 3885 ct.
+            'sv_reminder' => $this->svReminder->forYear($year, $entries, $svMonthly),
             'afa_cents' => $afa,
             'profit_cents' => $totals['profit_cents'],
             'sv_monthly' => $svMonthly,

@@ -22,12 +22,24 @@ use Illuminate\Support\Collection;
  * offener Hinweis belegbar. Die vier Quartalswerte werden weiterhin geliefert
  * (Jahresübersicht), `open_quarters` enthält aber nur Q2 bei Nichtzahlung.
  *
- * Bewusst KEINE Herleitung aus `svMonthly()`: gepinnte Werte (u. a. das
- * FSVG-Minimum nach D-79) bleiben unangetastet, und die Erinnerung ist keine
- * Buchungsaufforderung für den bereits berechneten Betrag (keine Doppelzählung).
+ * Bewusst KEINE Herleitung aus `svMonthly()` für die Erinnerungsschwelle:
+ * gepinnte Werte (u. a. das FSVG-Minimum nach D-79) bleiben unangetastet, und
+ * die Erinnerung ist keine Buchungsaufforderung für den bereits berechneten
+ * Betrag (keine Doppelzählung).
+ *
+ * Portal #179: Ein offenes Q2 wird zusätzlich mit `status: "missing"` markiert
+ * und liefert `prepared_booking` — die Vorlage für den normalen Buchungsdialog.
+ * Der Betrag stammt aus der **jahresabhängigen** SV-Berechnung (Summe der
+ * Quartalsmonate aus `svMonthly()`), nicht aus dem gepinnten 3885-ct-Wert des
+ * Zahlungsplans. Der Entwurf bucht nichts: er füllt nur das Formular, und
+ * gespeichert wird erst über den bestehenden, Monats-sperrgeprüften Pfad
+ * (D-104, D-97 bleiben unverändert).
  */
 final class EaSvBookingReminder
 {
+    /** Betriebsanteil des Entwurfs: die SV-Zahlung ist zur Gänze betrieblich. */
+    public const PREPARED_BUSINESS_SHARE = 100;
+
     public const QUARTER_TARGET_CENTS = 3885;
 
     public const SV_CODE = '9225';
@@ -42,23 +54,31 @@ final class EaSvBookingReminder
 
     /**
      * @param  Collection<int, mixed>  $entries  Buchungen des Jahres (brand-scoped)
+     * @param  list<array{month: int, kv_cents: int, pv_cents: int, svs_cents: int, uv_cents: int}>  $svMonthly  SV-Berechnung; leer = kein Entwurf
      * @return array{
      *     target_per_quarter_cents: int,
-     *     quarters: list<array{quarter: int, booked_cents: int, done: bool}>,
+     *     quarters: list<array{quarter: int, booked_cents: int, done: bool, status: string}>,
      *     open_quarters: list<int>,
-     *     message: string|null
+     *     message: string|null,
+     *     prepared_booking: array{
+     *         quarter: int, year: int, month: int, direction: string,
+     *         kz: string, amount_cents: int, business_share: int
+     *     }|null
      * }
      */
-    public function forYear(int $year, Collection $entries): array
+    public function forYear(int $year, Collection $entries, array $svMonthly = []): array
     {
         $quarters = [];
 
         foreach ([1, 2, 3, 4] as $quarter) {
             $booked = $this->bookedForQuarter($entries, $quarter);
+            $done = $booked >= self::QUARTER_TARGET_CENTS;
             $quarters[] = [
                 'quarter' => $quarter,
                 'booked_cents' => $booked,
-                'done' => $booked >= self::QUARTER_TARGET_CENTS,
+                'done' => $done,
+                // #179: die Markierung ist ausdrücklich und nicht nur „nicht done".
+                'status' => $done ? 'done' : 'missing',
             ];
         }
 
@@ -83,7 +103,75 @@ final class EaSvBookingReminder
                 implode(', Q', array_map('strval', $open)),
                 $year,
             ),
+            'prepared_booking' => $this->preparedBooking($year, $open, $svMonthly),
         ];
+    }
+
+    /**
+     * #179: Vorlage für den normalen Ausgaben-Dialog. Der Betrag ist die Summe
+     * der SV-Beiträge der Quartalsmonate aus der jahresabhängigen Berechnung;
+     * ohne belastbare Berechnung (leere Zeilen) gibt es keinen Entwurf, statt
+     * einen Betrag zu erfinden. Es wird nichts gebucht.
+     *
+     * @param  list<int>  $open  offene (heute ausschließlich Q2) Quartale
+     * @param  list<array{month: int, kv_cents: int, pv_cents: int, svs_cents: int, uv_cents: int}>  $svMonthly
+     * @return array{
+     *     quarter: int, year: int, month: int, direction: string,
+     *     kz: string, amount_cents: int, business_share: int
+     * }|null
+     */
+    private function preparedBooking(int $year, array $open, array $svMonthly): ?array
+    {
+        if ($open === []) {
+            return null;
+        }
+
+        $quarter = $open[0];
+        $amount = $this->quarterAmountCents($svMonthly, $quarter);
+
+        if ($amount <= 0) {
+            return null;
+        }
+
+        return [
+            'quarter' => $quarter,
+            'year' => $year,
+            'month' => self::REMINDER_MONTH,
+            'direction' => 'expense',
+            'kz' => self::SV_CODE,
+            'amount_cents' => $amount,
+            'business_share' => self::PREPARED_BUSINESS_SHARE,
+        ];
+    }
+
+    /**
+     * Summe der vier SV-Spalten über die drei Monate des Quartals — ganze Cent,
+     * keine Float-Arithmetik. Die Berechnung liefert je Monat denselben Betrag,
+     * die Summe bleibt trotzdem monatsweise gelesen, damit eine spätere
+     * monatsabhängige Tabelle nicht still falsch summiert.
+     *
+     * @param  list<array{month: int, kv_cents: int, pv_cents: int, svs_cents: int, uv_cents: int}>  $svMonthly
+     */
+    private function quarterAmountCents(array $svMonthly, int $quarter): int
+    {
+        $start = ($quarter - 1) * 3 + 1;
+        $end = $start + 2;
+        $total = 0;
+
+        foreach ($svMonthly as $row) {
+            $month = (int) ($row['month'] ?? 0);
+
+            if ($month < $start || $month > $end) {
+                continue;
+            }
+
+            $total += (int) ($row['kv_cents'] ?? 0)
+                + (int) ($row['pv_cents'] ?? 0)
+                + (int) ($row['svs_cents'] ?? 0)
+                + (int) ($row['uv_cents'] ?? 0);
+        }
+
+        return $total;
     }
 
     /**

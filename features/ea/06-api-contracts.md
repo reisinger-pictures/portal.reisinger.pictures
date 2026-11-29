@@ -102,11 +102,20 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
 Portal #58 ergänzt zwei **nicht blockierende** Hinweise zur realen SV-Buchung
 (38,85 € im gepinnten Zahlungsplan, KZ 9225; Issue #110). `GET /ea/summary`
 liefert zusätzlich `sv_reminder` mit `target_per_quarter_cents` (3885),
-`quarters` (`quarter`, `booked_cents`, `done` für Q1–Q4), `open_quarters` und
+`quarters` (`quarter`, `booked_cents`, `done` und seit Issue #179
+`status: "done"|"missing"` für Q1–Q4), `open_quarters` und
 einem deutschen `message` (null, wenn der gedeckte Quartalswert erreicht ist).
 `open_quarters` und `message` nennen ausschließlich **Q2** — der einzige im
-gepinnten Sheet belegte Zahlungstermin; Q1/Q3/Q4 werden nicht gemahnt. Die
-Summe zählt
+gepinnten Sheet belegte Zahlungstermin; Q1/Q3/Q4 werden nicht gemahnt.
+`prepared_booking` ist seit Issue #179 die Vorlage für den normalen
+Ausgaben-Dialog: `{quarter, year, month, direction: "expense", kz, amount_cents,
+business_share}`. `amount_cents` ist die Summe der Monatswerte von
+`sv_monthly` über die drei Quartalsmonate (April–Juni) und damit
+jahresabhängig; der gepinnte 3885-ct-Wert bleibt ausschließlich die
+Erinnerungsschwelle. `prepared_booking` ist `null`, sobald das Quartal gedeckt
+ist oder keine SV-Berechnung vorliegt — es wird kein Betrag erfunden. Der
+Entwurf schreibt nichts; gespeichert wird über `POST /ea/entries`.
+Die Summe zählt
 brand-scoped alle 9225-Buchungen der jeweiligen Quartalsmonate; mehrere
 Buchungen addieren sich in ganzen Cent. Der Wert wird **nicht** aus
 `svMonthly()` hergeleitet und verändert weder `booked_sv_cents` noch die

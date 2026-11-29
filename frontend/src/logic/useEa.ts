@@ -110,9 +110,26 @@ export interface EaByCustomer {
 
 export interface EaSvReminder {
     target_per_quarter_cents: number;
-    quarters: Array<{quarter: number; booked_cents: number; done: boolean}>;
+    quarters: Array<{quarter: number; booked_cents: number; done: boolean; status?: 'done' | 'missing'}>;
     open_quarters: number[];
     message: string | null;
+    /** #179: Vorlage für den normalen Buchungsdialog; bucht nichts von selbst. */
+    prepared_booking?: EaSvPreparedBooking | null;
+}
+
+/**
+ * #179: Die Werte des vorbereiteten SV-Buchungsentwurfs. `amount_cents` ist die
+ * Summe der Quartalsmonate aus der jahresabhängigen SV-Berechnung und bleibt
+ * im Dialog änderbar; gespeichert wird erst über den normalen Buchungspfad.
+ */
+export interface EaSvPreparedBooking {
+    quarter: number;
+    year: number;
+    month: number;
+    direction: 'expense';
+    kz: string;
+    amount_cents: number;
+    business_share: number;
 }
 
 export interface EaSummary {

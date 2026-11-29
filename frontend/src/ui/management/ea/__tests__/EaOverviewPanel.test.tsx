@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
-import type { EaSettings, EaSummary } from '../../../../logic/useEa';
+import userEvent from '@testing-library/user-event';
+import type { EaSettings, EaSummary, EaSvPreparedBooking } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaOverviewPanel from '../EaOverviewPanel';
 
@@ -24,9 +25,14 @@ function settings(overrides: Partial<EaSettings> = {}): EaSettings {
     };
 }
 
-function renderPanel(value: EaSettings, override: Partial<EaSummary> = {}) {
+function renderPanel(
+    value: EaSettings,
+    override: Partial<EaSummary> = {},
+    onPrepareSvBooking?: (prepared: EaSvPreparedBooking) => void,
+) {
     return renderWithProviders(
-        <EaOverviewPanel summary={{...summary, ...override}} settings={value} isLoading={false} error={undefined} onRetry={vi.fn()}/>,
+        <EaOverviewPanel summary={{...summary, ...override}} settings={value} isLoading={false} error={undefined}
+            onRetry={vi.fn()} onPrepareSvBooking={onPrepareSvBooking}/>,
     );
 }
 
@@ -88,5 +94,63 @@ describe('EaOverviewPanel settings labels', () => {
         });
 
         expect(screen.queryByText(/Sozialversicherung: noch keine/)).not.toBeInTheDocument();
+    });
+
+    it('marks a missing Q2 as „fehlt" and prepares the booking draft (#179)', async () => {
+        const user = userEvent.setup();
+        const onPrepare = vi.fn();
+        const prepared: EaSvPreparedBooking = {
+            quarter: 2,
+            year: 2026,
+            month: 6,
+            direction: 'expense',
+            kz: '9225',
+            amount_cents: 48192,
+            business_share: 100,
+        };
+
+        renderPanel(settings(), {
+            sv_reminder: {
+                target_per_quarter_cents: 3885,
+                quarters: [
+                    {quarter: 1, booked_cents: 0, done: false, status: 'missing'},
+                    {quarter: 2, booked_cents: 0, done: false, status: 'missing'},
+                    {quarter: 3, booked_cents: 0, done: false, status: 'missing'},
+                    {quarter: 4, booked_cents: 0, done: false, status: 'missing'},
+                ],
+                open_quarters: [2],
+                message: '⚠ Sozialversicherung: noch keine ausreichende 9225-Buchung für Q2 2026.',
+                prepared_booking: prepared,
+            },
+        }, onPrepare);
+
+        expect(screen.getByTestId('ea-sv-missing')).toHaveTextContent('fehlt');
+        expect(screen.getByTestId('ea-sv-missing')).toHaveTextContent('Sozialversicherung Q2 2026');
+
+        await user.click(screen.getByRole('button', {name: 'SV-Buchung vorbereiten'}));
+
+        expect(onPrepare).toHaveBeenCalledWith(prepared);
+        // Der Entwurf bucht nichts: kein Save-Aufruf, keine Mutation.
+        expect(screen.getByRole('button', {name: 'SV-Buchung vorbereiten'})).toBeVisible();
+    });
+
+    it('shows no prepared-booking button without a server-side draft (#179)', () => {
+        renderPanel(settings(), {
+            sv_reminder: {
+                target_per_quarter_cents: 3885,
+                quarters: [1, 2, 3, 4].map((quarter) => ({
+                    quarter,
+                    booked_cents: 0,
+                    done: false,
+                    status: 'missing' as const,
+                })),
+                open_quarters: [2],
+                message: '⚠ Sozialversicherung: noch keine ausreichende 9225-Buchung für Q2 2026.',
+                prepared_booking: null,
+            },
+        }, vi.fn());
+
+        expect(screen.getByTestId('ea-sv-missing')).toHaveTextContent('fehlt');
+        expect(screen.queryByRole('button', {name: 'SV-Buchung vorbereiten'})).not.toBeInTheDocument();
     });
 });

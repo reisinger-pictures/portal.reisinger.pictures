@@ -22,6 +22,7 @@ import {
     type EaCreateAssetPayload,
     type EaEntry,
     type EaSettings,
+    type EaSvPreparedBooking,
 } from '../../logic/useEa';
 import EaAnalyticsPanel from './ea/EaAnalyticsPanel';
 import EaAnalyticsMatricesPanel from './ea/EaAnalyticsMatricesPanel';
@@ -31,7 +32,8 @@ import EaAssetGroupsPanel from './ea/EaAssetGroupsPanel';
 import EaAssetsPanel from './ea/EaAssetsPanel';
 import EaDocumentsPanel from './ea/EaDocumentsPanel';
 import EaEntriesPanel from './ea/EaEntriesPanel';
-import EaEntryDialog from './ea/EaEntryDialog';
+import EaEntryDialog, {type EaEntryDraft} from './ea/EaEntryDialog';
+import { kzFromE1a } from './ea/kindCode';
 import EaCorrectionDialog from './ea/EaCorrectionDialog';
 import EaHoursPanel from './ea/EaHoursPanel';
 import EaIncomeTaxPanel from './ea/EaIncomeTaxPanel';
@@ -322,6 +324,8 @@ export default function ManagementEaView() {
     const [searchParams, setSearchParams] = useSearchParams();
     /** D-95: one dedicated dialog per booking type, never a generic booking form. */
     const [entryDialogDirection, setEntryDialogDirection] = useState<'income' | 'expense' | null>(null);
+    /** #179: der SV-Entwurf füllt den normalen Ausgaben-Dialog vor, bucht aber nichts. */
+    const [entryDraft, setEntryDraft] = useState<EaEntryDraft | null>(null);
     /** D-115: a barter is its own booking type with its own dialog. */
     const [isLeistungstauschOpen, setIsLeistungstauschOpen] = useState(false);
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
@@ -518,6 +522,33 @@ export default function ManagementEaView() {
     const monthExpenseLabel = euro(monthExpense);
     const monthPrivateLabel = euro(monthPrivate);
     const signatureStatusText = signatureStatusLabel(signatureStatus);
+
+    /**
+     * #179: Der Entwurf öffnet den normalen Ausgaben-Dialog mit Werten aus der
+     * jahresabhängigen SV-Berechnung. Die Kategorie wird lesend aus dem
+     * Katalog über die Kennzahl 9225 aufgelöst (D-107), damit der Dialog keine
+     * erfundene Art anbietet; fehlt sie, bleibt die Auswahl leer und der
+     * Benutzer entscheidet.
+     */
+    const prepareSvBooking = (prepared: EaSvPreparedBooking) => {
+        const svKind = (reference.data?.expense_kinds ?? [])
+            .find((kind) => kzFromE1a(kind.e1a) === prepared.kz);
+        const quarter = prepared.quarter;
+        const preparedYear = prepared.year;
+        setEntryDraft({
+            month: prepared.month,
+            kindType: svKind?.type ?? '',
+            amountCents: prepared.amount_cents,
+            businessShare: prepared.business_share,
+            description: t`Sozialversicherung Q${quarter} ${preparedYear}`,
+        });
+        setEntryDialogDirection('expense');
+    };
+
+    const closeEntryDialog = () => {
+        setEntryDialogDirection(null);
+        setEntryDraft(null);
+    };
 
     // Functional updater form, as in every other management view: a captured
     // `searchParams` snapshot can be stale when several URL-driven controls are
@@ -837,6 +868,7 @@ export default function ManagementEaView() {
                                 isLoading={summary.isLoading}
                                 error={summary.error}
                                 onRetry={() => void summary.mutate()}
+                                onPrepareSvBooking={prepareSvBooking}
                             />
                         </>
                     )}
@@ -941,7 +973,8 @@ export default function ManagementEaView() {
                             direction={entryDialogDirection}
                             entries={allEntries}
                             reference={reference.data}
-                            onClose={() => setEntryDialogDirection(null)}
+                            draft={entryDraft ?? undefined}
+                            onClose={closeEntryDialog}
                             onCreated={reloadAll}
                         />
                     )}

@@ -12,6 +12,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { kzFromE1a } from './kindCode';
 import { suggestReceiptNo } from './receiptSuggestion';
 
 interface Props {
@@ -23,8 +24,23 @@ interface Props {
     /** #79: existing entries of the year, used for the receipt-number suggestion. */
     entries?: EaEntry[];
     reference?: EaReference;
+    /**
+     * #179: vorbelegter Entwurf (SV-Zahlung) aus der Übersicht. Er füllt nur
+     * das Formular; gespeichert wird erst über „Buchung speichern" und damit
+     * durch dieselbe Serverseite inklusive Monatssperre (D-97, D-104).
+     */
+    draft?: EaEntryDraft;
     onClose: () => void;
     onCreated: () => void;
+}
+
+/** #179: Felder, die ein vorbereiteter Entwurf vorbelegen darf. */
+export interface EaEntryDraft {
+    month: number;
+    kindType: string;
+    amountCents: number;
+    businessShare: number;
+    description: string;
 }
 
 /**
@@ -110,26 +126,23 @@ const DEFAULT_MONTH = 1;
 // The reference table stores descriptive labels such as
 // "9190 - Provisionen und Lizenzen", but `e1a_code` only accepts up to 8
 // characters. Keep the leading KZ digits, mirroring EaAssetController.
-/**
- * EUE-034: `9100 - Waren` → `9100`, aber `E1B 9460 - Mieteinnahmen` → `E1B 9460`.
- * Das E1B-Präfix ist fachlich relevant (E1Statement::codeFor gruppiert danach);
- * führende Ziffern allein würden Mieteinnahmen fälschlich als 9040/E1A buchen.
- */
-const kzFromE1a = (e1a: string | null | undefined): string | null => {
-    const value = e1a?.trim() ?? '';
-    const e1b = /^E1B\s*(\d+)/i.exec(value);
-    if (e1b) return `E1B ${e1b[1]}`;
-    const e1aPrefix = /^E1A\s*(\d+)/i.exec(value);
-    if (e1aPrefix) return e1aPrefix[1];
-    const match = /^\d+/.exec(value);
-    return match ? match[0] : null;
-};
-
 /** D-107: `9100 - Waren` → `Waren`; `E1B 9460 – Mieteinnahmen` → `Mieteinnahmen`. */
 const catalogName = (e1a: string | null | undefined): string =>
     (e1a ?? '').replace(/^\s*(?:E1A|E1B)?\s*\d+\s*[-–—:.]?\s*/i, '').trim();
 
-export default function EaEntryDialog({year, month: selectedMonth, direction, entries, reference, onClose, onCreated}: Props) {
+/**
+ * #179: ganze Cent als deutsches Eingabefeld — reine Ganzzahl-Arithmetik,
+ * kein Float-Runden. `48192` → `481,92`.
+ */
+const euroInputFromCents = (cents: number): string => {
+    const sign = cents < 0 ? '-' : '';
+    const absolute = Math.abs(cents);
+    const euros = Math.trunc(absolute / 100);
+    const remainder = absolute % 100;
+    return `${sign}${euros},${String(remainder).padStart(2, '0')}`;
+};
+
+export default function EaEntryDialog({year, month: selectedMonth, direction, entries, reference, draft, onClose, onCreated}: Props) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -140,16 +153,21 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
     const initialMonth = selectedMonth !== undefined && selectedMonth >= 1 && selectedMonth <= 12
         ? selectedMonth
         : DEFAULT_MONTH;
+    // #179: Ein vorbereiteter Entwurf bestimmt Monat und Startwerte; ohne ihn
+    // bleibt der Dialog bei der Auswahl des Cockpits.
+    const startMonth = draft !== undefined && draft.month >= 1 && draft.month <= 12
+        ? draft.month
+        : initialMonth;
     const {register, control, setValue, getValues, handleSubmit, formState: {errors, isValid}} = useForm<EaEntryFormValues>({
         resolver: zodResolver(eaEntrySchema),
         defaultValues: {
-            month: String(initialMonth),
-            date: dateForMonth(year, initialMonth, '01'),
-            kindType: '',
-            amountEuro: '',
-            businessShare: '100',
-            receiptNo: suggestReceiptNo(list, year, initialMonth),
-            description: '',
+            month: String(startMonth),
+            date: dateForMonth(year, startMonth, '01'),
+            kindType: draft?.kindType ?? '',
+            amountEuro: draft === undefined ? '' : euroInputFromCents(draft.amountCents),
+            businessShare: String(draft?.businessShare ?? 100),
+            receiptNo: suggestReceiptNo(list, year, startMonth),
+            description: draft?.description ?? '',
             paymentMethod: '',
             projectId: '',
             vatKind: '',

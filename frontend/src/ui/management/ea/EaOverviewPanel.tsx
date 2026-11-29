@@ -6,6 +6,7 @@ import {
     EUR_MONTHS,
     type EaSettings,
     type EaSvMonthly,
+    type EaSvPreparedBooking,
     type EaSummary,
 } from '../../../logic/useEa';
 
@@ -33,9 +34,11 @@ interface Props {
     isLoading: boolean;
     error: unknown;
     onRetry: () => void;
+    /** #179: öffnet den normalen Ausgaben-Dialog mit dem SV-Entwurf. */
+    onPrepareSvBooking?: (prepared: EaSvPreparedBooking) => void;
 }
 
-export default function EaOverviewPanel({summary, settings, isLoading, error, onRetry}: Props) {
+export default function EaOverviewPanel({summary, settings, isLoading, error, onRetry, onPrepareSvBooking}: Props) {
     const [customerFilter, setCustomerFilter] = useState('');
     const [projectFilter, setProjectFilter] = useState('');
     const [svModeFilter, setSvModeFilter] = useState('');
@@ -88,6 +91,8 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
     const svMonthly: SvMonthlyRow[] = summary.sv_monthly ?? [];
     const svBaseHint = svMonthly.find((row) => row.base_at_cap_hint)?.base_at_cap_hint;
     const svReminder = summary.sv_reminder;
+    const svPrepared = svReminder?.prepared_booking ?? null;
+    const svOpenQuarters = svReminder?.open_quarters ?? [];
     const insuranceBlocks = summary.insurance_blocks ?? [];
     const afaCard = summary.afa_card;
     const byCustomer = summary.by_customer ?? [];
@@ -130,6 +135,27 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                 <h3 className="font-semibold"><Trans>Sozialversicherung je Monat</Trans></h3>
                 {svReminder?.message && (
                     <p className="alert alert-warning mt-2" role="status">{svReminder.message}</p>
+                )}
+                {svOpenQuarters.length > 0 && (
+                    <ul className="mt-2 space-y-2" data-testid="ea-sv-missing">
+                        {svOpenQuarters.map((quarter) => (
+                            <li key={quarter}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-box border border-warning p-3">
+                                <span className="flex flex-wrap items-center gap-2">
+                                    <span className="badge badge-warning badge-sm"><Trans>fehlt</Trans></span>
+                                    <span>
+                                        <Trans>Sozialversicherung Q{quarter} {year}</Trans>
+                                    </span>
+                                </span>
+                                {svPrepared !== null && svPrepared.quarter === quarter && onPrepareSvBooking && (
+                                    <button type="button" className="btn btn-warning btn-sm"
+                                        onClick={() => onPrepareSvBooking(svPrepared)}>
+                                        <Trans>SV-Buchung vorbereiten</Trans>
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
                 )}
                 {svBaseHint && (
                     <p className="alert alert-info mt-2" role="status">{svBaseHint}</p>

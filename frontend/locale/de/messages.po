@@ -5066,6 +5066,10 @@ msgstr "Fehler: {emailError}"
 msgid "fehlgeschlagen"
 msgstr "fehlgeschlagen"
 
+#: src/ui/management/ea/EaOverviewPanel.tsx
+msgid "fehlt"
+msgstr "fehlt"
+
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Feiertage"
 msgstr "Feiertage"
@@ -9814,6 +9818,20 @@ msgstr "Sortierung"
 msgid "Sozialversicherung je Monat"
 msgstr "Sozialversicherung je Monat"
 
+#. placeholder {0}: prepared.quarter
+#. placeholder {1}: prepared.year
+#: src/ui/management/ManagementEaView.tsx
+#~ msgid "Sozialversicherung Q{0} {1}"
+#~ msgstr "Sozialversicherung Q{0} {1}"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Sozialversicherung Q{quarter} {preparedYear}"
+msgstr "Sozialversicherung Q{quarter} {preparedYear}"
+
+#: src/ui/management/ea/EaOverviewPanel.tsx
+msgid "Sozialversicherung Q{quarter} {year}"
+msgstr "Sozialversicherung Q{quarter} {year}"
+
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Sozialversicherung und Einkommensteuer"
 msgstr "Sozialversicherung und Einkommensteuer"
@@ -10221,6 +10239,10 @@ msgstr "Super-Administratoren sind immer cross-brand (keine Brand-Bindung)."
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "SV-Bereinigung (KZ 9225)"
 msgstr "SV-Bereinigung (KZ 9225)"
+
+#: src/ui/management/ea/EaOverviewPanel.tsx
+msgid "SV-Buchung vorbereiten"
+msgstr "SV-Buchung vorbereiten"
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx

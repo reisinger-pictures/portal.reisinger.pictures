@@ -84,6 +84,51 @@ class EaSvReminderApiTest extends EaBookkeepingTestCase
         $this->assertSame([2], $response->json('sv_reminder.open_quarters'));
     }
 
+    /**
+     * #179: Der Entwurf kommt aus der jahresabhängigen SV-Berechnung — die
+     * Summe der Quartalsmonate 4–6 aus `sv_monthly`, nicht 3885 ct.
+     */
+    public function test_an_open_q2_returns_a_prepared_booking_from_the_year_calculation(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/summary?year=2026');
+        $response->assertOk();
+
+        $prepared = $response->json('sv_reminder.prepared_booking');
+        $this->assertIsArray($prepared);
+        $this->assertSame(2, $prepared['quarter']);
+        $this->assertSame(2026, $prepared['year']);
+        $this->assertSame(6, $prepared['month']);
+        $this->assertSame('expense', $prepared['direction']);
+        $this->assertSame('9225', $prepared['kz']);
+        $this->assertSame(100, $prepared['business_share']);
+
+        $expected = 0;
+        foreach ($response->json('sv_monthly') as $row) {
+            if ($row['month'] >= 4 && $row['month'] <= 6) {
+                $expected += $row['kv_cents'] + $row['pv_cents'] + $row['svs_cents'] + $row['uv_cents'];
+            }
+        }
+
+        $this->assertGreaterThan(0, $expected);
+        $this->assertSame($expected, $prepared['amount_cents']);
+        $this->assertNotSame(3885, $prepared['amount_cents']);
+        $this->assertSame('missing', $response->json('sv_reminder.quarters')[1]['status']);
+    }
+
+    public function test_a_booked_q2_payment_removes_the_prepared_booking(): void
+    {
+        $token = $this->tokenFor();
+        $this->entry(6, 3885, '9225');
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/summary?year=2026');
+        $response->assertOk();
+
+        $this->assertNull($response->json('sv_reminder.prepared_booking'));
+        $this->assertSame('done', $response->json('sv_reminder.quarters')[1]['status']);
+    }
+
     private function entry(int $month, int $cents, string $code): EaEntry
     {
         return EaEntry::create([
