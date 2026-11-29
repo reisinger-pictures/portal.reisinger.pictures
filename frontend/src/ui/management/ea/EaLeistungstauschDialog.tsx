@@ -252,8 +252,9 @@ export default function EaLeistungstauschDialog({
                             <Trans>Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 

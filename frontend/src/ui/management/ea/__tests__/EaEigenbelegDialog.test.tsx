@@ -132,3 +132,21 @@ describe('EaEigenbelegDialog (#89)', () => {
         expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });
 });
+
+describe('EaEigenbelegDialog · Schließen-Konvention (#176)', () => {
+    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={vi.fn()}/>);
+        const dialog = screen.getByTestId('ea-eigenbeleg-dialog');
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+        expect(within(dialog).getAllByRole('button', {name: 'Abbrechen'})).toHaveLength(1);
+
+        await user.click(dismissals[0]);
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+});

@@ -221,8 +221,9 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                             <Trans>Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 

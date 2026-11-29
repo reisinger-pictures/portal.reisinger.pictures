@@ -85,8 +85,15 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
     return (
         <div className="modal modal-open" role="presentation">
             <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
-                 aria-label={t`Eigenbeleg erstellen`} ref={dialogRef}>
-                <h2 className="card-title text-primary"><Trans>Eigenbeleg erstellen</Trans></h2>
+                 aria-label={t`Eigenbeleg erstellen`} ref={dialogRef}
+                 data-testid="ea-month-eigenbeleg-dialog">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h2 className="card-title text-primary"><Trans>Eigenbeleg erstellen</Trans></h2>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
+                    </button>
+                </div>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss.</Trans>
                 </p>
@@ -138,9 +145,6 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                                 <Trans>Eigenbeleg-PDF herunterladen</Trans>
                             </a>
                         )}
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-                            <Trans>Schließen</Trans>
-                        </button>
                         <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>
                             <Trans>Eigenbeleg speichern</Trans>
                         </button>

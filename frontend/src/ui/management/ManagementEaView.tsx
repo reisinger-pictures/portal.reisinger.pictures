@@ -711,7 +711,7 @@ export default function ManagementEaView() {
                             className={isMonthListOpen
                                 ? 'mt-3 lg:mt-0'
                                 : 'mt-3 lg:mt-0 hidden lg:block'}>
-                            <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.</Trans></p>
+                            <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen.</Trans></p>
                             <div className="mt-3 space-y-2">
                                 {monthsWithEntries.length === 0 && (
                                     <p className="text-sm opacity-70"><Trans>Noch keine Buchungen. Legen Sie im Tab Buchungen die erste an.</Trans></p>

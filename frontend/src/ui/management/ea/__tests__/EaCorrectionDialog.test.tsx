@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaInvoiceCorrection, type EaEntry } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -144,5 +144,21 @@ describe('EaCorrectionDialog', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Rechnung nicht gefunden.');
         expect(onCreated).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
+    });
+});
+
+describe('EaCorrectionDialog · Schließen-Konvention (#176)', () => {
+    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByRole('dialog', {name: 'Rechnungskorrektur'});
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+
+        await user.click(dismissals[0]);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });

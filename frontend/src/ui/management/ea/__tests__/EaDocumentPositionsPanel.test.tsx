@@ -136,7 +136,13 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         expect(within(list).getByText(/200,00/)).toBeVisible();
         expect(within(dialog).getByText(/Belegbetrag:.*verteilt:.*offen:/)).toBeVisible();
 
-        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        // #176: dieselbe Ecke wie in den übrigen Dialogen — ein benanntes Icon,
+        // kein beschrifteter Kopf-Knopf.
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+        await user.click(dismissals[0]);
 
         expect(positionsDialog()).not.toBeInTheDocument();
         expect(within(documentRow()).queryByRole('button', {name: 'Beleg aufteilen'})).not.toBeInTheDocument();

@@ -102,8 +102,9 @@ function DocumentPreviewDialog({document, onClose}: DocumentPreviewDialogProps) 
                     <h3 id={titleId} className="text-xl font-semibold">
                         <Trans>Vorschau: {name}</Trans>
                     </h3>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
                 {image ? (
@@ -533,8 +534,9 @@ function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialog
                     <h3 id={titleId} className="text-xl font-semibold">
                         <Trans>Aufteilung: {name}</Trans>
                     </h3>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
                 <DocumentPositions doc={doc} groups={groups}/>

@@ -69,7 +69,12 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
         expect(frame.tagName).toBe('IFRAME');
         expect(frame).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
 
-        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        // #176: ein einziges Schließen, als Icon in der Ecke.
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+        await user.click(dismissals[0]);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 

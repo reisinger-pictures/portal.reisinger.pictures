@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EaAsset, EaPlanYear } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -87,5 +87,25 @@ describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
 
         await user.click(screen.getByTestId('ea-eigenbeleg-detail-edit'));
         expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('EaEigenbelegDetailDialog · Schließen-Konvention (#176)', () => {
+    // #176: der Detaildialog trug „Schließen" doppelt (Kopf und Fuß). Jetzt
+    // schließt nur noch das Icon im Kopf; der Fuß trägt allein „Bearbeiten".
+    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderWithProviders(<EaEigenbelegDetailDialog asset={asset()} plan={plan()} onClose={onClose} onEdit={vi.fn()}/>);
+        const dialog = screen.getByTestId('ea-eigenbeleg-detail-dialog');
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+        expect(within(dialog).getAllByRole('button', {name: 'Bearbeiten'})).toHaveLength(1);
+
+        await user.click(dismissals[0]);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });

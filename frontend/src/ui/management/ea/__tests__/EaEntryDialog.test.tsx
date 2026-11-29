@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaEntry, uploadEaDocument, type EaDocument, type EaEntry, type EaReference } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -719,5 +719,28 @@ describe('EaEntryDialog', () => {
         expect(screen.queryByTestId('ea-sv-receipt')).not.toBeInTheDocument();
         renderSvDialog();
         expect(screen.getByTestId('ea-sv-receipt')).toBeInTheDocument();
+    });
+});
+
+describe('EaEntryDialog · Schließen-Konvention (#176)', () => {
+    // #176: die Ecke trägt in jedem EA-Dialog dasselbe reine Icon; der
+    // beschriftete Ausweg bleibt die Fußzeile („Abbrechen").
+    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderWithProviders(
+            <EaEntryDialog year={2026} direction="expense" entries={[]} reference={reference}
+                onClose={onClose} onCreated={() => {}}/>,
+        );
+        const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+        expect(within(dialog).getAllByRole('button', {name: 'Abbrechen'})).toHaveLength(1);
+
+        await user.click(dismissals[0]);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });

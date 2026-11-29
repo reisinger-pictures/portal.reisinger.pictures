@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     useEaDocuments,
@@ -107,6 +107,24 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(screen.getByTestId('ea-signature-batch-dialog')).toBeVisible();
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument());
+    });
+
+    it('bietet im Sammel-Dialog genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+        const dialog = screen.getByTestId('ea-signature-batch-dialog');
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+        // Die Fußzeile behält ihren beschrifteten Ausweg.
+        expect(within(dialog).getByRole('button', {name: 'Abbrechen'})).toBeVisible();
+
+        await user.click(dismissals[0]);
+        expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument();
     });
 
     it('meldet nach dem Erfolg die Anzahl erfasster Signaturen, die übersprungenen Monate und lädt die Liste neu', async () => {

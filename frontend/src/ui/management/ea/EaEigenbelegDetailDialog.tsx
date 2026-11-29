@@ -49,8 +49,9 @@ export default function EaEigenbelegDetailDialog({
                             <Trans>{assetName} · Jahr {planYear}</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 
@@ -90,9 +91,6 @@ export default function EaEigenbelegDetailDialog({
                 </p>
 
                 <div className="flex flex-wrap justify-end gap-2 mt-6">
-                    <button type="button" className="btn btn-outline" onClick={onClose}>
-                        <Trans>Schließen</Trans>
-                    </button>
                     <button type="button" className="btn btn-primary" onClick={onEdit}
                         data-testid="ea-eigenbeleg-detail-edit">
                         <Trans>Bearbeiten</Trans>

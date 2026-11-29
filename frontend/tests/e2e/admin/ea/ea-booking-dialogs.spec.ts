@@ -27,7 +27,9 @@ test.describe('EA booking dialogs', () => {
         await sidebar.navigateTo('EA Rechnung');
 
         const main = page.getByRole('main');
-        await page.getByRole('tab', { name: 'Buchungen' }).click();
+        // Die EA-Tab-Leiste steht als Geschwister von <main> (D-10 gilt für
+        // Dialoge), deshalb bleibt der Tab-Locator seitenweit.
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
 
         await expect(main.getByRole('button', { name: '+ Ausgabe' })).toBeVisible({ timeout: 20_000 });
         await expect(main.getByRole('button', { name: '+ Einnahme' })).toBeVisible();
@@ -58,7 +60,11 @@ test.describe('EA booking dialogs', () => {
         const income = main.getByRole('dialog', { name: 'Neue Einnahme' });
         await expect(income).toBeVisible();
         await expect(income.getByLabel('Betriebsanteil')).toBeVisible();
-        await income.getByRole('button', { name: 'Schließen' }).click();
+        // #176: genau eine Schließen-Aktion, als Icon in der Ecke.
+        const dismissals = income.getByRole('button', { name: 'Schließen' });
+        await expect(dismissals).toHaveCount(1);
+        await expect(dismissals).toHaveClass(/btn-circle/);
+        await dismissals.click();
         await expect(income).toHaveCount(0);
     });
 

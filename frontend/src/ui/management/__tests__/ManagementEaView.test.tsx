@@ -604,12 +604,12 @@ describe('ManagementEaView', () => {
         expect(screen.getByTestId('location-search')).toHaveTextContent('monat=10');
     });
 
-    it('explains that every month is selectable and badges the booked ones (Test-User-Blocker #3)', () => {
+    it('explains that every month is selectable and marks the booked ones (Test-User-Blocker #3)', () => {
         mockHooks();
 
         renderView();
 
-        expect(screen.getByText('Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.'))
+        expect(screen.getByText('Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen.'))
             .toBeVisible();
     });
 

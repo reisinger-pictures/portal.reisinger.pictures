@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaLeistungstausch, type EaEntry, type EaReference } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -210,5 +210,24 @@ describe('EaLeistungstauschDialog', () => {
             .toHaveTextContent('Der Leistungstausch konnte nicht gespeichert werden.');
         expect(screen.getByRole('dialog', {name: 'Neuer Leistungstausch'})).toBeVisible();
         expect(onClose).not.toHaveBeenCalled();
+    });
+});
+
+describe('EaLeistungstauschDialog · Schließen-Konvention (#176)', () => {
+    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderDialog(onClose);
+        const dialog = screen.getByRole('dialog', {name: 'Neuer Leistungstausch'});
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+
+        await user.click(dismissals[0]);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        // D-114/D-115 bleiben unberührt: der Leistungstausch behält seinen Fußweg.
+        expect(within(dialog).getAllByRole('button', {name: 'Abbrechen'})).toHaveLength(1);
     });
 });

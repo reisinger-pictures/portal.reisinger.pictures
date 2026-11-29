@@ -346,8 +346,12 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                                 : <Trans>Erfassen Sie eine Ausgabe mit Betriebsanteil und Belegnummer.</Trans>}
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    {/* #176: für alle EA-Dialoge gilt dieselbe Ecke — ein reines
+                        Icon mit Namen für Screenreader, die beschriftete
+                        Verwerfen-Aktion steht in der Fußzeile. */}
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 

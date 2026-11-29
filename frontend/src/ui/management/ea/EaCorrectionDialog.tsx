@@ -117,8 +117,9 @@ export default function EaCorrectionDialog({entry, onClose, onCreated}: Props) {
                             <Trans>Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t`Schließen`}>
-                        <Trans>Schließen</Trans>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 

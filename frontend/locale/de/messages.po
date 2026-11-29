@@ -842,8 +842,12 @@ msgid "Alle Modi"
 msgstr "Alle Modi"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen."
-msgstr "Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen."
+#~ msgid "Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen."
+#~ msgstr "Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen."
+msgstr "Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Alle offenen Monate signieren"
@@ -9666,6 +9670,8 @@ msgstr "Schliessen"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaSignatureDialog.tsx
+#: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementContractView.tsx
 msgid "Schließen"
 msgstr "Schließen"

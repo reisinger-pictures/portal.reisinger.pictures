@@ -152,9 +152,15 @@ export default function EaSignatureDialog({
             <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
                  aria-label={t`Signatur erfassen`} ref={dialogRef}
                  data-testid="ea-signature-dialog">
-                <h2 className="card-title text-primary">
-                    <Trans>Signatur für {monthLabel} {year} erfassen</Trans>
-                </h2>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h2 className="card-title text-primary">
+                        <Trans>Signatur für {monthLabel} {year} erfassen</Trans>
+                    </h2>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                        aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
+                    </button>
+                </div>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Mit dem Bestätigen halten Sie die bereits erfolgte externe Signatur dieses Monats fest. Das Portal erzeugt keine Signatur, sondern dokumentiert die vorhandene.</Trans>
                 </p>

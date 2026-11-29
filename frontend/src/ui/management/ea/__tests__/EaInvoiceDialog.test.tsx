@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiUpload } from '../../../../api';
 import {
@@ -192,5 +192,21 @@ describe('EaInvoiceDialog', () => {
         expect(screen.getByText('Bitte einen gültigen Rechnungsbetrag über null angeben')).toBeVisible();
         expect(createEaInvoicePreparation).not.toHaveBeenCalled();
         expect(apiUpload).not.toHaveBeenCalled();
+    });
+});
+
+describe('EaInvoiceDialog · Schließen-Konvention (#176)', () => {
+    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const dialog = screen.getByRole('dialog', {name: 'Rechnung vorbereiten'});
+
+        const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
+        expect(dismissals).toHaveLength(1);
+        expect(dismissals[0]).toHaveClass('btn-circle');
+        expect(dismissals[0]).toHaveTextContent('✕');
+
+        await user.click(dismissals[0]);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });
