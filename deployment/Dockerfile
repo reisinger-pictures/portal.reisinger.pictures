@@ -23,7 +23,9 @@ ARG RUNTIME_UID=1000
 ARG RUNTIME_GID=1000
 
 # System dependencies & PHP extensions (GD, ExifTool, ImageMagick CLI, Tesseract
-# with German language data for advisory receipt OCR, Zip, Intl, DB driver)
+# with German language data for advisory receipt OCR, poppler's pdftoppm for
+# PDF rasterisation — Debian's ImageMagick policy disables the PDF coder, so
+# ImageMagick must not be used for it — Zip, Intl, DB driver)
 RUN apt-get update && apt-get install -y \
     libicu-dev \
     libfreetype6-dev \
@@ -34,6 +36,7 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     libimage-exiftool-perl \
     imagemagick \
+    poppler-utils \
     tesseract-ocr \
     tesseract-ocr-deu \
     --no-install-recommends \

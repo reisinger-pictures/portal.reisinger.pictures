@@ -291,6 +291,22 @@ Endpunkts. Siehe
   und deutschen `{error, action}` abgewiesen. `linked_entry_ids` und diese
   Prüfung nutzen dieselbe brand-scoped Belegnummern-Zuordnung und denselben
   Nachweis-Helfer; fremde IDs bleiben 404.
+- `POST /ea/documents/{id}/ocr` — beratende OCR-Hinweise, ausdrücklich **keine
+  Buchung**: der Aufruf schreibt weder Einträge noch Audit-Einträge und ändert
+  den Beleg nicht. Unterstützt `image/png`, `image/jpeg` und
+  `application/pdf`; bei PDFs wird ausschließlich die **erste Seite** mit
+  poppler (`pdftoppm`, begrenzte lange Kante) gerastert und dann wie ein Bild an
+  Tesseract-deu gegeben, damit Belegnummer und Betrag nicht aus verschiedenen
+  Seiten stammen. Antwort in beiden Fällen
+  `{ocr: {supported: true, text, receipt_no, date, amount_cents}}` mit
+  `null`-fähigen Hinweisen. `supported: false` trägt einen deutschen `reason`
+  und unterscheidet: anderer Dateityp, nicht verfügbare OCR-Umgebung
+  (fehlendes Tesseract, Bild wie PDF), nicht rasterbares PDF (verschlüsselt,
+  beschädigt, poppler fehlt), ein Raster über der Größenobergrenze und eine
+  lesbare PDF-Seite ohne erkennbaren Text.
+  Fremde IDs → 404; ein nicht entschlüsselbarer Beleg → 422
+  (`"Der Beleg kann nicht gelesen werden."`). D-82 steuert die
+  Deployment-Abhängigkeiten.
 - `POST /ea/eigenbelege` — Monats-Eigenbeleg (`year`, `month`, `day`,
   `description`, `amount_cents`, `business_share?`, …). Er erzeugt die Ausgabe
   **und** persistiert den generierten Eigenbeleg als verschlüsseltes

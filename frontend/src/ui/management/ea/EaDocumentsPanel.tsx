@@ -847,7 +847,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                                     />
                                                 )}
                                                 {ocrHints[document.id] && (
-                                                    <span className="block text-xs opacity-70 mt-1">
+                                                    <span data-testid={`ea-document-ocr-${document.id}`} className="block text-xs opacity-70 mt-1">
                                                         {ocrHints[document.id].supported
                                                             ? [
                                                                 ocrHints[document.id].receipt_no,

@@ -12,6 +12,7 @@ use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BrandRegistry;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 class EaDocumentApiTest extends EaBookkeepingTestCase
 {
@@ -152,13 +153,26 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('ocr.amount_cents', 123456);
     }
 
-    public function test_ocr_reports_unsupported_for_pdf_instead_of_failing_the_upload(): void
+    public function test_ocr_returns_advisory_hints_for_a_pdf_receipt(): void
     {
         $token = $this->tokenFor();
+        $seen = [];
+        $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            static function (string $bytes) use (&$seen): string {
+                $seen['runner'] = $bytes;
+
+                return "Beleg Nr: R-2026-77\n02.06.2026\nGesamt 42,50 €";
+            },
+            static function (string $bytes) use (&$seen): array {
+                $seen['rasteriser'] = $bytes;
+
+                return ['png' => "\x89PNG raster page 1", 'failure' => null];
+            },
+        ));
         $upload = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
-            'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+            'file' => UploadedFile::fake()->createWithContent('beleg.pdf', '%PDF-1.4 OCR-Beleg'),
             'year' => 2026,
-            'month' => 5,
+            'month' => 6,
             'receipt_no' => 'R-OCR-PDF',
         ]);
         $id = $upload->json('document.id');
@@ -166,7 +180,127 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         $response = $this->withHeaders($this->bearer($token))->postJson("/api/management/ea/documents/{$id}/ocr");
 
         $response->assertOk();
+        $response->assertJsonPath('ocr.supported', true);
+        $response->assertJsonPath('ocr.receipt_no', 'R-2026-77');
+        $response->assertJsonPath('ocr.date', '2026-06-02');
+        $response->assertJsonPath('ocr.amount_cents', 4250);
+
+        // Der Rasteriser bekommt die entschlüsselten PDF-Bytes, Tesseract die
+        // PNG-Bytes — nicht umgekehrt.
+        $this->assertSame('%PDF-1.4 OCR-Beleg', $seen['rasteriser']);
+        $this->assertSame("\x89PNG raster page 1", $seen['runner']);
+
+        // Beratend heißt: kein Schreibpfad. Nur der Upload-Audit-Eintrag existiert,
+        // keine Buchung, kein weiterer Audit-Eintrag und kein geänderter Beleg.
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_audit_logs', 1);
+        $document = EaDocument::forCurrentBrand()->findOrFail($id);
+        $this->assertSame('uploaded', $document->status);
+        $this->assertSame('R-OCR-PDF', $document->receipt_no);
+        Storage::disk('local')->assertExists($document->storage_path);
+    }
+
+    public function test_ocr_reports_a_pdf_specific_reason_when_the_pdf_cannot_be_processed(): void
+    {
+        $token = $this->tokenFor();
+        $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            static fn (string $bytes): string => 'unreachable',
+            static fn (string $bytes): array => ['png' => null, 'failure' => 'raster'],
+        ));
+        $upload = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-OCR-PDF-KAPUTT',
+        ]);
+        $id = $upload->json('document.id');
+
+        $response = $this->withHeaders($this->bearer($token))->postJson("/api/management/ea/documents/{$id}/ocr");
+
+        $response->assertOk();
         $response->assertJsonPath('ocr.supported', false);
+        $reason = (string) $response->json('ocr.reason');
+        $this->assertStringContainsString('PDF-Beleg', $reason);
+        $this->assertStringContainsString('verschlüsselt oder beschädigt', $reason);
+        $this->assertStringNotContainsString('OCR ist nur für Bildbelege', $reason);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_audit_logs', 1);
+    }
+
+    public function test_ocr_reports_a_truthful_reason_for_a_readable_pdf_without_text(): void
+    {
+        $token = $this->tokenFor();
+        $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            static fn (string $bytes): ?string => null,
+            static fn (string $bytes): array => ['png' => "\x89PNG raster page 1", 'failure' => null],
+        ));
+        $upload = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-OCR-PDF-LEER',
+        ]);
+        $id = $upload->json('document.id');
+
+        $response = $this->withHeaders($this->bearer($token))->postJson("/api/management/ea/documents/{$id}/ocr");
+
+        $response->assertOk();
+        $response->assertJsonPath('ocr.supported', false);
+        $reason = (string) $response->json('ocr.reason');
+        $this->assertStringContainsString('keinen erkennbaren Text', $reason);
+        $this->assertStringNotContainsString('verschlüsselt oder beschädigt', $reason);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_audit_logs', 1);
+    }
+
+    public function test_ocr_reports_a_missing_ocr_environment_for_a_readable_pdf(): void
+    {
+        $token = $this->tokenFor();
+        $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            static fn (string $bytes): string => throw new RuntimeException('tesseract not installed'),
+            static fn (string $bytes): array => ['png' => "\x89PNG raster page 1", 'failure' => null],
+        ));
+        $upload = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-OCR-PDF-UMGEBUNG',
+        ]);
+        $id = $upload->json('document.id');
+
+        $response = $this->withHeaders($this->bearer($token))->postJson("/api/management/ea/documents/{$id}/ocr");
+
+        $response->assertOk();
+        $response->assertJsonPath('ocr.supported', false);
+        $response->assertJsonPath('ocr.reason', 'OCR ist in dieser Umgebung nicht verfügbar.');
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_audit_logs', 1);
+    }
+
+    public function test_ocr_reports_a_too_large_raster_with_its_own_reason(): void
+    {
+        $token = $this->tokenFor();
+        $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            static fn (string $bytes): string => 'unreachable',
+            static fn (string $bytes): array => ['png' => null, 'failure' => 'too_large'],
+        ));
+        $upload = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-OCR-PDF-GROSS',
+        ]);
+        $id = $upload->json('document.id');
+
+        $response = $this->withHeaders($this->bearer($token))->postJson("/api/management/ea/documents/{$id}/ocr");
+
+        $response->assertOk();
+        $response->assertJsonPath('ocr.supported', false);
+        $reason = (string) $response->json('ocr.reason');
+        $this->assertStringContainsString('zu groß für OCR', $reason);
+        $this->assertStringNotContainsString('verschlüsselt oder beschädigt', $reason);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_audit_logs', 1);
     }
 
     public function test_duplicate_upload_is_idempotent(): void

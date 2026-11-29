@@ -198,21 +198,28 @@ class EaDocumentController extends Controller
     }
 
     /**
-     * D-82: beratende OCR-Hinweise für einen bereits hochgeladenen Bildbeleg.
+     * D-82: beratende OCR-Hinweise für einen bereits hochgeladenen Beleg.
      *
      * Der Endpunkt ändert nichts am Beleg und liefert keine URL oder Pfade.
-     * PDFs werden nicht verarbeitet (Tesseract liest keine PDFs); fehlende
-     * Sprachdaten führen zu `supported: false`, nicht zu einem Upload-Fehler.
+     * Bilder gehen direkt an Tesseract; PDFs werden auf die erste Seite
+     * gerastert (poppler) und dann gleich behandelt. Nur diese Seite speist
+     * `hints()`, damit Belegnummer und Betrag aus demselben Belegzusammenhang
+     * stammen. Verschlüsselte/beschädigte PDFs, fehlende Werkzeuge, ein zu
+     * großes Raster und eine lesbare Seite ohne erkannten Text führen zu
+     * `supported: false` mit je einem fachlich passenden Grund, nicht zu einem
+     * Upload-Fehler.
      */
     public function ocr(EaReceiptOcrService $ocr, int $id): JsonResponse
     {
         $document = EaDocument::forCurrentBrand()->findOrFail($id);
 
-        if (! in_array($document->mime_type, ['image/png', 'image/jpeg'], true)) {
+        $isPdf = $document->mime_type === 'application/pdf';
+
+        if (! $isPdf && ! in_array($document->mime_type, ['image/png', 'image/jpeg'], true)) {
             return response()->json([
                 'ocr' => [
                     'supported' => false,
-                    'reason' => 'OCR ist nur für Bildbelege (PNG/JPEG) verfügbar.',
+                    'reason' => 'OCR ist nur für Bildbelege (PNG/JPEG) und PDF-Belege verfügbar.',
                 ],
             ]);
         }
@@ -227,13 +234,30 @@ class EaDocumentController extends Controller
             abort(422, 'Der Beleg kann nicht gelesen werden.');
         }
 
-        $text = $ocr->recognise($bytes);
+        $text = null;
+        $pdfFailure = null;
+
+        if ($isPdf) {
+            $inspection = $ocr->inspectPdf($bytes);
+            $text = $inspection['text'];
+            $pdfFailure = $inspection['failure'];
+        } else {
+            $text = $ocr->recognise($bytes);
+        }
 
         if ($text === null) {
+            $reason = match (true) {
+                $pdfFailure === 'too_large' => 'Das gerasterte Belegbild ist zu groß für OCR. Bitte prüfen Sie den Beleg manuell.',
+                $pdfFailure === 'environment' => 'OCR ist in dieser Umgebung nicht verfügbar.',
+                $pdfFailure === 'no_text' => 'Die erste Seite des PDF-Belegs enthält keinen erkennbaren Text. Die Hinweise bleiben beratend — bitte prüfe den Beleg manuell.',
+                $isPdf => 'Für diesen PDF-Beleg ist kein OCR-Text verfügbar: das Dokument ist verschlüsselt oder beschädigt, oder die PDF-Verarbeitung fehlt in dieser Umgebung.',
+                default => 'OCR ist in dieser Umgebung nicht verfügbar.',
+            };
+
             return response()->json([
                 'ocr' => [
                     'supported' => false,
-                    'reason' => 'OCR ist in dieser Umgebung nicht verfügbar.',
+                    'reason' => $reason,
                 ],
             ]);
         }

@@ -5,47 +5,211 @@ declare(strict_types=1);
 namespace App\Services\Ea;
 
 use Closure;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
- * EAR · beratende OCR-Hinweise aus Belegbildern (D-82).
+ * EAR · beratende OCR-Hinweise aus Belegbildern und PDF-Belegen (D-82).
  *
  * Die Erkennung läuft lokal über Tesseract mit deutschen Sprachdaten im
- * Deployment-Image. Das Ergebnis ist ausschließlich ein Vorschlag: es wird
- * nie in Buchungen übernommen und überschreibt keine serverseitigen Werte.
- * Ist Tesseract in einer Umgebung nicht vorhanden, liefert `recognise()` null
- * und der Endpunkt meldet OCR als nicht verfügbar — ein Upload darf daran
- * nicht scheitern.
+ * Deployment-Image. PDFs werden vorher mit poppler (`pdftoppm`) rasterisiert;
+ * ImageMagick ist dafür ungeeignet, weil Debian den PDF-Coder per Policy
+ * deaktiviert. Das Ergebnis ist ausschließlich ein Vorschlag: es wird nie in
+ * Buchungen übernommen und überschreibt keine serverseitigen Werte. Fehlt
+ * Tesseract oder poppler in einer Umgebung, liefern `recognise()` /
+ * `recognisePdf()` null und der Endpunkt meldet OCR als nicht verfügbar — ein
+ * Upload darf daran nicht scheitern.
  */
 final class EaReceiptOcrService
 {
     private const TIMEOUT_SECONDS = 20;
 
+    /** Lange Kante der Rasterung; die einzige Auflösungssteuerung, sie begrenzt Speicher/CPU. */
+    private const PDF_SCALE_TO = 3000;
+
+    /** Obergrenze für die gerasterte PNG-Datei, bevor sie in den Speicher gelesen wird. */
+    public const MAX_RASTER_BYTES = 12 * 1024 * 1024;
+
     /**
      * @param  (Closure(string): string|null)|null  $runner  nur für Tests; ohne Runner wird Tesseract aufgerufen
+     * @param  (Closure(string): array{png: string|null, failure: 'raster'|'too_large'|null})|null  $rasteriser  nur für Tests; ohne Rasteriser wird pdftoppm aufgerufen
      */
-    public function __construct(private readonly ?Closure $runner = null) {}
+    public function __construct(
+        private readonly ?Closure $runner = null,
+        private readonly ?Closure $rasteriser = null,
+    ) {}
 
+    /** Rückwärtskompatibler Wrapper: null bei fehlendem Text oder fehlender Umgebung. */
     public function recognise(string $bytes): ?string
     {
-        if ($this->runner !== null) {
-            return ($this->runner)($bytes);
-        }
+        return $this->runTesseract($bytes)['text'];
+    }
 
-        $process = new Process(['tesseract', 'stdin', 'stdout', '-l', 'deu']);
-        $process->setInput($bytes);
-        $process->setTimeout(self::TIMEOUT_SECONDS);
-
+    /**
+     * Tesseract-Ergebnis mit unterscheidbarer Ursache: fehlende/kaputte
+     * Werkzeuge (`environment`) sind kein „kein Text erkannt" (`no_text`).
+     *
+     * @return array{text: string|null, failure: 'environment'|'no_text'|null}
+     */
+    private function runTesseract(string $bytes): array
+    {
         try {
+            if ($this->runner !== null) {
+                $text = ($this->runner)($bytes);
+
+                return ['text' => $text, 'failure' => $text === null ? 'no_text' : null];
+            }
+
+            $process = new Process(['tesseract', 'stdin', 'stdout', '-l', 'deu']);
+            $process->setInput($bytes);
+            $process->setTimeout(self::TIMEOUT_SECONDS);
             $process->mustRun();
         } catch (Throwable) {
-            return null;
+            return ['text' => null, 'failure' => 'environment'];
         }
 
         $text = trim($process->getOutput());
 
-        return $text === '' ? null : $text;
+        return $text === '' ? ['text' => null, 'failure' => 'no_text'] : ['text' => $text, 'failure' => null];
+    }
+
+    /**
+     * PDF-Beleg: erste Seite rastern, dann denselben Tesseract-Pfad nutzen.
+     *
+     * Bewusst nur die erste Seite: `hints()` nimmt den letzten €-Betrag des
+     * Textes, eine mehrseitige Sammlung würde also Belegnummer von Seite 1 mit
+     * dem Betrag einer späteren Seite paaren. Verschlüsselte oder beschädigte
+     * PDFs liefern null; der Endpunkt antwortet dann mit `supported: false`.
+     */
+    public function recognisePdf(string $bytes): ?string
+    {
+        return $this->inspectPdf($bytes)['text'];
+    }
+
+    /**
+     * Wie `recognisePdf()`, aber mit unterscheidbarer Fehlerursache:
+     * `raster` (verschlüsselt, beschädigt, poppler fehlt), `too_large`
+     * (gültiges, aber zu großes Raster), `environment` (Tesseract fehlt/kaputt)
+     * oder `no_text` (gelesene Seite ohne erkennbaren Text).
+     *
+     * @return array{text: string|null, failure: 'raster'|'too_large'|'environment'|'no_text'|null}
+     */
+    public function inspectPdf(string $bytes): array
+    {
+        $raster = $this->rasteriser !== null
+            ? ($this->rasteriser)($bytes)
+            : $this->rasteriseFirstPage($bytes);
+
+        if ($raster['png'] === null || $raster['png'] === '') {
+            return ['text' => null, 'failure' => $raster['failure'] ?? 'raster'];
+        }
+
+        $tesseract = $this->runTesseract($raster['png']);
+
+        return ['text' => $tesseract['text'], 'failure' => $tesseract['failure']];
+    }
+
+    /**
+     * Gepinnte pdftoppm-Argumente: nur Seite 1, ohne Passwort-Prompt (stdin
+     * trägt die PDF-Bytes), PNG-Ausgabe. `-scale-to` ist die einzige
+     * Auflösungssteuerung; `-r` wäre daneben irreführend.
+     *
+     * @return list<string>
+     */
+    public static function rasterCommand(string $prefix): array
+    {
+        return [
+            'pdftoppm',
+            '-f', '1',
+            '-l', '1',
+            '-scale-to', (string) self::PDF_SCALE_TO,
+            '-png',
+            '-singlefile',
+            '-',
+            $prefix,
+        ];
+    }
+
+    /** `-singlefile` schreibt genau eine Datei: `<prefix>.png`. */
+    public static function rasterOutputPath(string $prefix): string
+    {
+        return $prefix.'.png';
+    }
+
+    /**
+     * Rasterdatei prüfen und erst dann lesen, wenn sie die Obergrenze einhält.
+     *
+     * @return array{png: string|null, failure: 'raster'|'too_large'|null}
+     */
+    public static function rasterFileResult(string $pngPath): array
+    {
+        if (! is_file($pngPath)) {
+            return ['png' => null, 'failure' => 'raster'];
+        }
+
+        clearstatcache(true, $pngPath);
+        $size = filesize($pngPath);
+
+        if ($size === false || $size === 0) {
+            return ['png' => null, 'failure' => 'raster'];
+        }
+
+        if ($size > self::MAX_RASTER_BYTES) {
+            return ['png' => null, 'failure' => 'too_large'];
+        }
+
+        $png = file_get_contents($pngPath);
+
+        return $png === false || $png === ''
+            ? ['png' => null, 'failure' => 'raster']
+            : ['png' => $png, 'failure' => null];
+    }
+
+    /**
+     * Erste PDF-Seite rastern; `raster` bei fehlendem poppler, Passwort oder
+     * Defekt, `too_large` bei einem Raster über MAX_RASTER_BYTES.
+     *
+     * @return array{png: string|null, failure: 'raster'|'too_large'|null}
+     */
+    private function rasteriseFirstPage(string $bytes): array
+    {
+        $prefix = tempnam(sys_get_temp_dir(), 'ea-ocr-');
+
+        if ($prefix === false) {
+            return ['png' => null, 'failure' => 'raster'];
+        }
+
+        // tempnam legt eine Platzhalterdatei an; pdftoppm braucht nur den
+        // eindeutigen Präfix. Die PDF-Bytes gehen über stdin, damit keine
+        // Klartextdatei in /tmp liegt.
+        self::removeTempFile($prefix);
+
+        $pngPath = self::rasterOutputPath($prefix);
+
+        try {
+            $process = new Process(self::rasterCommand($prefix));
+            $process->setInput($bytes);
+            $process->setTimeout(self::TIMEOUT_SECONDS);
+            $process->mustRun();
+
+            return self::rasterFileResult($pngPath);
+        } catch (Throwable) {
+            return ['png' => null, 'failure' => 'raster'];
+        } finally {
+            self::removeTempFile($pngPath);
+        }
+    }
+
+    private static function removeTempFile(string $path): void
+    {
+        if (! is_file($path)) {
+            return;
+        }
+
+        if (! @unlink($path)) {
+            Log::warning('EA-OCR: temporäre Rasterdatei konnte nicht entfernt werden.', ['path' => $path]);
+        }
     }
 
     /**

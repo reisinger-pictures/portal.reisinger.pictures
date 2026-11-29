@@ -1418,7 +1418,7 @@ export function uploadSignedEaDocument(id: number, file: File): Promise<EaDocume
     return apiUpload<EaDocumentResponse>(`/api/management/ea/documents/${id}/signed`, body);
 }
 
-/** D-82: beratende OCR-Hinweise aus einem Belegbild (nie eine Buchung). */
+/** D-82: beratende OCR-Hinweise aus einem Belegbild oder PDF-Beleg (nie eine Buchung). */
 export interface EaOcrHints {
     supported: boolean;
     reason?: string;

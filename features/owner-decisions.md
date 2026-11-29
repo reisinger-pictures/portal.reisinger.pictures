@@ -414,6 +414,8 @@ The owner chose on 2026-11-23 this flow: the portal produces the PDF, the user *
 
 The owner approved on 2026-11-23 adding the German Tesseract language data (`tesseract-deu`) to the deployment image so receipt OCR can be implemented. The dependency change belongs in the deployment image definition, not in application code; OCR results remain advisory metadata and never override bookings or server-authoritative values.
 
+**2026-11-29 — poppler-utils for PDF rasterisation:** the owner approved `poppler-utils` (`pdftoppm`) for the same deployment image so PDF receipts can be rasterised before Tesseract (#160). Debian's ImageMagick policy disables the PDF coder, so ImageMagick is not used for PDF rasterisation.
+
 ### D-83: Migrations approved for travel persistence and the WEB data model
 
 The owner approved on 2026-11-23 new database migrations for (a) travel-trip persistence so the existing travel-domain units reach a product path, and (b) the WEB data model (`business_share`, `expense_kind`, `supplier`, `WE*` receipt numbers, required fields). The general [migration policy](../backend/AGENTS.md) stays in force: each migration needs a documented schema, backfill and rollback decision before it is written; deployed migrations are never modified; required seeding follows the backend rules.
