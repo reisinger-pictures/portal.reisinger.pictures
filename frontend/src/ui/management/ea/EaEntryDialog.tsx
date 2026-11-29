@@ -33,6 +33,12 @@ interface Props {
      * durch dieselbe Serverseite inklusive Monatssperre (D-97, D-104).
      */
     draft?: EaEntryDraft;
+    /**
+     * #168: the brand's `default_business_share` from `GET /ea/settings`. It is
+     * the proposal for a new booking until a category with its own catalog
+     * default is chosen, and never overrides a typed value.
+     */
+    defaultBusinessShare?: number;
     onClose: () => void;
     onCreated: () => void;
 }
@@ -150,7 +156,17 @@ const euroInputFromCents = (cents: number): string => {
     return `${sign}${euros},${String(remainder).padStart(2, '0')}`;
 };
 
-export default function EaEntryDialog({year, month: selectedMonth, direction, entries, reference, draft, onClose, onCreated}: Props) {
+export default function EaEntryDialog({
+    year,
+    month: selectedMonth,
+    direction,
+    entries,
+    reference,
+    draft,
+    defaultBusinessShare = 100,
+    onClose,
+    onCreated,
+}: Props) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -184,7 +200,10 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
             date: dateForMonth(year, startMonth, '01'),
             kindType: draft?.kindType ?? '',
             amountEuro: draft === undefined ? '' : euroInputFromCents(draft.amountCents),
-            businessShare: String(draft?.businessShare ?? 100),
+            // #168: der gespeicherte Standard-Betriebsanteil ist der Vorschlag
+            // für die neue Buchung; die Katalogvorgabe der Art hat Vorrang,
+            // sobald eine Art mit eigenem Anteil gewählt ist (D-110).
+            businessShare: String(draft?.businessShare ?? defaultBusinessShare),
             receiptNo: suggestReceiptNo(list, year, startMonth, direction),
             description: draft?.description ?? '',
             paymentMethod: '',
@@ -231,7 +250,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
         const kind = kinds.find((candidate) => candidate.type === type);
         setValue('kindType', type, {shouldValidate: true});
         if (!shareEdited) {
-            setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
+            setValue('businessShare', String(kind?.share_percent ?? defaultBusinessShare), {shouldValidate: true});
         }
     };
 

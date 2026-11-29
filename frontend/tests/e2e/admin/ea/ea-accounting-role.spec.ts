@@ -60,6 +60,43 @@ test.describe('Accounting role (D-98)', () => {
         await expect(page.getByRole('heading', { name: /Einnahmen Ausgaben Rechnung ·/, level: 1 })).toBeVisible();
     });
 
+    // #168: die EAR-Einstellungen und die Arten sind super_admin-exklusiv
+    // (`PUT /ea/settings`, `PUT /ea/kinds`). Vorher rendeten beide Formulare
+    // bedienbar und der Server antwortete erst beim Speichern mit 403 — im
+    // Cockpit sah das aus wie "nichts passiert".
+    test('liest die EAR-Einstellungen, kann sie aber nicht ändern (#168)', { tag: ['@feature:ea'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        await auth.login(accounting.email, accounting.password);
+        await sidebar.navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        // Die EA-Tab-Leiste ist ein Geschwister von <main>; D-10 scoped Dialoge,
+        // nicht die Leiste.
+        await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();
+
+        await expect(main.getByTestId('ea-settings-readonly'))
+            .toContainText('Nur Super-Admins können die EAR-Einstellungen ändern');
+        await expect(main.getByLabel('Standard-Betriebsanteil (%)')).toBeDisabled();
+        await expect(main.getByLabel('SV-Modus')).toBeDisabled();
+        await expect(main.getByRole('button', { name: 'Einstellungen speichern' })).toBeDisabled();
+
+        await expect(main.getByTestId('ea-kinds-readonly'))
+            .toContainText('Nur Super-Admins können die Arten ändern');
+        await expect(main.getByRole('button', { name: 'Arten speichern' })).toBeDisabled();
+
+        // Sichtbar bleiben die Werte: gesperrt, nicht versteckt.
+        await expect(main.getByRole('heading', { name: 'EAR-Einstellungen' })).toBeVisible();
+
+        // Derselbe Fall im Auswertungen-Tab: `PUT /ea/settings/payment-opening-balances`
+        // ist ebenfalls super_admin-exklusiv.
+        await page.getByRole('tab', { name: 'Auswertungen', exact: true }).click();
+        await expect(main.getByTestId('ea-opening-balances-readonly'))
+            .toContainText('Nur Super-Admins können die Startsaldi ändern');
+        await expect(main.getByRole('textbox', { name: /^Startsaldo / }).first()).toBeDisabled();
+        await expect(main.getByRole('button', { name: 'Startsaldi speichern' })).toBeDisabled();
+    });
+
     test('wird von reinen Admin-Routen auf das Portal umgeleitet', { tag: ['@feature:ea'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         await auth.login(accounting.email, accounting.password);

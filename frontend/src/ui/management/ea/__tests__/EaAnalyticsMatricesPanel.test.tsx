@@ -10,8 +10,33 @@ import {
     useEaIncomeTypeAnalytics,
     useEaPaymentReconciliation,
 } from '../../../../logic/useEa';
+import {usePermissions, type Permissions} from '../../../../logic/usePermissions';
 import {renderWithProviders} from '../../../../test-setup';
 import EaAnalyticsMatricesPanel from '../EaAnalyticsMatricesPanel';
+
+// #168: das Startsaldi-Formular liest die Rolle; Vorgabe ist der Super-Admin.
+vi.mock('../../../../logic/usePermissions', () => ({
+    usePermissions: vi.fn(),
+}));
+
+function permissions(isSuperAdmin: boolean): Permissions {
+    return {
+        isStaff: true,
+        isSuperAdmin,
+        isAdmin: isSuperAdmin,
+        isPhotographer: false,
+        isOrgAdmin: false,
+        canEditMetadata: false,
+        isPowerUser: false,
+        canAccessB2BFeatures: true,
+        canAccessProjectsBoard: isSuperAdmin,
+        canAccessProductionBoard: isSuperAdmin,
+        showOrgsSection: true,
+        showCRM: true,
+        showInvoicing: true,
+        showPayouts: isSuperAdmin,
+    };
+}
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -132,10 +157,11 @@ describe('EaAnalyticsMatricesPanel', () => {
         vi.mocked(saveEaPaymentOpeningBalances).mockResolvedValue(undefined);
     });
 
-    function renderPanel() {
+    function renderPanel(isSuperAdmin = true) {
         vi.mocked(useEaIncomeTypeAnalytics).mockReturnValue(swrResult(incomeMatrix));
         vi.mocked(useEaExpenseTypeAnalytics).mockReturnValue(swrResult(expenseMatrix));
         vi.mocked(useEaPaymentReconciliation).mockReturnValue(swrResult(paymentData));
+        vi.mocked(usePermissions).mockReturnValue(permissions(isSuperAdmin));
         return renderWithProviders(<EaAnalyticsMatricesPanel year={2026}/>);
     }
 
@@ -212,6 +238,22 @@ describe('EaAnalyticsMatricesPanel', () => {
             Bar: 123456,
             Bankkonto: null,
         }));
+    });
+
+    it('rendert die Startsaldi für Nicht-Super-Admins nur lesbar (#168)', async () => {
+        const user = userEvent.setup();
+        renderPanel(false);
+
+        expect(screen.getByTestId('ea-opening-balances-readonly'))
+            .toHaveTextContent('Nur Super-Admins können die Startsaldi ändern');
+        const input = screen.getByRole('textbox', {name: 'Startsaldo Bar'});
+        expect(input).toBeDisabled();
+        expect(input).toHaveValue('100,00');
+
+        const save = screen.getByRole('button', {name: 'Startsaldi speichern'});
+        expect(save).toBeDisabled();
+        await user.click(save);
+        expect(saveEaPaymentOpeningBalances).not.toHaveBeenCalled();
     });
 
     it('shows a save error when the write fails', async () => {

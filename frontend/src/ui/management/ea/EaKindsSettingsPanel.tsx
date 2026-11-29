@@ -19,6 +19,7 @@ import {
     type EaKindLists,
     type EaReference,
 } from '../../../logic/useEa';
+import { usePermissions } from '../../../logic/usePermissions';
 
 interface KindRowValues {
     type: string;
@@ -209,12 +210,14 @@ interface KindListSectionProps {
     register: UseFormRegister<KindsFormValues>;
     setValue: UseFormSetValue<KindsFormValues>;
     errors: FieldErrors<KindsFormValues>;
+    /** #168: Schreiben ist super_admin-exklusiv; sonst ist die Liste nur lesbar. */
+    disabled?: boolean;
     onAdd: () => void;
     onRemove: (index: number) => void;
 }
 
 function KindListSection({
-    legend, direction, rows, values, kzOptions, register, setValue, errors, onAdd, onRemove,
+    legend, direction, rows, values, kzOptions, register, setValue, errors, disabled = false, onAdd, onRemove,
 }: KindListSectionProps) {
     const label = direction === 'expense' ? t`Ausgaben` : t`Einnahmen`;
     const rowErrors = direction === 'expense' ? errors.expense : errors.income;
@@ -244,6 +247,7 @@ function KindListSection({
                                 className="input input-bordered input-sm"
                                 aria-label={t`Art ${position} (${label})`}
                                 {...register(`${direction}.${index}.type`)}
+                                disabled={disabled}
                                 required
                             />
                             {hasLegacyShareSuffix(currentType) && (
@@ -260,6 +264,7 @@ function KindListSection({
                             <select
                                 className="select select-bordered select-sm"
                                 aria-label={t`E1a-Kennzahl ${position} (${label})`}
+                                disabled={disabled}
                                 {...register(`${direction}.${index}.e1a`, {
                                     // Eine Vorgabe-Nutzungsdauer gilt nur für AfA-
                                     // Kennzahlen; beim Wechsel weg davon wird sie
@@ -287,6 +292,7 @@ function KindListSection({
                                 className="input input-bordered input-sm"
                                 aria-label={t`Betriebsanteil ${position} (${label})`}
                                 {...register(`${direction}.${index}.share`)}
+                                disabled={disabled}
                                 required
                             />
                             {rowErrors?.[index]?.share?.message && (
@@ -303,6 +309,7 @@ function KindListSection({
                                     className="input input-bordered input-sm"
                                     aria-label={t`Nutzungsdauer ${position} (${label})`}
                                     {...register(`${direction}.${index}.life`)}
+                                    disabled={disabled}
                                 />
                                 {rowErrors?.[index]?.life?.message && (
                                     <span className="text-error-strong text-xs mt-1">{rowErrors[index].life?.message}</span>
@@ -314,6 +321,7 @@ function KindListSection({
                                 type="button"
                                 className="btn btn-ghost btn-sm text-error-strong"
                                 onClick={() => onRemove(index)}
+                                disabled={disabled}
                                 aria-label={t`Art ${position} (${label}) entfernen`}
                             >
                                 <span className="iconify mdi--delete" aria-hidden="true"/> <Trans>Kategorie entfernen</Trans>
@@ -330,6 +338,7 @@ function KindListSection({
                 type="button"
                 className="btn btn-outline btn-sm mt-3"
                 onClick={onAdd}
+                disabled={disabled}
                 aria-label={direction === 'expense' ? t`Ausgaben-Art hinzufügen` : t`Einnahmen-Art hinzufügen`}
             >
                 <span className="iconify mdi--plus" aria-hidden="true"/> <Trans>Kategorie hinzufügen</Trans>
@@ -341,10 +350,11 @@ function KindListSection({
 interface KindsFormProps {
     initial: EaKindLists;
     kzOptions: {expense: KzOption[]; income: KzOption[]};
+    canEdit: boolean;
     onSaved: (success: boolean) => void;
 }
 
-function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
+function EaKindsForm({initial, kzOptions, canEdit, onSaved}: KindsFormProps) {
     const [isSaving, setIsSaving] = useState(false);
     const {register, control, handleSubmit, setValue, formState: {errors, isValid}} = useForm<KindsFormValues>({
         resolver: zodResolver(createKindsSchema()),
@@ -364,6 +374,7 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
     const hasDuplicates = hasDuplicateTypes(expenseValues) || hasDuplicateTypes(incomeValues);
 
     const submit = async (values: KindsFormValues) => {
+        if (!canEdit) return;
         if (isSaving || hasDuplicateTypes(values.expense) || hasDuplicateTypes(values.income)) return;
         setIsSaving(true);
         try {
@@ -402,6 +413,7 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
                 register={register}
                 setValue={setValue}
                 errors={errors}
+                disabled={!canEdit}
                 onAdd={() => expense.append({...EMPTY_ROW})}
                 onRemove={expense.remove}
             />
@@ -414,6 +426,7 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
                 register={register}
                 setValue={setValue}
                 errors={errors}
+                disabled={!canEdit}
                 onAdd={() => income.append({...EMPTY_ROW})}
                 onRemove={income.remove}
             />
@@ -422,13 +435,20 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
                 <Trans>Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten.</Trans>
             </p>
 
+            {!canEdit && (
+                <p className="alert alert-info text-sm" role="note" data-testid="ea-kinds-readonly">
+                    <Trans>Nur Super-Admins können die Arten ändern. Die gespeicherten Arten gelten weiterhin für alle Buchungen.</Trans>
+                </p>
+            )}
+
             {hasDuplicates && (
                 <p className="alert alert-error" role="alert">
                     <Trans>Doppelte Arten sind nicht erlaubt. Bitte fassen Sie die Einträge je Richtung zusammen.</Trans>
                 </p>
             )}
 
-            <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || hasDuplicates || isSaving}>
+            <button type="submit" className="btn btn-primary btn-sm"
+                disabled={!canEdit || !isValid || hasDuplicates || isSaving}>
                 <Trans>Arten speichern</Trans>
             </button>
         </form>
@@ -436,6 +456,10 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
 }
 
 export default function EaKindsSettingsPanel({onKindsSaved}: {onKindsSaved?: () => void} = {}) {
+    // #168: `PUT /ea/kinds` ist super_admin-exklusiv. Vorher rendete das
+    // Formular für jede EA-Rolle bedienbar und der Server antwortete mit einer
+    // generischen 403 — im Cockpit sah das aus wie "nichts passiert".
+    const {isSuperAdmin} = usePermissions();
     const kinds = useEaKinds();
     const reference = useEaReference();
     const [message, setMessage] = useState<{kind: 'success' | 'error'; text: string} | null>(null);
@@ -488,7 +512,8 @@ export default function EaKindsSettingsPanel({onKindsSaved}: {onKindsSaved?: () 
 
     return (
         <div className="space-y-3">
-            <EaKindsForm key={JSON.stringify(kinds.data)} initial={kinds.data} kzOptions={kzOptions} onSaved={onSaved}/>
+            <EaKindsForm key={JSON.stringify(kinds.data)} initial={kinds.data} kzOptions={kzOptions}
+                canEdit={isSuperAdmin} onSaved={onSaved}/>
             {message?.kind === 'success' && (
                 <p className="alert alert-success" role="status">{message.text}</p>
             )}

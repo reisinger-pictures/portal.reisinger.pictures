@@ -38,6 +38,19 @@ class EaAccountingRoleTest extends EaBookkeepingTestCase
             ->assertForbidden();
     }
 
+    /**
+     * #168: `PUT /ea/kinds` ist wie die Einstellungen super_admin-exklusiv. Die
+     * UI sperrt das Formular; der Endpunkt bleibt die Durchsetzung.
+     */
+    public function test_accounting_role_cannot_change_the_ear_kinds(): void
+    {
+        $token = $this->tokenFor(UserRole::ACCOUNTING->value);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/kinds', [])
+            ->assertForbidden();
+    }
+
     public function test_super_admin_has_accounting_capability_implicitly(): void
     {
         $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);

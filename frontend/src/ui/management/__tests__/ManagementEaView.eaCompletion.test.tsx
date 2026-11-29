@@ -6,6 +6,7 @@ import UIProvider from '../../components/UIProvider';
 import { apiDownload } from '../../../api';
 import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
+import { usePermissions, type Permissions } from '../../../logic/usePermissions';
 import {
     createEaEigenbeleg,
     saveEaSettings,
@@ -30,6 +31,9 @@ import { renderWithProviders } from '../../../test-setup';
 import ManagementEaView from '../ManagementEaView';
 
 vi.mock('../../../logic/useBrand', () => ({useBrand: vi.fn()}));
+// #168: Einstellungs- und Arten-Formular lesen die Rolle.
+vi.mock('../../../logic/usePermissions', () => ({usePermissions: vi.fn()}));
+
 vi.mock('../../../api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../api')>();
     return {...actual, apiDownload: vi.fn()};
@@ -77,11 +81,31 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
     };
 });
 
+function permissions(isSuperAdmin: boolean): Permissions {
+    return {
+        isStaff: true,
+        isSuperAdmin,
+        isAdmin: isSuperAdmin,
+        isPhotographer: false,
+        isOrgAdmin: false,
+        canEditMetadata: false,
+        isPowerUser: false,
+        canAccessB2BFeatures: true,
+        canAccessProjectsBoard: isSuperAdmin,
+        canAccessProductionBoard: isSuperAdmin,
+        showOrgsSection: true,
+        showCRM: true,
+        showInvoicing: true,
+        showPayouts: isSuperAdmin,
+    };
+}
+
 function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
-function mockHooks() {
+function mockHooks(isSuperAdmin = true) {
+    vi.mocked(usePermissions).mockReturnValue(permissions(isSuperAdmin));
     vi.mocked(useBrand).mockReturnValue({
         brand: 'test-brand',
         config: null,
@@ -433,7 +457,7 @@ describe('ManagementEaView EAR completion UI', () => {
         renderView();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Einstellungen'}));
-        expect(screen.getByRole('heading', {name: 'EAR-Einstellungen speichern'})).toBeVisible();
+        expect(screen.getByRole('heading', {name: 'EAR-Einstellungen'})).toBeVisible();
 
         await userEvent.click(screen.getByRole('button', {name: 'Einstellungen speichern'}));
 
@@ -443,6 +467,43 @@ describe('ManagementEaView EAR completion UI', () => {
             kleinunternehmer: false,
         });
         expect(await screen.findByText('Die EAR-Einstellungen wurden gespeichert.')).toBeVisible();
+    });
+
+    // #168: der gespeicherte Standard-Betriebsanteil hatte keinen Verbraucher;
+    // der Buchungsdialog startete immer mit 100 %.
+    it('startet neue Buchungen mit dem gespeicherten Standard-Betriebsanteil (#168)', async () => {
+        mockHooks();
+        vi.mocked(useEaSettings).mockReturnValue(swrResult<ReturnType<typeof useEaSettings>>({
+            business_year: 2026,
+            default_business_share: 60,
+            sv_mode: 'gsvg',
+            kleinunternehmer: false,
+        }));
+        renderView();
+
+        await userEvent.click(screen.getByRole('button', {name: '+ Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
+        expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(60);
+        expect(within(dialog).getByText('Privatanteil: 40 %')).toBeVisible();
+    });
+
+    // #168: das Schreiben der Einstellungen ist super_admin-exklusiv; für jede
+    // andere EA-Rolle bleibt das Formular lesbar, aber gesperrt.
+    it('rendert die EAR-Einstellungen für Nicht-Super-Admins nur lesbar (#168)', async () => {
+        mockHooks(false);
+        vi.mocked(saveEaSettings).mockClear();
+        renderView();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Einstellungen'}));
+        expect(screen.getByTestId('ea-settings-readonly'))
+            .toHaveTextContent('Nur Super-Admins können die EAR-Einstellungen ändern');
+        expect(screen.getByLabelText('Standard-Betriebsanteil (%)')).toBeDisabled();
+        expect(screen.getByLabelText('SV-Modus')).toBeDisabled();
+        expect(screen.getByLabelText('Kleinunternehmer')).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Einstellungen speichern'})).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Einstellungen speichern'}));
+        expect(saveEaSettings).not.toHaveBeenCalled();
     });
 
     it('links the asset list PDF and passes month E1A/E1B rows to the tax panel', async () => {

@@ -15,6 +15,7 @@ import {
     type EaTypeMatrixExtended,
 } from '../../../logic/eaPaymentBalancesApi';
 import {formatEuro} from '../../../logic/formatCurrency';
+import {usePermissions} from '../../../logic/usePermissions';
 import {
     EUR_MONTHS as MONTHS,
     useEaExpenseTypeAnalytics,
@@ -192,6 +193,11 @@ interface PaymentTableProps {
 }
 
 function PaymentTable({data}: PaymentTableProps) {
+    // #168: `PUT /ea/settings/payment-opening-balances` ist super_admin-exklusiv.
+    // Ohne das Gate war das Formular für jede EA-Rolle bedienbar und der Server
+    // antwortete erst beim Speichern mit 403 — derselbe Symptomfall wie bei den
+    // EAR-Einstellungen.
+    const {isSuperAdmin} = usePermissions();
     const rows = paymentRows(data);
     const editableRows = rows.filter((row) => !isRestRow(row));
     const [saving, setSaving] = useState(false);
@@ -210,6 +216,7 @@ function PaymentTable({data}: PaymentTableProps) {
     });
 
     const submit = async (values: OpeningBalancesFormValues) => {
+        if (!isSuperAdmin) return;
         const balances: Record<string, number | null> = {};
         for (const entry of values.openings) {
             balances[entry.method] = parseGermanEuroCents(entry.value);
@@ -271,6 +278,7 @@ function PaymentTable({data}: PaymentTableProps) {
                                                     inputMode="decimal"
                                                     autoComplete="off"
                                                     aria-label={t`Startsaldo ${method}`}
+                                                    disabled={!isSuperAdmin}
                                                     className={error
                                                         ? 'input input-sm w-28 text-right input-error'
                                                         : 'input input-sm w-28 text-right'}
@@ -306,11 +314,17 @@ function PaymentTable({data}: PaymentTableProps) {
                     </tbody>
                 </table>
             </div>
+            {!isSuperAdmin && (
+                <p className="alert alert-info mt-2 text-sm" role="note" data-testid="ea-opening-balances-readonly">
+                    <Trans>Nur Super-Admins können die Startsaldi ändern. Die gespeicherten Werte gelten weiterhin für die Auswertung.</Trans>
+                </p>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button type="submit" className="btn btn-sm" disabled={!isValid || !isDirty || saving}>
+                <button type="submit" className="btn btn-sm"
+                        disabled={!isSuperAdmin || !isValid || !isDirty || saving}>
                     <Trans>Startsaldi speichern</Trans>
                 </button>
-                {!isValid && (
+                {isSuperAdmin && !isValid && (
                     <span className="text-sm text-error-strong" role="status">
                         <Trans>Bitte prüfen Sie die eingegebenen Startsaldi.</Trans>
                     </span>

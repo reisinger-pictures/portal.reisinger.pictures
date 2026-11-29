@@ -6,6 +6,7 @@ import { apiDownload, type ApiError } from '../../api';
 import { formatEuro } from '../../logic/formatCurrency';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
+import { usePermissions } from '../../logic/usePermissions';
 import {
     EUR_MONTHS as MONTHS,
     eaPdfAssetsUrl,
@@ -148,6 +149,11 @@ function CompanyCard({billing}: {billing: ReturnType<typeof useBillingDetails>['
 
 /** Save form for the EAR settings; `key` on the parent remounts it when settings load. */
 function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: () => void}) {
+    // #168: das Schreiben ist super_admin-exklusiv (PUT /ea/settings, Gate
+    // `super_admin`). Ohne dieses Gate sahen andere EA-Rollen ein bedienbares
+    // Formular und bekamen beim Speichern nur eine generische 403-Meldung.
+    const {isSuperAdmin} = usePermissions();
+    const canEdit = isSuperAdmin;
     const [share, setShare] = useState(String(settings?.default_business_share ?? 100));
     const [svMode, setSvMode] = useState(settings?.sv_mode ?? 'gsvg');
     const [kleinunternehmer, setKleinunternehmer] = useState(settings?.kleinunternehmer ?? false);
@@ -159,7 +165,7 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
     const isValidShare = Number.isInteger(shareNumber) && shareNumber >= 0 && shareNumber <= 100 && shareNumber % 5 === 0;
 
     const submit = async () => {
-        if (!isValidShare || isSaving) return;
+        if (!canEdit || !isValidShare || isSaving) return;
         setIsSaving(true);
         setMessage(null);
         setError(null);
@@ -177,10 +183,15 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
 
     return (
         <div className="rounded-box border border-base-300 bg-base-100 p-6">
-            <h2 className="text-xl font-semibold"><Trans>EAR-Einstellungen speichern</Trans></h2>
+            <h2 className="text-xl font-semibold"><Trans>EAR-Einstellungen</Trans></h2>
             <p className="text-sm opacity-70">
                 <Trans>Standard-Betriebsanteil und Sozialversicherung gelten als Vorschlag für neue Buchungen.</Trans>
             </p>
+            {!canEdit && (
+                <p className="alert alert-info mt-3 text-sm" role="note" data-testid="ea-settings-readonly">
+                    <Trans>Nur Super-Admins können die EAR-Einstellungen ändern. Die gespeicherten Werte gelten weiterhin für alle Buchungen.</Trans>
+                </p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 items-end">
                 <label className="form-control">
                     <span className="label-text"><Trans>Standard-Betriebsanteil (%)</Trans></span>
@@ -192,6 +203,7 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
                         step={5}
                         value={share}
                         onChange={(event) => setShare(event.target.value)}
+                        disabled={!canEdit}
                         required
                     />
                 </label>
@@ -201,6 +213,7 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
                         className="select select-bordered"
                         value={svMode}
                         onChange={(event) => setSvMode(event.target.value)}
+                        disabled={!canEdit}
                         required
                     >
                         <option value="gsvg"><Trans>GSVG</Trans></option>
@@ -215,12 +228,13 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
                         className="checkbox"
                         checked={kleinunternehmer}
                         onChange={(event) => setKleinunternehmer(event.target.checked)}
+                        disabled={!canEdit}
                     />
                     <span className="label-text"><Trans>Kleinunternehmer</Trans></span>
                 </label>
                 <div className="md:col-span-3">
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => void submit()}
-                        disabled={!isValidShare || isSaving}>
+                        disabled={!canEdit || !isValidShare || isSaving}>
                         <Trans>Einstellungen speichern</Trans>
                     </button>
                 </div>
@@ -975,6 +989,7 @@ export default function ManagementEaView() {
                             entries={allEntries}
                             reference={reference.data}
                             draft={entryDraft ?? undefined}
+                            defaultBusinessShare={settings.data?.default_business_share}
                             onClose={closeEntryDialog}
                             onCreated={reloadAll}
                         />

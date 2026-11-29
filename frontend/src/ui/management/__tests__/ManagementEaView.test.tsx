@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import UIProvider from '../../components/UIProvider';
 import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
+import { usePermissions, type Permissions } from '../../../logic/usePermissions';
 import {
     createEaEntry,
     createEaLeistungstausch,
@@ -32,6 +33,12 @@ import { normalizedEaSearch } from '../ea/eaUrlState';
 
 vi.mock('../../../logic/useBrand', () => ({
     useBrand: vi.fn(),
+}));
+
+// #168: das Einstellungs-Formular liest die Rolle; diese Datei prüft die
+// Cockpit-Ansicht als Super-Admin, die Sperre steht in eaCompletion.test.tsx.
+vi.mock('../../../logic/usePermissions', () => ({
+    usePermissions: vi.fn(),
 }));
 
 vi.mock('../../../logic/useLicenseTerms', async (importOriginal) => {
@@ -75,6 +82,25 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         calculateEaIncomeTax: vi.fn(),
     };
 });
+
+function permissions(isSuperAdmin: boolean): Permissions {
+    return {
+        isStaff: true,
+        isSuperAdmin,
+        isAdmin: isSuperAdmin,
+        isPhotographer: false,
+        isOrgAdmin: false,
+        canEditMetadata: false,
+        isPowerUser: false,
+        canAccessB2BFeatures: true,
+        canAccessProjectsBoard: isSuperAdmin,
+        canAccessProductionBoard: isSuperAdmin,
+        showOrgsSection: true,
+        showCRM: true,
+        showInvoicing: true,
+        showPayouts: isSuperAdmin,
+    };
+}
 
 const billingDetails = {
     bank_holder: 'Musterfoto GmbH',
@@ -185,6 +211,7 @@ function mockHooks(overrides: {
     defaultYear?: number;
     entryMonths?: number[];
 } = {}) {
+    vi.mocked(usePermissions).mockReturnValue(permissions(true));
     vi.mocked(useBrand).mockReturnValue({
         brand: 'test-brand',
         config: null,

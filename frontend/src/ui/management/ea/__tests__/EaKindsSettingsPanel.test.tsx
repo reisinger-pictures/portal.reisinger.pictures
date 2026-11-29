@@ -2,8 +2,33 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { saveEaKinds, useEaKinds, useEaReference, type EaKindLists } from '../../../../logic/useEa';
+import { usePermissions, type Permissions } from '../../../../logic/usePermissions';
 import { renderWithProviders } from '../../../../test-setup';
 import EaKindsSettingsPanel from '../EaKindsSettingsPanel';
+
+// #168: das Formular liest die Rolle; standardmäßig ist der Test ein Super-Admin.
+vi.mock('../../../../logic/usePermissions', () => ({
+    usePermissions: vi.fn(),
+}));
+
+function permissions(isSuperAdmin: boolean): Permissions {
+    return {
+        isStaff: true,
+        isSuperAdmin,
+        isAdmin: isSuperAdmin,
+        isPhotographer: false,
+        isOrgAdmin: false,
+        canEditMetadata: false,
+        isPowerUser: false,
+        canAccessB2BFeatures: true,
+        canAccessProjectsBoard: isSuperAdmin,
+        canAccessProductionBoard: isSuperAdmin,
+        showOrgsSection: true,
+        showCRM: true,
+        showInvoicing: true,
+        showPayouts: isSuperAdmin,
+    };
+}
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -32,9 +57,11 @@ function renderPanel(
     data: EaKindLists = lists,
     onKindsSaved?: () => void,
     catalogue: unknown = kzCatalogue,
+    isSuperAdmin = true,
 ) {
     vi.mocked(useEaKinds).mockReturnValue(swrResult<ReturnType<typeof useEaKinds>>(data));
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({kz_catalogue: catalogue}));
+    vi.mocked(usePermissions).mockReturnValue(permissions(isSuperAdmin));
     return renderWithProviders(<EaKindsSettingsPanel onKindsSaved={onKindsSaved}/>);
 }
 
@@ -245,6 +272,24 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.type(screen.getByLabelText('Art 2 (Ausgaben)'), 'Reisekosten');
         expect(screen.queryByText('Bitte eine Art angeben')).toBeNull();
         expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeEnabled();
+    });
+
+    // #168: `PUT /ea/kinds` ist super_admin-exklusiv. Ohne Gate bediente jede
+    // EA-Rolle das Formular und erhielt erst beim Speichern eine 403.
+    it('rendert die Arten für Nicht-Super-Admins nur lesbar (#168)', async () => {
+        const user = userEvent.setup();
+        renderPanel(lists, undefined, kzCatalogue, false);
+
+        expect(screen.getByTestId('ea-kinds-readonly')).toHaveTextContent('Nur Super-Admins können die Arten ändern');
+        expect(screen.getByLabelText('Art 1 (Ausgaben)')).toBeDisabled();
+        expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).toBeDisabled();
+        expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Ausgaben-Art hinzufügen'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Art 1 (Ausgaben) entfernen'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeDisabled();
+
+        await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
+        expect(saveEaKinds).not.toHaveBeenCalled();
     });
 
     it('lädt nach dem Speichern die Referenz neu und bei einem Fehler nicht (#81)', async () => {

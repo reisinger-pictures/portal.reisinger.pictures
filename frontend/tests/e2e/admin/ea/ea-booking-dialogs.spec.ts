@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -97,4 +98,34 @@ test.describe('EA booking dialogs', () => {
         await income.getByRole('button', { name: 'Schließen' }).click();
         await expect(income).toHaveCount(0);
     });
+
+    // #168: `default_business_share` aus `GET /ea/settings` hatte keinen
+    // Verbraucher — der Dialog startete immer mit 100 %. Der Seed setzt 100,
+    // deshalb belegt dieser Lauf die Übereinstimmung zwischen API und Dialog;
+    // der trennende Fall (60 ≠ 100) steht als Vitest-Fall in
+    // ManagementEaView.eaCompletion.test.tsx (dort ohne Marken-Änderung).
+    // Bewusst keine Mutation der markenweiten Einstellung hier: sie würde
+    // parallel laufende EA-Specs derselben Marke beeinflussen.
+    test('startet neue Buchungen mit dem gespeicherten Standard-Betriebsanteil (#168)',
+        { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {
+            const auth = new AuthHelper(page);
+            const sidebar = new SidebarHelper(page);
+            await auth.login(superAdmin.email, superAdmin.password);
+            await sidebar.navigateTo('EA Rechnung');
+
+            const main = page.getByRole('main');
+            await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+
+            const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+            const response = await page.request.get('/api/management/ea/settings', { headers });
+            expect(response.ok()).toBe(true);
+            const settings = await response.json() as { default_business_share: number };
+
+            await main.getByRole('button', { name: '+ Ausgabe' }).click();
+            const dialog = main.getByRole('dialog', { name: 'Neue Ausgabe' });
+            await expect(dialog.getByLabel('Betriebsanteil (%)'))
+                .toHaveValue(String(settings.default_business_share));
+            await expect(dialog.getByText(`Privatanteil: ${100 - settings.default_business_share} %`, { exact: true }))
+                .toBeVisible();
+        });
 });

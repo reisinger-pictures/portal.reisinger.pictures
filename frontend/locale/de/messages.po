@@ -4180,8 +4180,12 @@ msgid "EA Rechnung"
 msgstr "EA Rechnung"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "EAR-Einstellungen speichern"
-msgstr "EAR-Einstellungen speichern"
+msgid "EAR-Einstellungen"
+msgstr "EAR-Einstellungen"
+
+#: src/ui/management/ManagementEaView.tsx
+#~ msgid "EAR-Einstellungen speichern"
+#~ msgstr "EAR-Einstellungen speichern"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Ebenfalls unter Gerät für Verbindung bearbeiten → FTP-Server. Nimm Standard. Der Import im Portal liest die Inbox nicht rekursiv; die Kamera legt auf dem Server A/DCIM/100EOSR1/… an, und diese Dateien landen in einem Unterordner, den der Import nicht sieht. Das Ergebnis ist: Upload erfolgreich, Import 0 Bilder."
@@ -8383,6 +8387,18 @@ msgstr "Nur Kleinbuchstaben, Ziffern, - und _, 3 bis 32 Zeichen, Start mit Buchs
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Nur öffentliche Fotos können als Hauptbild dienen."
 msgstr "Nur öffentliche Fotos können als Hauptbild dienen."
+
+#: src/ui/management/ea/EaKindsSettingsPanel.tsx
+msgid "Nur Super-Admins können die Arten ändern. Die gespeicherten Arten gelten weiterhin für alle Buchungen."
+msgstr "Nur Super-Admins können die Arten ändern. Die gespeicherten Arten gelten weiterhin für alle Buchungen."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Nur Super-Admins können die EAR-Einstellungen ändern. Die gespeicherten Werte gelten weiterhin für alle Buchungen."
+msgstr "Nur Super-Admins können die EAR-Einstellungen ändern. Die gespeicherten Werte gelten weiterhin für alle Buchungen."
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "Nur Super-Admins können die Startsaldi ändern. Die gespeicherten Werte gelten weiterhin für die Auswertung."
+msgstr "Nur Super-Admins können die Startsaldi ändern. Die gespeicherten Werte gelten weiterhin für die Auswertung."
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Nur Super-Admins können diese Daten bearbeiten."
