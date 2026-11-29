@@ -108,11 +108,11 @@ test.describe('EAR cockpit navigation', () => {
         // Blocker #3 sind alle zwölf Monate wählbar, auch leere. D-10: die
         // Leiste liegt im aside-Landmark, gescopt über ein semantisches Landmark.
         const monthControls = page.getByRole('complementary');
-        // #155: unterhalb von `md` startet die Liste eingeklappt hinter einer
-        // Zusammenfassungszeile, damit der Inhalt im ersten Viewport beginnt.
+        // #155/#167: unterhalb von `lg` startet die Liste eingeklappt hinter
+        // einer Zusammenfassungszeile, damit der Inhalt im ersten Viewport beginnt.
         // Auf Desktop ist der Umschalter nicht sichtbar und die Liste offen.
         const monthToggle = monthControls.getByTestId('ea-months-toggle');
-        // Unter `md` startet die Leiste eingeklappt; der Umschalter erscheint
+        // Unter `lg` startet die Leiste eingeklappt; der Umschalter erscheint
         // erst, wenn die Ansicht nach dem Laden gemountet ist. Ein bloßes
         // `isVisible()` direkt nach der Navigation war false und hat den Klick
         // still übersprungen — danach war die eingeklappte Liste verborgen.

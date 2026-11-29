@@ -4193,8 +4193,12 @@ msgid "Ein Fehler ist aufgetreten."
 msgstr "Ein Fehler ist aufgetreten."
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
-msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
-msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
+#~ msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
+#~ msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
+msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
 
 #: src/ui/components/ErrorBoundary.tsx
 msgid "Ein unerwarteter Fehler ist aufgetreten"
@@ -8086,8 +8090,8 @@ msgstr "Noch keine Bilder vorhanden"
 #~ msgstr "Noch keine Buchungen erfasst. Legen Sie unten die erste Buchung an."
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
-msgid "Noch keine Buchungen erfasst. Wählen Sie oben eine Buchungsart aus."
-msgstr "Noch keine Buchungen erfasst. Wählen Sie oben eine Buchungsart aus."
+#~ msgid "Noch keine Buchungen erfasst. Wählen Sie oben eine Buchungsart aus."
+#~ msgstr "Noch keine Buchungen erfasst. Wählen Sie oben eine Buchungsart aus."
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Noch keine Buchungen für diese Auswertung vorhanden."

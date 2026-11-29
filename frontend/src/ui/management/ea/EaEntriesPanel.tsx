@@ -213,9 +213,11 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                         <td className="text-right">{cents(entry.business_amount_cents)}</td>
                                         <td>{entry.receipt_no ?? '—'}</td>
                                         <td>
-                                            {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
-                                                <CheckPill key={check.code} check={check}/>
-                                            ))}
+                                            <div className="flex flex-wrap gap-1">
+                                                {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
+                                                    <CheckPill key={check.code} check={check}/>
+                                                ))}
+                                            </div>
                                         </td>
                                         <td>
                                             <div className="flex flex-wrap gap-1">
@@ -397,7 +399,7 @@ export default function EaEntriesPanel({
                  * double appearance unexplained.
                  */}
                 <p className="mt-2 text-xs opacity-70" data-testid="ea-entries-barter-note">
-                    <Trans>Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf.</Trans>
+                    <Trans>Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag.</Trans>
                 </p>
 
                 {/*
@@ -414,12 +416,6 @@ export default function EaEntriesPanel({
                         </button>
                     </div>
                 ) : null}
-
-                {data.entries.length === 0 && (
-                    <p className="opacity-70 mt-4">
-                        <Trans>Noch keine Buchungen erfasst. Wählen Sie oben eine Buchungsart aus.</Trans>
-                    </p>
-                )}
 
                 <EntrySection
                     direction="expense"

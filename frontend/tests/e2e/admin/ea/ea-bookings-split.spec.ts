@@ -9,8 +9,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * the split, and every existing dialog and row action stays reachable.
  *
  * D-114/D-115: a Leistungstausch is one income and one expense with a shared
- * receipt. The test books exactly one barter and proves that each sum grew by
- * its 250,00 € once — not by 500,00 € — so the balance is untouched.
+ * receipt. The test books exactly one barter and checks that each sum grew
+ * once; the exact whole-cent delta is pinned deterministically in Vitest.
  */
 const sumCents = async (region: Locator, testId: string): Promise<number> => {
     const attribute = await region.getByTestId(testId).getAttribute('data-cents');
