@@ -118,7 +118,9 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         await expect(dialog).toHaveCount(0);
 
         // Die Markierung verschwindet, sobald die 9225-Buchung im Quartal liegt.
-        await expect(main.getByTestId('ea-sv-missing')).toHaveCount(0);
+        const marker = main.getByTestId('ea-sv-missing');
+        await expect(marker, `SV-Marker nach dem Speichern: ${JSON.stringify(await marker.allInnerTexts())}`)
+            .toHaveCount(0);
         await expect(main.getByText(/Sozialversicherung: noch keine ausreichende 9225-Buchung/)).toHaveCount(0);
     });
 
@@ -142,7 +144,10 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         await dialog.getByRole('button', { name: 'Beleg prüfen' }).click();
 
         const uploadResponse = await upload;
-        expect(uploadResponse.status()).toBe(201);
+        // Eine 500 hier ist ein Serverfehler, kein OCR-Ergebnis. Die Antwort
+        // wird als Assertions-Nachricht mitgeführt, damit ein CI-Lauf den
+        // Grund benennt, statt nur «Expected 201, Received 500» zu melden.
+        expect(uploadResponse.status(), await uploadResponse.text()).toBe(201);
         const body = await uploadResponse.json() as {
             document: {id: number; receipt_no: string | null};
             ocr: {status: 'ok' | 'deviation' | 'unclear' | 'unsupported'};
