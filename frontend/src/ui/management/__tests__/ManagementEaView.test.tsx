@@ -949,3 +949,100 @@ describe('normalizedEaSearch (#76)', () => {
         expect(next.get('bereich')).toBe('private-anlagen');
     });
 });
+
+/** #182: every month card carries the month's balance, income and expenses. */
+function monthCardEntry(overrides: Partial<EaEntry>): EaEntry {
+    return {
+        id: 1, year: 2026, month: 3, direction: 'expense', kind_type: 'Software',
+        e1a_code: '9190', business_share: 100, amount_cents: 10000, business_amount_cents: 10000,
+        vat_kind: null, payment_method: null, project: null, customer: null, receipt_no: null,
+        note: null, checks: [],
+        ...overrides,
+    };
+}
+
+function mockMonthEntries(entries: EaEntry[], totals = {income_cents: 0, expense_cents: 0}) {
+    vi.mocked(useEaEntries).mockReturnValue(
+        swrResult<ReturnType<typeof useEaEntries>>({entries, totals}),
+    );
+}
+
+describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)', () => {
+    beforeEach(() => {
+        locationKeys.length = 0;
+    });
+
+    it('nennt in jeder Monatskarte Saldo, Einnahmen und Ausgaben aus business_amount_cents', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 50000, business_amount_cents: 50000}),
+            // 40 % privat: betrieblich sind 12.000 von 20.000 Cent.
+            monthCardEntry({id: 2, month: 3, direction: 'expense', amount_cents: 20000, business_amount_cents: 12000, business_share: 60}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const card = screen.getByTestId('ea-month-option-3');
+        expect(within(card).getByText('Saldo')).toBeVisible();
+        expect(within(card).getByText('Einnahmen')).toBeVisible();
+        expect(within(card).getByText('Ausgaben')).toBeVisible();
+
+        expect(screen.getByTestId('ea-month-income-3')).toHaveAttribute('data-cents', '50000');
+        expect(screen.getByTestId('ea-month-income-3')).toHaveTextContent(/500,00\s€/);
+        expect(screen.getByTestId('ea-month-expense-3')).toHaveAttribute('data-cents', '12000');
+        expect(screen.getByTestId('ea-month-expense-3')).toHaveTextContent(/120,00\s€/);
+        expect(screen.getByTestId('ea-month-balance-3')).toHaveAttribute('data-cents', '38000');
+        expect(screen.getByTestId('ea-month-balance-3')).toHaveTextContent(/380,00\s€/);
+
+        // Ein leerer Monat bleibt mit allen drei Werten sichtbar, nicht als „—".
+        expect(screen.getByTestId('ea-month-balance-4')).toHaveAttribute('data-cents', '0');
+        expect(screen.getByTestId('ea-month-income-4')).toHaveAttribute('data-cents', '0');
+        expect(screen.getByTestId('ea-month-expense-4')).toHaveAttribute('data-cents', '0');
+    });
+
+    it('zeigt die drei Werte auf jedem Tab, nicht nur auf Buchungen', async () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 50000, business_amount_cents: 50000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        for (const tab of ['Belege', 'Monat', 'Reisen', 'Steuer', 'Buchungen']) {
+            await userEvent.click(screen.getByRole('tab', {name: tab}));
+
+            const card = screen.getByTestId('ea-month-option-3');
+            expect(within(card).getByText('Saldo')).toBeVisible();
+            expect(within(card).getByText('Einnahmen')).toBeVisible();
+            expect(within(card).getByText('Ausgaben')).toBeVisible();
+            expect(screen.getByTestId('ea-month-balance-3')).toHaveAttribute('data-cents', '50000');
+        }
+    });
+
+    it('färbt den Saldo nach Vorzeichen statt per Opacity (#177)', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 50000, business_amount_cents: 50000}),
+            monthCardEntry({id: 2, month: 4, direction: 'expense', amount_cents: 10000, business_amount_cents: 10000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const positive = screen.getByTestId('ea-month-balance-3');
+        expect(positive).toHaveAttribute('data-cents', '50000');
+        expect(positive).toHaveClass('text-emerald-700');
+        expect(positive).not.toHaveClass('opacity-60');
+
+        const negative = screen.getByTestId('ea-month-balance-4');
+        expect(negative).toHaveAttribute('data-cents', '-10000');
+        expect(negative).toHaveClass('text-rose-700');
+        expect(negative).toHaveTextContent(/-100,00\s€/);
+
+        // Null ist neutral, nicht grün und nicht rot.
+        const neutral = screen.getByTestId('ea-month-balance-5');
+        expect(neutral).toHaveAttribute('data-cents', '0');
+        expect(neutral).toHaveClass('text-base-content');
+        expect(neutral).not.toHaveClass('text-emerald-700');
+        expect(neutral).not.toHaveClass('text-rose-700');
+    });
+});

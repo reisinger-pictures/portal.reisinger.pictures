@@ -1379,6 +1379,7 @@ msgstr "Ausgabe bearbeiten"
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Ausgaben"
 msgstr "Ausgaben"
 
@@ -4338,6 +4339,7 @@ msgstr "Einnahme bearbeiten"
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Einnahmen"
 msgstr "Einnahmen"
 
@@ -9463,6 +9465,7 @@ msgstr "Rückzahlung (€)"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Saldo"
 msgstr "Saldo"
 

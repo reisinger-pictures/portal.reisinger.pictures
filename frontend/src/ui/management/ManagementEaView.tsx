@@ -687,6 +687,13 @@ export default function ManagementEaView() {
                                     const income = rows.filter((entry) => entry.direction === 'income').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
                                     const expense = rows.filter((entry) => entry.direction === 'expense').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
                                     const rowCount = rows.length;
+                                    // #182: the card is the month selector on every tab, so it
+                                    // always names the month's balance, income and expenses. The
+                                    // sign is a colour, never opacity alone (see #177).
+                                    const balance = income - expense;
+                                    const balanceClass = balance < 0
+                                        ? 'text-rose-700'
+                                        : (balance > 0 ? 'text-emerald-700' : 'text-base-content');
                                     return (
                                         <button
                                             key={value}
@@ -707,9 +714,28 @@ export default function ManagementEaView() {
                                                     )
                                                     : <span className="text-xs opacity-60"><Trans>leer</Trans></span>}
                                             </div>
-                                            <div className="flex justify-between text-xs opacity-60">
+                                            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                                                <dt className="opacity-60"><Trans>Saldo</Trans></dt>
+                                                <dd className={`text-right font-semibold ${balanceClass}`}
+                                                    data-testid={`ea-month-balance-${value}`}
+                                                    data-cents={balance}>
+                                                    {euro(balance)}
+                                                </dd>
+                                                <dt className="opacity-60"><Trans>Einnahmen</Trans></dt>
+                                                <dd className="text-right text-emerald-700"
+                                                    data-testid={`ea-month-income-${value}`}
+                                                    data-cents={income}>
+                                                    {euro(income)}
+                                                </dd>
+                                                <dt className="opacity-60"><Trans>Ausgaben</Trans></dt>
+                                                <dd className="text-right text-rose-700"
+                                                    data-testid={`ea-month-expense-${value}`}
+                                                    data-cents={expense}>
+                                                    {euro(expense)}
+                                                </dd>
+                                            </dl>
+                                            <div className="mt-1 text-xs opacity-60">
                                                 <Plural value={rowCount} one="# Buchung" other="# Buchungen" />
-                                                <span>{euro(income - expense)}</span>
                                             </div>
                                         </button>
                                     );
