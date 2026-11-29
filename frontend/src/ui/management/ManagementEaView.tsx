@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -79,6 +79,30 @@ const DEFAULT_YEAR = 2026;
 
 const euro = (cents: number): string => formatEuro(cents / 100);
 const display = (value: string | undefined): string => (value && value.trim() !== '' ? value : '—');
+
+/**
+ * #155: while the strip overflows, both arrows stay mounted so its width never
+ * jumps by their 2×32 px and keyboard focus survives at an edge. They are only
+ * hidden when every tab fits, which is the desktop case that had no arrows.
+ */
+function tabArrowClass(isScrollable: boolean): string {
+    return isScrollable ? 'btn btn-circle btn-sm shrink-0' : 'btn btn-circle btn-sm shrink-0 hidden';
+}
+
+/**
+ * Scrolls `strip` horizontally just enough for `element` to be fully visible.
+ * Deliberately not `scrollIntoView`: that also scrolls every ancestor and the
+ * document, which moved the page when a panel switched the tab.
+ */
+function revealTabInStrip(strip: HTMLElement, element: HTMLElement) {
+    const stripRect = strip.getBoundingClientRect();
+    const tabRect = element.getBoundingClientRect();
+    if (tabRect.left < stripRect.left) {
+        strip.scrollLeft -= stripRect.left - tabRect.left + 8;
+    } else if (tabRect.right > stripRect.right) {
+        strip.scrollLeft += tabRect.right - stripRect.right + 8;
+    }
+}
 
 function signatureStatusLabel(status: string): string {
     switch (status) {
@@ -316,6 +340,20 @@ export default function ManagementEaView() {
         setAssetDraft((previous) => ({scope, payload, version: (previous?.version ?? 0) + 1}));
     };
 
+    /**
+     * #155: on a 390 px viewport the twelve month cards alone fill the first
+     * screen before any content is reached, so the list starts collapsed
+     * behind one summary row. From `md` up the toggle is hidden and the list
+     * stays permanently open — the desktop layout is untouched.
+     */
+    const [isMonthListOpen, setIsMonthListOpen] = useState(false);
+    const monthToggleRef = useRef<HTMLButtonElement | null>(null);
+
+    /** The tab strip scrolls on narrow viewports; these flags gate the arrows. */
+    const tabStripRef = useRef<HTMLDivElement | null>(null);
+    const [tabScrollEdges, setTabScrollEdges] = useState({start: false, end: false});
+    const isScrollable = tabScrollEdges.start || tabScrollEdges.end;
+
     // The bookkeeping PWA uses its own manifest while this view is mounted.
     useEffect(() => {
         const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
@@ -421,6 +459,44 @@ export default function ManagementEaView() {
         }, {replace: true});
     }, [isUrlStateReady, searchParams, tab, year, month, setSearchParams]);
 
+    /**
+     * #155: the strip holds thirteen entries and overflows a 390 px viewport,
+     * where it used to clip at “Anlagen…” without a hint. Both arrows stay
+     * mounted whenever the strip overflows and only their edge state changes,
+     * so the strip keeps its width. At an edge the arrow is `aria-disabled`
+     * (not `disabled`) — a native `disabled` would drop the focused element and
+     * break keyboard operation. `isScrollable` is a dependency on purpose:
+     * mounting the arrows narrows the strip, so a tab that was fully visible
+     * before must be revealed again against the new width — otherwise a deep
+     * link to a late tab starts clipped by the arrow space.
+     */
+    useEffect(() => {
+        const strip = tabStripRef.current;
+        if (!strip) return;
+        const selectedTab = strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        if (selectedTab) revealTabInStrip(strip, selectedTab);
+        const measure = () => {
+            const next = {
+                start: strip.scrollLeft > 2,
+                end: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2,
+            };
+            // Smooth scrolling fires a scroll event per frame. Keeping the
+            // previous object when both flags are unchanged stops React from
+            // re-rendering the cockpit on every one of them.
+            setTabScrollEdges((previous) => (
+                previous.start === next.start && previous.end === next.end ? previous : next
+            ));
+        };
+        measure();
+        strip.addEventListener('scroll', measure, {passive: true});
+        const observer = new ResizeObserver(measure);
+        observer.observe(strip);
+        return () => {
+            strip.removeEventListener('scroll', measure);
+            observer.disconnect();
+        };
+    }, [tab, isScrollable]);
+
     const monthData = useEaMonth(year, month);
     const documents = useEaDocuments(year);
     const hours = useEaHours(year, month);
@@ -463,6 +539,14 @@ export default function ManagementEaView() {
     };
 
     const selectMonth = (value: number) => {
+        // #155: on a phone the open rail would push the content down again
+        // after the choice. Focus moves to the toggle first — the clicked option
+        // leaves the accessibility tree with the collapse, and without this the
+        // focus would fall back to the document body.
+        if (isMonthListOpen) {
+            monthToggleRef.current?.focus();
+            setIsMonthListOpen(false);
+        }
         setSearchParams((previous) => {
             const next = new URLSearchParams(previous);
             next.set('monat', String(value));
@@ -480,21 +564,37 @@ export default function ManagementEaView() {
         void hours.mutate();
     };
 
+    const scrollTabs = (direction: -1 | 1) => {
+        const strip = tabStripRef.current;
+        const canScroll = direction === -1 ? tabScrollEdges.start : tabScrollEdges.end;
+        if (!canScroll || !strip || typeof strip.scrollBy !== 'function') return;
+        // Respect the reduced-motion preference; the jump is the same either way.
+        const reduceMotion = typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        strip.scrollBy({
+            left: direction * Math.round(strip.clientWidth * 0.8),
+            behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+    };
+
     return (
         <div className="min-h-dvh bg-base-200">
             <header className="bg-base-100 border-b border-base-300">
-                <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                        <div className="flex size-14 shrink-0 items-center justify-center rounded-box bg-primary text-primary-content">
-                            <span className="iconify mdi--calculator text-3xl" aria-hidden="true"/>
+                <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-4 flex flex-wrap items-center justify-between gap-3 md:gap-4">
+                    <div className="flex items-center gap-3 md:gap-4">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-box bg-primary text-primary-content md:size-14">
+                            <span className="iconify mdi--calculator text-2xl md:text-3xl" aria-hidden="true"/>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <p className="text-xs uppercase tracking-wide opacity-60"><Trans>Buchhaltung</Trans></p>
-                            <h1 className="text-2xl md:text-3xl font-bold"><Trans>Einnahmen Ausgaben Rechnung</Trans>{' '}<span className="whitespace-nowrap"><Trans>· {portalName}</Trans></span></h1>
+                            {/* #155: at 390 px the full title wrapped to three lines and pushed the
+                                content down. It keeps its full accessible name, but shrinks to two
+                                lines on narrow screens; `md` restores the desktop size. */}
+                            <h1 className="text-lg leading-tight tracking-tight font-bold md:text-3xl md:leading-normal md:tracking-normal"><Trans>Einnahmen Ausgaben Rechnung</Trans>{' '}<span className="whitespace-nowrap"><Trans>· {portalName}</Trans></span></h1>
                             <p className="text-sm opacity-70">{display(billingDetails?.bank_holder)} · <Trans>Wirtschaftsjahr {year}</Trans></p>
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 md:gap-3">
                         <label className="flex items-center gap-2 text-sm">
                             <span><Trans>Jahr</Trans></span>
                             <select className="select select-bordered select-sm" value={year}
@@ -513,63 +613,108 @@ export default function ManagementEaView() {
             </header>
 
             <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4">
-                <div role="tablist" className="tabs tabs-box ea-tabs bg-base-100 w-full overflow-x-auto whitespace-nowrap flex-nowrap">
-                    {TABS.map((id) => (
-                        <button
-                            key={id}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === id}
-                            className={`tab ${tab === id ? 'tab-active' : ''}`}
-                            onClick={() => selectTab(id)}
-                        >
-                            {tabLabel(id)}
-                        </button>
-                    ))}
+                {/* #155: thirteen tabs do not fit 390 px. The strip keeps its native
+                    horizontal scroll; both arrows stay mounted while it overflows
+                    (only their edge state changes), so the affordance is visible,
+                    the strip does not change width and focus survives at an edge. */}
+                <div className="flex items-center gap-2">
+                    <button type="button" className={tabArrowClass(isScrollable)}
+                        aria-disabled={tabScrollEdges.start ? undefined : true}
+                        aria-label={t`Vorherige Bereiche anzeigen`} onClick={() => scrollTabs(-1)}>
+                        <span className="iconify mdi--chevron-left text-xl" aria-hidden="true"/>
+                    </button>
+                    <div ref={tabStripRef} role="tablist"
+                        className="tabs tabs-box ea-tabs bg-base-100 min-w-0 flex-1 overflow-x-auto whitespace-nowrap flex-nowrap">
+                        {TABS.map((id) => (
+                            <button
+                                key={id}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === id}
+                                className={`tab ${tab === id ? 'tab-active' : ''}`}
+                                onClick={() => selectTab(id)}
+                            >
+                                {tabLabel(id)}
+                            </button>
+                        ))}
+                    </div>
+                    <button type="button" className={tabArrowClass(isScrollable)}
+                        aria-disabled={tabScrollEdges.end ? undefined : true}
+                        aria-label={t`Weitere Bereiche anzeigen`} onClick={() => scrollTabs(1)}>
+                        <span className="iconify mdi--chevron-right text-xl" aria-hidden="true"/>
+                    </button>
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 grid grid-cols-1 lg:grid-cols-5 gap-6">
-                <aside className="lg:col-span-1">
+            <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-5 gap-6">
+                {/* #155: names the complementary landmark on the phone, where the
+                    visible “Monate” heading is replaced by the summary row. */}
+                <aside aria-label={t`Monate`} className="lg:col-span-1">
                     <div className="rounded-box border border-base-300 bg-base-100 p-4">
-                        <h2 className="font-semibold uppercase text-sm opacity-70"><Trans>Monate</Trans></h2>
-                        <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.</Trans></p>
-                        <div className="mt-3 space-y-2">
-                            {monthsWithEntries.length === 0 && (
-                                <p className="text-sm opacity-70"><Trans>Noch keine Buchungen. Legen Sie im Tab Buchungen die erste an.</Trans></p>
-                            )}
-                            {monthOptions.map((value) => {
-                                const rows = allEntries.filter((entry) => entry.month === value);
-                                const income = rows.filter((entry) => entry.direction === 'income').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
-                                const expense = rows.filter((entry) => entry.direction === 'expense').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
-                                const rowCount = rows.length;
-                                return (
-                                    <button
-                                        key={value}
-                                        type="button"
-                                        className={`w-full text-left rounded-box border p-3 ${month === value ? 'border-primary bg-primary/5' : 'border-base-300'}`}
-                                        onClick={() => selectMonth(value)}
-                                        data-testid={`ea-month-option-${value}`}
-                                        aria-pressed={month === value}
-                                    >
-                                        <div className="flex items-center justify-between gap-2 font-medium">
-                                            <span>{MONTHS[value - 1]} {year}</span>
-                                            {rowCount > 0
-                                                ? (
-                                                    <span className="badge badge-primary badge-xs"
-                                                        data-testid="ea-month-indicator">
-                                                        {rowCount}
-                                                    </span>
-                                                )
-                                                : <span className="text-xs opacity-60"><Trans>leer</Trans></span>}
-                                        </div>
-                                        <div className="flex justify-between text-xs opacity-60">
-                                            <Plural value={rowCount} one="# Buchung" other="# Buchungen" />
-                                            <span>{euro(income - expense)}</span>
-                                        </div>
-                                    </button>
-                                );
-                            })}
+                        {/* #155: below `md` the twelve cards become one collapsible row,
+                            so the main content starts inside the first viewport. The list
+                            itself is unchanged and stays permanently visible from `md` up. */}
+                        <button
+                            type="button"
+                            ref={monthToggleRef}
+                            className="flex w-full items-center justify-between gap-3 text-left md:hidden"
+                            aria-expanded={isMonthListOpen}
+                            aria-controls="ea-month-list"
+                            onClick={() => setIsMonthListOpen((open) => !open)}
+                            data-testid="ea-months-toggle"
+                        >
+                            <span className="font-semibold uppercase text-sm opacity-70"><Trans>Monate</Trans></span>
+                            <span className="flex items-center gap-2 text-sm font-medium">
+                                <span>{MONTHS[month - 1]} {year}</span>
+                                <span className={isMonthListOpen
+                                    ? 'iconify mdi--chevron-down text-xl rotate-180 transition-transform'
+                                    : 'iconify mdi--chevron-down text-xl transition-transform'}
+                                    aria-hidden="true"/>
+                            </span>
+                        </button>
+                        <h2 className="hidden md:block font-semibold uppercase text-sm opacity-70"><Trans>Monate</Trans></h2>
+                        <div id="ea-month-list" data-testid="ea-month-list"
+                            className={isMonthListOpen
+                                ? 'mt-3 md:mt-0'
+                                : 'mt-3 md:mt-0 hidden md:block'}>
+                            <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.</Trans></p>
+                            <div className="mt-3 space-y-2">
+                                {monthsWithEntries.length === 0 && (
+                                    <p className="text-sm opacity-70"><Trans>Noch keine Buchungen. Legen Sie im Tab Buchungen die erste an.</Trans></p>
+                                )}
+                                {monthOptions.map((value) => {
+                                    const rows = allEntries.filter((entry) => entry.month === value);
+                                    const income = rows.filter((entry) => entry.direction === 'income').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
+                                    const expense = rows.filter((entry) => entry.direction === 'expense').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
+                                    const rowCount = rows.length;
+                                    return (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            className={`w-full text-left rounded-box border p-3 ${month === value ? 'border-primary bg-primary/5' : 'border-base-300'}`}
+                                            onClick={() => selectMonth(value)}
+                                            data-testid={`ea-month-option-${value}`}
+                                            aria-pressed={month === value}
+                                        >
+                                            <div className="flex items-center justify-between gap-2 font-medium">
+                                                <span>{MONTHS[value - 1]} {year}</span>
+                                                {rowCount > 0
+                                                    ? (
+                                                        <span className="badge badge-primary badge-xs"
+                                                            data-testid="ea-month-indicator">
+                                                            {rowCount}
+                                                        </span>
+                                                    )
+                                                    : <span className="text-xs opacity-60"><Trans>leer</Trans></span>}
+                                            </div>
+                                            <div className="flex justify-between text-xs opacity-60">
+                                                <Plural value={rowCount} one="# Buchung" other="# Buchungen" />
+                                                <span>{euro(income - expense)}</span>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </div>
                 </aside>

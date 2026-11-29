@@ -108,11 +108,52 @@ test.describe('EAR cockpit navigation', () => {
         // Blocker #3 sind alle zwölf Monate wählbar, auch leere. D-10: die
         // Leiste liegt im aside-Landmark, gescopt über ein semantisches Landmark.
         const monthControls = page.getByRole('complementary');
+        // #155: unterhalb von `md` startet die Liste eingeklappt hinter einer
+        // Zusammenfassungszeile, damit der Inhalt im ersten Viewport beginnt.
+        // Auf Desktop ist der Umschalter nicht sichtbar und die Liste offen.
+        const monthToggle = monthControls.getByTestId('ea-months-toggle');
+        if (await monthToggle.isVisible()) {
+            await monthToggle.click();
+            await expect(monthToggle).toHaveAttribute('aria-expanded', 'true');
+        }
         await expect(monthControls.getByText('Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.')).toBeVisible();
+
         await expect(monthControls.getByTestId('ea-month-option-1')).toBeVisible();
         await expect(monthControls.getByTestId('ea-month-option-12')).toBeVisible();
         await expect(monthControls.getByRole('button', { name: 'Neuer Monat' })).toHaveCount(0);
         await expect(monthControls.getByRole('button', { name: 'Ganzes Jahr anlegen' })).toHaveCount(0);
+    });
+
+    test('blendet die Blätter-Pfeile genau dann ein, wenn die Tabs nicht in die Leiste passen', { tag: ['@feature:ea'] }, async ({ page }) => {
+        test.skip(test.info().project.name !== 'Desktop Chrome', 'Nur die breite Leiste ist hier die Frage');
+
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        await auth.login(superAdmin.email, superAdmin.password);
+        await sidebar.navigateTo('EA Rechnung');
+
+        // #155: die Zusicherung ist die Invariante, nicht eine Pixelbreite. Wie
+        // breit dreizehn Tabs rendern, hängt an den Font-Metriken der Plattform;
+        // „passen die Tabs ohne die Pfeile in die Zeile?" und „sind die Pfeile
+        // sichtbar?" müssen sich immer ergänzen. Gemessen wird die Zeile
+        // (`parent`), weil die Pfeile deren Breite mitbenutzen: die Leiste selbst
+        // ist bei sichtbaren Pfeilen um 2×32 px plus Abstände schmaler.
+        const tablist = page.getByRole('tablist');
+        await expect(tablist).toBeVisible();
+        const fitsWithoutArrows = await tablist.evaluate((element) => {
+            const row = element.parentElement;
+            return row !== null && element.scrollWidth <= row.clientWidth;
+        });
+
+        for (const name of ['Vorherige Bereiche anzeigen', 'Weitere Bereiche anzeigen']) {
+            const arrow = page.getByRole('button', { name });
+            if (fitsWithoutArrows) {
+                await expect(arrow).toBeHidden();
+            } else {
+                await expect(arrow).toBeVisible();
+            }
+        }
     });
 
     test('CSV-Import der Belege zeigt deutsches Datei-Label und ein Import-Ergebnis', { tag: ['@feature:ea'] }, async ({ page }) => {

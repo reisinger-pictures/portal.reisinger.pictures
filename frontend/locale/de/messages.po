@@ -10928,6 +10928,10 @@ msgstr "vorhanden"
 msgid "Vorhandene Signatur erfassen"
 msgstr "Vorhandene Signatur erfassen"
 
+#: src/ui/management/ManagementEaView.tsx
+msgid "Vorherige Bereiche anzeigen"
+msgstr "Vorherige Bereiche anzeigen"
+
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Vorjahres-AfA"
 msgstr "Vorjahres-AfA"
@@ -11061,6 +11065,10 @@ msgstr "Weiter als {inviteName}"
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Weiter zur Zahlung"
 msgstr "Weiter zur Zahlung"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Weitere Bereiche anzeigen"
+msgstr "Weitere Bereiche anzeigen"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Weitere Kennzahlen"

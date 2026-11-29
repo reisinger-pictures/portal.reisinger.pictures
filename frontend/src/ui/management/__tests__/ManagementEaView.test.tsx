@@ -613,6 +613,51 @@ describe('ManagementEaView', () => {
             .toBeVisible();
     });
 
+    it('collapses the twelve month cards behind one summary row below md (#155)', async () => {
+        await withFakeDate('2026-03-15T12:00:00', async () => {
+            mockHooks({entryMonths: [2]});
+
+            renderView();
+
+            const toggle = screen.getByTestId('ea-months-toggle');
+            const list = screen.getByTestId('ea-month-list');
+
+            // Der Umschalter ist nur unterhalb von `md` sichtbar, die Liste startet
+            // eingeklappt (`hidden` + `md:block`), damit der Inhalt im ersten
+            // Viewport beginnt. Ab `md` bleibt die Liste über `md:block` dauerhaft
+            // sichtbar und der Umschalter ist ausgeblendet — das Desktop-Layout
+            // bleibt unverändert. Das `complementary`-Landmark trägt auch mobil
+            // einen Namen, weil die sichtbare h2 dort durch die Zeile ersetzt ist.
+            expect(toggle).toHaveClass('md:hidden');
+            expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            expect(toggle).toHaveAttribute('aria-controls', 'ea-month-list');
+            expect(toggle).toHaveTextContent('Monate');
+            expect(toggle).toHaveTextContent('März 2026');
+            expect(screen.getByRole('complementary', {name: 'Monate'})).toBeInTheDocument();
+            expect(list).toHaveClass('hidden');
+            expect(list).toHaveClass('md:block');
+            expect(screen.getByRole('heading', {name: 'Monate'})).toHaveClass('md:block');
+
+            await userEvent.click(toggle);
+
+            expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            expect(list).not.toHaveClass('hidden');
+            expect(within(list).getByTestId('ea-month-option-1')).toBeInTheDocument();
+            expect(within(list).getByTestId('ea-month-option-12')).toBeInTheDocument();
+
+            await userEvent.click(within(list).getByTestId('ea-month-option-10'));
+
+            expect(screen.getByRole('heading', {name: 'Oktober 2026'})).toBeVisible();
+            expect(effectiveSearch().get('monat')).toBe('10');
+            // Nach der Auswahl klappt die Leiste wieder zu, damit die Liste den
+            // Inhalt nicht erneut nach unten schiebt; der Fokus bleibt am
+            // Umschalter, statt mit der eingeklappten Auswahl auf `body` zu fallen.
+            expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            expect(list).toHaveClass('hidden');
+            expect(toggle).toHaveFocus();
+        });
+    });
+
     it('reicht Jahr und Monat aus dem Cockpit an den Reisen-Tab weiter (#97)', async () => {
         await withFakeDate('2026-05-10T12:00:00', async () => {
             mockHooks();
@@ -848,7 +893,13 @@ describe('ManagementEaView', () => {
 
         renderView();
 
-        expect(screen.getByRole('tablist')).toHaveClass('ea-tabs');
+        const tablist = screen.getByRole('tablist');
+        expect(tablist).toHaveClass('ea-tabs');
+        // #155: dreizehn Tabs passen nicht in 390 px. Die Leiste bleibt ein
+        // nativer horizontaler Scroll-Container; die Pfeil-Affordanz hängt an
+        // einer Messung im Browser und ist deshalb hier nicht assertierbar.
+        expect(tablist).toHaveClass('overflow-x-auto');
+        expect(tablist).toHaveClass('min-w-0');
     });
 
     it('binds the title separator and portal name in a nowrap span so the dot cannot wrap alone', () => {
