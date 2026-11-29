@@ -206,6 +206,63 @@ class EaApiTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_updating_and_deleting_an_entry_write_their_audit_actions(): void
+    {
+        $token = $this->tokenFor(UserRole::ADMIN->value);
+
+        $entry = EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'day' => 5,
+            'direction' => 'expense',
+            'kind_type' => 'Software',
+            'category' => 'Software',
+            'description' => 'Software-Abo',
+            'e1a_code' => '9190',
+            'business_share' => 100,
+            'amount_cents' => 10000,
+            'business_amount_cents' => 10000,
+            'receipt_no' => 'B-9',
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/entries/{$entry->id}", [
+                'year' => 2026,
+                'month' => 5,
+                'day' => 6,
+                'direction' => 'expense',
+                'kind_type' => 'Software',
+                // D-119: die Kategorie ist Pflicht und der Katalogname der Art.
+                'category' => 'Software',
+                'description' => 'Software-Abo korrigiert',
+                'e1a_code' => '9190',
+                'business_share' => 100,
+                'amount_cents' => 12000,
+                'receipt_no' => 'B-9',
+            ])
+            ->assertOk()
+            ->assertJsonPath('entry.amount_cents', 12000);
+
+        $this->assertDatabaseHas('ea_audit_logs', [
+            'action' => 'updated',
+            'subject_type' => 'ea_entry',
+            'subject_id' => $entry->id,
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson("/api/management/ea/entries/{$entry->id}")
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseMissing('ea_entries', ['id' => $entry->id]);
+        $this->assertDatabaseHas('ea_audit_logs', [
+            'action' => 'deleted',
+            'subject_type' => 'ea_entry',
+            'subject_id' => $entry->id,
+        ]);
+    }
+
     public function test_foreign_brand_entry_is_not_addressable(): void
     {
         $token = $this->tokenFor(UserRole::ADMIN->value);
@@ -233,7 +290,16 @@ class EaApiTest extends TestCase
             ])
             ->assertNotFound();
 
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson("/api/management/ea/entries/{$foreign->id}")
+            ->assertNotFound();
+
         $this->assertDatabaseHas('ea_entries', ['id' => $foreign->id, 'month' => 1]);
+        $this->assertDatabaseMissing('ea_audit_logs', [
+            'action' => 'deleted',
+            'subject_type' => 'ea_entry',
+            'subject_id' => $foreign->id,
+        ]);
     }
 
     public function test_summary_sums_integer_cents(): void
