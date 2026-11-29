@@ -469,6 +469,15 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     const draftShareValid = (asset: EaAsset): boolean =>
         isDirectoryShare(draftShareNumber(asset), scopeOf(asset));
 
+    // #113: derselbe Grund steht in Karte und Tabelle am deaktivierten Feld,
+    // damit ein Gut nicht stillschweigend ohne Anteilsfeld erscheint.
+    const shareUnavailableHint = (asset: EaAsset, booked: boolean): string =>
+        booked
+            ? t`Gebuchte Jahre bleiben unverändert`
+            : asset.ea_asset_group_id != null
+                ? t`Es gilt der Anteil der Anlagegruppe`
+                : t`Für dieses Jahr gibt es keine AfA-Zeile`;
+
     // Nur gültige, tatsächlich geänderte und simulierbare Güter werden
     // übernommen — auch beim Bestätigen, nicht nur in der Vorschau.
     const changedShareAssets = shown.filter((asset) =>
@@ -561,9 +570,13 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
             clearShareDrafts();
             const updatedWord = updated === 1 ? t`Anlage` : t`Anlagen`;
             setMessage(t`Der Betriebsanteil von ${updated} ${updatedWord} wurde übernommen.`);
-        } catch {
+        } catch (error) {
             clearShareDrafts();
-            setMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
+            // Der 422-Grund (z. B. gesperrter Anschaffungsmonat) ist die
+            // einzige Information, die dem Nutzer sagt, was zu tun ist.
+            setMessage(error instanceof Error && error.message !== ''
+                ? error.message
+                : t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
         } finally {
             setIsShareApplyBusy(false);
             void assets.mutate();
@@ -871,6 +884,17 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                 const isPrivate = scopeOf(asset) === 'private';
                                 const booked = hasBookedYear(asset);
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
+                                // #113: dasselbe Anteilsfeld wie in der Tabelle, damit
+                                // die Vorschau-Leiste auf dem Handy bedienbar bleibt.
+                                const simulatable = isSimulatableShare(asset, year);
+                                const shareBound = shareBounds(scopeOf(asset));
+                                const shareMin = shareBound.min;
+                                const shareMax = shareBound.max;
+                                const assetName = asset.name;
+                                const draftShare = draftShareValue(asset);
+                                const draftShareIsValid = draftShareValid(asset);
+                                const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
+                                const shareUnavailable = shareUnavailableHint(asset, booked);
                                 // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
                                 const methodText = asset.method === 'degressive'
                                     ? t`degressiv`
@@ -911,6 +935,34 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     </>
                                                 )}
                                             </dl>
+                                            <div className="flex flex-col gap-1" data-testid="ea-asset-share-field">
+                                                <span className="text-sm opacity-60"><Trans>Betriebsanteil (%)</Trans></span>
+                                                {simulatable ? (
+                                                    <>
+                                                        <input type="number" step={5}
+                                                            min={shareMin} max={shareMax}
+                                                            className="input input-bordered input-sm w-24"
+                                                            aria-label={t`Betriebsanteil für ${assetName}`}
+                                                            aria-invalid={!draftShareIsValid}
+                                                            aria-describedby={draftShareIsValid ? undefined : shareErrorId}
+                                                            value={draftShare}
+                                                            onChange={(event) => updateShareDraft(asset, event.target.value)}
+                                                            disabled={isBatchBusy || isSimulationBusy || isShareApplyBusy}
+                                                            data-testid="ea-asset-share-input" />
+                                                        {!draftShareIsValid && (
+                                                            <span className="text-error text-xs" id={shareErrorId}
+                                                                data-testid="ea-asset-share-error">
+                                                                <Trans>{shareMin}–{shareMax} % in 5-%-Schritten</Trans>
+                                                            </span>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs opacity-70" title={shareUnavailable}
+                                                        data-testid="ea-asset-share-unavailable">
+                                                        <Trans>nicht simulierbar</Trans>
+                                                    </span>
+                                                )}
+                                            </div>
                                             <div className="flex flex-wrap items-center gap-1" data-testid="ea-asset-status">
                                                 <AssetStatus asset={asset} plan={plan} isPrivate={isPrivate}
                                                     onShowEigenbeleg={() => {
@@ -992,11 +1044,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     const shareErrorId = `ea-asset-share-error-${asset.id}`;
                                     // #113: der Grund steht am deaktivierten Feld,
                                     // damit die Zeile nicht stillschweigend fehlt.
-                                    const shareUnavailableHint = booked
-                                        ? t`Gebuchte Jahre bleiben unverändert`
-                                        : asset.ea_asset_group_id != null
-                                            ? t`Es gilt der Anteil der Anlagegruppe`
-                                            : t`Für dieses Jahr gibt es keine AfA-Zeile`;
+                                    const shareUnavailable = shareUnavailableHint(asset, booked);
                                     // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
                                     const methodText = asset.method === 'degressive'
                                         ? t`degressiv`
@@ -1039,7 +1087,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                         )}
                                                     </span>
                                                 ) : (
-                                                    <span className="text-xs opacity-70" title={shareUnavailableHint}
+                                                    <span className="text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
                                                         <Trans>nicht simulierbar</Trans>
                                                     </span>

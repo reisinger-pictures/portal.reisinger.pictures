@@ -43,6 +43,14 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         return main;
     }
 
+    /**
+     * #154/#113: ab `md` steht das Gut in der Tabelle, darunter in der Karte;
+     * beide Markups bleiben im DOM, der Viewport wählt seine Liste.
+     */
+    function visibleAsset(panel: Locator, name: string): Locator {
+        return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+    }
+
     async function createAsset(
         page: Page,
         headers: Record<string, string>,
@@ -78,10 +86,6 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
     }
 
     test('simuliert, zeigt die Vorschau und speichert erst nach Bestätigung', { tag: ['@feature:ea-asset-share'] }, async ({ page }) => {
-        // #154: unterhalb von `md` rendert das Panel Karten statt der Tabelle;
-        // das Anteilsfeld mit Vorschau steht in der Tabelle. Auf dem Handy
-        // bleibt der Weg über Karte und Bearbeiten-Dialog.
-        test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: das Anteilsfeld steht in der Tabelle');
         const headers = await login(page);
         const name = `V113-Anteil-${Date.now()}`;
         const asset = await createAsset(page, headers, name, 100);
@@ -89,7 +93,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
 
         const main = await openAssets(page);
         const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
-        const row = panel.getByRole('row').filter({ hasText: name });
+        const row = visibleAsset(panel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
 
         const input = row.getByTestId('ea-asset-share-input');

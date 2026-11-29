@@ -33,10 +33,11 @@ use InvalidArgumentException;
  *
  * Was für das gewählte Jahr nicht projizierbar ist oder der Schreibpfad nicht
  * ändern würde, wird auch nicht simuliert: ein gebuchtes AfA-Jahr, ein
- * Gruppenmitglied (der Gruppenanteil gilt), ein Jahr ohne AfA-Zeile und eine
- * Entnahme in einem abgeschlossenen oder signierten Monat werden mit 422 und
- * einem wahrheitsgemäßen Grund abgelehnt, statt eine Vorschau zu zeigen, die
- * beim Übernehmen nichts bewirkt oder danach fehlschlägt.
+ * Gruppenmitglied (der Gruppenanteil gilt), ein Jahr ohne AfA-Zeile sowie ein
+ * Anschaffungs-, Entnahme- oder AfA-Monat, der abgeschlossen oder signiert ist
+ * (dieselbe Liste wie `EnsureEaMonthWritable::monthsOfAsset()`), werden mit 422
+ * und einem wahrheitsgemäßen Grund abgelehnt, statt eine Vorschau zu zeigen,
+ * die beim Übernehmen nichts bewirkt oder danach fehlschlägt.
  */
 final class EaAssetShareSimulationController extends Controller
 {
@@ -116,7 +117,7 @@ final class EaAssetShareSimulationController extends Controller
 
             $this->assertSimulatable($asset, $plan, $index);
             $this->assertDirectoryShare($asset, $change['business_share'], $index);
-            $this->assertEntnahmeMonthWritable($asset, $change['business_share'], $index);
+            $this->assertAssetMonthsWritable($asset, $index);
 
             $depreciationCents = (int) $plan->depreciation_cents;
             $currentUseCents = (int) $plan->business_use_cents;
@@ -214,32 +215,60 @@ final class EaAssetShareSimulationController extends Controller
     }
 
     /**
-     * Der PUT ersetzt die Entnahme und wird abgelehnt, sobald deren alter oder
-     * neuer Monat abgeschlossen oder signiert ist (EaAssetController::update).
-     * Die Vorschau muss diesen Fall genauso ablehnen, sonst wäre sie
-     * bestätigbar und das Speichern schlüge danach fehl.
+     * `EnsureEaMonthWritable::monthsOfAsset()` lehnt einen
+     * `PUT /ea/assets/{id}` ab, sobald der Anschaffungsmonat oder ein Monat
+     * einer automatischen Entnahme bzw. gebuchten AfA-Zeile abgeschlossen oder
+     * signiert ist — unabhängig von Verzeichnis und neuem Anteil. Die Vorschau
+     * muss dieselben Monate prüfen, sonst wäre sie bestätigbar und der
+     * sequenzielle Schreibpfad schlüge danach fehl.
+     *
+     * @return list<array{0: int, 1: int, 2: string}>
      */
-    private function assertEntnahmeMonthWritable(EaAsset $asset, int $share, int $index): void
+    private function lockedAssetMonths(EaAsset $asset): array
     {
         $months = [];
-        $existing = $this->existingEntnahme($asset);
 
-        if ($existing['year'] > 0) {
-            $months[] = [$existing['year'], $existing['month']];
-        }
-
-        if ($share < 100 && ! $this->isPrivateDirectory($asset)) {
-            $date = Carbon::parse($asset->purchase_date);
-            if (EaYear::accepts((int) $date->format('Y'))) {
-                $months[] = [(int) $date->format('Y'), (int) $date->format('n')];
+        if ($asset->purchase_date !== null) {
+            $purchaseYear = (int) $asset->purchase_date->format('Y');
+            // Nur Buchungsjahre lösen eine Entnahme aus; ältere Anschaffungen
+            // bleiben ohne Journalbezug und damit ohne Monatssperre.
+            if (EaYear::accepts($purchaseYear)) {
+                $months[] = [$purchaseYear, (int) $asset->purchase_date->format('n'), 'Anschaffungsmonat'];
             }
         }
 
-        foreach ($months as [$year, $month]) {
+        if ($asset->invoice_no !== null && $asset->invoice_no !== '') {
+            $entries = EaEntry::forCurrentBrand()
+                ->where('receipt_no', $asset->invoice_no)
+                ->where('kind_type', EaEntnahmeService::KIND)
+                ->get(['year', 'month']);
+
+            foreach ($entries as $entry) {
+                $months[] = [(int) $entry->year, (int) $entry->month, 'Monat der automatischen Entnahme'];
+            }
+        }
+
+        $entryIds = $asset->years()->whereNotNull('ea_entry_id')->pluck('ea_entry_id')->all();
+
+        if ($entryIds !== []) {
+            $entries = EaEntry::forCurrentBrand()->whereIn('id', $entryIds)->get(['year', 'month']);
+
+            foreach ($entries as $entry) {
+                $months[] = [(int) $entry->year, (int) $entry->month, 'Monat der gebuchten AfA'];
+            }
+        }
+
+        return $months;
+    }
+
+    private function assertAssetMonthsWritable(EaAsset $asset, int $index): void
+    {
+        foreach ($this->lockedAssetMonths($asset) as [$year, $month, $label]) {
             if ($this->monthLock->lockReason($year, $month) !== null) {
                 throw ValidationException::withMessages([
                     'changes.'.$index.'.id' => sprintf(
-                        'Die automatische Entnahme liegt in einem abgeschlossenen oder signierten Monat (%02d/%d). Der Anteil kann dort nicht geändert werden; signierte Monate bleiben unverändert.',
+                        'Der %s (%02d/%d) ist abgeschlossen oder signiert. Der Anteil kann dort nicht geändert werden; signierte Monate bleiben unverändert.',
+                        $label,
                         $month,
                         $year,
                     ),

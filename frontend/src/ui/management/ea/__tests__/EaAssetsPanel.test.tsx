@@ -1022,6 +1022,29 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-share-simulation-preview')).toBeInTheDocument();
     });
 
+    it('zeigt den Grund eines abgelehnten Speicherns statt einer Sammelmeldung (#113)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        vi.mocked(updateEaAsset).mockRejectedValue(new Error(
+            'Der Anschaffungsmonat (01/2026) ist abgeschlossen oder signiert. Der Anteil kann dort nicht geändert werden; signierte Monate bleiben unverändert.',
+        ));
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
+            .getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '50');
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        await screen.findByTestId('ea-share-simulation-preview');
+        await user.click(screen.getByTestId('ea-share-simulation-apply'));
+
+        expect(await screen.findByRole('status')).toHaveTextContent('Anschaffungsmonat (01/2026)');
+        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+    });
+
     it('verwirft Entwurf und Vorschau beim Jahreswechsel (#113)', async () => {
         const user = userEvent.setup();
         vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
@@ -1086,7 +1109,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
-        for (const input of screen.getAllByTestId('ea-asset-share-input')) {
+        for (const input of desktopTable().getAllByTestId('ea-asset-share-input')) {
             fireEvent.change(input, {target: {value: '50'}});
         }
 
@@ -1094,6 +1117,37 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-share-changed-limit')).toHaveTextContent('Höchstens 50 Änderungen');
         expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
         expect(simulateEaAssetShares).not.toHaveBeenCalled();
+    });
+
+    it('bietet das Anteilsfeld auch in der Karte unterhalb von md (#113)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(simulateEaAssetShares).mockResolvedValue(simulation);
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        const input = within(card).getByTestId('ea-asset-share-input');
+        expect(input).toHaveAttribute('min', '50');
+        expect(input).toHaveAttribute('max', '100');
+        expect(input).toHaveAttribute('step', '5');
+
+        await user.clear(input);
+        await user.type(input, '10');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(input).toHaveAttribute('aria-describedby', 'ea-asset-share-error-card-1');
+        expect(within(card).getByTestId('ea-asset-share-error'))
+            .toHaveTextContent('50–100 % in 5-%-Schritten');
+
+        await user.clear(input);
+        await user.type(input, '50');
+        expect(input).toHaveAttribute('aria-invalid', 'false');
+        expect(input).not.toHaveAttribute('aria-describedby');
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
+
+        await user.click(screen.getByTestId('ea-share-simulation-run'));
+        await screen.findByTestId('ea-share-simulation-preview');
+        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 50}]);
     });
 
     it('zeigt den Servergrund einer abgelehnten Vorschau statt einer Sammelmeldung (#113)', async () => {

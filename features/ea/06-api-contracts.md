@@ -478,9 +478,13 @@ und nur innerhalb des Verzeichnisses des Guts (privat 0–45 %, betrieblich
 50–100 %); ein Wechsel zwischen den Verzeichnissen bleibt dem vollständigen
 Korrekturpfad vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre,
 Gruppenmitglieder (der Gruppenanteil gilt), Güter ohne AfA-Zeile im gewählten
-Jahr und eine automatische Entnahme in einem abgeschlossenen oder signierten
-Monat — jeweils mit dem Grund, den auch das Speichern anwenden würde, statt
-eine Vorschau zu zeigen, die beim Übernehmen nichts bewirkt oder fehlschlägt.
+Jahr und jeder Monat, in den das Gut schreibt, sobald er abgeschlossen oder
+signiert ist — der Anschaffungsmonat (auch im privaten Verzeichnis und bei
+Anteil 100 %), der Monat einer automatischen Entnahme und der Monat einer
+gebuchten AfA-Zeile, dieselbe Liste wie
+`EnsureEaMonthWritable::monthsOfAsset()`. Jede Ablehnung nennt den Grund, den
+auch das Speichern anwenden würde, statt eine Vorschau zu zeigen, die beim
+Übernehmen nichts bewirkt oder fehlschlägt.
 Für ungebuchte Jahre projiziert der Endpunkt den betrieblichen Betrag mit
 derselben Rechnung wie `EaAssetCreationService::writePlan()`
 (`depreciation_cents − Share::apply(depreciation_cents, 100 − business_share)`,

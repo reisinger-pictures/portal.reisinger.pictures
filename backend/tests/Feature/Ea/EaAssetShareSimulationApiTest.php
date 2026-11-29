@@ -10,6 +10,7 @@ use App\Models\EaAssetGroup;
 use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Services\Ea\EaAssetCreationService;
 use App\Services\SettingResolver;
@@ -204,6 +205,50 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->assertSame($entriesBefore, EaEntry::query()->count());
         $this->assertSame($auditBefore, EaAuditLog::query()->count());
         $this->assertSame(Share::apply(240000, 50), (int) $this->entnahmeEntry($existing)->amount_cents);
+    }
+
+    public function test_a_locked_purchase_month_blocks_private_and_single_business_assets(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+
+        // Der PUT prüft den Anschaffungsmonat für JEDES Gut
+        // (EnsureEaMonthWritable::monthsOfAsset). Ein abgeschlossener Monat
+        // sperrt damit auch das private Verzeichnis, das keine Entnahme bucht.
+        $private = $this->createAssetWithYear($brand, 'Privat ohne Entnahme', 30, 12000);
+        EaMonthlyReport::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 1,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+
+        // 95 → 100 legt keine Entnahme an (100 % betrieblich), der Monat ist
+        // trotzdem Teil des Schreibziels und deshalb gesperrt.
+        $single = $this->createAssetWithYear($brand, 'Fast voll betrieblich', 95, 20000);
+        EaSignature::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 1,
+            'provider' => 'TestSign', 'status' => 'signed',
+        ]);
+
+        $entriesBefore = EaEntry::query()->count();
+        $auditBefore = EaAuditLog::query()->count();
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $private->id, 'business_share' => 45]],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['changes.0.id' => 'Anschaffungsmonat (01/2026)']);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $single->id, 'business_share' => 100]],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['changes.0.id' => 'Anschaffungsmonat (01/2026)']);
+
+        $this->assertSame($entriesBefore, EaEntry::query()->count());
+        $this->assertSame($auditBefore, EaAuditLog::query()->count());
+        $this->assertSame(30, (int) $private->refresh()->business_share);
+        $this->assertSame(95, (int) $single->refresh()->business_share);
     }
 
     public function test_the_simulation_uses_the_same_profit_rule_as_the_summary(): void
