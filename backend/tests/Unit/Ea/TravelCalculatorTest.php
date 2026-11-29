@@ -229,22 +229,6 @@ class TravelCalculatorTest extends TestCase
         $this->assertSame(7200, $costs);
     }
 
-    public function test_validation_reports_missing_receipt_and_reversed_period(): void
-    {
-        // EUE-075 … EUE-079
-        $warnings = $this->calculator->validateTrip([
-            'year' => 2026,
-            'start' => '2026-05-10T08:00',
-            'end' => '2026-05-09T18:00',
-            'receipt_no' => '',
-            'country' => 'Österreich',
-            'vehicle' => 'PKW',
-        ]);
-
-        $this->assertContains('Das Reiseende muss nach dem Reisestart liegen.', $warnings);
-        $this->assertContains('Belegnummer fehlt. Bitte eine Belegnummer vergeben.', $warnings);
-    }
-
     public function test_working_days_follow_the_year_dependent_easter_formula(): void
     {
         // EUE-012/074: Ostermontag 2025 ist der 21.04.; die Ableitung über

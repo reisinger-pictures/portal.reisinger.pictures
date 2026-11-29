@@ -6,9 +6,7 @@ namespace App\Ea\Domain;
 
 use App\Ea\Parity\Money;
 use App\Ea\Parity\RuleValues;
-use App\Ea\Reference\EaYear;
 use App\Ea\Reference\Holidays;
-use App\Ea\Reference\ReferenceTables;
 use App\Ea\Reference\TravelAllowances;
 use App\Ea\Reference\YearTables;
 use DateTimeImmutable;
@@ -308,48 +306,6 @@ final class TravelCalculator
 
         return ($minutes >= $timeLimit || $ledgerMinutes >= $timeLimit)
             && $kilometres >= $minimum;
-    }
-
-    /**
-     * EUE-075 … EUE-079: Pflicht- und Plausibilitätsprüfung einer Reisezeile.
-     *
-     * @return list<string> deutsche Hinweise; leer bedeutet gültig
-     */
-    public function validateTrip(array $trip): array
-    {
-        $warnings = [];
-        $year = $trip['year'] ?? null;
-        $start = $trip['start'] ?? null;
-        $end = $trip['end'] ?? null;
-
-        // Ein Buchungsjahr ohne gepinnte Ländertabelle rechnet über den
-        // Fallback des letzten Regeljahres und ist deshalb zulässig.
-        if (! is_int($year) || EaYear::effective($year) !== ReferenceTables::BUSINESS_YEAR) {
-            $warnings[] = 'Das Reisejahr muss dem Wirtschaftsjahr '.ReferenceTables::BUSINESS_YEAR.' entsprechen.';
-        }
-
-        if (! is_string($start) || ! is_string($end) || $end <= $start) {
-            $warnings[] = 'Das Reiseende muss nach dem Reisestart liegen.';
-        }
-
-        if (trim((string) ($trip['receipt_no'] ?? '')) === '') {
-            $warnings[] = 'Belegnummer fehlt. Bitte eine Belegnummer vergeben.';
-        }
-
-        if (trim((string) ($trip['country'] ?? '')) === '') {
-            $warnings[] = 'Reiseziel fehlt. Bitte Land oder Region auswählen.';
-        }
-
-        if (trim((string) ($trip['vehicle'] ?? '')) === '') {
-            $warnings[] = 'Transportmittel fehlt. Bitte ein Fahrzeug auswählen.';
-        }
-
-        if (($trip['leg'] ?? false) === true
-            && (trim((string) ($trip['purpose'] ?? '')) !== '' || trim((string) ($trip['location'] ?? '')) !== '')) {
-            $warnings[] = 'Bei einer Hin- oder Rückfahrt bleiben Veranlassung und Einsatzort leer.';
-        }
-
-        return $warnings;
     }
 
     /** EUE-073: private Veranlassung schließt den Abzug aus. */

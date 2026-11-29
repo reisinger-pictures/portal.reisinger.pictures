@@ -102,8 +102,16 @@ acht Kennzahlen und die Zahllast:
 - Betriebsanteil aus der Reisezeit (EUE-072): unter 10 % → 0 %, ab 90 % → 100 %.
 - Hin-/Rückfahrt (EUE-071): Zeitgrenze 3 Stunden, Mindestentfernung 50 km
   (Einzelzeile) bzw. 25 km (verkettet), kein Tagesgeld.
-- Validierung (EUE-075 … EUE-079) liefert deutsche Hinweise statt Ausnahmen:
-  Jahr, Zeitraum, Belegnummer, Land, Transportmittel und Veranlassung.
+- Eine Engine-Methode für EUE-075 … EUE-079 gibt es nicht: die frühere
+  `TravelCalculator::validateTrip()` hatte keinen Aufrufer und wurde mit #132
+  entfernt. Geprüft wird im Schreibpfad — `EaTravelController::store()` und
+  `missingStoreField()` antworten mit 422 und deutschem Text auf fehlendes
+  `month`/`purpose` sowie auf `year`/`month`/`purpose` außerhalb der Regeln;
+  `receipt_no` ist Pflicht und je Brand eindeutig (EUE-077), `country` und
+  `vehicle` müssen im Katalog stehen (EUE-078). Die Monats-Belegpflicht führt
+  Reisen über `EaMonthCompletenessService::missingReceipts()` mit. Start-/
+  Enddatum und die Veranlassungsspalte je Hin-/Rückfahrt (EUE-076/EUE-079)
+  haben keinen API-Vertrag und bleiben zurückgestellt (#132).
 
 ## Anlagen und AfA (EUE-049 … EUE-061, DEG-001 … DEG-015)
 
