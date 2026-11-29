@@ -148,6 +148,22 @@ describe('EaEntriesPanel', () => {
         expect(incomeTable.getByText('R-1')).toBeVisible();
     });
 
+    // #164: the direction pill used `badge-outline`, which paints the pale
+    // success/error fill token as the label colour (1.99:1 / 2.82:1 on white).
+    it('zeigt die Richtungs-Chips gefüllt statt als Outline-Chips (#164)', () => {
+        renderPanel();
+
+        const chips = [...screen.getAllByText('Einnahme'), ...screen.getAllByText('Ausgabe')]
+            .filter((node) => node.classList.contains('badge'));
+        expect(chips).toHaveLength(4);
+
+        for (const chip of chips) {
+            expect(chip).toHaveClass('badge');
+            expect(chip).toHaveClass(chip.textContent === 'Einnahme' ? 'badge-success' : 'badge-error');
+            expect(chip).not.toHaveClass('badge-outline');
+        }
+    });
+
     // #159: the Art cell carries both facts; the category gets a visible label
     // instead of a new column (a new column would squeeze the table again).
     it('zeigt die Kategorie mit sichtbarem Label in der bestehenden Art-Zelle (#159)', () => {

@@ -128,7 +128,7 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                         <span className="font-semibold">{cents(entry.amount_cents)}</span>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
+                                        <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'}`}>
                                             {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
                                         </span>
                                         <span>{entry.kind_type}</span>
@@ -195,7 +195,7 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                         <td>{MONTHS[entry.month - 1]}</td>
                                         <td>
                                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'} badge-outline`}>
+                                                <span className={`badge ${entry.direction === 'income' ? 'badge-success' : 'badge-error'}`}>
                                                     {entry.direction === 'income' ? <Trans>Einnahme</Trans> : <Trans>Ausgabe</Trans>}
                                                 </span>
                                                 <span>{entry.kind_type}</span>

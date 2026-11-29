@@ -176,7 +176,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
                     </table>
                 </div>
             )}
-            <p className={`text-sm mt-2 ${matrix.match ? 'text-success' : 'text-error'}`} role="status">
+            <p className={`text-sm mt-2 ${matrix.match ? 'text-success-strong' : 'text-error'}`} role="status">
                 {matrix.match
                     ? t`✓✓ Abgleich mit dem Journal: kein Unterschied.`
                     : t`Δ Abweichung zum Journal: ${deltaText}.`}
@@ -317,7 +317,7 @@ function PaymentTable({data}: PaymentTableProps) {
                 )}
                 {saveError && <span className="text-sm text-error" role="alert">{saveError}</span>}
                 {saved && !saveError && (
-                    <span className="text-sm text-success" role="status">
+                    <span className="text-sm text-success-strong" role="status">
                         <Trans>Die Startsaldi wurden gespeichert.</Trans>
                     </span>
                 )}

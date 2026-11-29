@@ -33,7 +33,7 @@ interface CellValues {
 function CellNumbers({cell}: {cell: CellValues}) {
     return (
         <>
-            <span className="text-success" title={t`Einnahmen`}>{cents(cell.income_cents)}</span>
+            <span className="text-success-strong" title={t`Einnahmen`}>{cents(cell.income_cents)}</span>
             {' / '}
             <span className="text-error" title={t`Ausgaben`}>{cents(cell.expense_cents)}</span>
             <br/>
@@ -141,7 +141,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                             </div>
                         )}
 
-                        <p className={`text-sm mt-3 ${data.match ? 'text-success' : 'text-error'}`} role="status">
+                        <p className={`text-sm mt-3 ${data.match ? 'text-success-strong' : 'text-error'}`} role="status">
                             {data.match
                                 ? t`✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst.`
                                 : t`Δ Abweichung Projekte: ${deviation}.`}

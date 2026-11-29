@@ -112,7 +112,31 @@ describe('EaMonthPanel social-insurance labels', () => {
     });
 });
 
-describe('EaMonthPanel status values', () => {    it('translates the default open/none statuses to German', () => {
+// #164: `badge-success badge-outline` painted the pale fill token as the label
+// colour (1.99:1 on white). The pills are filled now, so the label is
+// success-content / warning-content on the fill (5.04:1 / 5.22:1).
+describe('EaMonthPanel check pills', () => {
+    it('zeigt Prüf-Chips gefüllt statt als Outline-Chips (#164)', () => {
+        renderPanel({
+            ...monthData,
+            checks: [
+                {code: 'CHECK-OK', ok: true, message: 'Alle Zeilen vollständig', hint: ''},
+                {code: 'CHECK-WARN', ok: false, message: 'Beleg fehlt', hint: 'Beleg ergänzen.'},
+            ],
+        });
+
+        const ok = screen.getByText('OK');
+        expect(ok).toHaveClass('badge', 'badge-success');
+        expect(ok).not.toHaveClass('badge-outline');
+
+        const warn = screen.getByText('Prüfen');
+        expect(warn).toHaveClass('badge', 'badge-warning');
+        expect(warn).not.toHaveClass('badge-outline');
+    });
+});
+
+describe('EaMonthPanel status values', () => {
+    it('translates the default open/none statuses to German', () => {
         renderPanel();
 
         expect(screen.getByText(/Status: offen · Signatur: keine/)).toBeVisible();

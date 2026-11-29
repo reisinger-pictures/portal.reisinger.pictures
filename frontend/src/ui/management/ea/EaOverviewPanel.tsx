@@ -74,7 +74,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
     // Karten „0,00 €“ und React meldet doppelte Keys. Die Bedeutung bleibt
     // stabil, unabhängig vom Wert.
     const cards = [
-        {id: 'income', label: <Trans>Einnahmen</Trans>, value: cents(summary.income_cents), tone: 'text-success'},
+        {id: 'income', label: <Trans>Einnahmen</Trans>, value: cents(summary.income_cents), tone: 'text-success-strong'},
         {id: 'expense', label: <Trans>Ausgaben</Trans>, value: cents(summary.expense_cents), tone: 'text-error'},
         {id: 'afa', label: <Trans>Abschreibungen</Trans>, value: cents(summary.afa_cents), tone: 'text-warning-strong'},
         {id: 'profit', label: <Trans>Gewinn</Trans>, value: cents(summary.profit_cents), tone: 'text-primary'},

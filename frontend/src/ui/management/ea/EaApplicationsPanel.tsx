@@ -109,7 +109,10 @@ export default function EaApplicationsPanel({year}: Props) {
                                         <td>{application.subject}</td>
                                         <td>{application.note ?? '—'}</td>
                                         <td>
-                                            <span className={`badge ${application.status === 'done' ? 'badge-success' : 'badge-outline'} badge-outline`}>
+                                            {/* #164: the done pill is filled, so its label is
+                                                success-content on success (5.04:1) instead of the
+                                                pale fill token as text (1.99:1). */}
+                                            <span className={`badge ${application.status === 'done' ? 'badge-success' : 'badge-outline'}`}>
                                                 {application.status === 'done' ? <Trans>Erledigt</Trans> : <Trans>Offen</Trans>}
                                             </span>
                                         </td>

@@ -198,7 +198,7 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
                 </span>
             )}
             {asset.special_depreciation && <span className="badge badge-warning ml-2"><Trans>Sonder-AfA</Trans></span>}
-            {asset.is_electric_vehicle && <span className="badge badge-success badge-outline ml-2"><Trans>Elektroauto</Trans></span>}
+            {asset.is_electric_vehicle && <span className="badge badge-success ml-2"><Trans>Elektroauto</Trans></span>}
             {asset.warnings?.map((warning) => (
                 <span key={warning.code} className="block text-xs text-warning-strong mt-1">
                     {warning.text}
@@ -256,7 +256,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
         <>
             {isPrivate ? (
                 eigenbelegDone ? (
-                    <button type="button" className="badge badge-success badge-outline max-w-32 whitespace-nowrap"
+                    <button type="button" className="badge badge-success max-w-32 whitespace-nowrap"
                         title={eigenbelegTitle}
                         onClick={onShowEigenbeleg}
                         data-testid="ea-asset-status-badge">
@@ -270,7 +270,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
                 )
             ) : (
                 plan && plan.ea_entry_id != null ? (
-                    <span className="badge badge-success badge-outline whitespace-nowrap"
+                    <span className="badge badge-success whitespace-nowrap"
                         data-testid="ea-asset-status-badge">
                         <Trans>Gebucht</Trans>
                     </span>
@@ -283,7 +283,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
             )}
             {plan && !isPrivate && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
-                    <span className="badge badge-success badge-outline ml-1 max-w-32 whitespace-nowrap"
+                    <span className="badge badge-success ml-1 max-w-32 whitespace-nowrap"
                         title={withdrawalTitle}>
                         <span className="truncate"><Trans>Entnahme erledigt</Trans></span>
                     </span>

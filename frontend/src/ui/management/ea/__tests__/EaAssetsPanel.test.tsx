@@ -238,6 +238,19 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(headers).toContain('Privatanteil');
     });
 
+    // #164: `badge-success badge-outline` painted the pale fill token as the
+    // label colour (1.99:1 on white); the filled pill keeps success-content.
+    it('zeigt Status-Chips als gefüllte Success-Chips (#164)', () => {
+        setAssets(asset({id: 1, name: 'Gebuchte Kamera', years: [plan({ea_entry_id: 5})]}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Gebuchte Kamera').closest('tr') as HTMLElement;
+        const badge = within(row).getByText('Gebucht');
+        expect(badge).toHaveClass('badge', 'badge-success');
+        expect(badge).not.toHaveClass('badge-outline');
+    });
+
     // #163: `badge-warning badge-outline` painted the pale fill token as the
     // label colour (1.77:1 on white). A filled pill keeps the label on
     // `--color-warning-content`, which the contrast token test measures.
