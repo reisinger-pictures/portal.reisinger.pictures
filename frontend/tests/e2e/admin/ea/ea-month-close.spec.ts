@@ -141,9 +141,19 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () 
         expect(signedUpload.status()).toBe(200);
 
         // --- Freigegeben: die Ansicht liest den Nachweis neu ein ------------
-        // Ein Monatswechsel lädt die Monatsdaten neu, ohne die Seite zu verlassen.
-        await page.getByTestId('ea-month-option-10').click();
-        await page.getByTestId(`ea-month-option-${month}`).click();
+        // Der Upload lief out-of-band über `page.request` und hat damit kein
+        // `revalidateEa()` der Ansicht ausgelöst. Ein Monatswechsel im SPA
+        // landet wieder auf demselben SWR-Key (`useEaMonth(year, month)`) und
+        // liest innerhalb des Dedupe-Fensters die Antwort von vor dem Upload
+        // (`close.allowed: false`, Blocker `SIGNED_PDF`). Der harte Reload
+        // leert den Cache; die Ansicht stellt Tab, Jahr und Monat aus der URL
+        // wieder her (`ManagementEaView`, `searchParams`). Kein `page.goto`:
+        // ein SPA-Navigationsziel würde den Cache nicht zurücksetzen.
+        await page.reload();
+        await expect(page.getByRole('heading', {name: 'Monatsabschluss', exact: true}))
+            .toBeVisible({timeout: 30_000});
+        await expect(page.getByRole('combobox', {name: 'Jahr', exact: true}))
+            .toHaveValue(String(uniqueYear));
 
         await expect(closeButton).toBeEnabled();
         await expect(main.getByTestId('ea-month-close-blocked')).toHaveCount(0);
