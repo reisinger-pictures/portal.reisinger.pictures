@@ -112,7 +112,13 @@ test.describe('EAR cockpit navigation', () => {
         // Zusammenfassungszeile, damit der Inhalt im ersten Viewport beginnt.
         // Auf Desktop ist der Umschalter nicht sichtbar und die Liste offen.
         const monthToggle = monthControls.getByTestId('ea-months-toggle');
-        if (await monthToggle.isVisible()) {
+        // Unter `md` startet die Leiste eingeklappt; der Umschalter erscheint
+        // erst, wenn die Ansicht nach dem Laden gemountet ist. Ein bloßes
+        // `isVisible()` direkt nach der Navigation war false und hat den Klick
+        // still übersprungen — danach war die eingeklappte Liste verborgen.
+        // Auf Desktop bleibt die Liste offen und der Umschalter ist nicht da.
+        if (test.info().project.name === 'Mobile Chrome') {
+            await expect(monthToggle).toBeVisible();
             await monthToggle.click();
             await expect(monthToggle).toHaveAttribute('aria-expanded', 'true');
         }

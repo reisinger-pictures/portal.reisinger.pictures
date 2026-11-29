@@ -742,7 +742,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(screen.getByTestId('ea-assets-cards')).toHaveClass('md:hidden');
-        expect(screen.getByTestId('ea-assets-table')).toHaveClass('hidden', 'md:table');
+        // #185: `.hidden` is emitted before Tailwind's bare `table` display
+        // utility, so hiding the table itself cannot work. The wrapper carries
+        // the rule.
+        expect(screen.getByTestId('ea-assets-table').parentElement)
+            .toHaveClass('hidden', 'md:block');
 
         const cards = assetCards().getAllByRole('article');
         expect(cards).toHaveLength(2);

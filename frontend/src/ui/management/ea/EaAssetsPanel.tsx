@@ -1004,7 +1004,16 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             })}
                         </div>
 
-                        <table className="hidden md:table table table-sm w-full" data-testid="ea-assets-table">
+                        {/* #185: `.hidden` is emitted before Tailwind's bare
+                            `table` display utility, so `hidden md:table table`
+                            computes `display: table` on a phone. The desktop
+                            table stayed in the layout, pushed the page past the
+                            viewport and made Playwright scroll sideways until
+                            clicks landed on table cells instead of the panel's
+                            buttons. Hide a plain wrapper with no display
+                            utility of its own below `md`. */}
+                        <div className="hidden md:block">
+                            <table className="table table-sm w-full" data-testid="ea-assets-table">
                             <thead>
                                 <tr>
                                     <th className="w-8">
@@ -1147,7 +1156,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     );
                                 })}
                             </tbody>
-                        </table>
+                            </table>
+                        </div>
                     </div>
                 )}
 

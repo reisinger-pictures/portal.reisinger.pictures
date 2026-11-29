@@ -408,9 +408,15 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
      * is replaced by one card per asset. The card must carry what the table
      * offered — the row checkbox, edit and receipt assignment — and must not
      * push the page into horizontal scrolling.
+     *
+     * #185 regression: Tailwind emits `.hidden` before its bare `table` display
+     * utility, so `hidden md:table table` stayed visible on a phone. The page
+     * grew far past the viewport, Playwright scrolled sideways and clicks landed
+     * on table cells instead of the panel buttons (carry-over timeouts). The
+     * wrapper is hidden now; both assertions below must stay.
      */
     test('bedient Auswahl, Bearbeiten und Belegzuordnung aus der Mobile-Karte (UX-02)',
-        { tag: ['@feature:ea-assets', '@mobile'] }, async ({ page }) => {
+        { tag: ['@feature:ea-assets', '@mobile', '@regression'] }, async ({ page }) => {
             test.skip(test.info().project.name !== 'Mobile Chrome', 'Die Karte ersetzt die Tabelle nur unterhalb von md');
 
             const headers = await login(page);
