@@ -465,6 +465,9 @@ jobs:
           bash tests/infrastructure/selected-database-readiness.sh
           bash tests/infrastructure/compose-entrypoint-contract.sh
           bash tests/infrastructure/postgres-cutover-script-lifecycle.sh
+          # Bash-only contract of the local E2E reset lock (#184); runs here
+          # next to the other shell contracts because it needs nothing else.
+          bash tests/infrastructure/e2e-lock-contract.sh
       - name: Start PHP container (prod image)
         run: |
           docker run -d --name php-cutover \
