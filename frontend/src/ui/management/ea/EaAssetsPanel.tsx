@@ -68,6 +68,92 @@ const scopeOf = (asset: EaAsset): EaAssetScope =>
 const hasBookedYear = (asset: EaAsset): boolean =>
     asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
 
+interface AssetActionsProps {
+    asset: EaAsset;
+    plan: EaPlanYear | undefined;
+    isPrivate: boolean;
+    booked: boolean;
+    busy: boolean;
+    switching: boolean;
+    reason: string;
+    onBook: (plan: EaPlanYear) => void;
+    onCreateEigenbeleg: (plan: EaPlanYear) => void;
+    onEdit: () => void;
+    onRemove: () => void;
+    onStartSwitch: () => void;
+    onReasonChange: (value: string) => void;
+    onConfirmSwitch: () => void;
+}
+
+/**
+ * #153: the action cell must never clip its labels. A two-column grid squeezed
+ * both buttons into a 90 px cell while daisyUI's `btn` keeps its text on one
+ * line (`flex-wrap: nowrap`), so the label drew outside the button. A single
+ * column lets the widest one-line label define the cell's min-content instead
+ * of summing two columns, which keeps its width below the former grid.
+ * `min-h-11` gives phones a 44 px tap target; `md` resets it to the compact
+ * table height.
+ */
+function AssetActions({
+    asset, plan, isPrivate, booked, busy, switching, reason,
+    onBook, onCreateEigenbeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
+}: AssetActionsProps) {
+    const reasonLabel = t`Begründung`;
+    const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
+    const switched = asset.switched_to_linear_at != null;
+
+    return (
+        <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
+            {!isPrivate && plan && plan.ea_entry_id == null && (
+                <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                    disabled={busy}
+                    onClick={() => onBook(plan)}>
+                    <Trans>AfA buchen</Trans>
+                </button>
+            )}
+            {isPrivate && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
+                <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                    disabled={busy}
+                    onClick={() => onCreateEigenbeleg(plan)}>
+                    <Trans>Eigenbeleg erzeugen</Trans>
+                </button>
+            )}
+            <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                disabled={booked || busy}
+                title={bookedTitle}
+                onClick={onEdit}>
+                <Trans>Bearbeiten</Trans>
+            </button>
+            <button type="button" className="btn btn-outline btn-xs text-error whitespace-nowrap min-h-11 md:min-h-0"
+                disabled={booked || busy}
+                title={bookedTitle}
+                onClick={onRemove}>
+                <Trans>Löschen</Trans>
+            </button>
+            {!isPrivate && asset.method === 'degressiv' && !switched && (
+                switching ? (
+                    <div className="flex flex-col gap-1">
+                        <label className="sr-only" htmlFor={`reason-${asset.id}`}>{reasonLabel}</label>
+                        <input id={`reason-${asset.id}`} className="input input-bordered input-xs w-full"
+                            value={reason} onChange={(event) => onReasonChange(event.target.value)} />
+                        <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                            disabled={busy || reason.trim().length < 5}
+                            onClick={onConfirmSwitch}>
+                            <Trans>Bestätigen</Trans>
+                        </button>
+                    </div>
+                ) : (
+                    <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                        disabled={busy}
+                        onClick={onStartSwitch}>
+                        <Trans>Zu linear wechseln</Trans>
+                    </button>
+                )
+            )}
+        </div>
+    );
+}
+
 export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: EaAssetsPanelProps) {
     const assets = useEaAssets();
     const documents = useEaDocuments(year);
@@ -93,7 +179,6 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     const [documentBusyId, setDocumentBusyId] = useState<number | null>(null);
     const [linkSelection, setLinkSelection] = useState<Record<number, string>>({});
 
-    const reasonLabel = t`Begründung`;
     const documentLabel = t`Beleg`;
     const withdrawalTitle = t`Entnahme bei Anschaffung (EUE-055)`;
     const all = assets.data?.assets ?? [];
@@ -542,54 +627,22 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 {switched && <span className="badge badge-neutral badge-outline ml-1"><Trans>Linear (fest)</Trans></span>}
                                             </td>
                                             <td>
-                                                <div className="grid grid-cols-2 items-center gap-1">
-                                                    {!isPrivate && plan && plan.ea_entry_id == null && (
-                                                        <button type="button" className="btn btn-primary btn-xs"
-                                                            disabled={busyId === asset.id}
-                                                            onClick={() => void bookAfA(asset, plan)}>
-                                                            <Trans>AfA buchen</Trans>
-                                                        </button>
-                                                    )}
-                                                    {isPrivate && plan && !eigenbelegDone && (
-                                                        <button type="button" className="btn btn-primary btn-xs col-span-2"
-                                                            disabled={busyId === asset.id}
-                                                            onClick={() => setEigenbelegTarget({asset, plan})}>
-                                                            <Trans>Eigenbeleg erzeugen</Trans>
-                                                        </button>
-                                                    )}
-                                                    <button type="button" className="btn btn-outline btn-xs"
-                                                        disabled={booked || busyId === asset.id}
-                                                        title={bookedTitle}
-                                                        onClick={() => setEditing(asset)}>
-                                                        <Trans>Bearbeiten</Trans>
-                                                    </button>
-                                                    <button type="button" className="btn btn-outline btn-xs text-error"
-                                                        disabled={booked || busyId === asset.id}
-                                                        title={bookedTitle}
-                                                        onClick={() => void remove(asset)}>
-                                                        <Trans>Löschen</Trans>
-                                                    </button>
-                                                    {!isPrivate && asset.method === 'degressiv' && !switched && (
-                                                        switchingId === asset.id ? (
-                                                            <span className="col-span-2 flex flex-wrap items-center gap-1">
-                                                                <label className="sr-only" htmlFor={`reason-${asset.id}`}>{reasonLabel}</label>
-                                                                <input id={`reason-${asset.id}`} className="input input-bordered input-xs"
-                                                                    value={reason} onChange={(event) => setReason(event.target.value)} />
-                                                                <button type="button" className="btn btn-primary btn-xs"
-                                                                    disabled={busyId === asset.id || reason.trim().length < 5}
-                                                                    onClick={() => void switchToLinear(asset)}>
-                                                                    <Trans>Bestätigen</Trans>
-                                                                </button>
-                                                            </span>
-                                                        ) : (
-                                                            <button type="button" className="btn btn-outline btn-xs col-span-2"
-                                                                disabled={busyId === asset.id}
-                                                                onClick={() => { setSwitchingId(asset.id); setReason(''); }}>
-                                                                <Trans>Zu linear wechseln</Trans>
-                                                            </button>
-                                                        )
-                                                    )}
-                                                </div>
+                                                <AssetActions
+                                                    asset={asset}
+                                                    plan={plan}
+                                                    isPrivate={isPrivate}
+                                                    booked={booked}
+                                                    busy={busyId === asset.id}
+                                                    switching={switchingId === asset.id}
+                                                    reason={reason}
+                                                    onBook={(target) => void bookAfA(asset, target)}
+                                                    onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})}
+                                                    onEdit={() => setEditing(asset)}
+                                                    onRemove={() => void remove(asset)}
+                                                    onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
+                                                    onReasonChange={setReason}
+                                                    onConfirmSwitch={() => void switchToLinear(asset)}
+                                                />
                                             </td>
                                             <td>
                                                 <ul className="text-xs" data-testid="ea-asset-documents">

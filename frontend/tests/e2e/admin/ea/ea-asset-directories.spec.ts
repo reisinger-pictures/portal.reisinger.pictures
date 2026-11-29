@@ -61,6 +61,14 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         return main.locator(`[data-testid="ea-assets-panel"][data-scope="${scope}"]`);
     }
 
+    /**
+     * The asset panel renders a table from `md` upwards and cards below it;
+     * both markups stay in the DOM, so the viewport picks its own list.
+     */
+    function visibleAsset(panel: Locator, name: string): Locator {
+        return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+    }
+
     async function createAsset(page: Page, headers: Record<string, string>, name: string, businessShare: number, year: number) {
         const response = await page.request.post('/api/management/ea/assets', {
             headers,
@@ -203,6 +211,52 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(continuation?.eigenbeleg_no).toMatch(/^EB-/);
         await expect(row.getByText(/Eigenbeleg EB-/)).toBeVisible();
     });
+
+    /**
+     * #153/UX-01: the action cell used to squeeze two one-line labels into a
+     * 90 px `grid-cols-2`; daisyUI's `btn` keeps `flex-wrap: nowrap`, so the
+     * text drew outside the 20 px wide button on a phone (clientWidth 18 vs
+     * scrollWidth 39). jsdom applies no CSS and cannot measure this, so the
+     * guard measures the rendered box: a label may not exceed its button, and
+     * a phone target must be at least 44 px high.
+     */
+    test('Aktionen bleiben vollständig lesbar und als Touch-Ziel bedienbar (UX-01)',
+        { tag: ['@feature:ea-assets'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `UX01-${Date.now()}`;
+            await createAsset(page, headers, name, 100, year);
+
+            const main = await openAssets(page);
+            const panel = scopePanel(main, 'business');
+            const asset = visibleAsset(panel, name);
+            await expect(asset).toBeVisible({ timeout: 20_000 });
+
+            const actions = asset.getByTestId('ea-asset-actions');
+            await expect(actions).toBeVisible();
+            const buttons = actions.getByRole('button');
+            expect(await buttons.count()).toBeGreaterThanOrEqual(3);
+            const isMobile = test.info().project.name === 'Mobile Chrome';
+
+            for (let index = 0; index < await buttons.count(); index += 1) {
+                const geometry = await buttons.nth(index).evaluate((element: HTMLElement) => ({
+                    label: element.textContent?.trim() ?? '',
+                    clientWidth: element.clientWidth,
+                    scrollWidth: element.scrollWidth,
+                    clientHeight: element.clientHeight,
+                    scrollHeight: element.scrollHeight,
+                    height: element.getBoundingClientRect().height,
+                }));
+                expect(geometry.clientWidth, `"${geometry.label}" has no measurable width`).toBeGreaterThan(0);
+                expect(geometry.scrollWidth, `label of "${geometry.label}" overflows its button`)
+                    .toBeLessThanOrEqual(geometry.clientWidth + 1);
+                expect(geometry.scrollHeight, `label of "${geometry.label}" wraps inside a one-line button`)
+                    .toBeLessThanOrEqual(geometry.clientHeight + 1);
+                if (isMobile) {
+                    expect(geometry.height, `touch target "${geometry.label}" is below 44 px`)
+                        .toBeGreaterThanOrEqual(44);
+                }
+            }
+        });
 
     test('Beleg am Stamm anhängen und lösen', { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
         const headers = await login(page);
