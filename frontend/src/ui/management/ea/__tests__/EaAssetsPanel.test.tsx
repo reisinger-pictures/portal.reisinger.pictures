@@ -86,7 +86,7 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
 
 const comparison: EaAssetComparison = {
     linear: [{year: 2026, method: 'linear', depreciation_cents: 200000, book_value_cents: 0}],
-    degressive: [{year: 2026, method: 'degressiv', depreciation_cents: 600000, book_value_cents: 1400000}],
+    degressive: [{year: 2026, method: 'degressive', depreciation_cents: 600000, book_value_cents: 1400000}],
     first_year: {
         linear_cents: 200000,
         degressive_cents: 600000,
@@ -314,7 +314,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     it('führt die Abschreibung als Jahreszahl bzw. als „degressiv", nicht als Prozent', () => {
         setAssets(
             asset({id: 1, name: 'Linear-Gut', method: 'linear'}),
-            asset({id: 2, name: 'Degressiv-Gut', method: 'degressiv', degressive_rate: 3000}),
+            asset({id: 2, name: 'Degressiv-Gut', method: 'degressive', degressive_rate: 3000}),
         );
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
@@ -570,7 +570,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     it('verlangt eine Begründung für den einmaligen Wechsel zu linear (P5.3)', async () => {
         const user = userEvent.setup();
-        setAssets(asset({method: 'degressiv', degressive_rate: 3000}));
+        setAssets(asset({method: 'degressive', degressive_rate: 3000}));
         vi.mocked(switchEaAssetToLinear).mockResolvedValue({asset: asset()});
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
@@ -584,9 +584,51 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/Gebuchte Jahre bleiben unverändert/);
     });
 
+    // #162: the reason field had only an sr-only label, and the button was
+    // disabled below five characters without saying why. The visible label and
+    // helper must explain the rule and stay linked to the input.
+    it('erklärt die Fünf-Zeichen-Regel sichtbar und schaltet Bestätigen erst dann frei (#162)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({method: 'degressive', degressive_rate: 3000}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(desktopTable().getByRole('button', {name: 'Zu linear wechseln'}));
+
+        const input = desktopTable().getByRole('textbox', {name: 'Begründung'});
+        const hint = desktopTable().getByTestId('ea-asset-switch-reason-hint');
+        const confirm = desktopTable().getByRole('button', {name: 'Bestätigen'});
+        expect(input).toHaveAttribute('placeholder', 'Mindestens 5 Zeichen');
+        expect(input).toHaveAttribute('aria-describedby', hint.id);
+        expect(hint).toHaveTextContent(/mindestens 5 Zeichen/i);
+        expect(hint).toBeVisible();
+        expect(confirm).toBeDisabled();
+
+        await user.type(input, 'abcd');
+        expect(confirm).toBeDisabled();
+        await user.type(input, 'e');
+        expect(confirm).toBeEnabled();
+    });
+
+    // #162: the API stores `degressive` (DepreciationCalculator::METHOD_DEGRESSIVE);
+    // the panel compared the German literal, so the whole switch form was
+    // unreachable for real responses.
+    it('zeigt den Wechsel für die API-Methode „degressive" an (#162)', () => {
+        setAssets(asset({
+            method: 'degressive',
+            degressive_rate: 3000,
+            years: [plan({method: 'degressive'})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(desktopTable().getByRole('button', {name: 'Zu linear wechseln'})).toBeVisible();
+        expect(desktopTable().getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
+    });
+
     it('zeigt die nicht blockierende Wechsel-Erinnerung (DEG-013)', () => {
         setAssets(asset({
-            method: 'degressiv',
+            method: 'degressive',
             degressive_rate: 3000,
             switch_hint: {
                 year: 2027,

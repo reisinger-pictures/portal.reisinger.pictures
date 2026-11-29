@@ -264,9 +264,9 @@ export default function EaAssetCreateDialog({
         };
     };
 
-    const submit = async (values: CreateFormValues, method: 'linear' | 'degressiv') => {
+    const submit = async (values: CreateFormValues, method: 'linear' | 'degressive') => {
         if (!canCreate || isCreating) return;
-        if (method === 'degressiv' && !degressiveAllowed) return;
+        if (method === 'degressive' && !degressiveAllowed) return;
         setIsCreating(true);
         setCreateError(null);
         try {
@@ -279,7 +279,7 @@ export default function EaAssetCreateDialog({
                 useful_life_years: Number(values.usefulLife),
                 business_share: Number(values.businessShare),
                 method,
-                degressive_rate: method === 'degressiv'
+                degressive_rate: method === 'degressive'
                     ? Math.round(Number(values.degressiveRate) * 100)
                     : null,
                 category: values.category.trim() === '' ? suggestedCategory : values.category.trim(),
@@ -430,7 +430,7 @@ export default function EaAssetCreateDialog({
                     </button>
                     {degressiveAllowed && (
                         <button type="button" className="btn btn-outline" disabled={isCreating || !canCreate}
-                            onClick={() => void handleSubmit((values) => submit(values, 'degressiv'))()}>
+                            onClick={() => void handleSubmit((values) => submit(values, 'degressive'))()}>
                             <Trans>Degressiv anlegen</Trans>
                         </button>
                     )}

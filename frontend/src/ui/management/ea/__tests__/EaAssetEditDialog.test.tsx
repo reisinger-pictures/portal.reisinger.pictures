@@ -94,7 +94,7 @@ describe('EaAssetEditDialog (#84)', () => {
     it('zeigt „degressiv" ohne Satz und behält die Methode beim Speichern (#84, DEG-013)', async () => {
         const user = userEvent.setup();
         renderWithProviders(<EaAssetEditDialog
-            asset={asset({method: 'degressiv', degressive_rate: 3000})}
+            asset={asset({method: 'degressive', degressive_rate: 3000})}
             onClose={vi.fn()}
             onSaved={vi.fn()}/>);
 
@@ -106,7 +106,7 @@ describe('EaAssetEditDialog (#84)', () => {
         await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
-            method: 'degressiv',
+            method: 'degressive',
             degressive_rate: 3000,
             useful_life_years: 5,
         })));
@@ -115,7 +115,7 @@ describe('EaAssetEditDialog (#84)', () => {
     it('zeigt den gespeicherten Satz und schreibt den geänderten Satz zurück (#90)', async () => {
         const user = userEvent.setup();
         renderWithProviders(<EaAssetEditDialog
-            asset={asset({method: 'degressiv', degressive_rate: 1200})}
+            asset={asset({method: 'degressive', degressive_rate: 1200})}
             onClose={vi.fn()}
             onSaved={vi.fn()}/>);
 
@@ -131,7 +131,7 @@ describe('EaAssetEditDialog (#84)', () => {
         await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
-            method: 'degressiv',
+            method: 'degressive',
             degressive_rate: 2500,
         })));
     });

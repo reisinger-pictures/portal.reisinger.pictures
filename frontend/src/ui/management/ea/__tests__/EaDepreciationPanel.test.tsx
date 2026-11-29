@@ -18,10 +18,10 @@ const comparison: EaAssetComparison = {
         {year: 10, method: 'linear', depreciation_cents: 200000, book_value_cents: 0},
     ],
     degressive: [
-        {year: 1, method: 'degressiv', depreciation_cents: 600000, book_value_cents: 1400000},
+        {year: 1, method: 'degressive', depreciation_cents: 600000, book_value_cents: 1400000},
         // Letztes Nutzungsjahr: der Rest wird bis auf den Erinnerungswert (1 ct)
         // abgeschrieben, damit die Degression sichtbar zu Ende läuft.
-        {year: 10, method: 'degressiv', depreciation_cents: 80706, book_value_cents: 1},
+        {year: 10, method: 'degressive', depreciation_cents: 80706, book_value_cents: 1},
     ],
     first_year: {
         linear_cents: 200000,

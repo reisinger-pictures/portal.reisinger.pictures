@@ -7255,6 +7255,14 @@ msgstr "Mindestens 2 Zeichen"
 msgid "Mindestens 3 Zeichen"
 msgstr "Mindestens 3 Zeichen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Mindestens 5 Zeichen"
+msgstr "Mindestens 5 Zeichen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
+msgstr "Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft."
+
 #: src/ui/OrgInviteView.tsx
 msgid "Mindestens 8 Zeichen"
 msgstr "Mindestens 8 Zeichen"

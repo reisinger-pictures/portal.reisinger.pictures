@@ -100,10 +100,13 @@ function AssetActions({
     onBook, onCreateEigenbeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
+    const reasonPlaceholder = t`Mindestens 5 Zeichen`;
+    const reasonHint = t`Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft.`;
     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
     const switched = asset.switched_to_linear_at != null;
     // Table and card share this markup; the id must stay unique per copy.
     const reasonId = `reason-${idPrefix}-${asset.id}`;
+    const reasonHintId = `${reasonId}-hint`;
 
     return (
         <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
@@ -133,12 +136,19 @@ function AssetActions({
                 onClick={onRemove}>
                 <Trans>Löschen</Trans>
             </button>
-            {!isPrivate && asset.method === 'degressiv' && !switched && (
+            {!isPrivate && asset.method === 'degressive' && !switched && (
                 switching ? (
                     <div className="flex flex-col gap-1">
-                        <label className="sr-only" htmlFor={reasonId}>{reasonLabel}</label>
+                        {/* #162: the label and the five-character rule used to be
+                            invisible, so the disabled button had no explanation. */}
+                        <label className="label-text text-xs" htmlFor={reasonId}>{reasonLabel}</label>
                         <input id={reasonId} className="input input-bordered input-xs w-full"
+                            placeholder={reasonPlaceholder}
+                            aria-describedby={reasonHintId}
                             value={reason} onChange={(event) => onReasonChange(event.target.value)} />
+                        <span id={reasonHintId} className="text-xs opacity-70" data-testid="ea-asset-switch-reason-hint">
+                            {reasonHint}
+                        </span>
                         <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                             disabled={busy || reason.trim().length < 5}
                             onClick={onConfirmSwitch}>
@@ -427,8 +437,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     cost_cents: asset.cost_cents,
                     useful_life_years: asset.useful_life_years,
                     business_share: nextShare,
-                    method: asset.method === 'degressiv' ? 'degressiv' : 'linear',
-                    degressive_rate: asset.method === 'degressiv' ? asset.degressive_rate : null,
+                    method: asset.method === 'degressive' ? 'degressive' : 'linear',
+                    degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                     category: asset.category ?? '',
                     is_private_investment: nextShare < 50,
                 });
@@ -677,7 +687,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                 const booked = hasBookedYear(asset);
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                 // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
-                                const methodText = asset.method === 'degressiv'
+                                const methodText = asset.method === 'degressive'
                                     ? t`degressiv`
                                     : `${asset.useful_life_years} ${t`Jahre`}`;
                                 return (
@@ -786,7 +796,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     const isPrivate = scopeOf(asset) === 'private';
                                     const booked = hasBookedYear(asset);
                                     // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
-                                    const methodText = asset.method === 'degressiv'
+                                    const methodText = asset.method === 'degressive'
                                         ? t`degressiv`
                                         : `${asset.useful_life_years} ${t`Jahre`}`;
                                     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;

@@ -221,7 +221,8 @@ export interface EaAsset {
     cost_cents: number;
     useful_life_years: number;
     business_share: number;
-    method: string;
+    /** Wire format of `DepreciationCalculator::METHOD_*`; the UI renders German labels. */
+    method: 'linear' | 'degressive';
     degressive_rate: number | null;
     status: string;
     years: EaPlanYear[];
@@ -320,7 +321,7 @@ export interface EaCreateAssetPayload {
     cost_cents: number;
     useful_life_years: number;
     business_share: number;
-    method: 'linear' | 'degressiv';
+    method: 'linear' | 'degressive';
     degressive_rate: number | null;
     category: string;
     is_private_investment: boolean;

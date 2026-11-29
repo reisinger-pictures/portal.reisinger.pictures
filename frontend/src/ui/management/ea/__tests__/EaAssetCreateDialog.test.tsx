@@ -34,7 +34,7 @@ const comparison: EaAssetComparison = {
         {year: 2035, method: 'linear', depreciation_cents: 200000, book_value_cents: 0},
     ],
     degressive: [
-        {year: 2026, method: 'degressiv', depreciation_cents: 600000, book_value_cents: 1400000},
+        {year: 2026, method: 'degressive', depreciation_cents: 600000, book_value_cents: 1400000},
     ],
     first_year: {
         linear_cents: 200000,
@@ -282,7 +282,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         await user.click(within(dialog).getByRole('button', {name: 'Degressiv anlegen'}));
 
         await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
-            method: 'degressiv',
+            method: 'degressive',
             degressive_rate: 1200,
         })));
     });

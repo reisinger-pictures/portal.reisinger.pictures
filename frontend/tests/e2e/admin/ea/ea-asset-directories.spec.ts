@@ -326,6 +326,54 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
     });
 
     /**
+     * #162/UX-08: the reason field had only an sr-only label, and `Bestätigen`
+     * stayed disabled below five characters without an explanation. The row
+     * flow must complete from the visible label and helper text.
+     */
+    test('wechselt über die sichtbare Begründung zur linearen AfA (UX-08)',
+        { tag: ['@feature:ea-assets'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `UX08-${Date.now()}`;
+            const created = await page.request.post('/api/management/ea/assets', {
+                headers,
+                data: {
+                    name,
+                    invoice_no: `R-${name}`,
+                    supplier: 'Lieferant',
+                    // 2025 acquisition: the switch year 2026 is the second year.
+                    purchase_date: '2025-01-15',
+                    cost_cents: 240000,
+                    useful_life_years: 10,
+                    business_share: 100,
+                    method: 'degressive',
+                    degressive_rate: 3000,
+                },
+            });
+            expect(created.status(), `asset fixture failed: ${await created.text()}`).toBe(201);
+
+            const main = await openAssets(page);
+            const panel = scopePanel(main, 'business');
+            const row = visibleAsset(panel, name);
+            await expect(row).toBeVisible({ timeout: 20_000 });
+
+            await row.getByRole('button', { name: 'Zu linear wechseln' }).click();
+            const reason = row.getByLabel('Begründung');
+            const hint = row.getByTestId('ea-asset-switch-reason-hint');
+            const confirm = row.getByRole('button', { name: 'Bestätigen' });
+            await expect(hint).toContainText(/mindestens 5 Zeichen/i);
+            await expect(reason).toHaveAttribute('placeholder', 'Mindestens 5 Zeichen');
+            await expect(confirm).toBeDisabled();
+
+            await reason.fill('Wirtschaftlichkeitsprüfung E2E');
+            await expect(confirm).toBeEnabled();
+            await confirm.click();
+
+            await expect(panel.getByRole('status').filter({ hasText: /linear abgeschrieben/ }))
+                .toBeVisible({ timeout: 20_000 });
+            await expect(row.getByText('Linear (fest)')).toBeVisible({ timeout: 20_000 });
+        });
+
+    /**
      * #156/UX-04: the status cell carries up to three badges (booking state,
      * withdrawal, permanent switch). daisyUI's badge is a fixed 24 px pill
      * without nowrap, so a long label used to wrap out of the pill and overlap

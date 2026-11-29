@@ -159,14 +159,14 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     const movesToPrivate = Number.isFinite(share) && share < 50;
     const currentlyPrivate = asset.scope === 'private'
         || (asset.scope === undefined && asset.is_private_investment === true);
-    const methodLabel = asset.method === 'degressiv' ? 'degressiv' : `${asset.useful_life_years} Jahre`;
+    const methodLabel = asset.method === 'degressive' ? 'degressiv' : `${asset.useful_life_years} Jahre`;
 
     const submit = async (values: EditFormValues) => {
         if (isSaving) return;
         setIsSaving(true);
         setSaveError(null);
         const method: EaCreateAssetPayload['method'] =
-            asset.method === 'degressiv' ? 'degressiv' : 'linear';
+            asset.method === 'degressive' ? 'degressive' : 'linear';
         try {
             const result = await updateEaAsset(asset.id, {
                 name: values.name.trim(),
@@ -177,7 +177,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 useful_life_years: Number(values.usefulLife),
                 business_share: Number(values.businessShare),
                 method,
-                degressive_rate: method === 'degressiv'
+                degressive_rate: method === 'degressive'
                     ? Math.round(Number(values.degressiveRate) * 100)
                     : null,
                 category: values.category.trim(),
@@ -248,7 +248,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                         <input type="number" min={0} max={100} step={5} className="input input-bordered" {...register('businessShare')} required />
                         {showError('businessShare') && errors.businessShare && <span className="text-error text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
-                    {asset.method === 'degressiv' && (
+                    {asset.method === 'degressive' && (
                         <label className="form-control">
                             <span className="label-text"><Trans>Degressiver Satz (%)</Trans></span>
                             <input type="number" min={1} max={30} step={1} className="input input-bordered" {...register('degressiveRate')} required />
