@@ -89,6 +89,22 @@ interface AssetActionsProps {
 }
 
 /**
+ * #166: a disabled control has to say why. `title` alone is a hover affordance
+ * and therefore invisible on touch, so the same sentence is rendered as text
+ * and referenced through `aria-describedby` by the controls it explains.
+ */
+function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?: string}) {
+    const busyText = t`Wird gespeichert …`;
+    const bookedText = t`Gebuchte Jahre bleiben unverändert`;
+    if (!busy && !booked) return null;
+    return (
+        <span id={id} className="block text-xs opacity-70" data-testid="ea-disabled-reason">
+            {busy ? busyText : bookedText}
+        </span>
+    );
+}
+
+/**
  * #153: the action cell must never clip its labels. A two-column grid squeezed
  * both buttons into a 90 px cell while daisyUI's `btn` keeps its text on one
  * line (`flex-wrap: nowrap`), so the label drew outside the button. A single
@@ -109,12 +125,18 @@ function AssetActions({
     // Table and card share this markup; the id must stay unique per copy.
     const reasonId = `reason-${idPrefix}-${asset.id}`;
     const reasonHintId = `${reasonId}-hint`;
+    // #166: the same id the visible reason renders with; `undefined` when the
+    // buttons are enabled, so the description is not attached to nothing.
+    const disabledReasonId = `disabled-reason-${idPrefix}-${asset.id}`;
+    const disabledDescription = booked || busy ? disabledReasonId : undefined;
 
     return (
         <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
+            <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
             {!isPrivate && plan && plan.ea_entry_id == null && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                     disabled={busy}
+                    aria-describedby={disabledDescription}
                     onClick={() => onBook(plan)}>
                     <Trans>AfA buchen</Trans>
                 </button>
@@ -122,6 +144,7 @@ function AssetActions({
             {isPrivate && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                     disabled={busy}
+                    aria-describedby={disabledDescription}
                     onClick={() => onCreateEigenbeleg(plan)}>
                     <Trans>Eigenbeleg erzeugen</Trans>
                 </button>
@@ -129,12 +152,14 @@ function AssetActions({
             <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
+                aria-describedby={disabledDescription}
                 onClick={onEdit}>
                 <Trans>Bearbeiten</Trans>
             </button>
             <button type="button" className="btn btn-outline btn-xs text-error-strong whitespace-nowrap min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
+                aria-describedby={disabledDescription}
                 onClick={onRemove}>
                 <Trans>Löschen</Trans>
             </button>
@@ -908,12 +933,15 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     <h3 className="font-semibold break-words">{asset.name}</h3>
                                                     <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                                 </div>
-                                                <input type="checkbox" className="checkbox checkbox-sm shrink-0"
-                                                    aria-label={t`Anlagegut auswählen`}
-                                                    checked={selectedIds.includes(asset.id)}
-                                                    onChange={() => toggleSelection(asset.id)}
-                                                    disabled={booked || isBatchBusy}
-                                                    title={bookedTitle} />
+                                                <div className="shrink-0 flex flex-col items-end gap-1">
+                                                    <input type="checkbox" className="checkbox checkbox-sm shrink-0"
+                                                        aria-label={t`Anlagegut auswählen`}
+                                                        checked={selectedIds.includes(asset.id)}
+                                                        onChange={() => toggleSelection(asset.id)}
+                                                        disabled={booked || isBatchBusy}
+                                                        title={bookedTitle} />
+                                                    <DisabledReason busy={isBatchBusy} booked={booked} />
+                                                </div>
                                             </div>
                                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                                                 <dt className="opacity-60"><Trans>Abschreibung</Trans></dt>
@@ -1068,6 +1096,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     onChange={() => toggleSelection(asset.id)}
                                                     disabled={booked || isBatchBusy}
                                                     title={bookedTitle} />
+                                                <DisabledReason busy={isBatchBusy} booked={booked} />
                                             </td>
                                             <td>
                                                 <span className="font-medium break-words">{asset.name}</span>

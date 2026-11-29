@@ -153,6 +153,15 @@ describe('semantic colour tokens (#163-#166)', () => {
             ])('keeps the filled %s badge readable', (_name, fill, label) => {
                 expect(contrastRatio(value(label), value(fill))).toBeGreaterThanOrEqual(4.5);
             });
+
+            // #166: daisyUI's disabled style is one grey for every variant
+            // (1.52:1 between label and fill); the primary keeps a muted variant
+            // tint instead, and its label has to stay readable.
+            it('keeps the disabled primary readable (#166)', () => {
+                const ratio = contrastRatio(value('--ea-disabled-primary-text'), value('--ea-disabled-primary-bg'));
+                expect(ratio, `--ea-disabled-primary-text on --ea-disabled-primary-bg (${theme.name})`)
+                    .toBeGreaterThanOrEqual(4.5);
+            });
         });
     }
 
@@ -171,16 +180,15 @@ describe('semantic colour tokens (#163-#166)', () => {
     });
 
     it('reports the measured ratios', () => {
-        const light = themeTokens('rp-light');
-        const rows = [
-            ['--ea-warning-strong', '--color-base-100', '#163'],
-            ['--ea-success-strong', '--color-base-100', '#164'],
-            ['--ea-error-strong', '--color-base-100', '#165'],
-        ] as const;
-        const lines = rows.map(([fg, bg, issue]) =>
-            `${issue} ${fg} on ${bg}: ${contrastRatio(light[fg]!, light[bg]!).toFixed(2)}:1`);
-        const fills = (['success', 'warning', 'error'] as const).map((name) =>
-            `filled ${name}: ${contrastRatio(light[`--color-${name}-content`]!, light[`--color-${name}`]!).toFixed(2)}:1`);
-        console.info(['rp-light contrast (measured, WCAG 2.x)', ...lines, ...fills].join('\n'));
+        const lines = ['measured contrast (WCAG 2.x)'];
+        for (const theme of themes) {
+            const tokens = themeTokens(theme.name);
+            for (const name of ['warning', 'success', 'error'] as const) {
+                lines.push(`${theme.name} text ${name}: ${contrastRatio(tokens[`--ea-${name}-strong`]!, tokens['--color-base-100']!).toFixed(2)}:1 on base-100`);
+                lines.push(`${theme.name} filled ${name} pill: ${contrastRatio(tokens[`--color-${name}-content`]!, tokens[`--color-${name}`]!).toFixed(2)}:1`);
+            }
+            lines.push(`${theme.name} disabled primary: ${contrastRatio(tokens['--ea-disabled-primary-text']!, tokens['--ea-disabled-primary-bg']!).toFixed(2)}:1`);
+        }
+        console.info(lines.join('\n'));
     });
 });

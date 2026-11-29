@@ -11456,6 +11456,10 @@ msgstr "Wird durch Meta-Galerie erzwungen"
 msgid "Wird eine E-Mail angegeben, versenden wir den Link zusätzlich per Mail."
 msgstr "Wird eine E-Mail angegeben, versenden wir den Link zusätzlich per Mail."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Wird gespeichert …"
+msgstr "Wird gespeichert …"
+
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
 msgid "Wird nicht in Suchergebnissen oder Feeds gelistet."

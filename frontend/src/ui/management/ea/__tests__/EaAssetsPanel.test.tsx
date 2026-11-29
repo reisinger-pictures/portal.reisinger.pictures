@@ -394,6 +394,39 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(bookedRow).getByRole('button', {name: 'Löschen'})).toBeDisabled();
     });
 
+    // #166: the reason for a disabled control used to live in `title` only, which
+    // is a hover affordance and invisible on touch. It is visible text now and is
+    // wired to the buttons through aria-describedby.
+    it('nennt den Grund für deaktivierte Aktionen sichtbar statt nur im Titel (#166)', () => {
+        setAssets(
+            asset({id: 1, name: 'Offenes Gut', years: [plan()]}),
+            asset({id: 2, name: 'Gebuchtes Gut', years: [plan({ea_entry_id: 5})]}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const openRow = desktopTable().getByText('Offenes Gut').closest('tr') as HTMLElement;
+        const bookedRow = desktopTable().getByText('Gebuchtes Gut').closest('tr') as HTMLElement;
+
+        expect(within(openRow).queryByTestId('ea-disabled-reason')).not.toBeInTheDocument();
+
+        // One sentence next to the selection checkbox, one at the head of the
+        // action column; the action buttons point at the second one.
+        const reasons = within(bookedRow).getAllByTestId('ea-disabled-reason');
+        expect(reasons).toHaveLength(2);
+        for (const reason of reasons) {
+            expect(reason).toBeVisible();
+            expect(reason).toHaveTextContent('Gebuchte Jahre bleiben unverändert');
+        }
+
+        const actions = within(bookedRow).getByTestId('ea-asset-actions');
+        const actionReason = within(actions).getByTestId('ea-disabled-reason');
+        for (const name of ['Bearbeiten', 'Löschen']) {
+            const button = within(bookedRow).getByRole('button', {name});
+            expect(button).toHaveAttribute('aria-describedby', actionReason.id);
+        }
+    });
+
     it('bearbeitet ein ungebuchtes Anlagegut über den vorbelegten Dialog (#84)', async () => {
         const user = userEvent.setup();
         setAssets(asset({id: 1, name: 'Altes Gut'}));

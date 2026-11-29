@@ -47,6 +47,13 @@
     --ea-warning-strong: oklch(52% 0.14 70);
     --ea-success-strong: oklch(52% 0.11 165);
     --ea-error-strong: oklch(52% 0.2 16);
+    /* #166: daisyUI paints every disabled button with the same grey (text
+       1.52:1 on its own fill), so a disabled primary is indistinguishable from
+       a disabled default button. These keep the muted look — no vivid fill —
+       but are readable (5.57:1) and clearly distinct from an active primary. */
+    --ea-disabled-primary-bg: oklch(92% 0.02 155);
+    --ea-disabled-primary-border: oklch(80% 0.03 155);
+    --ea-disabled-primary-text: oklch(46% 0.035 155);
     --radius-selector: 1rem;
     --radius-field: 0.5rem;
     --radius-box: 0.75rem;
@@ -82,6 +89,10 @@
     --ea-warning-strong: oklch(85% 0.16 85);
     --ea-success-strong: oklch(80% 0.16 163);
     --ea-error-strong: oklch(78% 0.15 13);
+    /* Muted surface + readable label for a disabled primary; see rp-light. */
+    --ea-disabled-primary-bg: oklch(30% 0.02 155);
+    --ea-disabled-primary-border: oklch(45% 0.03 155);
+    --ea-disabled-primary-text: oklch(80% 0.02 155);
     --radius-selector: 1rem;
     --radius-field: 0.5rem;
     --radius-box: 0.75rem;
@@ -318,5 +329,16 @@
 
     .ea-tabs > .tab.tab-active {
         font-weight: 700;
+    }
+
+    /* #166: a disabled primary keeps a hint of its variant instead of becoming
+       the same grey as every other disabled button (daisyUI: 1.52:1 between
+       label and its own fill). The label is readable, the fill is muted, and
+       the three-class selector beats daisyUI's
+       `.btn:is(.btn-disabled,:disabled,[disabled],[aria-disabled=true])`. */
+    .btn.btn-primary:is(:disabled, [disabled], .btn-disabled, [aria-disabled="true"]) {
+        background-color: var(--ea-disabled-primary-bg);
+        border-color: var(--ea-disabled-primary-border);
+        color: var(--ea-disabled-primary-text);
     }
 }
