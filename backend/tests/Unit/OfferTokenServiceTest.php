@@ -43,6 +43,17 @@ class OfferTokenServiceTest extends TestCase
         $this->assertNull($this->service->verify($token));
     }
 
+    public function test_a_token_expires_when_the_test_clock_travels_past_it(): void
+    {
+        $token = $this->service->issue(['x' => 1], now()->addMinute());
+
+        $this->assertSame(['x' => 1], $this->service->verify($token));
+
+        $this->travel(2)->minutes();
+
+        $this->assertNull($this->service->verify($token));
+    }
+
     public function test_malformed_token_returns_null(): void
     {
         $this->assertNull($this->service->verify('not.a.valid.jwt'));

@@ -588,13 +588,13 @@ class CheckoutNonImmediateIdempotencyTest extends TestCase
             [$photo->id],
             5000,
             brand: Brand::B2B->value,
-            expiresAt: now()->addSecond(),
+            expiresAt: now()->addMinute(),
         );
         $service = $this->service();
         $request = $this->quoteTokenRequest($photo, $token, self::KEY);
 
         $first = $service->processCheckout($request, $user, 'invoice');
-        $this->travel(2)->seconds();
+        $this->travel(2)->minutes();
         $retry = $service->processCheckout($request, $user, 'invoice');
 
         $this->assertSame(200, $first->status());

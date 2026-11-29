@@ -238,10 +238,14 @@ class OfferTokenService
 
         // Strict claim validation. A signed payload is still not a credential
         // unless every time/identity claim has the expected type and value.
-        if (! isset($claims['exp']) || ! is_int($claims['exp']) || $claims['exp'] <= time()) {
+        // Issue and verification must use the same clock. Using native
+        // time() here while iat/nbf/exp come from now() made expiries
+        // untestable under Carbon's test clock (#161).
+        $now = now()->timestamp;
+        if (! isset($claims['exp']) || ! is_int($claims['exp']) || $claims['exp'] <= $now) {
             return null;
         }
-        if (! isset($claims['nbf']) || ! is_int($claims['nbf']) || $claims['nbf'] > time()) {
+        if (! isset($claims['nbf']) || ! is_int($claims['nbf']) || $claims['nbf'] > $now) {
             return null;
         }
         if (! isset($claims['iat']) || ! is_int($claims['iat'])) {
