@@ -234,13 +234,15 @@ export default function EaAssetCreateDialog({
     // D-93/D-128: degressive AfA only applies to movable new goods.
     const degressiveAllowed = scope === 'business' && !isUsed && assetKind === 'movable';
     // D-128: die AfA-Projektion (linear vs. degressiv über die Nutzungsdauer)
-    // hat für Gebäude und Grund und Boden keine Aussage.
+    // hat für Gebäude und Grund und Boden keine Aussage; sie wird nur nicht
+    // gerendert. Die Vorschlagsabfrage bleibt für Gebäude aktiv, sonst bliebe
+    // die AfA-Kategorie ohne Vorschlag und E1A-Hinweis.
     const depreciationProjection = !isLand && !isBuilding;
     const degressiveRateBasisPoints = rateValid
         ? Math.round(rate * 100)
         : DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS;
 
-    const projectionDraft: EaDepreciationDraft | null = !isLand && !isBuilding && costValid && lifeValid && monthValid
+    const projectionDraft: EaDepreciationDraft | null = !isLand && costValid && lifeValid && monthValid
         ? {
             name: name.trim(),
             costCents,

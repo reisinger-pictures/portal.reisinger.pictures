@@ -92,7 +92,8 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         await expect(rate.getByRole('option', { name: '2,5 % pro Jahr' })).toHaveCount(1);
         await expect(rate.getByRole('option', { name: '1,5 % pro Jahr' })).toHaveCount(1);
         await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toBeVisible();
-        await expect(dialog.getByLabel('AfA-Kategorie')).toBeVisible();
+        const category = dialog.getByLabel(/AfA-Kategorie/);
+        await expect(category).toBeVisible();
         await expect(dialog.getByRole('button', { name: 'Degressiv anlegen' })).toHaveCount(0);
 
         await dialog.getByLabel('Bezeichnung').fill(`Gebäude-${Date.now()}`);
@@ -100,7 +101,10 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         await dialog.getByLabel('Lieferant').fill('Bau GmbH');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('200000');
-        await dialog.getByLabel('AfA-Kategorie').fill('Andere Anlagegüter');
+        // M1: der Katalogvorschlag bleibt für Gebäude aktiv; nur die
+        // Projektionsanzeige entfällt. Die Kategorie wird vorbelegt.
+        await expect(category).toHaveValue('Andere Anlagegüter');
+        await expect(dialog.getByText(/9130 - Anlagegüter/)).toBeVisible();
         await rate.selectOption('150');
 
         const submit = dialog.getByRole('button', { name: 'Linear anlegen' });

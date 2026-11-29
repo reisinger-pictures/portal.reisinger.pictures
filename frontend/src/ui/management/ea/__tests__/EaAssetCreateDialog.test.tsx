@@ -518,9 +518,12 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
 
         await fillIdentity(user);
-        // Für Gebäude gibt es keine Katalog-Projektion mehr; die AfA-Kategorie
-        // wird direkt eingetragen.
-        await user.type(within(dialog).getByLabelText(/AfA-Kategorie/), 'Andere Anlagegüter');
+        // M1: die Vorschlagsabfrage bleibt für Gebäude aktiv — nur die
+        // Projektionsanzeige entfällt. Die AfA-Kategorie kommt also weiterhin
+        // aus dem Katalog und wird vorbelegt.
+        const category = within(dialog).getByLabelText(/AfA-Kategorie/);
+        await waitFor(() => expect(category).toHaveValue('Laptop'));
+        expect(within(dialog).getByText(/9130 - Andere Anlagegüter/)).toBeInTheDocument();
         await user.selectOptions(rate, '150');
         await waitFor(() => expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeEnabled());
         await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
