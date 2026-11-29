@@ -122,7 +122,7 @@ test.describe('EAR cockpit navigation', () => {
             await monthToggle.click();
             await expect(monthToggle).toHaveAttribute('aria-expanded', 'true');
         }
-        await expect(monthControls.getByText('Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.')).toBeVisible();
+        await expect(monthControls.getByText('Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen.')).toBeVisible();
 
         await expect(monthControls.getByTestId('ea-month-option-1')).toBeVisible();
         await expect(monthControls.getByTestId('ea-month-option-12')).toBeVisible();
