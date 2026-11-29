@@ -76,6 +76,9 @@ class EaEigenbelegController extends Controller
             'vat_kind' => 'nullable|string|max:64',
             'payment_method' => 'nullable|string|max:64',
             'note' => 'nullable|string|max:2000',
+            // #172: the owner's own receipt number. The system number
+            // (`EB-<Jahr>-<Monat>-<ID>`) stays the entry's `receipt_no`.
+            'own_receipt_no' => 'nullable|string|max:64',
         ]);
 
         $share = isset($data['business_share']) ? (int) $data['business_share'] : 100;
@@ -83,6 +86,8 @@ class EaEigenbelegController extends Controller
         $mapped = isset($data['e1a_code']) && $data['e1a_code'] !== '' ? $data['e1a_code'] : null;
         $code = $this->expenseCode($kind, $share, $mapped);
         $brand = BrandRegistry::currentId();
+        $ownReceiptNo = trim((string) ($data['own_receipt_no'] ?? ''));
+        $ownReceiptNo = $ownReceiptNo === '' ? null : $ownReceiptNo;
 
         $entry = null;
         $document = null;
@@ -94,7 +99,7 @@ class EaEigenbelegController extends Controller
         // ein Beleg ohne Buchung zurück. Die Datei liegt außerhalb der
         // Transaktion und wird im Fehlerfall best-effort entfernt.
         try {
-            [$entry, $document] = DB::transaction(function () use ($data, $brand, $kind, $code, $share, &$storagePath): array {
+            [$entry, $document] = DB::transaction(function () use ($data, $brand, $kind, $code, $share, $ownReceiptNo, &$storagePath): array {
                 $entry = EaEntry::create([
                     'brand' => $brand,
                     'year' => (int) $data['year'],
@@ -111,6 +116,7 @@ class EaEigenbelegController extends Controller
                     'vat_kind' => $data['vat_kind'] ?? null,
                     'payment_method' => $data['payment_method'] ?? null,
                     'receipt_no' => null,
+                    'own_receipt_no' => $ownReceiptNo,
                     'note' => $data['note'] ?? null,
                 ]);
 
@@ -287,6 +293,7 @@ class EaEigenbelegController extends Controller
             'vat_kind' => $entry->vat_kind,
             'payment_method' => $entry->payment_method,
             'receipt_no' => $entry->receipt_no,
+            'own_receipt_no' => $entry->own_receipt_no,
             'note' => $entry->note,
             'checks' => JournalRules::checks(array_merge($entry->toArray(), ['kind' => $entry->direction])),
         ];

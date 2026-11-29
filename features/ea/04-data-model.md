@@ -480,6 +480,26 @@ Prüfung schreibt dieselbe Zeile fort.
 ausgeführt. Ein Rollback würde nur die gespeicherten Analysen verlieren — die
 Belege und Buchungen bleiben unberührt.
 
+### Schema-Entscheidung V080 (eigene Belegnummer an Buchungen, #172)
+
+**Entscheidung (2026-11-29):** Eine Buchung trägt ihre systemseitig vergebene
+Belegnummer (`receipt_no`, bei einem Monats-Eigenbeleg `EB-<Jahr>-<Monat>-<ID>`)
+unverändert weiter. Zusätzlich darf der Eigentümer eine **eigene** Referenz
+erfassen — etwa die Nummer des Papierbelegs. Beide Felder sind getrennt; keines
+überschreibt das andere, und die Systemnummer bleibt stabil.
+
+**Schema.** `ea_entries` erhält nullable `own_receipt_no` (`string(64)`, dieselbe
+Breite wie `receipt_no`). Kein Index: die Spalte ist Anzeige- und
+Referenzdatum, keine Identität und kein Suchschlüssel; die
+Vollständigkeitsprüfung (`receipt_no` + Monat) bleibt unverändert. Leere Eingaben
+werden zu `null` normalisiert, damit „nicht gesetzt" genau eine Darstellung hat.
+
+**Backfill.** Keiner. Bestehende Zeilen behalten `own_receipt_no = null`; es wird
+keine Nummer erfunden, aus `receipt_no` kopiert oder umgedeutet.
+
+**Rollback.** `down()` ist leer. Die Spalte ist nullable; ein Entfernen verliert
+nur die eigene Referenz, nicht die Buchung und nicht die Systemnummer.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.

@@ -328,6 +328,41 @@ describe('ManagementEaView EAR completion UI', () => {
         });
     });
 
+    it('sends the optional own receipt number of the month Eigenbeleg (#172)', async () => {
+        await withFakeDate('2026-05-10T12:00:00', async () => {
+            mockHooks();
+            vi.mocked(createEaEigenbeleg).mockResolvedValue({
+                entry: {
+                    id: 3, year: 2026, month: 5, day: 6, direction: 'expense', kind_type: 'Eigenbeleg',
+                    e1a_code: null, business_share: 100, amount_cents: 2000, business_amount_cents: 2000,
+                    vat_kind: null, payment_method: null, project: null, customer: null,
+                    receipt_no: 'EB-2026-05-3', own_receipt_no: 'PAP-2026-6', note: null,
+                },
+            });
+            renderView();
+
+            await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
+            const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+            const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
+            await userEvent.clear(day);
+            await userEvent.type(day, '6');
+            await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
+            await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '20');
+            await userEvent.type(within(dialog).getByLabelText('Eigene Belegnummer'), 'PAP-2026-6');
+            await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+
+            expect(createEaEigenbeleg).toHaveBeenCalledWith({
+                year: 2026,
+                month: 5,
+                day: 6,
+                description: 'Porto',
+                amount_cents: 2000,
+                business_share: 100,
+                own_receipt_no: 'PAP-2026-6',
+            });
+        });
+    });
+
     it('rejects an invalid Eigenbeleg with inline German errors and no API call', async () => {
         mockHooks();
         vi.clearAllMocks();

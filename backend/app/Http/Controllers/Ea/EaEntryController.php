@@ -532,7 +532,16 @@ class EaEntryController extends Controller
                 },
             ],
             'note' => 'nullable|string|max:2000',
+            // #172: the owner's own receipt number; free text, independent of
+            // the required system/booking `receipt_no`. Trimmed to null when
+            // blank so "empty" has one representation.
+            'own_receipt_no' => 'nullable|string|max:64',
         ]);
+
+        if (array_key_exists('own_receipt_no', $data)) {
+            $ownReceiptNo = is_string($data['own_receipt_no']) ? trim($data['own_receipt_no']) : '';
+            $data['own_receipt_no'] = $ownReceiptNo === '' ? null : $ownReceiptNo;
+        }
 
         if (! empty($data['ea_project_id'])) {
             EaProject::forCurrentBrand()->findOrFail((int) $data['ea_project_id']);
@@ -796,6 +805,8 @@ class EaEntryController extends Controller
             'project' => $entry->project?->name,
             'customer' => $entry->customer?->name,
             'receipt_no' => $entry->receipt_no,
+            // #172: the owner's own reference next to the system receipt number.
+            'own_receipt_no' => $entry->own_receipt_no,
             'external_id' => $entry->external_id,
             // #88: only an automatically taken-over invoice can be corrected;
             // a manually booked income with the same receipt text is not one.

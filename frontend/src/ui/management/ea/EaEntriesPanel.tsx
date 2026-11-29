@@ -147,6 +147,8 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                         <dd className="text-right">{cents(entry.business_amount_cents)}</dd>
                                         <dt className="opacity-60"><Trans>Beleg</Trans></dt>
                                         <dd className="text-right">{entry.receipt_no ?? '—'}</dd>
+                                        <dt className="opacity-60"><Trans>Eigene Nr.</Trans></dt>
+                                        <dd className="text-right">{entry.own_receipt_no ?? '—'}</dd>
                                     </dl>
                                     {(entry.checks ?? []).filter((check) => !check.ok).length > 0 && (
                                         <div className="flex flex-wrap gap-1">
@@ -185,6 +187,7 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                     <th className="text-right"><Trans>Anteil</Trans></th>
                                     <th className="text-right"><Trans>Betrieblich</Trans></th>
                                     <th><Trans>Beleg</Trans></th>
+                                    <th><Trans>Eigene Nr.</Trans></th>
                                     <th><Trans>Prüfung</Trans></th>
                                     <th><Trans>Aktion</Trans></th>
                                 </tr>
@@ -216,6 +219,10 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                             unreadable. The table scrolls horizontally
                                             instead of breaking the value. */}
                                         <td className="whitespace-nowrap" data-testid="ea-entry-receipt">{entry.receipt_no ?? '—'}</td>
+                                        {/* #172: the owner's own reference is its own
+                                            column; the system receipt number above stays
+                                            unchanged. */}
+                                        <td className="whitespace-nowrap" data-testid="ea-entry-own-receipt">{entry.own_receipt_no ?? '—'}</td>
                                         <td>
                                             <div className="flex flex-wrap gap-1">
                                                 {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (

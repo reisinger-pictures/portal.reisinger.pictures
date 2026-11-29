@@ -72,6 +72,8 @@ const createEditSchema = () => z.object({
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
     receiptNo: z.string().trim().min(1, t`Bitte eine Belegnummer angeben`),
+    // #172: optional own reference; 64 characters mirror the server rule.
+    ownReceiptNo: z.string().trim().max(64, t`Eigene Belegnummer darf höchstens 64 Zeichen lang sein`),
     paymentMethod: z.string(),
     projectId: z.string(),
     vatKind: z.string(),
@@ -151,6 +153,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
             amountEuro: euroText(entry.amount_cents),
             businessShare: String(entry.business_share),
             receiptNo: entry.receipt_no ?? '',
+            ownReceiptNo: entry.own_receipt_no ?? '',
             paymentMethod: entry.payment_method ?? '',
             projectId: projectId === undefined ? '' : String(projectId),
             vatKind: entry.vat_kind ?? '',
@@ -211,6 +214,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
             business_share: share,
             amount_cents: amountCents,
             receipt_no: values.receiptNo,
+            own_receipt_no: values.ownReceiptNo.trim() === '' ? null : values.ownReceiptNo.trim(),
             payment_method: values.paymentMethod === '' ? null : values.paymentMethod,
             ea_project_id: values.projectId === '' ? null : Number(values.projectId),
             vat_kind: values.vatKind === '' ? null : values.vatKind,
@@ -332,6 +336,18 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                         <span className="label-text"><Trans>Belegnummer</Trans></span>
                         <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
                         {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                    </label>
+                    {/* #172: die eigene Nummer steht neben der Belegnummer und
+                        ersetzt sie nicht; leer bedeutet "nicht gesetzt". */}
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
+                        <input type="text" className="input input-bordered" maxLength={64}
+                            aria-label={t`Eigene Belegnummer`}
+                            {...register('ownReceiptNo')}/>
+                        <span className="text-xs opacity-70 mt-1">
+                            <Trans>Optional: Ihre eigene Referenz neben der Belegnummer.</Trans>
+                        </span>
+                        {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>

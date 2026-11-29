@@ -748,7 +748,7 @@ class EaDocumentController extends Controller
      * heraus.
      *
      * @param  iterable<int, mixed>  $receiptNumbers
-     * @return array<string, list<array{id: int, year: int, month: int}>>
+     * @return array<string, list<array{id: int, year: int, month: int, own_receipt_no: string|null}>>
      */
     private function linkedEntriesByReceipt(iterable $receiptNumbers): array
     {
@@ -772,13 +772,16 @@ class EaDocumentController extends Controller
         $entries = EaEntry::forCurrentBrand()
             ->whereIn('receipt_no', array_keys($wanted))
             ->orderBy('id')
-            ->get(['id', 'receipt_no', 'year', 'month']);
+            ->get(['id', 'receipt_no', 'year', 'month', 'own_receipt_no']);
 
         foreach ($entries as $entry) {
             $linked[(string) $entry->receipt_no][] = [
                 'id' => (int) $entry->id,
                 'year' => (int) $entry->year,
                 'month' => (int) $entry->month,
+                // #172: the linked booking's own reference, shown as its own
+                // column in the receipt list.
+                'own_receipt_no' => $entry->own_receipt_no,
             ];
         }
 
@@ -794,7 +797,7 @@ class EaDocumentController extends Controller
      * nicht. Der abgeschlossene Monat hat Vorrang, damit die Meldung stabil
      * bleibt, wenn beide Zustände gleichzeitig vorliegen.
      *
-     * @return array{id: int, year: int, month: int, reason: 'closed'|'signed'}|null
+     * @return array{id: int, year: int, month: int, own_receipt_no: string|null, reason: 'closed'|'signed'}|null
      */
     private function protectedMonthEvidence(EaDocument $document): ?array
     {
@@ -823,7 +826,7 @@ class EaDocumentController extends Controller
      * und Kennzahlen, der erkannte Text bleibt der Detail-/Upload-Antwort
      * vorbehalten. Alle anderen Antworten liefern ihn unverändert.
      *
-     * @param  array<string, list<array{id: int, year: int, month: int}>>  $entriesByReceipt
+     * @param  array<string, list<array{id: int, year: int, month: int, own_receipt_no: string|null}>>  $entriesByReceipt
      * @return array<string, mixed>
      */
     private function serialize(EaDocument $document, array $entriesByReceipt, bool $includeOcrText = true): array
@@ -843,6 +846,12 @@ class EaDocumentController extends Controller
                 static fn (array $entry): int => $entry['id'],
                 $linkedEntries,
             ),
+            // #172: read-only projection of the linked bookings' own receipt
+            // numbers; the receipt list shows them in their own column.
+            'linked_own_receipt_nos' => array_values(array_unique(array_filter(
+                array_map(static fn (array $entry): ?string => $entry['own_receipt_no'], $linkedEntries),
+                static fn (?string $value): bool => $value !== null && $value !== '',
+            ))),
             'original_name' => $document->original_name,
             // Portal #59/D-90: Positionsdaten aus der Pivot, nie aus dem Dateipfad.
             'total_cents' => $allocation['total_cents'],

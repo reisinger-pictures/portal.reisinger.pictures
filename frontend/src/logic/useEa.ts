@@ -170,6 +170,8 @@ export interface EaEntry {
     project: string | null;
     customer: string | null;
     receipt_no: string | null;
+    /** #172: the owner's own reference next to the system receipt number. */
+    own_receipt_no?: string | null;
     /** Stable source identity; `invoice:<number>` marks an invoice takeover. */
     external_id?: string | null;
     /** Server-derived: only taken-over invoices support a contextual correction. */
@@ -555,6 +557,8 @@ export interface EaDocument {
     signed_size_bytes: number | null;
     /** Journal bookings linked to this receipt. Always delivered by the backend. */
     linked_entry_ids: number[];
+    /** #172: own reference numbers of the linked bookings, read-only projection. */
+    linked_own_receipt_nos?: string[];
     /** #59: receipt total when known, and the split/merge distribution around it. */
     total_cents: number | null;
     allocated_cents: number;
@@ -1005,6 +1009,8 @@ export interface EaEntryPayload {
     business_share: number;
     amount_cents: number;
     receipt_no?: string | null;
+    /** #172: optional own reference next to the booking's receipt number. */
+    own_receipt_no?: string | null;
     note?: string | null;
     /** EUE-005/006: Zahlungsart und Projekt der Buchung. */
     payment_method?: string | null;
@@ -1159,6 +1165,8 @@ export interface EaEigenbelegPayload {
     description: string;
     amount_cents: number;
     business_share: number;
+    /** #172: optional own reference; the system number stays `receipt_no`. */
+    own_receipt_no?: string | null;
 }
 
 export interface EaEigenbelegResponse {

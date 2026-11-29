@@ -4236,6 +4236,21 @@ msgstr "Eigenbeleg-Vorschau {previewLabel}"
 msgid "Eigenbelege der Gruppe"
 msgstr "Eigenbelege der Gruppe"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+msgid "Eigene Belegnummer"
+msgstr "Eigene Belegnummer"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+msgid "Eigene Belegnummer darf höchstens 64 Zeichen lang sein"
+msgstr "Eigene Belegnummer darf höchstens 64 Zeichen lang sein"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Eigene Nr."
+msgstr "Eigene Nr."
+
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 msgid "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
 msgstr "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
@@ -8558,6 +8573,14 @@ msgstr "Online-Zahlung"
 #: src/ui/management/components/ProductBatchTable.tsx
 msgid "Optional"
 msgstr "Optional"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Optional: Ihre eigene Referenz neben der Belegnummer."
+msgstr "Optional: Ihre eigene Referenz neben der Belegnummer."
+
+#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+msgid "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
+msgstr "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Ordner"

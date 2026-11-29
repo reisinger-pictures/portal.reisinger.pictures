@@ -30,6 +30,8 @@ const createSchema = () => z.object({
         const share = Number(value);
         return value.trim() !== '' && Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
     }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
+    // #172: optional eigene Nummer; die Systemnummer vergibt der Server.
+    ownReceiptNo: z.string().trim().max(64, t`Eigene Belegnummer darf höchstens 64 Zeichen lang sein`),
 });
 
 type FormValues = z.infer<ReturnType<typeof createSchema>>;
@@ -47,6 +49,7 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
             description: '',
             amountEuro: '',
             businessShare: '100',
+            ownReceiptNo: '',
         },
         mode: 'onTouched',
     });
@@ -66,6 +69,9 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                 description: values.description.trim(),
                 amount_cents: amountCents,
                 business_share: Number(values.businessShare),
+                // Leer heißt "keine eigene Nummer": das Feld wird dann gar nicht
+                // gesendet, statt einen leeren Wert zu schreiben.
+                ...(values.ownReceiptNo.trim() === '' ? {} : {own_receipt_no: values.ownReceiptNo.trim()}),
             });
             setCreated({description: values.description.trim(), amountCents});
             onCreated();
@@ -103,6 +109,16 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                             <input type="text" className="input input-bordered input-sm"
                                    {...register('description')} required/>
                             {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
+                        </label>
+                        <label className="form-control col-span-2">
+                            <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
+                            <input type="text" className="input input-bordered input-sm" maxLength={64}
+                                   aria-label={t`Eigene Belegnummer`}
+                                   {...register('ownReceiptNo')}/>
+                            <span className="text-xs opacity-70 mt-1">
+                                <Trans>Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System.</Trans>
+                            </span>
+                            {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
                         </label>
                         <label className="form-control col-span-2">
                             <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>

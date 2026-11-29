@@ -178,6 +178,16 @@ auch beim CSV-Import **Pflicht**. Eine Zeile ohne diese Werte wird mit Grund
 übersprungen, nicht still angelegt. Der Entity-Header einer Buchung trägt den
 Tag, nicht den Monatsersten.
 
+`POST /ea/entries` und `PUT /ea/entries/{id}` nehmen seit #172 zusätzlich das
+**optionale** Freitextfeld `own_receipt_no` (max. 64 Zeichen) an;
+`GET /ea/entries` liefert es je Buchung mit. Es ist die eigene Referenz des
+Eigentümers, etwa die Nummer des Papierbelegs, und ersetzt die
+Pflicht-Belegnummer `receipt_no` nicht: `receipt_no` bleibt die systemseitige
+bzw. gebuchte Nummer und wird nie umgeschrieben. Leerraum und `''` werden als
+`null` gespeichert, und ein `PUT` **ohne** das Feld lässt den gespeicherten Wert
+unverändert — nur ein ausdrücklich gesendetes Feld schreibt oder leert ihn.
+`own_receipt_no` ist nicht Teil der Import-Identität.
+
 `POST /ea/entries/import` legt keine Zeile ein zweites Mal an. Die Identität
 einer Zeile ist `(Brand, year, month, day, direction, kind_type,
 business_share, amount_cents, receipt_no)`; die Belegnummer wird dafür
@@ -191,6 +201,7 @@ Datei. Ein gültiges Duplikat wird übersprungen und je Zeile unter
 weiterhin `created` und `errors` sowie `skipped` (ungültige Zeilen plus
 Duplikate) und den Teilmengenzähler `duplicates`. Ungültige Zeilen bleiben
 Zeilenfehler in `errors`.
+
 
 ### Verwaltbare Buchungsarten (#81)
 
@@ -323,6 +334,10 @@ Endpunkts. Siehe
   Prüfung nutzen dieselbe brand-scoped Belegnummern-Zuordnung und denselben
   Nachweis-Helfer; fremde IDs bleiben 404. Mit dem Beleg wird auch seine
   gespeicherte OCR-Analyse gelöscht (`cascadeOnDelete`).
+  Zusätzlich liefert die Liste `linked_own_receipt_nos: string[]` — die
+  eigenen Nummern (#172) der verknüpften Buchungen, dedupliziert und ohne
+  leere Werte; das ist eine Lese-Projektion, die Belegliste schreibt sie
+  nicht.
 - `POST /ea/documents/ocr` — Beleg anlegen **und** im selben Request prüfen
   (#183). Dieselben Pflichtfelder wie `POST /ea/documents`; einen SHA-Abgleich
   gibt es nicht ([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)),
@@ -384,7 +399,9 @@ Endpunkts. Siehe
   **und** persistiert den generierten Eigenbeleg als verschlüsseltes
   `EaDocument` (`application/pdf`, privater Disk, `sha256`) mit derselben
   Belegnummer wie die Buchung; die Nummer vergibt der Server deterministisch
-  und begrenzt als `EB-<Jahr>-<Monat>-<Entry-ID>`. Antwort
+  und begrenzt als `EB-<Jahr>-<Monat>-<Entry-ID>`. `own_receipt_no?` (#172) ist
+  die optionale eigene Referenz und wird getrennt von dieser Systemnummer
+  gespeichert. Antwort
   `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert die PDF- oder
   Chiffre-Persistenz, bleiben weder Buchung noch Beleg noch Audit-Eintrag
   zurück; auditiert wird nur der vollständig persistierte Zustand.

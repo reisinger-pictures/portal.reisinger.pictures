@@ -831,6 +831,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                 <tr>
                                     <th><Trans>Datei</Trans></th>
                                     <th><Trans>Belegnummer</Trans></th>
+                                    <th><Trans>Eigene Nr.</Trans></th>
                                     <th><Trans>Monat</Trans></th>
                                     <th><Trans>Größe</Trans></th>
                                     <th><Trans>Status</Trans></th>
@@ -865,6 +866,13 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                             </td>
                                             {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
                                             <td className="whitespace-nowrap" data-testid="ea-document-receipt">{document.receipt_no ?? '—'}</td>
+                                            {/* #172: own reference of the linked booking, shown
+                                                separately from the receipt number. */}
+                                            <td className="whitespace-nowrap" data-testid="ea-document-own-receipt">
+                                                {document.linked_own_receipt_nos?.length
+                                                    ? document.linked_own_receipt_nos.join(', ')
+                                                    : '—'}
+                                            </td>
                                             <td>{document.month ?? '—'}</td>
                                             <td>{formatSize(document.size_bytes)}</td>
                                             <td>

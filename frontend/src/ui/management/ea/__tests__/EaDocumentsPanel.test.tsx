@@ -369,3 +369,35 @@ describe('EaDocumentsPanel Belegnummer (#173)', () => {
         expect(cell).toHaveClass('whitespace-nowrap');
     });
 });
+
+/** #172: the receipt list shows a linked booking's own number separately. */
+describe('EaDocumentsPanel eigene Belegnummer (#172)', () => {
+    it('zeigt die eigene Nummer der verknüpften Buchung in einer eigenen Spalte', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{
+                    ...linkedDocument,
+                    receipt_no: 'EB-2026-01-42',
+                    linked_own_receipt_nos: ['PAP-2026-42'],
+                }],
+            }),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        expect(within(row).getByTestId('ea-document-own-receipt')).toHaveTextContent('PAP-2026-42');
+        expect(screen.getByRole('columnheader', {name: 'Eigene Nr.'})).toBeVisible();
+    });
+
+    it('zeigt einen Strich, wenn keine eigene Nummer verknüpft ist', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({documents: [linkedDocument]}),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        expect(within(row).getByTestId('ea-document-own-receipt')).toHaveTextContent('—');
+    });
+});

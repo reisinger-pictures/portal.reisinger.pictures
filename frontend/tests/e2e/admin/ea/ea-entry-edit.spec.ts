@@ -58,6 +58,7 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             const suffix = Date.now();
             const receipt = `E2E-EDIT-${suffix}`;
             const changedReceipt = `E2E-EDIT-NEU-${suffix}`;
+            const ownReceipt = `E2E-EIGEN-${suffix}`;
 
             // Create the record through the real API before the tab mounts, so
             // the panel loads it with the year's bookings. The subject of this
@@ -92,7 +93,11 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             await expect(editDialog.getByLabel('Datum')).toHaveValue('2026-05-01');
             await expect(editDialog.getByLabel('Betrag (€)')).toHaveValue('100,00');
             await expect(editDialog.getByLabel('Betriebsanteil (%)')).toHaveValue('60');
-            await expect(editDialog.getByLabel('Belegnummer')).toHaveValue(receipt);
+            // `exact` ist Pflicht: „Eigene Belegnummer" enthält „Belegnummer" und
+            // würde sonst zwei Felder treffen (Strict-Mode).
+            await expect(editDialog.getByLabel('Belegnummer', { exact: true })).toHaveValue(receipt);
+            // #172: the own reference is its own optional field, not the receipt.
+            await expect(editDialog.getByLabel('Eigene Belegnummer', { exact: true })).toHaveValue('');
             // D-107: the category is a required catalog selection derived from
             // the kind; the description is a separate required text field.
             await expect(editDialog.getByLabel('Kategorie')).toHaveValue('Software');
@@ -103,13 +108,15 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             await editDialog.getByLabel('Kategorie').selectOption('Büromaterialien');
             await editDialog.getByLabel('Beschreibung').fill('E2E Buchung');
             await editDialog.getByLabel('Betrag (€)').fill('123,45');
-            await editDialog.getByLabel('Belegnummer').fill(changedReceipt);
+            await editDialog.getByLabel('Belegnummer', { exact: true }).fill(changedReceipt);
+            await editDialog.getByLabel('Eigene Belegnummer', { exact: true }).fill(ownReceipt);
             await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
             await expect(editDialog).toHaveCount(0);
 
             const updatedRow = visibleEntry(main, changedReceipt);
             await expect(updatedRow).toBeVisible();
             await expect(updatedRow).toContainText('123,45 €');
+            await expect(updatedRow).toContainText(ownReceipt);
             await expect(updatedRow).not.toContainText('Kategorie fehlt');
             await expect(updatedRow).not.toContainText('Beschreibung fehlt');
             await expect(visibleEntry(main, receipt)).toHaveCount(0);
@@ -124,6 +131,7 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
                     direction: string;
                     amount_cents: number;
                     receipt_no: string | null;
+                    own_receipt_no: string | null;
                     month: number;
                     category: string | null;
                     description: string | null;
@@ -136,6 +144,8 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             expect(updated.month).toBe(5);
             expect(updated.category).toBe('Büromaterialien');
             expect(updated.description).toBe('E2E Buchung');
+            expect(updated.receipt_no).toBe(changedReceipt);
+            expect(updated.own_receipt_no).toBe(ownReceipt);
 
             // Delete asks with receipt, amount and month, and cancelling keeps it.
             await updatedRow.getByRole('button', {name: 'Löschen'}).click();

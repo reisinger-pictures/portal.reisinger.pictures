@@ -231,3 +231,37 @@ describe('EaEntryEditDialog · Dialog-Rahmen (#157)', () => {
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 });
+
+/** #172: the own receipt number is a separate, optional field. */
+describe('EaEntryEditDialog · eigene Belegnummer (#172)', () => {
+    it('zeigt die gespeicherte eigene Nummer und speichert sie getrennt von der Belegnummer', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, own_receipt_no: 'PAP-77'});
+
+        const own = within(dialog).getByLabelText('Eigene Belegnummer');
+        expect(own).toHaveValue('PAP-77');
+        expect(within(dialog).getByLabelText('Belegnummer')).toHaveValue('R-7');
+
+        await user.clear(own);
+        await user.type(own, 'PAP-88');
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({
+            receipt_no: 'R-7',
+            own_receipt_no: 'PAP-88',
+        }));
+    });
+
+    it('schickt ein leeres Feld als null und lässt die Belegnummer unverändert', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, own_receipt_no: 'PAP-77'});
+
+        await user.clear(within(dialog).getByLabelText('Eigene Belegnummer'));
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({
+            receipt_no: 'R-7',
+            own_receipt_no: null,
+        }));
+    });
+});

@@ -186,7 +186,7 @@ describe('EaEntriesPanel', () => {
         expect(table.getByText('Kategorie')).toBeVisible();
         expect(table.getByTestId('ea-entry-category')).toHaveTextContent('Büro');
         expect(table.getByText('Software')).toBeVisible();
-        expect(table.getAllByRole('columnheader')).toHaveLength(8);
+        expect(table.getAllByRole('columnheader')).toHaveLength(9);
     });
 
     it('kennzeichnet eine fehlende Kategorie in Karte und Tabelle als Strich (#159)', () => {
@@ -434,6 +434,7 @@ describe('EaEntriesPanel Buchung bearbeiten (#93)', () => {
             business_share: 60,
             amount_cents: 4250,
             receipt_no: 'R-9',
+            own_receipt_no: null,
             payment_method: 'Bar',
             ea_project_id: 5,
             vat_kind: 'IG-Erwerb 20 %',
@@ -767,5 +768,24 @@ describe('EaEntriesPanel Belegnummer (#173)', () => {
         const cell = within(entrySection('income')).getByTestId('ea-entry-receipt');
         expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
         expect(cell).toHaveClass('whitespace-nowrap');
+    });
+});
+
+/** #172: the own receipt number is its own column next to the booking receipt. */
+describe('EaEntriesPanel eigene Belegnummer (#172)', () => {
+    it('zeigt die eigene Nummer getrennt von der Belegnummer', () => {
+        renderPanel({
+            entries: [{
+                ...data.entries[1],
+                receipt_no: 'EB-2026-05-7',
+                own_receipt_no: 'PAP-2026-7',
+            }],
+            totals: {income_cents: 25000, expense_cents: 0},
+        });
+
+        const section = entrySection('income');
+        expect(within(section).getByTestId('ea-entry-receipt')).toHaveTextContent('EB-2026-05-7');
+        expect(within(section).getByTestId('ea-entry-own-receipt')).toHaveTextContent('PAP-2026-7');
+        expect(within(section).getByRole('columnheader', {name: 'Eigene Nr.'})).toBeVisible();
     });
 });
