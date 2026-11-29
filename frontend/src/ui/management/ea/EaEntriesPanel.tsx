@@ -239,9 +239,13 @@ export default function EaEntriesPanel({
                                         {(entry.checks ?? []).filter((check) => !check.ok).length > 0 && (
                                             <div className="flex flex-wrap gap-1">
                                                 {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
-                                                    <span key={check.code} className="badge badge-warning badge-outline"
-                                                        title={check.hint}>
-                                                        {check.message}
+                                                    // #156: the pill has a fixed height, so a long
+                                                    // check message must not wrap; the title keeps
+                                                    // message and hint complete.
+                                                    <span key={check.code}
+                                                        className="badge badge-warning badge-outline max-w-40 whitespace-nowrap"
+                                                        title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
+                                                        <span className="truncate">{check.message}</span>
                                                     </span>
                                                 ))}
                                             </div>
@@ -296,9 +300,13 @@ export default function EaEntriesPanel({
                                             <td>{entry.receipt_no ?? '—'}</td>
                                             <td>
                                                 {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
-                                                    <span key={check.code} className="badge badge-warning badge-outline mr-1"
-                                                        title={check.hint}>
-                                                        {check.message}
+                                                    // #156: no wrapping inside the fixed-height pill;
+                                                    // long messages truncate with the full text in
+                                                    // the title (see the mobile card above).
+                                                    <span key={check.code}
+                                                        className="badge badge-warning badge-outline mr-1 max-w-40 whitespace-nowrap"
+                                                        title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
+                                                        <span className="truncate">{check.message}</span>
                                                     </span>
                                                 ))}
                                             </td>

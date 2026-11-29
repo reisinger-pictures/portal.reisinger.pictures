@@ -132,6 +132,19 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
             // Keine harte Sperre: der offene Posten bleibt data-getrieben in der Prüfungsspalte.
             await expect(row).toContainText('Wareneingang ohne zugeordneten Lieferschein');
 
+            // #156: die lange Prüfmeldung muss in der festen Badge-Pill bleiben
+            // (whitespace-nowrap + truncate); der volle Text steht im title.
+            const checkBadge = row.locator('span.badge')
+                .filter({hasText: 'Wareneingang ohne zugeordneten Lieferschein'}).first();
+            await expect(checkBadge).toBeVisible();
+            const checkBox = await checkBadge.evaluate((element: HTMLElement) => ({
+                clientHeight: element.clientHeight,
+                scrollHeight: element.scrollHeight,
+                title: element.getAttribute('title') ?? '',
+            }));
+            expect(checkBox.scrollHeight).toBeLessThanOrEqual(checkBox.clientHeight + 1);
+            expect(checkBox.title).toContain('Wareneingang ohne zugeordneten Lieferschein');
+
             const stored = await fetchEntry(page, headers, receipt);
             expect(stored.kind_type).toBe('Wareneinkäufe');
             expect(stored.category).toBe('Wareneinkäufe');

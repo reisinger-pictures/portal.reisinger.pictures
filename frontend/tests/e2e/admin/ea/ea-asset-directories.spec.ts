@@ -69,6 +69,33 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
     }
 
+    /**
+     * #156: a wrapped badge draws outside daisyUI's fixed-height pill and can
+     * overlap the next row. jsdom applies no CSS, so the spec reads the box:
+     * the pill's scrollHeight must not exceed its height, and the pill must not
+     * leave its row/card.
+     */
+    async function expectStatusBadgesInsideRow(entry: Locator) {
+        const badges = entry.locator('[data-testid="ea-asset-status"] .badge');
+        expect(await badges.count()).toBeGreaterThan(0);
+        for (let index = 0; index < await badges.count(); index += 1) {
+            const box = await badges.nth(index).evaluate((element: HTMLElement) => {
+                const row = element.closest('tr, article');
+                return {
+                    label: element.textContent?.trim() ?? '',
+                    clientHeight: element.clientHeight,
+                    scrollHeight: element.scrollHeight,
+                    bottom: element.getBoundingClientRect().bottom,
+                    rowBottom: row?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+                };
+            });
+            expect(box.scrollHeight, `badge "${box.label}" wraps outside its pill`)
+                .toBeLessThanOrEqual(box.clientHeight + 1);
+            expect(box.bottom, `badge "${box.label}" leaves its row`)
+                .toBeLessThanOrEqual(box.rowBottom + 1);
+        }
+    }
+
     async function createAsset(page: Page, headers: Record<string, string>, name: string, businessShare: number, year: number) {
         const response = await page.request.post('/api/management/ea/assets', {
             headers,
@@ -297,6 +324,36 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect((await detached).ok()).toBe(true);
         await expect(businessPanel.getByRole('status').filter({ hasText: /gelöst/ })).toBeVisible();
     });
+
+    /**
+     * #156/UX-04: the status cell carries up to three badges (booking state,
+     * withdrawal, permanent switch). daisyUI's badge is a fixed 24 px pill
+     * without nowrap, so a long label used to wrap out of the pill and overlap
+     * the next row. Both asset tabs are measured.
+     */
+    test('Status-Badges bleiben in ihrer Pill und Zeile (UX-04)',
+        { tag: ['@feature:ea-assets'] }, async ({ page }) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const businessName = `UX04-Betrieb-${suffix}`;
+            const privateName = `UX04-Privat-${suffix}`;
+            // 60 % is business with a private share: the withdrawal badge joins
+            // the booking state in the same status cell.
+            await createAsset(page, headers, businessName, 60, year);
+            await createAsset(page, headers, privateName, 30, year);
+
+            const main = await openAssets(page);
+            const businessPanel = scopePanel(main, 'business');
+            const businessEntry = visibleAsset(businessPanel, businessName);
+            await expect(businessEntry).toBeVisible({ timeout: 20_000 });
+            await expectStatusBadgesInsideRow(businessEntry);
+
+            await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+            const privatePanel = scopePanel(main, 'private');
+            const privateEntry = visibleAsset(privatePanel, privateName);
+            await expect(privateEntry).toBeVisible({ timeout: 20_000 });
+            await expectStatusBadgesInsideRow(privateEntry);
+        });
 
     /**
      * #154/UX-02: below `md` the 815 px wide table no longer fits a phone and

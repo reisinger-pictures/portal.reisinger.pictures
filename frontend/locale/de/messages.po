@@ -3382,6 +3382,10 @@ msgid "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfeld
 msgstr "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Wechsel zur linearen AfA ist dauerhaft."
+msgstr "Der Wechsel zur linearen AfA ist dauerhaft."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 msgstr "Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 

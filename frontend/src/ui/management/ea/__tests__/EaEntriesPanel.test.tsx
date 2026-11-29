@@ -241,6 +241,38 @@ describe('EaEntriesPanel', () => {
         expect(table.getByText('⚠ Wareneingang ohne zugeordneten Lieferschein.')).toBeVisible();
     });
 
+    // #156: daisyUI badges are fixed-height pills without nowrap; a 30-50
+    // character check message used to wrap out of the pill and overlap the
+    // next table row. Card and table keep the full text in the title.
+    it('hält lange Prüfmeldungen in der Pill und nennt sie vollständig im title (#156)', () => {
+        const message = '⚠ Wareneingang ohne zugeordneten Lieferschein.';
+        renderPanel({
+            entries: [{
+                id: 3, year: 2026, month: 5, direction: 'expense', kind_type: 'Wareneinkäufe',
+                e1a_code: '9100', business_share: 100, amount_cents: 5000, business_amount_cents: 5000,
+                vat_kind: null, payment_method: null, project: null, customer: null, receipt_no: 'WE-1',
+                note: null,
+                checks: [{
+                    code: 'WEB', ok: false, message,
+                    hint: 'Bitte den Wareneingang im WEB-Panel erfassen und zuordnen.',
+                }],
+            }],
+            totals: {income_cents: 0, expense_cents: 5000},
+        });
+
+        const card = screen.getAllByRole('article')[0]!;
+        const badges = [
+            within(card).getByText(message).parentElement as HTMLElement,
+            within(screen.getByRole('table')).getByText(message).parentElement as HTMLElement,
+        ];
+        for (const badge of badges) {
+            expect(badge).toHaveClass('whitespace-nowrap', 'max-w-40');
+            expect(badge).toHaveAttribute('title', expect.stringContaining(message));
+            expect(badge).toHaveAttribute('title', expect.stringContaining('WEB-Panel'));
+            expect(within(badge).getByText(message)).toHaveClass('truncate');
+        }
+    });
+
     it('keeps the loading and error states unchanged', () => {
         const {unmount} = renderWithProviders(
             <EaEntriesPanel data={undefined} isLoading error={undefined} onRetry={() => {}}

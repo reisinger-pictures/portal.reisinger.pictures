@@ -752,6 +752,49 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
 
+    it('hält ein langes Eigenbeleg-Badge in der Pill und nennt den vollen Wert im title (#156)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
+            scope: 'private',
+            years: [plan({
+                scope: 'private',
+                eigenbeleg_no: 'EB-2026-123456',
+                eigenbeleg_cents: 4273,
+                eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        const badge = desktopTable().getByTestId('ea-asset-status-badge');
+        expect(badge).toHaveClass('whitespace-nowrap', 'max-w-32');
+        expect(badge).toHaveAttribute('title', expect.stringContaining('Eigenbeleg EB-2026-123456'));
+        expect(within(badge).getByText('Eigenbeleg EB-2026-123456')).toHaveClass('truncate');
+    });
+
+    it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch (#156)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Betrieb-Gut',
+            business_share: 60,
+            switched_to_linear_at: '2026-06-01T00:00:00Z',
+            years: [plan({private_use_percent: 40, private_use_cents: 8000})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const status = desktopTable().getByTestId('ea-asset-status');
+        const entnahme = within(status).getByText('Entnahme fehlt');
+        const linear = within(status).getByText('Linear (fest)');
+        for (const label of [entnahme, linear]) {
+            expect(label).toHaveClass('truncate');
+            expect(label.parentElement).toHaveClass('whitespace-nowrap', 'max-w-32');
+        }
+        expect(entnahme.parentElement).toHaveAttribute('title');
+        expect(linear.parentElement).toHaveAttribute('title');
+    });
+
     it('kürzt lange Belegnamen und hält den vollen Namen im title (#154)', () => {
         const longName = 'rechnung-mit-sehr-langem-dateinamen-2026.pdf';
         setAssets(asset({

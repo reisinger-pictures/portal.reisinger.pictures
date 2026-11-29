@@ -234,31 +234,36 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
     const eigenbelegAmountText = plan?.eigenbeleg_cents != null
         ? cents(plan.eigenbeleg_cents) : '—';
     const eigenbelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Eigenbeleg ${eigenbelegAmountText}`;
+    // #156: the badge keeps daisyUI's fixed pill height, so its text must not
+    // wrap; the full value stays reachable through the title.
+    const eigenbelegBadgeLabel = t`Eigenbeleg ${eigenbelegNo}`;
+    const eigenbelegTitle = `${eigenbelegBadgeLabel} · ${eigenbelegDetail}`;
+    const switchTitle = t`Der Wechsel zur linearen AfA ist dauerhaft.`;
 
     return (
         <>
             {isPrivate ? (
                 eigenbelegDone ? (
-                    <button type="button" className="badge badge-success badge-outline"
-                        title={eigenbelegDetail}
+                    <button type="button" className="badge badge-success badge-outline max-w-32 whitespace-nowrap"
+                        title={eigenbelegTitle}
                         onClick={onShowEigenbeleg}
                         data-testid="ea-asset-status-badge">
-                        <Trans>Eigenbeleg {eigenbelegNo}</Trans>
+                        <span className="truncate"><Trans>Eigenbeleg {eigenbelegNo}</Trans></span>
                     </button>
                 ) : (
-                    <span className="badge badge-ghost badge-outline"
+                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
                         data-testid="ea-asset-status-badge">
                         <Trans>Eigenbeleg offen</Trans>
                     </span>
                 )
             ) : (
                 plan && plan.ea_entry_id != null ? (
-                    <span className="badge badge-success badge-outline"
+                    <span className="badge badge-success badge-outline whitespace-nowrap"
                         data-testid="ea-asset-status-badge">
                         <Trans>Gebucht</Trans>
                     </span>
                 ) : (
-                    <span className="badge badge-ghost badge-outline"
+                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
                         data-testid="ea-asset-status-badge">
                         <Trans>Offen</Trans>
                     </span>
@@ -266,16 +271,22 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
             )}
             {plan && !isPrivate && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
-                    <span className="badge badge-success badge-outline ml-1" title={withdrawalTitle}>
-                        <Trans>Entnahme erledigt</Trans>
+                    <span className="badge badge-success badge-outline ml-1 max-w-32 whitespace-nowrap"
+                        title={withdrawalTitle}>
+                        <span className="truncate"><Trans>Entnahme erledigt</Trans></span>
                     </span>
                 ) : (
-                    <span className="badge badge-warning badge-outline ml-1" title={withdrawalTitle}>
-                        <Trans>Entnahme fehlt</Trans>
+                    <span className="badge badge-warning badge-outline ml-1 max-w-32 whitespace-nowrap"
+                        title={withdrawalTitle}>
+                        <span className="truncate"><Trans>Entnahme fehlt</Trans></span>
                     </span>
                 )
             )}
-            {switched && <span className="badge badge-neutral badge-outline ml-1"><Trans>Linear (fest)</Trans></span>}
+            {switched && (
+                <span className="badge badge-neutral badge-outline ml-1 max-w-32 whitespace-nowrap" title={switchTitle}>
+                    <span className="truncate"><Trans>Linear (fest)</Trans></span>
+                </span>
+            )}
         </>
     );
 }
