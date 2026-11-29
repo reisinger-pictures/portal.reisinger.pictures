@@ -57,17 +57,22 @@ class EaKindService
      * Liste gilt nur als Default, wenn der Brand keine eigene Liste gespeichert
      * hat — eine gespeicherte Brand-Liste bleibt vollständig autoritativ.
      * `9160` ist im Artefakt als Reise-Kennzahl belegt. D-114 pinnt die
-     * Einlage-Arten ausdrücklich auf `9040` mit 60 % Betriebsanteil: ohne
-     * Zuordnung fielen sie still auf den Ausgaben-Fallback `9230` und den
-     * pauschalen 100-%-Anteil zurück.
+     * Einlage-Arten serverseitig, damit sie nicht still auf den
+     * Ausgaben-Fallback `9230` und den pauschalen 100-%-Anteil zurückfallen.
+     * `Sacheinlagen` und `Nutzungseinlagen` tragen die AfA-Kennzahl `9130`
+     * („Anlagegüter" im Kennzahlenkatalog), weil bewegliche private Güter über die
+     * Nutzungsdauer abgeschrieben werden; die am selben Tag zuerst
+     * festgelegte `9040`-Zuordnung dieser beiden Arten ist damit überholt.
+     * `Leistungstausch` bleibt in beiden Richtungen `9040`, der
+     * Betriebsanteil für alle drei Arten unverändert 60 %.
      *
      * @var list<array{type: string, e1a: string|null, share_percent: int|null}>
      */
     private const EXTRA_EXPENSE_DEFAULTS = [
         ['type' => 'Reisen/Diäten', 'e1a' => '9160', 'share_percent' => null],
         ['type' => 'Nächtigung', 'e1a' => '9160', 'share_percent' => null],
-        ['type' => 'Sacheinlagen', 'e1a' => '9040', 'share_percent' => 60],
-        ['type' => 'Nutzungseinlagen', 'e1a' => '9040', 'share_percent' => 60],
+        ['type' => 'Sacheinlagen', 'e1a' => '9130', 'share_percent' => 60],
+        ['type' => 'Nutzungseinlagen', 'e1a' => '9130', 'share_percent' => 60],
         ['type' => 'Leistungstausch', 'e1a' => '9040', 'share_percent' => 60],
     ];
 

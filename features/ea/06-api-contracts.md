@@ -179,11 +179,13 @@ mit 422 abgelehnt (D-113). Bestehende Zeilen ohne das Feld lesen sich als
 `null`. Der gepinnte Referenzkatalog bleibt unverändert; die
 Referenzantwort `GET /ea/reference` verwendet dieselben verwalteten Listen.
 
-Die drei Zusatzarten `Sacheinlagen`, `Nutzungseinlagen` und `Leistungstausch`
-sind serverseitig auf KZ `9040` und (als Ausgaben) 60 % Betriebsanteil gepinnt;
-`Leistungstausch` steht deshalb in **beiden** Listen. Ohne Zuordnung würden sie
-auf den Ausgaben-Fallback `9230` und den pauschalen 100-%-Anteil zurückfallen
-(D-114).
+Die drei Zusatzarten werden serverseitig gepinnt: `Sacheinlagen` und
+`Nutzungseinlagen` tragen als Ausgaben die AfA-Kennzahl `9130`
+(„Anlagegüter" im Kennzahlenkatalog) mit 60 % Betriebsanteil; `Leistungstausch` steht in
+**beiden** Listen und trägt 9040. Bewegliche private Güter brauchen die
+AfA-Kennzahl, die am selben Tag zuerst festgelegte 9040-Zuordnung der beiden
+Einlage-Arten ist damit überholt (D-114). Ohne Zuordnung würden sie auf den
+Ausgaben-Fallback `9230` und den pauschalen 100-%-Anteil zurückfallen.
 
 `POST /ea/leistungstausch` nimmt
 `{year, month, day, description, receipt_no, income: {type, amount_cents, business_share}, expense: {type, amount_cents, business_share}}`
@@ -219,7 +221,8 @@ einen eigenen Dialog korrigieren (Issue #93).
 
 Zusätzlich zu den gepinnten Default-Arten stehen `Reisen/Diäten` und
 `Nächtigung` (KZ `9160`) als Defaults zur Verfügung; die Einlage-Arten sind
-wie oben beschrieben ausdrücklich auf `9040` gemappt (D-114).
+wie oben beschrieben auf `9130` (Sacheinlagen/Nutzungseinlagen) bzw. `9040`
+(Leistungstausch) gemappt (D-114).
 Eine gespeicherte Brand-Liste ersetzt die Defaults weiterhin vollständig
 (Issue #109). Reise-Eigenbelege erhalten `9160`, alle anderen `9230`. Der
 SV-Hinweis ist auf Q2 mit 3885 ct gepinnt (Issue #110).

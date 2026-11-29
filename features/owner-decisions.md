@@ -875,14 +875,20 @@ liefert ihn als Vorgabe, die überschrieben werden kann.
 
 ### D-114: Gepinnte Zuordnung der Einlage-Arten
 
-Der owner hat am 2026-11-29 festgelegt: `Sacheinlagen` und `Nutzungseinlagen`
-sind Ausgaben und tragen **KZ 9040**;`Leistungstausch` existiert immer als
-Einnahme **und** Ausgabe und trägt ebenfalls 9040. Für alle drei Ausgaben-Arten
-ist der Betriebsanteil ausdrücklich **60 %** gepinnt. Ohne diese Zuordnung fielen
-die Arten auf den Journal-Fallback 9230 und den pauschalen 100-%-Anteil zurück,
-obwohl die Seite die Werte als serverseitig gepinnt ausweist. Die Zuordnung
-gehört in die serverseitige Default-Liste, nicht in eine UI-Korrektur; eine
-gespeicherte Brand-Liste bleibt autoritativ (D-111).
+Der owner hat am 2026-11-29 festgelegt: `Sacheinlagen` und
+`Nutzungseinlagen` sind Ausgaben und tragen die AfA-Kennzahl **9130**
+(„Anlagegüter" im Kennzahlenkatalog); `Leistungstausch` existiert immer als Einnahme
+**und** Ausgabe und trägt in beiden Richtungen **9040**. Für alle drei
+Ausgaben-Arten ist der Betriebsanteil ausdrücklich **60 %** gepinnt. Die am
+selben Tag zuerst festgelegte `9040`-Zuordnung der beiden Einlage-Arten ist
+damit überholt: bewegliche private Güter brauchen die AfA-Kennzahl. Ohne
+diese Zuordnung fielen die Arten auf den Journal-Fallback 9230 und den
+pauschalen 100-%-Anteil zurück, obwohl die Seite die Werte als serverseitig
+gepinnt ausweist. Die Zuordnung gehört in die serverseitige Default-Liste,
+nicht in eine UI-Korrektur; eine gespeicherte Brand-Liste bleibt autoritativ
+(D-111). Die Korrektur betrifft nur den gepinnten Default: bestehende
+Buchungen behalten ihre gewählte Kategorie und ihren Anteil, und eine
+einzelne Buchung darf den Betriebsanteil weiterhin überschreiben.
 
 ### D-115: Leistungstausch als eigene Buchungsart mit einer Aktion
 

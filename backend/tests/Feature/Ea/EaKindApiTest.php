@@ -41,9 +41,9 @@ class EaKindApiTest extends EaBookkeepingTestCase
     /**
      * Zusätzliche gepinnte Vorgaben (D-114): die Arten fehlen im
      * Cleanroom-Artefakt, werden aber als Default ausgeliefert. Reise-Arten
-     * tragen 9160; die drei Einlage-Arten sind ausdrücklich auf 9040 mit
-     * 60 % Betriebsanteil gemappt und fallen nicht mehr auf 9230/100 % zurück.
-     * Leistungstausch existiert zusätzlich als Einnahmeart.
+     * tragen 9160; Sacheinlagen und Nutzungseinlagen tragen die AfA-Kennzahl
+     * 9130 mit 60 % Betriebsanteil, Leistungstausch in beiden Richtungen
+     * 9040 — sie fallen nicht mehr auf 9230/100 % zurück.
      */
     public function test_the_additional_pinned_expense_kinds_are_served_as_defaults(): void
     {
@@ -58,8 +58,8 @@ class EaKindApiTest extends EaBookkeepingTestCase
         foreach ([
             'Reisen/Diäten' => ['9160', null],
             'Nächtigung' => ['9160', null],
-            'Sacheinlagen' => ['9040', 60],
-            'Nutzungseinlagen' => ['9040', 60],
+            'Sacheinlagen' => ['9130', 60],
+            'Nutzungseinlagen' => ['9130', 60],
             'Leistungstausch' => ['9040', 60],
         ] as $type => [$e1a, $share]) {
             $this->assertArrayHasKey($type, $byType);
@@ -67,9 +67,15 @@ class EaKindApiTest extends EaBookkeepingTestCase
             $this->assertSame($share, $byType[$type]['share_percent']);
         }
 
+        // Regression D-114: die Einlage-Arten bleiben reine Ausgaben; nur der
+        // Leistungstausch steht mit 9040 in beiden Listen. Die AfA-Zuordnung
+        // der Einlagen ist oben bereits exakt auf 9130 geprüft.
         $incomeByType = array_column($lists['income'], null, 'type');
-        $this->assertArrayHasKey('Leistungstausch', $incomeByType);
+        $this->assertArrayNotHasKey('Sacheinlagen', $incomeByType);
+        $this->assertArrayNotHasKey('Nutzungseinlagen', $incomeByType);
+        $this->assertSame('Leistungstausch', $incomeByType['Leistungstausch']['type'] ?? null);
         $this->assertSame('9040', $incomeByType['Leistungstausch']['e1a']);
+        $this->assertSame('9040', $byType['Leistungstausch']['e1a']);
     }
 
     public function test_super_admin_saves_kinds_and_the_reference_endpoint_exposes_them(): void
