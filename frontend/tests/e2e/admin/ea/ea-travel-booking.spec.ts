@@ -108,7 +108,15 @@ test.describe('Reise speichern erzeugt Buchungen und Eigenbelege (D-126)', () =>
                 lines: Array<{type: string; receipt_no: string | null; business_amount_cents: number; booked?: boolean}>;
             };
             expect(month.totals.travel_cents).toBe(0);
-            expect(month.totals.expense_cents)
+            // Der E2E-Brand ist zwischen den Workern geteilt: andere Specs buchen
+            // im selben laufenden Monat, eine absolute Monatssumme wäre nicht
+            // reproduzierbar. Die eigenen Belegnummern sind dagegen exakt: je
+            // Beleg genau eine A-Zeile mit dem gebuchten Betriebsbetrag.
+            const travelLines = month.lines.filter((line) =>
+                line.type === 'A' && (line.receipt_no === tripReceipt || line.receipt_no === nightReceipt));
+            expect(travelLines.map((line) => line.receipt_no).sort())
+                .toEqual([tripReceipt, nightReceipt].sort());
+            expect(travelLines.reduce((sum, line) => sum + line.business_amount_cents, 0))
                 .toBe(tripEntry.business_amount_cents + nightEntry.business_amount_cents);
             const fr = month.lines.find((line) => line.type === 'FR' && line.receipt_no === tripReceipt);
             expect(fr?.booked).toBe(true);

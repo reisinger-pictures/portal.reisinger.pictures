@@ -95,9 +95,14 @@ test.describe('EA Belegnummern brechen nicht im Token um (#173)', () => {
         await expect(main.getByRole('heading', { name: 'Monatsabschluss' })).toBeVisible({ timeout: 30_000 });
         await expectSingleLine(main.getByTestId('ea-month-line-receipt').filter({ hasText: receiptNo }).first());
 
-        // Belege: der hochgeladene Beleg trägt dieselbe Nummer.
+        // Belege: der hochgeladene Beleg trägt dieselbe Nummer. Der Upload läuft
+        // bewusst über die API statt über das Formular; das Cockpit hält die
+        // Belegliste des Jahres aber schon im SWR-Cache (`useEaDocuments(year)`
+        // für den Monatshinweis), sodass ein reiner Tab-Wechsel innerhalb des
+        // Dedupe-Fensters die vor dem Upload geladene Liste zeigt. Ein frischer
+        // Aufruf der Belege-Route liest sie nach dem Upload neu.
         await uploadDocument(page);
-        await page.getByRole('tab', { name: 'Belege', exact: true }).click();
+        await page.goto('/steuern?bereich=belege&jahr=2026&monat=5');
         await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({ timeout: 30_000 });
         await expectSingleLine(main.getByTestId('ea-document-receipt').filter({ hasText: receiptNo }).first());
 
