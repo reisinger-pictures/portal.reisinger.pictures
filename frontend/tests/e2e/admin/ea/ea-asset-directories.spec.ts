@@ -15,6 +15,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * run on the development host (RAM policy), so CI is the gate for this spec.
  */
 test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
+    // Der Test „Verzeichnisse, Eigenbeleg und Jahrübernahme" legt über
+    // „Jahr übernehmen" Eigenbelege für alle aktiven Güter des geteilten Brands
+    // an — also auch für die Güter, die die übrigen Tests dieser Datei parallel
+    // gerade erst erstellen. Im seriellen Modus sieht jeder Test den Zustand,
+    // den der vorige hinterlassen hat, statt eines halb übernommenen Brands.
+    test.describe.configure({ mode: 'serial' });
+
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
