@@ -2136,6 +2136,10 @@ msgstr "Betriebliche Einnahmen {monthIncomeLabel} und Ausgaben {monthExpenseLabe
 msgid "Betriebliche Nutzung"
 msgstr "Betriebliche Nutzung"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Betriebliche Zeit (Minuten)"
+msgstr "Betriebliche Zeit (Minuten)"
+
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Betrieblicher Anteil"
@@ -2170,6 +2174,10 @@ msgstr "Betriebsanteil {position} ({label})"
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Betriebsanteil ändern"
 msgstr "Betriebsanteil ändern"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster)."
+msgstr "Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster)."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betriebsanteil Ausgabe (%)"
@@ -2664,6 +2672,18 @@ msgstr "Bitte einen Tag zwischen 1 und 31 angeben."
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Bitte fülle alle Pflichtfelder (*) aus, um den Rechnungs- und Bestellprozess zu aktivieren."
 msgstr "Bitte fülle alle Pflichtfelder (*) aus, um den Rechnungs- und Bestellprozess zu aktivieren."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte ganze Minuten für die betriebliche Reisezeit angeben"
+msgstr "Bitte ganze Minuten für die betriebliche Reisezeit angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte ganze Minuten für die Fahrtzeit angeben"
+msgstr "Bitte ganze Minuten für die Fahrtzeit angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte ganze Minuten für die private Reisezeit angeben"
+msgstr "Bitte ganze Minuten für die private Reisezeit angeben"
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an."
@@ -4917,6 +4937,10 @@ msgid "Extra-Bild"
 msgstr "Extra-Bild"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Fahrtzeit (Minuten)"
+msgstr "Fahrtzeit (Minuten)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Fahrzeug"
 msgstr "Fahrzeug"
 
@@ -6025,6 +6049,14 @@ msgstr "Hier werden die ursprünglichen Metadaten gespeichert, <0>bevor</0> ein 
 #: src/ui/management/ea/EaHelpPopover.tsx
 msgid "Hilfe zu Kennzahl {kz}"
 msgstr "Hilfe zu Kennzahl {kz}"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Hin-/Rückfahrt"
+msgstr "Hin-/Rückfahrt"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Hin-/Rückfahrt: kein Tagesgeld."
+msgstr "Hin-/Rückfahrt: kein Tagesgeld."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Hinweis nicht verfügbar"
@@ -7597,6 +7629,10 @@ msgstr "Mindestens eine Position angeben"
 msgid "Mindestens eine Preisstaffel erforderlich"
 msgstr "Mindestens eine Preisstaffel erforderlich"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
+msgstr "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
+
 #: src/ui/ContractSignView.tsx
 msgid "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
 msgstr "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
@@ -9168,6 +9204,10 @@ msgstr "Private Anlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %."
 msgstr "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Private Zeit (Minuten)"
+msgstr "Private Zeit (Minuten)"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Privateinlagen"

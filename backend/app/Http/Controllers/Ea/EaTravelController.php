@@ -71,6 +71,12 @@ class EaTravelController extends Controller
 
     public function calculate(Request $request): JsonResponse
     {
+        $invalidTimes = $this->invalidTravelTimes($request);
+
+        if ($invalidTimes !== null) {
+            return $invalidTimes;
+        }
+
         $data = $request->validate($this->travelRules(), $this->validationMessages());
         $gate = $this->countryTableGate((int) $data['year']);
 
@@ -114,6 +120,12 @@ class EaTravelController extends Controller
 
         if ($requiredField !== null) {
             return $requiredField;
+        }
+
+        $invalidTimes = $this->invalidTravelTimes($request);
+
+        if ($invalidTimes !== null) {
+            return $invalidTimes;
         }
 
         $data = $request->validate(array_merge($this->travelRules(), [
@@ -228,7 +240,7 @@ class EaTravelController extends Controller
                     'days' => (int) $data['days'],
                     'meals' => (int) $data['meals'],
                     'with_receipts' => (bool) $data['with_receipts'],
-                    'business_share' => (int) $data['business_share'],
+                    'business_share' => (int) $result['business_share'],
                     'kilometre_cents' => $result['kilometre_cents'],
                     'day_cents' => $result['day_cents'],
                     'night_cents' => $result['night_cents'],
@@ -341,6 +353,31 @@ class EaTravelController extends Controller
     }
 
     /**
+     * EUE-072: ohne Reisezeit ist der BT/PT-Anteil nicht bestimmbar. Die
+     * Antwort trägt denselben deutschen `{message, error}` wie die übrigen
+     * fachlichen Ablehnungen der Reise-API.
+     */
+    private function invalidTravelTimes(Request $request): ?JsonResponse
+    {
+        $hasBusiness = $request->filled('business_time_minutes');
+        $hasPrivate = $request->filled('private_time_minutes');
+
+        if (! $hasBusiness && ! $hasPrivate) {
+            return null;
+        }
+
+        $total = (int) $request->input('business_time_minutes', 0) + (int) $request->input('private_time_minutes', 0);
+
+        if ($total > 0) {
+            return null;
+        }
+
+        $message = 'Die Reisezeiten müssen betriebliche oder private Minuten enthalten.';
+
+        return response()->json(['message' => $message, 'error' => $message], 422);
+    }
+
+    /**
      * EUE-011b: deutscher Hinweis statt des generischen Laravel-Textes, wenn
      * das Transportmittel nicht im Katalog definiert ist.
      *
@@ -375,6 +412,16 @@ class EaTravelController extends Controller
             'meals' => 'required|integer|min:0|max:2',
             'with_receipts' => 'required|boolean',
             'business_share' => 'required|integer|min:0|max:100|multiple_of:5',
+            // EUE-072: BT/PT-Zeiten in ganzen Minuten. Werden beide gesendet,
+            // leitet der Server den Betriebsanteil daraus ab (#30: 5-%-Raster).
+            'business_time_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000', 'required_with:private_time_minutes'],
+            'private_time_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000', 'required_with:business_time_minutes'],
+            // EUE-071/080: Fahrtzeit, Verkettung und Belegstunden entscheiden
+            // über die Hin-/Rückfahrt; `outbound_return` markiert sie direkt.
+            'travel_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'ledger_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'chained_leg' => ['nullable', 'boolean'],
+            'outbound_return' => ['nullable', 'boolean'],
         ];
     }
 
@@ -417,6 +464,49 @@ class EaTravelController extends Controller
     }
 
     /**
+     * EUE-072: mit BT/PT-Zeiten ist der Anteil serverseitig abgeleitet und
+     * liegt im 5-%-Raster; ohne Zeiten bleibt das übermittelte Feld maßgeblich
+     * (es ist bereits als Vielfaches von 5 validiert).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveBusinessShare(array $data, TravelCalculator $calculator): int
+    {
+        if (isset($data['business_time_minutes'], $data['private_time_minutes'])) {
+            return $calculator->businessSharePercent(
+                (int) $data['business_time_minutes'],
+                (int) $data['business_time_minutes'] + (int) $data['private_time_minutes'],
+            );
+        }
+
+        return (int) $data['business_share'];
+    }
+
+    /**
+     * EUE-071/080: eine explizite Markierung genügt; andernfalls entscheidet
+     * die Zeitgrenze mit Mindestentfernung über die Hin-/Rückfahrt.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function isOutboundReturn(array $data, TravelCalculator $calculator, int $kilometres): bool
+    {
+        if (($data['outbound_return'] ?? false) === true) {
+            return true;
+        }
+
+        if (! isset($data['travel_minutes'])) {
+            return false;
+        }
+
+        return $calculator->isTravelLeg(
+            (int) $data['travel_minutes'],
+            $kilometres,
+            ($data['chained_leg'] ?? false) === true,
+            (int) ($data['ledger_minutes'] ?? 0),
+        );
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, int|bool|string|null>
      */
@@ -433,7 +523,9 @@ class EaTravelController extends Controller
         $days = (int) $data['days'];
         $meals = (int) $data['meals'];
         $withReceipts = (bool) $data['with_receipts'];
-        $share = (int) $data['business_share'];
+        // EUE-073: private Veranlassung setzt den Anteil serverseitig auf 0.
+        $share = $isPrivate ? 0 : $this->resolveBusinessShare($data, $calculator);
+        $outboundReturn = $this->isOutboundReturn($data, $calculator, $kilometres);
         $year = (int) $data['year'];
         $month = isset($data['month']) ? (int) $data['month'] : null;
         $vehicle = (string) $data['vehicle'];
@@ -443,7 +535,15 @@ class EaTravelController extends Controller
             : self::UNKNOWN_VEHICLE_MESSAGE;
 
         $drive = $calculator->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
-        $daily = $calculator->dailyAllowancesCents($data['country'], $days, $meals, $withReceipts, $year);
+        $daily = $calculator->dailyAllowancesCents(
+            $data['country'],
+            $days,
+            $meals,
+            $withReceipts,
+            $year,
+            0,
+            $outboundReturn,
+        );
         $total = $drive + $daily['day_cents'] + $daily['night_cents'];
 
         // EUE-073: bei privater Veranlassung bleibt die Reise in der Liste
@@ -460,6 +560,9 @@ class EaTravelController extends Controller
                 $meals,
                 $withReceipts,
                 $share,
+                $year,
+                $month,
+                $outboundReturn,
             );
 
         return [
@@ -469,6 +572,8 @@ class EaTravelController extends Controller
             'day_cents' => $daily['day_cents'],
             'night_cents' => $daily['night_cents'],
             'total_cents' => $total,
+            'business_share' => $share,
+            'outbound_return' => $outboundReturn,
             'business_cents' => $businessCents,
             'deductible' => ! $isPrivate,
             // EUE-070/FR!AH3: Kappung deutsch ausgewiesen; EUE-011b: Hinweis,

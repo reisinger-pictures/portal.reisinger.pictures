@@ -431,6 +431,51 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         );
     });
 
+    it('übermittelt BT/PT- und Fahrtzeiten und zeigt die abgeleitete Vorschau (EUE-071/072)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            business_share: 55,
+            outbound_return: true,
+            day_cents: 0,
+            night_cents: 3400,
+            total_cents: 9400,
+            business_cents: 5170,
+        });
+        renderPanel([]);
+
+        await user.type(screen.getByLabelText('Betriebliche Zeit (Minuten)'), '55');
+        await user.type(screen.getByLabelText('Private Zeit (Minuten)'), '45');
+        await user.type(screen.getByLabelText('Fahrtzeit (Minuten)'), '240');
+        await user.click(screen.getByLabelText('Hin-/Rückfahrt'));
+
+        expect(screen.getByTestId('ea-travel-time-hint')).toBeVisible();
+        await calculate(user);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            business_time_minutes: 55,
+            private_time_minutes: 45,
+            travel_minutes: 240,
+            outbound_return: true,
+        }));
+        expect(screen.getByTestId('ea-travel-derived-share'))
+            .toHaveTextContent('Betriebsanteil aus Reisezeit: 55 % (5-%-Raster).');
+        expect(screen.getByTestId('ea-travel-outbound-status'))
+            .toHaveTextContent('Hin-/Rückfahrt: kein Tagesgeld.');
+        expect(screen.getByTestId('ea-travel-result')).toHaveTextContent('0,00 €');
+    });
+
+    it('weist gebrochene Reisezeiten als ganze Minuten zurück (EUE-072)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await user.type(screen.getByLabelText('Betriebliche Zeit (Minuten)'), '1.5');
+
+        expect(await screen.findByText('Bitte ganze Minuten für die betriebliche Reisezeit angeben')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+        expect(calculateEaTravel).not.toHaveBeenCalled();
+    });
+
     it('meldet ein unbekanntes Transportmittel und blockiert das Speichern (#144)', () => {
         renderPanel([], vi.fn(), {
             ...reference,

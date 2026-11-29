@@ -1369,10 +1369,16 @@ export interface EaTravelResult {
     business_cents: number;
     /** EUE-073: false bei privater Veranlassung (betrieblicher Anteil 0). */
     deductible?: boolean;
+    /** EUE-072: serverseitig aus BT/PT abgeleitet, im 5-%-Raster. */
+    business_share?: number;
+    /** EUE-071: Hin-/Rückfahrt ohne Tagesgeld. */
+    outbound_return?: boolean;
+    status?: string | null;
 }
 
 export interface EaTravelPayload {
     year: number;
+    month?: number;
     vehicle: string;
     /** EUE-067: entweder kilometres oder start_km + end_km. */
     kilometres?: number;
@@ -1388,6 +1394,14 @@ export interface EaTravelPayload {
     meals: number;
     with_receipts: boolean;
     business_share: number;
+    /** EUE-072: BT/PT-Zeiten in ganzen Minuten; der Server leitet den Anteil ab. */
+    business_time_minutes?: number;
+    private_time_minutes?: number;
+    /** EUE-071/080: Fahrtzeit, Belegstunden und Verkettung. */
+    travel_minutes?: number;
+    ledger_minutes?: number;
+    chained_leg?: boolean;
+    outbound_return?: boolean;
 }
 
 export async function calculateEaTravel(payload: EaTravelPayload): Promise<EaTravelResult> {

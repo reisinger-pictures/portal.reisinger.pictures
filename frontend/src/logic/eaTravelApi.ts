@@ -77,6 +77,14 @@ export interface EaTravelTripPayload {
     meals: number;
     with_receipts: boolean;
     business_share: number;
+    /** EUE-072: aus BT/PT-Zeiten abgeleiteter Anteil im 5-%-Raster. */
+    business_time_minutes?: number;
+    private_time_minutes?: number;
+    /** EUE-071: Hin-/Rückfahrt und Fahrtzeit in ganzen Minuten. */
+    travel_minutes?: number;
+    ledger_minutes?: number;
+    chained_leg?: boolean;
+    outbound_return?: boolean;
     receipt_no: string;
     /** D-126: own receipt for the overnight part; omitted/`null` keeps it in the trip booking. */
     night_receipt_no?: string | null;

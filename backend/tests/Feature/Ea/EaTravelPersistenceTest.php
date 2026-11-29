@@ -81,6 +81,84 @@ class EaTravelPersistenceTest extends EaBookkeepingTestCase
         ]);
     }
 
+    public function test_store_derives_the_business_share_and_stops_per_diem_on_an_outbound_return(): void
+    {
+        // AUDIT-H3 / EUE-071/072: BT/PT 55:45 → 55 % im 5-%-Raster; die
+        // Hin-/Rückfahrt streicht das Tagesgeld, Nächtigung und Fahrt bleiben.
+        $token = $this->tokenFor();
+        $payload = array_merge($this->payload(), [
+            'receipt_no' => 'R-REISE-EUE-072',
+            'business_time_minutes' => 55,
+            'private_time_minutes' => 45,
+            'outbound_return' => true,
+        ]);
+
+        $calc = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel/calc', $payload)
+            ->assertOk()
+            ->json();
+
+        $this->assertSame(55, $calc['business_share']);
+        $this->assertTrue($calc['outbound_return']);
+        $this->assertSame(0, $calc['day_cents']);
+        $this->assertSame(3400, $calc['night_cents']);
+        $this->assertSame(11200, $calc['total_cents']);
+        $this->assertSame(6160, $calc['business_cents']);
+        $this->assertSame('Hin-/Rückfahrt: kein Tagesgeld', $calc['status']);
+
+        $created = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel', $payload)
+            ->assertCreated()
+            ->json('trip');
+
+        $this->assertSame(55, $created['business_share']);
+        $this->assertSame(0, $created['day_cents']);
+        $this->assertSame(3400, $created['night_cents']);
+        $this->assertSame(6160, $created['business_cents']);
+        $this->assertDatabaseHas('ea_travel_trips', [
+            'id' => $created['id'],
+            'brand' => BrandRegistry::currentId(),
+            'business_share' => 55,
+            'day_cents' => 0,
+        ]);
+    }
+
+    public function test_store_detects_an_outbound_return_from_travel_time_and_voucher_hours(): void
+    {
+        // EUE-071/080: 240 Minuten und 120 km erfüllen die Grenze auch ohne
+        // explizite Markierung; 50:50 ergibt 50 % und 5.600 ct Betriebsanteil.
+        $created = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson('/api/management/ea/travel', array_merge($this->payload(), [
+                'receipt_no' => 'R-REISE-EUE-071',
+                'business_time_minutes' => 50,
+                'private_time_minutes' => 50,
+                'travel_minutes' => 240,
+                'ledger_minutes' => 180,
+            ]))
+            ->assertCreated()
+            ->json('trip');
+
+        $this->assertSame(50, $created['business_share']);
+        $this->assertSame(0, $created['day_cents']);
+        $this->assertSame(5600, $created['business_cents']);
+    }
+
+    public function test_zero_travel_times_are_rejected_with_a_german_error(): void
+    {
+        $message = 'Die Reisezeiten müssen betriebliche oder private Minuten enthalten.';
+
+        $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson('/api/management/ea/travel', array_merge($this->payload(), [
+                'business_time_minutes' => 0,
+                'private_time_minutes' => 0,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', $message)
+            ->assertJsonPath('error', $message);
+
+        $this->assertDatabaseCount('ea_travel_trips', 0);
+    }
+
     public function test_index_is_brand_scoped_and_sums_integer_cents(): void
     {
         $token = $this->tokenFor();

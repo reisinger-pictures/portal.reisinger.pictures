@@ -178,6 +178,9 @@ final class TravelCalculator
      * (FR!AP4): das Nächtigungsgeld endet bei 15 Nächten abzüglich dieses
      * Vorbelegs. Ohne Angabe gilt der unbeeinflusste Höchstwert von 15.
      *
+     * EUE-071: eine Hin-/Rückfahrt (FR!AT3) erhält kein Tagesgeld; das
+     * Nächtigungsgeld bleibt unberührt. Der Status weist den Stopp aus.
+     *
      * @return array{day_cents: int, night_cents: int, status: string|null}
      */
     public function dailyAllowancesCents(
@@ -187,6 +190,7 @@ final class TravelCalculator
         bool $withReceipts,
         int $year = 2026,
         int $bookedNights = 0,
+        bool $outboundReturn = false,
     ): array {
         if ($days < 1) {
             throw new InvalidArgumentException('Eine Reise dauert mindestens einen Tag.');
@@ -209,19 +213,30 @@ final class TravelCalculator
         $paidDays = min($days, $dayLimit);
         $paidNights = min($days, max(0, $nightLimit - $bookedNights));
 
-        $day = $paidDays > 0 ? $this->perDiemCents($rates['day_cents'], $meals, $domestic) * $paidDays : 0;
+        $day = ! $outboundReturn && $paidDays > 0
+            ? $this->perDiemCents($rates['day_cents'], $meals, $domestic) * $paidDays
+            : 0;
 
         $nightRate = $withReceipts
             ? $rates['night_cents']
             : $this->nightWithoutReceiptCents($domestic, $year);
 
+        $status = [];
+
+        // FR!AH3: der Reisestatus weist die Kappung aus.
+        if ($days > $dayLimit || $paidNights < $days) {
+            $status[] = sprintf('%d/%d-TAGE-REGEL erreicht', $dayLimit, $nightLimit);
+        }
+
+        // EUE-071 / FR!AT3: Hin-/Rückfahrt ohne Tagesgeld.
+        if ($outboundReturn) {
+            $status[] = 'Hin-/Rückfahrt: kein Tagesgeld';
+        }
+
         return [
             'day_cents' => $day,
             'night_cents' => $nightRate * $paidNights,
-            // FR!AH3: der Reisestatus weist die Kappung aus.
-            'status' => $days > $dayLimit || $paidNights < $days
-                ? sprintf('%d/%d-TAGE-REGEL erreicht', $dayLimit, $nightLimit)
-                : null,
+            'status' => $status === [] ? null : implode('; ', $status),
         ];
     }
 
@@ -247,12 +262,22 @@ final class TravelCalculator
         int $businessSharePercent,
         int $year = 2026,
         ?int $month = null,
+        bool $outboundReturn = false,
     ): int {
         $this->assertShare($businessSharePercent);
 
         $total = $this->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
-        $daily = $this->dailyAllowancesCents($country, $days, $meals, $withReceipts, $year);
+        $daily = $this->dailyAllowancesCents(
+            $country,
+            $days,
+            $meals,
+            $withReceipts,
+            $year,
+            0,
+            $outboundReturn,
+        );
 
+        // EUE-072: der Anteil gilt für Fahrt, Tages- und Nächtigungsgeld.
         return Money::applyShare(
             $total + $daily['day_cents'] + $daily['night_cents'],
             bcdiv((string) $businessSharePercent, '100', 8),
@@ -261,6 +286,12 @@ final class TravelCalculator
 
     /**
      * EUE-072: Betriebsanteil aus betrieblicher und gesamter Reisezeit.
+     *
+     * Die Grenzen <10 % → 0 % und ≥90 % → 100 % gelten für das exakte
+     * Verhältnis BT/(BT+PT) (FR!AX3), nicht für ein vorher gerundetes Prozent:
+     * 96/1000 = 9,6 % → 0, 896/1000 = 89,6 % → 90. Erst innerhalb der Grenzen
+     * wird kaufmännisch gerundet und in den 5-%-Raster (#30) überführt:
+     * 1/3 → 33 % → 35 %.
      */
     public function businessSharePercent(int $businessMinutes, int $totalMinutes): int
     {
@@ -268,17 +299,17 @@ final class TravelCalculator
             throw new InvalidArgumentException('Reisezeiten sind unplausibel.');
         }
 
-        $share = Money::roundCents(bcdiv((string) ($businessMinutes * 100), (string) $totalMinutes, 8));
+        $exact = bcdiv((string) ($businessMinutes * 100), (string) $totalMinutes, 8);
 
-        if ($share < 10) {
+        if (bccomp($exact, '10', 8) < 0) {
             return 0;
         }
 
-        if ($share >= 90) {
+        if (bccomp($exact, '90', 8) >= 0) {
             return 100;
         }
 
-        return $share;
+        return intdiv(Money::roundCents($exact) + 2, 5) * 5;
     }
 
     /**

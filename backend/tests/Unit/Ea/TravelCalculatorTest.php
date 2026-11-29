@@ -174,10 +174,34 @@ class TravelCalculatorTest extends TestCase
 
     public function test_business_share_rounds_below_ten_to_zero_and_from_ninety_to_hundred(): void
     {
-        // EUE-072
+        // EUE-072 / #30: exakt 50/55/100 und 1/3 → 33 % → 35 % im Raster.
         $this->assertSame(0, $this->calculator->businessSharePercent(5, 100));
         $this->assertSame(100, $this->calculator->businessSharePercent(90, 100));
         $this->assertSame(50, $this->calculator->businessSharePercent(50, 100));
+        $this->assertSame(55, $this->calculator->businessSharePercent(55, 100));
+        $this->assertSame(100, $this->calculator->businessSharePercent(100, 100));
+        $this->assertSame(35, $this->calculator->businessSharePercent(1, 3));
+        $this->assertSame(50, $this->calculator->businessSharePercent(52, 100));
+
+        // Regression: die Grenzen gelten für das exakte Verhältnis, nicht für
+        // das bereits gerundete Prozent (9,6 % → 0 statt 10; 89,6 % → 90).
+        $this->assertSame(0, $this->calculator->businessSharePercent(96, 1000));
+        $this->assertSame(90, $this->calculator->businessSharePercent(896, 1000));
+    }
+
+    public function test_outbound_return_stops_day_money_and_applies_the_share_to_night_money(): void
+    {
+        // EUE-071: Hin-/Rückfahrt ohne Tagesgeld, Nächtigung bleibt; EUE-072:
+        // der Anteil wirkt auf Fahrt und Nächtigung (6.000 + 3.400 ct × 55 %).
+        $daily = $this->calculator->dailyAllowancesCents('Österreich', 2, 0, true, 2026, 0, true);
+
+        $this->assertSame(0, $daily['day_cents']);
+        $this->assertSame(3400, $daily['night_cents']);
+        $this->assertSame('Hin-/Rückfahrt: kein Tagesgeld', $daily['status']);
+
+        $this->assertSame(5170, $this->calculator->businessTravelCostsCents(
+            'PKW', 120, 0, 'Österreich', 2, 0, true, 55, 2026, null, true,
+        ));
     }
 
     public function test_travel_leg_uses_time_and_distance_limits(): void

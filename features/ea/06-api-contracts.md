@@ -447,6 +447,17 @@ Endpunkts. Siehe
   Monats-Guard (D-97) gilt für beide Schreibwege. Antwort `{trip, entries,
   documents}` beim Anlegen, `{trips, total_cents, business_cents}` beim Lesen.
   Die FR-Zeile bleibt sichtbar, zählt aber nicht doppelt.
+  EUE-072/071: mit `business_time_minutes` und `private_time_minutes` (ganze
+  Minuten, paarweise erforderlich, zusammen > 0) leitet der Server den
+  Betriebsanteil aus BT/PT ab und rundet ihn kaufmännisch in 5-%-Schritten;
+  ohne Zeiten gilt das übermittelte `business_share`. Der Anteil wirkt auf
+  Fahrt-, Tages- und Nächtigungsgeld. `outbound_return: true` oder eine
+  `travel_minutes`-Zeile mit `ledger_minutes` und `chained_leg`, die die
+  Zeit-/Entfernungsgrenze erfüllt, streicht das Tagesgeld (Hin-/Rückfahrt);
+  die Nächtigung bleibt. `calc` und `POST` antworten mit `business_share`,
+  `outbound_return` und `status`; `POST` speichert den abgeleiteten Anteil.
+  Ungültige oder null Reisezeiten werden mit deutschem `{message, error}` als
+  422 abgelehnt. Die Pauschaltabellen bleiben unverändert.
 - `GET/POST /ea/hours` — POST-Body `{date, time, minutes, project?,
   description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
   ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],

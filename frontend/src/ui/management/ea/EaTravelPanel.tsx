@@ -57,6 +57,18 @@ const createTravelSchema = () => z.object({
         return value.trim() !== '' && Number.isInteger(share)
             && share >= 0 && share <= 100 && share % 5 === 0;
     }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
+    // EUE-072/071: leere Felder bedeuten "nicht angegeben"; der Server leitet
+    // dann keinen Anteil ab und prüft die Hin-/Rückfahrt nicht aus Zeiten.
+    businessTimeMinutes: z.string().refine((value) => value.trim() === ''
+        || (Number.isInteger(Number(value)) && Number(value) >= 0),
+    t`Bitte ganze Minuten für die betriebliche Reisezeit angeben`),
+    privateTimeMinutes: z.string().refine((value) => value.trim() === ''
+        || (Number.isInteger(Number(value)) && Number(value) >= 0),
+    t`Bitte ganze Minuten für die private Reisezeit angeben`),
+    travelMinutes: z.string().refine((value) => value.trim() === ''
+        || (Number.isInteger(Number(value)) && Number(value) >= 0),
+    t`Bitte ganze Minuten für die Fahrtzeit angeben`),
+    outboundReturn: z.boolean(),
     // #127: private trips are persisted with purpose = Privat and 0 % share.
     purpose: z.enum(['Geschäftlich', 'Privat']),
     // EUE-077: required at save time; the maximum is validated here, the
@@ -95,6 +107,10 @@ const INITIAL: TravelFormValues = {
     meals: '0',
     withReceipts: true,
     businessShare: '100',
+    businessTimeMinutes: '',
+    privateTimeMinutes: '',
+    travelMinutes: '',
+    outboundReturn: false,
     purpose: 'Geschäftlich',
     receiptNo: '',
     nightOwnReceipt: false,
@@ -104,7 +120,12 @@ const INITIAL: TravelFormValues = {
 // The receipt number belongs to the save step: editing it must not invalidate
 // the calculation that is being saved, so it is registered separately.
 type TravelField = 'vehicle' | 'kilometres' | 'passengers' | 'country' | 'days'
-    | 'meals' | 'withReceipts' | 'businessShare';
+    | 'meals' | 'withReceipts' | 'businessShare' | 'businessTimeMinutes'
+    | 'privateTimeMinutes' | 'travelMinutes' | 'outboundReturn';
+
+const optionalMinutes = (value: string): number | undefined => value.trim() === ''
+    ? undefined
+    : Number(value);
 
 export default function EaTravelPanel({reference, year = 2026, month = 1}: Props) {
     const trips = useEaTravelTrips(year, month);
@@ -140,6 +161,9 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const nightOwnReceipt = useWatch({control, name: 'nightOwnReceipt'});
     const nightReceiptNo = useWatch({control, name: 'nightReceiptNo'});
     const daysInput = useWatch({control, name: 'days'});
+    const businessTimeInput = useWatch({control, name: 'businessTimeMinutes'});
+    const privateTimeInput = useWatch({control, name: 'privateTimeMinutes'});
+    const hasTravelTimes = businessTimeInput.trim() !== '' || privateTimeInput.trim() !== '';
     const vehicle = vehicleInput === '' ? (vehicles[0]?.name ?? '') : vehicleInput;
     // #144: a vehicle that is not in `reference.vehicle_types` has no rate in
     // the catalogue. There is no silent fallback: the panel says so and blocks
@@ -197,6 +221,16 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         meals: Number(values.meals),
         with_receipts: values.withReceipts,
         business_share: Number(values.businessShare),
+        ...(optionalMinutes(values.businessTimeMinutes) === undefined ? {} : {
+            business_time_minutes: optionalMinutes(values.businessTimeMinutes),
+        }),
+        ...(optionalMinutes(values.privateTimeMinutes) === undefined ? {} : {
+            private_time_minutes: optionalMinutes(values.privateTimeMinutes),
+        }),
+        ...(optionalMinutes(values.travelMinutes) === undefined ? {} : {
+            travel_minutes: optionalMinutes(values.travelMinutes),
+        }),
+        outbound_return: values.outboundReturn,
     });
 
     const calculate = async (values: TravelFormValues) => {
@@ -257,6 +291,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
             setIsSaving(false);
         }
     };
+
+    const derivedShare = result?.business_share === undefined ? null : String(result.business_share);
 
     const remove = async (trip: EaTravelTrip) => {
         if (deletingId !== null) return;
@@ -376,7 +412,51 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             />
                             {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                         </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Betriebliche Zeit (Minuten)</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                className="input input-bordered"
+                                {...field('businessTimeMinutes')}
+                            />
+                            {errors.businessTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.businessTimeMinutes.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Private Zeit (Minuten)</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                className="input input-bordered"
+                                {...field('privateTimeMinutes')}
+                            />
+                            {errors.privateTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.privateTimeMinutes.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Fahrtzeit (Minuten)</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                className="input input-bordered"
+                                {...field('travelMinutes')}
+                            />
+                            {errors.travelMinutes && <span className="text-error-strong text-xs mt-1">{errors.travelMinutes.message}</span>}
+                        </label>
+                        <label className="label cursor-pointer justify-start gap-3 p-0 self-end">
+                            <input
+                                type="checkbox"
+                                className="checkbox checkbox-primary"
+                                {...field('outboundReturn')}
+                            />
+                            <span className="label-text"><Trans>Hin-/Rückfahrt</Trans></span>
+                        </label>
                     </div>
+
+                    {hasTravelTimes && (
+                        <p className="text-sm opacity-70 mt-3" data-testid="ea-travel-time-hint">
+                            <Trans>Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab.</Trans>
+                        </p>
+                    )}
 
                     {vehicleUnknown && (
                         <div className="alert alert-warning mt-4" role="status" data-testid="ea-travel-vehicle-unknown">
@@ -436,6 +516,16 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             <div className="mt-4 rounded-box border border-base-300 bg-base-200 px-4 py-3"
                                 role="status" data-testid="ea-travel-rule-status">
                                 <p className="text-sm">{ruleStatus}</p>
+                                {result.business_share !== undefined && (
+                                    <p className="text-sm" data-testid="ea-travel-derived-share">
+                                        <Trans>Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster).</Trans>
+                                    </p>
+                                )}
+                                {result.outbound_return === true && (
+                                    <p className="text-sm" data-testid="ea-travel-outbound-status">
+                                        <Trans>Hin-/Rückfahrt: kein Tagesgeld.</Trans>
+                                    </p>
+                                )}
                             </div>
                         </div>
                     )}
