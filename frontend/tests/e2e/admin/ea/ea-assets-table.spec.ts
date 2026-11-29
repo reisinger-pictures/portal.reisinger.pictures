@@ -142,8 +142,14 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
                 'Belege-Spalte liegt rechts außerhalb des sichtbaren Containers')
                 .toBeLessThanOrEqual(geometry.containerRight! + 1);
 
-            // Zusätzlich: der Header ist im Viewport sichtbar (nicht
-            // weggescrollt) und trägt den erwarteten Namen.
-            await expect(main.getByRole('columnheader', {name: 'Belege'})).toBeInViewport();
+            // Zusätzlich: der Header ist im Viewport sichtbar und trägt den
+            // erwarteten Namen. Auf der langen Seite liegt die Tabelle nach dem
+            // Aufbau vertikal außerhalb des Viewports; der Header wird deshalb
+            // selbst in den sichtbaren Bereich gescrollt, damit die Prüfung
+            // seine Sichtbarkeit misst und nicht die Scroll-Position nach dem
+            // Aufbau.
+            const receiptsHeader = main.getByRole('columnheader', {name: 'Belege'});
+            await receiptsHeader.scrollIntoViewIfNeeded();
+            await expect(receiptsHeader).toBeInViewport();
         });
 });
