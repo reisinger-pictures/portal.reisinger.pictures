@@ -613,7 +613,7 @@ describe('ManagementEaView', () => {
             .toBeVisible();
     });
 
-    it('collapses the twelve month cards behind one summary row below md (#155)', async () => {
+    it('collapses the twelve month cards behind one summary row below lg (#155/#167)', async () => {
         await withFakeDate('2026-03-15T12:00:00', async () => {
             mockHooks({entryMonths: [2]});
 
@@ -622,21 +622,23 @@ describe('ManagementEaView', () => {
             const toggle = screen.getByTestId('ea-months-toggle');
             const list = screen.getByTestId('ea-month-list');
 
-            // Der Umschalter ist nur unterhalb von `md` sichtbar, die Liste startet
-            // eingeklappt (`hidden` + `md:block`), damit der Inhalt im ersten
-            // Viewport beginnt. Ab `md` bleibt die Liste über `md:block` dauerhaft
-            // sichtbar und der Umschalter ist ausgeblendet — das Desktop-Layout
-            // bleibt unverändert. Das `complementary`-Landmark trägt auch mobil
-            // einen Namen, weil die sichtbare h2 dort durch die Zeile ersetzt ist.
-            expect(toggle).toHaveClass('md:hidden');
+            // Der Umschalter ist unterhalb von `lg` sichtbar, die Liste startet
+            // eingeklappt (`hidden` + `lg:block`), damit der Inhalt im ersten
+            // Viewport beginnt — auf dem Telefon (#155) und im Tablet-Band
+            // 768–1023 px (#167), wo die Leiste über `<main>` stapelt. Ab `lg`
+            // bleibt die Liste über `lg:block` dauerhaft sichtbar und der
+            // Umschalter ist ausgeblendet — das Desktop-Layout bleibt unverändert.
+            // Das `complementary`-Landmark trägt auch schmal einen Namen, weil die
+            // sichtbare h2 dort durch die Zeile ersetzt ist.
+            expect(toggle).toHaveClass('lg:hidden');
             expect(toggle).toHaveAttribute('aria-expanded', 'false');
             expect(toggle).toHaveAttribute('aria-controls', 'ea-month-list');
             expect(toggle).toHaveTextContent('Monate');
             expect(toggle).toHaveTextContent('März 2026');
             expect(screen.getByRole('complementary', {name: 'Monate'})).toBeInTheDocument();
             expect(list).toHaveClass('hidden');
-            expect(list).toHaveClass('md:block');
-            expect(screen.getByRole('heading', {name: 'Monate'})).toHaveClass('md:block');
+            expect(list).toHaveClass('lg:block');
+            expect(screen.getByRole('heading', {name: 'Monate'})).toHaveClass('lg:block');
 
             await userEvent.click(toggle);
 

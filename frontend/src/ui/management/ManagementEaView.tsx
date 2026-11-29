@@ -341,10 +341,11 @@ export default function ManagementEaView() {
     };
 
     /**
-     * #155: on a 390 px viewport the twelve month cards alone fill the first
-     * screen before any content is reached, so the list starts collapsed
-     * behind one summary row. From `md` up the toggle is hidden and the list
-     * stays permanently open — the desktop layout is untouched.
+     * #155/#167: on a phone the twelve month cards alone fill the first screen,
+     * and in the tablet band (768–1023 px) the rail stacks above `<main>`, so it
+     * does the same there. Below `lg` the list therefore starts collapsed behind
+     * one summary row; from `lg` up the toggle is hidden and the list stays
+     * permanently open next to the content — the desktop layout is untouched.
      */
     const [isMonthListOpen, setIsMonthListOpen] = useState(false);
     const monthToggleRef = useRef<HTMLButtonElement | null>(null);
@@ -539,7 +540,7 @@ export default function ManagementEaView() {
     };
 
     const selectMonth = (value: number) => {
-        // #155: on a phone the open rail would push the content down again
+        // #155/#167: below `lg` the open rail would push the content down again
         // after the choice. Focus moves to the toggle first — the clicked option
         // leaves the accessibility tree with the collapse, and without this the
         // focus would fall back to the document body.
@@ -647,17 +648,18 @@ export default function ManagementEaView() {
             </div>
 
             <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-5 gap-6">
-                {/* #155: names the complementary landmark on the phone, where the
-                    visible “Monate” heading is replaced by the summary row. */}
+                {/* #155: names the complementary landmark where the visible
+                    “Monate” heading is replaced by the summary row. */}
                 <aside aria-label={t`Monate`} className="lg:col-span-1">
                     <div className="rounded-box border border-base-300 bg-base-100 p-4">
-                        {/* #155: below `md` the twelve cards become one collapsible row,
-                            so the main content starts inside the first viewport. The list
-                            itself is unchanged and stays permanently visible from `md` up. */}
+                        {/* #155/#167: below `lg` the twelve cards become one collapsible
+                            row, so the main content starts inside the first viewport on a
+                            phone and in the 768–1023 px tablet band. The list itself is
+                            unchanged and stays permanently visible from `lg` up. */}
                         <button
                             type="button"
                             ref={monthToggleRef}
-                            className="flex w-full items-center justify-between gap-3 text-left md:hidden"
+                            className="flex w-full items-center justify-between gap-3 text-left lg:hidden"
                             aria-expanded={isMonthListOpen}
                             aria-controls="ea-month-list"
                             onClick={() => setIsMonthListOpen((open) => !open)}
@@ -672,11 +674,11 @@ export default function ManagementEaView() {
                                     aria-hidden="true"/>
                             </span>
                         </button>
-                        <h2 className="hidden md:block font-semibold uppercase text-sm opacity-70"><Trans>Monate</Trans></h2>
+                        <h2 className="hidden lg:block font-semibold uppercase text-sm opacity-70"><Trans>Monate</Trans></h2>
                         <div id="ea-month-list" data-testid="ea-month-list"
                             className={isMonthListOpen
-                                ? 'mt-3 md:mt-0'
-                                : 'mt-3 md:mt-0 hidden md:block'}>
+                                ? 'mt-3 lg:mt-0'
+                                : 'mt-3 lg:mt-0 hidden lg:block'}>
                             <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Badge markiert Monate mit Buchungen.</Trans></p>
                             <div className="mt-3 space-y-2">
                                 {monthsWithEntries.length === 0 && (
