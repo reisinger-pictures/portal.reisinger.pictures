@@ -318,7 +318,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             response.request().method() === 'POST'
             && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents`)
             && [200, 201].includes(response.status()));
-        await row.getByRole('button', { name: 'Beleg anhängen' }).click();
+        await row.getByRole('button', { name: 'Anhängen' }).click();
         expect((await attached).ok()).toBe(true);
         await expect(businessPanel.getByRole('status').filter({ hasText: document.original_name })).toBeVisible();
 
@@ -475,7 +475,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                 response.request().method() === 'POST'
                 && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents`)
                 && [200, 201].includes(response.status()));
-            await renamedCard.getByRole('button', { name: 'Beleg anhängen' }).click();
+            await renamedCard.getByRole('button', { name: 'Anhängen' }).click();
             expect((await attached).ok()).toBe(true);
             await expect(panel.getByRole('status').filter({ hasText: receiptDoc.original_name })).toBeVisible();
             await expect(renamedCard.getByTestId('ea-asset-documents').getByText(receiptDoc.original_name))

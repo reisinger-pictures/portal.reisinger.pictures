@@ -618,7 +618,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const panel = screen.getByTestId('ea-assets-panel');
 
         await user.selectOptions(desktopTable().getByLabelText('Beleg'), '7');
-        await user.click(desktopTable().getByRole('button', {name: 'Beleg anhängen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
@@ -864,7 +864,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const card = assetCards().getByRole('article');
         await user.selectOptions(within(card).getByLabelText('Beleg'), '7');
-        await user.click(within(card).getByRole('button', {name: 'Beleg anhängen'}));
+        await user.click(within(card).getByRole('button', {name: 'Anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
@@ -885,7 +885,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
 
         const badge = desktopTable().getByTestId('ea-asset-status-badge');
-        expect(badge).toHaveClass('whitespace-nowrap', 'max-w-32');
+        expect(badge).toHaveClass('whitespace-nowrap', 'max-w-20');
         expect(badge).toHaveAttribute('title', expect.stringContaining('Eigenbeleg EB-2026-123456'));
         expect(within(badge).getByText('Eigenbeleg EB-2026-123456')).toHaveClass('truncate');
     });
@@ -906,13 +906,13 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const linear = within(status).getByText('Linear (fest)');
         for (const label of [entnahme, linear]) {
             expect(label).toHaveClass('truncate');
-            expect(label.parentElement).toHaveClass('whitespace-nowrap', 'max-w-32');
+            expect(label.parentElement).toHaveClass('whitespace-nowrap', 'max-w-20');
         }
         expect(entnahme.parentElement).toHaveAttribute('title');
         expect(linear.parentElement).toHaveAttribute('title');
     });
 
-    it('kürzt lange Belegnamen und hält den vollen Namen im title (#154)', () => {
+    it('bricht lange Belegnamen in der Tabellenzelle um und hält den vollen Namen im title (#154)', () => {
         const longName = 'rechnung-mit-sehr-langem-dateinamen-2026.pdf';
         setAssets(asset({
             documents: [{id: 7, receipt_no: 'R-7', original_name: longName, sha256: 'abc'}],
@@ -921,7 +921,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const documentName = desktopTable().getByText(longName);
-        expect(documentName).toHaveClass('truncate', 'max-w-40');
+        expect(documentName).toHaveClass('max-w-40', 'min-w-0', 'break-all');
         expect(documentName).toHaveAttribute('title', longName);
     });
 

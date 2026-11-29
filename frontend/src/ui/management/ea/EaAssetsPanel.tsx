@@ -134,7 +134,7 @@ function AssetActions({
         <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
             <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
             {!isPrivate && plan && plan.ea_entry_id == null && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
                     onClick={() => onBook(plan)}>
@@ -142,21 +142,21 @@ function AssetActions({
                 </button>
             )}
             {isPrivate && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
                     onClick={() => onCreateEigenbeleg(plan)}>
                     <Trans>Eigenbeleg erzeugen</Trans>
                 </button>
             )}
-            <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+            <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
                 aria-describedby={disabledDescription}
                 onClick={onEdit}>
                 <Trans>Bearbeiten</Trans>
             </button>
-            <button type="button" className="btn btn-outline btn-xs text-error-strong whitespace-nowrap min-h-11 md:min-h-0"
+            <button type="button" className="btn btn-outline btn-xs text-error-strong whitespace-normal min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
                 aria-describedby={disabledDescription}
@@ -176,14 +176,14 @@ function AssetActions({
                         <span id={reasonHintId} className="text-xs opacity-70" data-testid="ea-asset-switch-reason-hint">
                             {reasonHint}
                         </span>
-                        <button type="button" className="btn btn-primary btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                        <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
                             disabled={busy || reason.trim().length < 5}
                             onClick={onConfirmSwitch}>
                             <Trans>Bestätigen</Trans>
                         </button>
                     </div>
                 ) : (
-                    <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                    <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
                         disabled={busy}
                         onClick={onStartSwitch}>
                         <Trans>Zu linear wechseln</Trans>
@@ -281,7 +281,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
         <>
             {isPrivate ? (
                 eigenbelegDone ? (
-                    <button type="button" className="badge badge-success max-w-32 whitespace-nowrap"
+                    <button type="button" className="badge badge-success max-w-20 whitespace-nowrap"
                         title={eigenbelegTitle}
                         onClick={onShowEigenbeleg}
                         data-testid="ea-asset-status-badge">
@@ -308,19 +308,19 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
             )}
             {plan && !isPrivate && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
-                    <span className="badge badge-success ml-1 max-w-32 whitespace-nowrap"
+                    <span className="badge badge-success ml-1 max-w-20 whitespace-nowrap"
                         title={withdrawalTitle}>
                         <span className="truncate"><Trans>Entnahme erledigt</Trans></span>
                     </span>
                 ) : (
-                    <span className="badge badge-warning ml-1 max-w-32 whitespace-nowrap"
+                    <span className="badge badge-warning ml-1 max-w-20 whitespace-nowrap"
                         title={withdrawalTitle}>
                         <span className="truncate"><Trans>Entnahme fehlt</Trans></span>
                     </span>
                 )
             )}
             {switched && (
-                <span className="badge badge-neutral badge-outline ml-1 max-w-32 whitespace-nowrap" title={switchTitle}>
+                <span className="badge badge-neutral badge-outline ml-1 max-w-20 whitespace-nowrap" title={switchTitle}>
                     <span className="truncate"><Trans>Linear (fest)</Trans></span>
                 </span>
             )}
@@ -355,7 +355,7 @@ function AssetDocuments({
             <ul className="text-xs" data-testid="ea-asset-documents">
                 {(asset.documents ?? []).map((document) => (
                     <li key={document.id} className="flex items-center gap-1">
-                        <span className="max-w-40 truncate" title={document.original_name}>{document.original_name}</span>
+                        <span className={idPrefix === 'table' ? 'max-w-40 min-w-0 break-all' : 'max-w-40 min-w-0 truncate'} title={document.original_name}>{document.original_name}</span>
                         <button type="button" className="btn btn-ghost btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                             disabled={busy}
                             onClick={() => onDetach(document)}>
@@ -376,10 +376,10 @@ function AssetDocuments({
                         </option>
                     ))}
                 </select>
-                <button type="button" className="btn btn-outline btn-xs whitespace-nowrap min-h-11 md:min-h-0"
+                <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
                     disabled={busy || selection === ''}
                     onClick={onAttach}>
-                    <Trans>Beleg anhängen</Trans>
+                    <Trans>Anhängen</Trans>
                 </button>
             </div>
         </>
@@ -1041,22 +1041,31 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             buttons. Hide a plain wrapper with no display
                             utility of its own below `md`. */}
                         <div className="hidden md:block">
-                            <table className="table table-sm w-full" data-testid="ea-assets-table">
-                            <thead>
+                            <table className="table table-xs w-full" data-testid="ea-assets-table">
+                            {/* #101: daisyUI setzt `whitespace: nowrap` auf
+                                `thead`; ohne die Normalisierung treiben die
+                                langen Spaltenlabels die Tabelle über ihren
+                                Container. `Betriebl. Anteil`/`Privatanteil`
+                                zeigen die Euro-Aufteilung; unterhalb von `xl`
+                                entfallen sie, weil das Anteilsfeld nur den
+                                Prozentwert führt und die Aufteilung im
+                                Bearbeiten-Dialog steht. Die Beleg-Spalte
+                                bleibt in jedem Fall sichtbar. */}
+                            <thead className="whitespace-normal">
                                 <tr>
                                     <th className="w-8">
                                         <span className="sr-only"><Trans>Auswahl</Trans></span>
                                     </th>
                                     <th><Trans>Anlagegut</Trans></th>
-                                    <th className="whitespace-nowrap"><Trans>Abschreibung</Trans></th>
-                                    <th className="whitespace-nowrap text-right"><Trans>Anschaffung</Trans></th>
-                                    <th className="whitespace-nowrap"><Trans>Neuer Anteil (%)</Trans></th>
-                                    <th className="whitespace-nowrap text-right"><Trans>AfA {year}</Trans></th>
+                                    <th><Trans>Methode</Trans></th>
+                                    <th className="text-right"><Trans>Kosten</Trans></th>
+                                    <th><Trans>Anteil (%)</Trans></th>
+                                    <th className="text-right"><Trans>AfA {year}</Trans></th>
                                     {scope === 'business' && (
-                                        <th className="whitespace-nowrap text-right"><Trans>Betriebl. Anteil</Trans></th>
+                                        <th className="hidden text-right xl:table-cell"><Trans>Betriebl. Anteil</Trans></th>
                                     )}
                                     {scope === 'business' && (
-                                        <th className="whitespace-nowrap text-right"><Trans>Privatanteil</Trans></th>
+                                        <th className="hidden text-right xl:table-cell"><Trans>Privatanteil</Trans></th>
                                     )}
                                     <th><Trans>Status</Trans></th>
                                     <th><Trans>Aktion</Trans></th>
@@ -1109,7 +1118,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     <span className="flex flex-col gap-1">
                                                         <input type="number" step={5}
                                                             min={shareMin} max={shareMax}
-                                                            className="input input-bordered input-xs w-20"
+                                                            className="input input-bordered input-xs w-16"
                                                             aria-label={t`Betriebsanteil für ${assetName}`}
                                                             aria-invalid={!draftShareIsValid}
                                                             aria-describedby={draftShareIsValid ? undefined : shareErrorId}
@@ -1134,10 +1143,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             <td className="whitespace-nowrap text-right">{plan ? cents(plan.depreciation_cents) : '—'}</td>
                                             {scope === 'business' && (
                                                 <>
-                                                    <td className="whitespace-nowrap text-right">
+                                                    <td className="hidden whitespace-nowrap text-right xl:table-cell">
                                                         {plan ? cents(plan.business_use_cents) : '—'}
                                                     </td>
-                                                    <td className="whitespace-nowrap text-right">
+                                                    <td className="hidden whitespace-nowrap text-right xl:table-cell">
                                                         {plan ? cents(plan.depreciation_cents - plan.business_use_cents) : '—'}
                                                     </td>
                                                 </>

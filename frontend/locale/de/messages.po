@@ -1025,6 +1025,10 @@ msgid "Angebotstext (Einleitung)"
 msgstr "Angebotstext (Einleitung)"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anh채ngen"
+msgstr "Anh채ngen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlage"
 msgstr "Anlage"
 
@@ -1158,6 +1162,10 @@ msgstr "Ansehen"
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Anteil"
 msgstr "Anteil"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anteil (%)"
+msgstr "Anteil (%)"
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Anteil bitte im eigenen Feld pflegen"
@@ -1700,8 +1708,8 @@ msgid "Beleg / Typ"
 msgstr "Beleg / Typ"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Beleg anh채ngen"
-msgstr "Beleg anh채ngen"
+#~ msgid "Beleg anh채ngen"
+#~ msgstr "Beleg anh채ngen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg aufteilen"
@@ -6811,6 +6819,7 @@ msgid "Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unver�
 msgstr "Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unver채ndert."
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Kosten"
 msgstr "Kosten"
@@ -7467,8 +7476,8 @@ msgid "Metadaten-Vorgaben gespeichert"
 msgstr "Metadaten-Vorgaben gespeichert"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#~ msgid "Methode"
-#~ msgstr "Methode"
+msgid "Methode"
+msgstr "Methode"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Mindestbeitrag Pensionsversicherung FSVG"
@@ -8042,8 +8051,8 @@ msgid "Neuen Vertrag erstellen"
 msgstr "Neuen Vertrag erstellen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Neuer Anteil (%)"
-msgstr "Neuer Anteil (%)"
+#~ msgid "Neuer Anteil (%)"
+#~ msgstr "Neuer Anteil (%)"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Neuer Antrag"
