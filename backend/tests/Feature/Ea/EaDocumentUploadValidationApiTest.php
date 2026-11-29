@@ -130,7 +130,7 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('ocr.amount_cents', 1000);
     }
 
-    public function test_validation_and_conflict_check_stay_brand_scoped(): void
+    public function test_validation_stays_brand_scoped(): void
     {
         $token = $this->tokenFor();
 
@@ -157,6 +157,8 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseCount('ea_documents', 1);
 
+        // D-123: Der SHA wird nicht ausgewertet; der eigene Upload bleibt
+        // brand-scoped und legt sein eigenes Dokument an.
         $created = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
             'file' => UploadedFile::fake()->createWithContent('beleg.pdf', self::PLAIN),
             'year' => 2026,

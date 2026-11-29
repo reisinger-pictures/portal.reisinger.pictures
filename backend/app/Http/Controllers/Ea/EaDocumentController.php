@@ -38,7 +38,9 @@ use Throwable;
  * EA Rechnung · Belege (Portal #27).
  *
  * Dateien liegen ausschließlich verschlüsselt auf dem privaten `local`-Disk
- * unter `ea/{brand}/{sha256}`. Die Verschlüsselung läuft über
+ * unter `ea/{brand}/{documentId}/{sha256}.{ext}`. Der Pfad trägt die
+ * Dokument-ID, damit auch gleiche Bytes zweier Uploads getrennte Chiffre-
+ * Slots belegen (D-123). Die Verschlüsselung läuft über
  * {@see BoundFileEncryption}: Context sind Brand und die eigene Dokument-ID,
  * der Download gibt nur nach erfolgreicher Prüfung Klartext zurück. Die
  * JSON-Antwort enthält nur Metadaten — niemals den `storage_path` des
@@ -158,8 +160,9 @@ class EaDocumentController extends Controller
     }
 
     /**
-     * Legt den Beleg an oder liefert den idempotenten SHA-Treffer. Ein
-     * Fehlerfall ist die fertige JSON-Antwort (422/409), kein halber Datensatz.
+     * Legt den Beleg an. Ein Fehlerfall ist die fertige JSON-Antwort (422),
+     * kein halber Datensatz. Der SHA-256 wird gespeichert, aber nicht
+     * ausgewertet: jeder Upload erzeugt ein eigenes Dokument (D-123).
      */
     private function persistDocument(Request $request): EaDocument|JsonResponse
     {
@@ -201,52 +204,71 @@ class EaDocumentController extends Controller
         $sha256 = hash('sha256', $content);
         $brand = BrandRegistry::currentId();
 
-        // Ein erneuter Upload desselben Belegs ist idempotent: kein zweiter
-        // Datensatz, keine zweite Datei und kein zweiter Audit-Eintrag.
-        // D-96: gleiche Bytes mit abweichenden Metadaten sind dagegen ein
-        // Konflikt — der vorhandene Beleg wird nie still umgewidmet.
-        $existing = EaDocument::forCurrentBrand()->where('sha256', $sha256)->first();
-
-        if ($existing !== null) {
-            if (! $this->matchesExistingMetadata($existing, $data)) {
-                return $this->metadataConflict($existing);
-            }
-
-            return $existing;
-        }
-
         $extension = self::EXTENSIONS[$file->getMimeType()] ?? null;
 
         if ($extension === null) {
             abort(422, 'Nicht unterstützter Dateityp.');
         }
 
-        $storagePath = sprintf('ea/%s/%s.%s', $brand, $sha256, $extension);
-
-        $document = EaDocument::create([
-            'brand' => $brand,
+        // D-123: Jeder Upload ist ein eigenes Dokument. Identische Bytes und
+        // abweichende Metadaten sind kein Konflikt — es gibt weder einen
+        // SHA-Lookup noch eine Wiederverwendung oder Umwidmung.
+        $document = $this->storeDocument([
             'year' => (int) ($data['year'] ?? EaYear::currentOrLast()),
             'month' => (int) $data['month'],
             'receipt_no' => $data['receipt_no'],
             'original_name' => $file->getClientOriginalName(),
-            'storage_path' => $storagePath,
             'mime_type' => $file->getMimeType(),
-            'size_bytes' => $file->getSize(),
             'sha256' => $sha256,
             'status' => 'uploaded',
+        ], $content, $brand, $extension);
+
+        $this->audit('uploaded', $document);
+
+        return $document;
+    }
+
+    /**
+     * Legt die Zeile an und schreibt die Chiffre unter einem Pfad, der die
+     * Dokument-ID trägt.
+     *
+     * Der endgültige Pfad ist erst nach dem Insert bekannt; die Zeile entsteht
+     * deshalb mit einem zufälligen Platzhalter, der vor dem Schreiben ersetzt
+     * wird. Damit kann auch gleicher Inhalt niemals denselben Chiffre-Slot
+     * belegen: der Kontext bindet Brand und Dokument-ID, zwei Dokumente
+     * brauchen also zwei Dateien. Schlägt die Verschlüsselung fehl, bleibt
+     * keine halb angelegte Zeile zurück.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function storeDocument(array $attributes, string $contents, string $brand, string $extension): EaDocument
+    {
+        $document = EaDocument::create($attributes + [
+            'brand' => $brand,
+            'size_bytes' => strlen($contents),
+            'storage_path' => sprintf(
+                'ea/%s/pending/%s.%s',
+                $brand,
+                bin2hex(random_bytes(16)),
+                $extension,
+            ),
         ]);
 
-        // Die ID muss aus der Datenbank stammen: sie ist Teil der im
-        // Chiffre-Envelope gebundenen Contexts. Schlägt die Verschlüsselung
-        // fehl, bleibt kein halb angelegter Datensatz zurück.
+        $storagePath = sprintf(
+            'ea/%s/%d/%s.%s',
+            $brand,
+            (int) $document->id,
+            (string) $document->sha256,
+            $extension,
+        );
+        $document->update(['storage_path' => $storagePath]);
+
         try {
-            $this->encryption->store($storagePath, $content, $brand, (string) $document->id);
+            $this->encryption->store($storagePath, $contents, $brand, (string) $document->id);
         } catch (Throwable $e) {
             $document->delete();
             throw $e;
         }
-
-        $this->audit('uploaded', $document);
 
         return $document;
     }
@@ -359,26 +381,15 @@ class EaDocumentController extends Controller
         $marker = $this->fingerprints->issueMarker($brand, $kind, $year, $month, hash('sha256', $pdfBytes));
         $markedBytes = $this->fingerprints->appendMarker($pdfBytes, $marker);
         $markedSha256 = hash('sha256', $markedBytes);
-        $storagePath = sprintf('ea/%s/%s.pdf', $brand, $markedSha256);
 
-        $document = EaDocument::create([
-            'brand' => $brand,
+        $document = $this->storeDocument([
             'year' => $year,
             'month' => $month,
             'original_name' => $this->correctionFilename($kind, $year, $month),
-            'storage_path' => $storagePath,
             'mime_type' => 'application/pdf',
-            'size_bytes' => strlen($markedBytes),
             'sha256' => $markedSha256,
             'status' => 'unsigned',
-        ]);
-
-        try {
-            $this->encryption->store($storagePath, $markedBytes, $brand, (string) $document->id);
-        } catch (Throwable $e) {
-            $document->delete();
-            throw $e;
-        }
+        ], $markedBytes, $brand, 'pdf');
 
         $this->audit('correction_created', $document);
 
@@ -694,49 +705,6 @@ class EaDocumentController extends Controller
     private function rejection(string $error, string $action): JsonResponse
     {
         return response()->json(['error' => $error, 'action' => $action], 422);
-    }
-
-    /**
-     * D-96: Ein SHA-Treffer ist nur dann idempotent, wenn auch die Metadaten
-     * übereinstimmen. Ein fehlender Monat/fehlende Belegnummer zählt wie ein
-     * leerer Wert.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function matchesExistingMetadata(EaDocument $existing, array $data): bool
-    {
-        $year = (int) ($data['year'] ?? EaYear::currentOrLast());
-        $month = isset($data['month']) ? (int) $data['month'] : null;
-        $receiptNo = $this->normalizeReceiptNo($data['receipt_no'] ?? null);
-
-        return (int) $existing->year === $year
-            && ($existing->month === null ? null : (int) $existing->month) === $month
-            && $this->normalizeReceiptNo($existing->receipt_no) === $receiptNo;
-    }
-
-    private function metadataConflict(EaDocument $existing): JsonResponse
-    {
-        $period = $existing->month === null
-            ? sprintf('das Jahr %d', (int) $existing->year)
-            : sprintf('den Monat %02d/%d', (int) $existing->month, (int) $existing->year);
-
-        return response()->json([
-            'message' => sprintf(
-                'Dieser Beleg ist bereits für %s gespeichert. Die Angaben des Uploads (Jahr, Monat oder Belegnummer) weichen davon ab.',
-                $period,
-            ),
-            'error' => 'Der Beleginhalt ist bereits mit anderen Angaben vorhanden.',
-            'action' => 'Bitte öffnen Sie den vorhandenen Beleg oder laden Sie eine andere Datei hoch.',
-            'document_id' => (int) $existing->id,
-            'year' => (int) $existing->year,
-            'month' => $existing->month === null ? null : (int) $existing->month,
-            'receipt_no' => $existing->receipt_no,
-        ], 409);
-    }
-
-    private function normalizeReceiptNo(mixed $receiptNo): string
-    {
-        return is_string($receiptNo) ? trim($receiptNo) : '';
     }
 
     /**

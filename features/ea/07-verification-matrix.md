@@ -254,8 +254,8 @@ der oben genannten Regel-IDs.
 
 | Vertrag | Fachliche Wirkung | Testnachweis |
 |---|---|---|
-| D-96 (#92), superseded by D-123 | Historisch: ein SHA-Treffer mit abweichenden Metadaten war ein 409-Konflikt mit Dokument-ID. Seit D-123 wird der SHA beim Upload nicht mehr ausgewertet; dasselbe PDF darf mehrfach importiert werden. Der frühere Konflikt-Test ist nicht mehr maßgeblich. | — (abgelöst) |
-| D-123 (#92) | Wiederholter Upload derselben Bytes erzeugt ein eigenes Dokument mit eigenem Speicherpfad; beide Dokumente sind herunterladbar (kein 409, keine Wiederverwendung) | `EaDocumentRepeatUploadApiTest.php` (ersetzt `EaDocumentConflictApiTest.php`) |
+| D-96 (#92), superseded by D-123 | Historisch: ein SHA-Treffer mit abweichenden Metadaten war ein 409-Konflikt mit Dokument-ID. Seit D-123 wird der SHA beim Upload nicht mehr ausgewertet; dasselbe PDF darf mehrfach importiert werden. Der frühere Konflikt-Test wurde entfernt. | — (abgelöst durch D-123) |
+| D-123 (#92) | Wiederholter Upload derselben Bytes erzeugt ein eigenes Dokument mit eigenem Speicherpfad; beide Uploads antworten 201 mit verschiedenen IDs, beide Downloads und Previews liefern dieselben Bytes, kein 409 und keine Umwidmung; Brand-Isolation und die Pflichtfelder aus D-106 bleiben | `EaDocumentRepeatUploadApiTest.php` (ersetzt `EaDocumentConflictApiTest.php`) |
 | #104 | Beleg-Vorschau zeigt PDFs/Bilder inline; fremde Dokumente → 404 | `EaDocumentPreviewApiTest.php`, `EaDocumentPreview.test.tsx`, E2E `ea-document-preview.spec.ts` |
 | D-100 (#98) | Wareneingang unterliegt derselben Belegpflicht wie Journalbuchungen; Systembuchungen `AV-…`/`GR-…` bleiben ausgenommen | `EaWarehouseCompletenessApiTest.php` |
 | #96 | AfA-Buchung ist idempotent (Row-Lock + Transaktion) | `EaAssetDepreciationBookingTest.php` |

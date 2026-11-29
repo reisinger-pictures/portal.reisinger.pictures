@@ -55,26 +55,6 @@ Sortierung leiten sich aus dem Zeitstempel ab. Die additive Migration und ihr
 Backfill (Tag *N* → *N.* des Monats) sind unten als eigene Schema-Entscheidung
 dokumentiert.
 
-### Schema-Entscheidung V079 (#119/D-116)
-
-**Schema.** `ea_hours` erhält eine nullable Zeitstempelspalte `started_at`
-sowie den Index `(brand, started_at)`. `year`, `month` und `day` bleiben als
-abgeleitete, kompatible Spalten erhalten und werden vom Schreibpfad gemeinsam
-mit `started_at` gesetzt; bestehende Auswertungen (Analytics, Monatsansicht,
-Projektstunden) lesen damit unverändert weiter. Es wird keine Spalte entfernt
-und keine Zeile gelöscht.
-
-**Backfill.** Jede Bestandszeile mit `day = N` wird auf den *N.* ihres
-`year`/`month` um 00:00 Uhr abgebildet. Liegt *N* über der Monatslänge (etwa
-31. Februar), wird auf den letzten Tag des Monats geklemmt, statt in den
-Folgemonat zu rollen — die Dauer und der Monat bleiben damit erhalten. Zeilen
-mit bereits gesetztem `started_at` bleiben unberührt; der Lauf ist
-wiederholbar. Neue Zeilen senden nur `date` und `time`; der Server leitet
-`year`, `month`, `day` und die Sortierung ab.
-
-**Rollback.** `down()` ist nach Repository-Policy leer. Die neue Spalte ist
-nullable; ein älterer Leser ignoriert sie.
-
 ### Schema-Entscheidung V063 (#34)
 
 **Schema.** `ea_assets` erhält `category` (nullable, Kategorievorschlag aus
@@ -298,7 +278,10 @@ Mit dem Wegfall der Unterdrückung muss der **Speicherpfad je Dokument eindeutig
 sein: `ea/{brand}/{sha256}.{ext}` würde bei gleichen Bytes denselben Pfad
 belegen, und weil die Chiffre an die Dokument-ID gebunden ist, überschriebe der
 zweite Upload den Chiffretext des ersten und machte ihn unlesbar. Jeder Upload
-erhält deshalb einen eigenen, dokumentgebundenen Schlüssel; die API liefert nur
+erhält deshalb den Pfad `ea/{brand}/{documentId}/{sha256}.{ext}`; die ID stammt
+aus der Datenbank und ist der einzige Anteil, der zwei inhaltsgleiche Belege
+trennt. Bestehende Belege werden nicht umgeschrieben und bleiben unter ihrem
+gespeicherten Pfad lesbar. Die API liefert nur
 `id`, `receipt_no`, `original_name` und `sha256`, nie einen Speicherpfad.
 
 Der Jahreswechsel wird über einen idempotenten Carry-over erledigt: für ein
@@ -480,6 +463,26 @@ Prüfung schreibt dieselbe Zeile fort.
 ausgeführt. Ein Rollback würde nur die gespeicherten Analysen verlieren — die
 Belege und Buchungen bleiben unberührt.
 
+### Schema-Entscheidung V079 (#119/D-116)
+
+**Schema.** `ea_hours` erhält eine nullable Zeitstempelspalte `started_at`
+sowie den Index `(brand, started_at)`. `year`, `month` und `day` bleiben als
+abgeleitete, kompatible Spalten erhalten und werden vom Schreibpfad gemeinsam
+mit `started_at` gesetzt; bestehende Auswertungen (Analytics, Monatsansicht,
+Projektstunden) lesen damit unverändert weiter. Es wird keine Spalte entfernt
+und keine Zeile gelöscht.
+
+**Backfill.** Jede Bestandszeile mit `day = N` wird auf den *N.* ihres
+`year`/`month` um 00:00 Uhr abgebildet. Liegt *N* über der Monatslänge (etwa
+31. Februar), wird auf den letzten Tag des Monats geklemmt, statt in den
+Folgemonat zu rollen — die Dauer und der Monat bleiben damit erhalten. Zeilen
+mit bereits gesetztem `started_at` bleiben unberührt; der Lauf ist
+wiederholbar. Neue Zeilen senden nur `date` und `time`; der Server leitet
+`year`, `month`, `day` und die Sortierung ab.
+
+**Rollback.** `down()` ist nach Repository-Policy leer. Die neue Spalte ist
+nullable; ein älterer Leser ignoriert sie.
+
 ### Schema-Entscheidung V080 (eigene Belegnummer an Buchungen, #172)
 
 **Entscheidung (2026-11-29):** Eine Buchung trägt ihre systemseitig vergebene
@@ -499,6 +502,27 @@ keine Nummer erfunden, aus `receipt_no` kopiert oder umgedeutet.
 
 **Rollback.** `down()` ist leer. Die Spalte ist nullable; ein Entfernen verliert
 nur die eigene Referenz, nicht die Buchung und nicht die Systemnummer.
+### Schema-Entscheidung V081 (Belege ohne SHA-Unterdrückung, #92/D-123)
+
+**Entscheidung (2026-11-29):** Dasselbe PDF darf mehrfach importiert werden.
+Der Upload wertet den SHA-256 deshalb nicht mehr als Idempotenz- oder
+Konfliktschlüssel aus; der Unique-Index `(brand, sha256)` auf `ea_documents`
+entfällt. `sha256` bleibt als Inhalts-Fingerabdruck gespeichert.
+
+**Schema.** `ea_documents` verliert den Unique-Index
+`eur_documents_brand_sha256_unique` — angelegt in V062 an der damals
+`eur_documents` genannten Tabelle; V075 hat die Tabelle umbenannt und die
+Index-Namen bewusst historisch gelassen. Ein Ersatzindex entsteht nicht: der
+Upload fragt `sha256` nicht mehr ab. Neue Belege erhalten den Pfad
+`ea/{brand}/{documentId}/{sha256}.{ext}`; die Dokument-ID kommt aus der
+Datenbank und ist Teil des an die Chiffre gebundenen Kontexts.
+
+**Backfill.** Keiner. Keine Zeile wird geändert, umbenannt oder gelöscht.
+Bestehende Belege behalten ihren gespeicherten Pfad und bleiben unter ihm
+lesbar; der alte Pfad wird nicht umgeschrieben.
+
+**Rollback.** `down()` ist leer; ein erneuter Unique-Index würde bereits
+vorhandene Mehrfach-Uploads ungültig machen.
 
 ## Beziehungen
 

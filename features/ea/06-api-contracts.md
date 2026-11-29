@@ -320,8 +320,12 @@ Endpunkts. Siehe
   ([D-106](../owner-decisions.md#d-106-kein-beleg-upload-ohne-monat-und-belegnummer));
   fehlt eines, antwortet die API mit 422 und deutschem `{message, error}`. Die
   UI prüft interaktiv vor dem Absenden. Es gibt keinen zuordnungsfreien
-  „Inbox"-Beleg. Antwort `{document: {...}}` ohne Storage-Pfad. Die Datei liegt
-  im privaten Disk, `sha256` wird gespeichert. Seit #183 trägt jedes Dokument
+  „Inbox"-Beleg. Antwort `{document: {...}}` ohne Storage-Pfad. Jeder Upload
+  legt ein eigenes Dokument an: der SHA-256 wird gespeichert, aber nicht
+  ausgewertet, es gibt keinen 409 und keine Wiederverwendung
+  ([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads));
+  der Speicherpfad trägt die Dokument-ID. Die Datei liegt
+  im privaten Disk. Seit #183 trägt jedes Dokument
   `ocr`: die gespeicherte Analyse (siehe unten) oder `null`, solange keine lief.
 - `GET /ea/documents/{id}/download` — authentifizierter Download,
   fremde ID → 404. `DELETE /ea/documents/{id}` löscht Metadatum, Datei und

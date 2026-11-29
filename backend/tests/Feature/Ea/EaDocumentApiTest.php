@@ -128,7 +128,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'uploaded', 'subject_type' => 'ea_document']);
     }
 
-    public function test_duplicate_upload_is_idempotent(): void
+    public function test_repeat_upload_creates_a_second_document(): void
     {
         $token = $this->tokenFor();
         $payload = ['year' => 2026, 'month' => 5, 'receipt_no' => 'R-DOPPELT'];
@@ -140,11 +140,13 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
             'file' => UploadedFile::fake()->createWithContent('beleg.pdf', '%PDF-1.4 test'),
         ]));
 
+        // D-123: kein SHA-Lookup, keine Wiederverwendung — jeder Upload ist ein
+        // eigenes Dokument mit eigenem Audit-Eintrag.
         $first->assertCreated();
         $second->assertCreated();
-        $this->assertSame($first->json('document.id'), $second->json('document.id'));
-        $this->assertDatabaseCount('ea_documents', 1);
-        $this->assertDatabaseCount('ea_audit_logs', 1);
+        $this->assertNotSame($first->json('document.id'), $second->json('document.id'));
+        $this->assertDatabaseCount('ea_documents', 2);
+        $this->assertDatabaseCount('ea_audit_logs', 2);
     }
 
     public function test_upload_rejects_invalid_mime_and_oversized_files(): void
