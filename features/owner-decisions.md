@@ -1,6 +1,6 @@
 # Owner Decisions
 
-This is the canonical current contract for owner decisions D-1 through D-94. Apply these decisions unless a later reviewed decision replaces one. Implementation status belongs in GitHub issues; security findings additionally carry a machine-readable status in `ratchet.findings.json` (human record: `features/security/`). Domain specifications carry the detailed system contracts.
+This is the canonical current contract for owner decisions D-1 through D-128. Apply these decisions unless a later reviewed decision replaces one. Implementation status belongs in GitHub issues; security findings additionally carry a machine-readable status in `ratchet.findings.json` (human record: `features/security/`). Domain specifications carry the detailed system contracts. A decision's full context, consequences and rejected alternatives live in its linked GitHub issue; the entry here is the number, the binding decision in one sentence and the link.
 
 ## Operations and deployment
 
@@ -667,15 +667,16 @@ how the payment-date gate is enforced and how the contextual correction is
 wired are implementation contracts in the feature specification and their
 issues. The pinned accounting rules and the cleanroom artifacts are unchanged.
 
-### D-96: SHA-Treffer mit abweichenden Metadaten ist ein Konflikt
+### D-96: SHA-Treffer mit abweichenden Metadaten ist ein Konflikt (superseded by D-123)
 
-Der owner hat am 2026-11-28 entschieden (issue #92): liefert ein Beleg-Upload
-den SHA-256 eines bereits gespeicherten Belegs, aber einen abweichenden Monat
-oder eine abweichende Belegnummer, antwortet die API mit **409** und nennt die
-vorhandene Dokument-ID sowie Monat/Belegnummer. Es gibt keine stille
-Umwidmung eines Belegs. Identische Bytes mit identischen Metadaten bleiben
-idempotent (201, vorhandenes Dokument). Die Konfliktmeldung ist deutsch und
-brand-scoped; die Verschlüsselung und die Kontextbindung bleiben unberührt.
+Am 2026-11-29 durch D-123 abgelöst: der SHA-Wert unterdrückt keinen Upload mehr
+und erzeugt keinen Konflikt. Bisheriger Vertrag: lieferte ein Beleg-Upload den
+SHA-256 eines bereits gespeicherten Belegs, aber einen abweichenden Monat oder
+eine abweichende Belegnummer, antwortete die API mit **409** und nannte die
+vorhandene Dokument-ID sowie Monat/Belegnummer. Es gab keine stille Umwidmung
+eines Belegs. Identische Bytes mit identischen Metadaten blieben idempotent
+(201, vorhandenes Dokument). Die Konfliktmeldung war deutsch und brand-scoped;
+die Verschlüsselung und die Kontextbindung blieben unberührt.
 
 ### D-97: „Monat abschließen" ist ein echter Schreibschutz
 
@@ -687,6 +688,9 @@ nicht bloß ein Statuswechsel. Bestehende Sperrprüfungen (Signatur, PDF,
 Anlagen-Entnahme) bleiben die harten Grenzen und werden auf denselben zentralen
 Guard umgestellt, damit die Meldungen nicht auseinanderlaufen.
 
+Nachtrag 2026-11-29 (D-124, Issue #94): der echte Abschluss tritt nach dem
+Upload des signierten PDFs ein.
+
 ### D-98: Die Rolle `accounting` nutzt den EA-Bereich
 
 Der owner hat am 2026-11-28 entschieden (issue #95): `accounting` erhält die
@@ -696,13 +700,15 @@ beschränkt und erhält keine Admin-Funktionen außerhalb der EA-Rechnung. Die
 Rollenmatrix in `features/` und die E2E-Rollentests sind entsprechend
 anzupassen.
 
-### D-99: Reisekosten werden über die UI gebucht
+### D-99: Reisekosten werden über die UI gebucht (superseded by D-126)
 
-Der owner hat am 2026-11-28 entschieden (issue #97): der Reisen-Tab ist ein
-geführter Speicher-Flow — berechnen, prüfen, mit Pflicht-Belegnummer speichern,
-auflisten und löschen. Jahr und Monat kommen aus dem Cockpit, nicht aus einer
-hart verdrahteten Konstante. Die bereits vorhandene Persistenz-API und die
-`FR`-Zeile des Monatsberichts werden damit sichtbar und wirksam.
+Am 2026-11-29 durch D-126 abgelöst: der Reisen-Tab ist kein reiner
+Speicher-Flow für eine berechnete Reise mehr, er erstellt Eigenbelege und die
+zugehörigen Buchungen. Bisheriger Vertrag: der Reisen-Tab war ein geführter
+Speicher-Flow — berechnen, prüfen, mit Pflicht-Belegnummer speichern, auflisten
+und löschen. Jahr und Monat kamen aus dem Cockpit, nicht aus einer hart
+verdrahteten Konstante. Die bereits vorhandene Persistenz-API und die
+`FR`-Zeile des Monatsberichts wurden damit sichtbar und wirksam.
 
 ### D-100: Wareneingang unterliegt der Belegpflicht
 
@@ -773,6 +779,9 @@ Wiederöffnen bleibt der auditierte Weg aus D-97. Konsequenz: ein Monat mit
 Altdaten ohne Beleg ist erst nach Korrektur abschließbar; das ist gegenüber
 dem ODS (nur ⚠-Hinweise) bewusst strenger und folgt D-104.
 
+Nachtrag 2026-11-29 (D-118, Issue #125): die Sperre gilt nicht nur für fehlende
+Belege, sondern für **jeden** Check mit `ok === false`.
+
 ### D-106: Kein Beleg-Upload ohne Monat und Belegnummer
 
 Der owner hat am 2026-11-28 entschieden (issue #130): ein hochgeladener Beleg
@@ -800,29 +809,36 @@ Freitexte werden nicht still umgeschrieben, sondern im Bearbeiten-Dialog mit
 „aus der Art übernehmen" angeboten. Der Begriff stammt aus der gepinnten
 Anforderungsspezifikation und dort genau aus dem Katalog.
 
-### D-108: KZ 9100 ohne Wareneingang speicherbar, aber bestätigt
+Nachtrag 2026-11-29 (D-119, Issue #128): „statt Art-Select plus Freitext" ist
+überholt — das Art-Select (`kind_type`) bleibt die bindende Auswahl, `category`
+ist die zusätzliche Pflicht-Katalogauswahl.
 
-Der owner hat am 2026-11-28 entschieden (issue #124): eine Buchung mit KZ 9100
-ohne WEB-Eintrag bleibt speicherbar, weil die Buchung zeitlich vor dem
-Wareneingang liegen darf (EUE-043 ist im Artefakt nur ein `•`-Hinweis und
-nennt die FSVG-Ausnahme). Der Dialog verlangt eine einmalige, explizite
-Bestätigung und zeigt danach einen sichtbaren, verlinkten offenen Posten; der
-Check wird **datengetrieben** (`ok: true` bei passender WEB-Belegnummer,
-`ok: false` nur bei tatsächlich fehlendem Eintrag). Die harte Grenze ist der
-Monatsabschluss nach D-105. Ohne die Datengetriebenheit würde D-105 jeden Monat
-mit 9100-Buchung dauerhaft sperren.
+### D-108: KZ 9100 ohne Wareneingang speicherbar, aber bestätigt (superseded by D-117)
 
-### D-109: Wareneingangsart nur bei eigener Ausgabe Pflicht
+Am 2026-11-29 durch D-117 abgelöst: ohne WEB-Eintrag bleibt die Buchung ein
+vorbereiteter Entwurf, der den Monatsabschluss blockiert. Bisheriger Vertrag:
+der owner hat am 2026-11-28 entschieden (issue #124), dass eine Buchung mit
+KZ 9100 ohne WEB-Eintrag speicherbar blieb, weil die Buchung zeitlich vor dem
+Wareneingang liegen durfte (EUE-043 ist im Artefakt nur ein `•`-Hinweis und
+nennt die FSVG-Ausnahme). Der Dialog verlangte eine einmalige, explizite
+Bestätigung und zeigte danach einen sichtbaren, verlinkten offenen Posten; der
+Check wurde **datengetrieben** (`ok: true` bei passender WEB-Belegnummer,
+`ok: false` nur bei tatsächlich fehlendem Eintrag). Die harte Grenze war der
+Monatsabschluss nach D-105. Ohne die Datengetriebenheit hätte D-105 jeden Monat
+mit 9100-Buchung dauerhaft gesperrt.
 
-Der owner hat am 2026-11-28 entschieden (issue #131): eine Wareneingangszeile
-ohne Ausgaben-Art ist nur zulässig, wenn sie keine eigene betriebliche Ausgabe
-darstellt, sondern ausschließlich die WEB-Dokumentation einer vorhandenen
-A-Buchung ist. Trägt die Zeile einen eigenen Betrag (`WE…`-Belegnummer) oder
-gibt es keine passende A-Buchung, ist die Art Pflicht (422); die stille
-100-%-Annahme entfällt. Die Art bestimmt Betriebsanteil und Klassifikation,
-**nicht** die Kennzahl — WEB geht unabhängig von der Art immer in 9100
-(EUE-099). Vorbelegung (zuletzt verwendete Art, Lieferant, verknüpfte
-A-Buchung) hält den schnellen Erfassungsflow erhalten.
+### D-109: Wareneingangsart nur bei eigener Ausgabe Pflicht (superseded by D-121)
+
+Am 2026-11-29 durch D-121 abgelöst: jede Wareneingangszeile verlangt eine
+`expense_kind`. Bisheriger Vertrag: der owner hat am 2026-11-28 entschieden
+(issue #131), dass eine Wareneingangszeile ohne Ausgaben-Art nur zulässig war,
+wenn sie keine eigene betriebliche Ausgabe darstellte, sondern ausschließlich
+die WEB-Dokumentation einer vorhandenen A-Buchung war. Trug die Zeile einen
+eigenen Betrag (`WE…`-Belegnummer) oder gab es keine passende A-Buchung, war
+die Art Pflicht (422); die stille 100-%-Annahme entfiel. Die Art bestimmte
+Betriebsanteil und Klassifikation, **nicht** die Kennzahl — WEB ging unabhängig
+von der Art immer in 9100 (EUE-099). Vorbelegung (zuletzt verwendete Art,
+Lieferant, verknüpfte A-Buchung) hielt den schnellen Erfassungsflow erhalten.
 
 ### D-110: Betriebsanteil ist kein Teil des Kategorienamens
 
@@ -912,3 +928,107 @@ Speichern erzeugt in einer Transaktion genau eine Einnahme und eine Ausgabe
 mit derselben Belegnummer und denselben Stammdaten. Die Kategorien kommen aus
 den verwalteten Listen; die Kennzahlen werden daraus abgeleitet (D-107). Der
 Monatsabschluss (D-97) blockiert beide Zeilen gemeinsam.
+
+### D-116: Stunden tragen Datum und Uhrzeit
+
+Owner decision 2026-11-29 ([#119](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/119)):
+Stunden erfassen **Datum und Uhrzeit** statt eines Tags 1–31; Monat und
+Sortierung folgen dem Zeitstempel, und Altdaten mit Tag *N* werden per Migration
+auf den *N.* des Monats abgebildet. Formular- und API-Vertrag, Migration und
+Abnahme stehen im Issue.
+
+### D-117: KZ 9100 ohne Wareneingang bleibt ein blockierender Entwurf
+
+Owner decision 2026-11-29 ([#124](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/124)):
+ohne WEB-Eintrag bleibt eine KZ-9100-Buchung ein **vorbereiteter Entwurf** und
+blockiert den Monatsabschluss; der WEB-Eintrag bucht implizit, und eine erst im
+Folgezeitraum eintreffende Lieferung oder Zahlung verschiebt die Buchung in den
+nächsten Monat. Details und Abgrenzung zu D-108 im Issue.
+
+### D-118: Fehlgeschlagene Checks blockieren den Monatsabschluss
+
+Owner decision 2026-11-29 ([#125](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/125)):
+Der Monatsabschluss ist blockiert, solange ein Journal-Check `ok === false`
+meldet; die Bestätigungsvariante ist verworfen. Das erweitert D-105 von
+fehlenden Belegen auf alle fehlgeschlagenen Checks. Details im Issue.
+
+### D-119: Kategorie ist Pflicht-Katalogauswahl, `kind_type` bleibt bindend
+
+Owner decision 2026-11-29 ([#128](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/128)):
+`category` ist **Pflicht**, aber eine Katalogauswahl und kein Freitext;
+`kind_type` bleibt die bindende Art, und der Hinweistext in `JournalRules` wird
+korrigiert. Das präzisiert D-107. Details im Issue.
+
+### D-120: Beleg-Upload verlangt Monat und Belegnummer
+
+Owner decision 2026-11-29 ([#130](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/130)):
+`month` und `receipt_no` sind bei `EaDocumentController::store()` beide Pflicht
+(422 bei Fehlen); im gebündelten Upload läuft OCR nach denselben Pflichtfeldern,
+zuordnungsfreie Inbox-Uploads gibt es nicht. Das bestätigt D-106 unverändert.
+Details im Issue.
+
+### D-121: Jede Wareneingangszeile braucht eine Ausgaben-Art
+
+Owner decision 2026-11-29 ([#131](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/131)):
+Jede Wareneingangszeile braucht `expense_kind` (422 mit deutschem Feldfehler);
+der schnelle Flow „nur Betrag und Belegnummer" entfällt. Das ersetzt D-109.
+Details im Issue.
+
+### D-122: Belegnummern-Vorschlag mit den Rechnungskreisen E und A
+
+Owner decision 2026-11-29 ([#174](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/174)):
+Der Belegnummern-Vorschlag nutzt die Rechnungskreise **E** (Einnahmen) und **A**
+(Ausgaben) im Format `E-<YYYY>-<Nummer>` bzw. `A-<YYYY>-<Nummer>`; ein
+zusätzliches Kreis-Segment gibt es nicht. Der Vorschlag bleibt überschreibbar,
+bestehende importierte Nummern und die Suche werden nicht still geändert. Für
+**2026** gilt die Ausnahme des Owners: die bereits begonnenen Rechnungskreise
+bleiben, der Vorschlag ist dort nicht verbindlich und wird bei Bedarf
+überschrieben; **ab 2027** ist E/A der Default. Details im Issue.
+
+### D-123: Keine SHA-basierte Unterdrückung wiederholter Beleg-Uploads
+
+Owner decision 2026-11-29 ([#92](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/92)):
+Die SHA-basierte Unterdrückung entfällt ganz — dasselbe PDF darf mehrfach
+importiert werden (eine Rechnung, mehrere Buchungszeilen, gleiche Bytes, gleicher
+Tag, gegebenenfalls gleicher Betrag). Kein 409, keine stille Umwidmung, kein
+n:m-Modell. Das ersetzt D-96. Details im Issue.
+
+### D-124: Echter Monatsabschluss nach dem signierten PDF
+
+Owner decision 2026-11-29 ([#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94)):
+Der **echte** Abschluss tritt nach dem Upload des signierten PDFs ein; die
+Schreibpfade des Monats sind serverseitig gesperrt, das Schließen verlangt eine
+Bestätigung, und das Wiederöffnen ist ein definierter, auditierter Weg. Das
+präzisiert D-97. Details im Issue.
+
+### D-125: `accounting` erhält Navigation und `/steuern`
+
+Owner decision 2026-11-29 ([#95](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/95)):
+Die Rolle `accounting` erhält Navigation und `/steuern` samt den im Issue
+benannten EA-Schreibpfaden, ohne fremde Brands und ohne Admin-Funktionen. Das
+bestätigt D-98. Details im Issue.
+
+### D-126: Reisen-Tab erstellt Eigenbelege und Buchungen
+
+Owner decision 2026-11-29 ([#97](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/97)):
+Der Reisen-Tab ist kein reiner Rechner mehr — er erstellt Eigenbelege inklusive
+Übernachtung (die einen eigenen Beleg haben kann) und die zugehörigen Buchungen;
+Monat und Jahr kommen aus dem Cockpit, D-83a wird sichtbar. Die
+„nur Rechner"-Variante ist verworfen. Das ersetzt D-99. Details im Issue.
+
+### D-127: Wareneingang zählt für die Belegpflicht, weitere Quellen geprüft
+
+Owner decision 2026-11-29 ([#98](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/98)):
+Wareneingang zählt für die Belegpflicht — fehlende Belege blockieren Signatur und
+PDF (D-100 bestätigt); die zusätzlich verlangte systematische Prüfung aller
+monatsrelevanten Quellen mit Belegnummer ergab keine weitere offene Quelle.
+Details und Prüfergebnis im Issue.
+
+### D-128: Grund und Boden ist ein Sonderfall ohne AfA
+
+Owner decision 2026-11-29 ([#151](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/151)):
+Grund und Boden ist ein **Sonderfall im Modell** — ohne AfA-Kennzahl und ohne
+Nutzungsdauer; Gebäude werden mit 2,5 % bzw. 1,5 % abgeschrieben, bewegliche
+Güter wie bisher (Teilwert, 9130, Sofortabschreibung unter 1.000 € netto). D-113
+und die AfA-/Eigenbeleg-/Monatsabschlussregeln bleiben unangetastet. Details im
+Issue.

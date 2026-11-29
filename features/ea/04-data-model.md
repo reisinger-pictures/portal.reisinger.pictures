@@ -49,6 +49,11 @@ zeigt dann nur den Monat. Ein Monatsbericht entsteht erst beim Abschluss.
 **Rollback.** `down()` ist nach Repository-Policy leer. Der additive Weg
 lässt bestehende Buchungen unverändert; neue Tabellen sind unabhängig.
 
+Nachtrag 2026-11-29 ([D-116](../owner-decisions.md#d-116-stunden-tragen-datum-und-uhrzeit),
+Issue #119): `ea_hours` erhält **Datum und Uhrzeit** statt eines Tags; Monat und
+Sortierung leiten sich aus dem Zeitstempel ab. Die additive Migration und ihr
+Backfill (Tag *N* → *N.* des Monats) folgen der Schema-Entscheidung AD-2.
+
 ### Schema-Entscheidung V063 (#34)
 
 **Schema.** `ea_assets` erhält `category` (nullable, Kategorievorschlag aus
@@ -162,7 +167,10 @@ EUE-047 — Monat, Tag, Lieferant, Warenbezeichnung und Belegnummer — werden a
 der Schreibgrenze mit 422 erzwungen, nicht als nachträglicher NOT-NULL-Constraint.
 Bei Belegnummern mit Präfix `WE` ist zusätzlich eine definierte Ausgaben-Art
 nötig (EUE-045/047); sie muss einer `type` aus `expenseKinds()` des gepinnten
-Referenzartefakts entsprechen. Der Betriebsanteil wird daraus abgeleitet
+Referenzartefakts entsprechen. Seit
+[D-121](../owner-decisions.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
+ist `expense_kind` dagegen für **jede** Zeile Pflicht, nicht nur für `WE…`;
+die vorstehende Aussage gilt nur noch historisch. Der Betriebsanteil wird daraus abgeleitet
 (`share_percent`, sonst 100) und ist kein Client-Eingabefeld — `business_share`
 ist im Request `prohibited`. Damit bleibt die serverseitige Regelquelle der
 Katalog (EUE-045).
@@ -262,9 +270,15 @@ bleibt die bisherige AfA-Buchung mit `ea_entry_id` unverändert.
 Eine neue Tabelle `ea_asset_documents` verknüpft `ea_asset_id` und
 `ea_document_id` (beide FKs, `brand`, eindeutig je Paar). Sie hat **keine**
 Jahresspalte: Belege gehören zum Stamm und werden beim Jahreswechsel nicht
-kopiert. Der zwischengespeicherte `sha256`-Abgleich der Belege bleibt unberührt;
-die API liefert nur `id`, `receipt_no`, `original_name` und `sha256`, nie einen
-Speicherpfad.
+kopiert. Der gespeicherte `sha256` bleibt als Inhalts-Fingerabdruck erhalten,
+dient aber nicht mehr der Unterdrückung wiederholter Uploads
+([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)).
+Mit dem Wegfall der Unterdrückung muss der **Speicherpfad je Dokument eindeutig**
+sein: `ea/{brand}/{sha256}.{ext}` würde bei gleichen Bytes denselben Pfad
+belegen, und weil die Chiffre an die Dokument-ID gebunden ist, überschriebe der
+zweite Upload den Chiffretext des ersten und machte ihn unlesbar. Jeder Upload
+erhält deshalb einen eigenen, dokumentgebundenen Schlüssel; die API liefert nur
+`id`, `receipt_no`, `original_name` und `sha256`, nie einen Speicherpfad.
 
 Der Jahreswechsel wird über einen idempotenten Carry-over erledigt: für ein
 Zieljahr erhält jedes aktive Anlagegut, das noch keine Zeile hat, eine neue
@@ -473,9 +487,11 @@ brand-scoped; ein fremder Datensatz liefert 404, eine ungültige Eingabe 422.
   Eigenbeleg ohne Journalbuchung.
 - `POST vat/calc`, `POST travel/calc`, `POST est/calc`
 - `GET/POST travel`, `DELETE travel/{id}` (D-83a, brand-scoped, Cent-Beträge
-  serverseitig berechnet und gespeichert)
-- `GET/POST warehouse` (D-83b, Pflichtfelder und Ausgaben-Art validiert,
-  Betriebsanteil aus dem Katalog abgeleitet)
+  serverseitig berechnet und gespeichert); der Reisen-Tab erzeugt daraus
+  Eigenbelege und die zugehörigen Buchungen
+  ([D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen))
+- `GET/POST warehouse` (D-83b, Pflichtfelder validiert, `expense_kind` seit
+  D-121 für jede Zeile Pflicht, Betriebsanteil aus dem Katalog abgeleitet)
 
 Schreibende Aktionen erzeugen einen Audit-Eintrag ohne Dateiinhalte. Der
 Servierer berechnet Preise, Summen und AfA; der Client rechnet nicht nach.

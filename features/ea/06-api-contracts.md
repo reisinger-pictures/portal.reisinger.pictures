@@ -99,8 +99,11 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
 }
 ```
 
-Portal #58 ergänzt zwei **nicht blockierende** Hinweise zur realen SV-Buchung
-(38,85 € im gepinnten Zahlungsplan, KZ 9225; Issue #110). `GET /ea/summary`
+Portal #58 ergänzt zwei Hinweise zur realen SV-Buchung
+(38,85 € im gepinnten Zahlungsplan, KZ 9225; Issue #110). `sv_reminder` und
+`message` bleiben **nicht blockierend**; der `SV-9225`-Eintrag im
+`checks`-Array unterliegt hingegen der Regel aus D-118 und blockiert den
+Abschluss, solange die Quartalszahlung tatsächlich fehlt. `GET /ea/summary`
 liefert zusätzlich `sv_reminder` mit `target_per_quarter_cents` (3885),
 `quarters` (`quarter`, `booked_cents`, `done` und seit Issue #179
 `status: "done"|"missing"` für Q1–Q4), `open_quarters` und
@@ -127,8 +130,11 @@ Buchungen addieren sich in ganzen Cent. Der Wert wird **nicht** aus
 SV-Berechnung (EUE-109/115, D-79 bleiben unberührt). `GET /ea/month` enthält
 in den Quartalsmonaten 3/6/9/12 zusätzlich einen Check mit `code: "SV-9225"`
 im bestehenden `checks`-Array (`JournalRules::check`-Form mit ⚠/💡); außerhalb
-dieser Monate erscheint er nicht. Der Monatsabschluss bleibt uneingeschränkt
-möglich.
+dieser Monate erscheint er nicht. Der Check ist kein Sonderfall: seit
+[D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
+blockiert **jeder** Check mit `ok === false` den Monatsabschluss, auch
+`SV-9225`; die frühere Aussage „Der Monatsabschluss bleibt uneingeschränkt
+möglich" ist damit überholt.
 
 `GET /ea/help-texts` und `GET /ea/help-texts?kz=9216` liefern die
 Ausfüllhilfe je Kennzahl aus dem gepinnten Artefakt
@@ -147,6 +153,14 @@ Ausfüllhilfe hat einen anderen Scope (Einnahmen/Pauschalen ohne E1B).
 
 `POST /ea/month/close` mit `{year, month, note?}` schließt den Monat
 idempotent (200, auch beim zweiten Aufruf) und erzeugt einen Audit-Eintrag.
+Der Abschluss hat serverseitige Vorbedingungen: **ohne die signierte Fassung des
+Monats** antwortet der Endpunkt mit **422** und einem deutschen Feldfehler; vor
+dem Upload des signierten PDFs ist `closed` nicht beanspruchbar. Ebenso
+blockiert ein fehlgeschlagener Check (`ok === false`) den Abschluss
+([D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)).
+Die idempotente 200 gilt nur, wenn die signierte Fassung vorliegt und kein Check
+fehlschlägt; erst dann ist der Abschluss ein echter Schreibschutz
+([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
 
 `GET /ea/entries` liefert zusätzlich je Buchung `checks: [{code, ok, message,
 hint}]`, `external_id` und das serverseitig abgeleitete `correctable`. Letzteres
@@ -154,8 +168,11 @@ ist nur für eine übernommene Rechnung wahr (`direction: "income"` und
 `external_id` mit Präfix `invoice:`); bearbeitet werden können jedoch **alle**
 Buchungen in einem eigenen Dialog (#93). `category` wird nach D-107 aus
 `kind_type` abgeleitet und gespeichert; ein abweichender Wert wird mit 422
-abgewiesen. `description` ist seit D-104 Pflicht — fehlende Werte erzeugen
-einen 422-Feldfehler, nicht nur einen Hinweis. `#80`: `day`
+abgewiesen. Nach
+[D-119](../owner-decisions.md#d-119-kategorie-ist-pflicht-katalogauswahl-kind_type-bleibt-bindend)
+ist `category` **Pflicht** und eine Katalogauswahl, kein Freitext; `kind_type`
+bleibt die bindende Art. `description` ist seit D-104 Pflicht — fehlende Werte
+erzeugen einen 422-Feldfehler, nicht nur einen Hinweis. `#80`: `day`
 (1–31) und `receipt_no` (1–64 Zeichen, nicht leer) sind bei jeder Buchung und
 auch beim CSV-Import **Pflicht**. Eine Zeile ohne diese Werte wird mit Grund
 übersprungen, nicht still angelegt. Der Entity-Header einer Buchung trägt den
@@ -307,9 +324,10 @@ Endpunkts. Siehe
   Nachweis-Helfer; fremde IDs bleiben 404. Mit dem Beleg wird auch seine
   gespeicherte OCR-Analyse gelöscht (`cascadeOnDelete`).
 - `POST /ea/documents/ocr` — Beleg anlegen **und** im selben Request prüfen
-  (#183). Dieselben Pflichtfelder und derselbe idempotente Speicherpfad wie
-  `POST /ea/documents` (gleicher `sha256` + gleiche Metadaten ⇒ derselbe Beleg);
-  zusätzlich optional `expected_amount_cents` (Cent), `expected_date`
+  (#183). Dieselben Pflichtfelder wie `POST /ea/documents`; einen SHA-Abgleich
+  gibt es nicht ([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)),
+  jeder Upload legt ein eigenes Dokument mit eigenem Speicherpfad an.
+  Zusätzlich optional `expected_amount_cents` (Cent), `expected_date`
   (`Y-m-d`) und `draft_kind` als reine **Vergleichsgrößen**. Antwort `201`
   `{document, ocr}`. Ein OCR-Problem ist **kein** Upload-Fehler: der Beleg
   bleibt gespeichert und `ocr.status` ist `unsupported` mit typisiertem
@@ -370,10 +388,19 @@ Endpunkts. Siehe
   `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert die PDF- oder
   Chiffre-Persistenz, bleiben weder Buchung noch Beleg noch Audit-Eintrag
   zurück; auditiert wird nur der vollständig persistierte Zustand.
-- `GET/POST /ea/hours` — `{year, month, day, minutes, project?, description?}`,
-  `minutes > 0`, Antwort `{hours: [...], total_minutes: n}`.
+- `GET/POST /ea/hours` — POST-Body `{date, time, minutes, project?,
+  description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
+  ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],
+  total_minutes: n}`.
+  [D-116](../owner-decisions.md#d-116-stunden-tragen-datum-und-uhrzeit) löst den
+  Tag durch **Datum und Uhrzeit** ab; Monat und Sortierung werden aus dem
+  Zeitstempel abgeleitet, die Antwort behält `total_minutes`. Altdaten mit Tag
+  *N* werden per Migration auf den *N.* des Monats abgebildet.
 - `GET/POST /ea/warehouse` — `{year, month, day?, description, amount_cents,
-  receipt_no?}`, Antwort `{entries: [...], total_cents: n}`.
+  receipt_no?, expense_kind}`, Antwort `{entries: [...], total_cents: n}`.
+  `expense_kind` ist nach
+  [D-121](../owner-decisions.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
+  für **jede** Zeile Pflicht (422 mit deutschem Feldfehler).
 - `GET/POST /ea/applications` — `{year, type, subject, note?}`, Antwort
   `{applications: [...]}`. Status `open|done`.
 - `GET/POST /ea/signatures` — `{year, month, ea_document_id?, provider,
@@ -410,8 +437,14 @@ Endpunkts. Siehe
   bei unvollständiger Beleglage liefert er **vor** dem Statuswechsel 422 mit
   `{message, error, missing_receipts, count}`
   ([D-105](../owner-decisions.md#d-105-monatsabschluss-mit-unvollständiger-beleglage-blockieren)).
+  Zusätzlich blockiert **jeder** fehlgeschlagene Check (`ok === false`) den
+  Abschluss
+  ([D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)),
+  und ohne die signierte Fassung des Monats antwortet der Endpunkt mit 422;
+  der echte Schreibschutz tritt erst mit dieser Vorbedingung ein
+  ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
   `POST /ea/month/reopen` öffnet den Monat mit `month_reopened`-Audit wieder
-  ([D-97](../owner-decisions.md#d-97-monat-abschließen-ist-echter-schreibschutz)).
+  ([D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)).
   Beide Endpunkte liegen außerhalb des Schreib-Guards.
 - `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;
@@ -563,7 +596,7 @@ berechnet (die Gruppenentnahme sinkt oder verschwindet, wenn die Gruppe leer
 wird). Ein gebuchtes AfA-Jahr, eine gebuchte Jahreszeile oder eine Entnahme in
 einem abgeschlossenen/signierten Monat → 422.
 
-Der zentrale Monats-Guard (`EnsureEaMonthWritable`, [D-97](../owner-decisions.md#d-97-monat-abschließen-ist-echter-schreibschutz))
+Der zentrale Monats-Guard (`EnsureEaMonthWritable`, [D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz))
 prüft heute auch die Gruppen-Endpunkte (`POST /ea/asset-groups`,
 Zuordnung/Mitgliedschaft, Gruppenanteil) einschließlich der `GR-`-Entnahme und
 der betroffenen Mitgliedsmonate. Eine Änderung in einem abgeschlossenen oder
