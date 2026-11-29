@@ -58,11 +58,32 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
         expect(within(dialog).getByLabelText('Lieferant')).toHaveValue('Händler');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
-        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1495.60');
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1.495,60');
         expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toHaveValue(7);
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
         expect(within(dialog).getByLabelText('AfA-Kategorie')).toHaveValue('Kamera');
         expect(within(dialog).getByText('Abschreibung: 7 Jahre')).toBeVisible();
+    });
+
+    // #158: Die Vorbelegung nutzt das deutsche Dezimalkomma (wie die gerenderte
+    // Geldspalte); derselbe Text muss beim Speichern wieder exakt die ganzen Cent
+    // ergeben, aus denen er entstanden ist (299,12 € ↔ 29912 Cent).
+    it('belegt Anschaffungskosten mit deutschem Dezimalkomma vor und schreibt sie ganzzahlig zurück (#158)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog asset={asset({cost_cents: 29912})} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const cost = within(dialog).getByLabelText('Anschaffungskosten (€)');
+        expect(cost).toHaveValue('299,12');
+
+        // Auch ein frisch getippter Komma-Betrag ergibt dieselben ganzen Cent.
+        await user.clear(cost);
+        await user.type(cost, '299,12');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            cost_cents: 29912,
+        })));
     });
 
     it('speichert die Korrektur und übernimmt den neuen Betriebsanteil (#84)', async () => {

@@ -11,14 +11,18 @@ import {
     eaProjectionKey,
     fetchEaProjection,
 } from '../../../logic/eaAssetProjection';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 
+/**
+ * #158: Anschaffungskosten sind deutsches Komma-Textfeld — die Vorbelegung
+ * (`formatGermanEuroInput`) und der Parser (`parseGermanEuroCents`) bilden ein
+ * Paar, damit "1.495,60" unverändert wieder 149560 Cent ergibt. Ein Betrag muss
+ * positiv sein; die Cent-Arithmetik bleibt ganzzahlig.
+ */
 const centsOrNull = (value: string): number | null => {
-    if (value.trim() === '') return null;
-    const amount = Number(value.replace(',', '.'));
-    if (!Number.isFinite(amount)) return null;
-    const cents = Math.round(amount * 100);
-    return Number.isFinite(cents) && cents > 0 ? cents : null;
+    const cents = parseGermanEuroCents(value);
+    return cents !== null && cents > 0 ? cents : null;
 };
 
 const isIsoDate = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -71,8 +75,6 @@ const createSchema = () => {
 
 type EditFormValues = z.infer<ReturnType<typeof createSchema>>;
 
-const toEuroInput = (cents: number): string => (cents / 100).toFixed(2);
-
 export interface EaAssetEditDialogProps {
     asset: EaAsset;
     onClose: () => void;
@@ -101,7 +103,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
             invoiceNo: asset.invoice_no,
             supplier: asset.supplier,
             purchaseDate: asset.purchase_date.slice(0, 10),
-            costEuro: toEuroInput(asset.cost_cents),
+            costEuro: formatGermanEuroInput(asset.cost_cents),
             usefulLife: String(asset.useful_life_years),
             businessShare: String(asset.business_share),
             degressiveRate: asset.degressive_rate === null

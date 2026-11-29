@@ -12,6 +12,7 @@ import {
     fetchEaProjection,
     type EaDepreciationDraft,
 } from '../../../logic/eaAssetProjection';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaDepreciationPanel from './EaDepreciationPanel';
 
@@ -22,15 +23,16 @@ interface EaAssetPayloadWithUsed extends EaCreateAssetPayload {
     is_used: boolean;
 }
 
+/**
+ * #158: Anschaffungskosten sind deutsches Komma-Textfeld — die Vorbelegung
+ * (`formatGermanEuroInput`) und der Parser (`parseGermanEuroCents`) bilden ein
+ * Paar, damit "1.495,60" unverändert wieder 149560 Cent ergibt. Ein Betrag muss
+ * positiv sein; die Cent-Arithmetik bleibt ganzzahlig.
+ */
 const centsOrNull = (value: string): number | null => {
-    if (value.trim() === '') return null;
-    const amount = Number(value.replace(',', '.'));
-    if (!Number.isFinite(amount)) return null;
-    const cents = Math.round(amount * 100);
-    return Number.isFinite(cents) && cents > 0 ? cents : null;
+    const cents = parseGermanEuroCents(value);
+    return cents !== null && cents > 0 ? cents : null;
 };
-
-const toEuroInput = (cents: number): string => (cents / 100).toFixed(2);
 
 const isIsoDate = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
@@ -136,7 +138,10 @@ export default function EaAssetCreateDialog({
             name: prefill?.name ?? '',
             invoiceNo: prefill?.invoice_no ?? '',
             supplier: prefill?.supplier ?? '',
-            costEuro: prefill?.cost_cents !== undefined ? toEuroInput(prefill.cost_cents) : '2000.00',
+            // #158: Vorgabe 2.000,00 € im deutschen Kommaformat.
+            costEuro: prefill?.cost_cents !== undefined
+                ? formatGermanEuroInput(prefill.cost_cents)
+                : formatGermanEuroInput(200000),
             usefulLife: prefill?.useful_life_years !== undefined ? String(prefill.useful_life_years) : '10',
             // A business year in the future would make `YYYY-01-01` invalid, so
             // the default stays on or before today.

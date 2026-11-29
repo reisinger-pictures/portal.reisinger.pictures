@@ -127,10 +127,35 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
         expect(within(dialog).getByLabelText('Lieferant')).toHaveValue('Händler');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
-        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1495.60');
+        expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1.495,60');
         expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toHaveValue(7);
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(30);
         expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Kamera');
+    });
+
+    // #158: Die Vorbelegung nutzt das deutsche Dezimalkomma (wie die gerenderte
+    // Geldspalte); derselbe Text muss beim Anlegen wieder exakt die ganzen Cent
+    // ergeben, aus denen er entstanden ist (299,12 € ↔ 29912 Cent).
+    it('belegt Anschaffungskosten mit deutschem Dezimalkomma vor und liest sie ganzzahlig zurück (#158)', async () => {
+        const user = userEvent.setup();
+        renderDialog({prefill: {cost_cents: 29912}});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const cost = within(dialog).getByLabelText('Anschaffungskosten (€)');
+        expect(cost).toHaveValue('299,12');
+
+        // Auch ein frisch getippter Komma-Betrag ergibt dieselben ganzen Cent.
+        await user.clear(cost);
+        await user.type(cost, '299,12');
+        expect(cost).toHaveValue('299,12');
+
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            cost_cents: 29912,
+        })));
     });
 
     it('legt ein rein privates Gut mit 0 % linear an (#82)', async () => {
