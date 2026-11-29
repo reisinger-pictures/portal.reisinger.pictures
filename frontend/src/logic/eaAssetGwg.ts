@@ -8,6 +8,11 @@ import type { EaAsset } from './useEa';
  * All money values are whole cents; the limit comes from the reference API.
  */
 export function gwgEligible(asset: EaAsset, year: number, limitCents: number): boolean {
+    // D-128: Grund und Boden wird nicht abgeschrieben, auch nicht als GWG.
+    if (asset.asset_kind === 'land') {
+        return false;
+    }
+
     if (asset.scope === 'private' || asset.is_private_investment === true) {
         return false;
     }

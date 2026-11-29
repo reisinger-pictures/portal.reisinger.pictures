@@ -240,7 +240,7 @@ export default function EaAssetCreateDialog({
         ? Math.round(rate * 100)
         : DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS;
 
-    const projectionDraft: EaDepreciationDraft | null = !isLand && costValid && lifeValid && monthValid
+    const projectionDraft: EaDepreciationDraft | null = !isLand && !isBuilding && costValid && lifeValid && monthValid
         ? {
             name: name.trim(),
             costCents,

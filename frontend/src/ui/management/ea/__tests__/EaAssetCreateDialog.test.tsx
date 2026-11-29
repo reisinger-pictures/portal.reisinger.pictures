@@ -518,6 +518,9 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
 
         await fillIdentity(user);
+        // Für Gebäude gibt es keine Katalog-Projektion mehr; die AfA-Kategorie
+        // wird direkt eingetragen.
+        await user.type(within(dialog).getByLabelText(/AfA-Kategorie/), 'Andere Anlagegüter');
         await user.selectOptions(rate, '150');
         await waitFor(() => expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeEnabled());
         await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));

@@ -41,4 +41,9 @@ describe('gwgEligible (D-93)', () => {
         expect(gwgEligible(asset({cost_cents: 100000}), 2026, limitCents)).toBe(false);
         expect(gwgEligible(asset({cost_cents: 120000}), 2026, limitCents)).toBe(false);
     });
+
+    // D-128 (#151): Grund und Boden hat keine AfA und ist nie ein GWG.
+    it('is false for land below the limit in its acquisition year', () => {
+        expect(gwgEligible(asset({asset_kind: 'land', cost_cents: 50000}), 2026, limitCents)).toBe(false);
+    });
 });
