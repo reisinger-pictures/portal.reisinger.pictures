@@ -846,7 +846,7 @@ export default function ManagementEaView() {
                         <footer className="mt-4 pt-3 border-t border-base-300 flex flex-wrap gap-4 text-sm opacity-70">
                             <span><Trans>Offene Belege: {openDocuments}</Trans></span>
                             <span><Trans>Signatur: {signatureStatusText}</Trans></span>
-                            {!isSigned && <span className="text-warning"><Trans>Monat nicht signiert</Trans></span>}
+                            {!isSigned && <span className="text-warning-strong"><Trans>Monat nicht signiert</Trans></span>}
                         </footer>
                     </section>
 

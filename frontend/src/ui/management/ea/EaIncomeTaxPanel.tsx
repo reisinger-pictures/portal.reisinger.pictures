@@ -466,10 +466,10 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             {pauschalen && (pauschalen.e40_warning || pauschalen.e39_warning) && (
                                 <div className="mt-3 space-y-1">
                                     {pauschalen.e40_warning && (
-                                        <p className="text-sm text-warning" role="status">{pauschalen.e40_warning}</p>
+                                        <p className="text-sm text-warning-strong" role="status">{pauschalen.e40_warning}</p>
                                     )}
                                     {pauschalen.e39_warning && (
-                                        <p className="text-sm text-warning" role="status">{pauschalen.e39_warning}</p>
+                                        <p className="text-sm text-warning-strong" role="status">{pauschalen.e39_warning}</p>
                                     )}
                                 </div>
                             )}

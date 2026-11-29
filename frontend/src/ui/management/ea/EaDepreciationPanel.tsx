@@ -79,7 +79,7 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
                 </p>
 
                 {projection.error && (
-                    <p className="text-sm text-warning mt-2" role="status">
+                    <p className="text-sm text-warning-strong mt-2" role="status">
                         <Trans>Der Abschreibungsverlauf ist derzeit nicht verfügbar.</Trans>
                     </p>
                 )}

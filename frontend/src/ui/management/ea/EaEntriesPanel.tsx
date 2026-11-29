@@ -53,7 +53,7 @@ const canCorrect = (entry: EaEntry): boolean => {
 /** Compact check pill; the full text stays in `title` (#156). */
 function CheckPill({check}: {check: {code: string; message: string; hint: string}}) {
     return (
-        <span className="badge badge-warning badge-outline max-w-40 whitespace-nowrap"
+        <span className="badge badge-warning max-w-40 whitespace-nowrap"
             title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
             <span className="truncate">{check.message}</span>
         </span>

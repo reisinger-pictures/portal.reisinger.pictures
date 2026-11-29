@@ -357,7 +357,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                                         <td>
                                             {signature.provider}
                                             {isTestProvider(signature.provider) && (
-                                                <span className="badge badge-warning badge-outline ml-2"><Trans>Test</Trans></span>
+                                                <span className="badge badge-warning ml-2"><Trans>Test</Trans></span>
                                             )}
                                         </td>
                                         <td>{signatureStatusLabel(signature.status)}</td>

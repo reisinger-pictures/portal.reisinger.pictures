@@ -255,7 +255,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                             <Trans>Alle Zeilen, Summen und Prüfhinweise des Monats auf einen Blick.</Trans>
                         </p>
                         {data.hint && (
-                            <p className="text-sm text-warning mt-1" role="status">{data.hint}</p>
+                            <p className="text-sm text-warning-strong mt-1" role="status">{data.hint}</p>
                         )}
                     </div>
                     <label className="form-control">
@@ -322,7 +322,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                                             {line.warnings.map((warning, warningIndex) => {
                                                 const text = withWarning(warning);
                                                 return (
-                                                    <div key={`${warningIndex}-${text}`} className="text-xs text-warning">{text}</div>
+                                                    <div key={`${warningIndex}-${text}`} className="text-xs text-warning-strong">{text}</div>
                                                 );
                                             })}
                                             {line.hints.map((hint, hintIndex) => {
@@ -354,7 +354,9 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                         {data.checks.map((check) => (
                             <li key={check.code} className="rounded-box border border-base-300 p-3">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className={`badge ${check.ok ? 'badge-success' : 'badge-warning'} badge-outline`}>
+                                    {/* #163/#164: filled pills — the outline variant paints the
+                                        pale fill token as text (1.77:1 / 1.99:1 on white). */}
+                                    <span className={`badge ${check.ok ? 'badge-success' : 'badge-warning'}`}>
                                         {check.ok ? <Trans>OK</Trans> : <Trans>Prüfen</Trans>}
                                     </span>
                                     <span className="font-medium">{check.message}</span>

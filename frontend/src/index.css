@@ -37,6 +37,16 @@
     --color-warning-content: oklch(41% 0.112 45.904);
     --color-error: oklch(71% 0.194 13.428);
     --color-error-content: oklch(27% 0.105 12.094);
+    /* #163/#164/#165: text-level variants of warning/success/error.
+       The three tokens above are fills: warning reaches 1.77:1 on base-100,
+       success 1.99:1 and error 2.82:1, readable only as a filled surface with
+       its matching *-content colour on top. Body text uses these instead — same
+       hue, dark enough for base-100 and base-200. daisyUI passes unknown theme
+       keys through, so the pair below switches with the theme.
+       Measured; asserted in src/logic/__tests__/contrastTokens.test.ts. */
+    --ea-warning-strong: oklch(52% 0.14 70);
+    --ea-success-strong: oklch(52% 0.11 165);
+    --ea-error-strong: oklch(52% 0.2 16);
     --radius-selector: 1rem;
     --radius-field: 0.5rem;
     --radius-box: 0.75rem;
@@ -68,6 +78,10 @@
     --color-warning-content: oklch(41% 0.112 45.904);
     --color-error: oklch(71% 0.194 13.428);
     --color-error-content: oklch(27% 0.105 12.094);
+    /* Text-level warning/success/error for the dark surface; see rp-light. */
+    --ea-warning-strong: oklch(85% 0.16 85);
+    --ea-success-strong: oklch(80% 0.16 163);
+    --ea-error-strong: oklch(78% 0.15 13);
     --radius-selector: 1rem;
     --radius-field: 0.5rem;
     --radius-box: 0.75rem;
@@ -180,6 +194,19 @@
 }
 @utility kanban-grid {
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+/* Body text in a semantic colour. `text-warning` / `text-success` /
+   `text-error` stay reserved for filled surfaces (badge/alert/button), because
+   the fill tokens are far too light to read as text on the light theme.
+   See the `--ea-*-strong` tokens in the theme blocks. */
+@utility text-warning-strong {
+    color: var(--ea-warning-strong);
+}
+@utility text-success-strong {
+    color: var(--ea-success-strong);
+}
+@utility text-error-strong {
+    color: var(--ea-error-strong);
 }
 
 /* A scroll region that stops in the middle of a row reads as a rendering bug,

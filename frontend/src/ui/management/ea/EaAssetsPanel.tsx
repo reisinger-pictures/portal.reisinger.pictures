@@ -189,23 +189,23 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
         <>
             {isGwg && <span className="badge badge-info badge-outline ml-2"><Trans>GWG</Trans></span>}
             {isGwg && <span className="ml-2 text-xs text-info" data-testid="ea-gwg-hint">{GWG_HINT}</span>}
-            {scope === 'business' && isPrivate && <span className="badge badge-warning badge-outline ml-2"><Trans>Privat</Trans></span>}
-            {asset.is_used && <span className="badge badge-warning badge-outline ml-2"><Trans>Gebraucht</Trans></span>}
+            {scope === 'business' && isPrivate && <span className="badge badge-warning ml-2"><Trans>Privat</Trans></span>}
+            {asset.is_used && <span className="badge badge-warning ml-2"><Trans>Gebraucht</Trans></span>}
             {asset.is_immaterial && <span className="badge badge-info badge-outline ml-2"><Trans>Immateriell</Trans></span>}
             {asset.immaterial_exception && (
                 <span className="block text-xs text-info mt-1">
                     <Trans>Ausnahme: {exceptionLabel}</Trans>
                 </span>
             )}
-            {asset.special_depreciation && <span className="badge badge-warning badge-outline ml-2"><Trans>Sonder-AfA</Trans></span>}
+            {asset.special_depreciation && <span className="badge badge-warning ml-2"><Trans>Sonder-AfA</Trans></span>}
             {asset.is_electric_vehicle && <span className="badge badge-success badge-outline ml-2"><Trans>Elektroauto</Trans></span>}
             {asset.warnings?.map((warning) => (
-                <span key={warning.code} className="block text-xs text-warning mt-1">
+                <span key={warning.code} className="block text-xs text-warning-strong mt-1">
                     {warning.text}
                 </span>
             ))}
             {hint && !isPrivate && (
-                <span className="block text-xs text-warning mt-1" role="status">
+                <span className="block text-xs text-warning-strong mt-1" role="status">
                     <Trans>
                         Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}.
                     </Trans>
@@ -288,7 +288,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
                         <span className="truncate"><Trans>Entnahme erledigt</Trans></span>
                     </span>
                 ) : (
-                    <span className="badge badge-warning badge-outline ml-1 max-w-32 whitespace-nowrap"
+                    <span className="badge badge-warning ml-1 max-w-32 whitespace-nowrap"
                         title={withdrawalTitle}>
                         <span className="truncate"><Trans>Entnahme fehlt</Trans></span>
                     </span>

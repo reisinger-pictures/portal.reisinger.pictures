@@ -203,7 +203,7 @@ export default function EaAssetGroupsPanel() {
                                             <span className="font-semibold">{group.name}</span>
                                             <span className={group.scope === 'business'
                                                 ? 'badge badge-success badge-outline'
-                                                : 'badge badge-warning badge-outline'}>
+                                                : 'badge badge-warning'}>
                                                 {group.scope === 'business'
                                                     ? <Trans>Betrieblich</Trans>
                                                     : <Trans>Privat</Trans>}

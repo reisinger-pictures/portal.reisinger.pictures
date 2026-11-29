@@ -238,6 +238,22 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(headers).toContain('Privatanteil');
     });
 
+    // #163: `badge-warning badge-outline` painted the pale fill token as the
+    // label colour (1.77:1 on white). A filled pill keeps the label on
+    // `--color-warning-content`, which the contrast token test measures.
+    it('zeigt Warn-Merkmale als gefüllte Chips statt als Outline-Chips (#163)', () => {
+        setAssets(asset({id: 1, name: 'Gebrauchte Kamera', is_used: true, special_depreciation: true}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Gebrauchte Kamera').closest('tr') as HTMLElement;
+        for (const label of ['Gebraucht', 'Sonder-AfA']) {
+            const badge = within(row).getByText(label);
+            expect(badge).toHaveClass('badge', 'badge-warning');
+            expect(badge).not.toHaveClass('badge-outline');
+        }
+    });
+
     it('hält die Statuszelle kurz und öffnet die Eigenbeleg-Details nur lesend (#101, Owner 2026-11-28)', async () => {
         const user = userEvent.setup();
         setAssets(asset({
