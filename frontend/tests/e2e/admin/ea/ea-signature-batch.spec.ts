@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -17,26 +18,61 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * <main> landmark (owner decision D-10). Desktop only: the flow is identical
  * on mobile and the batch writes brand-wide signature rows, so running both
  * projects would duplicate the same evidence.
+ *
+ * 2027 is reserved for this batch signature test: no other spec may write into
+ * 2027, because `sign-all` signs every complete month `1…current month` of the
+ * selected year — an empty month included — and `EaMonthLockService` locks
+ * those months brand-wide for `POST /ea/entries` (`EnsureEaMonthWritable`).
+ * A signature cannot be lifted (`POST /ea/month/reopen` refuses a signed
+ * month), so the batch must not run on 2026: it would close June, where
+ * `ea-sv-booking.spec.ts` saves its prepared draft (422, the dialog stays
+ * open). 2025 cannot carry it either — it is not a booking year
+ * (`EaYear::BOOKING_FROM = 2026`), so `sign-all` rejects it and
+ * `ManagementEaView` never offers it. 2027 is bookable and becomes selectable
+ * through `active_years`, which the document-less fixture entry below feeds.
  */
 test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
+    /** Reserviertes Batch-Jahr: keine andere EA-Spec schreibt 2027. */
+    const batchYear = 2027;
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
+    let fixtureEntryId: number | null = null;
 
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Batch-Flow wird nur einmal geprüft');
 
     test.beforeEach(async ({request}) => {
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
+        fixtureEntryId = null;
     });
 
-    test.afterEach(async () => {
-        if (helper) await helper.teardown();
+    /**
+     * Die Fixture-Buchung ist der einzige Grund, warum 2027 im Jahres-Selector
+     * steht (`active_years` speist den Selector, `ManagementEaView`). Sie bleibt
+     * bewusst ohne Belegdokument — die Belegnummer hat kein passendes
+     * `EaDocument`: der Januar wird dadurch als `missing_receipts` übersprungen
+     * und ist nach dem Batch weiter beschreibbar, sodass die Buchung hier wieder
+     * entfernt werden kann.
+     */
+    test.afterEach(async ({page}) => {
+        try {
+            if (fixtureEntryId !== null) {
+                const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+                const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, {headers});
+                expect(removed.ok(), `Batch-Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
+            }
+        } finally {
+            if (helper) await helper.teardown();
+        }
     });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
 
     async function openSignatureTab(page: Page): Promise<Locator> {
-        const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
         await sidebar.navigateTo('EA Rechnung');
         await page.getByRole('tab', {name: 'Signatur', exact: true}).click();
         const main = page.getByRole('main');
@@ -45,7 +81,39 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
     }
 
     test('erfasst offene Monate und meldet Anzahl sowie übersprungene Monate', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
+        const headers = await login(page);
+
+        // Vor dem Mounten des Cockpits: der Jahres-Selector liest `active_years`
+        // einmal beim Laden, die Fixture muss also schon stehen.
+        const fixture = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year: batchYear,
+                month: 1,
+                day: 10,
+                direction: 'expense',
+                kind_type: 'Software',
+                business_share: 100,
+                amount_cents: 1000,
+                receipt_no: `E2E-SIG-${Date.now()}`,
+                description: 'E2E Sammelsignatur-Fixture',
+            },
+        });
+        expect(fixture.status(), `Batch-Fixture-Buchung nicht angelegt: ${await fixture.text()}`).toBe(201);
+        fixtureEntryId = (await fixture.json() as {entry: {id: number}}).entry.id;
+
         const main = await openSignatureTab(page);
+
+        // Der Batch hält sich aus 2026 heraus (siehe Dateikommentar).
+        // Der Jahres-Wechsel sitzt im Seitenkopf; der liegt laut
+        // `DashboardLayout` (Zeile 81-86) INNERHALB von `<main>` und ist damit
+        // keine `banner`-Landmarke. `getByLabel('Jahr', {exact: true})` matcht
+        // hier nicht, weil der Label-TextContent die Optionstexte enthält
+        // (gemessen: Substring 1, exact 0); die Rolle samt berechnetem Namen ist
+        // eindeutig und exakt.
+        const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
+        await yearSelect.selectOption(String(batchYear));
+        await expect(yearSelect).toHaveValue(String(batchYear));
 
         const open = main.getByTestId('ea-signature-batch-open');
         await expect(open).toBeVisible();
@@ -93,6 +161,7 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
     });
 
     test('Abbrechen schließt den Sammel-Dialog ohne Anfrage', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
+        await login(page);
         const main = await openSignatureTab(page);
 
         await main.getByTestId('ea-signature-batch-open').click();

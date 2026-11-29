@@ -114,7 +114,16 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         const receiptNo = `E2E-SV-${Date.now()}`;
         preparedReceiptNos.push(receiptNo);
         await dialog.getByLabel('Belegnummer').fill(receiptNo);
+        // Der Speichervorgang läuft durch dieselbe Monatssperre wie jede andere
+        // Buchung (D-97). Die Antwort wird deshalb geprüft, bevor der Dialog
+        // verschwinden muss: ein 422 nennt den gesperrten Monat im deutschen
+        // Servertext, statt als «Dialog bleibt offen» zu erscheinen.
+        const saved = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().endsWith('/api/management/ea/entries'));
         await dialog.getByRole('button', { name: 'Buchung speichern' }).click();
+        const savedResponse = await saved;
+        expect(savedResponse.status(), await savedResponse.text()).toBe(201);
         await expect(dialog).toHaveCount(0);
 
         // Die Markierung verschwindet, sobald die 9225-Buchung im Quartal liegt.
@@ -173,7 +182,13 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
             await dialog.getByRole('checkbox', { name: 'Abweichung geprüft — Buchung trotzdem speichern' }).check();
         }
         await expect(save).toBeEnabled();
+        // Dieselbe Monatssperre wie im ersten Test: die Antwort wird benannt.
+        const saved = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().endsWith('/api/management/ea/entries'));
         await save.click();
+        const savedResponse = await saved;
+        expect(savedResponse.status(), await savedResponse.text()).toBe(201);
         await expect(dialog).toHaveCount(0);
         await expect(missing).toHaveCount(0);
 
