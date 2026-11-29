@@ -77,6 +77,31 @@ class EaDocumentOcrApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_audit_logs', 1);
     }
 
+    /**
+     * Regression: der Browser sendet FormData und damit einen numerischen
+     * String. `integer` akzeptiert ihn, der strikte ?int-Parameter des
+     * OCR-Dienstes nicht — ohne Cast antwortet der Upload mit 500 (#180).
+     */
+    public function test_a_formdata_amount_string_is_cast_to_whole_cents(): void
+    {
+        $token = $this->tokenFor();
+        $this->fakeImageOcr("Gesamt 42,50 €");
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents/ocr', [
+            'file' => UploadedFile::fake()->image('beleg.png', 20, 20),
+            'year' => 2026,
+            'month' => 6,
+            'receipt_no' => 'R-FORMDATA',
+            'expected_amount_cents' => '4250',
+            'draft_kind' => 'sv',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('ocr.status', 'ok')
+            ->assertJsonPath('ocr.expected_amount_cents', 4250)
+            ->assertJsonPath('document.ocr.expected_amount_cents', 4250);
+    }
+
     public function test_the_stored_analysis_is_returned_by_the_document_list_after_a_reload(): void
     {
         $token = $this->tokenFor();

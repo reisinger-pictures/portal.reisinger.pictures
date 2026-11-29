@@ -259,11 +259,21 @@ class EaDocumentController extends Controller
      */
     private function validateExpectations(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'expected_amount_cents' => 'nullable|integer',
             'expected_date' => 'nullable|date_format:Y-m-d',
             'draft_kind' => 'nullable|string|max:32',
         ]);
+
+        // `integer` akzeptiert eine numerische Zeichenkette, lässt sie aber als
+        // String stehen. Multipart-FormData liefert genau diese Form; ohne die
+        // Umwandlung scheitert der strikte ?int-Parameter des OCR-Dienstes mit
+        // einem TypeError (HTTP 500 statt der erwarteten Analyse).
+        if (($data['expected_amount_cents'] ?? null) !== null) {
+            $data['expected_amount_cents'] = (int) $data['expected_amount_cents'];
+        }
+
+        return $data;
     }
 
     /**
