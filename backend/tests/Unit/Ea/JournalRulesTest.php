@@ -228,6 +228,39 @@ class JournalRulesTest extends TestCase
         $this->assertNotContains('WEB', array_column($fsvg, 'code'));
     }
 
+    /**
+     * EUE-043: das Artefakt zählt `9100*`; der WEB-Check folgt derselben
+     * Präfixregel wie die Auswertung. Andere Kennzahlen bleiben unberührt.
+     */
+    public function test_web_check_matches_the_9100_prefix_including_legacy_codes(): void
+    {
+        foreach (['9100', '9100 - Waren', ' 9100 '] as $code) {
+            $checks = JournalRules::checks([
+                'kind' => 'expense', 'day' => 5, 'month' => 5,
+                'kind_type' => 'Wareneinkäufe', 'category' => 'Wareneinkäufe',
+                'description' => 'Wareneingang', 'receipt_no' => 'WE-1',
+                'business_share' => 100, 'amount_cents' => 1000, 'e1a_code' => $code,
+            ], ['web_receipt_numbers' => ['WE-1']]);
+
+            $web = $this->checkByCode($checks, 'WEB');
+            $this->assertTrue($web['ok'], $code);
+            $this->assertStringContainsString('passendem Lieferschein', $web['message'], $code);
+            $this->assertTrue($this->checkByCode($checks, 'CODE')['ok'], $code);
+            $this->assertStringContainsString(trim($code), $this->checkByCode($checks, 'CODE')['message'], $code);
+        }
+
+        $other = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Wareneinkäufe', 'category' => 'Wareneinkäufe',
+            'description' => 'Wareneingang', 'receipt_no' => 'WE-1',
+            'business_share' => 100, 'amount_cents' => 1000, 'e1a_code' => '19100',
+        ], ['web_receipt_numbers' => ['WE-1']]);
+
+        $this->assertNotContains('WEB', array_column($other, 'code'));
+        $this->assertTrue($this->checkByCode($other, 'CODE')['ok']);
+        $this->assertStringContainsString('19100', $this->checkByCode($other, 'CODE')['message']);
+    }
+
     /** EUE-042: eine einzige Regelquelle für die USt-Art-Validierung. */
     public function test_valid_vat_types_lists_all_pinned_names(): void
     {

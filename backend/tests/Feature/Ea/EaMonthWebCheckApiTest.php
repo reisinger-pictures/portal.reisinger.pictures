@@ -123,6 +123,38 @@ class EaMonthWebCheckApiTest extends EaBookkeepingTestCase
         $this->assertContains('WEB', $codes);
     }
 
+    /**
+     * Legacy-Kennzahlen mit dem Präfix 9100 lösen denselben WEB-Check aus;
+     * ohne passenden Wareneingang blockiert der offene Check den Abschluss.
+     */
+    public function test_a_legacy_9100_code_without_a_matching_warehouse_row_blocks_the_close(): void
+    {
+        // Legacy-Codes passen nicht in `e1a_code` (8 Zeichen); das Präfix
+        // mit Leerzeichen und Suffix ist hier die gespeicherte Kurzform.
+        $this->entry(['e1a_code' => '9100 - A', 'receipt_no' => 'WE-LEGACY']);
+        $this->warehouse('WE-OTHER');
+        $this->signedMonthlyPdf(2026, 5);
+        $token = $this->tokenFor();
+
+        $body = $this->monthBody($token, 5);
+        $check = $this->webCheck($body);
+
+        $this->assertNotNull($check);
+        $this->assertFalse($check['ok']);
+
+        $warnings = [];
+        foreach ($body['lines'] as $line) {
+            $warnings = array_merge($warnings, $line['warnings'] ?? []);
+        }
+        $this->assertContains('⚠ Wareneingang ohne zugeordneten Lieferschein.', $warnings);
+
+        $response = $this->close($token)->assertUnprocessable()->assertJsonPath('blocked', 'checks');
+        $this->assertContains('WEB', array_column((array) $response->json('failed_checks'), 'code'));
+        $this->assertStringContainsString('noch nicht abschließbar', (string) $response->json('message'));
+        $this->assertStringContainsString('Offene Prüfungen', (string) $response->json('error'));
+        $this->assertDatabaseCount('ea_monthly_reports', 0);
+    }
+
     public function test_a_matching_warehouse_receipt_turns_the_web_check_green(): void
     {
         $this->entry(['receipt_no' => 'WE-9100']);

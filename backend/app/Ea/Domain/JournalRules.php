@@ -129,6 +129,16 @@ final class JournalRules
     }
 
     /**
+     * EUE-043: Diese Präfixregel gilt für den WEB-Check und die Quellenzuord-
+     * nung der Auswertung. Legacy-Kennzahlen wie "9100 - Waren" zählen dazu,
+     * eine Kennzahl wie "19100" nicht.
+     */
+    public static function isWebCode(string $code): bool
+    {
+        return str_starts_with(trim($code), '9100');
+    }
+
+    /**
      * EUE-039/040: Vorsteuer je Zeile auf den Bruttobetrag, kaufmännisch
      * (half-up) auf ganze Cent gerundet. Reine Integer-Arithmetik, kein Float.
      *
@@ -304,11 +314,12 @@ final class JournalRules
         }
 
         // D-108/EUE-042/043: KZ 9100 bleibt ohne WEB-Eintrag speicherbar; der
-        // Check ist datengetrieben und entfällt im FSVG-Modus vollständig.
-        // Ohne Kontext bleibt das Verhalten bestehender Aufrufer unverändert.
+        // Check ist datengetrieben, gilt für das 9100-Präfix einschließlich
+        // Legacy-Codes und entfällt im FSVG-Modus vollständig. Ohne Kontext
+        // bleibt das Verhalten bestehender Aufrufer unverändert.
         $svMode = isset($context['sv_mode']) ? strtolower(trim((string) $context['sv_mode'])) : '';
 
-        if ($code === '9100' && $svMode !== 'fsvg') {
+        if (self::isWebCode($code) && $svMode !== 'fsvg') {
             $receipt = trim((string) ($entry['receipt_no'] ?? ''));
             $webNumbers = $context['web_receipt_numbers'] ?? [];
             $matched = is_array($webNumbers) && $receipt !== '' && in_array($receipt, array_map(
