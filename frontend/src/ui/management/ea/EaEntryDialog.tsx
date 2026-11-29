@@ -163,6 +163,10 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
     const [svError, setSvError] = useState<string | null>(null);
     const [deviationConfirmed, setDeviationConfirmed] = useState(false);
     const svFileInputId = useId();
+    // #170: sobald der Anteil selbst eingetragen wurde, überschreibt ihn eine
+    // Kategorieauswahl nicht mehr — die Katalogvorgabe gilt nur für den ersten
+    // Setzvorgang, nie gegen einen Wert des Nutzers.
+    const [shareEdited, setShareEdited] = useState(false);
     const eaEntrySchema = createEaEntrySchema();
     const list = entries ?? [];
     const initialMonth = selectedMonth !== undefined && selectedMonth >= 1 && selectedMonth <= 12
@@ -218,14 +222,17 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
         : null;
 
     // D-107/D-110: die gewählte Kategorie setzt kind_type und den Vorgabewert
-    // aus ihrer Katalogzeile. Ohne Anteil gilt 100 %; der Wert ist in jedem Fall
-    // überschreibbar. Der WEB-Abgleich einer 9100-Buchung ist kein Dialog
-    // mehr, sondern der Monats-Check (D-117/D-118): er entscheidet über den
+    // aus ihrer Katalogzeile, solange der Anteil noch nicht selbst eingetragen
+    // wurde (#170). Ohne Anteil gilt 100 %; ein eigener Wert bleibt in jedem
+    // Fall stehen. Der WEB-Abgleich einer 9100-Buchung ist kein Dialog mehr,
+    // sondern der Monats-Check (D-117/D-118): er entscheidet über den
     // Abschluss, nicht über das Speichern.
     const selectCategory = (type: string) => {
         const kind = kinds.find((candidate) => candidate.type === type);
         setValue('kindType', type, {shouldValidate: true});
-        setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
+        if (!shareEdited) {
+            setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
+        }
     };
 
     // #79/#80: the date is the single source of truth for the booking day and
@@ -415,7 +422,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                         <label className="form-control">
                             <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                             <input type="number" min={0} max={100} step={5} className="input input-bordered"
-                                {...register('businessShare')} required/>
+                                {...register('businessShare', {onChange: () => setShareEdited(true)})} required/>
                         </label>
                         {privateShare !== null && (
                             <span className="text-sm opacity-70 mt-1">

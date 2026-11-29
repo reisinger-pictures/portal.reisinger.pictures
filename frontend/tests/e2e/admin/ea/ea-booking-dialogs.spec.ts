@@ -44,9 +44,12 @@ test.describe('EA booking dialogs', () => {
         await expect(expense.getByLabel('Datum')).toBeVisible();
         await expect(expense.getByLabel('Belegnummer')).not.toBeEmpty();
 
-        await expense.locator('select[name="kindType"]').selectOption({ label: 'Software' });
         await expense.getByLabel('Betrag (€)').fill('120');
         await expense.getByLabel('Betriebsanteil (%)').fill('70');
+        // #170: die Katalogvorgabe überschreibt keinen selbst eingetragenen
+        // Anteil — erst dieser Wechsel stellt den Fehler nach.
+        await expense.locator('select[name="kindType"]').selectOption({ label: 'Software' });
+        await expect(expense.getByLabel('Betriebsanteil (%)')).toHaveValue('70');
         await expense.getByLabel('Beschreibung').fill('E2E Softwarelizenz');
         await expect(expense.getByText(/Privatanteil: 30 %/)).toBeVisible();
         await expense.getByRole('button', { name: 'Buchung speichern' }).click();

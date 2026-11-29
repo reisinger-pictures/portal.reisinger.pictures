@@ -852,6 +852,15 @@ Vorgabewerts aus dem alten Suffix erfolgen in der Serviceschicht. Alte Namen
 bleiben als Alias für bestehende Buchungen und den Import erhalten, erscheinen
 aber nicht mehr in der Auswahl.
 
+**Präzisierung (#170, 2026-11-29):** „beim Wählen der Kategorie gesetzt" gilt
+nur, solange der Anteil nicht selbst eingetragen wurde. Ein bereits vorhandener
+Anteil wird durch einen Kategoriewechsel **nie** überschrieben — weder der
+gespeicherte Anteil einer bestehenden Buchung im Bearbeiten-Dialog noch ein
+selbst eingetragener Wert im Anlegen-Dialog. Ohne Katalogvorgabe bleibt der
+vorhandene Wert stehen; die Vorgabe ist ein Vorschlag, kein Rücksetzen. Ein
+Anteil, der dem Nutzer gehört, ist damit nicht mehr still veränderbar (realer
+Fall N-2026-001/002, bei dem sich `business_amount_cents` verdoppelt hätte).
+
 ### D-111: Eigene Kategorien anlegen und entfernen
 
 Der owner hat am 2026-11-28 entschieden: im Einstellungs-Tab können eigene

@@ -137,6 +137,30 @@ describe('EaEntryDialog', () => {
         }));
     });
 
+    // #170: der Vorgabewert der Kategorie gilt nur beim ersten Setzen. Ein
+    // selbst eingetragener Anteil bleibt bei einem Kategoriewechsel stehen.
+    it('überschreibt einen selbst eingetragenen Anteil beim Kategoriewechsel nicht (#170)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+        const share = screen.getByLabelText('Betriebsanteil (%)');
+
+        await user.clear(share);
+        await user.type(share, '40');
+        expect(share).toHaveValue(40);
+
+        await user.selectOptions(categorySelect(), 'Privatanteil');
+        expect(share).toHaveValue(40);
+
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            kind_type: 'Privatanteil',
+            business_share: 40,
+        }));
+    });
+
     // D-110: kein Anteil in der Katalogzeile → 100 % Vorgabe, überschreibbar.
     it('defaults to 100 % when the catalog row has no share (D-110)', async () => {
         const user = userEvent.setup();

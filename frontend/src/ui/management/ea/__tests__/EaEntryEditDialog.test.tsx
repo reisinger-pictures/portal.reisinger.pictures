@@ -72,6 +72,27 @@ beforeEach(() => {
 });
 
 describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
+    // #170: der Kategoriewechsel setzte den Anteil still auf den Vorgabewert
+    // der neuen Art und überschrieb damit einen gespeicherten Wert (real:
+    // N-2026-001/002, business_amount_cents hätte sich verdoppelt).
+    it('behält den gespeicherten Betriebsanteil beim Kategoriewechsel (#170)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit({...baseEntry, business_share: 20, business_amount_cents: 2000});
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        expect(share).toHaveValue(20);
+
+        // „Software" hat 100 % Katalogvorgabe, „Ohne Vorgabe" gar keine.
+        await user.selectOptions(within(dialog).getByLabelText('Kategorie'), 'Ohne Vorgabe');
+        expect(share).toHaveValue(20);
+        await user.selectOptions(within(dialog).getByLabelText('Kategorie'), 'Software');
+        expect(share).toHaveValue(20);
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({
+            business_share: 20,
+        }));
+    });
+
     it('übernimmt beim Wählen den Vorgabewert aus der Katalogzeile, überschreibt ihn aber nicht (D-110)', async () => {
         const user = userEvent.setup();
         const dialog = renderEdit();

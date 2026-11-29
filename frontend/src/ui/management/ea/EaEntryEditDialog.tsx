@@ -172,13 +172,14 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const codeText = selectedCode ?? t`ohne KZ`;
     const categoryMismatch = kindTypeValue.trim() !== '' && categoryValue.trim() !== kindTypeValue.trim();
 
-    // D-107/D-110: die Auswahl setzt Art und Kategorie auf denselben
-    // Katalognamen und übernimmt den Vorgabewert (null → 100 %), überschreibbar.
+    // D-107/D-110/#170: die Auswahl setzt Art und Kategorie auf denselben
+    // Katalognamen. Den Betriebsanteil lässt sie stehen: in diesem Dialog ist
+    // er immer schon gesetzt (der gespeicherte Wert der Buchung), und ein
+    // Kategoriewechsel darf ihn nicht still auf den Vorgabewert der Art
+    // zurücksetzen — ein bestehender Wert bleibt erhalten.
     const selectCategory = (type: string) => {
-        const kind = kindOptions.find((candidate) => candidate.type === type);
         setValue('kindType', type, {shouldValidate: true});
         setValue('category', type, {shouldValidate: true});
-        setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
     };
 
     // Altdaten: die abweichende gespeicherte Kategorie bleibt erhalten, bis der
