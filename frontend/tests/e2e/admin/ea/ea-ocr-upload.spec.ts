@@ -49,13 +49,16 @@ test.describe('EAR Belege — Upload mit OCR (#183)', () => {
             .locator('xpath=ancestor::tr');
     }
 
-    /** Buchungsstand der Marke — OCR darf ihn nicht verändern (beratend, #183). */
-    async function bookingCount(page: Page): Promise<number> {
+    /**
+     * Buchungen der Marke — die Prüfung gilt der eigenen Belegnummer, nicht dem
+     * brand-weiten Stand: andere Specs buchen parallel in dieselbe Marke.
+     */
+    async function brandEntries(page: Page): Promise<Array<{ receipt_no: string | null }>> {
         const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
         const response = await page.request.get('/api/management/ea/entries?year=2026', { headers });
-        expect(response.ok()).toBe(true);
-        const body = await response.json() as { entries: unknown[] };
-        return body.entries.length;
+        expect(response.ok(), await response.text()).toBe(true);
+        const body = await response.json() as { entries: Array<{ receipt_no: string | null }> };
+        return body.entries;
     }
 
     /** Ein gültiges 1×1-PNG mit einmaligem Anhang, damit der SHA nicht kollidiert. */
@@ -70,7 +73,6 @@ test.describe('EAR Belege — Upload mit OCR (#183)', () => {
     test('Beleg-Upload prüft im selben Schritt und behält die Analyse nach einem Reload',
         { tag: ['@feature:ea-ocr-upload'] }, async ({ page }) => {
             const main = await openBelege(page);
-            const before = await bookingCount(page);
             const receiptNo = `R-OCR-${Date.now()}`;
 
             const upload = page.waitForResponse((response) =>
@@ -113,8 +115,11 @@ test.describe('EAR Belege — Upload mit OCR (#183)', () => {
                         : 'OCR nicht möglich';
             await expect(analysis).toHaveText(new RegExp(statusLabel));
 
-            // Advisory-only: der Upload erzeugt keine Buchung.
-            expect(await bookingCount(page)).toBe(before);
+            // Advisory-only: der Upload erzeugt keine Buchung mit dieser
+            // Belegnummer. Der brand-weite Buchungsstand taugt nicht als Kriterium
+            // — andere Specs buchen parallel in dieselbe Marke.
+            expect((await brandEntries(page)).some((entry) => entry.receipt_no === receiptNo),
+                'OCR darf keine Buchung erzeugen').toBe(false);
 
             // Gespeichert, nicht flüchtig: nach einem Reload steht dieselbe
             // Analyse in der Zeile, ohne dass OCR erneut laufen muss. Der
