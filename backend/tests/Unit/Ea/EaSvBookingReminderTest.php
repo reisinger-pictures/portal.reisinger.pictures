@@ -164,6 +164,54 @@ class EaSvBookingReminderTest extends TestCase
         $this->assertNull($result['prepared_booking']);
     }
 
+    /**
+     * #186: Eine Teilbuchung im Quartal darf den vollen Betrag nicht erneut
+     * anbieten — der Entwurf nennt nur den offenen Rest.
+     */
+    public function test_a_partial_q2_booking_reduces_the_prepared_amount(): void
+    {
+        $entries = new Collection([$this->entry(5, '9225', 300)]);
+
+        $result = (new EaSvBookingReminder)->forYear(2026, $entries, $this->svMonthly());
+
+        $this->assertSame('missing', $result['quarters'][1]['status']);
+        $this->assertSame(300, $result['quarters'][1]['booked_cents']);
+        $this->assertSame([2], $result['open_quarters']);
+
+        $prepared = $result['prepared_booking'];
+        $this->assertNotNull($prepared);
+        // Quartalssumme 1110 ct minus die bereits gebuchten 300 ct.
+        $this->assertSame(810, $prepared['amount_cents']);
+    }
+
+    public function test_a_partial_booking_that_covers_the_calculation_offers_no_draft(): void
+    {
+        // 2000 ct liegen über der Berechnung (1110 ct), aber unter der
+        // Erinnerungsschwelle (3885 ct): gemahnt wird weiter, gebucht nicht
+        // doppelt — es gibt keinen Entwurf mehr.
+        $entries = new Collection([$this->entry(4, '9225', 2000)]);
+
+        $result = (new EaSvBookingReminder)->forYear(2026, $entries, $this->svMonthly());
+
+        $this->assertSame('missing', $result['quarters'][1]['status']);
+        $this->assertSame([2], $result['open_quarters']);
+        $this->assertNull($result['prepared_booking']);
+    }
+
+    public function test_bookings_of_other_quarters_do_not_reduce_the_q2_draft(): void
+    {
+        $entries = new Collection([
+            $this->entry(3, '9225', 500),
+            $this->entry(9, '9225', 700),
+        ]);
+
+        $prepared = (new EaSvBookingReminder)
+            ->forYear(2026, $entries, $this->svMonthly())['prepared_booking'];
+
+        $this->assertNotNull($prepared);
+        $this->assertSame(1110, $prepared['amount_cents']);
+    }
+
     public function test_without_a_sv_calculation_no_amount_is_invented(): void
     {
         $result = (new EaSvBookingReminder)->forYear(2026, new Collection);

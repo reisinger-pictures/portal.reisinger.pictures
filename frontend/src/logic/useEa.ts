@@ -118,9 +118,11 @@ export interface EaSvReminder {
 }
 
 /**
- * #179: Die Werte des vorbereiteten SV-Buchungsentwurfs. `amount_cents` ist die
- * Summe der Quartalsmonate aus der jahresabhängigen SV-Berechnung und bleibt
- * im Dialog änderbar; gespeichert wird erst über den normalen Buchungspfad.
+ * #179: Die Werte des vorbereiteten SV-Buchungsentwurfs. `amount_cents` ist der
+ * offene Rest des Quartals: die jahresabhängige SV-Berechnung (April–Juni)
+ * minus der bereits gebuchten KZ-9225-Beträge desselben Quartals, mindestens 0
+ * (#186). Der Wert bleibt im Dialog änderbar; gespeichert wird erst über den
+ * normalen Buchungspfad.
  */
 export interface EaSvPreparedBooking {
     quarter: number;

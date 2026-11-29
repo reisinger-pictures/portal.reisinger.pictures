@@ -129,6 +129,34 @@ class EaSvReminderApiTest extends EaBookkeepingTestCase
         $this->assertSame('done', $response->json('sv_reminder.quarters')[1]['status']);
     }
 
+    /**
+     * #186: Eine Teilbuchung im Quartal bleibt gemahnt, aber der Entwurf bietet
+     * nur den offenen Rest an — nicht denselben Betrag ein zweites Mal.
+     */
+    public function test_a_partial_q2_booking_reduces_the_prepared_amount(): void
+    {
+        $token = $this->tokenFor();
+        $this->entry(5, 1000, '9225');
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/summary?year=2026');
+        $response->assertOk();
+
+        $calculated = 0;
+        foreach ($response->json('sv_monthly') as $row) {
+            if ($row['month'] >= 4 && $row['month'] <= 6) {
+                $calculated += $row['kv_cents'] + $row['pv_cents'] + $row['svs_cents'] + $row['uv_cents'];
+            }
+        }
+
+        $this->assertGreaterThan(1000, $calculated);
+        $this->assertSame('missing', $response->json('sv_reminder.quarters')[1]['status']);
+        $this->assertSame(1000, $response->json('sv_reminder.quarters')[1]['booked_cents']);
+        $this->assertSame(
+            $calculated - 1000,
+            $response->json('sv_reminder.prepared_booking.amount_cents'),
+        );
+    }
+
     private function entry(int $month, int $cents, string $code): EaEntry
     {
         return EaEntry::create([

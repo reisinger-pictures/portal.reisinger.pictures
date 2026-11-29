@@ -34,6 +34,12 @@ use Illuminate\Support\Collection;
  * Zahlungsplans. Der Entwurf bucht nichts: er füllt nur das Formular, und
  * gespeichert wird erst über den bestehenden, Monats-sperrgeprüften Pfad
  * (D-104, D-97 bleiben unverändert).
+ *
+ * Portal #186: Bereits gebuchte KZ-9225-Beträge desselben Quartals werden vom
+ * Entwurf abgezogen (`max(0, Quartalssumme − gebucht)`), damit eine
+ * Teilbuchung nicht denselben Betrag ein zweites Mal anbietet. Deckt die
+ * Teilbuchung die Berechnung bereits, gibt es keinen Entwurf; die Erinnerung
+ * selbst bleibt am gepinnten Zahlungsplan ausgerichtet und unverändert.
  */
 final class EaSvBookingReminder
 {
@@ -82,6 +88,12 @@ final class EaSvBookingReminder
             ];
         }
 
+        $bookedByQuarter = [];
+
+        foreach ($quarters as $row) {
+            $bookedByQuarter[$row['quarter']] = $row['booked_cents'];
+        }
+
         $open = array_values(array_map(
             static fn (array $row): int => $row['quarter'],
             array_filter($quarters, static fn (array $row): bool => ! $row['done']),
@@ -103,7 +115,7 @@ final class EaSvBookingReminder
                 implode(', Q', array_map('strval', $open)),
                 $year,
             ),
-            'prepared_booking' => $this->preparedBooking($year, $open, $svMonthly),
+            'prepared_booking' => $this->preparedBooking($year, $open, $svMonthly, $bookedByQuarter),
         ];
     }
 
@@ -113,23 +125,36 @@ final class EaSvBookingReminder
      * ohne belastbare Berechnung (leere Zeilen) gibt es keinen Entwurf, statt
      * einen Betrag zu erfinden. Es wird nichts gebucht.
      *
+     * #186: Bereits gebuchte KZ-9225-Beträge desselben Quartals werden
+     * abgezogen. Der Entwurf bietet damit nur den offenen Rest an; deckt die
+     * Teilbuchung die Berechnung bereits, entsteht kein Entwurf (kein
+     * Doppelbuchungs-Angebot).
+     *
      * @param  list<int>  $open  offene (heute ausschließlich Q2) Quartale
      * @param  list<array{month: int, kv_cents: int, pv_cents: int, svs_cents: int, uv_cents: int}>  $svMonthly
+     * @param  array<int, int>  $bookedByQuarter  gebuchte KZ-9225-Beträge je Quartal in Cent
      * @return array{
      *     quarter: int, year: int, month: int, direction: string,
      *     kz: string, amount_cents: int, business_share: int
      * }|null
      */
-    private function preparedBooking(int $year, array $open, array $svMonthly): ?array
+    private function preparedBooking(int $year, array $open, array $svMonthly, array $bookedByQuarter): ?array
     {
         if ($open === []) {
             return null;
         }
 
         $quarter = $open[0];
-        $amount = $this->quarterAmountCents($svMonthly, $quarter);
+        $calculated = $this->quarterAmountCents($svMonthly, $quarter);
 
-        if ($amount <= 0) {
+        if ($calculated <= 0) {
+            return null;
+        }
+
+        // #186: ganze Cent, keine Negativ-Vorlage; der Rest ist max(0, …).
+        $amount = max(0, $calculated - (int) ($bookedByQuarter[$quarter] ?? 0));
+
+        if ($amount === 0) {
             return null;
         }
 

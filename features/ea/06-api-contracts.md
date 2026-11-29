@@ -109,12 +109,17 @@ einem deutschen `message` (null, wenn der gedeckte Quartalswert erreicht ist).
 gepinnten Sheet belegte Zahlungstermin; Q1/Q3/Q4 werden nicht gemahnt.
 `prepared_booking` ist seit Issue #179 die Vorlage für den normalen
 Ausgaben-Dialog: `{quarter, year, month, direction: "expense", kz, amount_cents,
-business_share}`. `amount_cents` ist die Summe der Monatswerte von
-`sv_monthly` über die drei Quartalsmonate (April–Juni) und damit
-jahresabhängig; der gepinnte 3885-ct-Wert bleibt ausschließlich die
-Erinnerungsschwelle. `prepared_booking` ist `null`, sobald das Quartal gedeckt
-ist oder keine SV-Berechnung vorliegt — es wird kein Betrag erfunden. Der
-Entwurf schreibt nichts; gespeichert wird über `POST /ea/entries`.
+business_share}`. `amount_cents` ist `max(0, Quartalssumme − bereits gebuchte
+9225-Beträge im selben Quartal)`: die Quartalssumme stammt aus den Monatswerten
+von `sv_monthly` (April–Juni) und ist damit jahresabhängig, der gepinnte
+3885-ct-Wert bleibt ausschließlich die Erinnerungsschwelle. Bereits gebuchte
+KZ-9225-Beträge desselben Quartals werden abgezogen (Issue #186), damit eine
+Teilbuchung nicht denselben Betrag erneut anbietet; Buchungen anderer Quartale
+zählen nicht. `prepared_booking` ist `null`, wenn keine SV-Berechnung vorliegt,
+wenn das Quartal gedeckt ist oder wenn die Buchungen die Berechnung bereits
+decken, der gepinnte 3885-ct-Plan aber noch unerfüllt ist — dann bleibt die
+Zeile „fehlt" sichtbar, jedoch ohne Button, und es wird kein Betrag erfunden.
+Der Entwurf schreibt nichts; gespeichert wird über `POST /ea/entries`.
 Die Summe zählt
 brand-scoped alle 9225-Buchungen der jeweiligen Quartalsmonate; mehrere
 Buchungen addieren sich in ganzen Cent. Der Wert wird **nicht** aus
