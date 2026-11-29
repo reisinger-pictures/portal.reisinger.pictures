@@ -16,6 +16,7 @@ use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaAusfuellhilfeService;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaPdfService;
+use App\Services\SettingResolver;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ class EaPdfController extends Controller
     public function __construct(
         private readonly EaPdfService $pdf,
         private readonly EaMonthCompletenessService $completeness,
+        private readonly SettingResolver $settings,
     ) {}
 
     public function monthly(Request $request): Response|JsonResponse
@@ -87,6 +89,8 @@ class EaPdfController extends Controller
                 'closed_at' => $report?->closed_at?->toIso8601String(),
                 'signature_status' => $signature?->status,
                 'signature_provider' => $signature?->provider,
+                // D-117: dieselbe Prüfquelle wie die Monatsansicht.
+                'sv_mode' => (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg'),
             ],
         );
 

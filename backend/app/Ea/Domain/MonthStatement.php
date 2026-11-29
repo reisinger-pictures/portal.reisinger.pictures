@@ -99,9 +99,17 @@ final class MonthStatement
             self::bookedTravelTripIds($monthEntries),
         );
 
+        // D-117: der WEB-Check einer 9100-Buchung wird aus den echten
+        // Wareneingängen desselben Monats beantwortet; `sv_mode` schaltet ihn
+        // im FSVG-Modus ab. Beides kommt als Kontext von den Controllern.
+        $journalContext = [
+            'web_receipt_numbers' => self::warehouseReceiptNumbers($warehouse),
+            'sv_mode' => is_string($context['sv_mode'] ?? null) ? $context['sv_mode'] : 'gsvg',
+        ];
+
         $lines = array_merge(
-            self::journalLines('E', $incomeEntries),
-            self::journalLines('A', $expenseEntries),
+            self::journalLines('E', $incomeEntries, $journalContext),
+            self::journalLines('A', $expenseEntries, $journalContext),
             self::warehouseLines($warehouse, $warehouseCheck['web_hints']),
             self::hourLines($hoursSummary['by_project']),
             $travelLines,
@@ -176,14 +184,15 @@ final class MonthStatement
 
     /**
      * @param  list<array<string, mixed>>  $entries
+     * @param  array<string, mixed>  $context  `web_receipt_numbers`, `sv_mode` für {@see JournalRules::checks()}
      * @return list<array<string, mixed>>
      */
-    private static function journalLines(string $type, array $entries): array
+    private static function journalLines(string $type, array $entries, array $context = []): array
     {
         $lines = [];
 
         foreach ($entries as $entry) {
-            $checks = JournalRules::checks($entry);
+            $checks = JournalRules::checks($entry, $context);
             $lines[] = [
                 'type' => $type,
                 'day' => $entry['day'] ?? null,
@@ -208,6 +217,32 @@ final class MonthStatement
         }
 
         return $lines;
+    }
+
+    /**
+     * D-117: Belegnummern der WEB-Zeilen; {@see JournalRules::checks()} gleicht
+     * damit eine 9100-Buchung gegen den echten Wareneingang ab.
+     *
+     * @param  list<array<string, mixed>>  $warehouse
+     * @return list<string>
+     */
+    private static function warehouseReceiptNumbers(array $warehouse): array
+    {
+        $numbers = [];
+
+        foreach ($warehouse as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $number = trim((string) ($row['receipt_no'] ?? $row['voucher_no'] ?? ''));
+
+            if ($number !== '') {
+                $numbers[$number] = true;
+            }
+        }
+
+        return array_keys($numbers);
     }
 
     /**

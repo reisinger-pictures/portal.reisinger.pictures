@@ -23,6 +23,7 @@ use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaPdfService;
 use App\Services\Ea\EaPdfSignatureService;
+use App\Services\SettingResolver;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Closure;
@@ -76,6 +77,7 @@ class EaDocumentController extends Controller
         private readonly EaMonthCompletenessService $completeness,
         private readonly EaDocumentOcrService $documentOcr,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
+        private readonly SettingResolver $settings = new SettingResolver,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -676,6 +678,8 @@ class EaDocumentController extends Controller
                 'closed_at' => $report?->closed_at?->toIso8601String(),
                 'signature_status' => $signature?->status,
                 'signature_provider' => $signature?->provider,
+                // D-117: dieselbe Prüfquelle wie die Monatsansicht.
+                'sv_mode' => (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg'),
             ],
         );
     }

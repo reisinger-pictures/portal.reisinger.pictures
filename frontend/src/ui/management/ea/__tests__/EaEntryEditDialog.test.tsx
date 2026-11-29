@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     revalidateEa,
@@ -144,8 +144,9 @@ describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
     });
 });
 
-describe('EaEntryEditDialog · Kennzahl und WEB-Bestätigung (D-108/EUE-034)', () => {
-    it('verlangt bei KZ 9100 eine Bestätigung und lässt danach das Speichern zu (D-108)', async () => {
+describe('EaEntryEditDialog · Kennzahl (D-117/EUE-034)', () => {
+    // D-117: 9100 speichert direkt; der offene WEB-Posten ist ein Monats-Check.
+    it('speichert KZ 9100 ohne Bestätigungsdialog (D-117)', async () => {
         const user = userEvent.setup();
         const dialog = renderEdit({
             ...baseEntry, kind_type: 'Wareneinkäufe', e1a_code: '9100', category: 'Wareneinkäufe',
@@ -153,12 +154,11 @@ describe('EaEntryEditDialog · Kennzahl und WEB-Bestätigung (D-108/EUE-034)', (
         const save = within(dialog).getByRole('button', {name: 'Buchung speichern'});
 
         expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9100 · Waren');
-        expect(within(dialog).getByTestId('ea-web-confirmation'))
-            .toHaveTextContent('Wareneingang fehlt noch — trotzdem speichern?');
-        expect(save).toBeDisabled();
+        expect(within(dialog).queryByTestId('ea-web-confirmation')).not.toBeInTheDocument();
+        // `isValid` wird von React Hook Form erst nach der ersten Validierung
+        // gesetzt; der Speichern-Knopf folgt asynchron.
+        await waitFor(() => expect(save).toBeEnabled());
 
-        await user.click(within(dialog).getByRole('button', {name: 'Trotzdem speichern bestätigen'}));
-        expect(save).toBeEnabled();
         await user.click(save);
         expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({
             kind_type: 'Wareneinkäufe',

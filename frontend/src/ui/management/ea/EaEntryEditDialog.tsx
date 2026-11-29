@@ -125,8 +125,6 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    // D-108: KZ 9100 bleibt speicherbar, verlangt aber eine ausdrückliche Bestätigung.
-    const [webConfirmed, setWebConfirmed] = useState(false);
     const {data: reference} = useEaReference();
     const editSchema = createEditSchema();
 
@@ -172,7 +170,6 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const selectedCode = kzFromE1a(selectedKind?.e1a);
     const selectedName = catalogName(selectedKind?.e1a);
     const codeText = selectedCode ?? t`ohne KZ`;
-    const needsWebConfirmation = selectedCode === '9100';
     const categoryMismatch = kindTypeValue.trim() !== '' && categoryValue.trim() !== kindTypeValue.trim();
 
     // D-107/D-110: die Auswahl setzt Art und Kategorie auf denselben
@@ -182,7 +179,6 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         setValue('kindType', type, {shouldValidate: true});
         setValue('category', type, {shouldValidate: true});
         setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
-        setWebConfirmed(false);
     };
 
     // Altdaten: die abweichende gespeicherte Kategorie bleibt erhalten, bis der
@@ -198,8 +194,6 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
 
         const share = Number(values.businessShare);
         const kind = kindOptions.find((candidate) => candidate.type === values.kindType);
-        // D-108: kein harter Stopp, aber nur nach expliziter Bestätigung.
-        if (kzFromE1a(kind?.e1a) === '9100' && !webConfirmed) return;
 
         const payload: EaEntryPayload = {
             year: entry.year,
@@ -385,23 +379,6 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                         <Trans>Mit dem Datum ändern sich Monat und Buchungstag der Buchung.</Trans>
                     </p>
 
-                    {needsWebConfirmation && (
-                        <div className="alert alert-warning alert-soft text-sm md:col-span-2" role="status"
-                             data-testid="ea-web-confirmation">
-                            <span><Trans>Wareneingang fehlt noch — trotzdem speichern?</Trans></span>
-                            {webConfirmed ? (
-                                <span className="text-xs">
-                                    <Trans>Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar.</Trans>
-                                </span>
-                            ) : (
-                                <button type="button" className="btn btn-warning btn-xs"
-                                    onClick={() => setWebConfirmed(true)}>
-                                    <Trans>Trotzdem speichern bestätigen</Trans>
-                                </button>
-                            )}
-                        </div>
-                    )}
-
                     {saveError && (
                         <div className="alert alert-error text-sm md:col-span-2" role="alert"><span>{saveError}</span></div>
                     )}
@@ -411,7 +388,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             <Trans>Abbrechen</Trans>
                         </button>
                         <button type="submit" className="btn btn-primary"
-                            disabled={!isValid || isSaving || (needsWebConfirmation && !webConfirmed)}>
+                            disabled={!isValid || isSaving}>
                             <Trans>Buchung speichern</Trans>
                         </button>
                     </div>

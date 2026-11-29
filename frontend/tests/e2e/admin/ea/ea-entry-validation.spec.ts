@@ -102,7 +102,7 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
             expect(stored.amount_cents).toBe(2500);
         });
 
-    test('KZ 9100 ohne Wareneingang erst nach ausdrücklicher Bestätigung speichern',
+    test('KZ 9100 ohne Wareneingang speichert direkt; der WEB-Check bleibt sichtbar',
         {tag: ['@feature:ea-validation']}, async ({page}) => {
             const headers = await login(page);
             const main = await openBuchungen(page);
@@ -117,12 +117,9 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
             await dialog.getByLabel('Belegnummer').fill(receipt);
             await dialog.getByLabel('Beschreibung').fill('E2E Wareneinkauf');
 
-            const hint = dialog.getByTestId('ea-web-confirmation');
-            await expect(hint).toContainText('Wareneingang fehlt noch — trotzdem speichern?');
-            await expect(save).toBeDisabled();
-
-            await hint.getByRole('button', {name: 'Trotzdem speichern bestätigen'}).click();
-            await expect(hint).toContainText('Bestätigt.');
+            // D-117: kein Bestätigungsdialog mehr; der offene WEB-Posten
+            // blockiert den Monatsabschluss (D-118), nicht das Speichern.
+            await expect(dialog.getByTestId('ea-web-confirmation')).toHaveCount(0);
             await expect(save).toBeEnabled();
             await save.click();
             await expect(dialog).toHaveCount(0);

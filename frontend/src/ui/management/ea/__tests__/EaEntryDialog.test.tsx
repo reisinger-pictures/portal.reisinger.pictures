@@ -294,23 +294,19 @@ describe('EaEntryDialog', () => {
         expect(createEaEntry).not.toHaveBeenCalled();
     });
 
-    // D-108: 9100 ohne WEB bleibt speicherbar, aber nur nach Bestätigung.
-    it('verlangt bei KZ 9100 eine ausdrückliche Bestätigung vor dem Speichern (D-108)', async () => {
+    // D-117: kein 9100-Bestätigungsdialog mehr. Der offene WEB-Posten ist ein
+    // Monats-Check (D-118), keine Speicher-Sperre.
+    it('speichert KZ 9100 ohne Bestätigungsdialog (D-117)', async () => {
         const user = userEvent.setup();
         renderDialog();
 
         await user.selectOptions(categorySelect(), 'Wareneinkäufe');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
-
-        expect(screen.getByTestId('ea-web-confirmation'))
-            .toHaveTextContent('Wareneingang fehlt noch — trotzdem speichern?');
-        expect(saveButton()).toBeDisabled();
-        expect(createEaEntry).not.toHaveBeenCalled();
-
         await fillDescription(user);
-        await user.click(screen.getByRole('button', {name: 'Trotzdem speichern bestätigen'}));
 
+        expect(screen.queryByTestId('ea-web-confirmation')).not.toBeInTheDocument();
         expect(saveButton()).toBeEnabled();
+
         await user.click(saveButton());
         expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
             kind_type: 'Wareneinkäufe',
@@ -319,24 +315,18 @@ describe('EaEntryDialog', () => {
         }));
     });
 
-    it('fordert die WEB-Bestätigung nach einem Kategoriewechsel erneut an (D-108)', async () => {
+    it('lässt einen Kategoriewechsel ohne WEB-Rückfrage zu (D-117)', async () => {
         const user = userEvent.setup();
         renderDialog();
 
         await user.selectOptions(categorySelect(), 'Wareneinkäufe');
         await user.type(screen.getByLabelText('Betrag (€)'), '50');
         await fillDescription(user);
-        await user.click(screen.getByRole('button', {name: 'Trotzdem speichern bestätigen'}));
         expect(saveButton()).toBeEnabled();
 
         await user.selectOptions(categorySelect(), 'Bürobedarf');
         expect(screen.queryByTestId('ea-web-confirmation')).not.toBeInTheDocument();
         expect(saveButton()).toBeEnabled();
-
-        await user.selectOptions(categorySelect(), 'Wareneinkäufe');
-        expect(screen.queryByTestId('ea-web-confirmation'))
-            .toHaveTextContent('Wareneingang fehlt noch — trotzdem speichern?');
-        expect(saveButton()).toBeDisabled();
     });
 
     // EUE-034: E1B darf nicht zu 9040/E1A werden.

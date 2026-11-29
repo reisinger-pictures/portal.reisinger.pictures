@@ -18,6 +18,7 @@ use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaSvBookingReminder;
+use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +39,7 @@ class EaMonthController extends Controller
         private readonly EaSvBookingReminder $svReminder,
         private readonly EaMonthLockService $monthLock,
         private readonly EaMonthCompletenessService $completeness,
+        private readonly SettingResolver $settings,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -100,6 +102,10 @@ class EaMonthController extends Controller
                     'closed_at' => $report?->closed_at?->toIso8601String(),
                     'signature_status' => $signature?->status,
                     'signature_provider' => $signature?->provider,
+                    // D-117: der WEB-Check einer 9100-Buchung entfällt im
+                    // FSVG-Modus; die Quelle ist dieselbe Einstellung wie in
+                    // den Schreibpfaden.
+                    'sv_mode' => (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg'),
                 ],
             );
         } else {

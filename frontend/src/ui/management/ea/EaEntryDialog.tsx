@@ -154,8 +154,6 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    // D-108: KZ 9100 bleibt speicherbar, verlangt aber eine ausdrückliche Bestätigung.
-    const [webConfirmed, setWebConfirmed] = useState(false);
     // #180: Beleg-Upload im SV-Flow. Die Prüfung ist beratend; bei Abweichung
     // verlangt das Speichern eine ausdrückliche Bestätigung.
     const [svFile, setSvFile] = useState<File | null>(null);
@@ -206,7 +204,6 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
     const selectedCode = kzFromE1a(selectedKind?.e1a);
     const selectedName = catalogName(selectedKind?.e1a);
     const codeText = selectedCode ?? t`ohne KZ`;
-    const needsWebConfirmation = selectedCode === '9100';
     const isSvDraft = draft?.draftKind === 'sv';
     const needsDeviationConfirmation = isSvDraft && svAnalysis?.status === 'deviation' && !deviationConfirmed;
 
@@ -222,12 +219,13 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
 
     // D-107/D-110: die gewählte Kategorie setzt kind_type und den Vorgabewert
     // aus ihrer Katalogzeile. Ohne Anteil gilt 100 %; der Wert ist in jedem Fall
-    // überschreibbar. Ein Wechsel fordert die WEB-Bestätigung neu an.
+    // überschreibbar. Der WEB-Abgleich einer 9100-Buchung ist kein Dialog
+    // mehr, sondern der Monats-Check (D-117/D-118): er entscheidet über den
+    // Abschluss, nicht über das Speichern.
     const selectCategory = (type: string) => {
         const kind = kinds.find((candidate) => candidate.type === type);
         setValue('kindType', type, {shouldValidate: true});
         setValue('businessShare', String(kind?.share_percent ?? 100), {shouldValidate: true});
-        setWebConfirmed(false);
     };
 
     // #79/#80: the date is the single source of truth for the booking day and
@@ -292,8 +290,6 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
         const share = Number(values.businessShare);
         const kind = kinds.find((candidate) => candidate.type === values.kindType);
         const code = kzFromE1a(kind?.e1a);
-        // D-108: die 9100-Buchung bleibt erlaubt, aber nur nach Bestätigung.
-        if (code === '9100' && !webConfirmed) return;
         // #180: eine erkannte Abweichung blockiert das Speichern nur bis zur
         // ausdrücklichen Bestätigung — die entgegengenommenen Werte bleiben.
         if (needsDeviationConfirmation) return;
@@ -522,23 +518,6 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                     </div>
                 )}
 
-                {needsWebConfirmation && (
-                    <div className="alert alert-warning alert-soft mt-4 text-sm" role="status"
-                         data-testid="ea-web-confirmation">
-                        <span><Trans>Wareneingang fehlt noch — trotzdem speichern?</Trans></span>
-                        {webConfirmed ? (
-                            <span className="text-xs">
-                                <Trans>Bestätigt. Der offene Posten bleibt in der Prüfung sichtbar.</Trans>
-                            </span>
-                        ) : (
-                            <button type="button" className="btn btn-warning btn-xs"
-                                onClick={() => setWebConfirmed(true)}>
-                                <Trans>Trotzdem speichern bestätigen</Trans>
-                            </button>
-                        )}
-                    </div>
-                )}
-
                 {!isValid && (
                     <p className="text-sm opacity-70 mt-4">
                         <Trans>Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten.</Trans>
@@ -551,7 +530,7 @@ export default function EaEntryDialog({year, month: selectedMonth, direction, en
                 <div className="flex justify-end gap-2 mt-6">
                     <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
-                        disabled={!isValid || isSaving || (needsWebConfirmation && !webConfirmed) || needsDeviationConfirmation}>
+                        disabled={!isValid || isSaving || needsDeviationConfirmation}>
                         <Trans>Buchung speichern</Trans>
                     </button>
                 </div>
