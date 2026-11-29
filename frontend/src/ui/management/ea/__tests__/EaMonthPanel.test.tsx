@@ -326,3 +326,21 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
         expect(alert).not.toHaveTextContent('Fehlende Belege:');
     });
 });
+
+/** #173: the month line keeps a long receipt number on one line. */
+describe('EaMonthPanel Belegnummer (#173)', () => {
+    it('rendert die Belegnummer der Monatszeile ohne Umbruch im Token', () => {
+        renderPanel({
+            ...monthData,
+            lines: [{
+                type: 'A', day: 4, description: 'Büromaterial', amount_cents: 1000,
+                business_amount_cents: 1000, vat_kind: null,
+                receipt_no: 'KERSCHI-2026-05-ABCDEF', warnings: [], hints: [],
+            }],
+        });
+
+        const cell = screen.getByTestId('ea-month-line-receipt');
+        expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
+        expect(cell).toHaveClass('whitespace-nowrap');
+    });
+});

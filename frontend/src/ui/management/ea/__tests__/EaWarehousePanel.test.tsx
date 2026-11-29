@@ -194,3 +194,14 @@ describe('EaWarehousePanel (D-109, #131)', () => {
         expect(await screen.findByText('Bitte einen positiven Betrag angeben.')).toBeVisible();
     });
 });
+
+/** #173: the warehouse table keeps a long receipt number on one line. */
+describe('EaWarehousePanel Belegnummer (#173)', () => {
+    it('rendert die Belegnummer der Wareneingangszeile ohne Umbruch im Token', () => {
+        renderPanel([warehouseEntry({receipt_no: 'KERSCHI-2026-05-ABCDEF'})]);
+
+        const cell = screen.getByTestId('ea-warehouse-receipt');
+        expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
+        expect(cell).toHaveClass('whitespace-nowrap');
+    });
+});

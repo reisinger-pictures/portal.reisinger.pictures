@@ -352,3 +352,20 @@ describe('EaDocumentsPanel delete confirmation', () => {
         expect(revalidateEa).not.toHaveBeenCalled();
     });
 });
+
+/** #173: the Belege table keeps a long receipt number on one line. */
+describe('EaDocumentsPanel Belegnummer (#173)', () => {
+    it('rendert die Belegnummer der Belegzeile ohne Umbruch im Token', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{...unsignedDocument, receipt_no: 'KERSCHI-2026-05-ABCDEF'}],
+            }),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const cell = screen.getByTestId('ea-document-receipt');
+        expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
+        expect(cell).toHaveClass('whitespace-nowrap');
+    });
+});

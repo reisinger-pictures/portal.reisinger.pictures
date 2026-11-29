@@ -320,7 +320,8 @@ export default function EaWarehousePanel({year, month}: Props) {
                                         <td>{entry.description}</td>
                                         <td>{entry.supplier ?? '—'}</td>
                                         <td>{entry.expense_kind ?? '—'}</td>
-                                        <td>{entry.receipt_no ?? '—'}</td>
+                                        {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
+                                        <td className="whitespace-nowrap" data-testid="ea-warehouse-receipt">{entry.receipt_no ?? '—'}</td>
                                         <td className="text-right">{cents(entry.amount_cents)}</td>
                                     </tr>
                                 ))}

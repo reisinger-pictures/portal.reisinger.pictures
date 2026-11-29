@@ -863,7 +863,8 @@ export default function EaDocumentsPanel({year, month}: Props) {
                                                     <OcrAnalysisCell analysis={analysis} documentId={document.id}/>
                                                 )}
                                             </td>
-                                            <td>{document.receipt_no ?? '—'}</td>
+                                            {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
+                                            <td className="whitespace-nowrap" data-testid="ea-document-receipt">{document.receipt_no ?? '—'}</td>
                                             <td>{document.month ?? '—'}</td>
                                             <td>{formatSize(document.size_bytes)}</td>
                                             <td>

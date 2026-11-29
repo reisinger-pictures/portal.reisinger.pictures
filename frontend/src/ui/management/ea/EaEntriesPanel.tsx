@@ -211,7 +211,11 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                         <td className="text-right">{cents(entry.amount_cents)}</td>
                                         <td className="text-right">{entry.business_share} %</td>
                                         <td className="text-right">{cents(entry.business_amount_cents)}</td>
-                                        <td>{entry.receipt_no ?? '—'}</td>
+                                        {/* #173: a receipt number is one token; wrapping
+                                            it mid-token (`KERSCHI-2026-05`) made it
+                                            unreadable. The table scrolls horizontally
+                                            instead of breaking the value. */}
+                                        <td className="whitespace-nowrap" data-testid="ea-entry-receipt">{entry.receipt_no ?? '—'}</td>
                                         <td>
                                             <div className="flex flex-wrap gap-1">
                                                 {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (

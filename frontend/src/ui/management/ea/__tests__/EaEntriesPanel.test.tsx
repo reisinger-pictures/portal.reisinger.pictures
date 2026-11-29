@@ -752,3 +752,20 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         expect(within(entrySection('income')).getByTestId('ea-entries-sum-income')).toHaveAttribute('data-cents', '0');
     });
 });
+
+/** #173: a receipt number is a single token; the cell must not wrap it. */
+describe('EaEntriesPanel Belegnummer (#173)', () => {
+    it('rendert die Belegnummer ohne Umbruch im Token', () => {
+        renderPanel({
+            entries: [{
+                ...data.entries[1],
+                receipt_no: 'KERSCHI-2026-05-ABCDEF',
+            }],
+            totals: {income_cents: 25000, expense_cents: 0},
+        });
+
+        const cell = within(entrySection('income')).getByTestId('ea-entry-receipt');
+        expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
+        expect(cell).toHaveClass('whitespace-nowrap');
+    });
+});

@@ -332,7 +332,8 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                                                 );
                                             })}
                                         </td>
-                                        <td>{line.receipt_no ?? '—'}</td>
+                                        {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
+                                        <td className="whitespace-nowrap" data-testid="ea-month-line-receipt">{line.receipt_no ?? '—'}</td>
                                         <td className="text-right">{cents(line.amount_cents)}</td>
                                         <td className="text-right">{cents(line.business_amount_cents)}</td>
                                     </tr>
