@@ -38,7 +38,13 @@ final class EaAssetCreationService
     {
         $calculator = new DepreciationCalculator(new RuleValues);
         $month = (int) Carbon::parse($data['purchase_date'])->format('n');
-        $data['category'] ??= $this->suggestedCategory((string) $data['name'])['type'];
+        // D-128: ohne Angabe bleibt das Gut beweglich wie der Altbestand.
+        $data['asset_kind'] ??= EaAsset::KIND_MOVABLE;
+        // D-128: Grund und Boden hat keine AfA-Kennzahl; für die übrigen Arten
+        // greift wie bisher der Vorschlag aus dem gepinnten Katalog.
+        if ($data['asset_kind'] !== EaAsset::KIND_LAND) {
+            $data['category'] ??= $this->suggestedCategory((string) $data['name'])['type'];
+        }
 
         if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE) {
             $this->assertDegressiveAllowed($data, $calculator);
@@ -62,6 +68,12 @@ final class EaAssetCreationService
 
     public function writePlan(EaAsset $asset, DepreciationCalculator $calculator, int $month, ?int $switchYear = null): void
     {
+        // D-128: Grund und Boden hat keinen AfA-Plan — weder Jahreszeilen noch
+        // Eigenbelege. Die Entnahme bei Anschaffung bleibt unverändert.
+        if ($asset->asset_kind === EaAsset::KIND_LAND) {
+            return;
+        }
+
         // D-93: Privatanlagen sind immer linear — auch bei übermitteltem
         // `method=degressive` und auch als Gruppenmitglied mit effektiv
         // privatem Anteil. Gebuchte Jahre werden nicht umgeschrieben.
@@ -69,9 +81,19 @@ final class EaAssetCreationService
             || (bool) $asset->is_private_investment
             || $asset->effectiveBusinessShare() < 50;
 
-        $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE && ! $isPrivate
-            ? $calculator->degressivePlan((int) $asset->cost_cents, (int) $asset->useful_life_years, (int) $asset->degressive_rate, $month, $switchYear)
-            : $calculator->linearPlan((int) $asset->cost_cents, (int) $asset->useful_life_years, $month);
+        // D-128: Gebäude werden linear mit ihrem festen Jahressatz abgeschrieben;
+        // der gespeicherte Satz ist die einzige Rechengrundlage.
+        if ($asset->asset_kind === EaAsset::KIND_BUILDING) {
+            $plan = $calculator->buildingPlan(
+                (int) $asset->cost_cents,
+                (int) $asset->building_rate_per_10000,
+                $month,
+            );
+        } else {
+            $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE && ! $isPrivate
+                ? $calculator->degressivePlan((int) $asset->cost_cents, (int) $asset->useful_life_years, (int) $asset->degressive_rate, $month, $switchYear)
+                : $calculator->linearPlan((int) $asset->cost_cents, (int) $asset->useful_life_years, $month);
+        }
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
         // D-89: der Gruppenanteil gilt für alle Berechnungen; der eigene

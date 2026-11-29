@@ -146,7 +146,7 @@ class EaAssetController extends Controller
         // unabhängig vom Payload (kein Daten-Orakel).
         $asset = EaAsset::forCurrentBrand()->findOrFail($id);
 
-        $data = $this->validateAsset($request);
+        $data = $this->validateAsset($request, $asset);
 
         if ($this->hasBookedYear($asset)) {
             return response()->json(['error' => self::BOOKED_ASSET_MESSAGE], 422);
@@ -788,15 +788,32 @@ class EaAssetController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validateAsset(Request $request): array
+    private function validateAsset(Request $request, ?EaAsset $asset = null): array
     {
+        // D-128 (#151): die Wirtschaftsgutart bestimmt, welche Felder Pflicht
+        // sind. Ohne Angabe bleibt ein bestehendes Gut bei seiner Art; ein
+        // neues Gut und ein älterer Client sind `movable` wie bisher.
+        $requestedKind = $request->input('asset_kind');
+        $kind = is_string($requestedKind) && $requestedKind !== ''
+            ? $requestedKind
+            : ($asset?->asset_kind ?? EaAsset::KIND_MOVABLE);
+        $isLand = $kind === EaAsset::KIND_LAND;
+
         $data = $request->validate([
             'name' => 'required|string|max:190',
             'invoice_no' => 'required|string|max:64',
             'supplier' => 'required|string|max:190',
             'purchase_date' => 'required|date',
             'cost_cents' => 'required|integer|min:1',
-            'useful_life_years' => 'required|integer|min:2|max:99',
+            'asset_kind' => ['nullable', Rule::in([
+                EaAsset::KIND_MOVABLE,
+                EaAsset::KIND_BUILDING,
+                EaAsset::KIND_LAND,
+            ])],
+            // Grund und Boden hat keine Nutzungsdauer; ein mitgesendeter Wert
+            // wird nicht abgelehnt, sondern verworfen.
+            'useful_life_years' => $isLand ? 'nullable|integer' : 'required|integer|min:2|max:99',
+            'building_rate_per_10000' => ['nullable', 'integer'],
             'business_share' => 'required|integer|min:0|max:100|multiple_of:5',
             'scope' => 'prohibited',
             'ea_asset_group_id' => ['nullable', 'integer', Rule::exists('ea_asset_groups', 'id')->where('brand', BrandRegistry::currentId())],
@@ -812,27 +829,63 @@ class EaAssetController extends Controller
             'notes' => 'nullable|string|max:2000',
         ]);
 
-        // #121/D-104: ein explizit gesetztes `category` muss auf eine der
-        // AfA-Kennzahlen aus EUE-053 abbildbar sein. Eine fehlende Angabe
-        // bleibt zulässig — dann greift der Vorschlag aus
-        // EaAssetCreationService::suggestedCategory(). Eine leere Angabe
-        // zählt wie "fehlt", damit der Vorschlag auch dort greift.
-        $category = $data['category'] ?? null;
-        if (is_string($category)) {
-            $category = trim($category);
+        $data['asset_kind'] = $kind;
 
-            if ($category === '') {
-                unset($data['category']);
-            } else {
-                // #138: E1B-Kategorien sind eine zulässige alternative
-                // Klassifikation; die E1A-Regeln bleiben unverändert.
-                if (! $this->isAcceptedAssetCategoryCode($this->categoryCode($category))) {
+        if ($isLand) {
+            // D-128: der ausdrückliche Sonderfall. Keine Kennzahl, keine
+            // Nutzungsdauer, kein AfA-Satz und kein degressiver Plan; die
+            // Entnahme-/Eigenbelegpfade bleiben unverändert.
+            $data['useful_life_years'] = null;
+            $data['building_rate_per_10000'] = null;
+            $data['category'] = null;
+            $data['method'] = DepreciationCalculator::METHOD_LINEAR;
+            $data['degressive_rate'] = null;
+        } else {
+            if ($kind === EaAsset::KIND_BUILDING) {
+                // D-128: Gebäude sind linear mit 2,5 % oder 1,5 % pro Jahr. Der
+                // Satz ist die Rechengrundlage, nicht ein abgeleitetes
+                // ganzzahliges Nutzungsjahr.
+                $rate = $data['building_rate_per_10000'] ?? $asset?->building_rate_per_10000;
+
+                if ($rate === null || ! in_array((int) $rate, EaAsset::BUILDING_RATES_PER_10000, true)) {
                     throw ValidationException::withMessages([
-                        'category' => 'Die Kategorie ist keiner AfA-Kennzahl zugeordnet. Bitte eine Kategorie aus dem AfA-Katalog wählen.',
+                        'building_rate_per_10000' => 'Für Gebäude ist ein AfA-Satz von 2,5 % oder 1,5 % pro Jahr erforderlich.',
                     ]);
                 }
 
-                $data['category'] = $category;
+                if ($data['method'] !== DepreciationCalculator::METHOD_LINEAR) {
+                    throw ValidationException::withMessages([
+                        'method' => 'Gebäude werden linear mit 2,5 % oder 1,5 % pro Jahr abgeschrieben.',
+                    ]);
+                }
+
+                $data['building_rate_per_10000'] = (int) $rate;
+            } else {
+                $data['building_rate_per_10000'] = null;
+            }
+
+            // #121/D-104: ein explizit gesetztes `category` muss auf eine der
+            // AfA-Kennzahlen aus EUE-053 abbildbar sein. Eine fehlende Angabe
+            // bleibt zulässig — dann greift der Vorschlag aus
+            // EaAssetCreationService::suggestedCategory(). Eine leere Angabe
+            // zählt wie "fehlt", damit der Vorschlag auch dort greift.
+            $category = $data['category'] ?? null;
+            if (is_string($category)) {
+                $category = trim($category);
+
+                if ($category === '') {
+                    unset($data['category']);
+                } else {
+                    // #138: E1B-Kategorien sind eine zulässige alternative
+                    // Klassifikation; die E1A-Regeln bleiben unverändert.
+                    if (! $this->isAcceptedAssetCategoryCode($this->categoryCode($category))) {
+                        throw ValidationException::withMessages([
+                            'category' => 'Die Kategorie ist keiner AfA-Kennzahl zugeordnet. Bitte eine Kategorie aus dem AfA-Katalog wählen.',
+                        ]);
+                    }
+
+                    $data['category'] = $category;
+                }
             }
         }
 
@@ -1057,7 +1110,11 @@ class EaAssetController extends Controller
 
         // EUE-056/057: Vorjahres-AfA und Restbuchwert gegen den gepinnten Plan
         // prüfen. Die Toleranz kommt aus dem Regelkatalog, nicht aus dem Code.
-        if ($asset->purchase_date !== null) {
+        // D-128: Grund und Boden hat keinen Plan, Gebäude folgen dem festen
+        // Jahressatz — ein Vergleich gegen einen linearen Nutzungsdauerplan
+        // würde dort Fehlalarme erzeugen.
+        if ($asset->purchase_date !== null
+            && ($asset->asset_kind ?? EaAsset::KIND_MOVABLE) === EaAsset::KIND_MOVABLE) {
             $currentYear = EaYear::currentOrLast();
             $rules = new RuleValues;
             $plausibility = new AssetPlausibility(
@@ -1167,7 +1224,11 @@ class EaAssetController extends Controller
             'supplier' => $asset->supplier,
             'purchase_date' => $asset->purchase_date?->format('Y-m-d'),
             'cost_cents' => (int) $asset->cost_cents,
-            'useful_life_years' => (int) $asset->useful_life_years,
+            'asset_kind' => $asset->asset_kind ?? EaAsset::KIND_MOVABLE,
+            'building_rate_per_10000' => $asset->building_rate_per_10000 === null
+                ? null : (int) $asset->building_rate_per_10000,
+            'useful_life_years' => $asset->useful_life_years === null
+                ? null : (int) $asset->useful_life_years,
             'business_share' => (int) $asset->business_share,
             'scope' => $asset->scope,
             'method' => $asset->method,

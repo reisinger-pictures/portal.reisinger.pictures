@@ -94,6 +94,15 @@ final class EaAssetCarryOver
      */
     private function planRow(EaAsset $asset, int $targetYear): ?array
     {
+        $kind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
+
+        // D-128: Grund und Boden hat keinen AfA-Plan; ein Jahreswechsel legt
+        // dort nie eine Zeile an. Gebäude folgen ihrem festen Jahressatz und
+        // laufen nicht über die Nutzungsdauer hinaus fort.
+        if ($kind === EaAsset::KIND_LAND) {
+            return null;
+        }
+
         $purchaseYear = (int) $asset->purchase_date->format('Y');
         $month = (int) $asset->purchase_date->format('n');
         $cost = (int) $asset->cost_cents;
@@ -119,13 +128,17 @@ final class EaAssetCarryOver
             ];
         }
 
-        $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
-            ? $this->calculator->degressivePlan($cost, $life, (int) $asset->degressive_rate, $month)
-            : $this->calculator->linearPlan($cost, $life, $month);
+        if ($kind === EaAsset::KIND_BUILDING) {
+            $plan = $this->calculator->buildingPlan($cost, (int) $asset->building_rate_per_10000, $month);
+        } else {
+            $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
+                ? $this->calculator->degressivePlan($cost, $life, (int) $asset->degressive_rate, $month)
+                : $this->calculator->linearPlan($cost, $life, $month);
+        }
 
         $row = $plan[$targetYear - $purchaseYear] ?? null;
 
-        if ($row === null && $this->isPrivate($asset)) {
+        if ($row === null && $kind === EaAsset::KIND_MOVABLE && $this->isPrivate($asset)) {
             return $this->privateContinuationRow($asset, $targetYear);
         }
 

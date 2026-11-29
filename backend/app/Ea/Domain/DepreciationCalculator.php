@@ -158,6 +158,62 @@ final class DepreciationCalculator
     }
 
     /**
+     * D-128 (#151): Gebäude werden linear mit einem festen Jahressatz
+     * abgeschrieben. Der Satz ist die Vorgabe; die Zahl der Jahreszeilen
+     * ergibt sich daraus (2,5 % → 40 Jahre, 1,5 % → 67 Jahre mit Rest im
+     * letzten Jahr). So entsteht kein erfundenes ganzzahliges Nutzungsjahr als
+     * Ersatz für den Prozentsatz.
+     */
+    public function isBuildingRateValid(int $ratePer10000): bool
+    {
+        return in_array($ratePer10000, [150, 250], true);
+    }
+
+    public function buildingPlanYears(int $ratePer10000): int
+    {
+        if (! $this->isBuildingRateValid($ratePer10000)) {
+            throw new InvalidArgumentException(sprintf('Gebäudesatz außerhalb 1,5 %% / 2,5 %%: %d Basispunkte.', $ratePer10000));
+        }
+
+        return intdiv(10000 + $ratePer10000 - 1, $ratePer10000);
+    }
+
+    /**
+     * D-128 (#151): linearer Gebäudeplan über den festen Jahressatz auf die
+     * historischen Anschaffungs-/Herstellungskosten. Das Anschaffungsjahr
+     * trägt wie bei EUE-049 den halben Jahressatz ab Juli; das letzte Jahr
+     * schreibt den Rest bis auf den Erinnerungswert von 0,01 € ab.
+     *
+     * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int}>
+     */
+    public function buildingPlan(int $costCents, int $ratePer10000, int $acquisitionMonth): array
+    {
+        $years = $this->buildingPlanYears($ratePer10000);
+        $annual = Money::applyShare($costCents, bcdiv((string) $ratePer10000, '10000', 8));
+        $firstYear = $acquisitionMonth >= 7 ? Money::applyShare($annual, '0.5') : $annual;
+
+        $plan = [];
+        $book = $costCents;
+
+        for ($year = 1; $year <= $years; $year++) {
+            $planned = $year === 1 ? $firstYear : $annual;
+            $depreciation = $year === $years
+                ? max($book - 1, 0)
+                : min($planned, max($book - 1, 0));
+
+            $book -= $depreciation;
+            $plan[] = [
+                'year' => $year,
+                'method' => self::METHOD_LINEAR,
+                'depreciation_cents' => $depreciation,
+                'book_value_cents' => $book,
+            ];
+        }
+
+        return $plan;
+    }
+
+    /**
      * DEG-001 … DEG-010: degressiver Plan, optional mit einmaligem Wechsel
      * zur linearen AfA ab dem angegebenen Jahr (Restbuchwert auf die
      * Restjahre verteilt). Das letzte Jahr schreibt den Rest ab (DEG-004).

@@ -18,11 +18,26 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * `scope` (`business` ab 50 %, sonst `private`). Die Methode ist linear oder degressiv;
  * ein Wechsel zur linearen AfA wird als Jahresplan (`ea_asset_years`)
  * festgehalten und ist nur einmal zulässig.
+ *
+ * D-128 (#151): `asset_kind` unterscheidet bewegliche Güter (`movable`, der
+ * Default und damit der Altbestand), Gebäude (`building`, linear mit 2,5 %
+ * oder 1,5 % pro Jahr) und Grund und Boden (`land`, ohne Nutzungsdauer,
+ * Kennzahl und AfA-Plan).
  */
 class EaAsset extends Model
 {
+    public const KIND_MOVABLE = 'movable';
+
+    public const KIND_BUILDING = 'building';
+
+    public const KIND_LAND = 'land';
+
+    /** D-128: die beiden gesetzlichen Gebäudesätze in Basispunkten. */
+    public const BUILDING_RATES_PER_10000 = [150, 250];
+
     protected $fillable = [
         'brand', 'name', 'invoice_no', 'supplier', 'purchase_date', 'cost_cents',
+        'asset_kind', 'building_rate_per_10000',
         'useful_life_years', 'business_share', 'scope', 'ea_asset_group_id', 'method', 'degressive_rate',
         'category', 'is_private_investment', 'switched_to_linear_at',
         'switch_reason', 'status', 'disposed_on', 'disposal_proceeds_cents', 'notes',
@@ -35,6 +50,8 @@ class EaAsset extends Model
         'purchase_date' => 'date',
         'disposed_on' => 'date',
         'cost_cents' => 'integer',
+        'asset_kind' => 'string',
+        'building_rate_per_10000' => 'integer',
         'useful_life_years' => 'integer',
         'business_share' => 'integer',
         'scope' => 'string',

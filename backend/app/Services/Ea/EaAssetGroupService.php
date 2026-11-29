@@ -214,6 +214,23 @@ final class EaAssetGroupService
 
         $annual = 0;
         foreach ($members as $member) {
+            $kind = $member->asset_kind ?? EaAsset::KIND_MOVABLE;
+
+            // D-128: Grund und Boden hat keine fiktive AfA; Gebäude folgen
+            // ihrem festen Jahressatz statt einer Nutzungsdauer.
+            if ($kind === EaAsset::KIND_LAND) {
+                continue;
+            }
+
+            if ($kind === EaAsset::KIND_BUILDING) {
+                $annual += Money::applyShare(
+                    (int) $member->cost_cents,
+                    bcdiv((string) (int) $member->building_rate_per_10000, '10000', 8),
+                );
+
+                continue;
+            }
+
             $life = (int) $member->useful_life_years;
             if ($life > 0) {
                 $annual += Money::divideCents((int) $member->cost_cents, $life);
