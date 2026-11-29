@@ -355,20 +355,23 @@ class EaEntryController extends Controller
         }
 
         $kindType = $row['kind_type'] ?? $row['category'] ?? $row['description'] ?? 'Buchung';
+        $direction = $this->parseCsvDirection($row['direction'] ?? '');
         $category = $row['category'] ?? null;
         if ($category !== null && ! isset($row['kind_type'])) {
             // D-110: die englische Spalte `category` benennt die Art. Ein
             // Legacy-Name wird über den Katalog auf den kanonischen Namen
             // aufgelöst, bevor validateEntry die Kategorie prüft; der rohe
             // Alias wäre sonst ein 422 gegen die abgeleitete Kategorie.
-            $category = $this->catalogueKind((string) $kindType)['type'] ?? $category;
+            // D-115: bei einer in beiden Listen geführten Art entscheidet
+            // auch hier die CSV-Richtung.
+            $category = $this->catalogueKind((string) $kindType, $direction)['type'] ?? $category;
         }
 
         return [
             'year' => $year,
             'month' => $month,
             'day' => $day,
-            'direction' => $this->parseCsvDirection($row['direction'] ?? ''),
+            'direction' => $direction,
             // D-107: die CSV-Spalte „Kategorie" benennt die Art. Ein
             // mitgelieferter `category`-Wert wird von validateEntry gegen die
             // daraus abgeleitete Kategorie geprüft, nie als Freitext übernommen.
@@ -544,7 +547,11 @@ class EaEntryController extends Controller
         // lesbar, aber neue API-Schreibpfade fallen closed. Die Kategorie und
         // — falls nicht ausdrücklich übermittelt — die Kennzahl kommen aus
         // genau dieser Zeile, nicht aus dem Freitext oder dem Fallback 9230.
-        $kind = $this->catalogueKind((string) $data['kind_type']);
+        // D-114/D-115: „Leistungstausch" steht in beiden Listen. Der
+        // Schreibpfad löst die Art in der gesendeten Richtung auf, statt sie
+        // als mehrdeutig abzulehnen; eine nur in der Gegenrichtung definierte
+        // Art bleibt weiterhin ein direction-Fehler (siehe unten).
+        $kind = $this->catalogueKind((string) $data['kind_type'], (string) $data['direction']);
 
         if ($kind === null) {
             throw ValidationException::withMessages([
@@ -604,13 +611,14 @@ class EaEntryController extends Controller
      * neben den gepflegten Namen auch überlieferte Aliase (z. B.
      * „Laptop 40% privat" → „Laptop") eindeutig auf; mehrdeutige oder
      * unbekannte Namen liefern null und werden vom Aufrufer als 422 abgelehnt.
-     * Gespeichert wird der kanonische Name als Namens-Snapshot.
+     * Gespeichert wird der kanonische Name als Namens-Snapshot. Bei einer in
+     * beiden Listen geführten Art entscheidet die gesendete Richtung.
      *
      * @return array{direction: string, type: string, e1a: string|null}|null
      */
-    private function catalogueKind(string $kindType): ?array
+    private function catalogueKind(string $kindType, string $direction): ?array
     {
-        return $this->kinds->resolveKind($kindType);
+        return $this->kinds->resolveKind($kindType, $direction);
     }
 
     /**

@@ -5,7 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import useSWR from 'swr';
-import { createEaAsset, type EaAssetComparison, type EaCreateAssetPayload } from '../../../logic/useEa';
+import { createEaAsset, useEaKinds, type EaAssetComparison, type EaCreateAssetPayload } from '../../../logic/useEa';
 import {
     DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
     eaProjectionKey,
@@ -118,10 +118,17 @@ export default function EaAssetCreateDialog({
     // #121: the catalogue suggestion prefills the AfA category — until the user
     // edits the field themselves, a later suggestion keeps it in sync.
     const [categoryEdited, setCategoryEdited] = useState(false);
+    // D-110: ebenso bleibt eine manuell gepflegte Nutzungsdauer stehen; nur eine
+    // unberührte Eingabe übernimmt die Vorgabe der gewählten AfA-Kategorie.
+    const [lifeEdited, setLifeEdited] = useState(false);
     const appliedSuggestion = useRef<string | null>(null);
+    const kinds = useEaKinds();
     const schema = createSchema();
     const today = todayIso();
     const defaultPurchaseDate = prefill?.purchase_date ?? `${year}-01-01`;
+    // Eine übernommene Nutzungsdauer aus dem anderen Verzeichnis hat Vorrang
+    // vor der Vorgabe der Art-Liste.
+    const prefilledLife = prefill?.useful_life_years;
     const {register, control, getValues, setValue, handleSubmit,
         formState: {errors, isValid, touchedFields, isSubmitted}} = useForm<CreateFormValues>({
         resolver: zodResolver(schema),
@@ -220,6 +227,25 @@ export default function EaAssetCreateDialog({
         if (current === suggestedCategory) return;
         setValue('category', suggestedCategory, {shouldValidate: true});
     }, [appliedSuggestion, categoryEdited, getValues, setValue, suggestedCategory]);
+
+    /**
+     * D-110: die Art-Liste des Brands trägt je AfA-Kategorie eine Vorgabe-
+     * Nutzungsdauer. Der Vergleich läuft getrimmt und ohne Groß-/
+     * Kleinschreibung, weil eine getippte Kategorie denselben Namen meint.
+     */
+    useEffect(() => {
+        // Eine übernommene oder selbst gepflegte Nutzungsdauer gewinnt immer.
+        if (lifeEdited || prefilledLife !== undefined) return;
+        const key = category.trim().toLowerCase();
+        if (key === '') return;
+        const kind = (kinds.data?.expense ?? []).find(
+            (candidate) => candidate.type.trim().toLowerCase() === key,
+        );
+        const defaultLife = kind?.default_life_years ?? null;
+        if (defaultLife === null) return;
+        if (Number(getValues('usefulLife')) === defaultLife) return;
+        setValue('usefulLife', String(defaultLife), {shouldValidate: true});
+    }, [category, getValues, kinds.data, lifeEdited, prefilledLife, setValue]);
 
     const draft = (): EaCreateAssetPayload => {
         const values = getValues();
@@ -327,7 +353,8 @@ export default function EaAssetCreateDialog({
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Nutzungsdauer (Jahre)</Trans></span>
-                        <input type="number" min={2} max={99} className="input input-bordered" {...register('usefulLife')} required />
+                        <input type="number" min={2} max={99} className="input input-bordered"
+                            {...register('usefulLife', {onChange: () => setLifeEdited(true)})} required />
                         {showError('usefulLife') && errors.usefulLife && <span className="text-error text-xs mt-1">{errors.usefulLife.message}</span>}
                     </label>
                     <label className="form-control">

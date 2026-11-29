@@ -161,14 +161,13 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         mode: 'onChange',
     });
 
-    // D-107: eine Kategorie ist der Katalogname. Die Kennzahl und der
-    // Standardanteil werden lesend aus derselben Katalogzeile abgeleitet.
+    // D-107: eine Kategorie ist der Katalogname. Die Kennzahl und die
+    // Bezeichnung werden lesend aus derselben Katalogzeile abgeleitet.
     const kindTypeValue = useWatch({control, name: 'kindType'}) ?? '';
     const categoryValue = useWatch({control, name: 'category'}) ?? '';
     const selectedKind = kindOptions.find((candidate) => candidate.type === kindTypeValue);
     const selectedCode = kzFromE1a(selectedKind?.e1a);
     const selectedName = catalogName(selectedKind?.e1a);
-    const selectedShare = selectedKind?.share_percent ?? 100;
     const codeText = selectedCode ?? t`ohne KZ`;
     const needsWebConfirmation = selectedCode === '9100';
     const categoryMismatch = kindTypeValue.trim() !== '' && categoryValue.trim() !== kindTypeValue.trim();
@@ -282,9 +281,16 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             {errors.kindType && <span className="text-error text-xs mt-1">{errors.kindType.message}</span>}
                         </label>
                         <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
+                            {/*
+                              * Eine gespeicherte Artenliste normalisiert `e1a` auf den bare
+                              * Code (EaKindService::canonicalKz) — dann ist `selectedName`
+                              * leer und die KZ-only-Form verhindert ein hängendes "→ 9190 · ".
+                              */}
                             {selectedKind
-                                ? <Trans>→ {codeText} · {selectedName} · {selectedShare} %</Trans>
-                                : <Trans>Kennzahl und Standardanteil erscheinen nach der Auswahl.</Trans>}
+                                ? (selectedName === ''
+                                    ? <Trans>→ {codeText}</Trans>
+                                    : <Trans>→ {codeText} · {selectedName}</Trans>)
+                                : <Trans>Kennzahl und Bezeichnung erscheinen nach der Auswahl.</Trans>}
                         </span>
                         {/* Der gespeicherte Namens-Snapshot bleibt erhalten, bis er ausdrücklich übernommen wird. */}
                         <input type="hidden" {...register('category')}/>

@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Models\Setting;
 use App\Services\Ea\EaKindService;
 use App\Services\SettingResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * EAR · GET/PUT /management/ea/kinds (Portal #80/#81).
@@ -32,38 +33,43 @@ class EaKindApiTest extends EaBookkeepingTestCase
             ->getJson('/api/management/ea/kinds')
             ->assertOk()
             ->assertJsonCount(39, 'expense')
-            ->assertJsonCount(9, 'income')
+            ->assertJsonCount(10, 'income')
             ->assertJsonPath('expense.0.type', 'Wareneinkäufe')
             ->assertJsonPath('expense.0.e1a', '9100 - Waren');
     }
 
     /**
-     * Zusätzliche gepinnte Vorgaben: die Arten fehlen im Cleanroom-Artefakt,
-     * werden aber als Default ausgeliefert. Reise-Arten tragen 9160, die
-     * Einlage-Arten bleiben ohne erfundene Kennzahl (Journal-Fallback 9230).
+     * Zusätzliche gepinnte Vorgaben (D-114): die Arten fehlen im
+     * Cleanroom-Artefakt, werden aber als Default ausgeliefert. Reise-Arten
+     * tragen 9160; die drei Einlage-Arten sind ausdrücklich auf 9040 mit
+     * 60 % Betriebsanteil gemappt und fallen nicht mehr auf 9230/100 % zurück.
+     * Leistungstausch existiert zusätzlich als Einnahmeart.
      */
     public function test_the_additional_pinned_expense_kinds_are_served_as_defaults(): void
     {
         $token = $this->tokenFor();
 
-        $kinds = $this->withHeaders($this->bearer($token))
+        $lists = $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/kinds')
             ->assertOk()
-            ->json('expense');
-
-        $byType = array_column($kinds, null, 'type');
+            ->json();
+        $byType = array_column($lists['expense'], null, 'type');
 
         foreach ([
-            'Reisen/Diäten' => '9160',
-            'Nächtigung' => '9160',
-            'Sacheinlagen' => null,
-            'Nutzungseinlagen' => null,
-            'Leistungstausch' => null,
-        ] as $type => $e1a) {
+            'Reisen/Diäten' => ['9160', null],
+            'Nächtigung' => ['9160', null],
+            'Sacheinlagen' => ['9040', 60],
+            'Nutzungseinlagen' => ['9040', 60],
+            'Leistungstausch' => ['9040', 60],
+        ] as $type => [$e1a, $share]) {
             $this->assertArrayHasKey($type, $byType);
             $this->assertSame($e1a, $byType[$type]['e1a']);
-            $this->assertNull($byType[$type]['share_percent']);
+            $this->assertSame($share, $byType[$type]['share_percent']);
         }
+
+        $incomeByType = array_column($lists['income'], null, 'type');
+        $this->assertArrayHasKey('Leistungstausch', $incomeByType);
+        $this->assertSame('9040', $incomeByType['Leistungstausch']['e1a']);
     }
 
     public function test_super_admin_saves_kinds_and_the_reference_endpoint_exposes_them(): void
@@ -210,6 +216,157 @@ class EaKindApiTest extends EaBookkeepingTestCase
                 'income' => [],
             ])
             ->assertUnprocessable();
+    }
+
+    /**
+     * Vorgabe-Nutzungsdauer je Kategorie: ein gespeicherter Wert kommt als
+     * ganze Zahl zurück, auch für E1B-Kennzahlen (`E1B 9500`) — dort wird das
+     * Präfix nur für die AfA-Prüfung abgestreift, gespeichert bleibt es.
+     */
+    public function test_default_life_years_roundtrip_through_put_and_get(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/kinds', [
+                'expense' => [
+                    ['type' => 'Kamerazubehör', 'e1a' => '9130 - Anlagegüter', 'share_percent' => null, 'default_life_years' => 7],
+                    ['type' => 'Fahrzeug', 'e1a' => 'E1B 9500', 'share_percent' => null, 'default_life_years' => 9],
+                ],
+                'income' => [
+                    ['type' => 'Workshop', 'e1a' => '9040 - Betriebseinnahmen', 'share_percent' => null, 'default_life_years' => null],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('expense.0.default_life_years', 7)
+            ->assertJsonPath('expense.1.default_life_years', 9)
+            ->assertJsonPath('income.0.default_life_years', null);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/kinds')
+            ->assertOk();
+
+        $this->assertSame([7, 9], array_column($response->json('expense'), 'default_life_years'));
+        $this->assertSame('9130', $response->json('expense.0.e1a'));
+        $this->assertSame('E1B 9500', $response->json('expense.1.e1a'));
+    }
+
+    /** Eine Nutzungsdauer ist nur an AfA-Kennzahlen sinnvoll, nicht an jeder Ausgabe. */
+    public function test_default_life_years_on_a_non_afa_expense_kind_is_rejected(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+
+        foreach (['9100 - Waren', null] as $e1a) {
+            $response = $this->withHeaders($this->bearer($token))
+                ->putJson('/api/management/ea/kinds', [
+                    'expense' => [['type' => 'Waren', 'e1a' => $e1a, 'share_percent' => null, 'default_life_years' => 5]],
+                    'income' => [['type' => 'Workshop', 'e1a' => null, 'share_percent' => null]],
+                ])
+                ->assertUnprocessable();
+
+            $this->assertSame(
+                'expense[0].default_life_years: eine Vorgabe-Nutzungsdauer ist nur bei AfA-Kennzahlen (9130, 9134, 9135, 9500) zulässig.',
+                $response->json('message'),
+            );
+        }
+
+        $this->assertDatabaseMissing('settings', ['key' => EaKindService::SETTING_KEY]);
+    }
+
+    /**
+     * Auch eine AfA-Kennzahl macht aus einer Einnahme kein Anlagegut: die
+     * Richtung entscheidet, nicht nur der Code.
+     */
+    public function test_default_life_years_on_an_income_kind_is_rejected(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/kinds', [
+                'expense' => [['type' => 'Wareneinkäufe', 'e1a' => '9100 - Waren', 'share_percent' => null]],
+                'income' => [['type' => 'Vermietung', 'e1a' => 'E1B 9135', 'share_percent' => null, 'default_life_years' => 5]],
+            ])
+            ->assertUnprocessable();
+
+        $this->assertSame(
+            'income[0].default_life_years: eine Vorgabe-Nutzungsdauer ist nur bei AfA-Kennzahlen (9130, 9134, 9135, 9500) zulässig.',
+            $response->json('message'),
+        );
+        $this->assertDatabaseMissing('settings', ['key' => EaKindService::SETTING_KEY]);
+    }
+
+    /** @return array<string, array{0: mixed}> */
+    public static function invalidDefaultLifeProvider(): array
+    {
+        return [
+            'below minimum' => [1],
+            'above maximum' => [100],
+            'zero' => [0],
+            'negative' => [-5],
+            'numeric string' => ['7'],
+            'fraction' => [7.5],
+            'boolean' => [true],
+        ];
+    }
+
+    #[DataProvider('invalidDefaultLifeProvider')]
+    public function test_default_life_years_must_be_a_whole_number_between_2_and_99(mixed $life): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->putJson('/api/management/ea/kinds', [
+                'expense' => [['type' => 'Kamerazubehör', 'e1a' => '9130 - Anlagegüter', 'share_percent' => null, 'default_life_years' => $life]],
+                'income' => [['type' => 'Workshop', 'e1a' => null, 'share_percent' => null]],
+            ])
+            ->assertUnprocessable();
+
+        $this->assertSame(
+            'expense[0].default_life_years muss eine ganze Zahl zwischen 2 und 99 sein oder null.',
+            $response->json('message'),
+        );
+        $this->assertDatabaseMissing('settings', ['key' => EaKindService::SETTING_KEY]);
+    }
+
+    /** Gepinnte Vorgaben tragen keine erfundene Nutzungsdauer. */
+    public function test_pinned_defaults_carry_no_invented_default_life_years(): void
+    {
+        $token = $this->tokenFor();
+
+        $lists = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/kinds')
+            ->assertOk()
+            ->json();
+
+        foreach (array_merge($lists['expense'], $lists['income']) as $row) {
+            $this->assertArrayHasKey('default_life_years', $row);
+            $this->assertNull($row['default_life_years']);
+        }
+    }
+
+    /** Legacy-Zeilen ohne den Schlüssel lesen als null: fail soft beim Lesen, streng beim Schreiben. */
+    public function test_legacy_saved_rows_without_the_key_read_as_null(): void
+    {
+        Setting::create([
+            'key' => EaKindService::SETTING_KEY,
+            'brand' => 'rp',
+            'value' => json_encode([
+                'expense' => [['type' => 'Altbestand', 'e1a' => '9130 - Anlagegüter', 'share_percent' => null]],
+                'income' => [['type' => 'Alte Einnahme', 'e1a' => null, 'share_percent' => null]],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/kinds')
+            ->assertOk()
+            ->assertJsonPath('expense.0.type', 'Altbestand')
+            ->assertJsonPath('expense.0.default_life_years', null)
+            ->assertJsonPath('income.0.default_life_years', null);
+
+        $this->assertArrayHasKey('default_life_years', $response->json('expense.0'));
+        $this->assertArrayHasKey('default_life_years', $response->json('income.0'));
     }
 
     public function test_the_same_kind_may_exist_in_both_directions(): void

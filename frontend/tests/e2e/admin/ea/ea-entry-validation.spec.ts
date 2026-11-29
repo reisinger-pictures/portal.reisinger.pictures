@@ -82,8 +82,11 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
             await expect(save).toBeDisabled();
 
             await dialog.getByLabel('Kategorie').selectOption({label: 'Software'});
+            // Eine gespeicherte Artenliste normalisiert die Art auf den bare KZ-Code,
+            // deshalb ist nur "→ 9190" stabil (der Bezeichnungsteil entfällt dann).
+            // Saved kind lists normalise the label away; the KZ prefix is the invariant.
             await expect(dialog.getByTestId('ea-kind-details'))
-                .toContainText('→ 9190 · Provisionen und Lizenzen · 100 %');
+                .toContainText('→ 9190');
             await expect(save).toBeEnabled();
             await save.click();
             await expect(dialog).toHaveCount(0);
@@ -145,8 +148,12 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107/D-108)', () => {
             const dialog = main.getByRole('dialog', {name: 'Neue Einnahme'});
 
             await dialog.getByLabel('Kategorie').selectOption({label: 'Vermietung Einnahmen'});
+            // Der Bezeichnungsteil entfällt, sobald der Brand seine Artenliste
+            // gespeichert hat (die abgeleiteten KZ werden auf bare Codes normalisiert).
+            // Die fachliche Invariante ist der E1B-Präfix, nicht das Label.
+            // Saved kind lists normalise the label away; the KZ prefix is the invariant.
             await expect(dialog.getByTestId('ea-kind-details'))
-                .toContainText('→ E1B 9460 · Mieteinnahmen · 100 %');
+                .toContainText('→ E1B 9460');
             await expect(dialog.getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
             await dialog.getByLabel('Betrag (€)').fill('500');
             await dialog.getByLabel('Belegnummer').fill(receipt);

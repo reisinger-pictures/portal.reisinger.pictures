@@ -36,6 +36,7 @@ import EaCorrectionDialog from './ea/EaCorrectionDialog';
 import EaHoursPanel from './ea/EaHoursPanel';
 import EaIncomeTaxPanel from './ea/EaIncomeTaxPanel';
 import EaKindsSettingsPanel from './ea/EaKindsSettingsPanel';
+import EaLeistungstauschDialog from './ea/EaLeistungstauschDialog';
 import EaInvoiceDialog from './ea/EaInvoiceDialog';
 import EaMonthEigenbelegDialog from './ea/EaMonthEigenbelegDialog';
 import EaMonthPanel from './ea/EaMonthPanel';
@@ -297,6 +298,8 @@ export default function ManagementEaView() {
     const [searchParams, setSearchParams] = useSearchParams();
     /** D-95: one dedicated dialog per booking type, never a generic booking form. */
     const [entryDialogDirection, setEntryDialogDirection] = useState<'income' | 'expense' | null>(null);
+    /** D-115: a barter is its own booking type with its own dialog. */
+    const [isLeistungstauschOpen, setIsLeistungstauschOpen] = useState(false);
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
     const [isMonthEigenbelegOpen, setIsMonthEigenbelegOpen] = useState(false);
@@ -651,6 +654,7 @@ export default function ManagementEaView() {
                                 onRetry={() => void entries.mutate()}
                                 onCreateExpense={() => setEntryDialogDirection('expense')}
                                 onCreateIncome={() => setEntryDialogDirection('income')}
+                                onCreateLeistungstausch={() => setIsLeistungstauschOpen(true)}
                                 onCreateInvoice={() => setIsInvoiceDialogOpen(true)}
                                 onCorrect={setCorrectionEntry}
                             />
@@ -765,6 +769,16 @@ export default function ManagementEaView() {
                             entries={allEntries}
                             reference={reference.data}
                             onClose={() => setEntryDialogDirection(null)}
+                            onCreated={reloadAll}
+                        />
+                    )}
+                    {isLeistungstauschOpen && (
+                        <EaLeistungstauschDialog
+                            year={year}
+                            month={month}
+                            entries={allEntries}
+                            reference={reference.data}
+                            onClose={() => setIsLeistungstauschOpen(false)}
                             onCreated={reloadAll}
                         />
                     )}

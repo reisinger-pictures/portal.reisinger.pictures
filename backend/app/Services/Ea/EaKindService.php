@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Domain\DepreciationCalculator;
+use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\KzCatalogue;
 use App\Ea\Reference\ReferenceTables;
 use App\Services\SettingResolver;
@@ -17,14 +19,18 @@ use JsonException;
  *
  * Die gepinnten Referenztabellen bleiben unverändert und liefern den Fallback
  * für Brands ohne eigene Liste; ergänzt werden nur die zusätzlichen gepinnten
- * Ausgaben-Vorgaben aus {@see self::EXTRA_EXPENSE_DEFAULTS}. Sobald ein Brand
+ * Ausgaben-Vorgaben aus {@see self::EXTRA_EXPENSE_DEFAULTS} und die
+ * Einnahme-Vorgabe aus {@see self::EXTRA_INCOME_DEFAULTS}. Sobald ein Brand
  * unter `ea_kinds` speichert, ist seine gespeicherte Liste die vollständige,
  * autoritative Wunschliste: sie ersetzt die Vorgabe, statt sie zu ergänzen —
  * dasselbe Prinzip wie im `DatabaseSeeder`, dessen gespeicherte Werte die
  * gepinnten Werte überstimmen.
  * Gelesen wird über den `SettingResolver`, damit die Brand-Isolation nicht im
  * Katalog dupliziert werden muss. Anteile sind ganze Prozentzahlen in
- * 5-%-Schritten, Geld kommt hier nicht vor.
+ * 5-%-Schritten, Geld kommt hier nicht vor. Seit D-113 trägt jede Zeile
+ * zusätzlich `default_life_years` (ganze Jahre 2–99 oder null); der Wert ist
+ * nur bei Ausgabenarten mit AfA-Kennzahl zulässig und belegt beim Anlegen
+ * eines Anlageguts die Nutzungsdauer vor.
  *
  * D-110: die gepinnten Namen werden erst in dieser Schicht bereinigt — ein
  * Suffix wie „Laptop 40% privat" wird zum eigenen Feld `share_percent = 60`
@@ -50,19 +56,50 @@ class EaKindService
      * Referenzartefakt (`ReferenceTablesData`); das Artefakt bleibt unverändert. Die
      * Liste gilt nur als Default, wenn der Brand keine eigene Liste gespeichert
      * hat — eine gespeicherte Brand-Liste bleibt vollständig autoritativ.
-     * Zuordnungen: `9160` ist im Artefakt als Reise-Kennzahl belegt; die drei
-     * Einlage-Arten haben keine erfundene Kennzahl und fallen wie jede
-     * unzugeordnete Ausgabe auf `9230` zurück.
+     * `9160` ist im Artefakt als Reise-Kennzahl belegt. D-114 pinnt die
+     * Einlage-Arten ausdrücklich auf `9040` mit 60 % Betriebsanteil: ohne
+     * Zuordnung fielen sie still auf den Ausgaben-Fallback `9230` und den
+     * pauschalen 100-%-Anteil zurück.
      *
      * @var list<array{type: string, e1a: string|null, share_percent: int|null}>
      */
     private const EXTRA_EXPENSE_DEFAULTS = [
         ['type' => 'Reisen/Diäten', 'e1a' => '9160', 'share_percent' => null],
         ['type' => 'Nächtigung', 'e1a' => '9160', 'share_percent' => null],
-        ['type' => 'Sacheinlagen', 'e1a' => null, 'share_percent' => null],
-        ['type' => 'Nutzungseinlagen', 'e1a' => null, 'share_percent' => null],
-        ['type' => 'Leistungstausch', 'e1a' => null, 'share_percent' => null],
+        ['type' => 'Sacheinlagen', 'e1a' => '9040', 'share_percent' => 60],
+        ['type' => 'Nutzungseinlagen', 'e1a' => '9040', 'share_percent' => 60],
+        ['type' => 'Leistungstausch', 'e1a' => '9040', 'share_percent' => 60],
     ];
+
+    /**
+     * Leistungstausch ist immer Einnahme **und** Ausgabe (D-114) und deshalb
+     * in beiden gepinnten Listen vorhanden. Die Richtung kommt weiterhin aus
+     * der Buchung; `directionFor()` lässt die Art bei Mehrdeutigkeit bewusst
+     * unentschieden (fail closed).
+     *
+     * @var list<array{type: string, e1a: string|null, share_percent: int|null}>
+     */
+    private const EXTRA_INCOME_DEFAULTS = [
+        ['type' => 'Leistungstausch', 'e1a' => '9040', 'share_percent' => null],
+    ];
+
+    /**
+     * EUE-053: die zulässigen AfA-Kennzahlen, einmal je Instanz aus dem
+     * gepinnten Regeltext aufgelöst.
+     *
+     * @var list<string>|null
+     */
+    private ?array $afaCodesMemo = null;
+
+    /**
+     * Markenbezogene Liste, damit eine Serie von Anlagegütern nicht je Zeile
+     * dieselbe settings-Abfrage ausführt. `save()` leert den Cache; der Key
+     * ist der Brand, weil der Service innerhalb eines Prozesses für mehrere
+     * Marken verwendet werden kann.
+     *
+     * @var array<string, array{expense: list<array<string, mixed>>, income: list<array<string, mixed>>}>
+     */
+    private array $listsMemo = [];
 
     public function __construct(private readonly SettingResolver $resolver) {}
 
@@ -74,16 +111,21 @@ class EaKindService
      * hier nie enthalten.
      *
      * @return array{
-     *     expense: list<array{type: string, e1a: string|null, share_percent: int|null}>,
-     *     income: list<array{type: string, e1a: string|null, share_percent: int|null}>
+     *     expense: list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years: int|null}>,
+     *     income: list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years: int|null}>
      * }
      */
     public function lists(): array
     {
+        $brand = BrandRegistry::currentOrDefault()->value;
+        if (isset($this->listsMemo[$brand])) {
+            return $this->listsMemo[$brand];
+        }
+
         $tables = ReferenceTables::load();
         $defaults = [
             'expense' => $this->cleanDefaults(array_merge($tables->expenseKinds(), self::EXTRA_EXPENSE_DEFAULTS)),
-            'income' => $this->cleanDefaults($tables->incomeKinds()),
+            'income' => $this->cleanDefaults(array_merge($tables->incomeKinds(), self::EXTRA_INCOME_DEFAULTS)),
         ];
         $stored = $this->storedLists();
 
@@ -93,16 +135,23 @@ class EaKindService
             $rows = $stored[$direction] ?? $defaults[$direction];
 
             $lists[$direction] = array_values(array_map(
-                static fn (array $row): array => [
-                    'type' => (string) ($row['type'] ?? ''),
-                    'e1a' => $row['e1a'] ?? null,
-                    'share_percent' => $row['share_percent'] ?? null,
-                ],
+                static function (array $row): array {
+                    $life = $row['default_life_years'] ?? null;
+
+                    return [
+                        'type' => (string) ($row['type'] ?? ''),
+                        'e1a' => $row['e1a'] ?? null,
+                        'share_percent' => $row['share_percent'] ?? null,
+                        // Legacy-Zeilen ohne den Schlüssel lesen als null;
+                        // geschrieben wird strikt über validateRows().
+                        'default_life_years' => is_int($life) ? $life : null,
+                    ];
+                },
                 $rows,
             ));
         }
 
-        return $lists;
+        return $this->listsMemo[$brand] = $lists;
     }
 
     /**
@@ -111,8 +160,8 @@ class EaKindService
      * lässt den überlieferten Wert stehen — ein geratenes Feld wäre schlimmer
      * als der gepinnte Wert.
      *
-     * @param  list<array{type: string, e1a: string|null, share_percent: int|null}>  $rows
-     * @return list<array{type: string, e1a: string|null, share_percent: int|null}>
+     * @param  list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years?: int|null}>  $rows
+     * @return list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years: null}>
      */
     private function cleanDefaults(array $rows): array
     {
@@ -134,6 +183,9 @@ class EaKindService
                 'type' => $type,
                 'e1a' => $row['e1a'] ?? null,
                 'share_percent' => $share,
+                // Gepinnte Vorgaben tragen keine Nutzungsdauer; ein geratener
+                // Wert wäre schlimmer als gar keiner.
+                'default_life_years' => null,
             ];
         }, $rows);
     }
@@ -164,9 +216,14 @@ class EaKindService
      * Alias ist nur ein Nachschlageeintrag für Altdaten und CSV-Zeilen, kein
      * Listeneintrag und keine Wiederherstellung einer entfernten Art.
      *
+     * D-114/D-115: steht eine Art in beiden Listen („Leistungstausch"), ist
+     * sie ohne Richtung bewusst mehrdeutig. Ein Schreibpfad mit bekannter
+     * Richtung übergibt sie und erhält genau die Zeile dieser Richtung; die
+     * Richtung bleibt damit Teil der Buchung und wird nicht geraten.
+     *
      * @return array{direction: string, type: string, e1a: string|null}|null
      */
-    public function resolveKind(string $kindType): ?array
+    public function resolveKind(string $kindType, ?string $preferredDirection = null): ?array
     {
         $key = $this->key($kindType);
 
@@ -191,7 +248,19 @@ class EaKindService
         }
 
         if ($matches !== []) {
-            return count($matches) === 1 ? $matches[0] : null;
+            if (count($matches) === 1) {
+                return $matches[0];
+            }
+
+            if ($preferredDirection !== null) {
+                foreach ($matches as $match) {
+                    if ($match['direction'] === $preferredDirection) {
+                        return $match;
+                    }
+                }
+            }
+
+            return null;
         }
 
         // Alte Namen stehen nur im gepinnten Artefakt, nie in `lists()`.
@@ -258,6 +327,8 @@ class EaKindService
             self::SETTING_KEY,
             json_encode($normalized, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
         );
+        // Die folgende Antwort muss die gerade gespeicherten Listen sehen.
+        $this->listsMemo = [];
     }
 
     /**
@@ -312,7 +383,7 @@ class EaKindService
 
     /**
      * @param  list<mixed>  $rows
-     * @return list<array{type: string, e1a: string|null, share_percent: int|null}>
+     * @return list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years: int|null}>
      */
     private function validateRows(array $rows, string $direction): array
     {
@@ -378,10 +449,32 @@ class EaKindService
                 );
             }
 
+            $life = $row['default_life_years'] ?? null;
+
+            if ($life !== null) {
+                if (! is_int($life) || $life < 2 || $life > 99) {
+                    throw new InvalidArgumentException(
+                        sprintf('%s.default_life_years muss eine ganze Zahl zwischen 2 und 99 sein oder null.', $label)
+                    );
+                }
+
+                // Eine Vorgabe-Nutzungsdauer ist nur dort sinnvoll, wo die
+                // Buchungsart eine Anlagegut-Kennzahl trägt; alles andere
+                // landet nicht im Anlagenverzeichnis.
+                if ($direction !== 'expense' || ! $this->isAfaCode($e1a)) {
+                    throw new InvalidArgumentException(sprintf(
+                        '%s.default_life_years: eine Vorgabe-Nutzungsdauer ist nur bei AfA-Kennzahlen (%s) zulässig.',
+                        $label,
+                        implode(', ', $this->afaCodes()),
+                    ));
+                }
+            }
+
             $validated[] = [
                 'type' => $type,
                 'e1a' => $e1a,
                 'share_percent' => $share,
+                'default_life_years' => $life,
             ];
         }
 
@@ -431,6 +524,44 @@ class EaKindService
             || in_array($code, $catalogue['income_codes'], true)
                 ? $code
                 : null;
+    }
+
+    /**
+     * EUE-053: die zulässigen AfA-Kennzahlen stehen im gepinnten Regeltext,
+     * nicht in einer zweiten Hardcoded-Liste — dieselbe Quelle wie
+     * `EaAssetController::isAcceptedAssetCategoryCode()`. Die Reihenfolge ist
+     * sortiert, damit die Fehlermeldung deterministisch bleibt.
+     *
+     * @return list<string>
+     */
+    private function afaCodes(): array
+    {
+        if ($this->afaCodesMemo === null) {
+            $codes = (new DepreciationCalculator(new RuleValues))->afaCodes();
+            sort($codes);
+
+            $this->afaCodesMemo = $codes;
+        }
+
+        return $this->afaCodesMemo;
+    }
+
+    /**
+     * Ein kanonischer Kennzahl-Code ist genau dann eine AfA-Kennzahl, wenn er
+     * nach dem Abstreifen eines E1B-Präfixes (`E1B 9135`, `E1B 9500`) in
+     * EUE-053 steht. Unbekannte oder fehlende Codes sind keine AfA-Kennzahl.
+     */
+    private function isAfaCode(?string $code): bool
+    {
+        if ($code === null) {
+            return false;
+        }
+
+        $bare = str_starts_with(strtoupper($code), 'E1B')
+            ? trim(substr($code, 3))
+            : $code;
+
+        return in_array($bare, $this->afaCodes(), true);
     }
 
     private function key(string $type): string

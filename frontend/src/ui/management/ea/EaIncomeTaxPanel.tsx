@@ -394,7 +394,9 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                                         <td>{index + 1}</td>
                                         <td className="text-right">{cents(stage.from_cents)}</td>
                                         <td className="text-right">{stage.to_cents === null ? <Trans>offen</Trans> : cents(stage.to_cents)}</td>
-                                        <td className="text-right">{formatPercent(stage.rate_per_10000 / 100)}</td>
+                                        {/* `rate_per_10000` is already basis points, the unit
+                                            `formatPercent` expects: 2000 → "20,00 %". */}
+                                        <td className="text-right">{formatPercent(stage.rate_per_10000)}</td>
                                     </tr>
                                 ))}
                             </tbody>

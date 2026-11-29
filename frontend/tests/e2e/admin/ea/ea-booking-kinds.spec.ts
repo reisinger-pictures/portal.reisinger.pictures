@@ -64,11 +64,20 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
         const main = page.getByRole('main');
         const savedMessage = main.getByText('Die Arten wurden gespeichert.', { exact: true });
 
-        await test.step('Ausgaben-Art anlegen', async () => {
+        await test.step('Ausgaben-Art mit AfA-Kennzahl und Vorgabe-Nutzungsdauer anlegen', async () => {
             await panel.getByRole('button', { name: 'Ausgaben-Art hinzufügen' }).click();
             await expenseArtInputs(panel).last().fill(kindName);
+            // Option values sind die KZ-Codes; im E2E-Lauf tragen die Labels nur
+            // den Code (kein " - Bezeichnung"), ein Label-Match liefe in einen Timeout.
+            await panel.getByLabel(/^E1a-Kennzahl \d+ \(Ausgaben\)$/).last().selectOption('9130');
+            await panel.getByLabel(/^Nutzungsdauer \d+ \(Ausgaben\)$/).last().fill('7');
             await panel.getByRole('button', { name: 'Arten speichern' }).click();
             await expect(savedMessage).toBeVisible({ timeout: 20_000 });
+
+            const saved = await page.request.get('/api/management/ea/kinds');
+            expect(saved.ok()).toBe(true);
+            const body = await saved.json() as { expense: { type: string; default_life_years: number | null }[] };
+            expect(body.expense.find((kind) => kind.type === kindName)?.default_life_years).toBe(7);
         });
 
         await test.step('Die Art ist nach dem Neuladen noch da', async () => {
@@ -97,6 +106,22 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             const incomeDialog = main.getByRole('dialog', { name: 'Neue Einnahme' });
             await expect(incomeDialog.locator('select[name="kindType"]')).not.toContainText(kindName);
             await incomeDialog.getByRole('button', { name: 'Schließen' }).click();
+        });
+
+        await test.step('Die Vorgabe-Nutzungsdauer wird im Anlagegut-Dialog übernommen', async () => {
+            await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+            await main.getByRole('button', { name: 'Anlagegut anlegen' }).click();
+            const dialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
+
+            await dialog.getByLabel('Bezeichnung').fill(kindName);
+            await dialog.getByLabel('Rechnungsnummer').fill('R-E2E');
+            await dialog.getByLabel('Lieferant').fill('Händler');
+            await dialog.getByLabel('Anschaffungskosten (€)').fill('1500');
+            await dialog.getByLabel(/AfA-Kategorie/).fill(kindName);
+
+            await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('7');
+            await dialog.getByRole('button', { name: 'Schließen' }).click();
+            await expect(dialog).toHaveCount(0);
         });
 
         await test.step('Art entfernen wirkt dauerhaft', async () => {

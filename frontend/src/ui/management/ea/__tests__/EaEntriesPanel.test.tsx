@@ -83,6 +83,7 @@ function renderPanel(response: EaEntriesResponse = data) {
             onRetry={() => {}}
             onCreateExpense={() => {}}
             onCreateIncome={() => {}}
+            onCreateLeistungstausch={() => {}}
             onCreateInvoice={() => {}}
             onCorrect={() => {}}
         />,
@@ -142,8 +143,31 @@ describe('EaEntriesPanel', () => {
         renderPanel();
         expect(screen.getByRole('button', {name: '+ Ausgabe'})).toBeVisible();
         expect(screen.getByRole('button', {name: '+ Einnahme'})).toBeVisible();
+        expect(screen.getByRole('button', {name: '+ Leistungstausch'})).toBeVisible();
         expect(screen.getByRole('button', {name: 'Rechnung erstellen'})).toBeVisible();
         expect(screen.queryByRole('button', {name: '+ Buchung'})).not.toBeInTheDocument();
+    });
+
+    it('öffnet über + Leistungstausch den eigenen Buchungsdialog (D-115)', async () => {
+        const user = userEvent.setup();
+        const onCreateLeistungstausch = vi.fn();
+        renderWithProviders(
+            <EaEntriesPanel
+                data={data}
+                isLoading={false}
+                error={undefined}
+                onRetry={() => {}}
+                onCreateExpense={() => {}}
+                onCreateIncome={() => {}}
+                onCreateLeistungstausch={onCreateLeistungstausch}
+                onCreateInvoice={() => {}}
+                onCorrect={() => {}}
+            />,
+        );
+
+        await user.click(screen.getByRole('button', {name: '+ Leistungstausch'}));
+
+        expect(onCreateLeistungstausch).toHaveBeenCalledTimes(1);
     });
 
     it('offers a contextual correction only for an income booking with a receipt', () => {
@@ -220,7 +244,8 @@ describe('EaEntriesPanel', () => {
     it('keeps the loading and error states unchanged', () => {
         const {unmount} = renderWithProviders(
             <EaEntriesPanel data={undefined} isLoading error={undefined} onRetry={() => {}}
-                onCreateExpense={() => {}} onCreateIncome={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
+                onCreateExpense={() => {}} onCreateIncome={() => {}}
+                onCreateLeistungstausch={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
         );
         expect(screen.getByRole('status')).toHaveTextContent('Buchungen werden geladen …');
         unmount();
@@ -228,7 +253,7 @@ describe('EaEntriesPanel', () => {
         renderWithProviders(
             <EaEntriesPanel data={undefined} isLoading={false} error={new Error('boom')}
                 onRetry={vi.fn()} onCreateExpense={() => {}} onCreateIncome={() => {}}
-                onCreateInvoice={() => {}} onCorrect={() => {}} />,
+                onCreateLeistungstausch={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
         );
         expect(screen.getByRole('alert')).toHaveTextContent('Die Buchungen konnten nicht geladen werden.');
     });
@@ -269,7 +294,7 @@ describe('EaEntriesPanel Buchung bearbeiten (#93)', () => {
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(60);
         expect(within(dialog).getByLabelText('Belegnummer')).toHaveValue('R-7');
         expect(within(dialog).getByLabelText('Kategorie')).toHaveValue('Software');
-        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9190 · Provisionen · 100 %');
+        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9190 · Provisionen');
         expect(within(dialog).getByLabelText('Beschreibung')).toHaveValue('Abo Software');
         expect(within(dialog).getByLabelText('Zahlungsart')).toHaveValue('Bar');
         expect(within(dialog).getByLabelText('Projekt')).toHaveValue('5');
@@ -482,6 +507,7 @@ describe('EaEntriesPanel Fehlerzustand', () => {
         onRetry: () => {},
         onCreateExpense: () => {},
         onCreateIncome: () => {},
+        onCreateLeistungstausch: () => {},
         onCreateInvoice: () => {},
         onCorrect: () => {},
     };

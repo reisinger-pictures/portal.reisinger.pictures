@@ -224,14 +224,14 @@ describe('EaEntryDialog', () => {
         }));
     });
 
-    it('zeigt Kennzahl, Name und Standardanteil aus derselben Katalogzeile (D-107)', async () => {
+    it('zeigt Kennzahl und Bezeichnung aus derselben Katalogzeile (D-107)', async () => {
         const user = userEvent.setup();
         renderDialog();
 
-        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('Kennzahl und Standardanteil');
+        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('Kennzahl und Bezeichnung');
         await user.selectOptions(categorySelect(), 'Wareneinkäufe');
 
-        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('→ 9100 · Waren · 100 %');
+        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('→ 9100 · Waren');
         expect(screen.getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
     });
 
@@ -298,7 +298,7 @@ describe('EaEntryDialog', () => {
         renderDialog('income', [], incomeReference);
 
         await user.selectOptions(categorySelect(), 'Vermietung Einnahmen');
-        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('→ E1B 9460 · Mieteinnahmen · 100 %');
+        expect(screen.getByTestId('ea-kind-details')).toHaveTextContent('→ E1B 9460 · Mieteinnahmen');
         await user.type(screen.getByLabelText('Betrag (€)'), '500');
         await fillDescription(user);
         await user.click(saveButton());

@@ -32,6 +32,7 @@ interface Props {
     onRetry: () => void;
     onCreateExpense: () => void;
     onCreateIncome: () => void;
+    onCreateLeistungstausch: () => void;
     onCreateInvoice: () => void;
     onCorrect: (entry: EaEntry) => void;
 }
@@ -133,7 +134,8 @@ function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
 }
 
 export default function EaEntriesPanel({
-    data, isLoading, error, onRetry, onCreateExpense, onCreateIncome, onCreateInvoice, onCorrect,
+    data, isLoading, error, onRetry, onCreateExpense, onCreateIncome, onCreateLeistungstausch,
+    onCreateInvoice, onCorrect,
 }: Props) {
     const [editTarget, setEditTarget] = useState<EaEntry | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<EaEntry | null>(null);
@@ -181,6 +183,9 @@ export default function EaEntriesPanel({
                         </button>
                         <button type="button" className="btn btn-success btn-sm" onClick={onCreateIncome}>
                             <Trans>+ Einnahme</Trans>
+                        </button>
+                        <button type="button" className="btn btn-info btn-sm" onClick={onCreateLeistungstausch}>
+                            <Trans>+ Leistungstausch</Trans>
                         </button>
                         <button type="button" className="btn btn-primary btn-sm" onClick={onCreateInvoice}>
                             <Trans>Rechnung erstellen</Trans>

@@ -199,6 +199,22 @@ describe('EaIncomeTaxPanel completion controls', () => {
         }
     });
 
+    it('renders the tariff stage rate as a whole percentage, not its hundredth', async () => {
+        // Regression: the row passed `rate_per_10000 / 100` to a formatter that
+        // already expects basis points, so 20 % was displayed as "0,20 %".
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        renderPanel();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Steuer berechnen'}));
+
+        const stageRow = screen.getByText('offen').closest('tr');
+        expect(stageRow).not.toBeNull();
+        const text = ((stageRow as HTMLElement).textContent ?? '').replace(/\u00A0/g, ' ');
+
+        expect(text).toContain('20,00 %');
+        expect(text).not.toContain('0,20 %');
+    });
+
     it('shows an empty Betriebsanteil in the Bruttolohn mode', async () => {
         vi.mocked(calculateEaIncomeTax).mockResolvedValue({
             ...result,

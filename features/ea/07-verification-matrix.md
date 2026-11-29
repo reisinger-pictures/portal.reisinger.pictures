@@ -271,6 +271,10 @@ der oben genannten Regel-IDs.
 | #111 | Zwei AV-Tabs; `?bereich=private-anlagen` stabil; kein redundantes „Privat"-Badge | Vitest `EaAssetsPanel`, E2E `ea-asset-directories`/`ea-tabs` |
 | #112 | Eigenbeleg-Details read-only mit PDF-Vorschau; Bearbeiten explizit | `EaEigenbelegDetailDialog.test.tsx`, E2E `@feature:ea` |
 | #113 | Batch-Edit Betriebsanteil, kein gesonderter Änderungsbeleg (D-101) | `EaAssetsPanel.test.tsx`, `EaAuditLog` |
+| D-113 | Ein Kategorie-Vorgabewert für Nutzungsdauer in Jahren (2–99), nur bei AfA-Kennzahlen; Vorbelegung im Anlagegut-Dialog; kein Default-Anteil an der Kategorie | `EaKindApiTest.php`, `EaKindsSettingsPanel.test.tsx`, `EaAssetCreateDialog.test.tsx`, E2E `ea-booking-kinds.spec.ts`/`ea-entry-validation.spec.ts` |
+| D-114 | Sacheinlagen/Nutzungseinlagen als Ausgaben mit 9040 und 60 %; Leistungstausch in beiden Listen mit 9040 | `EaKindApiTest.php`, `EaApiTest.php` |
+| D-115 | Ein Dialog erzeugt Einnahme und Ausgabe des Leistungstauschs gemeinsam, mit unabhängigen Beträgen/Anteilen und gemeinsamer Belegnummer; doppelt gelistete Art löst über `direction` auf, KZ entfällt bei 0 % Anteil, Kalendertag geprüft | `EaLeistungstauschApiTest.php`, `EaLeistungstauschDialog.test.tsx`, E2E `ea-leistungstausch.spec.ts` |
+| EUE-098 / Anzeige | 15 % und 4.950 € bleiben in der Berechnung gepinnt; Prozentwert wird als Basispunkte (1500 → „15,00 %") angezeigt, nicht noch einmal durch 100 geteilt | `EaReferencePanel.test.tsx`, `EaIncomeTaxPanel.test.tsx` |
 | #95 / D-98 | `accounting` erreicht `/steuern`, keine Verwaltungslinks | `usePermissions.test.ts`, `App.test.tsx`, E2E `ea-accounting-role.spec.ts` |
 | #97 / D-99 | Reisekosten werden mit Pflicht-Belegnummer gespeichert und gelistet | `EaTravelPanel.test.tsx` (6 Tests), E2E `ea-travel.spec.ts` |
 | #103 | E2E-Shards nach Tags statt Dateireihenfolge; 542 Tests, 0 unowned | `features/e2e-test-strategy.md`, `features/infrastructure/28-ci-test-image.md` |

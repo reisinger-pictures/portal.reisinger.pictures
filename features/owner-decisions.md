@@ -845,3 +845,54 @@ ganzzahlig: Geld in ganzen Cent, Zeit in ganzen Minuten, Berechnung mit
 Integer-Arithmetik (kein Float, keine Nachkommastellen im State). Die
 Umrechnung erfolgt erst beim Rendern aus Cent-pro-Minute bzw. Cent-pro-Stunde;
 die zugrundeliegenden Werte und Prüfungen bleiben unverändert.
+
+### D-113: Wirtschaftsgutarten und Vorgabe-Nutzungsdauer je Kategorie
+
+Der owner hat am 2026-11-29 entschieden, dass die Einlage nach der Art des
+Wirtschaftsguts unterschieden wird: bewegliche Güter (z. B. Laptop, Werkzeug,
+PKW) werden mit dem Teilwert im Zeitpunkt der Einlage angesetzt und über die
+Restnutzungsdauer mit KZ 9130 abgeschrieben; liegt der Einlagewert unter 1.000 €
+netto, greift die Sofortabschreibung für geringwertige Wirtschaftsgüter.
+Unbewegliche Güter (Gebäude) werden grundsätzlich mit den historischen
+Anschaffungs-/Herstellungskosten (oder dem niedrigeren Teilwert) angesetzt und
+mit KZ 9130 über 2,5 % bzw. 1,5 % pro Jahr abgeschrieben. Grund und Boden
+unterliegt keiner laufenden AfA und erhält bei der Einlage **keine Kennzahl**;
+erst eine spätere Veräußerung ist steuerlich relevant.
+
+Die feine Unterteilung der Kategorien (Drucker, Kamera, Objektiv usw.) bleibt
+ausdrücklich gewünscht — sie ist gute UX und erlaubt je Gutart eigene
+Vorgaben. Jede Ausgabenkategorie mit einer AfA-Kennzahl (9130, 9134, 9135,
+9500; E1B-Präfix wird vor der Prüfung entfernt) trägt **eine**
+Vorgabe-Nutzungsdauer in ganzen Jahren (2–99). Sie wird beim Anlegen eines
+Anlageguts im betrieblichen wie im privaten Verzeichnis vorbelegt und bleibt
+je Gut überschreibbar. Kategorien ohne AfA-Kennzahl und Einnahmenkategorien
+haben keine Nutzungsdauer; ein entsprechender Wert wird abgelehnt. Alte
+Katalogzeilen ohne das Feld lesen sich als `null`.
+
+Der Default-Betriebsanteil bleibt weiterhin ein eigenes Feld je Zeile (D-110)
+und wird nicht mehr zusätzlich neben der Kategorie angezeigt; die Katalogzeile
+liefert ihn als Vorgabe, die überschrieben werden kann.
+
+### D-114: Gepinnte Zuordnung der Einlage-Arten
+
+Der owner hat am 2026-11-29 festgelegt: `Sacheinlagen` und `Nutzungseinlagen`
+sind Ausgaben und tragen **KZ 9040**;`Leistungstausch` existiert immer als
+Einnahme **und** Ausgabe und trägt ebenfalls 9040. Für alle drei Ausgaben-Arten
+ist der Betriebsanteil ausdrücklich **60 %** gepinnt. Ohne diese Zuordnung fielen
+die Arten auf den Journal-Fallback 9230 und den pauschalen 100-%-Anteil zurück,
+obwohl die Seite die Werte als serverseitig gepinnt ausweist. Die Zuordnung
+gehört in die serverseitige Default-Liste, nicht in eine UI-Korrektur; eine
+gespeicherte Brand-Liste bleibt autoritativ (D-111).
+
+### D-115: Leistungstausch als eigene Buchungsart mit einer Aktion
+
+Der owner hat am 2026-11-29 entschieden, dass eine Person für den
+Leistungstausch **nicht zwei Buchungen** machen muss. Ein eigener Dialog
+(D-95) erfasst Datum, Belegnummer, Beschreibung und je Richtung frei wählbare
+Kategorie, Betrag und Betriebsanteil. Die Werte sind standardmäßig gleich und
+der Betriebsanteil ist mit 100 %/100 % vorbelegt; ein Baranteil bzw. ein
+kombinierter Rechnungsbeleg erlaubt abweichende Beträge und Prozentwerte. Ein
+Speichern erzeugt in einer Transaktion genau eine Einnahme und eine Ausgabe
+mit derselben Belegnummer und denselben Stammdaten. Die Kategorien kommen aus
+den verwalteten Listen; die Kennzahlen werden daraus abgeleitet (D-107). Der
+Monatsabschluss (D-97) blockiert beide Zeilen gemeinsam.

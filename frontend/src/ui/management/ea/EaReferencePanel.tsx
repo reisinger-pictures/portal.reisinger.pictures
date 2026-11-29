@@ -81,7 +81,9 @@ export default function EaReferencePanel({reference, isLoading, error, onRetry}:
     const domesticDay = cents(reference.travel.domestic.day_cents);
     const domesticNight = cents(reference.travel.domestic.night_cents);
     const allowanceLimit = cents(reference.income_tax.basic_allowance.limit_cents);
-    const allowanceRate = formatPercent(reference.income_tax.basic_allowance.rate_per_10000 / 100);
+    // `rate_per_10000` is already basis points, the unit `formatPercent` expects;
+    // dividing by 100 again rendered 15 % as "0,15 %".
+    const allowanceRate = formatPercent(reference.income_tax.basic_allowance.rate_per_10000);
     const allowanceMaximum = cents(reference.income_tax.basic_allowance.maximum_cents);
 
     return (

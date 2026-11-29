@@ -239,8 +239,12 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
         $this->assertSame(1990, $statement[E1Statement::GROUP_E1A]['9040'] ?? null);
     }
 
-    /** Eine Art in beiden Richtungen ist nicht eindeutig und fail-closed. */
-    public function test_a_kind_listed_in_both_directions_is_not_an_unambiguous_category(): void
+    /**
+     * D-115: eine Art in beiden Listen ist nicht mehr grundsätzlich
+     * mehrdeutig. Die gesendete Richtung wählt die Katalogzeile; ohne
+     * Richtung bleibt sie bewusst unauflösbar (fail-closed).
+     */
+    public function test_a_kind_listed_in_both_directions_uses_the_explicit_direction(): void
     {
         app(EaKindService::class)->save([
             'expense' => [['type' => 'Material', 'e1a' => null, 'share_percent' => null]],
@@ -249,14 +253,18 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
 
         $token = $this->tokenFor();
 
-        $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/entries', $this->payload([
-                'kind_type' => 'Material',
-                'receipt_no' => 'B-2026-AMBIGUOUS',
-            ]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('kind_type');
+        foreach (['expense', 'income'] as $direction) {
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/entries', $this->payload([
+                    'kind_type' => 'Material',
+                    'direction' => $direction,
+                    'receipt_no' => 'B-2026-DUAL-'.$direction,
+                ]))
+                ->assertCreated()
+                ->assertJsonPath('entry.kind_type', 'Material')
+                ->assertJsonPath('entry.direction', $direction);
+        }
 
-        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_entries', 2);
     }
 }

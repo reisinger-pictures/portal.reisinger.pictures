@@ -274,8 +274,18 @@ msgstr "← Zurück"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "→ {codeText} · {selectedName} · {selectedShare} %"
-msgstr "→ {codeText} · {selectedName} · {selectedShare} %"
+msgid "→ {codeText}"
+msgstr "→ {codeText}"
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "→ {codeText} · {selectedName}"
+msgstr "→ {codeText} · {selectedName}"
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#~ msgid "→ {codeText} · {selectedName} · {selectedShare} %"
+#~ msgstr "→ {codeText} · {selectedName} · {selectedShare} %"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "+ Ausgabe"
@@ -297,6 +307,10 @@ msgstr "+ Eigenbeleg"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "+ Einnahme"
 msgstr "+ Einnahme"
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "+ Leistungstausch"
+msgstr "+ Leistungstausch"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "< 50€ (Rollover)"
@@ -484,6 +498,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementFtpInbox.tsx
@@ -1304,6 +1319,10 @@ msgstr "Ausfüllhilfe wird geladen …"
 msgid "Ausgabe"
 msgstr "Ausgabe"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Ausgabe (erbrachte Leistung)"
+msgstr "Ausgabe (erbrachte Leistung)"
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Ausgabe bearbeiten"
 msgstr "Ausgabe bearbeiten"
@@ -1555,6 +1574,10 @@ msgstr "Bei WE-Belegen ist die Ausgaben-Art erforderlich."
 msgid "Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
 msgstr "Bei WE-Belegen oder ohne passende A-Buchung in diesem Monat ist die Ausgaben-Art erforderlich; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Beide Buchungen tragen dieselbe Belegnummer und Beschreibung. Die Kennzahlen und Kategorien kommen aus den gewählten Katalogarten."
+msgstr "Beide Buchungen tragen dieselbe Belegnummer und Beschreibung. Die Kennzahlen und Kategorien kommen aus den gewählten Katalogarten."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Beide Ports bleiben offen. Es kostet nichts, und ein nicht vorhersehbarer Kameratyp soll den Umstieg nicht blockieren."
 msgstr "Beide Ports bleiben offen. Es kostet nichts, und ein nicht vorhersehbarer Kameratyp soll den Umstieg nicht blockieren."
@@ -1685,6 +1708,7 @@ msgstr "Belege werden geladen …"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
@@ -1801,6 +1825,7 @@ msgstr "Beschreibe die Galerie — die KI generiert Vorschläge für Titel, Besc
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaHoursPanel.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
@@ -1813,6 +1838,7 @@ msgstr "Beschreibung"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Beschreibung darf höchstens 190 Zeichen lang sein"
 msgstr "Beschreibung darf höchstens 190 Zeichen lang sein"
 
@@ -1898,6 +1924,7 @@ msgstr "Betrag"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Betrag (€)"
@@ -1907,6 +1934,14 @@ msgstr "Betrag (€)"
 msgid "Betrag als ganze Cent angeben"
 msgstr "Betrag als ganze Cent angeben"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Betrag Ausgabe (€)"
+msgstr "Betrag Ausgabe (€)"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Betrag Einnahme (€)"
+msgstr "Betrag Einnahme (€)"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Betrag in €"
 msgstr "Betrag in €"
@@ -1914,6 +1949,10 @@ msgstr "Betrag in €"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Betrag in Cent"
 msgstr "Betrag in Cent"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Beträge gleich"
+msgstr "Beträge gleich"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Beträge in ganzen Cent, Zeiten in ganzen Minuten"
@@ -2005,6 +2044,14 @@ msgstr "Betriebsanteil {position} ({label})"
 msgid "Betriebsanteil ändern"
 msgstr "Betriebsanteil ändern"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Betriebsanteil Ausgabe (%)"
+msgstr "Betriebsanteil Ausgabe (%)"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Betriebsanteil Einnahme (%)"
+msgstr "Betriebsanteil Einnahme (%)"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Betriebsanteil für {count} Anlagen setzen?"
 msgstr "Betriebsanteil für {count} Anlagen setzen?"
@@ -2017,6 +2064,7 @@ msgstr "Betriebsanteil für {count} Anlagen setzen?"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
@@ -2253,6 +2301,7 @@ msgstr "Bitte ein gültiges Anschaffungsdatum wählen"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Bitte ein gültiges Datum (JJJJ-MM-TT) angeben"
 msgstr "Bitte ein gültiges Datum (JJJJ-MM-TT) angeben"
 
@@ -2273,6 +2322,10 @@ msgstr "Bitte eine Art angeben"
 #~ msgid "Bitte eine Art auswählen"
 #~ msgstr "Bitte eine Art auswählen"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Bitte eine Ausgabe-Kategorie auswählen"
+msgstr "Bitte eine Ausgabe-Kategorie auswählen"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Bitte eine Begründung mit mindestens fünf Zeichen angeben."
 msgstr "Bitte eine Begründung mit mindestens fünf Zeichen angeben."
@@ -2280,6 +2333,7 @@ msgstr "Bitte eine Begründung mit mindestens fünf Zeichen angeben."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Bitte eine Belegnummer angeben"
 msgstr "Bitte eine Belegnummer angeben"
 
@@ -2293,6 +2347,7 @@ msgstr "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht ge
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 msgid "Bitte eine Beschreibung angeben"
 msgstr "Bitte eine Beschreibung angeben"
@@ -2305,6 +2360,10 @@ msgstr "Bitte eine Bezeichnung angeben"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bitte eine Datei auswählen"
 msgstr "Bitte eine Datei auswählen"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Bitte eine Einnahme-Kategorie auswählen"
+msgstr "Bitte eine Einnahme-Kategorie auswählen"
 
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Bitte eine gültige Anzahl eingeben"
@@ -2415,6 +2474,10 @@ msgstr "Bitte einen Lieferanten angeben."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bitte einen Namen angeben"
 msgstr "Bitte einen Namen angeben"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Bitte einen positiven Betrag angeben"
+msgstr "Bitte einen positiven Betrag angeben"
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte einen positiven Betrag angeben."
@@ -2853,6 +2916,7 @@ msgstr "Datenstand:"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Datum"
 msgstr "Datum"
@@ -2864,6 +2928,10 @@ msgstr "Datum / Zeit"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #~ msgid "Datum, Art und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 #~ msgstr "Datum, Art und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Datum, beide Kategorien, Beschreibung und Belegnummer angeben sowie Beträge und Betriebsanteile in 5-%-Schritten."
+msgstr "Datum, beide Kategorien, Beschreibung und Belegnummer angeben sowie Beträge und Betriebsanteile in 5-%-Schritten."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #~ msgid "Datum, Kategorie und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
@@ -3088,6 +3156,10 @@ msgstr "Der Beleg wurde der Gruppe zugeordnet."
 msgid "Der Beleg wurde in {count} Positionen aufgeteilt."
 msgstr "Der Beleg wurde in {count} Positionen aufgeteilt."
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Der Betrag gilt für Einnahme und Ausgabe."
+msgstr "Der Betrag gilt für Einnahme und Ausgabe."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
@@ -3172,6 +3244,10 @@ msgstr "Der Gast wird direkt ohne Anmeldung durchgewunken."
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Der Import konnte nicht abgeschlossen werden."
 msgstr "Der Import konnte nicht abgeschlossen werden."
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
+msgstr "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
 
 #: src/ui/ModelContactSheetShareView.tsx
 msgid "Der Link ist gültig bis"
@@ -4156,6 +4232,10 @@ msgstr "Einladungslink..."
 msgid "Einnahme"
 msgstr "Einnahme"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Einnahme (erhaltene Leistung)"
+msgstr "Einnahme (erhaltene Leistung)"
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Einnahme bearbeiten"
 msgstr "Einnahme bearbeiten"
@@ -4404,6 +4484,10 @@ msgstr "Ergonomisches Mobiliar"
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Ergonomisches Mobiliar (E39)"
 msgstr "Ergonomisches Mobiliar (E39)"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer."
+msgstr "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer."
 
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Erklärungen"
@@ -5347,6 +5431,10 @@ msgstr "Geleistete Stunden im Monat. Zeiten werden als Stunden und Minuten angez
 msgid "Geltungsbereich"
 msgstr "Geltungsbereich"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Gemeinsame Stammdaten"
+msgstr "Gemeinsame Stammdaten"
+
 #: src/ui/management/components/InviteModal.tsx
 msgid "Generieren"
 msgstr "Generieren"
@@ -6047,9 +6135,17 @@ msgstr "Kategorie"
 msgid "Kategorie aus der Art übernehmen"
 msgstr "Kategorie aus der Art übernehmen"
 
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Kategorie Ausgabe"
+msgstr "Kategorie Ausgabe"
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Kategorie darf höchstens 190 Zeichen lang sein"
 msgstr "Kategorie darf höchstens 190 Zeichen lang sein"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Kategorie Einnahme"
+msgstr "Kategorie Einnahme"
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Kategorie entfernen"
@@ -6313,8 +6409,13 @@ msgstr "Kennzahl E40 (Arbeitsplatzpauschale)"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Kennzahl und Standardanteil erscheinen nach der Auswahl."
-msgstr "Kennzahl und Standardanteil erscheinen nach der Auswahl."
+msgid "Kennzahl und Bezeichnung erscheinen nach der Auswahl."
+msgstr "Kennzahl und Bezeichnung erscheinen nach der Auswahl."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#~ msgid "Kennzahl und Standardanteil erscheinen nach der Auswahl."
+#~ msgstr "Kennzahl und Standardanteil erscheinen nach der Auswahl."
 
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Kennzahlen berechnen"
@@ -6697,6 +6798,10 @@ msgstr "Leistungen & Produkte"
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Leistungsdatum / Zeitraum"
 msgstr "Leistungsdatum / Zeitraum"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Leistungstausch speichern"
+msgstr "Leistungstausch speichern"
 
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Letzte Aktivitäten"
@@ -7307,6 +7412,7 @@ msgstr "Mollie-Verbindungstest"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -7341,6 +7447,7 @@ msgid "Monat wieder öffnen?"
 msgstr "Monat wieder öffnen?"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Monat zwischen 1 und 12 wählen"
 msgstr "Monat zwischen 1 und 12 wählen"
 
@@ -7541,8 +7648,12 @@ msgid "Name, E-Mail oder Ort"
 msgstr "Name, E-Mail oder Ort"
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
-msgid "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
-msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
+msgid "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie; bei einer AfA-Kennzahl zusätzlich die Vorgabe-Nutzungsdauer in Jahren. Leere Kennzahl, Anteil oder Nutzungsdauer bleiben ungesetzt."
+msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie; bei einer AfA-Kennzahl zusätzlich die Vorgabe-Nutzungsdauer in Jahren. Leere Kennzahl, Anteil oder Nutzungsdauer bleiben ungesetzt."
+
+#: src/ui/management/ea/EaKindsSettingsPanel.tsx
+#~ msgid "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
+#~ msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
 
 #: src/ui/ContractSignView.tsx
 msgid "Name:"
@@ -7697,6 +7808,10 @@ msgstr "Neuer Katalog"
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Neuer Kunde"
 msgstr "Neuer Kunde"
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Neuer Leistungstausch"
+msgstr "Neuer Leistungstausch"
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Neuer Monat"
@@ -8034,6 +8149,10 @@ msgstr "Nutzungsdauer"
 msgid "Nutzungsdauer (Jahre)"
 msgstr "Nutzungsdauer (Jahre)"
 
+#: src/ui/management/ea/EaKindsSettingsPanel.tsx
+msgid "Nutzungsdauer {position} ({label})"
+msgstr "Nutzungsdauer {position} ({label})"
+
 #: src/ui/management/eur/EurDocumentsPanel.tsx
 #~ msgid "Nutzungsdauer in ganzen Jahren angeben"
 #~ msgstr "Nutzungsdauer in ganzen Jahren angeben"
@@ -8050,6 +8169,10 @@ msgstr "Nutzungsdauer in Jahren"
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Nutzungsdauer zwischen 2 und 99 Jahren angeben"
 msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben"
+
+#: src/ui/management/ea/EaKindsSettingsPanel.tsx
+msgid "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
+msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Nutzungsrechte"
@@ -9235,6 +9358,7 @@ msgstr "Schliessen"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
 msgid "Schließen"
@@ -10768,6 +10892,10 @@ msgstr "Vorbereitete Rechnungen"
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Vorgabe-Betriebsanteil (%)"
 msgstr "Vorgabe-Betriebsanteil (%)"
+
+#: src/ui/management/ea/EaKindsSettingsPanel.tsx
+msgid "Vorgabe-Nutzungsdauer (Jahre)"
+msgstr "Vorgabe-Nutzungsdauer (Jahre)"
 
 #: src/ui/management/components/ManagementGalleryActions.tsx
 msgid "Vorgaben..."

@@ -24,6 +24,7 @@ use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetEigenbelegService;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaEntnahmeService;
+use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthLockService;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
@@ -62,6 +63,7 @@ class EaAssetController extends Controller
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
         private readonly EaAssetCreationService $creationService,
+        private readonly EaKindService $kindService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
     ) {}
 
@@ -905,19 +907,28 @@ class EaAssetController extends Controller
     }
 
     /**
-     * KZ-Code zu einer Anlagenkategorie — aus der Katalogzeile oder aus einem
-     * Literal im category-Feld. E1B-Codes behalten ihr Präfix (`E1B 9135`),
-     * weil `E1Statement` und die Ausfüllhilfe die Zugehörigkeit daraus lesen;
-     * E1A-Codes bleiben nackt. Unbekannte Werte liefern null (fail closed).
+     * KZ-Code zu einer Anlagenkategorie — aus der verwalteten Katalogzeile des
+     * Brands oder aus einem Literal im category-Feld. D-111/D-113: eigene
+     * AfA-Kategorien („Kamera", „Objektiv") müssen genauso auflösbar sein wie
+     * die gepinnten Default-Arten, sonst ließe sich ihre
+     * Vorgabe-Nutzungsdauer nicht nutzen. E1B-Codes behalten ihr Präfix
+     * (`E1B 9135`), weil `E1Statement` und die Ausfüllhilfe die Zugehörigkeit
+     * daraus lesen; E1A-Codes bleiben nackt. Unbekannte Werte liefern null
+     * (fail closed).
      */
     private function categoryCode(string $category): ?string
     {
+        $needle = mb_strtolower(trim($category));
         $candidates = [];
 
-        foreach (ReferenceTables::load()->expenseKinds() as $kind) {
-            if (($kind['type'] ?? '') === $category) {
-                $candidates[] = (string) ($kind['e1a'] ?? '');
-                break;
+        foreach ([
+            $this->kindService->lists()['expense'],
+            ReferenceTables::load()->expenseKinds(),
+        ] as $kinds) {
+            foreach ($kinds as $kind) {
+                if (mb_strtolower(trim((string) ($kind['type'] ?? ''))) === $needle) {
+                    $candidates[] = (string) ($kind['e1a'] ?? '');
+                }
             }
         }
 

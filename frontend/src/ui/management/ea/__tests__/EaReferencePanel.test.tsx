@@ -57,6 +57,20 @@ describe('EaReferencePanel usage counts (EUE-029)', () => {
         expect(screen.queryByText('Verwendungszähler')).not.toBeInTheDocument();
     });
 
+    it('renders the basic allowance rate as a whole percentage, not its hundredth', () => {
+        // Regression: the panel passed `rate_per_10000 / 100` to a formatter that
+        // already expects basis points, so 15 % was displayed as "0,15 %".
+        renderPanel();
+
+        const paragraph = screen.getByRole('heading', {name: 'Grundfreibetrag'}).nextElementSibling;
+        expect(paragraph).not.toBeNull();
+        const text = ((paragraph as HTMLElement).textContent ?? '').replace(/\u00A0/g, ' ');
+
+        expect(text).toContain('Bis 33.000,00 € Gewinn, 15,00 %');
+        expect(text).toContain('höchstens 4.950,00 €');
+        expect(text).not.toContain('0,15 %');
+    });
+
     it('renders the catalog facts without duplicate React keys', () => {
         // Regression: the facts were keyed by their JSX label, which stringifies
         // to `[object Object]` — every card collided and React logged

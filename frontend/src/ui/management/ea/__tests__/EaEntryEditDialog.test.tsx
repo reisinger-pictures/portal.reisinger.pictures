@@ -76,7 +76,7 @@ describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
         const user = userEvent.setup();
         const dialog = renderEdit();
 
-        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9190 · Provisionen · 100 %');
+        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9190 · Provisionen');
         const share = within(dialog).getByLabelText('Betriebsanteil (%)');
         expect(share).toHaveValue(100);
 
@@ -152,7 +152,7 @@ describe('EaEntryEditDialog · Kennzahl und WEB-Bestätigung (D-108/EUE-034)', (
         });
         const save = within(dialog).getByRole('button', {name: 'Buchung speichern'});
 
-        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9100 · Waren · 100 %');
+        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ 9100 · Waren');
         expect(within(dialog).getByTestId('ea-web-confirmation'))
             .toHaveTextContent('Wareneingang fehlt noch — trotzdem speichern?');
         expect(save).toBeDisabled();
@@ -167,6 +167,25 @@ describe('EaEntryEditDialog · Kennzahl und WEB-Bestätigung (D-108/EUE-034)', (
         }));
     });
 
+    // Regression: sobald ein Brand seine Artenliste gespeichert hat, normalisiert
+    // EaKindService::canonicalKz `e1a` auf den bare Code; `catalogName()` liefert
+    // dann keinen Namen. Die Zeile darf keinen hängenden Trenner "→ 9190 · " zeigen.
+    it('zeigt bei gespeicherter Artenliste ohne Namen nur die KZ, ohne hängenden Trenner', async () => {
+        const user = userEvent.setup();
+        const bareKzReference: EaReference = {
+            ...reference,
+            expense_kinds: [{type: 'Software', e1a: '9190', share_percent: 100}],
+        };
+        const dialog = renderEdit(baseEntry, bareKzReference);
+
+        await user.selectOptions(within(dialog).getByLabelText('Kategorie'), 'Software');
+
+        const details = within(dialog).getByTestId('ea-kind-details');
+        expect(details).toHaveTextContent('→ 9190');
+        // `toHaveTextContent` normalisiert Whitespace: die exakte Form schließt "· " aus.
+        expect(details).toHaveTextContent(/^→ 9190$/);
+    });
+
     it('sendet bei Vermietung E1B 9460 statt 9040 (EUE-034)', async () => {
         const user = userEvent.setup();
         renderWithProviders(<EaEntryEditDialog
@@ -178,7 +197,7 @@ describe('EaEntryEditDialog · Kennzahl und WEB-Bestätigung (D-108/EUE-034)', (
         />);
         const dialog = screen.getByRole('dialog', {name: 'Einnahme bearbeiten'});
 
-        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ E1B 9460 · Mieteinnahmen · 100 %');
+        expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ E1B 9460 · Mieteinnahmen');
         expect(within(dialog).queryByTestId('ea-web-confirmation')).not.toBeInTheDocument();
 
         await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));

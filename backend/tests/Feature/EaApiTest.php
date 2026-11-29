@@ -62,7 +62,7 @@ class EaApiTest extends TestCase
         $response->assertJsonPath('business_year', 2026);
         $response->assertJsonPath('units.money', 'cents');
         $response->assertJsonCount(39, 'expense_kinds');
-        $response->assertJsonCount(9, 'income_kinds');
+        $response->assertJsonCount(10, 'income_kinds');
         $response->assertJsonCount(7, 'vat_kinds');
         $response->assertJsonCount(174, 'travel.countries');
         $response->assertJsonPath('travel.domestic.day_cents', 3000);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import {
@@ -7,6 +7,7 @@ import {
     useWatch,
     type FieldErrors,
     type UseFormRegister,
+    type UseFormSetValue,
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -25,6 +26,8 @@ interface KindRowValues {
     e1a: string;
     /** Leer bedeutet "kein Standard-Anteil" (`null`) aus Altbeständen. */
     share: string;
+    /** Vorgabe-Nutzungsdauer in Jahren; nur für AfA-Kennzahlen sichtbar und optional. */
+    life: string;
 }
 
 interface KindsFormValues {
@@ -124,6 +127,25 @@ const shareIsValid = (value: string): boolean => {
     return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
 };
 
+/**
+ * Nur Ausgaben-Arten mit einer dieser AfA-Kennzahlen tragen eine
+ * Vorgabe-Nutzungsdauer. Das `E1B `-Präfix gehört nicht zum Code, 9135 ist
+ * als geteilte Kennzahl in beiden Richtungen wählbar.
+ */
+const AFA_KZ_CODES = new Set(['9130', '9134', '9135', '9500']);
+
+const lifeIsValid = (value: string): boolean => {
+    if (value.trim() === '') return true;
+    const years = Number(value);
+    return Number.isInteger(years) && years >= 2 && years <= 99;
+};
+
+/** `E1B 9135` und `9130 - Andere Anlagegüter` führen beide auf ihren reinen Code. */
+const afaCodeOf = (value: string): string =>
+    (value.trim().replace(/^E1B\s*/iu, '').match(/^\d+/)?.[0] ?? '');
+
+const isAfaKz = (value: string): boolean => AFA_KZ_CODES.has(afaCodeOf(value));
+
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
 const createKindsSchema = () => {
@@ -132,6 +154,8 @@ const createKindsSchema = () => {
         e1a: z.string(),
         share: z.string().refine(shareIsValid,
             t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
+        life: z.string().refine(lifeIsValid,
+            t`Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen`),
     });
 
     return z.object({
@@ -140,12 +164,15 @@ const createKindsSchema = () => {
     });
 };
 
-const EMPTY_ROW: KindRowValues = {type: '', e1a: '', share: '100'};
+const EMPTY_ROW: KindRowValues = {type: '', e1a: '', share: '100', life: ''};
 
 const toFormRows = (kinds: EaKind[]): KindRowValues[] => kinds.map((kind) => ({
     type: kind.type,
     e1a: kind.e1a ?? '',
     share: kind.share_percent === null ? '' : String(kind.share_percent),
+    life: kind.default_life_years === null || kind.default_life_years === undefined
+        ? ''
+        : String(kind.default_life_years),
 }));
 
 const toFormValues = (lists: EaKindLists): KindsFormValues => ({
@@ -158,6 +185,7 @@ const toPayload = (rows: KindRowValues[]): EaKind[] => rows.map((row) => ({
     type: row.type.trim(),
     e1a: row.e1a.trim() === '' ? null : row.e1a.trim(),
     share_percent: row.share.trim() === '' ? null : Number(row.share),
+    default_life_years: row.life.trim() === '' ? null : Number(row.life),
 }));
 
 /** #81: client-side guard — a type may exist only once per direction. */
@@ -179,12 +207,15 @@ interface KindListSectionProps {
     values: ReadonlyArray<Partial<KindRowValues> | undefined>;
     kzOptions: KzOption[];
     register: UseFormRegister<KindsFormValues>;
+    setValue: UseFormSetValue<KindsFormValues>;
     errors: FieldErrors<KindsFormValues>;
     onAdd: () => void;
     onRemove: (index: number) => void;
 }
 
-function KindListSection({legend, direction, rows, values, kzOptions, register, errors, onAdd, onRemove}: KindListSectionProps) {
+function KindListSection({
+    legend, direction, rows, values, kzOptions, register, setValue, errors, onAdd, onRemove,
+}: KindListSectionProps) {
     const label = direction === 'expense' ? t`Ausgaben` : t`Einnahmen`;
     const rowErrors = direction === 'expense' ? errors.expense : errors.income;
 
@@ -192,7 +223,7 @@ function KindListSection({legend, direction, rows, values, kzOptions, register, 
         <fieldset className="rounded-box border border-base-300 bg-base-100 p-4">
             <legend className="px-2 font-semibold">{legend}</legend>
             <p className="text-sm opacity-70 mb-3">
-                <Trans>Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt.</Trans>
+                <Trans>Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie; bei einer AfA-Kennzahl zusätzlich die Vorgabe-Nutzungsdauer in Jahren. Leere Kennzahl, Anteil oder Nutzungsdauer bleiben ungesetzt.</Trans>
             </p>
             <div className="space-y-3">
                 {rows.map((row, index) => {
@@ -200,11 +231,12 @@ function KindListSection({legend, direction, rows, values, kzOptions, register, 
                     const currentType = values[index]?.type ?? '';
                     const currentKz = values[index]?.e1a ?? '';
                     const hasCurrentKz = currentKz.trim() !== '';
+                    const showsLife = direction === 'expense' && isAfaKz(currentKz);
                     const selectOptions = hasCurrentKz && !kzOptions.some((option) => option.value === currentKz)
                         ? [...kzOptions, {value: currentKz, label: currentKz}]
                         : kzOptions;
                     return (
-                    <div key={row.id} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-start">
+                    <div key={row.id} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-start">
                         <label className="form-control">
                             <span className="label-text"><Trans>Name</Trans></span>
                             <input
@@ -228,7 +260,16 @@ function KindListSection({legend, direction, rows, values, kzOptions, register, 
                             <select
                                 className="select select-bordered select-sm"
                                 aria-label={t`E1a-Kennzahl ${position} (${label})`}
-                                {...register(`${direction}.${index}.e1a`)}
+                                {...register(`${direction}.${index}.e1a`, {
+                                    // Eine Vorgabe-Nutzungsdauer gilt nur für AfA-
+                                    // Kennzahlen; beim Wechsel weg davon wird sie
+                                    // geleert, damit kein unsichtbarer Wert stehen bleibt.
+                                    onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                                        if (!isAfaKz(event.target.value)) {
+                                            setValue(`${direction}.${index}.life`, '', {shouldValidate: true});
+                                        }
+                                    },
+                                })}
                             >
                                 <option value="">{t`Keine Kennzahl`}</option>
                                 {selectOptions.map((option) => (
@@ -252,6 +293,22 @@ function KindListSection({legend, direction, rows, values, kzOptions, register, 
                                 <span className="text-error text-xs mt-1">{rowErrors[index].share?.message}</span>
                             )}
                         </label>
+                        {showsLife && (
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Vorgabe-Nutzungsdauer (Jahre)</Trans></span>
+                                <input
+                                    type="number"
+                                    min={2}
+                                    max={99}
+                                    className="input input-bordered input-sm"
+                                    aria-label={t`Nutzungsdauer ${position} (${label})`}
+                                    {...register(`${direction}.${index}.life`)}
+                                />
+                                {rowErrors?.[index]?.life?.message && (
+                                    <span className="text-error text-xs mt-1">{rowErrors[index].life?.message}</span>
+                                )}
+                            </label>
+                        )}
                         <div className="flex md:justify-end md:pt-6">
                             <button
                                 type="button"
@@ -289,7 +346,7 @@ interface KindsFormProps {
 
 function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
     const [isSaving, setIsSaving] = useState(false);
-    const {register, control, handleSubmit, formState: {errors, isValid}} = useForm<KindsFormValues>({
+    const {register, control, handleSubmit, setValue, formState: {errors, isValid}} = useForm<KindsFormValues>({
         resolver: zodResolver(createKindsSchema()),
         defaultValues: toFormValues(initial),
         // `onChange` statt `onTouched`: eine frisch angelegte Zeile darf nicht
@@ -343,6 +400,7 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
                 values={expenseValues}
                 kzOptions={kzOptions.expense}
                 register={register}
+                setValue={setValue}
                 errors={errors}
                 onAdd={() => expense.append({...EMPTY_ROW})}
                 onRemove={expense.remove}
@@ -354,6 +412,7 @@ function EaKindsForm({initial, kzOptions, onSaved}: KindsFormProps) {
                 values={incomeValues}
                 kzOptions={kzOptions.income}
                 register={register}
+                setValue={setValue}
                 errors={errors}
                 onAdd={() => income.append({...EMPTY_ROW})}
                 onRemove={income.remove}

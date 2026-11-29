@@ -7,6 +7,7 @@ namespace Tests\Feature\Ea;
 use App\Ea\Domain\DepreciationCalculator;
 use App\Ea\Parity\RuleValues;
 use App\Ea\Support\Share;
+use App\Enums\UserRole;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
@@ -253,6 +254,46 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
             $this->assertSame($degressive[$index], (int) $businessYear->depreciation_cents);
             $this->assertNull($businessYear->eigenbeleg_no);
         }
+    }
+
+    /**
+     * D-111/D-113: eine eigene AfA-Kategorie (z. B. „Kamera") muss als
+     * Anlagenkategorie akzeptiert werden; sonst bleibt ihre gepflegte
+     * Vorgabe-Nutzungsdauer für Anlagegüter wirkungslos.
+     */
+    public function test_a_custom_afa_category_is_accepted_for_an_asset(): void
+    {
+        $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
+        $headers = $this->bearer($token);
+
+        $this->withHeaders($headers)->putJson('/api/management/ea/kinds', [
+            'expense' => [
+                ['type' => 'Kamera', 'e1a' => '9130 - Anlagegüter', 'share_percent' => null, 'default_life_years' => 7],
+            ],
+            'income' => [
+                ['type' => 'Workshop', 'e1a' => null, 'share_percent' => null],
+            ],
+        ])->assertOk();
+
+        $response = $this->withHeaders($headers)->postJson('/api/management/ea/assets', [
+            'name' => 'Kamera-Body',
+            'invoice_no' => 'R-Kamera',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 7,
+            'business_share' => 100,
+            'method' => 'linear',
+            'category' => 'Kamera',
+        ]);
+        $response->assertCreated();
+        $response->assertJsonPath('asset.category', 'Kamera');
+
+        $asset = EaAsset::forCurrentBrand()->findOrFail((int) $response->json('asset.id'));
+        $this->assertSame('Kamera', $asset->category);
+        $warnings = $response->json('asset.warnings');
+        $this->assertIsArray($warnings);
+        $this->assertNotContains('EUE-053', array_column($warnings, 'code'));
     }
 
     private function createAsset(

@@ -23,6 +23,7 @@ use App\Http\Controllers\Ea\EaIncomeTaxController;
 use App\Http\Controllers\Ea\EaInvoiceCorrectionController;
 use App\Http\Controllers\Ea\EaInvoicePreparationController;
 use App\Http\Controllers\Ea\EaKindController;
+use App\Http\Controllers\Ea\EaLeistungstauschController;
 use App\Http\Controllers\Ea\EaMonthController;
 use App\Http\Controllers\Ea\EaPdfController;
 use App\Http\Controllers\Ea\EaReferenceController;
@@ -337,6 +338,9 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/ea/entries', [EaEntryController::class, 'store'])->name('api.management.ea.entries.store');
     Route::post('/management/ea/entries/import', [EaEntryController::class, 'import'])->name('api.management.ea.entries.import');
     Route::post('/management/ea/entries/invoice-corrections', [EaInvoiceCorrectionController::class, 'store'])->name('api.management.ea.entries.invoice-corrections');
+    // D-115: ein Vorgang bucht Einnahme und Ausgabe gemeinsam; die Monatssperre
+    // (D-97) greift über `year`/`month` für beide Zeilen.
+    Route::post('/management/ea/leistungstausch', [EaLeistungstauschController::class, 'store'])->name('api.management.ea.leistungstausch.store');
     Route::post('/management/ea/eigenbelege', [EaEigenbelegController::class, 'store'])->name('api.management.ea.eigenbelege.store');
     Route::put('/management/ea/entries/{id}', [EaEntryController::class, 'update'])->name('api.management.ea.entries.update');
     Route::delete('/management/ea/entries/{id}', [EaEntryController::class, 'destroy'])->name('api.management.ea.entries.destroy');

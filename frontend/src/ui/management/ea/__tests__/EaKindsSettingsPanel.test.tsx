@@ -24,8 +24,8 @@ const kzCatalogue = {
 };
 
 const lists: EaKindLists = {
-    expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 100}],
-    income: [{type: 'Honorar', e1a: '9040', share_percent: 100}],
+    expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 100, default_life_years: null}],
+    income: [{type: 'Honorar', e1a: '9040', share_percent: 100, default_life_years: null}],
 };
 
 function renderPanel(
@@ -59,8 +59,8 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.click(save);
 
         expect(saveEaKinds).toHaveBeenCalledWith({
-            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 100}],
-            income: [{type: 'Honorar', e1a: '9040', share_percent: 100}],
+            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 100, default_life_years: null}],
+            income: [{type: 'Honorar', e1a: '9040', share_percent: 100, default_life_years: null}],
         });
         expect(screen.getByRole('status')).toHaveTextContent('Die Arten wurden gespeichert.');
     });
@@ -80,8 +80,8 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
         expect(saveEaKinds).toHaveBeenCalledWith({
-            expense: [{type: 'Bürobedarf', e1a: null, share_percent: 100}],
-            income: [{type: 'Honorar', e1a: '9040', share_percent: 100}],
+            expense: [{type: 'Bürobedarf', e1a: null, share_percent: 100, default_life_years: null}],
+            income: [{type: 'Honorar', e1a: '9040', share_percent: 100, default_life_years: null}],
         });
     });
 
@@ -94,7 +94,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
     it('behält eine alte KZ-Label-Zuordnung ohne stille Änderung bei', async () => {
         const user = userEvent.setup();
         renderPanel({
-            expense: [{type: 'Bürobedarf', e1a: '9230 - Bürobedarf', share_percent: 100}],
+            expense: [{type: 'Bürobedarf', e1a: '9230 - Bürobedarf', share_percent: 100, default_life_years: null}],
             income: [],
         });
 
@@ -103,7 +103,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
         expect(saveEaKinds).toHaveBeenCalledWith({
-            expense: [{type: 'Bürobedarf', e1a: '9230 - Bürobedarf', share_percent: 100}],
+            expense: [{type: 'Bürobedarf', e1a: '9230 - Bürobedarf', share_percent: 100, default_life_years: null}],
             income: [],
         });
     });
@@ -122,10 +122,10 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
 
         expect(saveEaKinds).toHaveBeenCalledWith({
             expense: [
-                {type: 'Bürobedarf', e1a: '9230', share_percent: 100},
-                {type: 'Reisekosten', e1a: '9160', share_percent: 100},
+                {type: 'Bürobedarf', e1a: '9230', share_percent: 100, default_life_years: null},
+                {type: 'Reisekosten', e1a: '9160', share_percent: 100, default_life_years: null},
             ],
-            income: [{type: 'Honorar', e1a: '9040', share_percent: 100}],
+            income: [{type: 'Honorar', e1a: '9040', share_percent: 100, default_life_years: null}],
         });
     });
 
@@ -147,7 +147,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         // Gegenstand dieses Formulars (D-111: Namens-Snapshot bleibt erhalten).
         expect(saveEaKinds).toHaveBeenCalledTimes(1);
         expect(saveEaKinds).toHaveBeenCalledWith({
-            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 100}],
+            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 100, default_life_years: null}],
             income: [],
         });
     });
@@ -155,7 +155,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
     it('erkennt einen alten Anteilssuffix im Namen als Hinweis ohne Daten zu ändern', async () => {
         const user = userEvent.setup();
         const legacy: EaKindLists = {
-            expense: [{type: 'Laptop 40 % privat', e1a: '9130', share_percent: 60}],
+            expense: [{type: 'Laptop 40 % privat', e1a: '9130', share_percent: 60, default_life_years: null}],
             income: [],
         };
         renderPanel(legacy, undefined, {
@@ -169,7 +169,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
         expect(saveEaKinds).toHaveBeenCalledWith({
-            expense: [{type: 'Laptop 40 % privat', e1a: '9130', share_percent: 60}],
+            expense: [{type: 'Laptop 40 % privat', e1a: '9130', share_percent: 60, default_life_years: null}],
             income: [],
         });
     });
@@ -195,8 +195,8 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
 
         expect(saveEaKinds).toHaveBeenCalledWith({
-            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 5}],
-            income: [{type: 'Honorar', e1a: '9040', share_percent: 100}],
+            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: 5, default_life_years: null}],
+            income: [{type: 'Honorar', e1a: '9040', share_percent: 100, default_life_years: null}],
         });
     });
 
@@ -204,7 +204,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         const user = userEvent.setup();
         renderPanel({
             expense: [],
-            income: [{type: 'Privater Verkauf', e1a: null, share_percent: 0}],
+            income: [{type: 'Privater Verkauf', e1a: null, share_percent: 0, default_life_years: null}],
         });
 
         expect(screen.getByLabelText('Betriebsanteil 1 (Einnahmen)')).toHaveValue(0);
@@ -213,7 +213,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
 
         expect(saveEaKinds).toHaveBeenCalledWith({
             expense: [],
-            income: [{type: 'Privater Verkauf', e1a: null, share_percent: 0}],
+            income: [{type: 'Privater Verkauf', e1a: null, share_percent: 0, default_life_years: null}],
         });
     });
 
@@ -256,5 +256,74 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.click(save);
         expect(screen.getByRole('alert')).toHaveTextContent('Die Arten konnten nicht gespeichert werden.');
         expect(onKindsSaved).toHaveBeenCalledTimes(1);
+    });
+
+    it('bietet die Vorgabe-Nutzungsdauer nur für AfA-Kennzahlen an und speichert sie', async () => {
+        const user = userEvent.setup();
+        renderPanel(
+            {
+                expense: [
+                    // 9135 ist eine AfA-Kennzahl in E1B-Schreibweise; das Präfix zählt nicht.
+                    {type: 'Laptop', e1a: 'E1B 9135', share_percent: 100, default_life_years: 3},
+                    {type: 'Bürobedarf', e1a: '9230', share_percent: 100, default_life_years: null},
+                ],
+                income: [],
+            },
+            undefined,
+            {
+                ...kzCatalogue,
+                expense_codes: [...kzCatalogue.expense_codes, {code: '9130', label: 'Arbeitsmittel'}],
+            },
+        );
+
+        const life = screen.getByLabelText('Nutzungsdauer 1 (Ausgaben)');
+        expect(life).toHaveValue(3);
+        // Leer bleiben ist erlaubt, deshalb kein Pflichtfeld.
+        expect(life).not.toBeRequired();
+        // Nicht-AfA: kein Feld für die Nutzungsdauer.
+        expect(screen.queryByLabelText('Nutzungsdauer 2 (Ausgaben)')).toBeNull();
+
+        await user.selectOptions(screen.getByLabelText('E1a-Kennzahl 2 (Ausgaben)'), '9130');
+        await user.type(screen.getByLabelText('Nutzungsdauer 2 (Ausgaben)'), '5');
+
+        // Der Wechsel weg von der AfA-Kennzahl leert den Wert statt ihn zu behalten.
+        await user.selectOptions(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)'), '9230');
+        expect(screen.queryByLabelText('Nutzungsdauer 1 (Ausgaben)')).toBeNull();
+
+        await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
+
+        expect(saveEaKinds).toHaveBeenCalledWith({
+            expense: [
+                {type: 'Laptop', e1a: '9230', share_percent: 100, default_life_years: null},
+                {type: 'Bürobedarf', e1a: '9130', share_percent: 100, default_life_years: 5},
+            ],
+            income: [],
+        });
+    });
+
+    it('verlangt eine Vorgabe-Nutzungsdauer zwischen 2 und 99 Jahren', async () => {
+        const user = userEvent.setup();
+        renderPanel(
+            {
+                expense: [{type: 'Laptop', e1a: '9130', share_percent: 100, default_life_years: null}],
+                income: [],
+            },
+            undefined,
+            {
+                ...kzCatalogue,
+                expense_codes: [...kzCatalogue.expense_codes, {code: '9130', label: 'Arbeitsmittel'}],
+            },
+        );
+
+        const life = screen.getByLabelText('Nutzungsdauer 1 (Ausgaben)');
+        expect(life).toHaveValue(null);
+
+        await user.type(life, '1');
+        expect(screen.getByText('Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeDisabled();
+
+        await user.clear(life);
+        expect(screen.queryByText('Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen')).toBeNull();
+        expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeEnabled();
     });
 });

@@ -171,16 +171,40 @@ Default daneben stehen. Ein Brand ohne gespeicherte Liste liest die gepinnten
 Default-Arten; sobald er speichert, gilt seine Liste (analog zur
 Seeder-Autorität, `backend/AGENTS.md`). Pro Richtung darf eine `type` nur einmal
 vorkommen (Vergleich `mb_strtolower(trim(...))`), sonst 422. `share_percent`
-ist ein ganzzahliges Prozent in 5-%-Schritten (0–100). Der gepinnte
-Referenzkatalog bleibt unverändert; die Referenzantwort `GET /ea/reference`
-verwendet dieselben verwalteten Listen.
+ist ein ganzzahliges Prozent in 5-%-Schritten (0–100). `default_life_years`
+ist eine ganze Zahl von 2 bis 99 oder `null` und nur bei Ausgabenarten mit
+AfA-Kennzahl (9130, 9134, 9135, 9500; `E1B `-Präfix wird vor der Prüfung
+entfernt) zulässig; ein Wert bei einer anderen Art oder einer Einnahmeart wird
+mit 422 abgelehnt (D-113). Bestehende Zeilen ohne das Feld lesen sich als
+`null`. Der gepinnte Referenzkatalog bleibt unverändert; die
+Referenzantwort `GET /ea/reference` verwendet dieselben verwalteten Listen.
+
+Die drei Zusatzarten `Sacheinlagen`, `Nutzungseinlagen` und `Leistungstausch`
+sind serverseitig auf KZ `9040` und (als Ausgaben) 60 % Betriebsanteil gepinnt;
+`Leistungstausch` steht deshalb in **beiden** Listen. Ohne Zuordnung würden sie
+auf den Ausgaben-Fallback `9230` und den pauschalen 100-%-Anteil zurückfallen
+(D-114).
+
+`POST /ea/leistungstausch` nimmt
+`{year, month, day, description, receipt_no, income: {type, amount_cents, business_share}, expense: {type, amount_cents, business_share}}`
+und legt in **einer Transaktion** genau zwei Journalzeilen an: eine Einnahme
+und eine Ausgabe mit identischem Jahr/Monat/Tag, Beschreibung und Belegnummer.
+Die Beträge und Betriebsanteile der beiden Seiten sind unabhängig; der Client
+schickt beide Werte. `type` muss in der jeweiligen verwalteten Liste liegen,
+sonst 422 ohne Zeilen. Kennzahl und Kategorie kommen aus der Katalogzeile
+(D-107); bei einem Betriebsanteil von 0 bleibt die Kennzahl leer
+(EUE-033/EUE-048). Der Tag muss im gewählten Monat liegen. Der Monatsschutz
+(D-97) gilt für beide Zeilen gemeinsam. Antwort 201 mit
+`{income: EaEntry, expense: EaEntry}`.
 
 `POST /ea/entries` und `PUT /ea/entries/{id}` leiten die Richtung aus der Art ab,
 wenn die Art in genau einer der beiden verwalteten Listen vorkommt
 (`EaKindService::directionFor()`): ein widersprüchlich gesendetes `direction`
-wird mit 422 abgewiesen (Issue #81, fail-closed). Eine Art, die in beiden Listen
-steht oder in keiner (Freitext aus Altdaten/CSV-Import), behält das explizit
-gesendete `direction`; `direction` bleibt deshalb Pflichtfeld im Vertrag.
+wird mit 422 abgewiesen (Issue #81, fail-closed). Steht die Art in beiden Listen
+(D-114: `Leistungstausch`), entscheidet das gesendete `direction` über die
+aufgelöste Katalogzeile; ein nicht auflösbarer Freitext aus Altdaten oder
+CSV-Import wird weiterhin mit 422 abgewiesen. `direction` bleibt deshalb
+Pflichtfeld im Vertrag.
 
 `amount_cents` ist eine **ganze Zahl mit Vorzeichen**: negative Werte sind
 Korrekturbuchungen (z. B. `R-2026-005` −70,00 €, `A1-GUT` −5,00 €) und werden
@@ -194,8 +218,8 @@ bezeichnet weiterhin nur übernommene Rechnungen; jede Buchung lässt sich über
 einen eigenen Dialog korrigieren (Issue #93).
 
 Zusätzlich zu den gepinnten Default-Arten stehen `Reisen/Diäten` und
-`Nächtigung` (KZ `9160`), `Sacheinlagen`, `Nutzungseinlagen` und
-`Leistungstausch` (KZ `null` → Fallback `9230`) als Defaults zur Verfügung.
+`Nächtigung` (KZ `9160`) als Defaults zur Verfügung; die Einlage-Arten sind
+wie oben beschrieben ausdrücklich auf `9040` gemappt (D-114).
 Eine gespeicherte Brand-Liste ersetzt die Defaults weiterhin vollständig
 (Issue #109). Reise-Eigenbelege erhalten `9160`, alle anderen `9230`. Der
 SV-Hinweis ist auf Q2 mit 3885 ct gepinnt (Issue #110).

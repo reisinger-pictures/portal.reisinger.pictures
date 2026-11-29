@@ -2,14 +2,31 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
-import { createEaAsset, fetchEaComparison, type EaAssetComparison } from '../../../../logic/useEa';
+import { createEaAsset, fetchEaComparison, useEaKinds, type EaAssetComparison } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetCreateDialog, { type EaAssetCreateDialogProps } from '../EaAssetCreateDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, createEaAsset: vi.fn(), fetchEaComparison: vi.fn()};
+    return {
+        ...actual,
+        createEaAsset: vi.fn(),
+        fetchEaComparison: vi.fn(),
+        useEaKinds: vi.fn(),
+    };
 });
+
+function swrResult<R>(data: unknown): R {
+    return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
+}
+
+/** Die Art-Liste des Brands; nur Ausgaben-Arten tragen eine Vorgabe-Nutzungsdauer. */
+const expenseKinds = (rows: Array<{type: string; e1a: string; default_life_years: number | null}>) => {
+    vi.mocked(useEaKinds).mockReturnValue(swrResult<ReturnType<typeof useEaKinds>>({
+        expense: rows.map((row) => ({...row, share_percent: null})),
+        income: [],
+    }));
+};
 
 const comparison: EaAssetComparison = {
     linear: [
@@ -54,6 +71,9 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
     beforeEach(() => {
         vi.mocked(createEaAsset).mockReset();
         vi.mocked(fetchEaComparison).mockReset();
+        vi.mocked(useEaKinds).mockReset();
+        // Ohne Art-Vorgabe bleibt die Nutzungsdauer beim Standardwert 10.
+        expenseKinds([]);
         vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 1} as never});
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
     });
@@ -177,6 +197,58 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             is_private_investment: false,
             is_used: false,
         }));
+    });
+
+    it('übernimmt die Vorgabe-Nutzungsdauer der gewählten AfA-Kategorie', async () => {
+        const user = userEvent.setup();
+        expenseKinds([{type: 'Laptop', e1a: '9130', default_life_years: 3}]);
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const life = within(dialog).getByLabelText('Nutzungsdauer (Jahre)');
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        // Die Vorgabe der Kategorie ersetzt den Standardwert 10.
+        await waitFor(() => expect(life).toHaveValue(3));
+
+        await fillIdentity(user);
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            category: 'Laptop',
+            useful_life_years: 3,
+        })));
+    });
+
+    it('lässt eine manuell gepflegte Nutzungsdauer gegenüber der Kategorie-Vorgabe stehen', async () => {
+        const user = userEvent.setup();
+        expenseKinds([{type: 'Laptop', e1a: '9130', default_life_years: 3}]);
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const life = within(dialog).getByLabelText('Nutzungsdauer (Jahre)');
+        await user.clear(life);
+        await user.type(life, '7');
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        expect(life).toHaveValue(7);
+
+        await fillIdentity(user);
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith(expect.objectContaining({
+            useful_life_years: 7,
+        })));
+    });
+
+    it('behält eine Nutzungsdauer aus dem übernommenen Entwurf', () => {
+        expenseKinds([
+            {type: 'Kamera', e1a: '9130', default_life_years: 3},
+            {type: 'Laptop', e1a: '9130', default_life_years: 4},
+        ]);
+        renderDialog({prefill: {category: 'Kamera', useful_life_years: 12}});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Kamera');
+        expect(within(dialog).getByLabelText('Nutzungsdauer (Jahre)')).toHaveValue(12);
     });
 
     it('bietet den degressiven Satz als Pflichtfeld von 1 % bis 30 % an (DEG-002, #90)', () => {

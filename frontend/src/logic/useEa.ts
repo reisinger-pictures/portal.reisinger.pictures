@@ -12,6 +12,12 @@ export interface EaKind {
     type: string;
     e1a: string | null;
     share_percent: number | null;
+    /**
+     * Vorgabe-Nutzungsdauer in Jahren (2–99). Der Server setzt sie nur für
+     * Ausgaben-Arten mit einer AfA-Kennzahl (9130/9134/9135/9500); `null`
+     * heißt „keine Vorgabe". Optional, weil ältere Caches sie nicht liefern.
+     */
+    default_life_years?: number | null;
 }
 
 /** #81: editable per-brand kind lists; direction is implicit in the list key. */
@@ -894,6 +900,31 @@ export interface EaEntryPayload {
 
 export async function createEaEntry(payload: EaEntryPayload): Promise<void> {
     await apiMutate('/api/management/ea/entries', 'POST', payload);
+}
+
+/** D-115: both sides of a barter carry their own amount and business share. */
+export interface EaLeistungstauschPayload {
+    year: number;
+    month: number;
+    day: number;
+    description: string;
+    receipt_no: string;
+    income: {type: string; amount_cents: number; business_share: number};
+    expense: {type: string; amount_cents: number; business_share: number};
+}
+
+/** D-115: the server creates exactly one income and one expense per call. */
+export interface EaLeistungstauschResult {
+    income: EaEntry;
+    expense: EaEntry;
+}
+
+/**
+ * D-115: one save creates both journal lines with the same receipt number in
+ * one server transaction. The client never books the two sides separately.
+ */
+export function createEaLeistungstausch(payload: EaLeistungstauschPayload): Promise<EaLeistungstauschResult> {
+    return apiMutate<EaLeistungstauschResult>('/api/management/ea/leistungstausch', 'POST', payload);
 }
 
 /**

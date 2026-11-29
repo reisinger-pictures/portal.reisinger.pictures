@@ -7,6 +7,7 @@ import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import {
     createEaEntry,
+    createEaLeistungstausch,
     useEaAnalytics,
     useEaIncomeTypeAnalytics,
     useEaExpenseTypeAnalytics,
@@ -23,6 +24,7 @@ import {
     useEaSummary,
     useEaWarehouse,
     useEaYears,
+    type EaEntry,
 } from '../../../logic/useEa';
 import { renderWithProviders } from '../../../test-setup';
 import ManagementEaView from '../ManagementEaView';
@@ -58,6 +60,7 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaExpenseTypeAnalytics: vi.fn(),
         useEaPaymentReconciliation: vi.fn(),
         createEaEntry: vi.fn(),
+        createEaLeistungstausch: vi.fn(),
         closeEaMonth: vi.fn(),
         uploadEaDocument: vi.fn(),
         deleteEaDocument: vi.fn(),
@@ -95,9 +98,12 @@ const reference = {
     expense_kinds: [
         {type: 'Software', e1a: '9190', share_percent: null},
         {type: 'Geschäftsessen', e1a: '9200', share_percent: 50},
+        // D-114: Leistungstausch existiert auch als Ausgabe (60 % gepinnt).
+        {type: 'Leistungstausch', e1a: '9040', share_percent: 60},
     ],
     income_kinds: [
         {type: 'Dienstleistung', e1a: '9040', share_percent: null},
+        {type: 'Leistungstausch', e1a: '9040', share_percent: null},
     ],
     vat_kinds: ['Reverse Charge 20 %'],
     vehicle_types: [{name: 'Privatauto', category: 'PKW oder Kombi'}],
@@ -649,6 +655,48 @@ describe('ManagementEaView', () => {
 
         await userEvent.click(view.getByRole('button', {name: '+ Einnahme'}));
         expect(screen.getByRole('dialog', {name: 'Neue Einnahme'})).toBeVisible();
+    });
+
+    it('öffnet den Leistungstausch-Dialog und speichert beide Seiten mit einer Anfrage (D-115)', async () => {
+        mockHooks();
+        vi.mocked(createEaLeistungstausch).mockReset();
+        vi.mocked(createEaLeistungstausch).mockResolvedValue({
+            income: {} as EaEntry,
+            expense: {} as EaEntry,
+        });
+
+        renderView();
+
+        const view = main();
+        await userEvent.click(view.getByRole('button', {name: '+ Leistungstausch'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'Neuer Leistungstausch'});
+        expect(dialog).toBeVisible();
+        // D-115: beide Seiten sind mit Leistungstausch und 100 % vorbelegt.
+        expect(within(dialog).getByLabelText('Kategorie Einnahme')).toHaveValue('Leistungstausch');
+        expect(within(dialog).getByLabelText('Kategorie Ausgabe')).toHaveValue('Leistungstausch');
+        expect(within(dialog).getByLabelText('Beträge gleich')).toBeChecked();
+
+        await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '250');
+        await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Tausch Fotoshooting');
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Leistungstausch speichern'}));
+
+        expect(createEaLeistungstausch).toHaveBeenCalledTimes(1);
+        expect(createEaLeistungstausch).toHaveBeenCalledWith(expect.objectContaining({
+            year: 2026,
+            description: 'Tausch Fotoshooting',
+            income: expect.objectContaining({
+                type: 'Leistungstausch',
+                amount_cents: 25000,
+                business_share: 100,
+            }),
+            expense: expect.objectContaining({
+                type: 'Leistungstausch',
+                amount_cents: 25000,
+                business_share: 100,
+            }),
+        }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('closes the entry dialog on Escape and keeps Tab focus inside it', async () => {
