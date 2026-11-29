@@ -360,10 +360,19 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
 
                     {result && (
                         <div className="mt-6">
-                            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {/* `data-testid` scope: the month overview above also
+                                renders euro amounts, and a bare text lookup for
+                                `50,00 €` in `<main>` also matches `250,00 €`
+                                because that string contains it (CI, Mobile
+                                EA/Public shard). The result group names which
+                                figure an assertion checks. */}
+                            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+                                data-testid="ea-travel-result">
                                 <div>
                                     <dt className="text-sm opacity-60"><Trans>Kilometergeld</Trans></dt>
-                                    <dd className="text-xl font-semibold">{cents(result.kilometre_cents)}</dd>
+                                    <dd className="text-xl font-semibold" data-testid="ea-travel-kilometre">
+                                        {cents(result.kilometre_cents)}
+                                    </dd>
                                 </div>
                                 <div>
                                     <dt className="text-sm opacity-60"><Trans>Tagesgeld</Trans></dt>

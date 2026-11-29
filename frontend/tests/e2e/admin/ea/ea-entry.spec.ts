@@ -81,8 +81,15 @@ test.describe('EAR sub-application', () => {
         // Reisen: Kilometer, Tagesgeld und Nächtigung.
         await page.getByRole('tab', { name: 'Reisen' }).click();
         await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
-        await expect(main).toContainText('Kilometergeld');
-        await expect(main.getByText('50,00 €')).toBeVisible();
+        // The assertion goes to the result group, not to loose text in `<main>`:
+        // `getByText('50,00 €')` also matches `250,00 €` (the month overview in
+        // the same landmark) because that string contains it, which made CI fail
+        // in strict mode on three attempts — independent of whether the
+        // calculation had rendered. `toHaveText` compares the whole cell, so no
+        // surrounding figure can satisfy the expectation.
+        const travelResult = main.getByTestId('ea-travel-result');
+        await expect(travelResult).toBeVisible();
+        await expect(travelResult.getByTestId('ea-travel-kilometre')).toHaveText('50,00 €');
 
         // Umsatzsteuer: acht Kennzahlen und Zahllast.
         await page.getByRole('tab', { name: 'USt' }).click();

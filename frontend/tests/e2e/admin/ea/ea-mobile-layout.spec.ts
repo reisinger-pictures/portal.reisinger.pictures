@@ -16,6 +16,14 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * spec measures the rendered layout at the reported viewport. The viewport is
  * pinned here, so the Desktop project is skipped instead of re-running the
  * same measurement with a desktop user agent.
+ *
+ * `macht jeden Tab über die sichtbare Scroll-Affordanz erreichbar` was reported
+ * as flaky (CI run 46301164650, Mobile EA/Public) and is fixed at the cause
+ * instead of a longer timeout: the strip scrolls smoothly, and the retry loop
+ * clicked again after the first animation frame, which restarted the animation
+ * from the current offset. Six clicks moved the strip by 296 of 918 px. The
+ * loop now waits for the offset to settle after each click; the product code is
+ * unchanged, the arrows work as specified.
  */
 test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
     test.use({ viewport: { width: 390, height: 844 } });
@@ -81,8 +89,28 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
         expect(stripWidth).toBeGreaterThan(0);
 
         const scrollLeft = () => tablist.evaluate((element) => element.scrollLeft);
+
+        /**
+         * The strip scrolls smoothly, so a click while the previous animation is
+         * still running restarts it from the current offset and only creeps
+         * forward. Measured on CI (Mobile EA/Public: 296 of 918 px after six
+         * clicks) and reproduced locally on the same tree, so this is a defect of
+         * the test's timing, not of the affordance: the assertions below must
+         * wait for the offset to stand still before the next click.
+         */
+        const waitForScrollToSettle = async () => {
+            let previous = -1;
+            await expect.poll(async () => {
+                const current = await scrollLeft();
+                const settled = current === previous;
+                previous = current;
+                return settled;
+            }, {message: 'die Tab-Leiste hörte nicht auf zu scrollen'}).toBe(true);
+        };
+
         await forward.click();
         await expect.poll(scrollLeft).toBeGreaterThan(0);
+        await waitForScrollToSettle();
 
         // Kein Breitensprung beim Blättern, und der Rückweg ist bedienbar.
         expect((await tablist.boundingBox())?.width ?? 0).toBe(stripWidth);
@@ -98,12 +126,15 @@ test.describe('EAR-Cockpit auf 390×844 (#155)', () => {
             return tab.left >= strip.left - 1 && tab.right <= strip.right + 1;
         });
 
+        // Six settled steps of 0.8 × clientWidth (222 px of 918 px overrun at
+        // 390 px) reach the end of the strip with room to spare.
         for (let attempt = 0; attempt < 6; attempt += 1) {
             if (await isLastTabRevealed()) break;
             if (await forward.getAttribute('aria-disabled') === 'true') break;
             const before = await scrollLeft();
             await forward.click();
             await expect.poll(scrollLeft).not.toBe(before);
+            await waitForScrollToSettle();
         }
         // Die Schleife misst vor dem letzten Klick; deshalb wird der Stand nach
         // dem Blättern neu abgefragt statt den Schleifenwert zu behaupten.
