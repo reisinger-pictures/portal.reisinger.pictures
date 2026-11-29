@@ -44,7 +44,7 @@ E2E (Playwright):
 - Only a specific feature, e.g. checkout: `cd frontend && npx playwright test --grep @feature:checkout`
 - Only re-run failed tests: `cd frontend && npx playwright test --last-failed`
 
-Playwright starts the servers itself: `playwright.config.ts` declares a `webServer` array (backend via `bash scripts/e2e-up.sh` on port 8001, frontend via `pnpm dev` on 4321 with `VITE_API_PROXY=http://127.0.0.1:8001`) and waits for both. `scripts/e2e-up.sh` performs the full setup (services, `.env.e2e`, `migrate:fresh --seed`, fixtures, Scout index). `reuseExistingServer` is true.
+Playwright starts the servers itself: `playwright.config.ts` declares a `webServer` array (backend via `bash scripts/e2e-up.sh`, ready when `GET http://127.0.0.1:8001/api/ping` answers — a real API answer, not a bare port check; frontend via `pnpm dev` on 4321 with `VITE_API_PROXY=http://127.0.0.1:8001`) and waits for both. `scripts/e2e-up.sh` performs the full setup (services, `.env.e2e`, `migrate:fresh --seed`, fixtures, Scout index) and holds the reset lock from `scripts/e2e-lock.sh` over the whole run, so a second starter cannot reset the E2E database under a running one. `reuseExistingServer` is true. Local runs use two workers; the local backend is a single-request `artisan serve`.
 
 - **Under CI the block is not set**: the workflow starts its own backend on 8000 and its own Vite on 4321.
 - Without `VITE_API_PROXY` the Vite proxy points at `https://portal.test` and needs Valet/Herd.

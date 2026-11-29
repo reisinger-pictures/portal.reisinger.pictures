@@ -19,7 +19,13 @@ export default defineConfig({
     fullyParallel: true,
     forbidOnly: isCi,
     retries: isCi ? 2 : 0,
-    workers: isCi ? 4 : 8,
+    workers: isCi ? 4 : 2,
+    // 2 rather than 8: the local backend is `php artisan serve`, which serves
+    // one request at a time. Eight workers queue behind that single slot and
+    // turn ordinary requests into timeouts; two keep the smoke and feature
+    // selections green (measurement in features/e2e-test-strategy.md, "Shard
+    // maintenance" §3). CI is unaffected: its matrix entries pass their own
+    // `--workers` value, so this local default never reaches a CI run.
     // Timeout semantics (Playwright) — explicit, per AGENTS.md E2E Timeout Policy:
     //  - `timeout` below is the PER-TEST budget (Playwright default: 30s). 120s
     //    covers the heaviest login/upload/checkout flows without masking hangs.
@@ -45,11 +51,19 @@ export default defineConfig({
     // listening. That is the single worst shape a test failure can take, because
     // the count scales with the suite while the cause stays at one.
     //
-    // `port` rather than `url` for the backend on purpose: Playwright treats only
-    // 2xx/3xx/400/401/402/403 as "up", and this backend has no health route —
-    // `/api/auth/me` without the `Accept: application/json` header renders an
-    // HTML error page, which is neither. A port check asks the only question
-    // that actually matters here: is something listening.
+    // Readiness is a real API answer, not a bare port check: `GET /api/ping`
+    // (`backend/routes/api.php`) answers `200 {"message":"API OK"}` from the
+    // Laravel application, so a stray listener on :8001 cannot satisfy it. The
+    // route returns `response()->json()` unconditionally and therefore answers
+    // JSON without an `Accept` header — no extra header is needed here. (The
+    // earlier note that this backend has no health route was wrong: `/api/ping`
+    // exists, which is why `port` is no longer the readiness probe.)
+    //
+    // `reuseExistingServer` stays true. Readiness cannot prove *which* database
+    // a reused backend serves — that is what the reset lock in
+    // `scripts/e2e-up.sh` is for: a second starter can no longer reset the E2E
+    // database under a running backend, and `scripts/e2e-up.sh` names DB and
+    // port in its log so a reused server is identifiable from it.
     //
     // Omitted under CI on purpose: the workflow starts its own backend on :8000
     // and its own Vite on :4321, and a second starter would race them. CI is
@@ -66,7 +80,7 @@ export default defineConfig({
                   // there — not to frontend/. Getting this wrong exits 127.
                   command: 'bash scripts/e2e-up.sh',
                   cwd: '..',
-                  port: 8001,
+                  url: 'http://127.0.0.1:8001/api/ping',
                   reuseExistingServer: true,
                   timeout: 300_000,
                   stdout: 'ignore',

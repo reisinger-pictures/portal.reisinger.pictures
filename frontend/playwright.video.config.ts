@@ -23,7 +23,9 @@ export default defineConfig({
         {
             command: 'bash scripts/e2e-up.sh',
             cwd: '..',
-            port: 8001,
+            // Same readiness probe as the functional config: a real API answer
+            // from `/api/ping`, not a bare port check.
+            url: 'http://127.0.0.1:8001/api/ping',
             reuseExistingServer: true,
             timeout: 300_000,
             stdout: 'ignore',

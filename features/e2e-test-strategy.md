@@ -14,8 +14,10 @@ The suite runs in two browser projects:
 - `Desktop Chrome` (1920×950 viewport)
 - `Mobile Chrome` (Galaxy A55 device profile)
 
-`fullyParallel` is enabled. Local runs use eight workers by default; CI uses the
-matrix worker count described below. Each test has a 120-second timeout and the
+`fullyParallel` is enabled. Local runs use two workers by default — the local
+backend is `php artisan serve`, which serves one request at a time, so a higher
+worker count only queues behind that slot (see "Shard maintenance" §3); CI uses
+the matrix worker count described below. Each test has a 120-second timeout and the
 whole run has a bounded 25-minute (`1500000` ms) global budget. CI retries a test
 up to two times (`retries: 2`); local runs do not retry automatically.
 
@@ -220,6 +222,15 @@ Meilisearch service. The E2E database is distinct from the developer's local
 the `Location` Scout index. This supplies the stable Salzburg/Graz/Linz contract
 for location E2E specs without network access in `DatabaseSeeder` or production
 startup.
+
+That database and port are shared per machine, also across worktrees, and
+`migrate:fresh` destroys state a concurrent run depends on. `scripts/e2e-up.sh`
+therefore takes a reset lock (`scripts/e2e-lock.sh`) before the reset and holds
+it until its `artisan serve` process ends; a second starter fails with a message
+naming the holder's PID instead of resetting the database under the running
+suite (`E2E_LOCK_WAIT_SECONDS` waits instead of failing). Playwright probes
+readiness with `GET /api/ping` — a real API answer from the application, not a
+bare port check — so a foreign listener on :8001 cannot satisfy it.
 
 ### CI and deployment
 

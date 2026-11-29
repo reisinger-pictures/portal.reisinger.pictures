@@ -8,11 +8,17 @@
 #
 # Ablauf (idempotent):
 #   0. PHP-Version gegen backend/composer.json prüfen (scripts/check-php-version.sh)
+#   0b. Reset-Sperre erwerben (scripts/e2e-lock.sh) — hält bis zum Prozessende
 #   1. Test-Services starten  (docker-compose.test.yml: PostgreSQL 5433, Meili 7701 + SFTPGo Admin-API 18081)
 #   2. backend/.env.e2e generieren (aus backend/.env, Secrets werden übernommen)
 #   3. Eigene PostgreSQL-DB migrieren + seeden (env=e2e)
 #   4. Deterministische E2E-Location-Fixtures laden + Scout-Index aktualisieren
 #   5. php artisan serve auf http://127.0.0.1:8001 (env=e2e, --no-reload)
+#
+# Schritt 3 zerstört fremden Zustand (`migrate:fresh`), und Port 8001 wie DB
+# `portal_test_db` sind pro Maschine geteilt — auch zwischen Worktrees. Schritt
+# 0b ist deshalb Pflicht, nicht Komfort: ein zweiter Starter bricht ab, statt
+# die DB mitten im Lauf des ersten zurückzusetzen.
 #
 # Mail: natives Homebrew-Mailpit (127.0.0.1:1025 SMTP / 8025 API), KEIN Container.
 #
@@ -65,6 +71,18 @@ readonly E2E_SFTPGO_ADMIN_PASSWORD="${E2E_SFTPGO_ADMIN_PASSWORD:-e2e-sftpgo-admi
 readonly E2E_FTP_EVENT_SECRET="${E2E_FTP_EVENT_SECRET:-e2e-local-dummy-event-secret-2026}"
 readonly E2E_SFTPGO_READY_TIMEOUT_SECONDS="${E2E_SFTPGO_READY_TIMEOUT_SECONDS:-60}"
 
+# Reset-Sperre (Schritt 0b). Der Pfad leitet sich aus DB-Port und DB-Name ab und
+# liegt im maschinenweiten Temp-Verzeichnis, NICHT im Repo: die geteilte Ressource
+# ist die DB auf 5433, nicht der Checkout — ein Lock im Repo würde einen zweiten
+# Worktree auf derselben Maschine nicht sehen.
+E2E_LOCK_ROOT="${E2E_LOCK_ROOT:-${TMPDIR:-/tmp}}"
+E2E_LOCK_ROOT="${E2E_LOCK_ROOT%/}"
+readonly E2E_LOCK_FILE="${E2E_LOCK_FILE:-${E2E_LOCK_ROOT}/portal-e2e-${E2E_DB_PORT}-${E2E_DB_DATABASE}.lock}"
+# 0 = sofort mit klarer Meldung abbrechen. >0 lässt bis zu N Sekunden warten (der
+# Halter hält die Sperre aber typischerweise über den ganzen Serve-Lauf, ein
+# Warten hilft also nur bei sehr kurzen Restläufen).
+readonly E2E_LOCK_WAIT_SECONDS="${E2E_LOCK_WAIT_SECONDS:-0}"
+
 log()  { printf '[e2e-up] %s\n' "$*"; }
 fail() { printf '[e2e-up] FEHLER: %s\n' "$*" >&2; exit 1; }
 
@@ -76,6 +94,28 @@ fail() { printf '[e2e-up] FEHLER: %s\n' "$*" >&2; exit 1; }
 # Playwright-Lauf meldet daraufhin_connection_refused für Specs, die völlig
 # in Ordnung sind. Siehe scripts/check-php-version.sh.
 "$ROOT/scripts/check-php-version.sh" || fail "PHP-Voraussetzung nicht erfuellt (siehe Meldung oben)."
+
+# --- 0b. Reset-Sperre über den gesamten Lauf --------------------------------
+# Die eine Stelle, die fremden Zustand zerstört, ist der Reset in Schritt 3
+# (`migrate:fresh --seed`). Port und DB sind pro Maschine geteilt, also auch
+# zwischen Worktrees: ohne Sperre setzt ein zweiter Starter die E2E-DB mitten im
+# Lauf des ersten zurück, und der erste scheitert danach an Sessions, Datensätzen
+# und Suchindex, die es nicht mehr gibt.
+#
+# Die Sperre wird hier erworben und erst freigegeben, wenn dieser Prozess endet:
+# `exec php artisan serve` am Skriptende behält die PID, also deckt sie Services,
+# Reset, Fixtures/Scout und den gesamten Serve-Lauf ab — nicht nur den einen
+# Artisan-Befehl. Permanenter Halter ist damit der Backend-Prozess, den
+# Playwright startet und beendet. Mechanik, PID-Probe und Exit-Codes stehen in
+# scripts/e2e-lock.sh; ohne `--wait` bricht der zweite Starter sofort ab.
+log "Prüfe die E2E-Reset-Sperre (${E2E_LOCK_FILE}) ..."
+if ! bash "$ROOT/scripts/e2e-lock.sh" acquire --pid "$$" --lock "$E2E_LOCK_FILE" --wait "$E2E_LOCK_WAIT_SECONDS"; then
+    fail "E2E-Reset-Sperre nicht erhalten — ein anderer Lauf hält die E2E-DB ${E2E_DB_DATABASE} (Details oben)."
+fi
+# Greift nur für Abbrüche VOR dem abschließenden `exec` (Fehler in Schritt 1-5).
+# Danach hält die PID des Servers die Sperre; ein beendeter Server wird beim
+# nächsten Start über die tote PID als verwaist erkannt und übernommen.
+trap 'bash "$ROOT/scripts/e2e-lock.sh" release --pid "$$" --lock "$E2E_LOCK_FILE" || true' EXIT
 
 # --- 1. Test-Services (PostgreSQL 5433 + Meili 7701) ------------------------
 # Projektname bewusst NICHT gesetzt: docker-compose.test.yml definiert fixe
@@ -241,13 +281,16 @@ set_env TURNSTILE_ALLOW_DUMMY_TEST_KEYS "true"
 set_env CI "true"
 
 # --- 3. E2E-PostgreSQL-DB migrieren + seeden --------------------------------
-log "Migriere + seede E2E-PostgreSQL-DB ($E2E_DB_DATABASE) ..."
-log "Migriere + seede E2E-DB (env=e2e) ..."
+# Läuft unter der Sperre aus Schritt 0b: solange ein anderer Lauf sie hält,
+# kommt das Skript hier gar nicht erst an.
+log "Migriere + seede E2E-PostgreSQL-DB ($E2E_DB_DATABASE, env=e2e) ..."
 ( cd "$BACKEND" && env APP_ENV=local CI=true php artisan migrate:fresh --seed --env=e2e )
 
 # --- 4. Deterministische Location-Fixtures + Suchindex ----------------------
 # Der Basiseeder bleibt offline. Nur die explizite E2E-DB erhält die kleine,
 # versionierte Fixture; der Produktionsimport bleibt im woechentlichen Scheduler.
+# Auch diese Schritte verändern den DB-Zustand und laufen deshalb unter
+# derselben Sperre wie der Reset.
 log "Lade E2E-Location-Fixtures und aktualisiere den Test-Suchindex ..."
 (
   cd "$BACKEND"
@@ -271,6 +314,8 @@ log "Provisioniere die FTP-Ereignisregel im Test-SFTPGo ..."
 log "Starte E2E-Backend auf http://127.0.0.1:${PORT} (STRG+C = Stopp)"
 log "Frontend (separat):   VITE_API_PROXY=http://127.0.0.1:${PORT} VITE_TURNSTILE_SITE_KEY=${E2E_TURNSTILE_SITE_KEY} pnpm dev"
 log "E2E-Tests:            pnpm test:e2e (Mailpit 8025 = Helper-Default)"
+# `exec` ersetzt die Shell, die PID bleibt — und mit ihr die Sperre aus Schritt
+# 0b. Sie endet erst, wenn dieser Serverprozess endet.
 # Keep the isolated backend authoritative even if the invoking IDE exports
 # production or CI values. The official dummy-key compatibility path is CI-only.
 exec env \
