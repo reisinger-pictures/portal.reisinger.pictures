@@ -113,4 +113,40 @@ test.describe('EAR · D-91 Ausfüllhilfe und Einkommensteuer-Eingaben', () => {
         await expect(u24Value).toHaveText('—');
         await expect(u24Value).not.toContainText('€');
     });
+
+    test('#178: der KZ-Badge 9215 / 9217 bleibt in seiner Pille und überlappt das Label nicht', { tag: ['@feature:ea-tax-inputs'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        await page.getByRole('tab', { name: 'Steuer', exact: true }).click();
+        await expect(main.getByRole('heading', { name: 'Einkommensteuer', exact: true })).toBeVisible();
+
+        const badge = main.getByTestId('ea-kz-workplace');
+        await expect(badge).toBeVisible();
+        await expect(badge).toHaveText('9215 / 9217');
+
+        // A pill that broke on the space between "9215" and "9217" produced
+        // two client rects. One rect means the value stayed on a single line.
+        const textLines = await badge.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length;
+        });
+        expect(textLines).toBe(1);
+
+        // And the badge must stay inside the label line box instead of spilling
+        // over the input below it: its bottom edge is not below the label's.
+        const geometry = await badge.evaluate((element) => {
+            const label = element.closest('.label-text');
+            if (label === null) return null;
+            const badgeBox = element.getBoundingClientRect();
+            const labelBox = label.getBoundingClientRect();
+            return {badgeBottom: badgeBox.bottom, labelBottom: labelBox.bottom, height: badgeBox.height};
+        });
+        expect(geometry).not.toBeNull();
+        if (geometry === null) throw new Error('Der Badge hängt nicht in einem Label.');
+        expect(geometry.height).toBeLessThan(40);
+        expect(geometry.badgeBottom).toBeLessThanOrEqual(geometry.labelBottom + 0.5);
+    });
 });

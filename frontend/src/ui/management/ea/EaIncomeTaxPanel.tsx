@@ -260,9 +260,12 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
                 <label className="form-control">
-                    <span className="label-text flex items-center gap-2">
+                    {/* #178: the KZ badge carries `9215 / 9217`; without wrapping
+                        on the label and a non-shrinking pill, the space inside
+                        the badge broke it out of the fixed-height pill. */}
+                    <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
                         <Trans>Ergonomisches Mobiliar</Trans>
-                        <span className="badge badge-outline">{KZ_ERGONOMICS}</span>
+                        <span className="badge badge-outline whitespace-nowrap shrink-0">{KZ_ERGONOMICS}</span>
                         <EaHelpPopover help={help.data?.help.find((row) => row.kz === KZ_ERGONOMICS)}/>
                     </span>
                     <input
@@ -276,9 +279,9 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                     {ergonomicsError !== null && <span className="text-sm text-error-strong" role="alert">{ergonomicsError}</span>}
                 </label>
                 <label className="form-control">
-                    <span className="label-text flex items-center gap-2">
+                    <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
                         <Trans>Arbeitsplatzpauschale</Trans>
-                        <span className="badge badge-outline">{KZ_WORKPLACE}</span>
+                        <span className="badge badge-outline whitespace-nowrap shrink-0" data-testid="ea-kz-workplace">{KZ_WORKPLACE}</span>
                         <EaHelpPopover help={help.data?.help.find((row) => row.kz === '9215')}/>
                     </span>
                     <input

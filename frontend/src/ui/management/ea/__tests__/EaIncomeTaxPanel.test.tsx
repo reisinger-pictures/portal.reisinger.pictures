@@ -253,3 +253,18 @@ describe('EaIncomeTaxPanel completion controls', () => {
         expect(screen.queryByRole('heading', {name: 'Weitere Kennzahlen'})).not.toBeInTheDocument();
     });
 });
+
+/** #178 (UX-14): the two-part KZ badge must not break out of its pill. */
+describe('EaIncomeTaxPanel KZ-Badge (#178)', () => {
+    it('hält die mehrteilige Kennzahl im nicht schrumpfenden Badge und lässt das Label umbrechen', () => {
+        renderPanel();
+
+        const badge = screen.getByTestId('ea-kz-workplace');
+        expect(badge).toHaveTextContent('9215 / 9217');
+        expect(badge).toHaveClass('whitespace-nowrap', 'shrink-0');
+
+        const label = badge.closest('.label-text');
+        expect(label).not.toBeNull();
+        expect(label).toHaveClass('flex-wrap', 'min-w-0');
+    });
+});
