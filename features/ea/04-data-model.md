@@ -547,6 +547,9 @@ Nutzungsdauer als Stammdatum (2–99), aber der Jahresplan folgt dem Satz.
 unverändert; der Spalten-Default `movable` erhält ihr bisheriges Verhalten.
 Für Grund und Boden entstehen weder Jahreszeilen noch Eigenbelege noch
 AfA-Buchungen; die Entnahme bei Anschaffung bleibt wie bei den anderen Arten.
+In einer privaten Anlagegruppe tragen nur abschreibbare Mitglieder Basis und
+Startjahr des Gruppen-Eigenbelegs; Gebäude enden mit ihrem Satzplan, Grund und
+Boden zählt dort nicht mit.
 
 **Rollback.** `down()` ist nach Repository-Policy leer. Die Spalten sind
 additiv bzw. nullable; ein älterer Leser ignoriert sie.
