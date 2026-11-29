@@ -30,6 +30,19 @@ import EaEigenbelegDetailDialog from './EaEigenbelegDetailDialog';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
+/**
+ * D-128 (#151): Grund und Boden hat keine AfA; Gebäude nennen ihren festen
+ * Jahressatz. Bewegliche Güter behalten die bisherige Jahresangabe.
+ */
+const depreciationLabel = (asset: EaAsset): string => {
+    if (asset.asset_kind === 'land') return t`keine AfA`;
+    if (asset.asset_kind === 'building') {
+        return `${asset.building_rate_per_10000 === 150 ? '1,5' : '2,5'} %`;
+    }
+
+    return asset.method === 'degressive' ? t`degressiv` : `${asset.useful_life_years} ${t`Jahre`}`;
+};
+
 // Offline-Fallback, bis die Referenzantwort den gepinnten Katalogwert liefert.
 // Die API ist authoritative (EUE-051); dieser Wert ist nur ein Anzeige-Fallback.
 const GWG_LIMIT_FALLBACK_CENTS = 100000;
@@ -929,10 +942,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                 const draftShareIsValid = draftShareValid(asset);
                                 const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
                                 const shareUnavailable = shareUnavailableHint(asset, booked);
-                                // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
-                                const methodText = asset.method === 'degressive'
-                                    ? t`degressiv`
-                                    : `${asset.useful_life_years} ${t`Jahre`}`;
+                                // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
+                                const methodText = depreciationLabel(asset);
                                 return (
                                     <article key={asset.id} className="card card-compact bg-base-200 border border-base-300"
                                              data-testid="ea-asset-card">
@@ -1100,10 +1111,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     // #113: der Grund steht am deaktivierten Feld,
                                     // damit die Zeile nicht stillschweigend fehlt.
                                     const shareUnavailable = shareUnavailableHint(asset, booked);
-                                    // DEG-013: "degressiv" ohne Satz, linear als Jahreszahl (kein Prozent).
-                                    const methodText = asset.method === 'degressive'
-                                        ? t`degressiv`
-                                        : `${asset.useful_life_years} ${t`Jahre`}`;
+                                    // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
+                                    const methodText = depreciationLabel(asset);
                                     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                     return (
                                         <tr key={asset.id}>

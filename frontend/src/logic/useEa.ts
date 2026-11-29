@@ -233,6 +233,9 @@ export interface EaAssetDocument {
     sha256: string;
 }
 
+/** D-128 (#151): Wirtschaftsgutart am Anlagegut. */
+export type EaAssetKind = 'movable' | 'building' | 'land';
+
 export interface EaAsset {
     id: number;
     name: string;
@@ -240,7 +243,12 @@ export interface EaAsset {
     supplier: string;
     purchase_date: string;
     cost_cents: number;
-    useful_life_years: number;
+    /** `null` nur bei Grund und Boden (D-128). */
+    useful_life_years: number | null;
+    /** D-128: `movable` ist der Altbestand; Gebäude und Land sind Sonderfälle. */
+    asset_kind?: EaAssetKind;
+    /** D-128: 250 = 2,5 %, 150 = 1,5 % pro Jahr; nur bei Gebäuden. */
+    building_rate_per_10000?: 150 | 250 | null;
     business_share: number;
     /** Wire format of `DepreciationCalculator::METHOD_*`; the UI renders German labels. */
     method: 'linear' | 'degressive';
@@ -340,11 +348,17 @@ export interface EaCreateAssetPayload {
     supplier: string;
     purchase_date: string;
     cost_cents: number;
-    useful_life_years: number;
+    /** D-128: `null` nur für Grund und Boden. */
+    useful_life_years: number | null;
+    /** D-128: fehlt der Wert, bleibt ein bestehendes Gut bei seiner Art. */
+    asset_kind?: EaAssetKind;
+    /** D-128: 250 = 2,5 %, 150 = 1,5 % pro Jahr; nur bei Gebäuden. */
+    building_rate_per_10000?: number | null;
     business_share: number;
     method: 'linear' | 'degressive';
     degressive_rate: number | null;
-    category: string;
+    /** D-128: Grund und Boden hat keine AfA-Kategorie (`null`). */
+    category: string | null;
     is_private_investment: boolean;
 }
 

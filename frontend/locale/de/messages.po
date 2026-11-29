@@ -357,6 +357,11 @@ msgstr "1 ct (Erinnerungswert)"
 msgid "1 Datei liegt im Quarantäne-Ordner"
 msgstr "1 Datei liegt im Quarantäne-Ordner"
 
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "1,5 % pro Jahr"
+msgstr "1,5 % pro Jahr"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "1. Das Konto anlegen — es gibt noch keins"
 msgstr "1. Das Konto anlegen — es gibt noch keins"
@@ -388,6 +393,11 @@ msgstr "11. Schlussbestimmungen"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "149,00"
 msgstr "149,00"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "2,5 % pro Jahr"
+msgstr "2,5 % pro Jahr"
 
 #: src/ui/Privacy.tsx
 msgid "2. Cookies und Authentifizierung"
@@ -702,6 +712,11 @@ msgstr "AfA-Differenz"
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "AfA-Kategorie"
 msgstr "AfA-Kategorie"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "AfA-Satz pro Jahr"
+msgstr "AfA-Satz pro Jahr"
 
 #: src/ui/components/Sidebar.tsx
 #: src/ui/Impressum.tsx
@@ -1098,6 +1113,10 @@ msgstr "Anlagenverzeichnis als PDF"
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Anlagenverzeichnis und Private Güter"
 #~ msgstr "Anlagenverzeichnis und Private Güter"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Anlegen"
+msgstr "Anlegen"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Anleitung öffnen"
@@ -2202,6 +2221,16 @@ msgstr "Betriebsanteil setzen (%)"
 msgid "Betriebsanteil: {businessShare} %"
 msgstr "Betriebsanteil: {businessShare} %"
 
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort."
+msgstr "Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Bewegliches Wirtschaftsgut"
+msgstr "Bewegliches Wirtschaftsgut"
+
 #: src/ui/client/SelectionView.tsx
 msgid "Bewertung konnte nicht gespeichert werden."
 msgstr "Bewertung konnte nicht gespeichert werden."
@@ -2546,6 +2575,11 @@ msgstr "Bitte eine Warenbezeichnung angeben."
 #: src/logic/modelRegistration.ts
 msgid "Bitte eine Zahl angeben."
 msgstr "Bitte eine Zahl angeben."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Bitte einen AfA-Satz von 2,5 % oder 1,5 % wählen"
+msgstr "Bitte einen AfA-Satz von 2,5 % oder 1,5 % wählen"
 
 #: src/logic/modelRegistration.ts
 msgid "Bitte einen Altersnachweis hochladen."
@@ -5616,6 +5650,16 @@ msgstr "Gäste können Bilder dieses Ordners direkt ohne Wasserzeichen herunterl
 msgid "Geändert von"
 msgstr "Geändert von"
 
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Gebäude"
+msgstr "Gebäude"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Gebäude werden linear mit dem gewählten Jahressatz abgeschrieben; der Satz bestimmt die Abschreibungsdauer."
+msgstr "Gebäude werden linear mit dem gewählten Jahressatz abgeschrieben; der Satz bestimmt die Abschreibungsdauer."
+
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Geben Sie den betrieblichen Anteil in 5-%-Schritten von 0 % bis 100 % an. Der Privatanteil ergibt sich aus 100 % abzüglich des Betriebsanteils."
 msgstr "Geben Sie den betrieblichen Anteil in 5-%-Schritten von 0 % bis 100 % an. Der Privatanteil ergibt sich aus 100 % abzüglich des Betriebsanteils."
@@ -5797,6 +5841,16 @@ msgstr "Größe"
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Grund der Korrektur"
 msgstr "Grund der Korrektur"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Grund und Boden"
+msgstr "Grund und Boden"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Grund und Boden wird nicht abgeschrieben. Es entsteht kein AfA-Plan; die Anschaffung wird nur dokumentiert."
+msgstr "Grund und Boden wird nicht abgeschrieben. Es entsteht kein AfA-Plan; die Anschaffung wird nur dokumentiert."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaReferencePanel.tsx
@@ -6459,6 +6513,10 @@ msgstr "keine"
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Keine"
 msgstr "Keine"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "keine AfA"
+msgstr "keine AfA"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Keine Angabe"
@@ -11585,6 +11643,11 @@ msgstr "Wird nicht in Suchergebnissen oder Feeds gelistet."
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten)."
 msgstr "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten)."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Wirtschaftsgutart"
+msgstr "Wirtschaftsgutart"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Wirtschaftsjahr {year}"

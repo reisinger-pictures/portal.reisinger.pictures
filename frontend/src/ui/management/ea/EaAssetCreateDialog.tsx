@@ -5,7 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import useSWR from 'swr';
-import { createEaAsset, useEaKinds, type EaAssetComparison, type EaCreateAssetPayload } from '../../../logic/useEa';
+import { createEaAsset, useEaKinds, type EaAssetComparison, type EaAssetKind, type EaCreateAssetPayload } from '../../../logic/useEa';
 import {
     DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
     eaProjectionKey,
@@ -50,6 +50,8 @@ const createSchema = () => {
     const today = todayIso();
 
     return z.object({
+        // D-128: die Art entscheidet, welche AfA-Felder Pflicht sind.
+        assetKind: z.enum(['movable', 'building', 'land']),
         name: z.string().min(1, t`Bitte eine Bezeichnung angeben`),
         invoiceNo: z.string().min(1, t`Bitte die Rechnungsnummer angeben`),
         supplier: z.string().min(1, t`Bitte den Lieferanten angeben`),
@@ -61,10 +63,9 @@ const createSchema = () => {
                 t`Das Anschaffungsdatum darf nicht in der Zukunft liegen`),
         costEuro: z.string().refine((value) => centsOrNull(value) !== null,
             t`Bitte einen Betrag größer als null angeben`),
-        usefulLife: z.string().refine((value) => {
-            const years = Number(value);
-            return Number.isInteger(years) && years >= 2 && years <= 99;
-        }, t`Nutzungsdauer zwischen 2 und 99 Jahren angeben`),
+        usefulLife: z.string(),
+        // D-128: 2,5 % (250) oder 1,5 % (150) pro Jahr.
+        buildingRate: z.string(),
         // #82: 0 % is a valid share; the directory boundary is checked separately so
         // an out-of-scope entry can be handed to the other directory instead of
         // being rejected.
@@ -80,8 +81,36 @@ const createSchema = () => {
         }, t`Degressiven Satz zwischen 1 und 30 Prozent angeben`),
         // #121: EUE-053 marks a missing AfA category after saving. The catalogue
         // suggestion (below) prefills the field; an empty one blocks the save.
-        category: z.string().trim().min(1, t`Bitte die AfA-Kategorie angeben`),
+        // D-128: Grund und Boden braucht keine Kategorie.
+        category: z.string(),
         isUsed: z.boolean(),
+    }).superRefine((values, ctx) => {
+        if (values.assetKind === 'land') return;
+
+        const years = Number(values.usefulLife);
+        if (!Number.isInteger(years) || years < 2 || years > 99) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['usefulLife'],
+                message: t`Nutzungsdauer zwischen 2 und 99 Jahren angeben`,
+            });
+        }
+
+        if (values.category.trim() === '') {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['category'],
+                message: t`Bitte die AfA-Kategorie angeben`,
+            });
+        }
+
+        if (values.assetKind === 'building' && values.buildingRate !== '250' && values.buildingRate !== '150') {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['buildingRate'],
+                message: t`Bitte einen AfA-Satz von 2,5 % oder 1,5 % wählen`,
+            });
+        }
     });
 };
 
@@ -135,6 +164,7 @@ export default function EaAssetCreateDialog({
         formState: {errors, isValid, touchedFields, isSubmitted}} = useForm<CreateFormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
+            assetKind: prefill?.asset_kind ?? 'movable',
             name: prefill?.name ?? '',
             invoiceNo: prefill?.invoice_no ?? '',
             supplier: prefill?.supplier ?? '',
@@ -142,7 +172,11 @@ export default function EaAssetCreateDialog({
             costEuro: prefill?.cost_cents !== undefined
                 ? formatGermanEuroInput(prefill.cost_cents)
                 : formatGermanEuroInput(200000),
-            usefulLife: prefill?.useful_life_years !== undefined ? String(prefill.useful_life_years) : '10',
+            usefulLife: prefill?.useful_life_years !== undefined && prefill.useful_life_years !== null
+                ? String(prefill.useful_life_years)
+                : '10',
+            // D-128: Vorgabe 2,5 %; bei Gebäuden ist das der maßgebliche Satz.
+            buildingRate: String(prefill?.building_rate_per_10000 ?? 250),
             // A business year in the future would make `YYYY-01-01` invalid, so
             // the default stays on or before today.
             purchaseDate: defaultPurchaseDate <= today ? defaultPurchaseDate : today,
@@ -160,8 +194,10 @@ export default function EaAssetCreateDialog({
     });
 
     const name = useWatch({control, name: 'name'});
+    const assetKind = useWatch({control, name: 'assetKind'}) as EaAssetKind;
     const costEuro = useWatch({control, name: 'costEuro'});
     const usefulLifeInput = useWatch({control, name: 'usefulLife'});
+    const buildingRateInput = useWatch({control, name: 'buildingRate'});
     const purchaseDate = useWatch({control, name: 'purchaseDate'});
     const shareInput = useWatch({control, name: 'businessShare'});
     const rateInput = useWatch({control, name: 'degressiveRate'});
@@ -178,7 +214,13 @@ export default function EaAssetCreateDialog({
     const share = Number(shareInput);
     const month = monthOf(purchaseDate);
     const costValid = centsOrNull(costEuro) !== null;
-    const lifeValid = Number.isInteger(usefulLife) && usefulLife >= 2 && usefulLife <= 99;
+    // D-128: Grund und Boden trägt keine Nutzungsdauer; die 2–99-Prüfung gilt
+    // für bewegliche Güter und Gebäude.
+    const isLand = assetKind === 'land';
+    const isBuilding = assetKind === 'building';
+    const lifeValid = isLand || (Number.isInteger(usefulLife) && usefulLife >= 2 && usefulLife <= 99);
+    const buildingRate = Number(buildingRateInput);
+    const buildingRateValid = !isBuilding || buildingRate === 250 || buildingRate === 150;
     const monthValid = Number.isInteger(month) && month >= 1 && month <= 12;
     const shareValid = Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
     const rate = Number(rateInput);
@@ -188,14 +230,17 @@ export default function EaAssetCreateDialog({
     // is business. The form enforces the same boundary so an entry cannot land
     // in the other directory.
     const shareFitsScope = shareValid && (scope === 'business' ? share >= 50 : share < 50);
-    const canCreate = isValid && shareFitsScope;
-    // D-93: degressive AfA is only valid for new goods and never for private goods.
-    const degressiveAllowed = scope === 'business' && !isUsed;
+    const canCreate = isValid && shareFitsScope && lifeValid && buildingRateValid;
+    // D-93/D-128: degressive AfA only applies to movable new goods.
+    const degressiveAllowed = scope === 'business' && !isUsed && assetKind === 'movable';
+    // D-128: die AfA-Projektion (linear vs. degressiv über die Nutzungsdauer)
+    // hat für Gebäude und Grund und Boden keine Aussage.
+    const depreciationProjection = !isLand && !isBuilding;
     const degressiveRateBasisPoints = rateValid
         ? Math.round(rate * 100)
         : DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS;
 
-    const projectionDraft: EaDepreciationDraft | null = costValid && lifeValid && monthValid
+    const projectionDraft: EaDepreciationDraft | null = !isLand && costValid && lifeValid && monthValid
         ? {
             name: name.trim(),
             costCents,
@@ -254,17 +299,20 @@ export default function EaAssetCreateDialog({
 
     const draft = (): EaCreateAssetPayload => {
         const values = getValues();
+        const land = values.assetKind === 'land';
         return {
             name: values.name.trim(),
             invoice_no: values.invoiceNo.trim(),
             supplier: values.supplier.trim(),
             purchase_date: values.purchaseDate,
             cost_cents: centsOrNull(values.costEuro) ?? 0,
-            useful_life_years: Number.isInteger(Number(values.usefulLife)) ? Number(values.usefulLife) : 0,
+            useful_life_years: land ? null : Number(values.usefulLife),
+            asset_kind: values.assetKind,
+            building_rate_per_10000: values.assetKind === 'building' ? Number(values.buildingRate) : null,
             business_share: shareValid ? share : 0,
             method: 'linear',
             degressive_rate: null,
-            category,
+            category: land ? null : category,
             is_private_investment: scope === 'private',
         };
     };
@@ -274,6 +322,7 @@ export default function EaAssetCreateDialog({
         if (method === 'degressive' && !degressiveAllowed) return;
         setIsCreating(true);
         setCreateError(null);
+        const land = values.assetKind === 'land';
         try {
             const payload: EaAssetPayloadWithUsed = {
                 name: values.name.trim(),
@@ -281,13 +330,17 @@ export default function EaAssetCreateDialog({
                 supplier: values.supplier.trim(),
                 purchase_date: values.purchaseDate,
                 cost_cents: centsOrNull(values.costEuro) ?? 0,
-                useful_life_years: Number(values.usefulLife),
+                useful_life_years: land ? null : Number(values.usefulLife),
+                asset_kind: values.assetKind,
+                building_rate_per_10000: values.assetKind === 'building' ? Number(values.buildingRate) : null,
                 business_share: Number(values.businessShare),
                 method,
                 degressive_rate: method === 'degressive'
                     ? Math.round(Number(values.degressiveRate) * 100)
                     : null,
-                category: values.category.trim() === '' ? suggestedCategory : values.category.trim(),
+                category: land
+                    ? null
+                    : (values.category.trim() === '' ? suggestedCategory : values.category.trim()),
                 is_private_investment: scope === 'private',
                 is_used: values.isUsed,
             };
@@ -334,6 +387,24 @@ export default function EaAssetCreateDialog({
                 <form onSubmit={handleSubmit((values) => void submit(values, 'linear'))}
                       noValidate data-testid="ea-asset-create-form">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+                    <label className="form-control md:col-span-2">
+                        <span className="label-text"><Trans>Wirtschaftsgutart</Trans></span>
+                        <select className="select select-bordered" {...register('assetKind')}
+                            aria-label={t`Wirtschaftsgutart`} data-testid="ea-asset-kind">
+                            <option value="movable"><Trans>Bewegliches Wirtschaftsgut</Trans></option>
+                            <option value="building"><Trans>Gebäude</Trans></option>
+                            <option value="land"><Trans>Grund und Boden</Trans></option>
+                        </select>
+                        <span className="text-xs opacity-70 mt-1">
+                            {isLand ? (
+                                <Trans>Grund und Boden wird nicht abgeschrieben. Es entsteht kein AfA-Plan; die Anschaffung wird nur dokumentiert.</Trans>
+                            ) : isBuilding ? (
+                                <Trans>Gebäude werden linear mit dem gewählten Jahressatz abgeschrieben; der Satz bestimmt die Abschreibungsdauer.</Trans>
+                            ) : (
+                                <Trans>Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort.</Trans>
+                            )}
+                        </span>
+                    </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Bezeichnung</Trans></span>
                         <input type="text" className="input input-bordered" autoFocus {...register('name')} required />
@@ -359,12 +430,25 @@ export default function EaAssetCreateDialog({
                         <input type="text" inputMode="decimal" className="input input-bordered" {...register('costEuro')} required />
                         {showError('costEuro') && errors.costEuro && <span className="text-error-strong text-xs mt-1">{errors.costEuro.message}</span>}
                     </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Nutzungsdauer (Jahre)</Trans></span>
-                        <input type="number" min={2} max={99} className="input input-bordered"
-                            {...register('usefulLife', {onChange: () => setLifeEdited(true)})} required />
-                        {showError('usefulLife') && errors.usefulLife && <span className="text-error-strong text-xs mt-1">{errors.usefulLife.message}</span>}
-                    </label>
+                    {!isLand && (
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Nutzungsdauer (Jahre)</Trans></span>
+                            <input type="number" min={2} max={99} className="input input-bordered"
+                                {...register('usefulLife', {onChange: () => setLifeEdited(true)})} required />
+                            {showError('usefulLife') && errors.usefulLife && <span className="text-error-strong text-xs mt-1">{errors.usefulLife.message}</span>}
+                        </label>
+                    )}
+                    {isBuilding && (
+                        <label className="form-control">
+                            <span className="label-text"><Trans>AfA-Satz pro Jahr</Trans></span>
+                            <select className="select select-bordered" {...register('buildingRate')}
+                                data-testid="ea-building-rate" required>
+                                <option value="250"><Trans>2,5 % pro Jahr</Trans></option>
+                                <option value="150"><Trans>1,5 % pro Jahr</Trans></option>
+                            </select>
+                            {showError('buildingRate') && errors.buildingRate && <span className="text-error-strong text-xs mt-1">{errors.buildingRate.message}</span>}
+                        </label>
+                    )}
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                         <input type="number" min={0} max={100} step={5} className="input input-bordered"
@@ -379,13 +463,15 @@ export default function EaAssetCreateDialog({
                             {showError('degressiveRate') && errors.degressiveRate && <span className="text-error-strong text-xs mt-1">{errors.degressiveRate.message}</span>}
                         </label>
                     )}
-                    <label className="form-control">
-                        <span className="label-text"><Trans>AfA-Kategorie</Trans>{suggestedE1a ? ` · ${suggestedE1a}` : ''}</span>
-                        <input type="text" className="input input-bordered" placeholder={suggestedCategory}
-                            {...register('category', {onChange: () => setCategoryEdited(true)})} required />
-                        {showError('category') && errors.category && <span className="text-error-strong text-xs mt-1">{errors.category.message}</span>}
-                    </label>
-                    {scope === 'business' && (
+                    {!isLand && (
+                        <label className="form-control">
+                            <span className="label-text"><Trans>AfA-Kategorie</Trans>{suggestedE1a ? ` · ${suggestedE1a}` : ''}</span>
+                            <input type="text" className="input input-bordered" placeholder={suggestedCategory}
+                                {...register('category', {onChange: () => setCategoryEdited(true)})} required />
+                            {showError('category') && errors.category && <span className="text-error-strong text-xs mt-1">{errors.category.message}</span>}
+                        </label>
+                    )}
+                    {scope === 'business' && !isLand && (
                         <label className="label w-fit">
                             <input type="checkbox" className="checkbox checkbox-sm" {...register('isUsed')} />
                             <span className="label-text ml-2"><Trans>Gebraucht gekauft</Trans></span>
@@ -413,7 +499,7 @@ export default function EaAssetCreateDialog({
                     </div>
                 )}
 
-                {scope === 'business' && (
+                {scope === 'business' && depreciationProjection && (
                     <div className="mt-5">
                         <EaDepreciationPanel
                             scope={scope}
@@ -434,7 +520,7 @@ export default function EaAssetCreateDialog({
                     </button>
                     <button type="button" className="btn btn-primary" disabled={isCreating || !canCreate}
                         onClick={() => void handleSubmit((values) => submit(values, 'linear'))()}>
-                        <Trans>Linear anlegen</Trans>
+                        {isLand ? <Trans>Anlegen</Trans> : <Trans>Linear anlegen</Trans>}
                     </button>
                     {degressiveAllowed && (
                         <button type="button" className="btn btn-outline" disabled={isCreating || !canCreate}
