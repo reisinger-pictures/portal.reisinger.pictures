@@ -194,6 +194,8 @@ class EaAssetController extends Controller
         $previousShare = (int) $asset->business_share;
         $previousUsefulLife = (int) $asset->useful_life_years;
         $previousPurchaseDate = $asset->purchase_date?->toDateString();
+        $previousKind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
+        $previousBuildingRate = $asset->building_rate_per_10000 === null ? null : (int) $asset->building_rate_per_10000;
 
         // Portal #91: eine Entnahme in einem abgeschlossenen oder signierten
         // Monat ist Nachweis. Die Änderung ersetzt sie, deshalb wird fail
@@ -212,7 +214,7 @@ class EaAssetController extends Controller
             return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
         }
 
-        DB::transaction(function () use ($asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare, $previousUsefulLife, $previousPurchaseDate): void {
+        DB::transaction(function () use ($asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare, $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate): void {
             // Portal #59: zuerst mit den ALTEN Werten aufräumen — die Entnahme
             // wird über Belegnummer und Positionsschlüssel gefunden. Nach dem
             // Speichern einer neuen Belegnummer wäre die alte Buchung nicht
@@ -249,6 +251,8 @@ class EaAssetController extends Controller
                 $previousShare,
                 $previousUsefulLife,
                 $previousPurchaseDate,
+                $previousKind,
+                $previousBuildingRate,
             );
 
             $this->audit('updated', $asset);
@@ -271,14 +275,22 @@ class EaAssetController extends Controller
         int $previousShare,
         int $previousUsefulLife,
         ?string $previousPurchaseDate,
+        string $previousKind,
+        ?int $previousBuildingRate,
     ): void {
         $currentGroupId = $asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id;
+        $currentKind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
+        $currentBuildingRate = $asset->building_rate_per_10000 === null ? null : (int) $asset->building_rate_per_10000;
 
         $relevantChange = $previousGroupId !== $currentGroupId
             || $previousCostCents !== (int) $asset->cost_cents
             || $previousShare !== (int) $asset->business_share
             || $previousUsefulLife !== (int) $asset->useful_life_years
-            || $previousPurchaseDate !== $asset->purchase_date?->toDateString();
+            || $previousPurchaseDate !== $asset->purchase_date?->toDateString()
+            // D-128: Wirtschaftsgutart und Gebäudesatz bestimmen den
+            // Gruppen-Eigenbeleg ebenso wie Nutzungsdauer und Kaufdatum.
+            || $previousKind !== $currentKind
+            || $previousBuildingRate !== $currentBuildingRate;
 
         if (! $relevantChange) {
             return;

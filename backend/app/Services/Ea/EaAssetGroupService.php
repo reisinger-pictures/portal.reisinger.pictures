@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Domain\DepreciationCalculator;
 use App\Ea\Parity\Money;
+use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\EaYear;
 use App\Ea\Support\EaAssetPositionKey;
 use App\Ea\Support\Share;
@@ -20,8 +22,9 @@ use Carbon\Carbon;
  * Der Betriebsanteil liegt am Gruppenstamm und überschreibt den Anteil der
  * Mitglieder. Betriebliche Gruppen erzeugen genau EINE Entnahme-Einnahme
  * (KZ 9040, EUE-055) über die Summe der Anschaffungskosten; private Gruppen
- * erzeugen genau EINEN Eigenbeleg je Jahr über die summierten linearen AfA-
- * Beträge, kumuliert begrenzt auf die Summe der Anschaffungskosten.
+ * erzeugen genau EINEN Eigenbeleg je Jahr über die summierten AfA-Beträge der
+ * abschreibbaren Mitglieder (D-128: ohne Grund und Boden), kumuliert begrenzt
+ * auf deren Anschaffungskosten.
  *
  * Belege bleiben an den einzelnen Gütern. Alle Beträge sind ganze Cent.
  */
@@ -66,7 +69,7 @@ final class EaAssetGroupService
         $privatePercent = 100 - $businessPercent;
 
         $this->syncEntnahme($group, $totalCost, $businessPercent, $privatePercent);
-        $this->syncEigenbelege($group, $members, $totalCost, $businessPercent, $horizon);
+        $this->syncEigenbelege($group, $members, $businessPercent, $horizon);
     }
 
     /**
@@ -197,51 +200,35 @@ final class EaAssetGroupService
     }
 
     /**
+     * D-128: nur abschreibbare Mitglieder tragen Basis, Startjahr und Obergrenze
+     * der fiktiven Gruppen-AfA. Grund und Boden bleibt außen vor; sein
+     * Anschaffungswert zählt weiterhin nur für die Entnahme.
+     *
      * @param  list<EaAsset>  $members
      */
     private function syncEigenbelege(
         EaAssetGroup $group,
         array $members,
-        int $totalCost,
         int $businessPercent,
         ?int $horizon = null,
     ): void {
-        if ($businessPercent >= 50 || $members === []) {
+        $depreciable = array_values(array_filter(
+            $members,
+            static fn (EaAsset $member): bool => ($member->asset_kind ?? EaAsset::KIND_MOVABLE) !== EaAsset::KIND_LAND,
+        ));
+
+        // Ohne abschreibbares Mitglied gibt es keinen Eigenbeleg-Träger. Alte
+        // Zeilen werden entfernt, statt sie stillschweigend stehen zu lassen
+        // (z. B. wenn das einzige Mitglied zu Grund und Boden wird).
+        if ($businessPercent >= 50 || $depreciable === []) {
             $group->years()->delete();
 
             return;
         }
 
-        $annual = 0;
-        foreach ($members as $member) {
-            $kind = $member->asset_kind ?? EaAsset::KIND_MOVABLE;
-
-            // D-128: Grund und Boden hat keine fiktive AfA; Gebäude folgen
-            // ihrem festen Jahressatz statt einer Nutzungsdauer.
-            if ($kind === EaAsset::KIND_LAND) {
-                continue;
-            }
-
-            if ($kind === EaAsset::KIND_BUILDING) {
-                $annual += Money::applyShare(
-                    (int) $member->cost_cents,
-                    bcdiv((string) (int) $member->building_rate_per_10000, '10000', 8),
-                );
-
-                continue;
-            }
-
-            $life = (int) $member->useful_life_years;
-            if ($life > 0) {
-                $annual += Money::divideCents((int) $member->cost_cents, $life);
-            }
-        }
-
-        if ($annual <= 0) {
-            return;
-        }
-
-        $firstYear = min(array_map(static fn (EaAsset $a): int => (int) $a->purchase_date->format('Y'), $members));
+        $calculator = new DepreciationCalculator(new RuleValues);
+        $depreciableCost = array_sum(array_map(static fn (EaAsset $a): int => (int) $a->cost_cents, $depreciable));
+        $firstYear = min(array_map(static fn (EaAsset $a): int => (int) $a->purchase_date->format('Y'), $depreciable));
         // Der Eigenbeleg-Träger reicht mindestens bis zum laufenden
         // Buchungsjahr (und bis zum letzten Regeljahr), wird durch das Zieljahr
         // eines späteren Jahreswechsels nach oben erweitert und kürzt nie eine
@@ -250,8 +237,8 @@ final class EaAssetGroupService
         // zurückdrehen. Deshalb gehört das Bestands-Maximum in den Horizont —
         // die vorhandenen Zeilen werden im Lauf neu berechnet und über
         // `$keptIds` gehalten. Die kumulierte Anschaffungswert-Grenze
-        // (`$cumulative + $eigenbeleg > $totalCost`) bleibt unverändert; sie
-        // begrenzt weiterhin nur die Summe der Eigenbelege.
+        // (`$cumulative + $eigenbeleg > $depreciableCost`) begrenzt die Summe
+        // der Eigenbelege auf die abschreibbaren Mitglieder.
         $lastYear = max(
             $horizon ?? 0,
             EaYear::LAST_PINNED,
@@ -263,9 +250,18 @@ final class EaAssetGroupService
         $keptIds = [];
 
         for ($year = $firstYear; $year <= $lastYear; $year++) {
+            // Jedes Mitglied trägt nur in seinen eigenen Planjahren bei.
+            // Gebäude enden mit ihrem festen Satzplan; bewegliche Güter setzen
+            // die fiktive AfA wie bisher über die Nutzungsdauer hinaus fort.
+            $annual = $this->annualContributionCents($depreciable, $year, $calculator);
+
+            if ($annual <= 0) {
+                continue;
+            }
+
             $eigenbeleg = Share::apply($annual, $businessPercent);
 
-            if ($cumulative + $eigenbeleg > $totalCost) {
+            if ($cumulative + $eigenbeleg > $depreciableCost) {
                 break;
             }
 
@@ -296,7 +292,48 @@ final class EaAssetGroupService
         }
 
         // Überzählige oder inzwischen über die Obergrenze fallende Zeilen
-        // entfernen, damit die Gruppe genau eine Zeile je Jahr behält.
+        // entfernen, damit die Gruppe genau eine Zeile je Jahr behält. Ohne
+        // Plan (kein abschreibbares Mitglied, keine gültige Nutzungsdauer)
+        // bleibt keine Zeile stehen.
         $group->years()->whereNotIn('id', $keptIds)->delete();
+    }
+
+    /**
+     * Fiktive AfA aller abschreibbaren Mitglieder in einem Kalenderjahr.
+     *
+     * @param  list<EaAsset>  $members
+     */
+    private function annualContributionCents(array $members, int $year, DepreciationCalculator $calculator): int
+    {
+        $annual = 0;
+
+        foreach ($members as $member) {
+            $purchase = $member->purchase_date;
+            $purchaseYear = (int) $purchase->format('Y');
+
+            if ($year < $purchaseYear) {
+                continue;
+            }
+
+            if (($member->asset_kind ?? EaAsset::KIND_MOVABLE) === EaAsset::KIND_BUILDING) {
+                // D-128: Gebäude folgen ihrem festen Satzplan — inklusive
+                // halbem Satz im Anschaffungsjahr und Rest im letzten Jahr.
+                $plan = $calculator->buildingPlan(
+                    (int) $member->cost_cents,
+                    (int) $member->building_rate_per_10000,
+                    (int) $purchase->format('n'),
+                );
+                $annual += (int) ($plan[$year - $purchaseYear]['depreciation_cents'] ?? 0);
+
+                continue;
+            }
+
+            $life = (int) $member->useful_life_years;
+            if ($life > 0) {
+                $annual += Money::divideCents((int) $member->cost_cents, $life);
+            }
+        }
+
+        return $annual;
     }
 }
