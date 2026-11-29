@@ -107,13 +107,11 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         const main = await openSignatureTab(page);
 
         // Der Batch hält sich aus 2026 heraus (siehe Dateikommentar).
-        // Der Jahres-Wechsel sitzt im Seitenkopf; der liegt laut
-        // `DashboardLayout` (Zeile 81-86) INNERHALB von `<main>` und ist damit
-        // keine `banner`-Landmarke. `getByLabel('Jahr', {exact: true})` matcht
-        // hier nicht, weil der Label-TextContent die Optionstexte enthält
-        // (gemessen: Substring 1, exact 0); die Rolle samt berechnetem Namen ist
-        // eindeutig und exakt.
-        const yearSelect = page.getByRole('combobox', {name: 'Jahr', exact: true});
+        // Der Jahres-Wechsel sitzt im Seitenkopf. `getByLabel('Jahr',
+        // { exact: true })` matcht hier nicht, weil der Label-TextContent die
+        // Optionstexte enthält (gemessen: Substring 1, exact 0); die Rolle samt
+        // berechnetem Namen ist eindeutig und exakt.
+        const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
         await yearSelect.selectOption(String(batchYear));
         await expect(yearSelect).toHaveValue(String(batchYear));
 

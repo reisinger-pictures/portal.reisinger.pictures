@@ -54,16 +54,20 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () 
     }
 
     async function selectYearAndMonth(page: Page, main: Locator): Promise<void> {
-        // Das Jahr steht im Kopfbereich, die Monatskarten in der Monatsleiste —
-        // beides liegt außerhalb von `<main>` und wird über seinen Landmark
-        // bzw. über die stabile Test-ID adressiert.
-        await page.getByRole('banner').getByLabel('Jahr', {exact: true}).selectOption(String(uniqueYear));
-        await expect(page.getByRole('banner')).toContainText(`Wirtschaftsjahr ${uniqueYear}`, {timeout: 20_000});
+        // Der Jahr-Selector steht im EA-Seitenkopf. `/steuern` rendert
+        // `ManagementEaView` ohne `DashboardLayout`, der `<header>` ist also
+        // eine echte `banner`-Landmarke. `getByLabel('Jahr', { exact: true })`
+        // scheitert trotzdem: der Label-TextContent enthält die Optionstexte
+        // (gemessen: Substring 1, exact 0), während der berechnete Name der
+        // Combobox exakt „Jahr" ist.
+        const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
+        await yearSelect.selectOption(String(uniqueYear));
+        await expect(yearSelect).toHaveValue(String(uniqueYear));
         // Die Monatskarten sind der Selektor; auf schmalen Viewports zuerst öffnen.
         const toggle = page.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
         await page.getByTestId(`ea-month-option-${month}`).click();
-        await expect(main.getByRole('heading', {name: 'Monatsabschluss', exact: true})).toBeVisible();
+        await expect(main.getByRole('heading', { name: 'Monatsabschluss', exact: true })).toBeVisible();
     }
 
     /** Ein PNG mit eigenem Nonce; die Bytes sind pro Lauf eindeutig. */
