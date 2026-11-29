@@ -61,7 +61,7 @@ class EaDocumentOcrApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('ocr.status', 'ok');
         $response->assertJsonPath('ocr.candidates.0.cents', 123456);
         $response->assertJsonPath('ocr.candidates.0.matches_draft', true);
-        $response->assertJsonPath('ocr.candidates.0.role', 'position');
+        $response->assertJsonPath('ocr.candidates.0.role', 'total');
 
         $this->assertDatabaseCount('ea_documents', 1);
         $this->assertDatabaseCount('ea_document_ocr_analyses', 1);

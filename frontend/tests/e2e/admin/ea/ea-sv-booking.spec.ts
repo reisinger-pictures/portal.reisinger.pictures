@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
@@ -9,6 +9,11 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * einem Entwurf aus der jahresabhängigen SV-Berechnung. Gespeichert wird erst
  * über „Buchung speichern" — der Entwurf bucht nichts von selbst (D-104) und
  * läuft durch dieselbe Monatssperre (D-97) wie jede andere Buchung.
+ *
+ * #180: Derselbe Dialog lädt die SV-Abbuchung als Beleg hoch und prüft den
+ * erkannten Betrag gegen den Entwurf. Die Prüfung ist beratend; bei Abweichung
+ * verlangt das Speichern eine ausdrückliche Bestätigung, bei einem Treffer
+ * nicht. Der Beleg trägt die Belegnummer der Buchung und belegt sie damit.
  *
  * Die Erinnerung ist bis zu einer Owner-Entscheidung bewusst auf Q2 begrenzt
  * (features/ea/05-ui.md); Q1/Q3/Q4 erscheinen hier nicht.
@@ -26,7 +31,7 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         if (helper) await helper.teardown();
     });
 
-    test('markiert die fehlende Q2-Zahlung und speichert den vorbereiteten Entwurf', { tag: ['@feature:ea-sv'] }, async ({ page }) => {
+    async function openPreparedDialog(page: Page) {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
@@ -38,13 +43,29 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
 
         const missing = main.getByTestId('ea-sv-missing');
         await expect(missing).toBeVisible();
-        await expect(missing).toContainText('fehlt');
-        await expect(missing).toContainText('Sozialversicherung Q2 2026');
-
         await missing.getByRole('button', { name: 'SV-Buchung vorbereiten' }).click();
 
         const dialog = main.getByRole('dialog', { name: 'Neue Ausgabe' });
         await expect(dialog).toBeVisible();
+
+        return {main, missing, dialog};
+    }
+
+    /** Gültiges 1×1-PNG mit einmaligem Anhang, damit der SHA nicht kollidiert. */
+    function uniquePng(): Buffer {
+        const base = Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            'base64',
+        );
+        return Buffer.concat([base, Buffer.from(`\n<!-- sv-ocr-${Date.now()}-${Math.random()} -->`)]);
+    }
+
+    test('markiert die fehlende Q2-Zahlung und speichert den vorbereiteten Entwurf', { tag: ['@feature:ea-sv'] }, async ({ page }) => {
+        const {main, missing, dialog} = await openPreparedDialog(page);
+
+        await expect(missing).toContainText('fehlt');
+        await expect(missing).toContainText('Sozialversicherung Q2 2026');
+
         // Der Entwurf steht im Quartalsmonat, mit der Kategorie hinter KZ 9225
         // und dem Betrag aus der jahresabhängigen SV-Berechnung (nicht 38,85 €).
         await expect(dialog.getByLabel('Monat')).toHaveValue('6');
@@ -61,5 +82,63 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         // Die Markierung verschwindet, sobald die 9225-Buchung im Quartal liegt.
         await expect(main.getByTestId('ea-sv-missing')).toHaveCount(0);
         await expect(main.getByText(/Sozialversicherung: noch keine ausreichende 9225-Buchung/)).toHaveCount(0);
+    });
+
+    test('lädt die SV-Abbuchung im Entwurf hoch, prüft sie und speichert', { tag: ['@feature:ea-sv'] }, async ({ page }) => {
+        const {main, missing, dialog} = await openPreparedDialog(page);
+        const receiptNo = `E2E-SV-OCR-${Date.now()}`;
+
+        await expect(dialog.getByTestId('ea-sv-receipt')).toBeVisible();
+        await dialog.getByLabel('Belegnummer').fill(receiptNo);
+
+        const upload = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().endsWith('/api/management/ea/documents/ocr'));
+
+        await dialog.getByLabel('Beleg auswählen').setInputFiles({
+            name: 'sv-abbuchung.png',
+            mimeType: 'image/png',
+            buffer: uniquePng(),
+        });
+        await dialog.getByRole('button', { name: 'Beleg prüfen' }).click();
+
+        const uploadResponse = await upload;
+        expect(uploadResponse.status()).toBe(201);
+        const body = await uploadResponse.json() as {
+            document: {id: number; receipt_no: string | null};
+            ocr: {status: 'ok' | 'deviation' | 'unclear' | 'unsupported'};
+        };
+        expect(body.document.receipt_no).toBe(receiptNo);
+
+        // Die Analyse steht im selben Dialog; der Beleg ist gespeichert, auch
+        // wenn diese Umgebung nichts lesen kann.
+        const analysis = dialog.getByTestId(`ea-document-ocr-${body.document.id}`);
+        await expect(analysis).toBeVisible();
+
+        const statusLabel = body.ocr.status === 'ok' ? 'Betrag bestätigt'
+            : body.ocr.status === 'deviation' ? 'Abweichung zum Entwurf'
+                : body.ocr.status === 'unclear' ? 'Nicht eindeutig'
+                    : 'OCR nicht möglich';
+        await expect(analysis).toHaveText(new RegExp(statusLabel));
+
+        // Bei Abweichung blockiert das Speichern bis zur ausdrücklichen
+        // Bestätigung; in jedem Fall ist der Weg zum Speichern offen.
+        const save = dialog.getByRole('button', { name: 'Buchung speichern' });
+        if (body.ocr.status === 'deviation') {
+            await expect(save).toBeDisabled();
+            await dialog.getByRole('checkbox', { name: 'Abweichung geprüft — Buchung trotzdem speichern' }).check();
+        }
+        await expect(save).toBeEnabled();
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        await expect(missing).toHaveCount(0);
+
+        // Der hochgeladene Beleg steht in der Belegliste und trägt die
+        // Belegnummer der Buchung.
+        await page.getByRole('tab', { name: 'Belege', exact: true }).click();
+        await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible();
+        const row = main.getByRole('row', { name: new RegExp(receiptNo) });
+        await expect(row).toHaveCount(1);
+        await expect(row.getByTestId(`ea-document-ocr-${body.document.id}`)).toBeVisible();
     });
 });

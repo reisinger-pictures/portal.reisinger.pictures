@@ -541,6 +541,7 @@ export default function ManagementEaView() {
             amountCents: prepared.amount_cents,
             businessShare: prepared.business_share,
             description: t`Sozialversicherung Q${quarter} ${preparedYear}`,
+            draftKind: 'sv',
         });
         setEntryDialogDirection('expense');
     };

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEaEntry, type EaEntry, type EaReference } from '../../../../logic/useEa';
+import { createEaEntry, uploadEaDocument, type EaDocument, type EaEntry, type EaReference } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaEntryDialog from '../EaEntryDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, createEaEntry: vi.fn()};
+    return {...actual, createEaEntry: vi.fn(), uploadEaDocument: vi.fn()};
 });
 
 const reference = {
@@ -71,6 +71,53 @@ describe('EaEntryDialog', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(createEaEntry).mockResolvedValue(undefined);
+    });
+
+    const svDraft = {
+        month: 6,
+        kindType: 'Bürobedarf',
+        amountCents: 48192,
+        businessShare: 100,
+        description: 'Sozialversicherung Q2 2026',
+        draftKind: 'sv' as const,
+    };
+
+    function renderSvDialog() {
+        return renderWithProviders(
+            <EaEntryDialog
+                year={2026}
+                month={3}
+                direction="expense"
+                entries={[]}
+                reference={reference}
+                draft={svDraft}
+                onClose={() => {}}
+                onCreated={() => {}}
+            />,
+        );
+    }
+
+    async function uploadSvReceipt(user: ReturnType<typeof userEvent.setup>) {
+        const file = new File(['%PDF-1.4 sv'], 'sv-abbuchung.pdf', {type: 'application/pdf'});
+        await user.upload(screen.getByLabelText('Beleg auswählen'), file);
+        await user.click(screen.getByRole('button', {name: 'Beleg prüfen'}));
+
+        return file;
+    }
+
+    const analysis = (overrides: Record<string, unknown> = {}) => ({
+        status: 'deviation',
+        reason_code: null,
+        reason: null,
+        text: 'Gutschrift der SV-Beiträge / Gesamt 99,00 €',
+        external_receipt_no: 'SV-2026-6',
+        date: '2026-06-02',
+        amount_cents: 9900,
+        expected_amount_cents: 48192,
+        expected_date: null,
+        candidates: [],
+        checked_at: '2026-11-29T10:00:00+00:00',
+        ...overrides,
     });
 
     it('takes the business share from the selected reference kind (EUE-033/048)', async () => {
@@ -613,5 +660,74 @@ describe('EaEntryDialog', () => {
             amount_cents: 48192,
             business_share: 100,
         }));
+    });
+
+    it('lädt die SV-Abbuchung im selben Flow hoch und vergleicht den Betrag (#180)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 77} as EaDocument,
+            ocr: analysis() as never,
+        });
+        renderSvDialog();
+
+        const file = await uploadSvReceipt(user);
+
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
+            file,
+            year: 2026,
+            month: 6,
+            receipt_no: expect.stringMatching(/\S/),
+            expected_amount_cents: 48192,
+            draft_kind: 'sv',
+        }));
+
+        const result = screen.getByTestId('ea-document-ocr-77');
+        expect(result).toHaveTextContent('Abweichung zum Entwurf');
+        expect(result).toHaveTextContent('Belegnummer im Beleg: SV-2026-6');
+        expect(result).toHaveTextContent('Erkannt: 99,00');
+        expect(result).toHaveTextContent('Erwartet: 481,92');
+        // Der Text kommt mit Markierungen, ohne innerHTML.
+        expect(screen.getByTestId('ea-ocr-text')).toHaveTextContent('Gesamt 99,00 €');
+    });
+
+    it('blockiert das Speichern bei Abweichung bis zur ausdrücklichen Bestätigung (#180)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 78} as EaDocument,
+            ocr: analysis() as never,
+        });
+        renderSvDialog();
+
+        await uploadSvReceipt(user);
+
+        expect(saveButton()).toBeDisabled();
+        await user.click(screen.getByRole('checkbox', {name: 'Abweichung geprüft — Buchung trotzdem speichern'}));
+        expect(saveButton()).toBeEnabled();
+
+        await user.click(saveButton());
+        expect(createEaEntry).toHaveBeenCalledTimes(1);
+    });
+
+    it('bestätigt einen passenden Betrag ohne zusätzliche Bestätigung (#180)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 79} as EaDocument,
+            ocr: analysis({status: 'ok', amount_cents: 48192}) as never,
+        });
+        renderSvDialog();
+
+        await uploadSvReceipt(user);
+
+        expect(screen.getByTestId('ea-document-ocr-79')).toHaveTextContent('Betrag bestätigt');
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(saveButton()).toBeEnabled();
+    });
+
+    it('zeigt den Beleg-Upload nur im SV-Entwurf (#180)', () => {
+        renderDialog();
+
+        expect(screen.queryByTestId('ea-sv-receipt')).not.toBeInTheDocument();
+        renderSvDialog();
+        expect(screen.getByTestId('ea-sv-receipt')).toBeInTheDocument();
     });
 });

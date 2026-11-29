@@ -10,15 +10,19 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
- * EAR · beratende OCR-Hinweise aus Belegbildern und PDF-Belegen (D-82).
+ * EAR · beratende OCR-Analyse aus Belegbildern und PDF-Belegen (D-82, #180).
  *
  * Die Erkennung läuft lokal über Tesseract mit deutschen Sprachdaten im
- * Deployment-Image. PDFs werden vorher mit poppler (`pdftoppm`) rasterisiert;
- * ImageMagick ist dafür ungeeignet, weil Debian den PDF-Coder per Policy
- * deaktiviert. Das Ergebnis ist ausschließlich ein Vorschlag: es wird nie in
- * Buchungen übernommen und überschreibt keine serverseitigen Werte. Fehlt
- * Tesseract oder poppler in einer Umgebung, liefern `recognise()` /
- * `recognisePdf()` null und der Endpunkt meldet OCR als nicht verfügbar — ein
+ * Deployment-Image. PDFs werden zuerst mit poppler (`pdftotext -layout`, nur
+ * Seite 1) gelesen — für Text-PDFs der billigere Weg ohne Rasterung und ohne
+ * zusätzlichen Speicher. Erst wenn dort kein Text steht, wird gerastert
+ * (`pdftoppm`) und Tesseract-deu darauf angewendet; ImageMagick ist dafür
+ * ungeeignet, weil Debian den PDF-Coder per Policy deaktiviert.
+ *
+ * Das Ergebnis ist ausschließlich eine Prüfung: es wird nie in Buchungen
+ * übernommen, überschreibt keine serverseitigen Werte und leitet unsere
+ * `receipt_no` nicht aus dem Text ab. Fehlt ein Werkzeug in einer Umgebung,
+ * liefert `inspectPdf()` / `inspectImage()` einen typisierten Grund — ein
  * Upload darf daran nicht scheitern.
  */
 final class EaReceiptOcrService
@@ -31,20 +35,27 @@ final class EaReceiptOcrService
     /** Obergrenze für die gerasterte PNG-Datei, bevor sie in den Speicher gelesen wird. */
     public const MAX_RASTER_BYTES = 12 * 1024 * 1024;
 
+    /** Letzte 120 Zeichen vor einem Betrag sind der Label-Kontext; mehr braucht keine Rolle. */
+    private const LABEL_CONTEXT_CHARS = 120;
+
+    private const TOTAL_LABEL = '/\b(Summe|Gesamt(?:betrag|summe)?|Endbetrag|Zahlbetrag|Total|Amount due|Total amount|abgebucht|Abbuchung)\b/iu';
+
+    private const CREDIT_LABEL = '/\b(Gutschrift|Credit Note|Korrektur|Rabatt|Skonto|Nachlass)\b/iu';
+
+    private const TAX_LABEL = '/\b(USt\.?|MwSt\.?|Umsatzsteuer|Mehrwertsteuer|VAT)\b/iu';
+
+    private const NET_LABEL = '/\b(Netto(?:betrag)?)\b/iu';
+
     /**
      * @param  (Closure(string): string|null)|null  $runner  nur für Tests; ohne Runner wird Tesseract aufgerufen
      * @param  (Closure(string): array{png: string|null, failure: 'raster'|'too_large'|null})|null  $rasteriser  nur für Tests; ohne Rasteriser wird pdftoppm aufgerufen
+     * @param  (Closure(string): string|null)|null  $textExtractor  nur für Tests; ohne Extraktor wird pdftotext aufgerufen
      */
     public function __construct(
         private readonly ?Closure $runner = null,
         private readonly ?Closure $rasteriser = null,
+        private readonly ?Closure $textExtractor = null,
     ) {}
-
-    /** Rückwärtskompatibler Wrapper: null bei fehlendem Text oder fehlender Umgebung. */
-    public function recognise(string $bytes): ?string
-    {
-        return $this->runTesseract($bytes)['text'];
-    }
 
     /**
      * Bildbeleg mit unterscheidbarer Ursache — dieselbe Typisierung wie beim
@@ -86,28 +97,26 @@ final class EaReceiptOcrService
     }
 
     /**
-     * PDF-Beleg: erste Seite rastern, dann denselben Tesseract-Pfad nutzen.
+     * PDF-Beleg: zuerst der billigere Text-Pfad (`pdftotext -layout`), erst bei
+     * leerem Text rastern und Tesseract-deu anwenden.
      *
-     * Bewusst nur die erste Seite: `hints()` nimmt den letzten €-Betrag des
-     * Textes, eine mehrseitige Sammlung würde also Belegnummer von Seite 1 mit
-     * dem Betrag einer späteren Seite paaren. Verschlüsselte oder beschädigte
-     * PDFs liefern null; der Endpunkt antwortet dann mit `supported: false`.
-     */
-    public function recognisePdf(string $bytes): ?string
-    {
-        return $this->inspectPdf($bytes)['text'];
-    }
-
-    /**
-     * Wie `recognisePdf()`, aber mit unterscheidbarer Fehlerursache:
-     * `raster` (verschlüsselt, beschädigt, poppler fehlt), `too_large`
-     * (gültiges, aber zu großes Raster), `environment` (Tesseract fehlt/kaputt)
-     * oder `no_text` (gelesene Seite ohne erkennbaren Text).
+     * Bewusst nur die erste Seite: eine mehrseitige Sammlung würde Belegnummer
+     * von Seite 1 mit dem Betrag einer späteren Seite paaren. Verschlüsselte
+     * oder beschädigte PDFs liefern einen typisierten Grund; der Endpunkt
+     * antwortet dann mit `unsupported`.
      *
      * @return array{text: string|null, failure: 'raster'|'too_large'|'environment'|'no_text'|null}
      */
     public function inspectPdf(string $bytes): array
     {
+        $layoutText = $this->textExtractor !== null
+            ? ($this->textExtractor)($bytes)
+            : $this->extractLayoutText($bytes);
+
+        if ($layoutText !== null && trim($layoutText) !== '') {
+            return ['text' => trim($layoutText), 'failure' => null];
+        }
+
         $raster = $this->rasteriser !== null
             ? ($this->rasteriser)($bytes)
             : $this->rasteriseFirstPage($bytes);
@@ -119,6 +128,42 @@ final class EaReceiptOcrService
         $tesseract = $this->runTesseract($raster['png']);
 
         return ['text' => $tesseract['text'], 'failure' => $tesseract['failure']];
+    }
+
+    /**
+     * Gepinnte pdftotext-Argumente: nur Seite 1, Layout erhalten (Spalten
+     * bleiben Zeilen), PDF über stdin, Text nach stdout. Kein Python, kein
+     * Markdown-Umweg — Zahlen und ihre Beschriftung bleiben in einer Zeile.
+     *
+     * @return list<string>
+     */
+    public static function layoutTextCommand(): array
+    {
+        return [
+            'pdftotext',
+            '-layout',
+            '-f', '1',
+            '-l', '1',
+            '-',
+            '-',
+        ];
+    }
+
+    /** Erste Seite als Text; null bei fehlendem poppler, Passwort oder Defekt. */
+    private function extractLayoutText(string $bytes): ?string
+    {
+        try {
+            $process = new Process(self::layoutTextCommand());
+            $process->setInput($bytes);
+            $process->setTimeout(self::TIMEOUT_SECONDS);
+            $process->mustRun();
+        } catch (Throwable) {
+            return null;
+        }
+
+        $text = trim($process->getOutput());
+
+        return $text === '' ? null : $text;
     }
 
     /**
@@ -224,61 +269,60 @@ final class EaReceiptOcrService
     }
 
     /**
-     * Gepinnte Muster für Belegnummer, Datum und Betrag. Alle Werte sind
-     * Vorschläge; die Buchung bleibt Sache des Benutzers.
+     * Externe Belegnummer aus dem Text (Portal #180).
      *
-     * @return array{receipt_no: string|null, date: string|null, amount_cents: int|null}
+     * Ausdrücklich **nicht** unsere `receipt_no`: die vom Portal vergebene
+     * Nummer ist die einzige Zuordnungsnummer und wird nie aus OCR-Text
+     * abgeleitet. Hier wird nur die gedruckte Referenz als Hinweis gelesen;
+     * fehlt sie, ist das kein Fehler.
      */
-    public function hints(string $text): array
+    public function externalReceiptNo(string $text): ?string
     {
-        $receiptNo = null;
+        $pattern = '/(?:Beleg|Rechnung|Rg\.?|Invoice|INV|Gutschrift|Credit Note|Korrektur)'
+            .'[-\s]*(?:Nr\.?|Nummer|No\.?|Number|#)?\s*[:#]?\s*'
+            .'([A-Z0-9][A-Z0-9\-\/]{2,31})/iu';
 
-        if (preg_match('/(?:Beleg|Rechnung|Rg)[-\s]?(?:Nr\.?|Nummer)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,31})/iu', $text, $match) === 1) {
-            $receiptNo = strtoupper(trim($match[1]));
+        if (preg_match($pattern, $text, $match) !== 1) {
+            return null;
         }
 
-        $date = null;
+        return strtoupper(trim($match[1]));
+    }
 
-        if (preg_match('/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/', $text, $match) === 1
-            && checkdate((int) $match[2], (int) $match[1], (int) $match[3])) {
-            $date = sprintf('%04d-%02d-%02d', (int) $match[3], (int) $match[2], (int) $match[1]);
+    /** Erstes deutsches Datum `TT.MM.JJJJ` im Text; `null` bei fehlendem/ungültigem Datum. */
+    public function documentDate(string $text): ?string
+    {
+        if (preg_match('/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/', $text, $match) !== 1
+            || ! checkdate((int) $match[2], (int) $match[1], (int) $match[3])) {
+            return null;
         }
 
-        $amountCents = null;
-
-        if (preg_match_all('/(\d{1,3}(?:[.\s]\d{3})*|\d+)[,.](\d{2})\s*€/u', $text, $matches, PREG_SET_ORDER) > 0) {
-            $last = end($matches);
-            $euros = (int) str_replace(['.', ' '], '', $last[1]);
-            $amountCents = $euros * 100 + (int) $last[2];
-        }
-
-        return [
-            'receipt_no' => $receiptNo,
-            'date' => $date,
-            'amount_cents' => $amountCents,
-        ];
+        return sprintf('%04d-%02d-%02d', (int) $match[3], (int) $match[2], (int) $match[1]);
     }
 
     /**
-     * Betragskandidaten in ganzen Cent mit Text-Offsets (Portal #180).
+     * Betragskandidaten in ganzen Cent mit Text-Offsets und Rollen (#180).
      *
      * Erkannt werden deutsche (`1.234,56`, `1234,56`, `1 234,56`) und
      * US-Formatierungen (`1,234.56`), Vorzeichen vor (`-12,34`) und nach
      * (`12,34-`) der Zahl sowie Klammernegative (`(12,34)`). Es werden
      * ausschließlich ganze Cent berechnet — kein Float und kein Runden; die
-     * Offsets sind Byte-Offsets im übergebenen Text.
+     * Offsets sind UTF-8-Byte-Offsets im übergebenen Text.
      *
-     * Absichtlich ohne Rollen und ohne Vergleich mit einem Entwurf: das ist
-     * die Betragsprüfung, die `analysis()` interpretiert.
+     * Rollen kommen aus dem Label derselben Zeile (bzw. der vorigen, wenn die
+     * Zeile nur die Zahl trägt): `total`, `tax`, `net` oder `position`.
+     * „Gutschrift"/„Credit Note"/„Korrektur" macht einen positiven Betrag
+     * negativ, ein Vorzeichen hat Vorrang. Jede Rolle ist ein Hinweis; die
+     * Entscheidung über eine Buchung bleibt beim Benutzer.
      *
-     * @return list<array{start: int, end: int, cents: int}>
+     * @return list<array{start: int, end: int, cents: int, role: string}>
      */
     public function scanAmounts(string $text): array
     {
         // Datumsangaben (`15.05.2026`) tragen Punkt und zwei Ziffern und sähen
         // sonst wie `15.05` aus. Sie werden durch Leerzeichen gleicher Länge
         // ersetzt, damit alle übrigen Offsets unverändert bleiben.
-        $text = (string) preg_replace_callback(
+        $scanText = (string) preg_replace_callback(
             '/\b\d{1,2}\.\d{1,2}\.\d{2,4}\b/u',
             static fn (array $match): string => str_repeat(' ', strlen($match[0])),
             $text,
@@ -298,7 +342,7 @@ final class EaReceiptOcrService
             .'|(?:'.$number.')'
             .')(?![\d])/u';
 
-        if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE) === 0) {
+        if (preg_match_all($pattern, $scanText, $matches, PREG_OFFSET_CAPTURE) === 0) {
             return [];
         }
 
@@ -311,10 +355,19 @@ final class EaReceiptOcrService
                 continue;
             }
 
+            $start = (int) $offset;
+            $end = $start + strlen($token);
+            $context = $this->labelContext($scanText, $start);
+
+            if ($cents > 0 && preg_match(self::CREDIT_LABEL, $context) === 1) {
+                $cents = -$cents;
+            }
+
             $amounts[] = [
-                'start' => (int) $offset,
-                'end' => (int) $offset + strlen($token),
+                'start' => $start,
+                'end' => $end,
                 'cents' => $cents,
+                'role' => $this->roleFor($context, $cents),
             ];
         }
 
@@ -322,12 +375,14 @@ final class EaReceiptOcrService
     }
 
     /**
-     * Vergleich der erkannten Beträge mit dem Entwurf (Portal #183).
+     * Vergleich der erkannten Beträge mit dem Entwurf (Portal #180/#183).
      *
-     * Ohne Erwartungswert bleibt der Ausgang `unclear`; ein gefundener Betrag
-     * gilt nur dann als bestätigt, wenn er dem Entwurf in Cent entspricht und
-     * das gefundene Datum — sofern beide Seiten eines haben — dazu passt.
-     * Es wird nichts übernommen: der Entwurf bleibt unverändert.
+     * Reihenfolge: genau ein gelabelter Gesamtbetrag wird direkt verglichen.
+     * Ohne Gesamtbetrag und mit genau zwei Positionen werden `a+b`, `a-b`,
+     * `b-a` und `|a|-|b|` geprüft; bestätigt ist der Beleg nur, wenn genau ein
+     * Ergebnis zum Entwurf passt. Alles andere ist `unclear` — dann bleiben die
+     * Kandidaten sichtbar und es wird nichts übernommen. Ein beidseitig
+     * vorhandenes, abweichendes Datum macht aus `ok` eine `deviation`.
      *
      * @return array{
      *     status: string,
@@ -340,40 +395,183 @@ final class EaReceiptOcrService
      */
     public function analysis(string $text, ?int $expectedAmountCents, ?string $expectedDate): array
     {
-        $hints = $this->hints($text);
-        $candidates = [];
-        $amount = null;
+        $scanned = $this->scanAmounts($text);
+        $date = $this->documentDate($text);
+        $candidates = array_map(
+            static fn (array $candidate): array => [...$candidate, 'matches_draft' => false],
+            $scanned,
+        );
 
-        foreach ($this->scanAmounts($text) as $candidate) {
-            $matchesDraft = $expectedAmountCents !== null && $candidate['cents'] === $expectedAmountCents;
-            $candidates[] = [
-                'start' => $candidate['start'],
-                'end' => $candidate['end'],
-                'cents' => $candidate['cents'],
-                'role' => 'position',
-                'matches_draft' => $matchesDraft,
-            ];
-            $amount = $candidate['cents'];
+        $totalIndexes = [];
+        $positionIndexes = [];
+
+        foreach ($scanned as $index => $candidate) {
+            if ($candidate['role'] === 'total') {
+                $totalIndexes[] = $index;
+            }
+
+            if ($candidate['role'] === 'position') {
+                $positionIndexes[] = $index;
+            }
         }
 
-        $date = $hints['date'];
-        $dateMismatch = $expectedDate !== null && $date !== null && $date !== $expectedDate;
+        $matched = [];
+        $amount = $scanned === [] ? null : $scanned[array_key_last($scanned)]['cents'];
 
-        [$status, $reason] = match (true) {
-            $expectedAmountCents === null => ['unclear', 'Kein Entwurf zum Vergleich hinterlegt.'],
-            $amount === null => ['unclear', 'Kein Betrag im Beleg erkannt.'],
-            $amount === $expectedAmountCents && ! $dateMismatch => ['ok', null],
-            default => ['deviation', null],
-        };
+        if ($expectedAmountCents === null) {
+            [$status, $reason] = ['unclear', 'Kein Entwurf zum Vergleich hinterlegt.'];
+        } elseif (count($totalIndexes) === 1) {
+            $amount = $scanned[$totalIndexes[0]]['cents'];
+            [$status, $reason] = $this->compareWithDraft($amount, $expectedAmountCents, $date, $expectedDate);
+
+            if ($status === 'ok') {
+                $matched = [$totalIndexes[0]];
+            }
+        } elseif (count($totalIndexes) > 1) {
+            [$status, $reason] = ['unclear', 'Mehrere Gesamtbeträge im Beleg erkannt — bitte manuell prüfen.'];
+        } elseif (count($positionIndexes) === 2) {
+            [$status, $reason, $amount, $matched] = $this->compareTwoPositions(
+                $scanned[$positionIndexes[0]]['cents'],
+                $scanned[$positionIndexes[1]]['cents'],
+                [$positionIndexes[0], $positionIndexes[1]],
+                $expectedAmountCents,
+                $date,
+                $expectedDate,
+            );
+        } elseif (count($positionIndexes) === 1) {
+            $amount = $scanned[$positionIndexes[0]]['cents'];
+            [$status, $reason] = $this->compareWithDraft($amount, $expectedAmountCents, $date, $expectedDate);
+
+            if ($status === 'ok') {
+                $matched = [$positionIndexes[0]];
+            }
+        } elseif ($scanned === []) {
+            [$status, $reason] = ['unclear', 'Kein Betrag im Beleg erkannt.'];
+        } else {
+            [$status, $reason] = ['unclear', 'Kein Gesamtbetrag im Beleg erkannt — bitte manuell prüfen.'];
+        }
+
+        foreach ($matched as $index) {
+            $candidates[$index]['matches_draft'] = true;
+        }
 
         return [
             'status' => $status,
             'reason' => $reason,
             'date' => $date,
-            'external_receipt_no' => $hints['receipt_no'],
+            'external_receipt_no' => $this->externalReceiptNo($text),
             'amount_cents' => $amount,
             'candidates' => $candidates,
         ];
+    }
+
+    /**
+     * @return array{0: string, 1: string|null}
+     */
+    private function compareWithDraft(int $amount, int $expected, ?string $date, ?string $expectedDate): array
+    {
+        if ($amount !== $expected) {
+            return ['deviation', null];
+        }
+
+        if ($date !== null && $expectedDate !== null && $date !== $expectedDate) {
+            return ['deviation', 'Das erkannte Datum weicht vom Entwurf ab.'];
+        }
+
+        return ['ok', null];
+    }
+
+    /**
+     * Zwei Positionen ohne Gesamtbetrag: nur ein **eindeutiges** Rechenergebnis
+     * bestätigt den Beleg. Mehrere passende Ergebnisse sind `unclear`, keines
+     * ist eine `deviation` mit der naheliegendsten Summe.
+     *
+     * @param  list<int>  $indexes
+     * @return array{0: string, 1: string|null, 2: int, 3: list<int>}
+     */
+    private function compareTwoPositions(
+        int $a,
+        int $b,
+        array $indexes,
+        int $expected,
+        ?string $date,
+        ?string $expectedDate,
+    ): array {
+        $variants = [
+            'a+b' => $a + $b,
+            'a-b' => $a - $b,
+            'b-a' => $b - $a,
+            '|a|-|b|' => abs($a) - abs($b),
+        ];
+
+        $matching = [];
+
+        foreach ($variants as $value) {
+            if ($value === $expected) {
+                $matching[$value] = $value;
+            }
+        }
+
+        if (count($matching) === 1) {
+            $matchedValue = (int) array_key_first($matching);
+            [$status, $reason] = $this->compareWithDraft($matchedValue, $expected, $date, $expectedDate);
+
+            return [$status, $reason, $matchedValue, $status === 'ok' ? $indexes : []];
+        }
+
+        if (count($matching) > 1) {
+            return ['unclear', 'Mehrere Rechenwege passen zum Entwurf — bitte manuell prüfen.', $a + $b, []];
+        }
+
+        return ['deviation', null, $a + $b, []];
+    }
+
+    /**
+     * Label-Kontext eines Betrags: der Text derselben Zeile vor der Zahl; trägt
+     * die Zeile nur die Zahl (typisch für `pdftotext -layout`), die vorherige
+     * nicht-leere Zeile. Mehr als 120 Zeichen Kontext helfen keiner Rolle.
+     */
+    private function labelContext(string $text, int $start): string
+    {
+        $lineStart = strrpos(substr($text, 0, $start), "\n");
+        $lineStart = $lineStart === false ? 0 : $lineStart + 1;
+        $prefix = substr($text, $lineStart, $start - $lineStart);
+
+        if (preg_match('/[A-Za-zÄÖÜäöüß]/u', $prefix) !== 1) {
+            $lines = preg_split('/\R/', substr($text, 0, $lineStart)) ?: [];
+            $prefix = '';
+
+            for ($index = count($lines) - 1; $index >= 0; $index--) {
+                if (trim($lines[$index]) !== '') {
+                    $prefix = $lines[$index];
+                    break;
+                }
+            }
+        }
+
+        return substr(trim($prefix), -self::LABEL_CONTEXT_CHARS);
+    }
+
+    /** Rolle aus dem Label; ein negatives Vorzeichen ist immer eine Position. */
+    private function roleFor(string $context, int $cents): string
+    {
+        if ($cents < 0 || preg_match(self::CREDIT_LABEL, $context) === 1) {
+            return 'position';
+        }
+
+        if (preg_match(self::TAX_LABEL, $context) === 1) {
+            return 'tax';
+        }
+
+        if (preg_match(self::NET_LABEL, $context) === 1) {
+            return 'net';
+        }
+
+        if (preg_match(self::TOTAL_LABEL, $context) === 1) {
+            return 'total';
+        }
+
+        return 'position';
     }
 
     /**

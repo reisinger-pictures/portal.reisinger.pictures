@@ -629,7 +629,11 @@ msgstr "Absender-Name"
 msgid "Absolutes Veröffentlichungsverbot (+200€)"
 msgstr "Absolutes Veröffentlichungsverbot (+200€)"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Abweichung geprüft — Buchung trotzdem speichern"
+msgstr "Abweichung geprüft — Buchung trotzdem speichern"
+
+#: src/ui/management/ea/ocrAnalysis.ts
 msgid "Abweichung zum Entwurf"
 msgstr "Abweichung zum Entwurf"
 
@@ -1699,6 +1703,10 @@ msgstr "Beleg anhängen"
 msgid "Beleg aufteilen"
 msgstr "Beleg aufteilen"
 
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Beleg auswählen"
+msgstr "Beleg auswählen"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg einer Gruppe zuordnen"
 msgstr "Beleg einer Gruppe zuordnen"
@@ -1714,6 +1722,10 @@ msgstr "Beleg löschen"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg löschen?"
 msgstr "Beleg löschen?"
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Beleg prüfen"
+msgstr "Beleg prüfen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg wählen"
@@ -1770,7 +1782,7 @@ msgstr "Belege werden geladen …"
 msgid "Belegnummer"
 msgstr "Belegnummer"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Belegnummer im Beleg: {externalReceiptNo}"
 msgstr "Belegnummer im Beleg: {externalReceiptNo}"
 
@@ -1997,7 +2009,7 @@ msgstr "Betrag als ganze Cent angeben"
 msgid "Betrag Ausgabe (€)"
 msgstr "Betrag Ausgabe (€)"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/ocrAnalysis.ts
 msgid "Betrag bestätigt"
 msgstr "Betrag bestätigt"
 
@@ -3021,7 +3033,7 @@ msgstr "Datum, beide Kategorien, Beschreibung und Belegnummer angeben sowie Betr
 msgid "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 msgstr "Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten."
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Datum: {documentDate}"
 msgstr "Datum: {documentDate}"
 
@@ -3211,6 +3223,10 @@ msgstr "Der Beleg konnte nicht gelöscht werden."
 msgid "Der Beleg konnte nicht gelöst werden."
 msgstr "Der Beleg konnte nicht gelöst werden."
 
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut."
+msgstr "Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut."
 msgstr "Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut."
@@ -3222,6 +3238,10 @@ msgstr "Der Beleg konnte nicht verknüpft werden."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg konnte nicht zugeordnet werden."
 msgstr "Der Beleg konnte nicht zugeordnet werden."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Der Beleg wird unter der oben eingetragenen Belegnummer gespeichert und belegt damit diese Buchung."
+msgstr "Der Beleg wird unter der oben eingetragenen Belegnummer gespeichert und belegt damit diese Buchung."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg wurde aus der Gruppe gelöst."
@@ -4611,7 +4631,7 @@ msgstr "Ergonomisches Mobiliar (E39)"
 msgid "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer."
 msgstr "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer."
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Erkannt: {recognised}"
 msgstr "Erkannt: {recognised}"
 
@@ -4724,7 +4744,7 @@ msgstr "Erstellt am"
 msgid "Erstellt:"
 msgstr "Erstellt:"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Erwartet: {expected}"
 msgstr "Erwartet: {expected}"
 
@@ -6418,6 +6438,7 @@ msgid "Keine CSV-Datei ausgewählt"
 msgstr "Keine CSV-Datei ausgewählt"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Keine Datei ausgewählt"
 msgstr "Keine Datei ausgewählt"
 
@@ -6877,6 +6898,10 @@ msgstr "Lade Logo..."
 #: src/ui/client/ClientCartView.tsx
 msgid "Lade Rechnungsdaten..."
 msgstr "Lade Rechnungsdaten..."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert."
+msgstr "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
@@ -8049,7 +8074,7 @@ msgstr "Neueste Entdeckungen"
 msgid "Neueste zuerst"
 msgstr "Neueste zuerst"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/ocrAnalysis.ts
 msgid "Nicht eindeutig"
 msgstr "Nicht eindeutig"
 
@@ -8385,7 +8410,7 @@ msgstr "Oberste Ebene (Root)"
 msgid "OCR konnte nicht ausgeführt werden."
 msgstr "OCR konnte nicht ausgeführt werden."
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/ocrAnalysis.ts
 msgid "OCR nicht möglich"
 msgstr "OCR nicht möglich"
 
@@ -9175,6 +9200,10 @@ msgstr "Prüft die Mollie-Konfiguration (Schlüssel-Modus, Webhook-URL, Methoden
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Prüfung"
 msgstr "Prüfung"
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Prüfung läuft …"
+msgstr "Prüfung läuft …"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Prüfungen"
@@ -10267,6 +10296,10 @@ msgstr "Super-Admin"
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Super-Administratoren sind immer cross-brand (keine Brand-Bindung)."
 msgstr "Super-Administratoren sind immer cross-brand (keine Brand-Bindung)."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "SV-Abbuchung als Beleg"
+msgstr "SV-Abbuchung als Beleg"
 
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "SV-Bereinigung (KZ 9225)"

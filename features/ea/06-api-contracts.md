@@ -322,14 +322,37 @@ Endpunkts. Siehe
   (**nur** die im Beleg gedruckte Nummer — nie unsere `receipt_no`; sie ist ein
   Hinweis und keine Zuordnung), `date`, `amount_cents`,
   `expected_amount_cents`, `expected_date`, `candidates`
-  (`[{start, end, cents, role, matches_draft}]` mit Byte-Offsets in `text`)
-  und `checked_at`. `ok` heißt: der erkannte Betrag entspricht dem Entwurf und
-  ein beidseitig vorhandenes Datum stimmt überein. `unclear` heißt: kein
-  Entwurf oder kein Betrag erkannt — die Analyse bleibt beratend. Unterstützt
-  `image/png`, `image/jpeg` und `application/pdf`; bei PDFs wird ausschließlich
-  die **erste Seite** mit poppler (`pdftoppm`, begrenzte lange Kante) gerastert
-  und dann wie ein Bild an Tesseract-deu gegeben, damit Belegnummer und Betrag
-  nicht aus verschiedenen Seiten stammen. Ein anderer Dateityp ergibt
+  (`[{start, end, cents, role, matches_draft}]` mit **UTF-8-Byte-Offsets** in
+  `text`) und `checked_at`.
+
+  **Vergleich (#180).** Gibt es genau einen gelabelten Gesamtbetrag
+  (`Summe|Gesamt|Endbetrag|Zahlbetrag|Total|Amount due|abgebucht|Abbuchung`),
+  wird genau dieser mit `expected_amount_cents` verglichen. Fehlt er und stehen
+  genau zwei Positionen bereit, werden `a+b`, `a-b`, `b-a` und `|a|-|b|`
+  geprüft; bestätigt ist der Beleg nur, wenn genau **ein** Ergebnis passt.
+  Mehrere Gesamtbeträge, mehrere passende Rechenwege, mehr als zwei Positionen
+  ohne Gesamtbetrag oder gar kein Betrag ergeben `unclear` mit deutschem
+  `reason` — dann bleiben die Kandidaten sichtbar und nichts wird übernommen.
+  `deviation` trägt die beiden Werte über `amount_cents` und
+  `expected_amount_cents`; weicht nur das Datum ab (beide Seiten vorhanden),
+  nennt `reason` das ausdrücklich. `ok` heißt: Betrag gleich, Datum
+  unauffällig. Die Rollen kommen aus dem Label derselben Zeile (bzw. der
+  vorigen, wenn die Zeile nur die Zahl trägt): `total`, `tax` (`USt`/`MwSt`),
+  `net` (`Netto`), sonst `position`. „Gutschrift", „Credit Note", „Korrektur",
+  „Rabatt" oder ein Vorzeichen machen den Betrag negativ. Ein negatives
+  Ergebnis bestätigt keinen positiven Entwurf.
+
+  **Belegnummer (#180).** Unsere `receipt_no` ist die einzige
+  Zuordnungsnummer; sie wird nie aus dem Text abgeleitet und nie mit ihm
+  abgeglichen. `external_receipt_no` ist ausschließlich ein Hinweis, darf
+  fehlen und mehrfach vorkommen (z. B. Korrektur mit gleicher Rechnungsnummer);
+  Duplikatprüfungen bleiben bei unserer Nummer (#174).
+
+  **Verarbeitung.** Ist `text` bereits im PDF vorhanden, wird zuerst
+  `pdftotext -layout -f 1 -l 1` verwendet (kein Bild, kaum Speicher). Erst bei
+  leerem Ergebnis wird die **erste Seite** mit poppler (`pdftoppm`, begrenzte
+  lange Kante) gerastert und an Tesseract-deu gegeben, damit Belegnummer und
+  Betrag nicht aus verschiedenen Seiten stammen. Ein anderer Dateityp ergibt
   `unsupported`/`mime`. D-82 steuert die Deployment-Abhängigkeiten.
 - `POST /ea/eigenbelege` — Monats-Eigenbeleg (`year`, `month`, `day`,
   `description`, `amount_cents`, `business_share?`, …). Er erzeugt die Ausgabe

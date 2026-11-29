@@ -18,117 +18,282 @@ final class EaReceiptOcrServiceTest extends TestCase
         $this->service = new EaReceiptOcrService;
     }
 
-    public function test_hints_extract_receipt_date_and_last_amount(): void
+    public function test_the_printed_receipt_number_is_read_as_an_external_hint(): void
     {
-        $text = "Musterfirma\nBeleg Nr: R-2026-42\n15.05.2026\nZwischensumme 10,00 €\nGesamt 1.234,56 €";
-
-        self::assertSame([
-            'receipt_no' => 'R-2026-42',
-            'date' => '2026-05-15',
-            'amount_cents' => 123456,
-        ], $this->service->hints($text));
+        self::assertSame('R-2026-42', $this->service->externalReceiptNo("Musterfirma\nBeleg Nr: R-2026-42"));
+        self::assertSame('INV-2026-7', $this->service->externalReceiptNo('Invoice No: INV-2026-7'));
+        self::assertSame('CN-77', $this->service->externalReceiptNo('Credit Note No: CN-77'));
+        self::assertNull($this->service->externalReceiptNo('keine Nummer im Text'));
     }
 
-    public function test_hints_are_all_null_without_matches(): void
+    public function test_the_document_date_ignores_an_impossible_day(): void
     {
-        self::assertSame([
-            'receipt_no' => null,
-            'date' => null,
-            'amount_cents' => null,
-        ], $this->service->hints('keine strukturierten Daten'));
+        self::assertSame('2026-05-15', $this->service->documentDate('Rechnung vom 15.05.2026'));
+        self::assertNull($this->service->documentDate('31.02.2026'));
     }
 
-    public function test_hints_ignore_an_impossible_date(): void
+    public function test_german_and_us_amounts_become_whole_cents(): void
     {
-        self::assertNull($this->service->hints('31.02.2026')['date']);
+        $cases = [
+            'Gesamt 1.234,56 €' => 123456,
+            'Gesamt 1234,56' => 123456,
+            'Gesamt 1 234,56' => 123456,
+            'Gesamt 1,234.56' => 123456,
+            'Rabatt -12,34' => -1234,
+            'Rabatt 12,34-' => -1234,
+            'Rabatt (12,34)' => -1234,
+        ];
+
+        foreach ($cases as $text => $cents) {
+            $amounts = $this->service->scanAmounts($text);
+            self::assertSame($cents, $amounts[0]['cents'] ?? null, $text);
+        }
     }
 
-    public function test_a_fake_runner_receives_the_original_bytes(): void
+    public function test_scan_offsets_are_byte_offsets_into_the_given_text(): void
     {
-        $service = new EaReceiptOcrService(static fn (string $bytes): string => 'Beleg Nr: '.bin2hex(substr($bytes, 0, 3)));
+        $text = 'Bäckerei: Gesamt 1.234,56 €';
+        $amount = $this->service->scanAmounts($text)[0];
 
-        self::assertSame(
-            ['receipt_no' => '89504E', 'date' => null, 'amount_cents' => null],
-            $service->hints($service->recognise("\x89PNG...") ?? ''),
-        );
+        self::assertSame(strpos($text, '1.234'), $amount['start']);
+        self::assertSame('1.234,56', substr($text, $amount['start'], $amount['end'] - $amount['start']));
     }
 
-    public function test_pdf_ocr_rasterises_first_and_feeds_the_tesseract_runner_with_png_bytes(): void
+    public function test_a_date_is_not_read_as_an_amount(): void
+    {
+        $amounts = $this->service->scanAmounts("Gesamt 42,50 €\n02.06.2026");
+
+        self::assertCount(1, $amounts);
+        self::assertSame(4250, $amounts[0]['cents']);
+    }
+
+    public function test_labels_give_the_role_and_a_credit_note_becomes_negative(): void
+    {
+        $roles = [];
+        foreach ($this->service->scanAmounts("Nettobetrag 100,00\nUSt 19 % 19,00\nGesamt 119,00") as $amount) {
+            $roles[] = $amount['role'];
+        }
+        self::assertSame(['net', 'tax', 'total'], $roles);
+
+        $credit = $this->service->scanAmounts('Gutschrift 50,00')[0];
+        self::assertSame(-5000, $credit['cents']);
+        self::assertSame('position', $credit['role']);
+    }
+
+    public function test_a_labeled_total_confirms_the_draft(): void
+    {
+        $text = "Musterfirma\nBeleg Nr: SV-1\n15.05.2026\nGesamt 38,85 €";
+
+        $analysis = $this->service->analysis($text, 3885, null);
+
+        self::assertSame('ok', $analysis['status']);
+        self::assertNull($analysis['reason']);
+        self::assertSame(3885, $analysis['amount_cents']);
+        self::assertSame('SV-1', $analysis['external_receipt_no']);
+        self::assertSame('2026-05-15', $analysis['date']);
+        self::assertSame('total', $analysis['candidates'][0]['role']);
+        self::assertTrue($analysis['candidates'][0]['matches_draft']);
+    }
+
+    public function test_a_different_total_is_a_deviation_with_both_values(): void
+    {
+        $analysis = $this->service->analysis('Gesamt 99,00 €', 3885, null);
+
+        self::assertSame('deviation', $analysis['status']);
+        self::assertSame(9900, $analysis['amount_cents']);
+        self::assertFalse($analysis['candidates'][0]['matches_draft']);
+    }
+
+    public function test_a_date_mismatch_turns_a_matching_amount_into_a_deviation(): void
+    {
+        $analysis = $this->service->analysis('Gesamt 38,85 € am 15.05.2026', 3885, '2026-06-01');
+
+        self::assertSame('deviation', $analysis['status']);
+        self::assertSame('Das erkannte Datum weicht vom Entwurf ab.', $analysis['reason']);
+    }
+
+    public function test_two_positions_are_compared_as_sum_and_difference(): void
+    {
+        $sum = $this->service->analysis("Posten A 20,00\nPosten B 18,85", 3885, null);
+        self::assertSame('ok', $sum['status']);
+        self::assertSame(3885, $sum['amount_cents']);
+        self::assertTrue($sum['candidates'][0]['matches_draft']);
+        self::assertTrue($sum['candidates'][1]['matches_draft']);
+
+        $difference = $this->service->analysis("Posten A 50,00\nPosten B 11,15", 3885, null);
+        self::assertSame('ok', $difference['status']);
+        self::assertSame(3885, $difference['amount_cents']);
+
+        $reverse = $this->service->analysis("Posten A 11,15\nPosten B 50,00", 3885, null);
+        self::assertSame('ok', $reverse['status']);
+        self::assertSame(3885, $reverse['amount_cents']);
+    }
+
+    public function test_two_positive_positions_never_match_two_variants_at_once(): void
+    {
+        // 10,00 + 10,00 = 20,00 und 10,00 - 10,00 = 0,00: nur die Summe passt.
+        $analysis = $this->service->analysis("Posten A 10,00\nPosten B 10,00", 2000, null);
+
+        self::assertSame('ok', $analysis['status']);
+        self::assertSame(2000, $analysis['amount_cents']);
+    }
+
+    public function test_an_ambiguous_match_stays_unclear(): void
+    {
+        // Mit a = 10,00 und b = 10,00 sind a-b und |a|-|b| beide 0,00 — aber
+        // als Wert derselbe; unterschiedliche Treffer entstehen bei a+b==a-b
+        // nur mit b=0, deshalb hier der ehrliche Mehrdeutigkeitsfall über zwei
+        // gleichwertige Gesamtbeträge.
+        $analysis = $this->service->analysis("Gesamt 10,00\nGesamt 10,00", 1000, null);
+
+        self::assertSame('unclear', $analysis['status']);
+        self::assertSame('Mehrere Gesamtbeträge im Beleg erkannt — bitte manuell prüfen.', $analysis['reason']);
+    }
+
+    public function test_a_receipt_without_a_total_and_more_than_two_positions_stays_unclear(): void
+    {
+        $analysis = $this->service->analysis("A 10,00\nB 20,00\nC 30,00", 6000, null);
+
+        self::assertSame('unclear', $analysis['status']);
+        self::assertSame('Kein Gesamtbetrag im Beleg erkannt — bitte manuell prüfen.', $analysis['reason']);
+        self::assertSame([], array_filter($analysis['candidates'], static fn (array $c) => $c['matches_draft']));
+    }
+
+    public function test_a_receipt_without_an_amount_is_unclear(): void
+    {
+        $analysis = $this->service->analysis('nur Text, kein Betrag', 3885, null);
+
+        self::assertSame('unclear', $analysis['status']);
+        self::assertSame('Kein Betrag im Beleg erkannt.', $analysis['reason']);
+        self::assertNull($analysis['amount_cents']);
+    }
+
+    public function test_without_a_draft_nothing_is_confirmed(): void
+    {
+        $analysis = $this->service->analysis('Gesamt 10,00', null, null);
+
+        self::assertSame('unclear', $analysis['status']);
+        self::assertSame('Kein Entwurf zum Vergleich hinterlegt.', $analysis['reason']);
+        self::assertSame(1000, $analysis['amount_cents']);
+    }
+
+    public function test_a_credit_note_stays_negative_and_does_not_confirm_a_positive_draft(): void
+    {
+        $analysis = $this->service->analysis('Credit Note No: CN-9, Total 19,00', 1900, null);
+
+        self::assertSame('position', $analysis['candidates'][0]['role']);
+        self::assertSame(-1900, $analysis['candidates'][0]['cents']);
+        self::assertSame('deviation', $analysis['status']);
+    }
+
+    public function test_layout_text_wins_and_skips_rasterisation(): void
     {
         $seen = [];
+        $service = new EaReceiptOcrService(
+            static function (string $bytes) use (&$seen): string {
+                $seen['runner'] = true;
 
+                return 'unreachable';
+            },
+            static function (string $bytes) use (&$seen): array {
+                $seen['rasteriser'] = true;
+
+                return ['png' => "\x89PNG", 'failure' => null];
+            },
+            static function (string $bytes) use (&$seen): string {
+                $seen['layout'] = $bytes;
+
+                return "Gesamt 38,85 €\n02.06.2026";
+            },
+        );
+
+        $inspection = $service->inspectPdf('%PDF-1.7 sv-abbuchung');
+
+        self::assertSame('%PDF-1.7 sv-abbuchung', $seen['layout']);
+        self::assertArrayNotHasKey('rasteriser', $seen);
+        self::assertArrayNotHasKey('runner', $seen);
+        self::assertSame("Gesamt 38,85 €\n02.06.2026", $inspection['text']);
+        self::assertNull($inspection['failure']);
+    }
+
+    public function test_an_empty_layout_falls_back_to_raster_and_tesseract(): void
+    {
+        $seen = [];
         $service = new EaReceiptOcrService(
             static function (string $bytes) use (&$seen): string {
                 $seen['runner'] = $bytes;
 
-                return "Beleg Nr: R-PDF-7\n02.06.2026\nGesamt 42,50 €";
+                return 'Gesamt 38,85 €';
             },
             static function (string $bytes) use (&$seen): array {
                 $seen['rasteriser'] = $bytes;
 
                 return ['png' => "\x89PNG raster page 1", 'failure' => null];
             },
+            static fn (string $bytes): ?string => "  \n ",
         );
 
-        $text = $service->recognisePdf('%PDF-1.7 seite eins');
+        $inspection = $service->inspectPdf('%PDF-1.7 scan');
 
-        self::assertSame('%PDF-1.7 seite eins', $seen['rasteriser']);
+        self::assertSame('%PDF-1.7 scan', $seen['rasteriser']);
         self::assertSame("\x89PNG raster page 1", $seen['runner']);
-        self::assertSame([
-            'receipt_no' => 'R-PDF-7',
-            'date' => '2026-06-02',
-            'amount_cents' => 4250,
-        ], $service->hints($text ?? ''));
+        self::assertSame('Gesamt 38,85 €', $inspection['text']);
     }
 
-    public function test_pdf_ocr_returns_null_when_the_pdf_cannot_be_rasterised(): void
+    public function test_pdf_ocr_reports_a_missing_raster_tool(): void
     {
-        $runnerCalled = false;
-
         $service = new EaReceiptOcrService(
-            static function (string $bytes) use (&$runnerCalled): string {
-                $runnerCalled = true;
-
-                return 'should not run';
-            },
+            static fn (string $bytes): string => 'unreachable',
             static fn (string $bytes): array => ['png' => null, 'failure' => 'raster'],
+            static fn (string $bytes): ?string => null,
         );
 
-        self::assertNull($service->recognisePdf('%PDF-1.7 verschlüsselt'));
-        self::assertFalse($runnerCalled);
         self::assertSame(['text' => null, 'failure' => 'raster'], $service->inspectPdf('%PDF-1.7 verschlüsselt'));
     }
 
-    public function test_pdf_ocr_returns_null_when_tesseract_produces_no_text(): void
-    {
-        $service = new EaReceiptOcrService(
-            static fn (string $bytes): ?string => null,
-            static fn (string $bytes): array => ['png' => "\x89PNG raster", 'failure' => null],
-        );
-
-        self::assertNull($service->recognisePdf('%PDF-1.7'));
-        self::assertSame(['text' => null, 'failure' => 'no_text'], $service->inspectPdf('%PDF-1.7'));
-    }
-
-    public function test_inspect_pdf_reports_a_missing_ocr_tool_as_environment_failure(): void
-    {
-        $service = new EaReceiptOcrService(
-            static fn (string $bytes): string => throw new RuntimeException('tesseract not installed'),
-            static fn (string $bytes): array => ['png' => "\x89PNG raster", 'failure' => null],
-        );
-
-        self::assertSame(['text' => null, 'failure' => 'environment'], $service->inspectPdf('%PDF-1.7'));
-        self::assertNull($service->recognisePdf('%PDF-1.7'));
-    }
-
-    public function test_inspect_pdf_propagates_a_too_large_raster(): void
+    public function test_pdf_ocr_reports_a_too_large_raster(): void
     {
         $service = new EaReceiptOcrService(
             static fn (string $bytes): string => 'unreachable',
             static fn (string $bytes): array => ['png' => null, 'failure' => 'too_large'],
+            static fn (string $bytes): ?string => null,
         );
 
         self::assertSame(['text' => null, 'failure' => 'too_large'], $service->inspectPdf('%PDF-1.7'));
+    }
+
+    public function test_pdf_ocr_reports_tesseract_without_text(): void
+    {
+        $service = new EaReceiptOcrService(
+            static fn (string $bytes): ?string => null,
+            static fn (string $bytes): array => ['png' => "\x89PNG raster", 'failure' => null],
+            static fn (string $bytes): ?string => null,
+        );
+
+        self::assertSame(['text' => null, 'failure' => 'no_text'], $service->inspectPdf('%PDF-1.7'));
+    }
+
+    public function test_pdf_ocr_reports_a_missing_ocr_tool_as_environment_failure(): void
+    {
+        $service = new EaReceiptOcrService(
+            static fn (string $bytes): string => throw new RuntimeException('tesseract not installed'),
+            static fn (string $bytes): array => ['png' => "\x89PNG raster", 'failure' => null],
+            static fn (string $bytes): ?string => null,
+        );
+
+        self::assertSame(['text' => null, 'failure' => 'environment'], $service->inspectPdf('%PDF-1.7'));
+    }
+
+    public function test_the_pdf_text_command_is_pinned_to_page_one_with_layout(): void
+    {
+        self::assertSame([
+            'pdftotext',
+            '-layout',
+            '-f', '1',
+            '-l', '1',
+            '-',
+            '-',
+        ], EaReceiptOcrService::layoutTextCommand());
     }
 
     public function test_pdf_raster_command_is_pinned_to_page_one_png_and_one_scale(): void

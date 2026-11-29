@@ -6,6 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { OcrAnalysisCell } from './EaOcrAnalysisView';
+import { emptyOcrAnalysis } from './ocrAnalysis';
 import {
     createEaCorrectionDocument,
     createEaDocumentPositions,
@@ -64,20 +66,8 @@ const readServerFailure = (cause: unknown): ServerFailure | null => {
 const hasSignedVersion = (document: EaDocument): boolean =>
     typeof document.signed_sha256 === 'string' && document.signed_sha256.length > 0;
 
-/** Empty analysis used when only the request failed and nothing was stored yet. */
-const documentAnalysisFallback: EaOcrAnalysis = {
-    status: 'unsupported',
-    reason_code: null,
-    reason: null,
-    text: null,
-    external_receipt_no: null,
-    date: null,
-    amount_cents: null,
-    expected_amount_cents: null,
-    expected_date: null,
-    candidates: [],
-    checked_at: null,
-};
+/** Beträge kommen als ganze Cent an; die Anzeige rechnet nur für die Ausgabe. */
+const cents = (value: number): string => formatEuro(value / 100);
 
 /** #104: the row renders an image thumbnail, everything else is a PDF preview. */
 const isImageDocument = (document: EaDocument): boolean => {
@@ -190,44 +180,6 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
                 </div>
             )}
         </div>
-    );
-}
-
-const cents = (value: number): string => formatEuro(value / 100);
-
-/**
- * #183: the stored OCR analysis as one compact line under the file name. The
- * badge names the outcome; the details show what was read and what the draft
- * expected, so a deviation is visible without opening the receipt. Nothing
- * here is a booking: the analysis is advisory by contract.
- */
-function OcrAnalysisCell({analysis, documentId}: {analysis: EaOcrAnalysis; documentId: number}) {
-    const statusLabel = analysis.status === 'ok' ? t`Betrag bestätigt`
-        : analysis.status === 'deviation' ? t`Abweichung zum Entwurf`
-            : analysis.status === 'unclear' ? t`Nicht eindeutig`
-                : t`OCR nicht möglich`;
-    const statusClass = analysis.status === 'ok' ? 'badge badge-success badge-xs'
-        : analysis.status === 'deviation' ? 'badge badge-warning badge-xs'
-            : 'badge badge-ghost badge-xs';
-    const externalReceiptNo = analysis.external_receipt_no;
-    const documentDate = analysis.date;
-    const amountCents = analysis.amount_cents;
-    const expectedCents = analysis.expected_amount_cents;
-    const recognised = amountCents === null ? null : cents(amountCents);
-    const expected = expectedCents === null ? null : cents(expectedCents);
-    const details = [
-        externalReceiptNo === null ? null : t`Belegnummer im Beleg: ${externalReceiptNo}`,
-        documentDate === null ? null : t`Datum: ${documentDate}`,
-        recognised === null ? null : t`Erkannt: ${recognised}`,
-        expected === null ? null : t`Erwartet: ${expected}`,
-    ].filter((part): part is string => part !== null);
-
-    return (
-        <span data-testid={`ea-document-ocr-${documentId}`} className="mt-1 block text-xs opacity-70">
-            <span className={statusClass}>{statusLabel}</span>
-            {details.length > 0 && <span className="mt-1 block">{details.join(' · ')}</span>}
-            {analysis.reason !== null && <span className="mt-1 block">{analysis.reason}</span>}
-        </span>
     );
 }
 
@@ -775,7 +727,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
             setOcrAnalyses((previous) => ({
                 ...previous,
                 [id]: {
-                    ...(previous[id] ?? documentAnalysisFallback),
+                    ...(previous[id] ?? emptyOcrAnalysis()),
                     status: 'unsupported',
                     reason_code: null,
                     reason: t`OCR konnte nicht ausgeführt werden.`,
