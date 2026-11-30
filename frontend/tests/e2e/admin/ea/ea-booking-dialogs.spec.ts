@@ -34,7 +34,7 @@ test.describe('EA booking dialogs', () => {
 
         await expect(main.getByRole('button', { name: '+ Ausgabe' })).toBeVisible({ timeout: 20_000 });
         await expect(main.getByRole('button', { name: '+ Einnahme' })).toBeVisible();
-        await expect(main.getByRole('button', { name: 'Rechnung erstellen' })).toBeVisible();
+        await expect(main.getByRole('button', { name: 'Rechnung vorbereiten' })).toBeVisible();
         await expect(main.getByRole('button', { name: '+ Buchung' })).toHaveCount(0);
 
         await main.getByRole('button', { name: '+ Ausgabe' }).click();

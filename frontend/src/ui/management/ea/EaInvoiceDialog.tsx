@@ -229,7 +229,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
 
                 <p className="alert alert-info mt-4 text-sm" role="note">
                     <span>
-                        <Trans>Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung.</Trans>
+                        <Trans>Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt.</Trans>
                     </span>
                 </p>
 

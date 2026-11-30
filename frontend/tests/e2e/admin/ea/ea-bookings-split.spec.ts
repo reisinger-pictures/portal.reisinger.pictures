@@ -54,7 +54,7 @@ test.describe('EA Buchungen nach Ausgaben und Einnahmen getrennt (#181)', () => 
         await expect(expenses.getByRole('button', { name: '+ Ausgabe' })).toBeVisible();
         await expect(incomes.getByRole('button', { name: '+ Einnahme' })).toBeVisible();
         await expect(main.getByRole('button', { name: '+ Leistungstausch' })).toBeVisible();
-        await expect(main.getByRole('button', { name: 'Rechnung erstellen' })).toBeVisible();
+        await expect(main.getByRole('button', { name: 'Rechnung vorbereiten' })).toBeVisible();
 
         const receiptNo = `E2E-SPLIT-${Date.now()}`;
         await main.getByRole('button', { name: '+ Leistungstausch' }).click();

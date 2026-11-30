@@ -136,7 +136,7 @@ export const uiReviewConfig: UiReviewConfig = {
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Dedicated invoice dialog: invoice number/date/amount, optional PDF upload, unpaid preparations and explicit payment-date transition.',
-            nav: [{kind: 'click', target: 'role=button[name="Rechnung erstellen"]', waitFor: 'role=dialog[name="Rechnung vorbereiten"]'}],
+            nav: [{kind: 'click', target: 'role=button[name="Rechnung vorbereiten"]', waitFor: 'role=dialog[name="Rechnung vorbereiten"]'}],
         },
         {
             name: 'ea-eigenbeleg-dialog',

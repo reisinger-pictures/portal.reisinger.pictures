@@ -195,6 +195,19 @@ describe('EaInvoiceDialog', () => {
     });
 });
 
+describe('EaInvoiceDialog · einheitliche Wortwahl (#199)', () => {
+    it('nennt Titel und Hinweis „Rechnung vorbereiten“ und kündigt die Buchung erst mit dem Zahlungsdatum an', () => {
+        renderDialog();
+
+        const dialog = screen.getByRole('dialog', {name: 'Rechnung vorbereiten'});
+        expect(within(dialog).getByRole('heading', {name: 'Rechnung vorbereiten'})).toBeVisible();
+        expect(within(dialog).getByRole('note')).toHaveTextContent(
+            'Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen.',
+        );
+        expect(within(dialog).queryByText('Rechnung erstellen')).not.toBeInTheDocument();
+    });
+});
+
 describe('EaInvoiceDialog · Schließen-Konvention (#176)', () => {
     it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
         const user = userEvent.setup();

@@ -398,7 +398,7 @@ export default function EaEntriesPanel({
                             <Trans>+ Leistungstausch</Trans>
                         </button>
                         <button type="button" className="btn btn-primary btn-sm" onClick={onCreateInvoice}>
-                            <Trans>Rechnung erstellen</Trans>
+                            <Trans>Rechnung vorbereiten</Trans>
                         </button>
                     </div>
                 </div>

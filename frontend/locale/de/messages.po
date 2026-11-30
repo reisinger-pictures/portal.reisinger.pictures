@@ -3854,6 +3854,10 @@ msgstr "Die Positionen überschreiten den Belegbetrag"
 msgid "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
 msgstr "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
+msgstr "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
+
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Die Rechnungskorrektur konnte nicht gebucht werden. Bitte erneut versuchen."
 msgstr "Die Rechnungskorrektur konnte nicht gebucht werden. Bitte erneut versuchen."
@@ -4387,8 +4391,8 @@ msgid "Eine Person"
 msgstr "Eine Person"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
-msgstr "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
+#~ msgid "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
+#~ msgstr "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Eingeladen"
@@ -9511,9 +9515,10 @@ msgid "Rechnung als PDF herunterladen"
 msgstr "Rechnung als PDF herunterladen"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
-msgid "Rechnung erstellen"
-msgstr "Rechnung erstellen"
+#~ msgid "Rechnung erstellen"
+#~ msgstr "Rechnung erstellen"
 
+#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Rechnung vorbereiten"
 msgstr "Rechnung vorbereiten"

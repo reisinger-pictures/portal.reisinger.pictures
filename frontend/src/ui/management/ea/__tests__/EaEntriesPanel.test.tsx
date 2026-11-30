@@ -212,7 +212,8 @@ describe('EaEntriesPanel', () => {
         expect(screen.getByRole('button', {name: '+ Ausgabe'})).toBeVisible();
         expect(screen.getByRole('button', {name: '+ Einnahme'})).toBeVisible();
         expect(screen.getByRole('button', {name: '+ Leistungstausch'})).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Rechnung erstellen'})).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Rechnung vorbereiten'})).toBeVisible();
+        expect(screen.queryByRole('button', {name: 'Rechnung erstellen'})).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: '+ Buchung'})).not.toBeInTheDocument();
     });
 
@@ -721,7 +722,7 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         await user.click(within(entrySection('expense')).getByRole('button', {name: '+ Ausgabe'}));
         await user.click(within(entrySection('income')).getByRole('button', {name: '+ Einnahme'}));
         await user.click(screen.getByRole('button', {name: '+ Leistungstausch'}));
-        await user.click(screen.getByRole('button', {name: 'Rechnung erstellen'}));
+        await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
 
         expect(onCreateExpense).toHaveBeenCalledTimes(1);
         expect(onCreateIncome).toHaveBeenCalledTimes(1);
