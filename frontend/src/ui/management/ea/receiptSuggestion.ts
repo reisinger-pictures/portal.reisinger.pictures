@@ -19,9 +19,10 @@ const CIRCLE_PREFIX: Record<ReceiptDirection, string> = {
  * D-122, owner exception for 2026: the circles the owner already started keep
  * their numbers. The E/A suggestion is the default only from 2027; until then
  * the dialog keeps suggesting the legacy `B-YYYYMM-NNN`, which is explicitly
- * overwritable and rewrites no existing receipt number.
+ * overwritable and rewrites no existing receipt number. Exported so the dialog
+ * can show its explanatory hint under exactly the same condition.
  */
-const CIRCLE_SCHEME_FROM_YEAR = 2027;
+export const CIRCLE_SCHEME_FROM_YEAR = 2027;
 
 const legacyPrefixFor = (year: number, month: number): string =>
     `B-${year}${String(month).padStart(2, '0')}`;

@@ -5483,6 +5483,10 @@ msgstr "Für „Private Anlagen\" sind keine Anlagen erfasst."
 msgid "Für {unresolvedItemCount} Artikel ist der Preis noch nicht verfügbar. Die Summe wird beim Bezahlen verbindlich berechnet."
 msgstr "Für {unresolvedItemCount} Artikel ist der Preis noch nicht verfügbar. Die Summe wird beim Bezahlen verbindlich berechnet."
 
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Für {year} bleibt „B-…“ bewusst die Vorgabe; E/A-Präfixe gelten ab 2027. Eine eigene Referenz können Sie über „Eigene Nr.“ in der Buchungsübersicht vergeben."
+msgstr "Für {year} bleibt „B-…“ bewusst die Vorgabe; E/A-Präfixe gelten ab 2027. Eine eigene Referenz können Sie über „Eigene Nr.“ in der Buchungsübersicht vergeben."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Für das Anlagenverzeichnis sind keine Anlagen erfasst."
 msgstr "Für das Anlagenverzeichnis sind keine Anlagen erfasst."

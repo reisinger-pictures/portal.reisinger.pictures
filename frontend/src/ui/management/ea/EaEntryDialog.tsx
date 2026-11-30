@@ -16,7 +16,7 @@ import {
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
-import { suggestReceiptNo } from './receiptSuggestion';
+import { CIRCLE_SCHEME_FROM_YEAR, suggestReceiptNo } from './receiptSuggestion';
 
 interface Props {
     year: number;
@@ -450,11 +450,21 @@ export default function EaEntryDialog({
                         )}
                         {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </div>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Belegnummer</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
-                        {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
-                    </label>
+                    <div>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Belegnummer</Trans></span>
+                            <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
+                            {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                        </label>
+                        {/* F18: die 2026-Ausnahme (D-122) ist bewusst, kein offener
+                            Fehler — der Hinweis steht nur vor 2027 und ändert
+                            weder den Vorschlag noch die Feldwerte. */}
+                        {year < CIRCLE_SCHEME_FROM_YEAR && (
+                            <span className="block text-xs opacity-70 mt-1" data-testid="ea-receipt-number-hint">
+                                <Trans>Für {year} bleibt „B-…“ bewusst die Vorgabe; E/A-Präfixe gelten ab 2027. Eine eigene Referenz können Sie über „Eigene Nr.“ in der Buchungsübersicht vergeben.</Trans>
+                            </span>
+                        )}
+                    </div>
                     <label className="form-control">
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>
                         <select className="select select-bordered" {...register('paymentMethod')}>

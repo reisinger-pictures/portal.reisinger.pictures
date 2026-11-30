@@ -45,10 +45,11 @@ function renderDialog(
     entries: EaEntry[] = [],
     referenceData: EaReference = reference,
     month?: number,
+    year = 2026,
 ) {
     return renderWithProviders(
         <EaEntryDialog
-            year={2026}
+            year={year}
             month={month}
             direction={direction}
             entries={entries}
@@ -526,6 +527,26 @@ describe('EaEntryDialog', () => {
         await user.selectOptions(screen.getByLabelText('Monat'), '2');
         expect(receipt).toHaveValue('B-202602-010');
         expect(screen.getByLabelText('Datum')).toHaveValue('2026-02-01');
+    });
+
+    // F18: die 2026-Ausnahme (D-122) ist eine bewusste Entscheidung. Der
+    // Hinweis erklärt sie, ohne den Vorschlag oder die Nummernlogik zu ändern.
+    it('erklärt die bewusst beibehaltene B-Nummer im 2026-Buchungsdialog (#203)', () => {
+        renderDialog('expense', [], reference, 11);
+
+        const hint = screen.getByTestId('ea-receipt-number-hint');
+        expect(hint).toBeVisible();
+        expect(hint).toHaveTextContent(/Für 2026 bleibt „B-…“ bewusst die Vorgabe/);
+        expect(hint).toHaveTextContent('E/A-Präfixe gelten ab 2027');
+        expect(hint).toHaveTextContent('Eigene Nr.');
+        expect(screen.getByLabelText('Belegnummer')).toHaveValue('B-202611-001');
+    });
+
+    it('zeigt den 2026-Hinweis ab 2027 nicht und lässt den E/A-Vorschlag unverändert (#203)', () => {
+        renderDialog('expense', [], reference, 11, 2027);
+
+        expect(screen.queryByTestId('ea-receipt-number-hint')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Belegnummer')).toHaveValue('A-2027-001');
     });
 
     it('sendet Tag und vorgeschlagene Belegnummer im Payload (#79/#80)', async () => {
