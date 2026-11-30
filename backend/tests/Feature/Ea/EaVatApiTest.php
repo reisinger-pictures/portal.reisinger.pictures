@@ -22,6 +22,21 @@ class EaVatApiTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
 
+        foreach ([5 => 10000, 6 => 5000] as $month => $income) {
+            EaEntry::create([
+                'brand' => BrandRegistry::currentId(),
+                'year' => 2026,
+                'month' => $month,
+                'day' => 5,
+                'direction' => 'income',
+                'kind_type' => 'Honorar',
+                'e1a_code' => '9040',
+                'business_share' => 100,
+                'amount_cents' => $income,
+                'business_amount_cents' => $income,
+            ]);
+        }
+
         $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/vat/calc', [
             'year' => 2026,
             'month' => 5,
@@ -38,7 +53,9 @@ class EaVatApiTest extends EaBookkeepingTestCase
         $response->assertJsonPath('kz.016', 10000)
             ->assertJsonPath('zahllast_cents', 1000)
             ->assertJsonPath('quarters.2.016', 10000)
-            ->assertJsonPath('year_totals.016', 10000)
+            // EUE-088: Block 2 trägt die Jahressumme, nicht den Monat.
+            ->assertJsonPath('year_totals.016', 15000)
+            ->assertJsonPath('year_totals.000', 15000)
             ->assertJsonPath('erklaerung.voranmeldung.title', '1. Umsatzsteuervoranmeldung')
             ->assertJsonPath('erklaerung.erklaerung.title', '2. Umsatzsteuererklärung');
 
@@ -47,10 +64,46 @@ class EaVatApiTest extends EaBookkeepingTestCase
 
         $this->assertStringContainsString('EUE-088', (string) $voranmeldung['text']);
         $this->assertSame($voranmeldung['text'], $erklaerung['text']);
-        // EUE-088: Block 1 = Monatswerte, Block 2 = Jahressummen (AD5:AD14/AD20).
         $this->assertSame($response->json('kz'), $voranmeldung['kz']);
         $this->assertSame($response->json('year_totals'), $erklaerung['kz']);
         $this->assertSame($response->json('year_totals.zahllast'), $erklaerung['zahllast_cents']);
+    }
+
+    /**
+     * EUE-085/087: die Cent-Rundung erfolgt je Monat und Term, erst danach
+     * werden die Monatswerte summiert. 1 ct + 20 ct zu 4,9 % ergeben 21 ct
+     * Basis, aber 0 ct Zahllast; aus der Jahresbasis neu gerechnet wäre es 1 ct.
+     */
+    public function test_year_totals_floor_each_term_before_summing(): void
+    {
+        $token = $this->tokenFor();
+
+        foreach ([1 => 1, 2 => 20] as $month => $basis) {
+            EaEntry::create([
+                'brand' => BrandRegistry::currentId(),
+                'year' => 2026,
+                'month' => $month,
+                'day' => 5,
+                'direction' => 'expense',
+                'kind_type' => 'IG-Erwerb 4,9 %',
+                'e1a_code' => '9130',
+                'business_share' => 100,
+                'amount_cents' => $basis,
+                'business_amount_cents' => $basis,
+                'vat_kind' => 'IG-Erwerb 4,9 %',
+            ]);
+        }
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/vat/calc', ['year' => 2026, 'month' => 5]);
+
+        $response->assertOk()
+            ->assertJsonPath('year_totals.125', 21)
+            ->assertJsonPath('year_totals.070', 21)
+            ->assertJsonPath('year_totals.zahllast', 0)
+            ->assertJsonPath('erklaerung.erklaerung.kz.125', 21)
+            ->assertJsonPath('erklaerung.erklaerung.zahllast_cents', 0);
+        $this->assertNull($response->json('kz.125'));
     }
 
     /** RT-4 — USt-Basis und Zahllast bleiben bei 50 % Betriebsanteil unverändert. */

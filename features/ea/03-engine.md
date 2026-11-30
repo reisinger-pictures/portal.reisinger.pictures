@@ -81,7 +81,14 @@ acht Kennzahlen und die Zahllast:
   (EUE-086). Steuerbeträge werden an der Cent-Grenze gegen null abgerundet.
 - Leere Monatswerte bleiben leer; sie werden nicht als 0 ausgegeben. Das gilt
   auch für Quartals- und Jahresgruppen (EUE-087).
-- Beide Erklärungsblöcke (EUE-088) nutzen dieselbe Kennzahlenstruktur.
+- Beide Erklärungsblöcke (EUE-088) nutzen dieselbe Kennzahlenstruktur; der
+  zweite Block trägt die Jahressummen aus `VatReturnService::forYear()`, nicht
+  den Monatswert des ersten Blocks.
+- **Rundungsreihenfolge:** Es gilt `Summe(pro Monat abgerundete Steuerterme)`,
+  nicht `abgerundete Steuer aus der Jahresbasis`. Das ist die Reihenfolge der
+  ODS-Formeln (EUE-085 rundet je Monat, EUE-087 summiert die Monatswerte).
+  Beispiel: 1 ct und 20 ct zu 4,9 % ergeben 21 ct Basis in KZ 125, aber
+  0 ct Zahllast; aus 21 ct Jahresbasis neu gerechnet wären es 1 ct.
 
 ## Reisen (EUE-062 … EUE-081)
 

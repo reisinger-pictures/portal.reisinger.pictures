@@ -575,6 +575,14 @@ Konventionen erscheinen als Marker
 (D-79 110,22 €, D-85 private Eigenbelege, D-86 Reise-Struktur, D-87 KZ 066
 unentschieden, D-88 U23-Interpretation, D-89/D-90 Gruppen/Positionen).
 
+Im Abschnitt `UST` folgen die Zelladressen dem Artefakt: KZ 000/016/057 →
+`E5/E6/E7`, KZ 070/072/073/008/125 → `E10/E11/E12/E13/E14`, die Zahllast →
+`E20`. Die Quartalsspalten `H/M/S/X` nutzen dieselben Zeilen. Der Endpunkt
+`POST /ea/vat/calc` liefert im ersten Erklärungsblock weiterhin die übergebenen
+Monatswerte; `year_totals` und der zweite Block kommen aus den gebuchten
+Zeilen des Jahres via `VatReturnService::forYear()`. Die Cent-Rundung erfolgt
+pro Monat und Steuerterm vor der Summation, nicht aus der Jahresbasis.
+
 E39 (`ergonomisches_mobiliar_cents`), E40 (`arbeitsplatzpauschale_cents`) und
 `9275` (`arbeitszimmer_cents`) sind optionale **Request**-Parameter
 (`?e39_cents=…&e40_cents=…&arbeitszimmer_cents=…`), validiert und klassifiziert

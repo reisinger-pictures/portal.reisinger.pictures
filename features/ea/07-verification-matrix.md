@@ -182,7 +182,7 @@ Testdatei im Portal. `fixture` = im Paritätsvektor referenziert.
 | EUE-085 | Die IG-Erwerbe werden je Steuersatz (20 %, 10 %, 13 %, 4,9 %) auf KZ 072, 073, 008 und 125 verteilt und auf zwei Stellen abgerundet. | KZ: KZ 070, KZ 072, KZ 073, KZ 008 | VatCalculatorTest.php |
 | EUE-086 | Die Zahllast ist Reverse Charge plus die IG-Erwerb-Bemessungsgrundlagen multipliziert mit 20 %, 10 %, 13 % und 4,9 %. | USt-Sätze=20/10/13/4,9 % | VatCalculatorTest.php, VatReturnServiceTest.php |
 | EUE-087 | Die Monatswerte werden zu Quartalssummen addiert (H/M/S/X), sofern nicht alle leer sind. | Verhalten (kein Skalarwert) | VatCalculatorTest.php, VatReturnServiceTest.php |
-| EUE-088 | Das Blatt enthält zwei Bereiche: '1. Umsatzsteuervoranmeldung' und '2. Umsatzsteuererklärung' mit gleicher Kennzahlenstruktur. | Verhalten (kein Skalarwert) | VatCalculatorTest.php, EaVatApiTest.php (Block 1 = Monat, Block 2 = Jahressummen) |
+| EUE-088 | Das Blatt enthält zwei Bereiche: '1. Umsatzsteuervoranmeldung' und '2. Umsatzsteuererklärung' mit gleicher Kennzahlenstruktur. | Verhalten (kein Skalarwert) | `VatReturnService::forYear()` liefert `year_totals` und Block 2 aus den gebuchten Zeilen; Block 1 bleibt der übergebene Monat. Die Rundung summiert die je Monat abgerundeten 4,9-%-Terme (1 ct + 20 ct → 21 ct Basis, 0 ct Zahllast). `VatCalculatorTest.php`, `EaVatApiTest.php` (#197), `VatReturnServiceTest.php` (#197), `EaAusfuellhilfeApiTest.php` (#197: Zellzuordnung `E5:E20`). |
 
 ## B08 — Einkommensteuer & Grundfreibetrag
 

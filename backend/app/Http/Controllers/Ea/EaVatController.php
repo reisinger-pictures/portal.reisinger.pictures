@@ -6,6 +6,7 @@ use App\Ea\Domain\VatCalculator;
 use App\Ea\Domain\VatReturnService;
 use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
+use App\Models\EaEntry;
 use App\Services\Ea\EaVatDeclarationService;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +18,10 @@ use InvalidArgumentException;
  *
  * Der Endpunkt rechnet ausschließlich mit den übergebenen ganzen Cent und
  * liefert die acht Kennzahlen plus Zahllast. Leere Eingaben bleiben leer.
- * Ergänzend kommen die Quartals-/Jahresgruppen und die beiden Erklärungs-
- * blöcke aus EUE-088 hinzu; alle bisherigen Antwortschlüssel bleiben
- * unverändert.
+ * Ergänzend kommen die Quartalsgruppen aus EUE-087 und die beiden
+ * Erklärungsblöcke aus EUE-088 hinzu: Block 1 zeigt den übergebenen Monat,
+ * Block 2 die Jahressummen aus den gebuchten Zeilen des Jahres. Alle
+ * bisherigen Antwortschlüssel bleiben unverändert.
  */
 class EaVatController extends Controller
 {
@@ -66,6 +68,11 @@ class EaVatController extends Controller
         $year = (int) $data['year'];
         $month = (int) $data['month'];
         $groups = VatReturnService::groupMonth($month, $result);
+        // EUE-088: der zweite Block sind die Jahressummen (UST!AD5:AD14),
+        // nicht der in `groupMonth` gespiegelte Monat. Die Aggregation bleibt
+        // bei `forYear`, damit die Cent-Rundung pro Monat vor der Summation
+        // erfolgt und nicht aus der Jahresbasis neu gerechnet wird.
+        $yearTotals = VatReturnService::forYear($year, $this->journalRows($year))['year_totals'];
 
         return response()->json([
             'year' => $year,
@@ -73,9 +80,31 @@ class EaVatController extends Controller
             'kz' => $result,
             'zahllast_cents' => $result['zahllast'],
             'quarters' => $groups['quarters'],
-            'year_totals' => $groups['year_totals'],
-            'erklaerung' => $this->declarations($declarationService, $year, $result, $groups['year_totals']),
+            'year_totals' => $yearTotals,
+            'erklaerung' => $this->declarations($declarationService, $year, $result, $yearTotals),
         ]);
+    }
+
+    /**
+     * Gebuchte Zeilen des Jahres in die Eingaben des USt-Rechenkerns.
+     * `direction` wird zu `kind`, damit `VatReturnService` Einnahmen von
+     * Ausgaben trennt; Bruttobasis und USt-Art bleiben erhalten.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function journalRows(int $year): array
+    {
+        return EaEntry::forCurrentBrand()->forYear($year)->get()
+            ->map(static fn (EaEntry $entry): array => [
+                'month' => (int) $entry->month,
+                'code' => (string) ($entry->e1a_code ?? ''),
+                'kind' => (string) ($entry->direction ?? ''),
+                'amount_cents' => (int) ($entry->amount_cents ?? 0),
+                'business_amount_cents' => (int) ($entry->business_amount_cents ?? 0),
+                'business_share' => (int) ($entry->business_share ?? 100),
+                'vat_kind' => (string) ($entry->vat_kind ?? ''),
+            ])
+            ->all();
     }
 
     /**

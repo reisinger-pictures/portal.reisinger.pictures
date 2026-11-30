@@ -137,6 +137,25 @@ class VatReturnServiceTest extends TestCase
         $this->assertSame(200, $result['year_totals']['057']);
     }
 
+    /**
+     * EUE-085/087 — die Rundung erfolgt pro Monat und Steuersatz, nicht auf
+     * der Jahresbasis: 1 ct + 20 ct zu 4,9 % ergibt 21 ct Basis, aber 0 ct
+     * Zahllast (jeweils 0 ct), nicht 1 ct aus 21 × 49/1000.
+     */
+    public function test_yearly_zahllast_sums_monthly_floored_terms(): void
+    {
+        $result = VatReturnService::forYear(2026, [
+            ['kind' => 'expense', 'amount_cents' => 1, 'month' => 1, 'vat_kind' => 'IG-Erwerb 4,9 %'],
+            ['kind' => 'expense', 'amount_cents' => 20, 'month' => 2, 'vat_kind' => 'IG-Erwerb 4,9 %'],
+        ]);
+
+        $this->assertSame(21, $result['year_totals']['125']);
+        $this->assertSame(21, $result['year_totals']['070']);
+        $this->assertSame(0, $result['year_totals']['zahllast']);
+        $this->assertSame(1, $result['months'][1]['125']);
+        $this->assertSame(20, $result['months'][2]['125']);
+    }
+
     /** EUE-086 — Zahllast wird gegen null abgerundet (9 ct × 10 % → 0 ct). */
     public function test_zahllast_truncates_toward_zero(): void
     {

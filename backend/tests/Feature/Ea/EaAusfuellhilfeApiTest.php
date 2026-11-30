@@ -325,6 +325,49 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
         $this->assertNull($this->field($payload, 'E1A', 'E20')['value_cents']);
     }
 
+    /** #197: die UST-Zellen folgen D5:D14/E20; die Rundung bleibt pro Term. */
+    public function test_ust_cells_follow_the_artifact_row_map_and_rounding_order(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 3, 'direction' => 'income',
+            'kind_type' => 'Honorar', 'category' => 'Honorar', 'e1a_code' => '9040',
+            'business_share' => 100, 'amount_cents' => 7000, 'business_amount_cents' => 7000,
+        ]);
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 4, 'direction' => 'expense',
+            'kind_type' => 'Reverse Charge 20 %', 'category' => 'Reverse Charge', 'e1a_code' => '9130',
+            'business_share' => 100, 'amount_cents' => 1000, 'business_amount_cents' => 1000,
+            'vat_kind' => 'Reverse Charge 20 %',
+        ]);
+
+        foreach ([1 => 1, 2 => 20] as $month => $basis) {
+            EaEntry::create([
+                'brand' => $brand, 'year' => 2026, 'month' => $month, 'direction' => 'expense',
+                'kind_type' => 'IG-Erwerb 4,9 %', 'category' => 'IG-Erwerb', 'e1a_code' => '9130',
+                'business_share' => 100, 'amount_cents' => $basis, 'business_amount_cents' => $basis,
+                'vat_kind' => 'IG-Erwerb 4,9 %',
+            ]);
+        }
+
+        $payload = $this->payload();
+
+        foreach ([
+            ['E5', '000', 7000], ['E6', '016', 7000], ['E7', '057', 200],
+            ['E10', '070', 21], ['E11', '072', null], ['E12', '073', null],
+            ['E13', '008', null], ['E14', '125', 21], ['E20', null, 200],
+        ] as [$cell, $kz, $cents]) {
+            $field = $this->field($payload, 'UST', $cell);
+            $this->assertSame($kz, $field['kz'], $cell);
+            $this->assertSame($cents, $field['value_cents'], $cell);
+        }
+
+        // Summe der je Monat abgerundeten 4,9-%-Terme: 0 + 0 = 0, nicht
+        // 49/1000 von 21 ct. Die Quartalszeile nutzt dieselbe Zeilennummer.
+        $this->assertSame(21, $this->field($payload, 'UST', 'H14')['value_cents']);
+    }
+
     /** RT-12/#148: der Abgleich nutzt A/AV/WEB/FR; bei konsistenten Daten Δ = 0. */
     public function test_reconciliation_uses_all_four_sources_and_reports_no_deviation(): void
     {

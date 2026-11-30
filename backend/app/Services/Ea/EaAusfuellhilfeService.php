@@ -178,6 +178,11 @@ final class EaAusfuellhilfeService
                 'code' => (string) ($row['e1a_code'] ?? ''),
                 'kind' => (string) ($row['direction'] ?? ''),
                 'business_amount_cents' => (int) ($row['business_amount_cents'] ?? 0),
+                // EUE-084/085: ohne Bruttobasis und USt-Art blieben KZ 057
+                // und 072/073/008/125 in der USt-Ausfuellhilfe leer.
+                'amount_cents' => (int) ($row['amount_cents'] ?? 0),
+                'business_share' => (int) ($row['business_share'] ?? 100),
+                'vat_kind' => (string) ($row['vat_kind'] ?? ''),
                 'month' => (int) ($row['month'] ?? 0),
             ];
         }
@@ -574,22 +579,34 @@ final class EaAusfuellhilfeService
     {
         $fields = [];
 
-        foreach (array_values(VatReturnService::CODES) as $index => $code) {
-            $fields[] = $this->money($order, 'UST', 'E'.(5 + $index), $code, $this->vatLabel($code),
+        // UST!D5:D14: die acht Kennzahlen stehen nicht auf aufeinanderfolgenden
+        // Zeilen (D8/D9 sind leer). Die Quartalsspalten H/M/S/X nutzen
+        // dieselbe Zeilenzuordnung.
+        $cells = [
+            '000' => 'E5', '016' => 'E6', '057' => 'E7',
+            '070' => 'E10', '072' => 'E11', '073' => 'E12',
+            '008' => 'E13', '125' => 'E14',
+        ];
+
+        foreach ($cells as $code => $cell) {
+            $code = (string) $code; // '125' wird von PHP als int-Key geführt.
+            $fields[] = $this->money($order, 'UST', $cell, $code, $this->vatLabel($code),
                 (int) ($vat['year_totals'][$code] ?? 0), 'vat.year_totals.'.$code);
         }
 
-        $fields[] = $this->money($order, 'UST', 'E18', null, 'Zahllast',
+        // UST!E20 ist die Zahllast (EUE-086), nicht E18.
+        $fields[] = $this->money($order, 'UST', 'E20', null, 'Zahllast',
             (int) ($vat['year_totals']['zahllast'] ?? 0), 'vat.year_totals.zahllast');
 
         $quarters = [1 => 'H', 2 => 'M', 3 => 'S', 4 => 'X'];
 
         foreach ($quarters as $quarter => $column) {
-            foreach (array_values(VatReturnService::CODES) as $index => $code) {
+            foreach ($cells as $code => $cell) {
+                $code = (string) $code;
                 $fields[] = $this->money(
                     $order,
                     'UST',
-                    $column.(5 + $index),
+                    $column.substr($cell, 1),
                     $code,
                     sprintf('Q%d %s', $quarter, $this->vatLabel($code)),
                     (int) ($vat['quarters'][$quarter][$code] ?? 0),
