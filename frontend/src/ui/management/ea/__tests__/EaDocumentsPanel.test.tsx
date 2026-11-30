@@ -144,6 +144,22 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
 
         expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'assets', year: 2026});
     });
+
+    it('omits the month for an annual report', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(createEaCorrectionDocument).mockResolvedValue({
+            document: {...unsignedDocument, id: 9},
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        await userEvent.selectOptions(screen.getByLabelText('Art des Korrektur-PDF'), 'annual');
+        await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
+
+        expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'annual', year: 2026});
+        const link = await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'});
+        expect(link).toHaveAttribute('href', '/api/management/ea/documents/9/download');
+    });
 });
 
 describe('EaDocumentsPanel signed upload', () => {

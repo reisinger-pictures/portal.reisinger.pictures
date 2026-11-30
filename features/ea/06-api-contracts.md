@@ -515,6 +515,20 @@ Endpunkts. Siehe
   Belegbildes (Issue #104). Wie der Download brand-scoped; fremde IDs → 404.
   Die UI zeigt die Vorschau in der Read-Only-Detailansicht des Eigenbelegs und
   in der Belegzeile, ohne die Datei zu speichern.
+- `POST /ea/documents/corrections` — unsigniertes Berichtigungs-PDF mit
+  Inhaltsmarker (`{kind, year, month?}`). `kind` ∈
+  `monthly|eigenbeleg|assets|annual`; `month` ist Pflicht für
+  `monthly`/`eigenbeleg` und entfällt für `assets` und `annual`. `annual`
+  (Jahresbericht, #205) speichert das Dokument mit `month = null`, auch wenn
+  ein Monat mitgeschickt wird. Der Inhalt ist das ganze Jahr, aggregiert aus
+  denselben zwölf Monats-Statements wie der Monatsbericht (Summen,
+  Monatsübersicht, Buchungszeilen, E1- und USt-Kennzahlen) — keine zweite
+  Rechenquelle. Für `annual` gibt es **kein** Vollständigkeits-Gate: der
+  Jahresbericht ist kein Monatsabschluss, D-105/D-124 bleiben unberührt; das
+  `monthly`-Gate bleibt unverändert. Der `%EURDOC:`-Marker trägt Brand, `kind`,
+  Jahr, Monat (`null` bei `annual`) und den SHA-256 der Bytes vor dem Marker;
+  die dreistufige Upload-Prüfung ist unverändert. Die extern signierte Fassung
+  wird über `GET /ea/documents/{id}/signed/download` ausgeliefert.
 - `POST /ea/month/close` ist idempotent und auditiert einen Abschluss nur einmal;
   bei unvollständiger Beleglage liefert er **vor** dem Statuswechsel 422 mit
   `{message, error, missing_receipts, count}`

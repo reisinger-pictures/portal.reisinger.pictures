@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
 final class EaPdfFingerprintService
 {
     /** @var list<string> */
-    private const KINDS = ['monthly', 'eigenbeleg', 'assets'];
+    private const KINDS = ['monthly', 'eigenbeleg', 'assets', 'annual'];
 
     /** Gleiche Technik wie ManualInvoiceService::extractOfferFromPdf(). */
     private const MARKER_PATTERN = '/%EURDOC:([A-Za-z0-9_\.\-]+)%/';

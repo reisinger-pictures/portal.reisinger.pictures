@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Domain\JournalRules;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
- * EAR · PDF-Erzeugung (Monatsbericht, Eigenbeleg, Anlagenverzeichnis).
+ * EAR · PDF-Erzeugung (Monatsbericht, Jahresbericht, Eigenbeleg, Anlagenverzeichnis).
  *
  * Die Daten liegen bereits als ganze Cent vor; die Umrechnung in eine
  * Euro-Anzeige passiert ausschließlich hier an der Lesegrenze. Der Dienst
@@ -80,6 +81,91 @@ final class EaPdfService
             ])
             .'<h2>Buchungen</h2>'
             .$this->table(['Art', 'Tag', 'Beschreibung', 'Betrag'], $rows)
+            .'<h2>Kennzahlen</h2>'
+            .$this->table(['Gruppe', 'Kennzahl', 'Betrag'], $codes)
+            .$this->vatSection($vat)
+        );
+
+        return $this->render($html);
+    }
+
+    /**
+     * Jahresbericht: dieselben Kennzahlen wie im Monatsbericht, ergänzt um
+     * Monatsübersicht, alle Buchungszeilen des Jahres, E1- und USt-Kennzahlen.
+     *
+     * @param  array<string, mixed>  $statement  Ergebnis von EaDocumentController::yearStatement()
+     */
+    public function annual(int $year, array $statement): string
+    {
+        $totals = is_array($statement['totals'] ?? null) ? $statement['totals'] : [];
+        $months = is_array($statement['months'] ?? null) ? $statement['months'] : [];
+        $lines = is_array($statement['lines'] ?? null) ? $statement['lines'] : [];
+        $e1 = is_array($statement['e1_by_code'] ?? null) ? $statement['e1_by_code'] : [];
+        $vat = is_array($statement['vat'] ?? null) ? $statement['vat'] : [];
+        $profitCents = (int) ($statement['profit_cents'] ?? 0);
+        $entryCount = (int) ($statement['entry_count'] ?? 0);
+
+        $monthRows = '';
+
+        foreach ($months as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $month = (int) ($row['month'] ?? 0);
+            $monthRows .= '<tr>'
+                .'<td>'.$this->monthName($month).'</td>'
+                .'<td>'.$this->euro((int) ($row['income_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->euro((int) ($row['expense_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->euro((int) ($row['profit_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->text($row['count'] ?? 0).'</td>'
+                .'</tr>';
+        }
+
+        $rows = '';
+
+        foreach ($lines as $line) {
+            if (! is_array($line)) {
+                continue;
+            }
+
+            $rows .= '<tr>'
+                .'<td>'.$this->monthName((int) ($line['month'] ?? 0)).'</td>'
+                .'<td>'.$this->text($line['type'] ?? '').'</td>'
+                .'<td>'.$this->text($line['day'] ?? '').'</td>'
+                .'<td>'.$this->text($line['description'] ?? '').'</td>'
+                .'<td>'.$this->euro((int) ($line['amount_cents'] ?? 0)).'</td>'
+                .'</tr>';
+        }
+
+        $codes = '';
+
+        foreach (['E1A', 'E1B'] as $group) {
+            foreach (is_array($e1[$group] ?? null) ? $e1[$group] : [] as $code => $amount) {
+                $codes .= '<tr><td>'.$this->text($group).'</td><td>'.$this->text($code).'</td>'
+                    .'<td>'.$this->euro((int) $amount).'</td></tr>';
+            }
+        }
+
+        $html = $this->document('Jahresbericht '.$year,
+            '<h1>Jahresbericht</h1>'
+            .'<p>Jahr: '.$this->text($year).'</p>'
+            .$this->table(['Kennzahl', 'Wert'], [
+                '<tr><td>Betriebliche Einnahmen</td><td>'.$this->euro((int) ($totals['income_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Betriebliche Ausgaben</td><td>'.$this->euro((int) ($totals['expense_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Gewinn</td><td>'.$this->euro($profitCents).'</td></tr>'
+                .'<tr><td>Wareneingang</td><td>'.$this->euro((int) ($totals['warehouse_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Reisekosten</td><td>'.$this->euro((int) ($totals['travel_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Abschreibung (AfA)</td><td>'.$this->euro((int) ($totals['av_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Erwerbsteuer</td><td>'.$this->euro((int) ($totals['vat_acquisition_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Umsatzsteuer</td><td>'.$this->euro((int) ($totals['vat_cents'] ?? 0)).'</td></tr>'
+                .'<tr><td>Stunden</td><td>'.$this->text($totals['hours_minutes'] ?? 0).'</td></tr>'
+                .'<tr><td>Buchungen</td><td>'.$this->text($entryCount).'</td></tr>',
+            ])
+            .'<h2>Monatsübersicht</h2>'
+            .$this->table(['Monat', 'Einnahmen', 'Ausgaben', 'Gewinn', 'Buchungen'], $monthRows)
+            .'<h2>Buchungen</h2>'
+            .$this->table(['Monat', 'Art', 'Tag', 'Beschreibung', 'Betrag'], $rows)
             .'<h2>Kennzahlen</h2>'
             .$this->table(['Gruppe', 'Kennzahl', 'Betrag'], $codes)
             .$this->vatSection($vat)
@@ -290,6 +376,12 @@ final class EaPdfService
     private function text(mixed $value): string
     {
         return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /** Deutsche Monatsnamen aus derselben Quelle wie die Journalregeln. */
+    private function monthName(int $month): string
+    {
+        return $this->text(JournalRules::MONTHS[$month - 1] ?? $month);
     }
 
     private function render(string $html): string

@@ -704,8 +704,8 @@ export default function EaDocumentsPanel({year, month}: Props) {
         setCorrectionDocId(null);
 
         try {
-            const payload: EaCorrectionPayload = correctionKind === 'assets'
-                ? {kind: 'assets', year}
+            const payload: EaCorrectionPayload = correctionKind === 'assets' || correctionKind === 'annual'
+                ? {kind: correctionKind, year}
                 : {kind: correctionKind, year, month: correctionMonth};
             const {document} = await createEaCorrectionDocument(payload);
             setCorrectionDocId(document.id);
@@ -1057,7 +1057,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
 
                 <h3 className="font-semibold"><Trans>Korrektur-PDF</Trans></h3>
                 <p className="text-sm opacity-70">
-                    <Trans>Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg oder das Anlagenverzeichnis. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch.</Trans>
+                    <Trans>Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur.</Trans>
@@ -1070,13 +1070,14 @@ export default function EaDocumentsPanel({year, month}: Props) {
                             <option value="monthly"><Trans>Monatsbericht</Trans></option>
                             <option value="eigenbeleg"><Trans>Eigenbeleg</Trans></option>
                             <option value="assets"><Trans>Anlagenverzeichnis</Trans></option>
+                            <option value="annual"><Trans>Jahresbericht</Trans></option>
                         </select>
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Monat des Korrektur-PDF</Trans></span>
                         <select className="select select-bordered" value={correctionMonth}
-                            disabled={correctionKind === 'assets'}
-                            required={correctionKind !== 'assets'}
+                            disabled={correctionKind === 'assets' || correctionKind === 'annual'}
+                            required={correctionKind === 'monthly' || correctionKind === 'eigenbeleg'}
                             onChange={(event) => setCorrectionMonth(Number(event.target.value))}>
                             {EUR_MONTHS.map((name, index) => (
                                 <option key={name} value={index + 1}>{name}</option>

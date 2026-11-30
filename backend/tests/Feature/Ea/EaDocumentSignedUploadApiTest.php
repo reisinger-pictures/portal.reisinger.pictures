@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaDocument;
+use App\Models\EaEntry;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaPdfSignatureService;
 use App\Services\OfferTokenService;
@@ -79,6 +80,125 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
             $this->assertSame('unsigned', $document['status']);
             $this->assertStringStartsWith('%PDF-', $this->storedBytes(EaDocument::findOrFail($document['id'])));
         }
+    }
+
+    public function test_annual_correction_is_generated_without_a_month(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'annual', 2026);
+
+        $this->assertSame('unsigned', $document['status']);
+        $this->assertSame(2026, $document['year']);
+        $this->assertNull($document['month']);
+        $this->assertSame('Berichtigung-annual-2026-00.pdf', $document['original_name']);
+
+        $row = EaDocument::forCurrentBrand()->findOrFail($document['id']);
+        $marked = $this->storedBytes($row);
+        $this->assertStringStartsWith('%PDF-', $marked);
+
+        preg_match('/%EURDOC:([A-Za-z0-9_\.\-]+)%/', $marked, $matches);
+        $this->assertNotSame([], $matches);
+        $payload = app(OfferTokenService::class)->verify($matches[1]);
+        $this->assertIsArray($payload);
+        $this->assertSame('annual', $payload['kind']);
+        $this->assertNull($payload['month']);
+        $this->assertSame($payload['sha256'], hash('sha256', $this->preMarkerBytes($marked)));
+    }
+
+    public function test_annual_correction_ignores_a_sent_month(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'annual', 2026, 5);
+
+        $this->assertNull($document['month']);
+        $this->assertNull(EaDocument::findOrFail($document['id'])->month);
+        $this->assertSame('Berichtigung-annual-2026-00.pdf', $document['original_name']);
+    }
+
+    public function test_signed_annual_correction_is_accepted_and_downloadable(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'annual', 2026);
+        $id = (int) $document['id'];
+
+        $signedResponse = $this->postJson("/api/test/ea/sign-document/{$id}")->assertOk();
+        $signed = $signedResponse->getContent();
+        $this->assertIsString($signed);
+
+        $this->uploadSigned($token, $id, $signed)
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed');
+
+        $download = $this->withHeaders($this->bearer($token))
+            ->get("/api/management/ea/documents/{$id}/signed/download");
+        $download->assertOk();
+        $this->assertSame($signed, $download->streamedContent());
+        $this->assertStringContainsString('signierter-beleg-2026-00', $download->headers->get('content-disposition'));
+    }
+
+    public function test_annual_correction_rejects_a_foreign_marker_and_a_missing_signature(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'annual', 2026);
+        $id = (int) $document['id'];
+        $row = EaDocument::findOrFail($id);
+        $marked = $this->storedBytes($row);
+        $original = $this->preMarkerBytes($marked);
+
+        $this->uploadSigned($token, $id, $marked."\n%FAKE-SIGNATURE%\n")
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Die hochgeladene PDF-Datei enthält keine gültige Signatur über unseren Beleg.');
+
+        // Die Prüfung liest den Marker aus den *gespeicherten* Bytes, nicht aus
+        // dem Upload. Deshalb den gespeicherten Marker in place durch einen
+        // monthly/5-Marker über denselben Inhalt ersetzen: nur so wird die
+        // annual/month=null-Bindung geprüft. Am Upload angehängt scheitert der
+        // Fall am Content-Prefix, noch bevor die Bindung geprüft wird.
+        $foreignMarker = app(EaPdfFingerprintService::class)->issueMarker(
+            BrandRegistry::currentId(),
+            'monthly',
+            2026,
+            5,
+            hash('sha256', $original),
+        );
+        $foreignMarked = $original.$foreignMarker;
+        app(BoundFileEncryption::class)->store(
+            $row->storage_path,
+            $foreignMarked,
+            BrandRegistry::currentId(),
+            (string) $id,
+        );
+
+        $this->uploadSigned($token, $id, $this->signedBytes($foreignMarked))
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Der Beleg-Marker fehlt, wurde verändert oder gehört zu einem anderen Beleg.');
+
+        $this->assertSame('unsigned', EaDocument::findOrFail($id)->status);
+        $this->assertNull(EaDocument::findOrFail($id)->signed_storage_path);
+    }
+
+    public function test_annual_correction_is_not_blocked_by_missing_receipts(): void
+    {
+        $token = $this->tokenFor();
+
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 6,
+            'day' => 3,
+            'direction' => 'expense',
+            'kind_type' => 'Material',
+            'description' => 'Buchung ohne Beleg',
+            'business_share' => 100,
+            'amount_cents' => 1000,
+            'business_amount_cents' => 1000,
+            'receipt_no' => 'OHNE-BELEG-1',
+        ]);
+
+        $document = $this->createCorrection($token, 'annual', 2026);
+
+        $this->assertSame('unsigned', $document['status']);
+        $this->assertNull($document['month']);
     }
 
     public function test_signed_upload_binds_the_content_and_leaves_the_original_row_untouched(): void
@@ -281,13 +401,15 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
     /**
      * @return array<string, mixed>
      */
-    private function createCorrection(string $token, string $kind, int $year, int $month): array
+    private function createCorrection(string $token, string $kind, int $year, ?int $month = null): array
     {
-        $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/documents/corrections', [
-            'kind' => $kind,
-            'year' => $year,
-            'month' => $month,
-        ]);
+        $payload = ['kind' => $kind, 'year' => $year];
+
+        if ($month !== null) {
+            $payload['month'] = $month;
+        }
+
+        $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/documents/corrections', $payload);
         $response->assertCreated();
 
         /** @var array<string, mixed> $document */

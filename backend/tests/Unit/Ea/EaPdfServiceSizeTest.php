@@ -84,6 +84,60 @@ class EaPdfServiceSizeTest extends TestCase
         }
     }
 
+    public function test_annual_report_is_a_bounded_pdf(): void
+    {
+        $months = [];
+        $lines = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $months[] = [
+                'month' => $month,
+                'income_cents' => 100000 * $month,
+                'expense_cents' => 50000,
+                'profit_cents' => 50000 * $month,
+                'count' => 2,
+            ];
+            $lines[] = [
+                'month' => $month,
+                'type' => 'Einnahme',
+                'day' => 3,
+                'description' => 'Porträtauftrag '.$month,
+                'amount_cents' => 100000 * $month,
+            ];
+            $lines[] = [
+                'month' => $month,
+                'type' => 'Ausgabe',
+                'day' => 7,
+                'description' => 'Kamera '.$month,
+                'amount_cents' => -50000,
+            ];
+        }
+
+        $pdf = app(EaPdfService::class)->annual(2026, [
+            'year' => 2026,
+            'totals' => [
+                'income_cents' => 7800000,
+                'expense_cents' => 600000,
+                'warehouse_cents' => 1000,
+                'travel_cents' => 2000,
+                'av_cents' => 3000,
+                'vat_acquisition_cents' => 0,
+                'vat_cents' => 240000,
+                'hours_minutes' => 1440,
+            ],
+            'profit_cents' => 6900000,
+            'months' => $months,
+            'lines' => $lines,
+            'e1_by_code' => ['E1A' => ['9040' => 7800000], 'E1B' => ['9120' => 600000]],
+            'vat' => ['kennzahlen' => ['000' => 7800000, '029' => 240000], 'zahllast_cents' => 240000],
+            'entry_count' => 24,
+        ]);
+
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertGreaterThan(1024, strlen($pdf));
+        $this->assertLessThan(20480, strlen($pdf));
+    }
+
     public function test_slim_template_is_smaller_than_the_legacy_css_template(): void
     {
         $slim = app(EaPdfService::class)->eigenbeleg(2026, 5, 'Bahnfahrt zum Kunden', 12345);

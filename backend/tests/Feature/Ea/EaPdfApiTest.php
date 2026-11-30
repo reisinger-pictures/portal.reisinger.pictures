@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Http\Controllers\Ea\EaDocumentController;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
 use App\Support\BrandRegistry;
+use ReflectionMethod;
 
 /**
  * EAR · PDF-Endpunkte: PDF-Magic-Bytes, deutsche Beschriftungen und
@@ -114,6 +116,50 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertSame(4200, $travelLines[0]['business_amount_cents']);
         $this->assertSame(5000, $travelLines[0]['amount_cents']);
         $this->assertSame(4200, $month->json('totals.travel_cents'));
+    }
+
+    public function test_annual_statement_ignores_monthless_travel_and_counts_monthly_travel_once(): void
+    {
+        $brand = BrandRegistry::currentId();
+
+        // Altdaten vor dem 2026-11-28-Requirement: Reisen ohne Monat darf der
+        // Jahresbericht nicht in jedem der zwölf Monats-Statements zählen.
+        EaTravelTrip::create([
+            'brand' => $brand, 'year' => 2026, 'month' => null, 'receipt_no' => 'R-TRAVEL-NO-MONTH',
+            'vehicle' => 'Privatauto', 'kilometres' => 100, 'passengers' => 0,
+            'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 1, 'meals' => 0, 'with_receipts' => true, 'business_share' => 100,
+            'kilometre_cents' => 3000, 'day_cents' => 1500, 'night_cents' => 500,
+            'total_cents' => 5000, 'business_cents' => 4200,
+            'note' => 'TRAVEL_NO_MONTH_XYZ',
+        ]);
+        EaTravelTrip::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-TRAVEL-MAY',
+            'vehicle' => 'Privatauto', 'kilometres' => 100, 'passengers' => 0,
+            'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 1, 'meals' => 0, 'with_receipts' => true, 'business_share' => 100,
+            'kilometre_cents' => 600, 'day_cents' => 300, 'night_cents' => 100,
+            'total_cents' => 1000, 'business_cents' => 900,
+            'note' => 'TRAVEL_MAY_XYZ',
+        ]);
+
+        $controller = app(EaDocumentController::class);
+        $yearStatement = new ReflectionMethod(EaDocumentController::class, 'yearStatement');
+        $monthStatement = new ReflectionMethod(EaDocumentController::class, 'monthStatement');
+
+        /** @var array<string, mixed> $annual */
+        $annual = $yearStatement->invoke($controller, 2026);
+        $annualTravelCents = (int) ($annual['totals']['travel_cents'] ?? 0);
+
+        $monthlySumCents = 0;
+        for ($month = 1; $month <= 12; $month++) {
+            /** @var array<string, mixed> $monthly */
+            $monthly = $monthStatement->invoke($controller, 2026, $month);
+            $monthlySumCents += (int) ($monthly['totals']['travel_cents'] ?? 0);
+        }
+
+        $this->assertSame($monthlySumCents, $annualTravelCents);
+        $this->assertSame(900, $annualTravelCents);
     }
 
     public function test_eigenbeleg_pdf_shows_description_and_euro_amount(): void

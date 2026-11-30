@@ -4877,8 +4877,12 @@ msgid "Erstellen"
 msgstr "Erstellen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg oder das Anlagenverzeichnis. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
-msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg oder das Anlagenverzeichnis. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+#~ msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg oder das Anlagenverzeichnis. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+#~ msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg oder das Anlagenverzeichnis. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
 
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -6423,6 +6427,10 @@ msgstr "Jahr übernehmen"
 #: src/ui/ModelRegistrationView.tsx
 msgid "Jahre"
 msgstr "Jahre"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Jahresbericht"
+msgstr "Jahresbericht"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Jede Buchung wird in 5-%-Schritten zwischen privat und betrieblich aufgeteilt."

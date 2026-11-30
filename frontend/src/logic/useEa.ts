@@ -1573,12 +1573,12 @@ export function eaDocumentPreviewUrl(id: number): string {
 }
 
 /** Kinds of unsigned correction PDF the accounting engine can produce. */
-export type EaCorrectionKind = 'monthly' | 'eigenbeleg' | 'assets';
+export type EaCorrectionKind = 'monthly' | 'eigenbeleg' | 'assets' | 'annual';
 
 export interface EaCorrectionPayload {
     kind: EaCorrectionKind;
     year: number;
-    /** Relevant for `monthly` and `eigenbeleg`; ignored for `assets`. */
+    /** Required for `monthly` and `eigenbeleg`; omitted for `assets` and `annual`. */
     month?: number;
 }
 
