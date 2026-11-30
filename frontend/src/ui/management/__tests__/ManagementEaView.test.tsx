@@ -884,6 +884,20 @@ describe('ManagementEaView', () => {
         expect(view.getByRole('heading', {name: 'Buchungen', level: 2})).toBeVisible();
     });
 
+    // #200: der Hinweis steht direkt an den editierbaren Super-Admin-Feldern
+    // und nennt die echte Regel: nur neue Buchungen übernehmen Änderungen.
+    it('erklärt Super-Admins: bestehende Buchungen behalten ihre Werte (#200)', async () => {
+        mockHooks();
+
+        renderView();
+
+        const view = main();
+        await userEvent.click(screen.getByRole('tab', {name: 'Einstellungen'}));
+        expect(view.getByTestId('ea-settings-validity'))
+            .toHaveTextContent('Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. 2026 ist die gepinnte Regelbasis für die Buchungsjahre.');
+        expect(view.queryByTestId('ea-settings-readonly')).not.toBeInTheDocument();
+    });
+
     it('rendert den Deep-Link bereich=private-anlagen als eigenen Tab', () => {
         mockHooks();
 

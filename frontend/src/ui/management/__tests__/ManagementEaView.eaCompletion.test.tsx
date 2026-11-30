@@ -497,6 +497,7 @@ describe('ManagementEaView EAR completion UI', () => {
         await userEvent.click(screen.getByRole('tab', {name: 'Einstellungen'}));
         expect(screen.getByTestId('ea-settings-readonly'))
             .toHaveTextContent('Nur Super-Admins können die EAR-Einstellungen ändern');
+        expect(screen.queryByTestId('ea-settings-validity')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Standard-Betriebsanteil (%)')).toBeDisabled();
         expect(screen.getByLabelText('SV-Modus')).toBeDisabled();
         expect(screen.getByLabelText('Kleinunternehmer')).toBeDisabled();

@@ -33,6 +33,26 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
         if (helper) await helper.teardown();
     });
 
+    // #200: der globale „serverseitig gepinnt"-Hinweis erklärt nicht, ab wann
+    // eine Änderung gilt. Die echte Regel steht an den editierbaren Feldern.
+    test('Hinweis auf neue Buchungen an den bearbeitbaren Feldern (#200)', { tag: ['@feature:ea-booking-kinds'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        await auth.login(superAdmin.email, superAdmin.password);
+        await sidebar.navigateTo('EA Rechnung');
+        await page.getByRole('tab', { name: 'Einstellungen', exact: true }).click();
+
+        const years = await page.request.get('/api/management/ea/years');
+        expect(years.ok()).toBe(true);
+        const { last_pinned_year: pinnedYear } = await years.json() as { last_pinned_year: number };
+        const hint = `Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. ${pinnedYear} ist die gepinnte Regelbasis für die Buchungsjahre.`;
+
+        const main = page.getByRole('main');
+        await expect(main.getByTestId('ea-settings-validity')).toContainText(hint);
+        await expect(main.getByTestId('ea-kinds-validity')).toContainText(hint);
+    });
+
     test('Art anlegen, speichern, wiederfinden und entfernen', { tag: ['@feature:ea-booking-kinds'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

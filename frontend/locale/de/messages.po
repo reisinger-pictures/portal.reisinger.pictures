@@ -955,6 +955,14 @@ msgstr "Altersnachweis ausstehend"
 msgid "Anbieter"
 msgstr "Anbieter"
 
+#: src/ui/management/ea/EaValidityHint.tsx
+#~ msgid "Änderungen gelten ab {nextYear}; {lastPinnedYear} ist das letzte gepinnte Wirtschaftsjahr."
+#~ msgstr "Änderungen gelten ab {nextYear}; {lastPinnedYear} ist das letzte gepinnte Wirtschaftsjahr."
+
+#: src/ui/management/ea/EaValidityHint.tsx
+msgid "Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. {lastPinnedYear} ist die gepinnte Regelbasis für die Buchungsjahre."
+msgstr "Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. {lastPinnedYear} ist die gepinnte Regelbasis für die Buchungsjahre."
+
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Änderungen speichern"

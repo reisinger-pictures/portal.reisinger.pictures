@@ -47,6 +47,7 @@ import EaOverviewPanel from './ea/EaOverviewPanel';
 import EaProjectAnalyticsPanel from './ea/EaProjectAnalyticsPanel';
 import EaReferencePanel from './ea/EaReferencePanel';
 import EaSignaturePanel from './ea/EaSignaturePanel';
+import EaValidityHint from './ea/EaValidityHint';
 import EaTravelPanel from './ea/EaTravelPanel';
 import EaVatPanel from './ea/EaVatPanel';
 import EaWarehousePanel from './ea/EaWarehousePanel';
@@ -148,7 +149,11 @@ function CompanyCard({billing}: {billing: ReturnType<typeof useBillingDetails>['
 }
 
 /** Save form for the EAR settings; `key` on the parent remounts it when settings load. */
-function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: () => void}) {
+function EaSettingsForm({settings, lastPinnedYear, onSaved}: {
+    settings?: EaSettings;
+    lastPinnedYear: number;
+    onSaved: () => void;
+}) {
     // #168: das Schreiben ist super_admin-exklusiv (PUT /ea/settings, Gate
     // `super_admin`). Ohne dieses Gate sahen andere EA-Rollen ein bedienbares
     // Formular und bekamen beim Speichern nur eine generische 403-Meldung.
@@ -191,6 +196,11 @@ function EaSettingsForm({settings, onSaved}: {settings?: EaSettings; onSaved: ()
                 <p className="alert alert-info mt-3 text-sm" role="note" data-testid="ea-settings-readonly">
                     <Trans>Nur Super-Admins können die EAR-Einstellungen ändern. Die gespeicherten Werte gelten weiterhin für alle Buchungen.</Trans>
                 </p>
+            )}
+            {canEdit && (
+                <div className="mt-3">
+                    <EaValidityHint lastPinnedYear={lastPinnedYear} testId="ea-settings-validity"/>
+                </div>
             )}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 items-end">
                 <label className="form-control">
@@ -969,9 +979,13 @@ export default function ManagementEaView() {
                             <EaSettingsForm
                                 key={`${String(settings.data?.default_business_share)}-${String(settings.data?.sv_mode)}-${String(settings.data?.kleinunternehmer)}`}
                                 settings={settings.data}
+                                lastPinnedYear={lastPinnedYear}
                                 onSaved={reloadAll}
                             />
-                            <EaKindsSettingsPanel onKindsSaved={() => void reference.mutate()}/>
+                            <EaKindsSettingsPanel
+                                lastPinnedYear={lastPinnedYear}
+                                onKindsSaved={() => void reference.mutate()}
+                            />
                             <EaReferencePanel
                                 reference={reference.data}
                                 isLoading={reference.isLoading}

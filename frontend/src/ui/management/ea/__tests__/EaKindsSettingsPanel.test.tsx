@@ -62,7 +62,7 @@ function renderPanel(
     vi.mocked(useEaKinds).mockReturnValue(swrResult<ReturnType<typeof useEaKinds>>(data));
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({kz_catalogue: catalogue}));
     vi.mocked(usePermissions).mockReturnValue(permissions(isSuperAdmin));
-    return renderWithProviders(<EaKindsSettingsPanel onKindsSaved={onKindsSaved}/>);
+    return renderWithProviders(<EaKindsSettingsPanel onKindsSaved={onKindsSaved} lastPinnedYear={2026}/>);
 }
 
 describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
@@ -274,6 +274,16 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeEnabled();
     });
 
+    // #200: der globale „serverseitig gepinnt"-Hinweis sagt nicht, ab wann eine
+    // Änderung gilt; die echte Regel steht direkt an den editierbaren Feldern.
+    it('erklärt Super-Admins: Änderungen gelten für neue Buchungen (#200)', () => {
+        renderPanel();
+
+        expect(screen.getByTestId('ea-kinds-validity'))
+            .toHaveTextContent('Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. 2026 ist die gepinnte Regelbasis für die Buchungsjahre.');
+        expect(screen.queryByTestId('ea-kinds-readonly')).not.toBeInTheDocument();
+    });
+
     // #168: `PUT /ea/kinds` ist super_admin-exklusiv. Ohne Gate bediente jede
     // EA-Rolle das Formular und erhielt erst beim Speichern eine 403.
     it('rendert die Arten für Nicht-Super-Admins nur lesbar (#168)', async () => {
@@ -281,6 +291,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         renderPanel(lists, undefined, kzCatalogue, false);
 
         expect(screen.getByTestId('ea-kinds-readonly')).toHaveTextContent('Nur Super-Admins können die Arten ändern');
+        expect(screen.queryByTestId('ea-kinds-validity')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Art 1 (Ausgaben)')).toBeDisabled();
         expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).toBeDisabled();
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toBeDisabled();

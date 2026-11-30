@@ -20,6 +20,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { usePermissions } from '../../../logic/usePermissions';
+import EaValidityHint from './EaValidityHint';
 
 interface KindRowValues {
     type: string;
@@ -351,10 +352,11 @@ interface KindsFormProps {
     initial: EaKindLists;
     kzOptions: {expense: KzOption[]; income: KzOption[]};
     canEdit: boolean;
+    lastPinnedYear: number;
     onSaved: (success: boolean) => void;
 }
 
-function EaKindsForm({initial, kzOptions, canEdit, onSaved}: KindsFormProps) {
+function EaKindsForm({initial, kzOptions, canEdit, lastPinnedYear, onSaved}: KindsFormProps) {
     const [isSaving, setIsSaving] = useState(false);
     const {register, control, handleSubmit, setValue, formState: {errors, isValid}} = useForm<KindsFormValues>({
         resolver: zodResolver(createKindsSchema()),
@@ -403,6 +405,8 @@ function EaKindsForm({initial, kzOptions, canEdit, onSaved}: KindsFormProps) {
                     <Trans>Die Art-Listen gelten je Brand für Einnahmen und Ausgaben. Doppelte Arten sind nicht erlaubt.</Trans>
                 </p>
             </div>
+
+            {canEdit && <EaValidityHint lastPinnedYear={lastPinnedYear} testId="ea-kinds-validity"/>}
 
             <KindListSection
                 legend={t`Ausgaben-Arten`}
@@ -455,7 +459,10 @@ function EaKindsForm({initial, kzOptions, canEdit, onSaved}: KindsFormProps) {
     );
 }
 
-export default function EaKindsSettingsPanel({onKindsSaved}: {onKindsSaved?: () => void} = {}) {
+export default function EaKindsSettingsPanel({onKindsSaved, lastPinnedYear}: {
+    onKindsSaved?: () => void;
+    lastPinnedYear: number;
+}) {
     // #168: `PUT /ea/kinds` ist super_admin-exklusiv. Vorher rendete das
     // Formular für jede EA-Rolle bedienbar und der Server antwortete mit einer
     // generischen 403 — im Cockpit sah das aus wie "nichts passiert".
@@ -513,7 +520,7 @@ export default function EaKindsSettingsPanel({onKindsSaved}: {onKindsSaved?: () 
     return (
         <div className="space-y-3">
             <EaKindsForm key={JSON.stringify(kinds.data)} initial={kinds.data} kzOptions={kzOptions}
-                canEdit={isSuperAdmin} onSaved={onSaved}/>
+                canEdit={isSuperAdmin} lastPinnedYear={lastPinnedYear} onSaved={onSaved}/>
             {message?.kind === 'success' && (
                 <p className="alert alert-success" role="status">{message.text}</p>
             )}
