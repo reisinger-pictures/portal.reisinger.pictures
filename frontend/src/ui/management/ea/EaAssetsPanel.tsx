@@ -347,14 +347,26 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
  * view. A compact badge beside the AfA value marks the effect permanently.
  * Only private assets are documentation-only; booked business AfA changes the
  * profit and must not carry the same label.
+ *
+ * The table header narrows the badge to „Doku" below `lg`: the long label
+ * pushed the table 51 px past its scroll container at 864 px. Cards keep the
+ * full label at every width, and from `lg` the header shows it again. The
+ * title and the sentence above the table remain unchanged throughout.
  */
-function AfaDocumentationBadge() {
+function AfaDocumentationBadge({compactBelowLg = false}: {compactBelowLg?: boolean}) {
     const title = t`Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht.`;
     return (
         <span className="badge badge-info badge-xs ml-1 whitespace-nowrap align-middle"
             title={title}
             data-testid="ea-afa-documentation-badge">
-            <Trans>Nur Dokumentation</Trans>
+            {compactBelowLg ? (
+                <>
+                    <span className="lg:hidden"><Trans>Doku</Trans></span>
+                    <span className="hidden lg:inline"><Trans>Nur Dokumentation</Trans></span>
+                </>
+            ) : (
+                <span><Trans>Nur Dokumentation</Trans></span>
+            )}
         </span>
     );
 }
@@ -1113,7 +1125,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     <th><Trans>Anteil (%)</Trans></th>
                                     <th className="text-right">
                                         <span><Trans>AfA {year}</Trans></span>
-                                        {scope === 'private' && <AfaDocumentationBadge />}
+                                        {scope === 'private' && <AfaDocumentationBadge compactBelowLg />}
                                     </th>
                                     {scope === 'business' && (
                                         <th className="hidden text-right xl:table-cell"><Trans>Betriebl. Anteil</Trans></th>

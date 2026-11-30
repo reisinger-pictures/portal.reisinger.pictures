@@ -4120,6 +4120,10 @@ msgstr "Differenz"
 msgid "Divers"
 msgstr "Divers"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Doku"
+msgstr "Doku"
+
 #: src/logic/useInvoiceDraft.ts
 msgid "Dokument wurde erstellt."
 msgstr "Dokument wurde erstellt."

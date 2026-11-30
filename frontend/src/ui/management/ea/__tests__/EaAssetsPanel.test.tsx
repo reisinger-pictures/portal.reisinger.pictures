@@ -363,6 +363,33 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toBeVisible();
     });
 
+    // #101/#201: die lange Badge-Beschriftung im Tabellenkopf sprengte bei
+    // 864 px den Scroll-Container. Unter lg genügt „Doku"; die Karten behalten
+    // den vollen Text, und der vollständige Satz bleibt im title.
+    it('verdichtet den AfA-Hinweis im Kopf unter lg, nicht in den Karten (#201)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
+            scope: 'private',
+            is_private_investment: true,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        const headerBadge = within(desktopTable().getByRole('columnheader', {name: /AfA 2026/}))
+            .getByTestId('ea-afa-documentation-badge');
+        expect(within(headerBadge).getByText('Doku')).toHaveClass('lg:hidden');
+        // jsdom kennt keine Media Queries: beide Varianten liegen im textContent.
+        expect(headerBadge).toHaveTextContent('Nur Dokumentation');
+        const fullHeaderText = within(headerBadge).getByText('Nur Dokumentation');
+        expect(fullHeaderText).toHaveClass('hidden', 'lg:inline');
+
+        const cardBadge = within(assetCards().getByRole('article'))
+            .getByTestId('ea-afa-documentation-badge');
+        expect(within(cardBadge).queryByText('Doku')).not.toBeInTheDocument();
+        expect(cardBadge).toHaveTextContent('Nur Dokumentation');
+    });
+
     it('kennzeichnet die AfA-Spalte im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
         setAssets(asset());
 
