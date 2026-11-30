@@ -105,6 +105,17 @@ function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
+/** SWR-Zustand der ersten Abfrage: noch keine Daten, `isLoading` aktiv. */
+function pendingSwr<R>(): R {
+    return {
+        data: undefined,
+        error: undefined,
+        isLoading: true,
+        isValidating: true,
+        mutate: vi.fn(),
+    } as unknown as R;
+}
+
 function setAssets(...assets: EaAsset[]) {
     vi.mocked(useEaAssets).mockReturnValue(swrResult<ReturnType<typeof useEaAssets>>({assets}));
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
@@ -1331,5 +1342,42 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(await screen.findByTestId('ea-share-simulation-entnahme-delta')).toHaveTextContent('+1.200,00');
         expect(screen.getByTestId('ea-share-simulation-row-1')).toHaveTextContent('1.200,00');
         expect(screen.getByTestId('ea-share-simulation-simulated-profit')).toHaveTextContent('3.000,00');
+    });
+
+    // N1 (#202): der erste Tab-Wechsel mountet das Panel, während die
+    // Assets- und Reference-Abfrage noch laufen. `data === undefined` darf
+    // nicht als ,,keine Güter" gedeutet werden.
+    it('zeigt pending→success ohne leeren Zwischenzustand (#202)', () => {
+        vi.mocked(useEaAssets).mockReturnValue(pendingSwr<ReturnType<typeof useEaAssets>>());
+        vi.mocked(useEaReference).mockReturnValue(pendingSwr<ReturnType<typeof useEaReference>>());
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+
+        const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        expect(screen.getByTestId('ea-assets-loading')).toBeVisible();
+        expect(screen.getByTestId('ea-assets-loading')).toHaveTextContent(/werden geladen/);
+        expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-assets-table')).not.toBeInTheDocument();
+
+        setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
+            scope: 'private',
+            is_private_investment: true,
+        }));
+        rerender(panelTree(<EaAssetsPanel year={2026} scope="private"/>));
+
+        expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
+        expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
+        expect(desktopTable().getByText('Privat-Kamera')).toBeVisible();
+    });
+
+    it('zeigt den Leerzustand erst nach abgeschlossener Abfrage ohne Güter (#202)', () => {
+        setAssets();
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
+        expect(screen.getByText(/keine Anlagen erfasst/)).toBeVisible();
     });
 });

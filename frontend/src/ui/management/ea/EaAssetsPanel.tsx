@@ -491,6 +491,12 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
 
     const all = assets.data?.assets ?? [];
     const shown = all.filter((asset) => scopeOf(asset) === scope);
+    // N1 (#202): the panel mounts on the first tab switch, so `assets.data` is
+    // still undefined while the request is in flight. `shown.length === 0`
+    // alone therefore rendered ,,keine Anlagen erfasst" for a moment even
+    // though the API was about to deliver 29 assets. `isValidating` stays out
+    // on purpose: a background revalidation must keep the loaded rows visible.
+    const isAssetsPending = assets.data === undefined || assets.isLoading || reference.isLoading;
     // D-93: the GWG area and the GWG badge share one rule — only the
     // acquisition year, never private assets, strictly below the limit.
     const gwgAssets = shown.filter((asset) => gwgEligible(asset, year, gwgLimitCents));
@@ -932,7 +938,11 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     </section>
                 )}
 
-                {shown.length === 0 ? (
+                {isAssetsPending ? (
+                    <p className="mt-4 text-sm opacity-70" role="status" data-testid="ea-assets-loading">
+                        <Trans>Anlagegüter werden geladen …</Trans>
+                    </p>
+                ) : shown.length === 0 ? (
                     <p className="mt-4">
                         {scope === 'business'
                             ? <Trans>Für das Anlagenverzeichnis sind keine Anlagen erfasst.</Trans>

@@ -1093,6 +1093,10 @@ msgid "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: 
 msgstr "Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anlagegüter werden geladen …"
+msgstr "Anlagegüter werden geladen …"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlagen"
 msgstr "Anlagen"
 
