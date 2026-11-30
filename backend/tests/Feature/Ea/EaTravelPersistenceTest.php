@@ -201,6 +201,42 @@ class EaTravelPersistenceTest extends EaBookkeepingTestCase
             ->assertNotFound();
     }
 
+    public function test_actual_costs_are_brand_scoped(): void
+    {
+        $token = $this->tokenFor();
+
+        $own = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel', array_merge($this->payload(), [
+                'receipt_no' => 'R-REISE-IST-EIGEN',
+                'actual_drive_cents' => 25000,
+                'actual_night_cents' => 9000,
+            ]))
+            ->assertCreated()
+            ->json('trip');
+
+        EaTravelTrip::create(array_merge($this->payload(), [
+            'brand' => self::OTHER_BRAND,
+            'receipt_no' => 'R-REISE-IST-FREMD',
+            'actual_drive_cents' => 999999,
+            'actual_night_cents' => 888888,
+            'kilometre_cents' => 1,
+            'day_cents' => 2,
+            'night_cents' => 3,
+            'total_cents' => 6,
+            'business_cents' => 5,
+        ]));
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/travel?year=2026&month=5')
+            ->assertOk();
+
+        $response->assertJsonCount(1, 'trips')
+            ->assertJsonPath('trips.0.id', $own['id'])
+            ->assertJsonPath('trips.0.actual_drive_cents', 25000)
+            ->assertJsonPath('trips.0.actual_night_cents', 9000)
+            ->assertJsonPath('total_cents', $own['total_cents']);
+    }
+
     public function test_store_rejects_invalid_travel_input_without_persisting(): void
     {
         $token = $this->tokenFor();

@@ -69,6 +69,13 @@ const createTravelSchema = () => z.object({
         || (Number.isInteger(Number(value)) && Number(value) >= 0),
     t`Bitte ganze Minuten für die Fahrtzeit angeben`),
     outboundReturn: z.boolean(),
+    // EUE-081: optionale Ist-Kosten in ganzen Cent; leer bedeutet Pauschale.
+    actualDriveCents: z.string().refine((value) => value.trim() === '' || (
+        /^\d+$/.test(value.trim()) && Number(value) <= 1000000000
+    ), t`Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben`),
+    actualNightCents: z.string().refine((value) => value.trim() === '' || (
+        /^\d+$/.test(value.trim()) && Number(value) <= 1000000000
+    ), t`Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben`),
     // #127: private trips are persisted with purpose = Privat and 0 % share.
     purpose: z.enum(['Geschäftlich', 'Privat']),
     // EUE-077: required at save time; the maximum is validated here, the
@@ -111,6 +118,8 @@ const INITIAL: TravelFormValues = {
     privateTimeMinutes: '',
     travelMinutes: '',
     outboundReturn: false,
+    actualDriveCents: '',
+    actualNightCents: '',
     purpose: 'Geschäftlich',
     receiptNo: '',
     nightOwnReceipt: false,
@@ -121,9 +130,10 @@ const INITIAL: TravelFormValues = {
 // the calculation that is being saved, so it is registered separately.
 type TravelField = 'vehicle' | 'kilometres' | 'passengers' | 'country' | 'days'
     | 'meals' | 'withReceipts' | 'businessShare' | 'businessTimeMinutes'
-    | 'privateTimeMinutes' | 'travelMinutes' | 'outboundReturn';
+    | 'privateTimeMinutes' | 'travelMinutes' | 'outboundReturn'
+    | 'actualDriveCents' | 'actualNightCents';
 
-const optionalMinutes = (value: string): number | undefined => value.trim() === ''
+const optionalInteger = (value: string): number | undefined => value.trim() === ''
     ? undefined
     : Number(value);
 
@@ -163,7 +173,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const daysInput = useWatch({control, name: 'days'});
     const businessTimeInput = useWatch({control, name: 'businessTimeMinutes'});
     const privateTimeInput = useWatch({control, name: 'privateTimeMinutes'});
+    const actualDriveInput = useWatch({control, name: 'actualDriveCents'});
+    const actualNightInput = useWatch({control, name: 'actualNightCents'});
     const hasTravelTimes = businessTimeInput.trim() !== '' || privateTimeInput.trim() !== '';
+    const hasActualCosts = actualDriveInput.trim() !== '' || actualNightInput.trim() !== '';
     const vehicle = vehicleInput === '' ? (vehicles[0]?.name ?? '') : vehicleInput;
     // #144: a vehicle that is not in `reference.vehicle_types` has no rate in
     // the catalogue. There is no silent fallback: the panel says so and blocks
@@ -221,16 +234,22 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         meals: Number(values.meals),
         with_receipts: values.withReceipts,
         business_share: Number(values.businessShare),
-        ...(optionalMinutes(values.businessTimeMinutes) === undefined ? {} : {
-            business_time_minutes: optionalMinutes(values.businessTimeMinutes),
+        ...(optionalInteger(values.businessTimeMinutes) === undefined ? {} : {
+            business_time_minutes: optionalInteger(values.businessTimeMinutes),
         }),
-        ...(optionalMinutes(values.privateTimeMinutes) === undefined ? {} : {
-            private_time_minutes: optionalMinutes(values.privateTimeMinutes),
+        ...(optionalInteger(values.privateTimeMinutes) === undefined ? {} : {
+            private_time_minutes: optionalInteger(values.privateTimeMinutes),
         }),
-        ...(optionalMinutes(values.travelMinutes) === undefined ? {} : {
-            travel_minutes: optionalMinutes(values.travelMinutes),
+        ...(optionalInteger(values.travelMinutes) === undefined ? {} : {
+            travel_minutes: optionalInteger(values.travelMinutes),
         }),
         outbound_return: values.outboundReturn,
+        ...(optionalInteger(values.actualDriveCents) === undefined ? {} : {
+            actual_drive_cents: optionalInteger(values.actualDriveCents),
+        }),
+        ...(optionalInteger(values.actualNightCents) === undefined ? {} : {
+            actual_night_cents: optionalInteger(values.actualNightCents),
+        }),
     });
 
     const calculate = async (values: TravelFormValues) => {
@@ -293,6 +312,12 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     };
 
     const derivedShare = result?.business_share === undefined ? null : String(result.business_share);
+    const actualDriveLabel = result?.actual_drive_cents == null
+        ? null
+        : String(result.actual_drive_cents);
+    const actualNightLabel = result?.actual_night_cents == null
+        ? null
+        : String(result.actual_night_cents);
 
     const remove = async (trip: EaTravelTrip) => {
         if (deletingId !== null) return;
@@ -450,7 +475,35 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             />
                             <span className="label-text"><Trans>Hin-/Rückfahrt</Trans></span>
                         </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Tatsächliche Fahrtkosten (Cent)</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                max={1000000000}
+                                className="input input-bordered"
+                                {...field('actualDriveCents')}
+                            />
+                            {errors.actualDriveCents && <span className="text-error-strong text-xs mt-1">{errors.actualDriveCents.message}</span>}
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Tatsächliche Nächtigungskosten (Cent)</Trans></span>
+                            <input
+                                type="number"
+                                min={0}
+                                max={1000000000}
+                                className="input input-bordered"
+                                {...field('actualNightCents')}
+                            />
+                            {errors.actualNightCents && <span className="text-error-strong text-xs mt-1">{errors.actualNightCents.message}</span>}
+                        </label>
                     </div>
+
+                    {hasActualCosts && (
+                        <p className="text-sm opacity-70 mt-3" data-testid="ea-travel-actual-costs-hint">
+                            <Trans>Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert.</Trans>
+                        </p>
+                    )}
 
                     {hasTravelTimes && (
                         <p className="text-sm opacity-70 mt-3" data-testid="ea-travel-time-hint">
@@ -524,6 +577,16 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 {result.outbound_return === true && (
                                     <p className="text-sm" data-testid="ea-travel-outbound-status">
                                         <Trans>Hin-/Rückfahrt: kein Tagesgeld.</Trans>
+                                    </p>
+                                )}
+                                {actualDriveLabel !== null && (
+                                    <p className="text-sm" data-testid="ea-travel-actual-drive">
+                                        <Trans>Ist-Fahrtkosten: {actualDriveLabel} Cent.</Trans>
+                                    </p>
+                                )}
+                                {actualNightLabel !== null && (
+                                    <p className="text-sm" data-testid="ea-travel-actual-night">
+                                        <Trans>Ist-Nächtigungskosten: {actualNightLabel} Cent.</Trans>
                                     </p>
                                 )}
                             </div>

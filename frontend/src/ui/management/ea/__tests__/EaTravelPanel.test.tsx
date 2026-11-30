@@ -84,6 +84,8 @@ const savedTrip = (overrides: Partial<EaTravelTrip> = {}): EaTravelTrip => ({
     night_cents: 0,
     total_cents: 8000,
     business_cents: 8000,
+    actual_drive_cents: null,
+    actual_night_cents: null,
     note: null,
     ...overrides,
 });
@@ -463,6 +465,69 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByTestId('ea-travel-outbound-status'))
             .toHaveTextContent('Hin-/Rückfahrt: kein Tagesgeld.');
         expect(screen.getByTestId('ea-travel-result')).toHaveTextContent('0,00 €');
+    });
+
+    it('übermittelt Ist-Kosten in ganzen Cent und zeigt sie in der Vorschau (EUE-081)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            kilometre_cents: 25000,
+            night_cents: 9000,
+            total_cents: 40000,
+            business_cents: 40000,
+            actual_drive_cents: 25000,
+            actual_night_cents: 9000,
+        });
+        renderPanel([]);
+
+        await user.type(screen.getByLabelText('Tatsächliche Fahrtkosten (Cent)'), '25000');
+        await user.type(screen.getByLabelText('Tatsächliche Nächtigungskosten (Cent)'), '9000');
+        expect(screen.getByTestId('ea-travel-actual-costs-hint')).toBeVisible();
+
+        await calculate(user);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            actual_drive_cents: 25000,
+            actual_night_cents: 9000,
+        }));
+        expect(screen.getByTestId('ea-travel-actual-drive')).toHaveTextContent('Ist-Fahrtkosten: 25000 Cent.');
+        expect(screen.getByTestId('ea-travel-actual-night')).toHaveTextContent('Ist-Nächtigungskosten: 9000 Cent.');
+        expect(screen.getByTestId('ea-travel-result')).toHaveTextContent('400,00 €');
+    });
+
+    it('speichert die Ist-Kosten zusammen mit der geprüften Reise (EUE-081)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            total_cents: 40000,
+            business_cents: 40000,
+            actual_drive_cents: 25000,
+            actual_night_cents: 9000,
+        });
+        renderPanel([]);
+
+        await user.type(screen.getByLabelText('Tatsächliche Fahrtkosten (Cent)'), '25000');
+        await user.type(screen.getByLabelText('Tatsächliche Nächtigungskosten (Cent)'), '9000');
+        await calculate(user);
+        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-IST-1');
+        await user.click(screen.getByRole('button', {name: 'Reise speichern'}));
+
+        expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
+            receipt_no: 'RE-IST-1',
+            actual_drive_cents: 25000,
+            actual_night_cents: 9000,
+        }));
+    });
+
+    it('weist gebrochene Ist-Kosten als ganze Cent zurück (EUE-081)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await user.type(screen.getByLabelText('Tatsächliche Fahrtkosten (Cent)'), '12.5');
+
+        expect(await screen.findByText('Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+        expect(calculateEaTravel).not.toHaveBeenCalled();
     });
 
     it('weist gebrochene Reisezeiten als ganze Minuten zurück (EUE-072)', async () => {

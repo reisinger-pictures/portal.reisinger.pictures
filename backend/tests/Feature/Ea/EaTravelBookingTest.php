@@ -93,6 +93,75 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         ]);
     }
 
+    public function test_actual_costs_flow_from_the_trip_into_the_booking_and_month(): void
+    {
+        // AUDIT-H4 / EUE-081: Anlegen → Buchung → Monatszeilen. Die Ist-Kosten
+        // ersetzen Fahrt- und Nächtigungspauschale; das Tagesgeld bleibt.
+        $token = $this->tokenFor();
+        $response = $this->store($token, $this->payload([
+            'business_share' => 100,
+            'actual_drive_cents' => 25000,
+            'actual_night_cents' => 9000,
+        ]));
+
+        $trip = $response['trip'];
+        $this->assertSame(25000, $trip['actual_drive_cents']);
+        $this->assertSame(9000, $trip['actual_night_cents']);
+        $this->assertSame(25000, $trip['kilometre_cents']);
+        $this->assertSame(6000, $trip['day_cents']);
+        $this->assertSame(9000, $trip['night_cents']);
+        $this->assertSame(40000, $trip['total_cents']);
+        $this->assertSame(40000, $trip['business_cents']);
+
+        $this->assertCount(1, $response['entries']);
+        $entry = $response['entries'][0];
+        $this->assertSame(40000, $entry['amount_cents']);
+        $this->assertSame(40000, $entry['business_amount_cents']);
+        $this->assertSame(EaTravelBookingService::E1A_CODE, $entry['e1a_code']);
+        $this->assertDatabaseHas('ea_travel_trips', [
+            'id' => $trip['id'],
+            'brand' => BrandRegistry::currentId(),
+            'actual_drive_cents' => 25000,
+            'actual_night_cents' => 9000,
+        ]);
+
+        $month = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/month?year=2026&month=5')
+            ->assertOk();
+
+        $this->assertSame(0, $month->json('totals.travel_cents'));
+        $this->assertSame(40000, $month->json('totals.expense_cents'));
+        $this->assertSame(-40000, $month->json('income_tax.profit_cents'));
+        $aLine = array_values(array_filter(
+            $month->json('lines'),
+            static fn (array $line): bool => $line['type'] === 'A' && $line['receipt_no'] === 'R-REISE-BUCHUNG',
+        ));
+        $this->assertCount(1, $aLine);
+        $this->assertSame(40000, $aLine[0]['amount_cents']);
+    }
+
+    public function test_an_actual_overnight_with_its_own_receipt_books_the_actual_amount(): void
+    {
+        $response = $this->store($this->tokenFor(), $this->payload([
+            'receipt_no' => 'R-REISE-IST-NACHT',
+            'night_receipt_no' => 'R-IST-HOTEL',
+            'business_share' => 100,
+            'actual_night_cents' => 9000,
+        ]));
+
+        $this->assertCount(2, $response['entries']);
+        $main = $response['entries'][0];
+        $night = $response['entries'][1];
+        $this->assertSame(12000, $main['amount_cents']);
+        $this->assertSame(9000, $night['amount_cents']);
+        $this->assertSame(EaTravelBookingService::KIND_NIGHT, $night['kind_type']);
+        $this->assertSame('R-IST-HOTEL', $night['receipt_no']);
+        $this->assertSame(
+            (int) $response['trip']['total_cents'],
+            (int) $main['amount_cents'] + (int) $night['amount_cents'],
+        );
+    }
+
     public function test_the_month_counts_the_booked_trip_once(): void
     {
         $token = $this->tokenFor();

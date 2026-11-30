@@ -73,7 +73,12 @@ final class EaTravelBookingService
 
         $brand = BrandRegistry::currentId();
         $share = (int) $trip->business_share;
-        $nightCents = (int) $trip->night_cents;
+        // EUE-081: eine eigene Übernachtungsbuchung trägt die tatsächlichen
+        // Nächtigungskosten, wenn sie erfasst wurden, sonst die Pauschale.
+        // Beide sind bereits Teil der gespeicherten Reisesumme.
+        $nightCents = $trip->actual_night_cents !== null
+            ? (int) $trip->actual_night_cents
+            : (int) $trip->night_cents;
         $nightReceiptNo = $nightReceiptNo !== null ? trim($nightReceiptNo) : null;
         $ownNightReceipt = $nightReceiptNo !== null && $nightReceiptNo !== '' && $nightCents > 0;
 

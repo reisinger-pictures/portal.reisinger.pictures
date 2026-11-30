@@ -15,7 +15,7 @@ class EaTravelTrip extends Model
         'start_km', 'end_km', 'passengers', 'country', 'purpose', 'e1a_code',
         'days', 'meals', 'with_receipts', 'business_share',
         'kilometre_cents', 'day_cents', 'night_cents', 'total_cents',
-        'business_cents', 'note',
+        'business_cents', 'note', 'actual_drive_cents', 'actual_night_cents',
     ];
 
     protected $casts = [
@@ -37,6 +37,8 @@ class EaTravelTrip extends Model
         'night_cents' => 'integer',
         'total_cents' => 'integer',
         'business_cents' => 'integer',
+        'actual_drive_cents' => 'integer',
+        'actual_night_cents' => 'integer',
     ];
 
     public function scopeForCurrentBrand(Builder $query): Builder

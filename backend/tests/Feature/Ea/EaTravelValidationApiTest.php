@@ -183,6 +183,37 @@ class EaTravelValidationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('message', null);
     }
 
+    public function test_invalid_actual_costs_are_rejected_with_a_german_error(): void
+    {
+        // AUDIT-H4 / EUE-081: ganze Cent, nicht negativ, mit Obergrenze.
+        $driveMessage = 'Tatsächliche Fahrtkosten müssen ganze Cent zwischen 0 und 1.000.000.000 sein.';
+        $nightMessage = 'Tatsächliche Nächtigungskosten müssen ganze Cent zwischen 0 und 1.000.000.000 sein.';
+        $token = $this->tokenFor();
+
+        foreach ([
+            ['actual_drive_cents' => -1, 'message' => $driveMessage],
+            ['actual_drive_cents' => 12.5, 'message' => $driveMessage],
+            ['actual_night_cents' => -5, 'message' => $nightMessage],
+            ['actual_night_cents' => 1000000001, 'message' => $nightMessage],
+        ] as $case) {
+            $field = array_key_first($case);
+            $payload = $this->payload([$field => $case[$field]]);
+
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/travel', $payload)
+                ->assertUnprocessable()
+                ->assertJsonPath('message', $case['message'])
+                ->assertJsonPath('error', $case['message']);
+        }
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel/calc', $this->payload(['actual_drive_cents' => -1]))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', $driveMessage);
+
+        $this->assertDatabaseCount('ea_travel_trips', 0);
+    }
+
     public function test_the_index_returns_the_stored_purpose(): void
     {
         $token = $this->tokenFor();

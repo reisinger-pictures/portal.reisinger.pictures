@@ -250,6 +250,10 @@ final class TravelCalculator
 
     /**
      * EUE-081: betriebliche Reiseausgabe = Fahrtkosten + Tagesgeld + Nächtigung.
+     *
+     * Ist-Kosten ersetzen genau die zugehörige Pauschale (EUE-069: keine
+     * Nächtigungspauschale bei tatsächlichen Nächtigungskosten), ändern aber
+     * keine Pauschalregel und keine der beiden Tabellen.
      */
     public function businessTravelCostsCents(
         string $vehicle,
@@ -263,10 +267,23 @@ final class TravelCalculator
         int $year = 2026,
         ?int $month = null,
         bool $outboundReturn = false,
+        ?int $actualDriveCents = null,
+        ?int $actualNightCents = null,
     ): int {
         $this->assertShare($businessSharePercent);
 
-        $total = $this->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
+        if (($actualDriveCents !== null && $actualDriveCents < 0)
+            || ($actualNightCents !== null && $actualNightCents < 0)) {
+            throw new InvalidArgumentException('Ist-Kosten dürfen nicht negativ sein.');
+        }
+
+        $total = $actualDriveCents ?? $this->kilometreAllowanceCents(
+            $vehicle,
+            $kilometres,
+            $passengers,
+            $year,
+            $month,
+        );
         $daily = $this->dailyAllowancesCents(
             $country,
             $days,
@@ -277,9 +294,11 @@ final class TravelCalculator
             $outboundReturn,
         );
 
+        $night = $actualNightCents ?? $daily['night_cents'];
+
         // EUE-072: der Anteil gilt für Fahrt, Tages- und Nächtigungsgeld.
         return Money::applyShare(
-            $total + $daily['day_cents'] + $daily['night_cents'],
+            $total + $daily['day_cents'] + $night,
             bcdiv((string) $businessSharePercent, '100', 8),
         );
     }

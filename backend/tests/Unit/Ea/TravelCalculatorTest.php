@@ -253,6 +253,21 @@ class TravelCalculatorTest extends TestCase
         $this->assertSame(7200, $costs);
     }
 
+    public function test_actual_costs_replace_the_flat_components_and_carry_the_share(): void
+    {
+        // AUDIT-H4 / EUE-081: 25.000 ct Ist-Fahrt + 2 × 3.000 ct Tagesgeld +
+        // 9.000 ct Ist-Nächtigung = 40.000 ct; 50 % = 20.000 ct. Die
+        // Pauschalen für 100 km (5.000 ct) und 2 Nächte (3.400 ct) sind ersetzt.
+        $this->assertSame(20000, $this->calculator->businessTravelCostsCents(
+            'PKW', 100, 0, 'Österreich', 2, 0, true, 50, 2026, null, false, 25000, 9000,
+        ));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->calculator->businessTravelCostsCents(
+            'PKW', 100, 0, 'Österreich', 2, 0, true, 50, 2026, null, false, -1,
+        );
+    }
+
     public function test_working_days_follow_the_year_dependent_easter_formula(): void
     {
         // EUE-012/074: Ostermontag 2025 ist der 21.04.; die Ableitung über

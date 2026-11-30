@@ -456,8 +456,20 @@ Endpunkts. Siehe
   Zeit-/Entfernungsgrenze erfüllt, streicht das Tagesgeld (Hin-/Rückfahrt);
   die Nächtigung bleibt. `calc` und `POST` antworten mit `business_share`,
   `outbound_return` und `status`; `POST` speichert den abgeleiteten Anteil.
-  Ungültige oder null Reisezeiten werden mit deutschem `{message, error}` als
-  422 abgelehnt. Die Pauschaltabellen bleiben unverändert.
+  Reisezeiten sind ganze Minuten (0 … 1.000.000); BT/PT-Zeiten treten paarweise
+  auf. Gebrochene, negative oder zu große Werte liefern 422 mit dem
+  Laravel-Feldfehler unter `errors`, wie jedes andere validierte Pflichtfeld
+  (etwa `business_share`). Nur wenn beide BT/PT-Zeiten zusammen 0 ergeben und
+  das Verhältnis damit nicht bestimmbar ist, trägt die 422 den deutschen
+  Fachhinweis `{message, error}`. Die Pauschaltabellen bleiben unverändert.
+  EUE-081: `actual_drive_cents` und `actual_night_cents` sind optionale ganze
+  Cent (0 … 1.000.000.000) und brand-scoped gespeichert. Ist-Werte ersetzen
+  genau die zugehörige Pauschale (Ist-Nächtigung nach EUE-069 statt
+  Nächtigungspauschale), ohne Tagesgeld oder Pauschalregeln zu ändern; die
+  wirksamen Beträge stehen in `kilometre_cents`/`night_cents`, `total_cents`
+  und `business_cents`. Eine eigene Übernachtungsbuchung trägt den Ist-Wert.
+  Gebrochene, negative oder zu große Werte werden mit deutschem
+  `{message, error}` als 422 abgelehnt.
 - `GET/POST /ea/hours` — POST-Body `{date, time, minutes, project?,
   description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
   ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],

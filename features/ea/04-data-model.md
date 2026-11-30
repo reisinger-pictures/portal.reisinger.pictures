@@ -26,7 +26,7 @@
 | `ea_assets` | Anlagegüter | Belegnummer, Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil ≥ 50 %, AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
 | `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
-| `ea_travel_trips` | gespeicherte Reisezeilen (D-83a) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Betriebsanteil; Cent-Beträge vom Server berechnet |
+| `ea_travel_trips` | gespeicherte Reisezeilen (D-83a) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
 | `ea_warehouse_entries` | Wareneingangsbuch WEB (D-83b) | Jahr 2026, Monat, Tag, Lieferant, Warenbezeichnung, Belegnummer, Ausgaben-Art, Betriebsanteil aus dem Katalog |
 
 Die Migrationen sind additiv und enthalten keinen Backfill; der aktuelle Stand
@@ -555,6 +555,29 @@ Gruppen-Eigenbeleg nicht rückwirkend.
 
 **Rollback.** `down()` ist nach Repository-Policy leer. Die Spalten sind
 additiv bzw. nullable; ein älterer Leser ignoriert sie.
+
+### Schema-Entscheidung V083 (Ist-Kosten der Reise, AUDIT-H4/EUE-081)
+
+**Entscheidung.** Eine Reise kann zusätzlich zu den Pauschalen die tatsächlichen
+Fahrt- und Nächtigungskosten tragen. Der Reisende meldet sie als optionale
+ganze Cent; ohne Wert bleibt die bisherige Pauschale maßgeblich. Nach dem
+Artefakt (EUE-069/081) ersetzen Ist-Nächtigungskosten die Nächtigungspauschale
+und Ist-Fahrtkosten das Kilometergeld, während das Tagesgeld und alle
+Pauschalregeln unverändert bleiben. Der betriebliche Anteil wirkt wie zuvor auf
+Fahrt, Tages- und Nächtigung.
+
+**Schema.** `ea_travel_trips` erhält zwei additive nullable `bigInteger`-Spalten
+`actual_drive_cents` und `actual_night_cents`; beide liegen im Brand-Scope der
+Reise, haben keinen Index und enthalten ausschließlich ganze Cent mit einer
+festen Obergrenze. Die berechneten `kilometre_cents`/`night_cents` tragen den
+jeweils wirksamen Betrag (Ist-Kosten oder Pauschale), damit Summen, Buchung und
+Monatsausweis aus einer Quelle lesen.
+
+**Backfill.** Keiner. Bestehende Reisen behalten `null` und ihre bisherigen
+Cent-Beträge; es wird kein Ist-Wert aus Notizen oder Belegen erfunden.
+
+**Rollback.** `down()` ist leer; das Entfernen der Spalten würde nur die
+Ist-Kosteninformation neuer Reisen verlieren, nicht deren Buchungen.
 
 ## Beziehungen
 

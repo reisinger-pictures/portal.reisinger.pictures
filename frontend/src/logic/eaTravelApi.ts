@@ -37,6 +37,9 @@ export interface EaTravelTrip {
     night_cents: number;
     total_cents: number;
     business_cents: number;
+    /** EUE-081: optionale Ist-Kosten in ganzen Cent; null heißt Pauschale. */
+    actual_drive_cents: number | null;
+    actual_night_cents: number | null;
     note: string | null;
 }
 
@@ -85,6 +88,9 @@ export interface EaTravelTripPayload {
     ledger_minutes?: number;
     chained_leg?: boolean;
     outbound_return?: boolean;
+    /** EUE-081: optionale Ist-Kosten, ausschließlich ganze Cent. */
+    actual_drive_cents?: number;
+    actual_night_cents?: number;
     receipt_no: string;
     /** D-126: own receipt for the overnight part; omitted/`null` keeps it in the trip booking. */
     night_receipt_no?: string | null;

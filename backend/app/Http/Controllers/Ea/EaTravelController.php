@@ -44,6 +44,9 @@ class EaTravelController extends Controller
     /** EUE-081: Reisekennzahl im Ausgabenjournal. */
     private const TRAVEL_E1A_CODE = '9160';
 
+    /** EUE-081: Ist-Kosten sind optionale ganze Cent mit fester Obergrenze. */
+    private const MAX_ACTUAL_COST_CENTS = 1000000000;
+
     /** EUE-011b: ein nicht definiertes Transportmittel erhält keinen Kilometersatz. */
     private const UNKNOWN_VEHICLE_MESSAGE = 'Transportmittel ist im Katalog nicht definiert';
 
@@ -75,6 +78,12 @@ class EaTravelController extends Controller
 
         if ($invalidTimes !== null) {
             return $invalidTimes;
+        }
+
+        $invalidCosts = $this->invalidActualCosts($request);
+
+        if ($invalidCosts !== null) {
+            return $invalidCosts;
         }
 
         $data = $request->validate($this->travelRules(), $this->validationMessages());
@@ -126,6 +135,12 @@ class EaTravelController extends Controller
 
         if ($invalidTimes !== null) {
             return $invalidTimes;
+        }
+
+        $invalidCosts = $this->invalidActualCosts($request);
+
+        if ($invalidCosts !== null) {
+            return $invalidCosts;
         }
 
         $data = $request->validate(array_merge($this->travelRules(), [
@@ -246,6 +261,8 @@ class EaTravelController extends Controller
                     'night_cents' => $result['night_cents'],
                     'total_cents' => $result['total_cents'],
                     'business_cents' => $result['business_cents'],
+                    'actual_drive_cents' => $result['actual_drive_cents'],
+                    'actual_night_cents' => $result['actual_night_cents'],
                     'note' => $data['note'] ?? null,
                 ]);
 
@@ -378,6 +395,41 @@ class EaTravelController extends Controller
     }
 
     /**
+     * EUE-081: Ist-Kosten sind optional, aber nie gebrochen oder negativ. Die
+     * Ablehnung trägt denselben deutschen `{message, error}` wie die anderen
+     * fachlichen Fehler der Reise-API.
+     */
+    private function invalidActualCosts(Request $request): ?JsonResponse
+    {
+        $labels = [
+            'actual_drive_cents' => 'Tatsächliche Fahrtkosten',
+            'actual_night_cents' => 'Tatsächliche Nächtigungskosten',
+        ];
+
+        foreach ($labels as $field => $label) {
+            $value = $request->input($field);
+
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $wholeCents = is_int($value) || (is_string($value) && preg_match('/^\d+$/', $value) === 1);
+
+            if (! $wholeCents || (int) $value < 0 || (int) $value > self::MAX_ACTUAL_COST_CENTS) {
+                $message = sprintf(
+                    '%s müssen ganze Cent zwischen 0 und %s sein.',
+                    $label,
+                    number_format(self::MAX_ACTUAL_COST_CENTS, 0, ',', '.'),
+                );
+
+                return response()->json(['message' => $message, 'error' => $message], 422);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * EUE-011b: deutscher Hinweis statt des generischen Laravel-Textes, wenn
      * das Transportmittel nicht im Katalog definiert ist.
      *
@@ -422,6 +474,9 @@ class EaTravelController extends Controller
             'ledger_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'chained_leg' => ['nullable', 'boolean'],
             'outbound_return' => ['nullable', 'boolean'],
+            // EUE-081: optionale Ist-Kosten, ausschließlich ganze Cent.
+            'actual_drive_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_ACTUAL_COST_CENTS],
+            'actual_night_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_ACTUAL_COST_CENTS],
         ];
     }
 
@@ -526,6 +581,8 @@ class EaTravelController extends Controller
         // EUE-073: private Veranlassung setzt den Anteil serverseitig auf 0.
         $share = $isPrivate ? 0 : $this->resolveBusinessShare($data, $calculator);
         $outboundReturn = $this->isOutboundReturn($data, $calculator, $kilometres);
+        $actualDrive = isset($data['actual_drive_cents']) ? (int) $data['actual_drive_cents'] : null;
+        $actualNight = isset($data['actual_night_cents']) ? (int) $data['actual_night_cents'] : null;
         $year = (int) $data['year'];
         $month = isset($data['month']) ? (int) $data['month'] : null;
         $vehicle = (string) $data['vehicle'];
@@ -534,7 +591,7 @@ class EaTravelController extends Controller
             ? null
             : self::UNKNOWN_VEHICLE_MESSAGE;
 
-        $drive = $calculator->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
+        $flatDrive = $calculator->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
         $daily = $calculator->dailyAllowancesCents(
             $data['country'],
             $days,
@@ -544,7 +601,11 @@ class EaTravelController extends Controller
             0,
             $outboundReturn,
         );
-        $total = $drive + $daily['day_cents'] + $daily['night_cents'];
+        // EUE-081: Ist-Kosten ersetzen die jeweilige Pauschale, laut Artefakt
+        // insbesondere die Nächtigungspauschale bei tatsächlichen Kosten.
+        $drive = $actualDrive ?? $flatDrive;
+        $night = $actualNight ?? $daily['night_cents'];
+        $total = $drive + $daily['day_cents'] + $night;
 
         // EUE-073: bei privater Veranlassung bleibt die Reise in der Liste
         // sichtbar, der betriebliche (abziehbare) Anteil wird aber auf 0
@@ -563,6 +624,8 @@ class EaTravelController extends Controller
                 $year,
                 $month,
                 $outboundReturn,
+                $actualDrive,
+                $actualNight,
             );
 
         return [
@@ -570,8 +633,10 @@ class EaTravelController extends Controller
             'kilometres' => $kilometres,
             'kilometre_cents' => $drive,
             'day_cents' => $daily['day_cents'],
-            'night_cents' => $daily['night_cents'],
+            'night_cents' => $night,
             'total_cents' => $total,
+            'actual_drive_cents' => $actualDrive,
+            'actual_night_cents' => $actualNight,
             'business_share' => $share,
             'outbound_return' => $outboundReturn,
             'business_cents' => $businessCents,
@@ -611,6 +676,8 @@ class EaTravelController extends Controller
             'night_cents' => (int) $trip->night_cents,
             'total_cents' => (int) $trip->total_cents,
             'business_cents' => (int) $trip->business_cents,
+            'actual_drive_cents' => $trip->actual_drive_cents === null ? null : (int) $trip->actual_drive_cents,
+            'actual_night_cents' => $trip->actual_night_cents === null ? null : (int) $trip->actual_night_cents,
             'note' => $trip->note,
         ];
     }

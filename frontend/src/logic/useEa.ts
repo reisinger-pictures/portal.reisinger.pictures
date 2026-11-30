@@ -1367,6 +1367,9 @@ export interface EaTravelResult {
     night_cents: number;
     total_cents: number;
     business_cents: number;
+    /** EUE-081: gespeicherte Ist-Kosten in ganzen Cent. */
+    actual_drive_cents?: number | null;
+    actual_night_cents?: number | null;
     /** EUE-073: false bei privater Veranlassung (betrieblicher Anteil 0). */
     deductible?: boolean;
     /** EUE-072: serverseitig aus BT/PT abgeleitet, im 5-%-Raster. */
@@ -1402,6 +1405,9 @@ export interface EaTravelPayload {
     ledger_minutes?: number;
     chained_leg?: boolean;
     outbound_return?: boolean;
+    /** EUE-081: optionale Ist-Kosten in ganzen Cent. */
+    actual_drive_cents?: number;
+    actual_night_cents?: number;
 }
 
 export async function calculateEaTravel(payload: EaTravelPayload): Promise<EaTravelResult> {

@@ -6334,6 +6334,18 @@ msgstr "IPTC Metadaten"
 msgid "ISO"
 msgstr "ISO"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Fahrtkosten: {actualDriveLabel} Cent."
+msgstr "Ist-Fahrtkosten: {actualDriveLabel} Cent."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
+msgstr "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Nächtigungskosten: {actualNightLabel} Cent."
+msgstr "Ist-Nächtigungskosten: {actualNightLabel} Cent."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 #: src/ui/management/components/UserTable.tsx
@@ -10593,6 +10605,22 @@ msgstr "Tage"
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tagesgeld"
 msgstr "Tagesgeld"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tatsächliche Fahrtkosten (Cent)"
+msgstr "Tatsächliche Fahrtkosten (Cent)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+msgstr "Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tatsächliche Nächtigungskosten (Cent)"
+msgstr "Tatsächliche Nächtigungskosten (Cent)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+msgstr "Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "TCP kommt nicht durch"
