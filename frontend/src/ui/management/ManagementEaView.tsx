@@ -438,6 +438,16 @@ export default function ManagementEaView() {
 
     const allEntries = entries.data?.entries ?? [];
     const monthsWithEntries = Array.from(new Set(allEntries.map((entry) => entry.month))).sort((a, b) => b - a);
+    // #204: die Jahreskarte summiert dieselbe Cent-Quelle wie die Monatskarten,
+    // über alle bereits geladenen Buchungen des Jahres — kein zusätzlicher Aufruf.
+    const yearIncome = allEntries.filter((entry) => entry.direction === 'income').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
+    const yearExpense = allEntries.filter((entry) => entry.direction === 'expense').reduce((sum, entry) => sum + entry.business_amount_cents, 0);
+    const yearBalance = yearIncome - yearExpense;
+    const yearCount = allEntries.length;
+    // Vorzeichen als Farbe, nie nur Opacity (#177) — wie die Monatskarten.
+    const yearBalanceClass = yearBalance < 0
+        ? 'text-rose-700'
+        : (yearBalance > 0 ? 'text-emerald-700' : 'text-base-content');
     const requestedMonth = Number(searchParams.get('monat'));
     // Jeder Monat des Jahres ist wählbar — auch ein leerer. Ein leerer Monat
     // ist ein gültiger Arbeitsmonat (Test-User-Blocker #3: eine Buchung im
@@ -736,6 +746,46 @@ export default function ManagementEaView() {
                                 ? 'mt-3 lg:mt-0'
                                 : 'mt-3 lg:mt-0 hidden lg:block'}>
                             <p className="text-xs opacity-60"><Trans>Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen.</Trans></p>
+                            {/* #204: eine nicht interaktive Jahreskarte über den Monatskarten.
+                                Sie fasst dieselben `business_amount_cents` des Jahres zusammen und
+                                bleibt auch ohne Buchungen mit 0,00 € sichtbar. */}
+                            <div className="mt-3 rounded-box border border-base-300 bg-base-100 p-3"
+                                data-testid="ea-year-total">
+                                <div className="flex items-center justify-between gap-2 font-medium">
+                                    <span><Trans>Gesamtjahr {year}</Trans></span>
+                                    {yearCount > 0
+                                        ? (
+                                            <span className="badge badge-primary badge-xs"
+                                                data-testid="ea-year-indicator">
+                                                {yearCount}
+                                            </span>
+                                        )
+                                        : <span className="text-xs opacity-60"><Trans>leer</Trans></span>}
+                                </div>
+                                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                                    <dt className="opacity-60"><Trans>Saldo</Trans></dt>
+                                    <dd className={`text-right font-semibold ${yearBalanceClass}`}
+                                        data-testid="ea-year-balance"
+                                        data-cents={yearBalance}>
+                                        {euro(yearBalance)}
+                                    </dd>
+                                    <dt className="opacity-60"><Trans>Einnahmen</Trans></dt>
+                                    <dd className="text-right text-emerald-700"
+                                        data-testid="ea-year-income"
+                                        data-cents={yearIncome}>
+                                        {euro(yearIncome)}
+                                    </dd>
+                                    <dt className="opacity-60"><Trans>Ausgaben</Trans></dt>
+                                    <dd className="text-right text-rose-700"
+                                        data-testid="ea-year-expense"
+                                        data-cents={yearExpense}>
+                                        {euro(yearExpense)}
+                                    </dd>
+                                </dl>
+                                <div className="mt-1 text-xs opacity-60">
+                                    <Plural value={yearCount} one="# Buchung" other="# Buchungen" />
+                                </div>
+                            </div>
                             <div className="mt-3 space-y-2">
                                 {monthsWithEntries.length === 0 && (
                                     <p className="text-sm opacity-70"><Trans>Noch keine Buchungen. Legen Sie im Tab Buchungen die erste an.</Trans></p>

@@ -1089,3 +1089,80 @@ describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)
         expect(neutral).not.toHaveClass('text-rose-700');
     });
 });
+
+/** #204: die Jahreskarte fasst dieselbe Cent-Quelle wie die Monatskarten zusammen. */
+describe('ManagementEaView Jahreskarte (#204)', () => {
+    beforeEach(() => {
+        locationKeys.length = 0;
+    });
+
+    it('summiert Saldo, Einnahmen, Ausgaben und Buchungszahl über mehrere Monate', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 3, direction: 'income', amount_cents: 50000, business_amount_cents: 50000}),
+            // 40 % privat: betrieblich sind 12.000 von 20.000 Cent.
+            monthCardEntry({id: 2, month: 3, direction: 'expense', amount_cents: 20000, business_amount_cents: 12000, business_share: 60}),
+            monthCardEntry({id: 3, month: 7, direction: 'income', amount_cents: 30000, business_amount_cents: 30000}),
+            monthCardEntry({id: 4, month: 9, direction: 'expense', amount_cents: 5000, business_amount_cents: 5000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const list = screen.getByTestId('ea-month-list');
+        const card = within(list).getByTestId('ea-year-total');
+
+        // Direkt nach dem Einleitungssatz und vor den Monatskarten.
+        expect(within(list)
+            .getByText('Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen.')
+            .nextElementSibling).toBe(card);
+
+        expect(within(card).getByText('Gesamtjahr 2026')).toBeVisible();
+        expect(within(card).getByTestId('ea-year-indicator')).toHaveTextContent('4');
+        expect(card).toHaveTextContent('4 Buchungen');
+
+        expect(within(card).getByTestId('ea-year-income')).toHaveAttribute('data-cents', '80000');
+        expect(within(card).getByTestId('ea-year-income')).toHaveTextContent(/800,00\s€/);
+        expect(within(card).getByTestId('ea-year-expense')).toHaveAttribute('data-cents', '17000');
+        expect(within(card).getByTestId('ea-year-expense')).toHaveTextContent(/170,00\s€/);
+        expect(within(card).getByTestId('ea-year-balance')).toHaveAttribute('data-cents', '63000');
+        expect(within(card).getByTestId('ea-year-balance')).toHaveTextContent(/630,00\s€/);
+        expect(within(card).getByTestId('ea-year-balance')).toHaveClass('text-emerald-700');
+    });
+
+    it('bleibt bei einem leeren Jahr mit 0,00 € und 0 Buchungen sichtbar', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=3');
+
+        const card = within(screen.getByTestId('ea-month-list')).getByTestId('ea-year-total');
+
+        expect(card).toBeVisible();
+        expect(within(card).getByText('Gesamtjahr 2026')).toBeVisible();
+        expect(card).toHaveTextContent('0 Buchungen');
+        expect(within(card).queryByTestId('ea-year-indicator')).not.toBeInTheDocument();
+
+        for (const testId of ['ea-year-income', 'ea-year-expense', 'ea-year-balance']) {
+            expect(within(card).getByTestId(testId)).toHaveAttribute('data-cents', '0');
+            expect(within(card).getByTestId(testId)).toHaveTextContent(/^0,00\s€$/);
+        }
+        expect(within(card).getByTestId('ea-year-balance')).toHaveClass('text-base-content');
+    });
+
+    it('färbt einen negativen Jahres-Saldo rot (#177)', () => {
+        mockHooks({entryMonths: []});
+        mockMonthEntries([
+            monthCardEntry({id: 1, month: 2, direction: 'income', amount_cents: 10000, business_amount_cents: 10000}),
+            monthCardEntry({id: 2, month: 11, direction: 'expense', amount_cents: 25000, business_amount_cents: 25000}),
+        ]);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=2');
+
+        const balance = screen.getByTestId('ea-year-balance');
+        expect(balance).toHaveAttribute('data-cents', '-15000');
+        expect(balance).toHaveTextContent(/-150,00\s€/);
+        expect(balance).toHaveClass('text-rose-700');
+        expect(balance).not.toHaveClass('text-emerald-700');
+        expect(screen.getByTestId('ea-year-total')).toHaveTextContent('2 Buchungen');
+    });
+});

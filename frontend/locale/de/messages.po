@@ -281,6 +281,10 @@ msgstr "{totalDownloads} Downloads gesamt"
 msgid "{userNameEdit} bearbeiten"
 msgstr "{userNameEdit} bearbeiten"
 
+#: src/ui/management/ManagementEaView.tsx
+msgid "{yearCount, plural, one {# Buchung} other {# Buchungen}}"
+msgstr "{yearCount, plural, one {# Buchung} other {# Buchungen}}"
+
 #: src/ui/components/WysiwygEditor.tsx
 msgid "/ 100.000 Zeichen (HTML)"
 msgstr "/ 100.000 Zeichen (HTML)"
@@ -5804,6 +5808,10 @@ msgstr "Gesamtbetrag"
 #: src/ui/management/components/invoice/InvoiceTotalSummary.tsx
 msgid "Gesamtbetrag: {totalFormatted}"
 msgstr "Gesamtbetrag: {totalFormatted}"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Gesamtjahr {year}"
+msgstr "Gesamtjahr {year}"
 
 #: src/ui/client/components/CartItemList.tsx
 msgid "Gesamtsumme"
