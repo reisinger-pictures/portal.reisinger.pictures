@@ -3403,6 +3403,10 @@ msgstr "Der CSV-Import ist fehlgeschlagen. Prüfen Sie die Datei und versuchen S
 msgid "Der Download steht bei den FTPS-Einstellungen."
 msgstr "Der Download steht bei den FTPS-Einstellungen."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht."
+msgstr "Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht."
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Der Eigenbeleg konnte nicht erfasst werden. Prüfen Sie die Angaben und versuchen Sie es erneut."
 #~ msgstr "Der Eigenbeleg konnte nicht erfasst werden. Prüfen Sie die Angaben und versuchen Sie es erneut."
@@ -8482,6 +8486,10 @@ msgstr "Nur Betrieb"
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Nur Bruttolohn"
 msgstr "Nur Bruttolohn"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Nur Dokumentation"
+msgstr "Nur Dokumentation"
 
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx

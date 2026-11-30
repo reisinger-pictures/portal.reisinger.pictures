@@ -309,6 +309,57 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(await screen.findByTestId('ea-eigenbeleg-dialog')).toBeInTheDocument();
     });
 
+    // F12 (#201): der Hinweis bleibt an der AfA-Spalte sichtbar, während
+    // Tooltip und Kleinsatz unverändert weitergelten.
+    it('kennzeichnet die AfA-Spalte in Privat dauerhaft als reine Dokumentation (#201)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Privat-Kamera',
+            scope: 'private',
+            is_private_investment: true,
+            years: [plan({
+                scope: 'private',
+                depreciation_cents: 4273,
+                business_use_cents: 0,
+                usage_percent: 0,
+                theoretical_depreciation_cents: 4273,
+                eigenbeleg_no: 'EB-3-2026',
+                eigenbeleg_cents: 0,
+                eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+
+        const header = desktopTable().getByRole('columnheader', {name: /AfA 2026/});
+        const badge = within(header).getByTestId('ea-afa-documentation-badge');
+        expect(badge).toBeVisible();
+        expect(badge).toHaveTextContent('Nur Dokumentation');
+        expect(badge).toHaveAttribute('title',
+            'Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht.');
+
+        // Der Tooltip des Status-Badges bleibt unverändert.
+        const status = desktopTable().getByTestId('ea-asset-status-badge');
+        // `formatEuro` trennt Betrag und Währung mit einem geschützten Leerzeichen.
+        expect(status).toHaveAttribute('title', expect.stringMatching(
+            /Eigenbeleg EB-3-2026 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Eigenbeleg 0,00\s€/,
+        ));
+        // Der Kleinsatz über der Tabelle bleibt erhalten.
+        expect(screen.getByText(/er ist reine Dokumentation und verändert den Gewinn nicht/))
+            .toBeVisible();
+        // Die Karte unter md trägt denselben Hinweis an ihrem AfA-Feld.
+        expect(within(assetCards().getByRole('article')).getByTestId('ea-afa-documentation-badge'))
+            .toBeVisible();
+    });
+
+    it('kennzeichnet die AfA-Spalte im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
+        setAssets(asset());
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.queryByTestId('ea-afa-documentation-badge')).not.toBeInTheDocument();
+    });
+
     it('öffnet das Anlegen in einem eigenen Dialog statt im Seitenformular (D-95)', async () => {
         const user = userEvent.setup();
         setAssets(asset());

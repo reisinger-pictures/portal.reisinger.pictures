@@ -341,6 +341,24 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
     );
 }
 
+/**
+ * F12 (#201): the Eigenbeleg status badge keeps its numbers in the tooltip,
+ * while the „reine Dokumentation" sentence above the table scrolls out of
+ * view. A compact badge beside the AfA value marks the effect permanently.
+ * Only private assets are documentation-only; booked business AfA changes the
+ * profit and must not carry the same label.
+ */
+function AfaDocumentationBadge() {
+    const title = t`Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht.`;
+    return (
+        <span className="badge badge-info badge-xs ml-1 whitespace-nowrap align-middle"
+            title={title}
+            data-testid="ea-afa-documentation-badge">
+            <Trans>Nur Dokumentation</Trans>
+        </span>
+    );
+}
+
 interface AssetDocumentsProps {
     asset: EaAsset;
     documents: EaAssetDocument[];
@@ -968,7 +986,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 <dd className="text-right" data-testid="ea-asset-method">{methodText}</dd>
                                                 <dt className="opacity-60"><Trans>Anschaffung</Trans></dt>
                                                 <dd className="text-right">{cents(asset.cost_cents)}</dd>
-                                                <dt className="opacity-60"><Trans>AfA {year}</Trans></dt>
+                                                <dt className="flex flex-wrap items-center gap-1">
+                                                    <span className="opacity-60"><Trans>AfA {year}</Trans></span>
+                                                    {scope === 'private' && <AfaDocumentationBadge />}
+                                                </dt>
                                                 <dd className="text-right">{plan ? cents(plan.depreciation_cents) : '—'}</dd>
                                                 {scope === 'business' && (
                                                     <>
@@ -1080,7 +1101,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     <th><Trans>Methode</Trans></th>
                                     <th className="text-right"><Trans>Kosten</Trans></th>
                                     <th><Trans>Anteil (%)</Trans></th>
-                                    <th className="text-right"><Trans>AfA {year}</Trans></th>
+                                    <th className="text-right">
+                                        <span><Trans>AfA {year}</Trans></span>
+                                        {scope === 'private' && <AfaDocumentationBadge />}
+                                    </th>
                                     {scope === 'business' && (
                                         <th className="hidden text-right xl:table-cell"><Trans>Betriebl. Anteil</Trans></th>
                                     )}
