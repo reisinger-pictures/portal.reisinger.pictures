@@ -9,11 +9,22 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * state although the API delivered assets. The panel mounts with SWR data
  * undefined, so `shown.length === 0` was true before the request resolved.
  *
- * The request is held by a route handler to make the intermediate state
- * deterministic instead of relying on a race. All assertions stay scoped to
- * <main> and the private panel (D-10) and follow the viewport's rendered
- * markup (table from md, cards below).
+ * No request is delayed or intercepted: a MutationObserver installed before
+ * the tab switch records whether the empty-state copy ever entered the DOM
+ * during the real navigation. Added nodes are inspected, so even a state
+ * that is removed again in the same React commit sequence is caught. All
+ * Playwright assertions stay scoped to <main> and the private panel (D-10)
+ * and follow the viewport's markup (table from md, cards below).
  */
+declare global {
+    interface Window {
+        __eaAssetsEmptyStateHits?: number;
+        __eaAssetsEmptyStateObserver?: MutationObserver;
+    }
+}
+
+const EMPTY_STATE_TEXT = 'keine Anlagen erfasst';
+
 test.describe('EAR Private Anlagen — kein leerer Zwischenzustand (#202)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
@@ -71,34 +82,47 @@ test.describe('EAR Private Anlagen — kein leerer Zwischenzustand (#202)', () =
             await expect(main.getByRole('heading', {name: 'Buchungen', exact: true}))
                 .toBeVisible({timeout: 30_000});
 
-            const assetRoute = '**/api/management/ea/assets*';
-            let release = () => {};
-            const gate = new Promise<void>((resolve) => {
-                release = resolve;
-            });
-            await page.route(assetRoute, async (route) => {
-                await gate;
-                await route.continue();
-            });
+            // Observer vor dem Wechsel installieren: er sieht den echten
+            // Zwischenzustand, ohne den SWR-Request zu manipulieren.
+            await page.evaluate((needle) => {
+                window.__eaAssetsEmptyStateHits = 0;
+                const note = (text: string) => {
+                    if (text.includes(needle)) {
+                        window.__eaAssetsEmptyStateHits = (window.__eaAssetsEmptyStateHits ?? 0) + 1;
+                    }
+                };
+                note(document.querySelector('main')?.textContent ?? '');
+                const observer = new MutationObserver((records) => {
+                    for (const record of records) {
+                        if (record.type === 'characterData') {
+                            note(record.target.textContent ?? '');
+                            continue;
+                        }
+                        for (const node of record.addedNodes) {
+                            if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) {
+                                note(node.textContent ?? '');
+                            }
+                        }
+                    }
+                });
+                observer.observe(document.body, {childList: true, subtree: true, characterData: true});
+                window.__eaAssetsEmptyStateObserver = observer;
+            }, EMPTY_STATE_TEXT);
+
+            await page.getByRole('tab', {name: 'Private Anlagen', exact: true}).click();
 
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
-            try {
-                await page.getByRole('tab', {name: 'Private Anlagen', exact: true}).click();
-                await expect(panel.getByTestId('ea-assets-loading')).toBeVisible({timeout: 20_000});
-                await expect(panel.getByText(/keine Anlagen erfasst/)).toHaveCount(0);
-                await expect(panel.getByRole('heading', {name: 'Private Anlagen', exact: true}))
-                    .toBeVisible();
-            } finally {
-                release();
-                await page.unroute(assetRoute);
-            }
-
-            await expect(panel.getByTestId('ea-assets-loading')).toHaveCount(0);
-            await expect(panel.getByText(/keine Anlagen erfasst/)).toHaveCount(0);
             for (const name of names) {
                 const asset = panel.locator('article:visible, tr:visible')
                     .filter({hasText: name}).first();
                 await expect(asset).toBeVisible({timeout: 20_000});
             }
+            await expect(panel.getByText(/keine Anlagen erfasst/)).toHaveCount(0);
+
+            const hits = await page.evaluate(() => {
+                window.__eaAssetsEmptyStateObserver?.disconnect();
+                return window.__eaAssetsEmptyStateHits ?? 0;
+            });
+            expect(hits, 'Der Leerzustand wurde während des Tab-Wechsels gerendert').toBe(0);
         });
 });
