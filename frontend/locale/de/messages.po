@@ -2126,8 +2126,8 @@ msgid "Betriebliche AfA"
 msgstr "Betriebliche AfA"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; private Anlagen haben eine eigene Ansicht."
-msgstr "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; private Anlagen haben eine eigene Ansicht."
+msgid "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+msgstr "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Betriebliche Ausgaben"
@@ -3392,8 +3392,8 @@ msgid "Der Betriebsanteil konnte nicht geändert werden."
 msgstr "Der Betriebsanteil konnte nicht geändert werden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den privaten Anlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den privaten Anlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
@@ -4366,8 +4366,8 @@ msgstr "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Über
 #~ msgstr "Ein Betriebsanteil über 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Anlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
-msgstr "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Anlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
+msgid "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
+msgstr "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #~ msgid "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Güter\". Übernehmen Sie die Eingaben in das private Verzeichnis."
@@ -5500,8 +5500,8 @@ msgid "Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif 2026. Der 
 msgstr "Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif 2026. Der Gewinn wird serverseitig versteuert."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Für „Private Anlagen\" sind keine Anlagen erfasst."
-msgstr "Für „Private Anlagen\" sind keine Anlagen erfasst."
+msgid "Für „Nutzungseinlagen\" sind keine Anlagen erfasst."
+msgstr "Für „Nutzungseinlagen\" sind keine Anlagen erfasst."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Für „Private Güter\" sind keine Anlagen erfasst."
@@ -6261,8 +6261,8 @@ msgid "Impressum-URL"
 msgstr "Impressum-URL"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "In „Private Anlagen\" wechseln"
-msgstr "In „Private Anlagen\" wechseln"
+msgid "In „Nutzungseinlagen\" wechseln"
+msgstr "In „Nutzungseinlagen\" wechseln"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #~ msgid "In „Private Güter\" wechseln"
@@ -7718,8 +7718,8 @@ msgid "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzei
 msgstr "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Anlagen\"."
-msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Anlagen\"."
+msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Güter\"."
@@ -8637,6 +8637,19 @@ msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben"
 msgid "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Nutzungseinlagen"
+msgstr "Nutzungseinlagen"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
+msgstr "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
+
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Nutzungsrechte"
 msgstr "Nutzungsrechte"
@@ -9233,19 +9246,6 @@ msgid "Privatanteil: {privateShare} %"
 msgstr "Privatanteil: {privateShare} %"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ManagementEaView.tsx
-msgid "Private Anlagen"
-msgstr "Private Anlagen"
-
-#: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Private Anlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
-msgstr "Private Anlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
-
-#: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Private Anlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
-msgstr "Private Anlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
-
-#: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Private Güter"
 #~ msgstr "Private Güter"
 
@@ -9268,10 +9268,6 @@ msgstr "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %.
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Private Zeit (Minuten)"
 msgstr "Private Zeit (Minuten)"
-
-#: src/ui/management/ea/EaAssetsPanel.tsx
-#~ msgid "Privateinlagen"
-#~ msgstr "Privateinlagen"
 
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "pro Bild"

@@ -59,7 +59,7 @@ dokumentiert.
 
 **Schema.** `ea_assets` erhält `category` (nullable, Kategorievorschlag aus
 dem Referenzkatalog), `is_private_investment` (bool, default false für die
-Privateinlagen-Ansicht), `switched_to_linear_at` (timestamp, nullable) und
+Nutzungseinlagen-Ansicht), `switched_to_linear_at` (timestamp, nullable) und
 `switch_reason` (text, nullable). `ea_asset_years` erhält `ea_entry_id`
 (nullable FK auf `ea_entries`) und `booked_at` (timestamp, nullable) für die
 idempotente Jahresabschlussbuchung.

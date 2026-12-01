@@ -63,7 +63,7 @@ function tabLabel(id: TabId): ReactNode {
         case 'wareneingang': return <Trans>Wareneingang</Trans>;
         case 'belege': return <Trans>Belege</Trans>;
         case 'anlagen': return <Trans>Anlagenverzeichnis</Trans>;
-        case 'private-anlagen': return <Trans>Private Anlagen</Trans>;
+        case 'private-anlagen': return <Trans>Nutzungseinlagen</Trans>;
         case 'monat': return <Trans>Monat</Trans>;
         case 'auswertungen': return <Trans>Auswertungen</Trans>;
         case 'reisen': return <Trans>Reisen</Trans>;
@@ -956,7 +956,7 @@ export default function ManagementEaView() {
                         <>
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
                                 <p className="opacity-70">
-                                    <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; private Anlagen haben eine eigene Ansicht.</Trans>
+                                    <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht.</Trans>
                                 </p>
                                 <a href={eaPdfAssetsUrl(year)} className="btn btn-outline btn-sm mt-3" download>
                                     <Trans>Anlagenverzeichnis als PDF</Trans>

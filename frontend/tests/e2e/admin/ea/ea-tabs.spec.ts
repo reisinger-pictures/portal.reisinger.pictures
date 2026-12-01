@@ -34,7 +34,7 @@ test.describe('EAR cockpit navigation', () => {
             { id: 'wareneingang', tab: 'Wareneingang', heading: 'Wareneingang' },
             { id: 'belege', tab: 'Belege', heading: 'Belege' },
             { id: 'anlagen', tab: 'Anlagenverzeichnis', heading: 'Anlagenverzeichnis' },
-            { id: 'private-anlagen', tab: 'Private Anlagen', heading: 'Private Anlagen' },
+            { id: 'private-anlagen', tab: 'Nutzungseinlagen', heading: 'Nutzungseinlagen' },
             { id: 'monat', tab: 'Monat', heading: 'Monatsabschluss' },
             { id: 'auswertungen', tab: 'Auswertungen', heading: 'Auswertungen' },
             { id: 'reisen', tab: 'Reisen', heading: 'Reisekosten' },
@@ -76,7 +76,7 @@ test.describe('EAR cockpit navigation', () => {
         await sidebar.navigateTo('EA Rechnung');
 
         // D-10: Panel-Inhalte bleiben auf das main-Landmark gescopt. Seit
-        // 2026-11-28 sind AV und private Anlagen zwei eigenständige Tabs.
+        // 2026-11-28 sind AV und Nutzungseinlagen zwei eigenständige Tabs.
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
@@ -86,9 +86,9 @@ test.describe('EAR cockpit navigation', () => {
         await expect(privatePanel).toHaveCount(0);
         await expect(businessPanel.getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
 
-        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
         await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
-            .getByRole('heading', { name: 'Private Anlagen' })).toBeVisible();
+            .getByRole('heading', { name: 'Nutzungseinlagen' })).toBeVisible();
         await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]')).toHaveCount(0);
         await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
             .getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();

@@ -52,11 +52,11 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         return main;
     }
 
-    /** Seit 2026-11-28 sind AV und private Anlagen zwei eigenständige Tabs. */
+    /** Seit 2026-11-28 sind AV und Nutzungseinlagen zwei eigenständige Tabs. */
     async function openPrivateAssets(page: Page) {
         const main = await openAssets(page);
-        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
-        await expect(main.getByRole('heading', { name: 'Private Anlagen', exact: true })).toBeVisible();
+        await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
+        await expect(main.getByRole('heading', { name: 'Nutzungseinlagen', exact: true })).toBeVisible();
         return main;
     }
 
@@ -143,9 +143,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(visibleAsset(businessPanel, businessName)).toBeVisible({ timeout: 20_000 });
         await expect(businessPanel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
 
-        await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
         const privatePanel = scopePanel(main, 'private');
-        await expect(privatePanel.getByRole('heading', { name: 'Private Anlagen' })).toBeVisible();
+        await expect(privatePanel.getByRole('heading', { name: 'Nutzungseinlagen' })).toBeVisible();
         const privateRow = visibleAsset(privatePanel, privateName);
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
         await expect(privatePanel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
@@ -403,7 +403,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expect(businessEntry).toBeVisible({ timeout: 20_000 });
             await expectStatusBadgesInsideRow(businessEntry);
 
-            await page.getByRole('tab', { name: 'Private Anlagen', exact: true }).click();
+            await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
             const privatePanel = scopePanel(main, 'private');
             const privateEntry = visibleAsset(privatePanel, privateName);
             await expect(privateEntry).toBeVisible({ timeout: 20_000 });

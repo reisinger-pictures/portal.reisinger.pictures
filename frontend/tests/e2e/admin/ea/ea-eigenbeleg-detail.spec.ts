@@ -57,10 +57,10 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
     async function openPrivateAssets(page: Page): Promise<Locator> {
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
-        await page.getByRole('tab', {name: 'Private Anlagen', exact: true}).click();
+        await page.getByRole('tab', {name: 'Nutzungseinlagen', exact: true}).click();
 
         const main = page.getByRole('main');
-        await expect(main.getByRole('heading', {name: 'Private Anlagen', exact: true}))
+        await expect(main.getByRole('heading', {name: 'Nutzungseinlagen', exact: true}))
             .toBeVisible({timeout: 30_000});
         return main;
     }

@@ -363,7 +363,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         await user.clear(share);
         await user.type(share, '10');
 
-        expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Private Anlagen/);
+        expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Nutzungseinlagen/);
         await user.click(within(dialog).getByTestId('ea-switch-scope'));
 
         expect(onSwitchScope).toHaveBeenCalledWith('private', expect.objectContaining({

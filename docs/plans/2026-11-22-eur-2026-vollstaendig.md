@@ -153,7 +153,7 @@ ein Commit, unabhängiges Review, Push, CI grün. Erst danach neue Phasen.
 - Erweiterung laut [#34](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/34):
   degressive Abschreibung als Anzeige statt Rechner, Neuware-Vergleich beider
   Verfahren mit Kategorievorschlag, dauerhaft gesperrter Rückwechsel auf
-  degressiv, Anlagenverzeichnis für Privateinlagen und Jahresabschlussbuchung
+  degressiv, Anlagenverzeichnis für Nutzungseinlagen und Jahresabschlussbuchung
   der betrieblichen AfA (P5.1–P5.6).
 
 ### P6 — Auswertungen, Anträge, Signatur, PDF

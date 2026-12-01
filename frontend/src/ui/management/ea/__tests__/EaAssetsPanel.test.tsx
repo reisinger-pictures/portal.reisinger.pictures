@@ -203,10 +203,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Anlagenverzeichnis');
         expect(desktopTable().getByText('Betrieb-Kamera')).toBeVisible();
         expect(desktopTable().queryByText('Privat-Notebook')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'Privateinlagen'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Nutzungseinlagen'})).not.toBeInTheDocument();
     });
 
-    it('zeigt unter „Private Anlagen" ausschließlich private Zeilen', () => {
+    it('zeigt unter „Nutzungseinlagen" ausschließlich private Zeilen', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
             asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: true}),
@@ -214,7 +214,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
 
-        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Private Anlagen');
+        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Nutzungseinlagen');
         expect(desktopTable().getByText('Privat-Notebook')).toBeVisible();
         expect(desktopTable().queryByText('Betrieb-Kamera')).not.toBeInTheDocument();
     });
@@ -608,7 +608,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(row).queryByTestId('ea-gwg-hint')).not.toBeInTheDocument();
     });
 
-    it('zeigt keinen GWG-Bereich in „Private Anlagen"', () => {
+    it('zeigt keinen GWG-Bereich in „Nutzungseinlagen"', () => {
         setAssets(asset({id: 1, name: 'Privat-GWG', cost_cents: 80000, scope: 'private', is_private_investment: true}));
 
         renderPanel(<EaAssetsPanel year={2026} scope="private"/>);

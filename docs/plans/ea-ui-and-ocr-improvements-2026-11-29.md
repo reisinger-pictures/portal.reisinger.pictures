@@ -5,7 +5,7 @@
 ## Scope
 
 Visual and UX review of the production EAR screens on 2026-11-29, triggered by
-the owner's screenshot of `Private Anlagen`. Captures were taken in the
+the owner's screenshot of `Nutzungseinlagen`. Captures were taken in the
 connected production browser at `https://portal.reisinger.pictures/steuern`
 for desktop (1281x1143) and mobile (390x844). The PNG files are local captures
 (`prod-*.png` in the session temp directory) and are **not** part of the commit:
@@ -26,9 +26,9 @@ One GitHub issue exists per finding; non-UX topics keep one issue per topic.
 
 | View | State | Viewport | Local capture | URL / route |
 |---|---|---|---|---|
-| Private Anlagen | populated (29 private assets) | 1281x1143 | `prod-private-desktop-01.png` | `/steuern?bereich=private-anlagen&jahr=2026&monat=11` |
-| Private Anlagen | action cell close-up | 1281x1143 | `prod-private-action-clip.png` | same |
-| Private Anlagen | populated, top of table | 390x844 | `prod-private-mobile-01.png`, `prod-private-mobile-table.png` | same |
+| Nutzungseinlagen | populated (29 private assets) | 1281x1143 | `prod-private-desktop-01.png` | `/steuern?bereich=private-anlagen&jahr=2026&monat=11` |
+| Nutzungseinlagen | action cell close-up | 1281x1143 | `prod-private-action-clip.png` | same |
+| Nutzungseinlagen | populated, top of table | 390x844 | `prod-private-mobile-01.png`, `prod-private-mobile-table.png` | same |
 | Anlagegut bearbeiten | dialog open | 1281x1143 | `prod-asset-edit-dialog.png` | same, first `Bearbeiten` |
 | Buchungen | 49 rows loaded | 1281x1143 | `prod-buchungen-table.png` | `/steuern?bereich=buchungen&jahr=2026&monat=11` |
 | Buchungen | mobile card layout | 390x844 | `prod-buchungen-mobile-cards.png` | same |
@@ -74,7 +74,7 @@ One GitHub issue exists per finding; non-UX topics keep one issue per topic.
 
 - Every issue is closed by the commit that fixes it (`Closes #N`) or by a quoted
   measurement for a manual check.
-- Update `features/ea/05-ui.md` (Mobile section and Private Anlagen section) to
+- Update `features/ea/05-ui.md` (Mobile section and Nutzungseinlagen section) to
   match the new responsive layout; the current text still describes a
   single-row horizontal-scroll table.
 - After each UI change: re-capture only the affected view/state at the same

@@ -838,10 +838,10 @@ describe('ManagementEaView', () => {
         await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
         expect(view.getByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).toBeVisible();
         expect(view.getByRole('heading', {name: 'Anlagegruppen'})).toBeVisible();
-        expect(view.queryByRole('heading', {name: 'Private Anlagen', level: 2})).not.toBeInTheDocument();
+        expect(view.queryByRole('heading', {name: 'Nutzungseinlagen', level: 2})).not.toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Private Anlagen'}));
-        expect(view.getByRole('heading', {name: 'Private Anlagen', level: 2})).toBeVisible();
+        await userEvent.click(screen.getByRole('tab', {name: 'Nutzungseinlagen'}));
+        expect(view.getByRole('heading', {name: 'Nutzungseinlagen', level: 2})).toBeVisible();
         expect(view.queryByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Monat'}));
@@ -904,9 +904,9 @@ describe('ManagementEaView', () => {
         renderView('/steuern?bereich=private-anlagen&jahr=2026&monat=5');
 
         const view = main();
-        expect(view.getByRole('heading', {name: 'Private Anlagen', level: 2})).toBeVisible();
+        expect(view.getByRole('heading', {name: 'Nutzungseinlagen', level: 2})).toBeVisible();
         expect(view.queryByRole('heading', {name: 'Anlagenverzeichnis', level: 2})).not.toBeInTheDocument();
-        expect(screen.getByRole('tab', {name: 'Private Anlagen'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'Nutzungseinlagen'})).toHaveAttribute('aria-selected', 'true');
     });
 
     it('shows a placeholder instead of technical or empty internals when settings are missing', async () => {

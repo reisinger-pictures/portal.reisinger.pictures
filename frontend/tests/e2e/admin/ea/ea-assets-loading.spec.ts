@@ -5,7 +5,7 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * N1 (#202): the first switch to „Private Anlagen" briefly showed the empty
+ * N1 (#202): the first switch to „Nutzungseinlagen" briefly showed the empty
  * state although the API delivered assets. The panel mounts with SWR data
  * undefined, so `shown.length === 0` was true before the request resolved.
  *
@@ -25,7 +25,7 @@ declare global {
 
 const EMPTY_STATE_TEXT = 'keine Anlagen erfasst';
 
-test.describe('EAR Private Anlagen — kein leerer Zwischenzustand (#202)', () => {
+test.describe('EAR Nutzungseinlagen — kein leerer Zwischenzustand (#202)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -74,7 +74,7 @@ test.describe('EAR Private Anlagen — kein leerer Zwischenzustand (#202)', () =
             const main = page.getByRole('main');
             await new SidebarHelper(page).navigateTo('EA Rechnung');
 
-            // Der Live-Weg: Einstellungen → Buchungen → Private Anlagen.
+            // Der Live-Weg: Einstellungen → Buchungen → Nutzungseinlagen.
             await page.getByRole('tab', {name: 'Einstellungen', exact: true}).click();
             await expect(main.getByRole('heading', {name: 'Unternehmensdaten', exact: true}))
                 .toBeVisible({timeout: 30_000});
@@ -109,7 +109,7 @@ test.describe('EAR Private Anlagen — kein leerer Zwischenzustand (#202)', () =
                 window.__eaAssetsEmptyStateObserver = observer;
             }, EMPTY_STATE_TEXT);
 
-            await page.getByRole('tab', {name: 'Private Anlagen', exact: true}).click();
+            await page.getByRole('tab', {name: 'Nutzungseinlagen', exact: true}).click();
 
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
             for (const name of names) {

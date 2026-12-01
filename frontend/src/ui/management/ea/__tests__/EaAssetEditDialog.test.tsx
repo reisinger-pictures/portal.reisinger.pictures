@@ -98,7 +98,7 @@ describe('EaAssetEditDialog (#84)', () => {
         await user.clear(share);
         await user.type(share, '30');
 
-        expect(within(dialog).getByTestId('ea-edit-scope-hint')).toHaveTextContent(/Private Anlagen/);
+        expect(within(dialog).getByTestId('ea-edit-scope-hint')).toHaveTextContent(/Nutzungseinlagen/);
         await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({

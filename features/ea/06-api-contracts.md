@@ -630,7 +630,7 @@ Eigentümer; es gibt keinen elektronischen Übermittlungsweg.
 
 ### Anlagen (#34)
 
-`GET /ea/assets?private=1` liefert nur Privateinlagen. `GET /ea/assets/compare`
+`GET /ea/assets?private=1` liefert nur Nutzungseinlagen. `GET /ea/assets/compare`
 akzeptiert zusätzlich `business_share` (50–100 in 5-%-Schritten), `name` und
 `degressive_rate` (Basispunkte, 100–3000 = 1–30 %; die UI führt den Satz als
 Prozentfeld und sendet `prozent × 100`) und liefert
@@ -743,7 +743,7 @@ dürfen den initialen Anschaffungswert nicht übersteigen; eine Zeile, die die
 Grenze überschreiten würde, entsteht nicht. Der Restbuchwert bleibt dabei gemäß
 EUE-050 auf dem Mindestwert von 1 Cent. Betriebliche Güter behalten ihren
 festen Plan. `EaAssetsPanel.tsx` zeigt die privaten Güter in der eigenen
-Ansicht `Privateinlagen`.
+Ansicht `Nutzungseinlagen`.
 
 ### Anlagegruppen (Portal #57, D-89)
 

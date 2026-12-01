@@ -374,7 +374,7 @@ export default function EaAssetCreateDialog({
                             {scope === 'business' ? (
                                 <Trans>Neue betriebliche Anlagegüter erfassen. Degressive AfA ist nur für Neuware zulässig; gebrauchte Güter werden linear abgeschrieben.</Trans>
                             ) : (
-                                <Trans>Private Anlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand.</Trans>
+                                <Trans>Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand.</Trans>
                             )}
                         </p>
                     </div>
@@ -485,7 +485,7 @@ export default function EaAssetCreateDialog({
                     <div className="alert alert-warning mt-4" role="status" data-testid="ea-scope-hint">
                         <span>
                             {scope === 'business' ? (
-                                <Trans>Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Anlagen". Übernehmen Sie die Eingaben in das private Verzeichnis.</Trans>
+                                <Trans>Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen". Übernehmen Sie die Eingaben in das private Verzeichnis.</Trans>
                             ) : (
                                 <Trans>Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis.</Trans>
                             )}
@@ -494,7 +494,7 @@ export default function EaAssetCreateDialog({
                             <button type="button" className="btn btn-sm btn-outline"
                                 onClick={switchDirectory} data-testid="ea-switch-scope">
                                 {scope === 'business'
-                                    ? <Trans>In „Private Anlagen" wechseln</Trans>
+                                    ? <Trans>In „Nutzungseinlagen" wechseln</Trans>
                                     : <Trans>Ins Anlagenverzeichnis wechseln</Trans>}
                             </button>
                         )}

@@ -352,7 +352,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 {movesToPrivate !== currentlyPrivate && (
                     <p className="alert alert-warning mt-3" role="status" data-testid="ea-edit-scope-hint">
                         {movesToPrivate ? (
-                            <Trans>Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Anlagen".</Trans>
+                            <Trans>Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen".</Trans>
                         ) : (
                             <Trans>Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis".</Trans>
                         )}

@@ -667,7 +667,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         const nextShare = batchShareNumber;
         const confirmed = await confirm({
             title: t`Betriebsanteil für ${count} Anlagen setzen?`,
-            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den privaten Anlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
+            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
             confirmText: t`Betriebsanteil setzen`,
             confirmColor: 'primary',
         });
@@ -839,7 +839,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         }
     };
 
-    const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Private Anlagen`;
+    const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Nutzungseinlagen`;
     const gwgLimitText = cents(gwgLimitCents);
     // #171: der Ein-Klick-Button sagte nicht, was er kopiert. Der Hinweis nennt
     // die übernommenen Werte und das Vorjahr; er steht sichtbar unter der
@@ -868,7 +868,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     {scope === 'business' ? (
                         <Trans>Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft.</Trans>
                     ) : (
-                        <Trans>Private Anlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
+                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
@@ -958,7 +958,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     <p className="mt-4">
                         {scope === 'business'
                             ? <Trans>Für das Anlagenverzeichnis sind keine Anlagen erfasst.</Trans>
-                            : <Trans>Für „Private Anlagen" sind keine Anlagen erfasst.</Trans>}
+                            : <Trans>Für „Nutzungseinlagen" sind keine Anlagen erfasst.</Trans>}
                     </p>
                 ) : (
                     <div className="mt-3 md:overflow-x-auto">
