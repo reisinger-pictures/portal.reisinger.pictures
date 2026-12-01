@@ -54,7 +54,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
     "use no memo";
     const projectSchema = createProjectSchema();
     const paymentOptions = createPaymentOptions();
-    const { register, control, handleSubmit, reset, setValue, formState: { errors, isSubmitting } } = useForm<ProjectFormValues>({
+    const { register, control, handleSubmit, reset, setValue, formState: { errors, isSubmitting, isDirty } } = useForm<ProjectFormValues>({
         resolver: zodResolver(projectSchema),
         defaultValues: {
             client_name: '',
@@ -114,6 +114,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
         <ModalDialogShell
             title={project ? <Trans>Projekt bearbeiten</Trans> : <Trans>Neues Projekt anlegen</Trans>}
             onClose={onClose}
+            isDirty={isDirty}
             // Deleting a project happens on the card, not in this dialog, so
             // there is no `onDelete` and the shell renders no delete button. The
             // edit session is `project`, an unrelated value. See TextSnippetModal.

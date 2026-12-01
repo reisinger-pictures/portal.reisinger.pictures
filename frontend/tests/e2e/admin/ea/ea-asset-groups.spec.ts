@@ -125,4 +125,74 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         expect(updated?.years.every((row) => row.eigenbeleg_cents === 30000)).toBe(true);
         expect(updated?.years.every((row) => row.usage_percent === 30)).toBe(true);
     });
+
+    /**
+     * UX-G01 (#218): „Gruppe löschen" must never delete on a single click.
+     * The global confirm dialog is rendered by UIProvider at App level, i.e.
+     * outside <main>; it is located by its name like in the other EA specs
+     * that exercise `useUI().confirm` (ea-asset-share.spec.ts). All panel
+     * interactions stay scoped to <main> and the panel testid (D-10).
+     */
+    test('Gruppe löschen bestätigt mit Name und Mitgliederzahl (#218)',
+        { tag: ['@regression', '@feature:ea-asset-groups'] }, async ({ page }) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const asset = await createAsset(page, headers, `Löschgut-${suffix}`, 240000);
+
+            const panel = await openGroups(page);
+            const groupName = `Löschgruppe-${suffix}`;
+            const createForm = panel.locator('form');
+            await createForm.locator('input[type="text"]').fill(groupName);
+            await createForm.locator('select').selectOption('100');
+            await createForm.getByRole('button', { name: 'Gruppe anlegen' }).click();
+            await expect(panel.getByRole('status')
+                .getByText(`Gruppe ${groupName} wurde angelegt.`, { exact: true }))
+                .toBeVisible({ timeout: 20_000 });
+
+            type AssetGroup = { id: number; name: string; asset_ids: number[] };
+            let group: AssetGroup | undefined;
+            await expect.poll(async () => {
+                const response = await page.request.get('/api/management/ea/asset-groups', { headers });
+                const body = await response.json() as { groups: AssetGroup[] };
+                group = body.groups.find((entry) => entry.name === groupName);
+                return group !== undefined;
+            }, { message: `Gruppe ${groupName} muss in der API vorhanden sein` }).toBe(true);
+
+            const card = panel.getByTestId(`ea-asset-group-${group?.id}`);
+            await expect(card).toBeVisible();
+            await card.getByLabel('Anlagegut zuordnen').selectOption(String(asset.id));
+            await card.getByRole('button', { name: 'Zuordnen' }).click();
+            await expect(card.getByText('1 Anlagegüter', { exact: true })).toBeVisible();
+
+            const deleteButton = card.getByRole('button', { name: 'Gruppe löschen' });
+            await deleteButton.click();
+            const dialog = page.getByRole('dialog', { name: 'Gruppe löschen?' });
+            await expect(dialog).toBeVisible();
+            await expect(dialog).toContainText(groupName);
+            await expect(dialog).toContainText('1 Anlagegüter');
+            await expect(dialog.getByRole('button', { name: 'Löschen' })).toHaveClass(/btn-error/);
+
+            // Abbrechen ist der sichere Standard: nichts wird gelöscht.
+            await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(card).toBeVisible();
+            const afterCancel = await page.request.get('/api/management/ea/asset-groups', { headers });
+            const cancelBody = await afterCancel.json() as { groups: AssetGroup[] };
+            expect(cancelBody.groups.some((entry) => entry.id === group?.id)).toBe(true);
+
+            // Erst die ausdrückliche Bestätigung löscht und zeigt die Erfolgsmeldung.
+            await deleteButton.click();
+            await expect(dialog).toBeVisible();
+            await dialog.getByRole('button', { name: 'Löschen' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(panel.getByRole('status')
+                .getByText('Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet.', { exact: true }))
+                .toBeVisible({ timeout: 20_000 });
+            await expect(card).toHaveCount(0);
+            await expect.poll(async () => {
+                const afterDelete = await page.request.get('/api/management/ea/asset-groups', { headers });
+                const deleteBody = await afterDelete.json() as { groups: AssetGroup[] };
+                return deleteBody.groups.some((entry) => entry.id === group?.id);
+            }).toBe(false);
+        });
 });

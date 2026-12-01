@@ -54,7 +54,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const countryInputId = `${formId}-country`;
     const locationGroupLabelId = `${formId}-location-group-label`;
     const customerSchema = createCustomerSchema();
-    const { register, handleSubmit, reset, setValue, control, formState: { errors, isSubmitting } } = useForm<CustomerFormValues>({
+    const { register, handleSubmit, reset, setValue, control, formState: { errors, isSubmitting, isDirty } } = useForm<CustomerFormValues>({
         resolver: zodResolver(customerSchema)
     });
 
@@ -95,6 +95,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
             title={customer ? 'Kunde bearbeiten' : 'Neuen Kunden anlegen'}
             icon="mdi--account-details"
             onClose={onClose}
+            isDirty={isDirty}
             // No delete action for an existing customer, so no `onDelete` and
             // the shell renders no delete button. The edit session is
             // `customer`, an unrelated value. See TextSnippetModal.

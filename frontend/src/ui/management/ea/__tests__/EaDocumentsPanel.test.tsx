@@ -160,6 +160,29 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         const link = await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'});
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/9/download');
     });
+
+    it('begründet das deaktivierte Monatsfeld bei Jahresdokumenten (#223)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        const month = screen.getByLabelText('Monat des Korrektur-PDF');
+        expect(month).toBeEnabled();
+        expect(screen.queryByText('Jahresdokumente haben keinen Monat.')).not.toBeInTheDocument();
+
+        for (const kind of ['assets', 'annual']) {
+            await userEvent.selectOptions(screen.getByLabelText('Art des Korrektur-PDF'), kind);
+
+            expect(month).toBeDisabled();
+            expect(screen.getByText('Jahresdokumente haben keinen Monat.')).toBeVisible();
+            expect(month.parentElement).toHaveTextContent('Jahresdokumente haben keinen Monat.');
+        }
+
+        await userEvent.selectOptions(screen.getByLabelText('Art des Korrektur-PDF'), 'monthly');
+
+        expect(month).toBeEnabled();
+        expect(screen.queryByText('Jahresdokumente haben keinen Monat.')).not.toBeInTheDocument();
+    });
 });
 
 describe('EaDocumentsPanel signed upload', () => {

@@ -57,8 +57,11 @@ test.describe('Reise mit Ist-Kosten (EUE-081)', () => {
             const row = main.getByRole('row', { name: new RegExp(receiptNo) });
             await expect(row).toContainText('400,00 €');
 
-            page.once('dialog', (dialog) => void dialog.accept());
+            // #209: the project dialog replaces the native browser confirm.
             await main.getByRole('button', { name: `Reise ${receiptNo} löschen` }).click();
+            const dialog = page.getByRole('dialog', { name: 'Reise löschen?' });
+            await expect(dialog).toContainText(receiptNo);
+            await dialog.getByRole('button', { name: 'Löschen' }).click();
             await expect(row).toHaveCount(0);
         });
 });

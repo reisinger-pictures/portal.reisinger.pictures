@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { UIContext } from './UIContext';
 import type { ConfirmOptions, Toast } from './UIContext';
+import { ModalConfirmContext } from './ModalConfirmContext';
 import ModalDialogShell from './ModalDialogShell';
 
 export interface UIProviderProps {
@@ -152,42 +153,44 @@ export default function UIProvider({ children }: UIProviderProps) {
     }, []);
 
     return (
-        <UIContext.Provider value={{ showToast, confirm: requestConfirm, hasUnsavedChanges, setUnsavedChanges }}>
-            {children}
+        <ModalConfirmContext.Provider value={{ confirm: requestConfirm }}>
+            <UIContext.Provider value={{ showToast, confirm: requestConfirm, hasUnsavedChanges, setUnsavedChanges }}>
+                {children}
 
-            {/* Global Toasts */}
-            <div role="alert" aria-live="polite" aria-atomic="true" className="toast toast-top toast-center toast-global mt-12 md:mt-4 transition-all pointer-events-none z-50">
-                {toasts.map(toast => (
-                    <div key={toast.id} className={`alert ${toast.type === "success" ? "alert-success bg-success text-white" : toast.type === "error" ? "alert-error bg-error text-white" : "alert-info bg-info text-info-content"} shadow-xl pointer-events-auto border-none`}>
-                        <span className={`iconify ${toast.type === 'error' ? 'mdi--alert-circle' : toast.type === 'success' ? 'mdi--check-circle' : 'mdi--information'} text-xl`}></span>
-                        <span>{toast.text}</span>
-                        <button type="button" className="btn btn-ghost btn-sm btn-circle" onClick={() => setToasts(prev => prev.filter(toast => toast.id !== toast.id))}>✕</button>
-                    </div>
-                ))}
-            </div>
+                {/* Global Toasts */}
+                <div role="alert" aria-live="polite" aria-atomic="true" className="toast toast-top toast-center toast-global mt-12 md:mt-4 transition-all pointer-events-none z-50">
+                    {toasts.map(toast => (
+                        <div key={toast.id} className={`alert ${toast.type === "success" ? "alert-success bg-success text-white" : toast.type === "error" ? "alert-error bg-error text-white" : "alert-info bg-info text-info-content"} shadow-xl pointer-events-auto border-none`}>
+                            <span className={`iconify ${toast.type === 'error' ? 'mdi--alert-circle' : toast.type === 'success' ? 'mdi--check-circle' : 'mdi--information'} text-xl`}></span>
+                            <span>{toast.text}</span>
+                            <button type="button" className="btn btn-ghost btn-sm btn-circle" onClick={() => setToasts(prev => prev.filter(toast => toast.id !== toast.id))}>✕</button>
+                        </div>
+                    ))}
+                </div>
 
-            {/* Global Confirm Modal */}
-            {confirmState && (
-                <ModalDialogShell
-                    key={confirmState.id}
-                    title={confirmState.options.title}
-                    onClose={() => handleConfirm(false)}
-                    isSubmitting={false}
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        handleConfirm(true);
-                    }}
-                    submitText={confirmState.options.confirmText || t`Bestätigen`}
-                    cancelText={confirmState.options.cancelText || t`Abbrechen`}
-                    submitClassName={CONFIRM_BUTTON_CLASS[confirmState.options.confirmColor || 'primary']}
-                    descriptionId={`confirm-message-${confirmState.id}`}
-                    className="modal-global"
-                >
-                    <p id={`confirm-message-${confirmState.id}`} className="mb-8 opacity-80">
-                        {confirmState.options.message}
-                    </p>
-                </ModalDialogShell>
-            )}
-        </UIContext.Provider>
+                {/* Global Confirm Modal */}
+                {confirmState && (
+                    <ModalDialogShell
+                        key={confirmState.id}
+                        title={confirmState.options.title}
+                        onClose={() => handleConfirm(false)}
+                        isSubmitting={false}
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            handleConfirm(true);
+                        }}
+                        submitText={confirmState.options.confirmText || t`Bestätigen`}
+                        cancelText={confirmState.options.cancelText || t`Abbrechen`}
+                        submitClassName={CONFIRM_BUTTON_CLASS[confirmState.options.confirmColor || 'primary']}
+                        descriptionId={`confirm-message-${confirmState.id}`}
+                        className="modal-global"
+                    >
+                        <p id={`confirm-message-${confirmState.id}`} className="mb-8 opacity-80">
+                            {confirmState.options.message}
+                        </p>
+                    </ModalDialogShell>
+                )}
+            </UIContext.Provider>
+        </ModalConfirmContext.Provider>
     );
 }

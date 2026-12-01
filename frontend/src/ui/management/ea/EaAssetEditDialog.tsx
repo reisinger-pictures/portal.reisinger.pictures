@@ -13,6 +13,7 @@ import {
 } from '../../../logic/eaAssetProjection';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
 /**
  * #158: Anschaffungskosten sind deutsches Komma-Textfeld — die Vorbelegung
@@ -276,7 +277,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                             ) : isBuilding ? (
                                 <Trans>Gebäude werden linear mit dem gewählten Jahressatz abgeschrieben; der Satz bestimmt die Abschreibungsdauer.</Trans>
                             ) : (
-                                <Trans>Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort.</Trans>
+                                <MovableAssetDepreciationHint />
                             )}
                         </span>
                     </label>

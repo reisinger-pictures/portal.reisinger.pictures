@@ -724,11 +724,60 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
-        await user.selectOptions(desktopTable().getByLabelText('Beleg'), '7');
-        await user.click(desktopTable().getByRole('button', {name: 'Anhängen'}));
+        await user.selectOptions(desktopTable().getByLabelText('Beleg zum Anhängen wählen'), '7');
+        await user.click(desktopTable().getByRole('button', {name: 'Beleg anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
+    });
+
+    it('benennt das Anhängen eindeutig und erklärt geteilte Belege (#215)', () => {
+        setAssets(asset({documents: []}));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [receiptDocument],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const table = desktopTable();
+        expect(table.getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
+        expect(table.getByRole('option', {name: 'Beleg zum Anhängen wählen'})).toBeInTheDocument();
+        expect(table.getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
+            .toBeVisible();
+
+        const card = assetCards().getByRole('article');
+        expect(within(card).getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
+        expect(within(card).getByRole('option', {name: 'Beleg zum Anhängen wählen'})).toBeInTheDocument();
+        expect(within(card).getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
+            .toBeVisible();
+    });
+
+    it('kennzeichnet bereits zugeordnete Belege und lässt das Anhängen unverändert zu (#215)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            documents: [{id: 7, receipt_no: 'R-7', original_name: 'rechnung.pdf', sha256: 'abc'}],
+        }));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [
+                receiptDocument,
+                {...receiptDocument, id: 8, receipt_no: 'R-8', original_name: 'frei.pdf'},
+            ],
+        }));
+        vi.mocked(attachEaAssetDocument).mockResolvedValue({
+            document: {id: 7, receipt_no: 'R-7', original_name: 'rechnung.pdf', sha256: 'abc'},
+            already_linked: true,
+        });
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const picker = desktopTable().getByLabelText('Beleg zum Anhängen wählen');
+        expect(within(picker).getByRole('option', {name: 'R-7 (bereits zugeordnet)'})).toBeInTheDocument();
+        expect(within(picker).getByRole('option', {name: 'R-8'})).toBeInTheDocument();
+
+        await user.selectOptions(picker, '7');
+        await user.click(desktopTable().getByRole('button', {name: 'Beleg anhängen'}));
+
+        expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
 
     it('löst einen verknüpften Beleg, ohne den Beleg selbst zu löschen (D-85)', async () => {
@@ -928,7 +977,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(first.getByTestId('ea-asset-status')).toHaveTextContent('Offen');
         expect(first.getByLabelText('Anlagegut auswählen')).toBeEnabled();
         expect(first.getByRole('button', {name: 'Bearbeiten'})).toBeVisible();
-        expect(first.getByLabelText('Beleg')).toBeInTheDocument();
+        expect(first.getByLabelText('Beleg zum Anhängen wählen')).toBeInTheDocument();
     });
 
     it('wählt ein Anlagegut über die Karte für die Batch-Änderung aus (#154)', async () => {
@@ -970,8 +1019,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         const card = assetCards().getByRole('article');
-        await user.selectOptions(within(card).getByLabelText('Beleg'), '7');
-        await user.click(within(card).getByRole('button', {name: 'Anhängen'}));
+        await user.selectOptions(within(card).getByLabelText('Beleg zum Anhängen wählen'), '7');
+        await user.click(within(card).getByRole('button', {name: 'Beleg anhängen'}));
 
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });

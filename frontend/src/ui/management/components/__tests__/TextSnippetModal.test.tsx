@@ -41,4 +41,24 @@ describe('TextSnippetModal', () => {
         expect(shortcutInput).toHaveValue('datenschutz');
         expect(contentInput).toHaveValue('Hinweis zum Datenschutz');
     });
+
+    // #225: the dialog holds two short fields and an editor, not a 4xl form.
+    it('uses the content-sized 2xl box with proportionally capped fields', () => {
+        const {container} = renderWithProviders(
+            <TextSnippetModal isOpen onClose={vi.fn()} onSave={vi.fn()} />,
+        );
+
+        const box = screen.getByRole('dialog').firstElementChild as HTMLElement;
+        expect(box).toHaveClass('max-w-2xl', 'h-80vh');
+        expect(box).not.toHaveClass('max-w-4xl');
+
+        const titleInput = container.querySelector('input[name="title"]') as HTMLInputElement;
+        const shortcutInput = container.querySelector('input[name="shortcut"]') as HTMLInputElement;
+        expect(titleInput).toHaveClass('max-w-sm');
+        expect(shortcutInput.closest('.join')).toHaveClass('max-w-xs');
+
+        // The editor is still mounted with its own bounded height; only the
+        // dialog width and the two short inputs changed.
+        expect(screen.getByLabelText('Inhalt (HTML)')).toBeInTheDocument();
+    });
 });

@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { toSlug } from '../../logic/utils';
 import CheckboxGroup from '../components/CheckboxGroup';
 import ModalDialogShell from './ModalDialogShell';
+import { useGuardedClose } from './ModalConfirmContext';
 
 const createGallerySchema = () => z.object({
     name: z.string().min(1, t`Name ist erforderlich`),
@@ -61,7 +62,7 @@ export default function GalleryModal({ isOpen, onClose, onOpenGroupModal, availa
     const { showToast, confirm } = useUI();
     const { data: orgs, isLoading } = useSWR<Org[]>('/api/management/orgs', fetcher);
 
-    const { register, handleSubmit, reset, setValue, control, formState: { isSubmitting, dirtyFields } } = useForm<GalleryFormValues>({
+    const { register, handleSubmit, reset, setValue, control, formState: { isSubmitting, dirtyFields, isDirty } } = useForm<GalleryFormValues>({
         resolver: zodResolver(gallerySchema),
         defaultValues: {
             name: '', slug: '', type: 'delivery', is_public: false, visibility_intent: false, is_live: false, gallery_group_id: '', password: '', expires_at: '', org_ids: [], is_free_download: false, is_editorial_only: false, is_hidden: false, licensing_mode: '', volume_preset_id: ''
@@ -164,6 +165,13 @@ export default function GalleryModal({ isOpen, onClose, onOpenGroupModal, availa
         }
     };
 
+    // Switching to the group dialog also leaves this form: without the shared
+    // guard that button would be the fifth way to silently drop typed input.
+    const requestOpenGroupModal = useGuardedClose(() => {
+        onClose();
+        onOpenGroupModal();
+    }, isDirty);
+
     if (!isOpen) return null;
     if (isLoading) return <div className="flex justify-center p-8"><span className="loading loading-spinner loading-lg"></span></div>;
 
@@ -185,13 +193,14 @@ export default function GalleryModal({ isOpen, onClose, onOpenGroupModal, availa
             title={editingGallery ? <Trans>Galerie bearbeiten</Trans> : <Trans>Neue Galerie</Trans>}
             icon="mdi--image-multiple"
             onClose={onClose}
+            isDirty={isDirty}
             onDelete={editingGallery ? handleDelete : undefined}
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit(onSubmit)}
             maxWidth="2xl"
             scrollableBody
             secondaryAction={!editingGallery ? (
-                <button type="button" className="btn btn-xs btn-outline" onClick={() => { onClose(); onOpenGroupModal(); }}>
+                <button type="button" className="btn btn-xs btn-outline" onClick={requestOpenGroupModal}>
                     <Trans>Ordner / Meta-Galerie erstellen</Trans>
                 </button>
             ) : undefined}

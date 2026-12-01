@@ -78,7 +78,7 @@ interface Props {
 export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSave, defaultStatus, statusOptions }: Props) {
     "use no memo";
     const photoJobSchema = createPhotoJobSchema();
-    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<PhotoJobFormValues>({
+    const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<PhotoJobFormValues>({
         resolver: zodResolver(photoJobSchema),
         defaultValues: {
             title: '',
@@ -147,6 +147,7 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
             noValidate
             title={photoJob ? <Trans>Auftrag bearbeiten</Trans> : <Trans>Neuen Auftrag anlegen</Trans>}
             onClose={onClose}
+            isDirty={isDirty}
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit(onSubmit)}
             maxWidth="2xl"

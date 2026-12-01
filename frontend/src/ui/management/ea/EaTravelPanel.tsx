@@ -18,6 +18,7 @@ import {
     useEaTravelTrips,
     type EaTravelTrip,
 } from '../../../logic/eaTravelApi';
+import { useUI } from '../../components/UIContext';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -156,6 +157,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const [isSaving, setIsSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<number | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
+    // #212: the last calculation stays visible after an edit but is marked
+    // stale; saving a stale result is blocked until it is recalculated.
+    const [isStale, setIsStale] = useState(false);
+    const {confirm} = useUI();
     const {
         register,
         control,
@@ -180,12 +185,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const nightOwnReceipt = useWatch({control, name: 'nightOwnReceipt'});
     const nightReceiptNo = useWatch({control, name: 'nightReceiptNo'});
     const daysInput = useWatch({control, name: 'days'});
-    const businessTimeInput = useWatch({control, name: 'businessTimeMinutes'});
-    const privateTimeInput = useWatch({control, name: 'privateTimeMinutes'});
-    const actualDriveInput = useWatch({control, name: 'actualDriveCents'});
-    const actualNightInput = useWatch({control, name: 'actualNightCents'});
-    const hasTravelTimes = businessTimeInput.trim() !== '' || privateTimeInput.trim() !== '';
-    const hasActualCosts = actualDriveInput.trim() !== '' || actualNightInput.trim() !== '';
+    const businessTimeMinutes = useWatch({control, name: 'businessTimeMinutes'});
+    const privateTimeMinutes = useWatch({control, name: 'privateTimeMinutes'});
     const vehicle = vehicleInput === '' ? (vehicles[0]?.name ?? '') : vehicleInput;
     // #144: a vehicle that is not in `reference.vehicle_types` has no rate in
     // the catalogue. There is no silent fallback: the panel says so and blocks
@@ -193,6 +194,22 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const vehicleUnknown = reference !== undefined
         && (vehicles.length === 0 || (vehicleInput !== '' && !vehicles.some((entry) => entry.name === vehicleInput)));
     const isPrivate = purpose === 'Privat';
+    // #207: ONE documented priority for the business share, mirroring
+    // EaTravelController::compute / ::resolveBusinessShare on the server:
+    // 1. `Privat` always forces 0 % (EUE-073) — the field is not a required
+    //    input then, it only documents the value sent in the request.
+    // 2. With BOTH time fields filled the server derives the share from BT/PT
+    //    in the 5-% grid and overrides the posted value; the manual field is
+    //    locked and the result labels the value as derived.
+    // 3. Otherwise the manual field is the source. Purpose only supplies its
+    //    default (100/0); a single or empty time field never derives a share.
+    const hasBothTimes = businessTimeMinutes.trim() !== '' && privateTimeMinutes.trim() !== '';
+    const shareLocked = isPrivate || hasBothTimes;
+    const shareRuleText = isPrivate
+        ? t`Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt.`
+        : hasBothTimes
+            ? t`Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt.`
+            : t`Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster.`;
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const receiptNoValid = receiptNo.trim() !== '';
     const nightReceiptValid = !nightOwnReceipt
@@ -206,28 +223,68 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
             ? t`5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt.`
             : t`5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten.`;
     // The calculate button needs the trip facts, the save button additionally
-    // a receipt number (EUE-077); a disabled button blocks the request.
+    // a receipt number and a calculation that still matches the inputs (#212).
     const canCalculate = isValid && vehicle !== '' && !vehicleUnknown;
-    const canSave = canCalculate && receiptNoValid && nightReceiptValid;
+    const canSave = canCalculate && receiptNoValid && nightReceiptValid && !isStale;
 
-    // A changed input invalidates the displayed calculation: the guided flow is
-    // calculate → check → save, never "save what was shown before".
-    const clearOutcome = () => {
-        setResult(null);
+    // #212: a disabled button names the field or condition that blocks it.
+    // The labels are the German labels of the corresponding controls.
+    const fieldLabels: Record<keyof TravelFormValues, string> = {
+        vehicle: t`Fahrzeug`,
+        kilometres: t`Kilometer`,
+        passengers: t`Mitfahrer`,
+        country: t`Reiseziel`,
+        purpose: t`Reiseveranlassung`,
+        days: t`Tage`,
+        meals: t`Mahlzeiten`,
+        withReceipts: t`Belege vorhanden`,
+        businessShare: t`Betriebsanteil (%)`,
+        businessTimeMinutes: t`Betriebliche Zeit (Minuten)`,
+        privateTimeMinutes: t`Private Zeit (Minuten)`,
+        travelMinutes: t`Fahrtzeit (Minuten)`,
+        outboundReturn: t`Hin-/Rückfahrt`,
+        actualDriveCents: t`Tatsächliche Fahrtkosten (€)`,
+        actualNightCents: t`Tatsächliche Nächtigungskosten (€)`,
+        receiptNo: t`Belegnummer`,
+        nightOwnReceipt: t`Übernachtung mit eigenem Beleg`,
+        nightReceiptNo: t`Belegnummer Übernachtung`,
+    };
+    const invalidFields = Object.keys(errors) as Array<keyof TravelFormValues>;
+    const fieldBlocker = (name: keyof TravelFormValues) => {
+        const label = fieldLabels[name];
+        return t`Bitte ${label} prüfen.`;
+    };
+    const calculateBlockers = [
+        ...(vehicle === '' ? [t`Bitte ein Fahrzeug auswählen.`] : []),
+        ...(vehicleUnknown ? [t`Bitte ein im Katalog definiertes Transportmittel wählen.`] : []),
+        ...invalidFields.map(fieldBlocker),
+    ];
+    const saveBlockers = [
+        ...(isStale ? [t`Ergebnis veraltet: bitte neu berechnen.`] : []),
+        ...(!receiptNoValid ? [t`Bitte eine Belegnummer angeben.`] : []),
+        ...(!nightReceiptValid ? [t`Bitte eine eigene Belegnummer für die Übernachtung angeben.`] : []),
+        ...invalidFields.map(fieldBlocker),
+    ];
+
+    // #212: a changed input no longer discards the calculation silently. The
+    // result stays visible, is marked as outdated and cannot be saved until it
+    // has been recalculated — never "save the numbers shown before the edit".
+    const markStale = () => {
+        setIsStale(true);
         setError(null);
         setSaveError(null);
         setSaveMessage(null);
     };
 
-    const field = (name: TravelField) => register(name, {onChange: clearOutcome});
+    const field = (name: TravelField) => register(name, {onChange: markStale});
 
-    // #127: a private trip is never deductible — the share follows the purpose
-    // instead of being an independent input.
+    // #127/#207: a private trip is never deductible; purpose supplies the
+    // manual default (0 or 100) when no two time fields are filled.
     const purposeField = register('purpose', {
         onChange: (event) => {
             const privateTrip = event.target.value === 'Privat';
             setValue('businessShare', privateTrip ? '0' : '100', {shouldValidate: true});
-            clearOutcome();
+            markStale();
         },
     });
 
@@ -270,6 +327,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         setError(null);
         setSaveError(null);
         setSaveMessage(null);
+        setIsStale(false);
 
         try {
             const response = await calculateEaTravel(travelInput(values));
@@ -310,6 +368,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                     : null,
             });
             setResult(null);
+            setIsStale(false);
             resetField('receiptNo');
             resetField('nightReceiptNo');
             resetField('nightOwnReceipt');
@@ -322,6 +381,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         }
     };
 
+    // #207: the server returns a share for every calculation, but it is a
+    // *derived* share only when both time fields were sent. Showing it for a
+    // manual value would make the manual input look like a derived one.
+    const showDerivedShare = hasBothTimes && result?.business_share !== undefined;
     const derivedShare = result?.business_share === undefined ? null : String(result.business_share);
     const actualDriveLabel = result?.actual_drive_cents == null
         ? null
@@ -334,7 +397,19 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         if (deletingId !== null) return;
 
         const label = trip.receipt_no ?? `#${trip.id}`;
-        if (!window.confirm(t`Reise ${label} wirklich löschen?`)) return;
+        const amount = cents(trip.total_cents);
+        const tripMonth = trip.month ?? month;
+        const tripMonthLabel = EUR_MONTHS[tripMonth - 1] ?? String(tripMonth);
+        const tripYear = trip.year;
+        // #209: the styled project dialog replaces the native browser prompt
+        // and names the financially relevant facts before the deletion.
+        const confirmed = await confirm({
+            title: t`Reise löschen?`,
+            message: t`Soll die Reise ${label} mit ${amount} für ${tripMonthLabel} ${tripYear} wirklich gelöscht werden?`,
+            confirmText: t`Löschen`,
+            confirmColor: 'error',
+        });
+        if (!confirmed) return;
 
         setDeletingId(trip.id);
         setDeleteError(null);
@@ -358,337 +433,425 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         <Trans>Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung.</Trans>
                     </p>
 
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Fahrzeug</Trans></span>
-                            <select className="select select-bordered" {...field('vehicle')} required>
-                                {vehicles.map((entry) => (
-                                    <option key={entry.name} value={entry.name}>{entry.name}</option>
-                                ))}
-                            </select>
-                            {errors.vehicle && <span className="text-error-strong text-xs mt-1">{errors.vehicle.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Kilometer</Trans></span>
-                            <input
-                                type="number"
-                                min={0}
-                                className="input input-bordered"
-                                {...field('kilometres')}
-                                required
-                            />
-                            {errors.kilometres && <span className="text-error-strong text-xs mt-1">{errors.kilometres.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Mitfahrer</Trans></span>
-                            <input
-                                type="number"
-                                min={0}
-                                max={6}
-                                className="input input-bordered"
-                                {...field('passengers')}
-                            />
-                            {errors.passengers && <span className="text-error-strong text-xs mt-1">{errors.passengers.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Reiseziel</Trans></span>
-                            <select className="select select-bordered" {...field('country')} required>
-                                {countries.map((entry) => (
-                                    <option key={entry.country} value={entry.country}>{entry.country}</option>
-                                ))}
-                            </select>
-                            {errors.country && <span className="text-error-strong text-xs mt-1">{errors.country.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
-                            <select className="select select-bordered" {...purposeField} required>
-                                <option value="Geschäftlich"><Trans>Geschäftlich</Trans></option>
-                                <option value="Privat"><Trans>Privat</Trans></option>
-                            </select>
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Tage</Trans></span>
-                            <input
-                                type="number"
-                                min={1}
-                                max={366}
-                                className="input input-bordered"
-                                {...field('days')}
-                                required
-                            />
-                            {errors.days && <span className="text-error-strong text-xs mt-1">{errors.days.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Mahlzeiten</Trans></span>
-                            <select className="select select-bordered" {...field('meals')}>
-                                <option value="0"><Trans>keine</Trans></option>
-                                <option value="1"><Trans>eine</Trans></option>
-                                <option value="2"><Trans>zwei</Trans></option>
-                            </select>
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Belege vorhanden</Trans></span>
-                            <input
-                                type="checkbox"
-                                className="toggle toggle-primary mt-2"
-                                {...field('withReceipts')}
-                            />
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                            <input
-                                type="number"
-                                min={0}
-                                max={100}
-                                step={5}
-                                className={isPrivate ? 'input input-bordered bg-base-200' : 'input input-bordered'}
-                                {...field('businessShare')}
-                                readOnly={isPrivate}
-                                required
-                            />
-                            {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Betriebliche Zeit (Minuten)</Trans></span>
-                            <input
-                                type="number"
-                                min={0}
-                                className="input input-bordered"
-                                {...field('businessTimeMinutes')}
-                            />
-                            {errors.businessTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.businessTimeMinutes.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Private Zeit (Minuten)</Trans></span>
-                            <input
-                                type="number"
-                                min={0}
-                                className="input input-bordered"
-                                {...field('privateTimeMinutes')}
-                            />
-                            {errors.privateTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.privateTimeMinutes.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Fahrtzeit (Minuten)</Trans></span>
-                            <input
-                                type="number"
-                                min={0}
-                                className="input input-bordered"
-                                {...field('travelMinutes')}
-                            />
-                            {errors.travelMinutes && <span className="text-error-strong text-xs mt-1">{errors.travelMinutes.message}</span>}
-                        </label>
-                        <label className="label cursor-pointer justify-start gap-3 p-0 self-end">
-                            <input
-                                type="checkbox"
-                                className="checkbox checkbox-primary"
-                                {...field('outboundReturn')}
-                            />
-                            <span className="label-text"><Trans>Hin-/Rückfahrt</Trans></span>
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Tatsächliche Fahrtkosten (€)</Trans></span>
-                            <input
-                                type="text"
-                                inputMode="decimal"
-                                className="input input-bordered"
-                                {...field('actualDriveCents')}
-                            />
-                            {errors.actualDriveCents && <span className="text-error-strong text-xs mt-1">{errors.actualDriveCents.message}</span>}
-                        </label>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Tatsächliche Nächtigungskosten (€)</Trans></span>
-                            <input
-                                type="text"
-                                inputMode="decimal"
-                                className="input input-bordered"
-                                {...field('actualNightCents')}
-                            />
-                            {errors.actualNightCents && <span className="text-error-strong text-xs mt-1">{errors.actualNightCents.message}</span>}
-                        </label>
-                    </div>
-
-                    {hasActualCosts && (
-                        <p className="text-sm opacity-70 mt-3" data-testid="ea-travel-actual-costs-hint">
-                            <Trans>Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert.</Trans>
-                        </p>
-                    )}
-
-                    {hasTravelTimes && (
-                        <p className="text-sm opacity-70 mt-3" data-testid="ea-travel-time-hint">
-                            <Trans>Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab.</Trans>
-                        </p>
-                    )}
-
-                    {vehicleUnknown && (
-                        <div className="alert alert-warning mt-4" role="status" data-testid="ea-travel-vehicle-unknown">
-                            <span><Trans>Transportmittel ist im Katalog nicht definiert.</Trans></span>
+                    {/* #206: the 15 controls are grouped by what the user is
+                        describing. Each section keeps a four-column grid on
+                        desktop and one short column on mobile. */}
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-fahrt">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Fahrt</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Fahrzeug</Trans></span>
+                                <select className="select select-bordered" {...field('vehicle')} required>
+                                    {vehicles.map((entry) => (
+                                        <option key={entry.name} value={entry.name}>{entry.name}</option>
+                                    ))}
+                                </select>
+                                {errors.vehicle && <span className="text-error-strong text-xs mt-1">{errors.vehicle.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Kilometer</Trans></span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    className="input input-bordered"
+                                    {...field('kilometres')}
+                                    required
+                                />
+                                {errors.kilometres && <span className="text-error-strong text-xs mt-1">{errors.kilometres.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Mitfahrer</Trans></span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    max={6}
+                                    className="input input-bordered"
+                                    {...field('passengers')}
+                                />
+                                {errors.passengers && <span className="text-error-strong text-xs mt-1">{errors.passengers.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Reiseziel</Trans></span>
+                                <select className="select select-bordered" {...field('country')} required>
+                                    {countries.map((entry) => (
+                                        <option key={entry.country} value={entry.country}>{entry.country}</option>
+                                    ))}
+                                </select>
+                                {errors.country && <span className="text-error-strong text-xs mt-1">{errors.country.message}</span>}
+                            </label>
                         </div>
-                    )}
+                    </fieldset>
 
-                    {isPrivate && (
-                        <div className="alert alert-info mt-4" role="status" data-testid="ea-travel-private-hint">
-                            <span><Trans>Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %.</Trans></span>
-                        </div>
-                    )}
-
-                    <div className="mt-4">
-                        <button type="button" className="btn btn-primary btn-sm"
-                            onClick={() => void handleSubmit(calculate)()}
-                            disabled={!canCalculate || isLoading}>
-                            <Trans>Reisekosten berechnen</Trans>
-                        </button>
-                    </div>
-
-                    {error && (
-                        <div className="alert alert-error mt-4" role="alert">
-                            <span>{error}</span>
-                        </div>
-                    )}
-
-                    {result && (
-                        <div className="mt-6">
-                            {/* `data-testid` scope: the month overview above also
-                                renders euro amounts, and a bare text lookup for
-                                `50,00 €` in `<main>` also matches `250,00 €`
-                                because that string contains it (CI, Mobile
-                                EA/Public shard). The result group names which
-                                figure an assertion checks. */}
-                            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
-                                data-testid="ea-travel-result">
-                                <div>
-                                    <dt className="text-sm opacity-60"><Trans>Kilometergeld</Trans></dt>
-                                    <dd className="text-xl font-semibold" data-testid="ea-travel-kilometre">
-                                        {cents(result.kilometre_cents)}
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt className="text-sm opacity-60"><Trans>Tagesgeld</Trans></dt>
-                                    <dd className="text-xl font-semibold">{cents(result.day_cents)}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-sm opacity-60"><Trans>Nächtigung</Trans></dt>
-                                    <dd className="text-xl font-semibold">{cents(result.night_cents)}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-sm opacity-60"><Trans>Betrieblicher Anteil</Trans></dt>
-                                    <dd className="text-xl font-semibold text-primary">{cents(result.business_cents)}</dd>
-                                </div>
-                            </dl>
-                            <div className="mt-4 rounded-box border border-base-300 bg-base-200 px-4 py-3"
-                                role="status" data-testid="ea-travel-rule-status">
-                                <p className="text-sm">{ruleStatus}</p>
-                                {result.business_share !== undefined && (
-                                    <p className="text-sm" data-testid="ea-travel-derived-share">
-                                        <Trans>Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster).</Trans>
-                                    </p>
-                                )}
-                                {result.outbound_return === true && (
-                                    <p className="text-sm" data-testid="ea-travel-outbound-status">
-                                        <Trans>Hin-/Rückfahrt: kein Tagesgeld.</Trans>
-                                    </p>
-                                )}
-                                {actualDriveLabel !== null && (
-                                    <p className="text-sm" data-testid="ea-travel-actual-drive">
-                                        <Trans>Ist-Fahrtkosten: {actualDriveLabel}.</Trans>
-                                    </p>
-                                )}
-                                {actualNightLabel !== null && (
-                                    <p className="text-sm" data-testid="ea-travel-actual-night">
-                                        <Trans>Ist-Nächtigungskosten: {actualNightLabel}.</Trans>
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                    )}
-
-                    {result && (
-                        <div className="mt-6 border-t border-base-300 pt-4">
-                            <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
-                            <p className="text-sm opacity-70 mt-1">
-                                <Trans>Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben.</Trans>
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-aufenthalt">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Aufenthalt</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                            <div className="flex flex-col">
                                 <label className="form-control">
-                                    <span className="label-text"><Trans>Belegnummer</Trans></span>
+                                    <span className="label-text"><Trans>Tage</Trans></span>
                                     <input
-                                        type="text"
+                                        type="number"
+                                        min={1}
+                                        max={366}
                                         className="input input-bordered"
-                                        maxLength={64}
-                                        aria-label={t`Belegnummer`}
-                                        {...register('receiptNo')}
+                                        {...field('days')}
                                         required
                                     />
-                                    {!receiptNoValid && (
-                                        <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-receipt-error">
-                                            <Trans>Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden.</Trans>
-                                        </span>
-                                    )}
-                                    {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                                    {errors.days && <span className="text-error-strong text-xs mt-1">{errors.days.message}</span>}
                                 </label>
-
-                                {result.night_cents > 0 && (
-                                    <div className="rounded-box border border-base-300 bg-base-200 p-3 md:col-span-2">
-                                        <label className="label cursor-pointer justify-start gap-3 p-0">
-                                            <input
-                                                type="checkbox"
-                                                className="checkbox checkbox-primary"
-                                                {...register('nightOwnReceipt', {
-                                                    onChange: (event) => {
-                                                        if (!event.target.checked) setValue('nightReceiptNo', '');
-                                                    },
-                                                })}
-                                            />
-                                            <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
-                                        </label>
-                                        <p className="text-xs opacity-70 mt-1">
-                                            <Trans>Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise.</Trans>
-                                        </p>
-                                        {nightOwnReceipt && (
-                                            <label className="form-control mt-3">
-                                                <span className="label-text"><Trans>Belegnummer Übernachtung</Trans></span>
-                                                <input
-                                                    type="text"
-                                                    className="input input-bordered"
-                                                    maxLength={64}
-                                                    aria-label={t`Belegnummer Übernachtung`}
-                                                    {...register('nightReceiptNo')}
-                                                    required
-                                                />
-                                                {!nightReceiptValid && (
-                                                    <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-night-receipt-error">
-                                                        <Trans>Bitte eine eigene Belegnummer für die Übernachtung angeben.</Trans>
-                                                    </span>
-                                                )}
-                                                {errors.nightReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.nightReceiptNo.message}</span>}
-                                            </label>
-                                        )}
-                                    </div>
-                                )}
+                                {/* #208: the cap belongs to the field that causes
+                                    it, not only to the card header or the result. */}
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Tagesgeld für 5 Tage, Nächtigung für 15 Nächte.</Trans>
+                                </span>
                             </div>
+                            <div className="flex flex-col">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Mahlzeiten</Trans></span>
+                                    <select className="select select-bordered" {...field('meals')}>
+                                        <option value="0"><Trans>keine</Trans></option>
+                                        <option value="1"><Trans>eine</Trans></option>
+                                        <option value="2"><Trans>zwei</Trans></option>
+                                    </select>
+                                </label>
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Die Anzahl der Mahlzeiten kürzt das Tagesgeld.</Trans>
+                                </span>
+                            </div>
+                            <div className="flex flex-col">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Belege vorhanden</Trans></span>
+                                    <input
+                                        type="checkbox"
+                                        className="toggle toggle-primary mt-2"
+                                        {...field('withReceipts')}
+                                    />
+                                </label>
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale.</Trans>
+                                </span>
+                            </div>
+                            <div className="self-end flex flex-col">
+                                <label className="label cursor-pointer justify-start gap-3 p-0">
+                                    <input
+                                        type="checkbox"
+                                        className="checkbox checkbox-primary"
+                                        {...field('outboundReturn')}
+                                    />
+                                    <span className="label-text"><Trans>Hin-/Rückfahrt</Trans></span>
+                                </label>
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Für Hin-/Rückfahrt entfällt das Tagesgeld.</Trans>
+                                </span>
+                            </div>
+                        </div>
+                    </fieldset>
 
-                            {saveError && (
-                                <div className="alert alert-error mt-4" role="alert">
-                                    <span>{saveError}</span>
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-share">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Betriebsanteil und Zeiten</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
+                                <select className="select select-bordered" {...purposeField} required>
+                                    <option value="Geschäftlich"><Trans>Geschäftlich</Trans></option>
+                                    <option value="Privat"><Trans>Privat</Trans></option>
+                                </select>
+                            </label>
+                            <div className="flex flex-col">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        step={5}
+                                        className={shareLocked ? 'input input-bordered bg-base-200' : 'input input-bordered'}
+                                        {...field('businessShare')}
+                                        readOnly={shareLocked}
+                                        required={!isPrivate}
+                                        aria-describedby="ea-travel-share-rule"
+                                    />
+                                    {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                                </label>
+                                <span id="ea-travel-share-rule" className="text-xs opacity-70 mt-1" data-testid="ea-travel-share-rule">
+                                    {shareRuleText}
+                                </span>
+                            </div>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Betriebliche Zeit (Minuten)</Trans></span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    className="input input-bordered"
+                                    {...field('businessTimeMinutes')}
+                                />
+                                {errors.businessTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.businessTimeMinutes.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Private Zeit (Minuten)</Trans></span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    className="input input-bordered"
+                                    {...field('privateTimeMinutes')}
+                                />
+                                {errors.privateTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.privateTimeMinutes.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Fahrtzeit (Minuten)</Trans></span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    className="input input-bordered"
+                                    {...field('travelMinutes')}
+                                />
+                                {errors.travelMinutes && <span className="text-error-strong text-xs mt-1">{errors.travelMinutes.message}</span>}
+                            </label>
+                            {/* #208: both derivations are explained next to the
+                                fields that trigger them, before any input. */}
+                            <div className="md:col-span-4">
+                                <p className="text-xs opacity-70" data-testid="ea-travel-time-hint">
+                                    <Trans>Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab.</Trans>
+                                </p>
+                            </div>
+                            {isPrivate && (
+                                <div className="md:col-span-4">
+                                    <div className="alert alert-info" role="status" data-testid="ea-travel-private-hint">
+                                        <span><Trans>Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %.</Trans></span>
+                                    </div>
                                 </div>
                             )}
+                        </div>
+                    </fieldset>
 
-                            <div className="mt-4 flex items-center gap-3">
-                                <button type="button" className="btn btn-primary btn-sm"
-                                    onClick={() => void handleSubmit(save)()}
-                                    disabled={!canSave || isSaving}>
-                                    <Trans>Reise speichern</Trans>
-                                </button>
-                                {isSaving && <span className="loading loading-spinner loading-sm" role="status"/>}
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-actual-costs">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Optionale Ist-Kosten</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Tatsächliche Fahrtkosten (€)</Trans></span>
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    className="input input-bordered"
+                                    {...field('actualDriveCents')}
+                                />
+                                {errors.actualDriveCents && <span className="text-error-strong text-xs mt-1">{errors.actualDriveCents.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Tatsächliche Nächtigungskosten (€)</Trans></span>
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    className="input input-bordered"
+                                    {...field('actualNightCents')}
+                                />
+                                {errors.actualNightCents && <span className="text-error-strong text-xs mt-1">{errors.actualNightCents.message}</span>}
+                            </label>
+                            <div className="md:col-span-4">
+                                <p className="text-xs opacity-70 mt-3" data-testid="ea-travel-actual-costs-hint">
+                                    <Trans>Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert.</Trans>
+                                </p>
                             </div>
                         </div>
-                    )}
+                    </fieldset>
 
-                    {saveMessage && (
-                        <div className="alert alert-success mt-4" role="status">
-                            <span>{saveMessage}</span>
+                    {/* #206: Berechnung, Ergebnis und Speichern gehören
+                        zusammen und stehen am Ende der kompakten Abschnitte. */}
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-beleg">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Beleg und Speichern</Trans></legend>
+                        {vehicleUnknown && (
+                            <div className="alert alert-warning mt-2" role="status" data-testid="ea-travel-vehicle-unknown">
+                                <span><Trans>Transportmittel ist im Katalog nicht definiert.</Trans></span>
+                            </div>
+                        )}
+
+                        <div className="mt-2">
+                            <button type="button" className="btn btn-primary btn-sm"
+                                onClick={() => void handleSubmit(calculate)()}
+                                disabled={!canCalculate || isLoading}
+                                aria-describedby={calculateBlockers.length > 0 ? 'ea-travel-calculate-blocker' : undefined}>
+                                <Trans>Reisekosten berechnen</Trans>
+                            </button>
+                            {calculateBlockers.length > 0 && (
+                                <p className="text-xs text-error-strong mt-1" id="ea-travel-calculate-blocker"
+                                    role="status" data-testid="ea-travel-calculate-blocker">
+                                    {calculateBlockers.join(' ')}
+                                </p>
+                            )}
                         </div>
-                    )}
+
+                        {error && (
+                            <div className="alert alert-error mt-4" role="alert">
+                                <span>{error}</span>
+                            </div>
+                        )}
+
+                        {result && (
+                            <div className="mt-6">
+                                {/* #212: the calculation remains visible after an
+                                    edit. Its warning and the disabled save button
+                                    say that it no longer matches the inputs. */}
+                                {isStale && (
+                                    <div className="alert alert-warning" role="status" data-testid="ea-travel-stale">
+                                        <span><Trans>Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen, bevor Sie speichern.</Trans></span>
+                                    </div>
+                                )}
+                                {/* `data-testid` scope: the month overview above also
+                                    renders euro amounts, and a bare text lookup for
+                                    `50,00 €` in `<main>` also matches `250,00 €`
+                                    because that string contains it (CI, Mobile
+                                    EA/Public shard). The result group names which
+                                    figure an assertion checks. */}
+                                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
+                                    data-testid="ea-travel-result">
+                                    <div>
+                                        <dt className="text-sm opacity-60"><Trans>Kilometergeld</Trans></dt>
+                                        <dd className="text-xl font-semibold" data-testid="ea-travel-kilometre">
+                                            {cents(result.kilometre_cents)}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-sm opacity-60"><Trans>Tagesgeld</Trans></dt>
+                                        <dd className="text-xl font-semibold">{cents(result.day_cents)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-sm opacity-60"><Trans>Nächtigung</Trans></dt>
+                                        <dd className="text-xl font-semibold">{cents(result.night_cents)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-sm opacity-60"><Trans>Gesamtbetrag der Reise</Trans></dt>
+                                        <dd className="text-xl font-semibold" data-testid="ea-travel-total">
+                                            {cents(result.total_cents)}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-sm opacity-60"><Trans>Betrieblicher Anteil</Trans></dt>
+                                        <dd className="text-xl font-semibold text-primary">{cents(result.business_cents)}</dd>
+                                    </div>
+                                </dl>
+                                <div className="mt-4 rounded-box border border-base-300 bg-base-200 px-4 py-3"
+                                    role="status" data-testid="ea-travel-rule-status">
+                                    <p className="text-sm">{ruleStatus}</p>
+                                    {showDerivedShare && (
+                                        <p className="text-sm" data-testid="ea-travel-derived-share">
+                                            <Trans>Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster).</Trans>
+                                        </p>
+                                    )}
+                                    {result.outbound_return === true && (
+                                        <p className="text-sm" data-testid="ea-travel-outbound-status">
+                                            <Trans>Hin-/Rückfahrt: kein Tagesgeld.</Trans>
+                                        </p>
+                                    )}
+                                    {actualDriveLabel !== null && (
+                                        <p className="text-sm" data-testid="ea-travel-actual-drive">
+                                            <Trans>Ist-Fahrtkosten: {actualDriveLabel}.</Trans>
+                                        </p>
+                                    )}
+                                    {actualNightLabel !== null && (
+                                        <p className="text-sm" data-testid="ea-travel-actual-night">
+                                            <Trans>Ist-Nächtigungskosten: {actualNightLabel}.</Trans>
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {result && (
+                            <div className="mt-6 border-t border-base-300 pt-4">
+                                <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
+                                <p className="text-sm opacity-70 mt-1">
+                                    <Trans>Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben.</Trans>
+                                </p>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                                    <div className="flex flex-col">
+                                        <label className="form-control">
+                                            <span className="label-text"><Trans>Belegnummer</Trans></span>
+                                            <input
+                                                type="text"
+                                                className="input input-bordered"
+                                                maxLength={64}
+                                                aria-label={t`Belegnummer`}
+                                                {...register('receiptNo')}
+                                            />
+                                        </label>
+                                        {/* #212: no pre-touched red error. An empty
+                                            number is explained at the disabled
+                                            save button instead. */}
+                                        <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
+                                            <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg.</Trans>
+                                        </span>
+                                        {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                                    </div>
+
+                                    {result.night_cents > 0 && (
+                                        <div className="rounded-box border border-base-300 bg-base-200 p-3 md:col-span-2">
+                                            <label className="label cursor-pointer justify-start gap-3 p-0">
+                                                <input
+                                                    type="checkbox"
+                                                    className="checkbox checkbox-primary"
+                                                    {...register('nightOwnReceipt', {
+                                                        onChange: (event) => {
+                                                            if (!event.target.checked) setValue('nightReceiptNo', '');
+                                                        },
+                                                    })}
+                                                />
+                                                <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
+                                            </label>
+                                            <p className="text-xs opacity-70 mt-1" data-testid="ea-travel-night-own-receipt-hint">
+                                                <Trans>Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise.</Trans>
+                                            </p>
+                                            {nightOwnReceipt && (
+                                                <label className="form-control mt-3">
+                                                    <span className="label-text"><Trans>Belegnummer Übernachtung</Trans></span>
+                                                    <input
+                                                        type="text"
+                                                        className="input input-bordered"
+                                                        maxLength={64}
+                                                        aria-label={t`Belegnummer Übernachtung`}
+                                                        {...register('nightReceiptNo')}
+                                                        required
+                                                    />
+                                                    {!nightReceiptValid && (
+                                                        <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-night-receipt-error">
+                                                            <Trans>Bitte eine eigene Belegnummer für die Übernachtung angeben.</Trans>
+                                                        </span>
+                                                    )}
+                                                    {errors.nightReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.nightReceiptNo.message}</span>}
+                                                </label>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {saveError && (
+                                    <div className="alert alert-error mt-4" role="alert">
+                                        <span>{saveError}</span>
+                                    </div>
+                                )}
+
+                                <div className="mt-4 flex items-center gap-3">
+                                    <button type="button" className="btn btn-primary btn-sm"
+                                        onClick={() => void handleSubmit(save)()}
+                                        disabled={!canSave || isSaving}
+                                        aria-describedby={saveBlockers.length > 0 ? 'ea-travel-save-blocker' : undefined}>
+                                        <Trans>Reise speichern</Trans>
+                                    </button>
+                                    {saveBlockers.length > 0 && (
+                                        <p className="text-xs text-error-strong" id="ea-travel-save-blocker"
+                                            role="status" data-testid="ea-travel-save-blocker">
+                                            {saveBlockers.join(' ')}
+                                        </p>
+                                    )}
+                                    {isSaving && <span className="loading loading-spinner loading-sm" role="status"/>}
+                                </div>
+                            </div>
+                        )}
+
+                        {saveMessage && (
+                            <div className="alert alert-success mt-4" role="status">
+                                <span>{saveMessage}</span>
+                            </div>
+                        )}
+                    </fieldset>
                 </div>
             </div>
 

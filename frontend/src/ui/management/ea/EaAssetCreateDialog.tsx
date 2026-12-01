@@ -15,6 +15,7 @@ import {
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaDepreciationPanel from './EaDepreciationPanel';
+import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
 type EaAssetScope = 'business' | 'nutzungseinlage';
 
@@ -403,7 +404,7 @@ export default function EaAssetCreateDialog({
                             ) : isBuilding ? (
                                 <Trans>Gebäude werden linear mit dem gewählten Jahressatz abgeschrieben; der Satz bestimmt die Abschreibungsdauer.</Trans>
                             ) : (
-                                <Trans>Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort.</Trans>
+                                <MovableAssetDepreciationHint />
                             )}
                         </span>
                     </label>

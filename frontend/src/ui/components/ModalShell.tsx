@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { type KeyboardEvent, type ReactNode, type RefObject, useId } from 'react';
 import { isTopmostTrapContainer, useFocusTrap } from '../../logic/useFocusTrap';
+import { useGuardedClose } from './ModalConfirmContext';
 
 /**
  * The accessibility contract for every dialog in this app, with no opinion
@@ -28,6 +29,18 @@ interface ModalShellProps {
     title: ReactNode;
     icon?: string;
     onClose: () => void;
+    /**
+     * Opt-in dirty check for every dismissal path this shell owns: Escape, the
+     * native cancel event, the backdrop and the labelled header button.
+     *
+     * Default `false` on purpose: most dialogs here are viewers and must keep
+     * closing immediately. A dialog with an editable form passes its form's
+     * `formState.isDirty`; then all four paths ask the one global confirmation
+     * dialog before discarding, and a rejection leaves the values untouched.
+     * The confirmation itself is opt-in too — see `useModalConfirm` — so a
+     * shell rendered outside `UIProvider` keeps its old close behaviour.
+     */
+    isDirty?: boolean;
     modalRef?: RefObject<HTMLDialogElement | null>;
     /**
      * The box width, as a two-state choice: daisyUI's own `.modal-box` default
@@ -201,6 +214,7 @@ export default function ModalShell({
     title,
     icon,
     onClose,
+    isDirty = false,
     modalRef,
     maxWidth = 'default',
     secondaryAction,
@@ -234,6 +248,7 @@ export default function ModalShell({
     const titleId = useId();
     const internalRef = useFocusTrap<HTMLDialogElement>(true, { containerRef: modalRef });
     const resolvedRef = modalRef ?? internalRef;
+    const requestClose = useGuardedClose(onClose, isDirty);
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
         if (event.key !== 'Escape') return;
@@ -242,7 +257,7 @@ export default function ModalShell({
         // innermost trap may respond.
         if (!isTopmostTrapContainer(event.currentTarget)) return;
         event.preventDefault();
-        onClose();
+        requestClose();
     };
 
     // Bounded layout: the body takes whatever height the box has left and
@@ -308,14 +323,14 @@ export default function ModalShell({
             onCancel={(event) => {
                 if (!isTopmostTrapContainer(event.currentTarget)) return;
                 event.preventDefault();
-                onClose();
+                requestClose();
             }}
         >
             <div className={`modal-box relative ${widthClass}`} data-testid={testId}>
                 <button
                     type="button"
                     className="btn btn-circle btn-ghost absolute right-2 top-2"
-                    onClick={onClose}
+                    onClick={requestClose}
                     aria-label={t`Schließen`}
                 >
                     <span aria-hidden="true">✕</span>
@@ -338,7 +353,7 @@ export default function ModalShell({
 
                 {body}
             </div>
-            <div className="modal-backdrop" aria-hidden="true" onClick={onClose}></div>
+            <div className="modal-backdrop" aria-hidden="true" onClick={requestClose}></div>
         </dialog>
     );
 }

@@ -65,6 +65,15 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByText('Abschreibung: 7 Jahre')).toBeVisible();
     });
 
+    // UX-A02 (#216): keine pauschale Sofortabschreibung für bewegliche Güter.
+    it('nennt bei beweglichen Gütern die echte GWG-Bedingung und keine pauschale Sofortabschreibung (#216)', () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).getByText('Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen.')).toBeVisible();
+        expect(within(dialog).queryByText('Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort.')).not.toBeInTheDocument();
+    });
+
     // #158: Die Vorbelegung nutzt das deutsche Dezimalkomma (wie die gerenderte
     // Geldspalte); derselbe Text muss beim Speichern wieder exakt die ganzen Cent
     // ergeben, aus denen er entstanden ist (299,12 € ↔ 29912 Cent).

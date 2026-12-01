@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { useUI } from '../../components/UIContext';
 import { formatEuro } from '../../../logic/formatCurrency';
 import {
     assignEaAssetToGroup,
@@ -49,6 +50,7 @@ const INITIAL: GroupFormValues = {
 export default function EaAssetGroupsPanel() {
     const groups = useEaAssetGroups();
     const assets = useEaAssets();
+    const { confirm } = useUI();
     const [message, setMessage] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
     const [busyId, setBusyId] = useState<number | null>(null);
@@ -136,7 +138,18 @@ export default function EaAssetGroupsPanel() {
         }
     };
 
-    const remove = async (group: {id: number}) => {
+    const remove = async (group: {id: number; name: string; asset_ids: number[]}) => {
+        const name = group.name;
+        const memberCount = group.asset_ids.length;
+        // UX-G01 (#218): eine Abrechnungseinheit samt Mitgliedschaften darf
+        // nicht mit einem einzigen Klick verschwinden. Abbrechen ändert nichts.
+        const confirmed = await confirm({
+            title: t`Gruppe löschen?`,
+            message: t`Soll die Gruppe ${name} wirklich gelöscht werden? Sie enthält ${memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet.`,
+            confirmText: t`Löschen`,
+            confirmColor: 'error',
+        });
+        if (!confirmed) return;
         setBusyId(group.id);
         setMessage(null);
         try {

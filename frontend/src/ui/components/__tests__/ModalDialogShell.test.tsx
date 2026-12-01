@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useRef, useState } from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../test-setup';
 import ModalDialogShell from '../ModalDialogShell';
+import UIProvider from '../UIProvider';
 
 function renderDialog(onClose = vi.fn(), props: Partial<React.ComponentProps<typeof ModalDialogShell>> = {}) {
     const result = renderWithProviders(
@@ -332,5 +333,32 @@ describe('ModalDialogShell', () => {
         // through the left-hand placeholder.
         expect(screen.getByRole('button', { name: 'Speichern' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeInTheDocument();
+    });
+
+    it('routes the footer cancel button through the same dirty guard as the shell', async () => {
+        // UX-M01: a form dialog has four ways out, and the footer is the one
+        // ModalShell does not own. Both use one guard so none discards silent.
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        renderWithProviders(
+            <UIProvider>
+                <ModalDialogShell
+                    title="Galerie bearbeiten"
+                    onClose={onClose}
+                    isDirty
+                    isSubmitting={false}
+                    onSubmit={(event) => event.preventDefault()}
+                >
+                    <p>Inhalt</p>
+                </ModalDialogShell>
+            </UIProvider>,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+        const confirm = await screen.findByRole('dialog', { name: 'Ungespeicherte Änderungen' });
+        expect(onClose).not.toHaveBeenCalled();
+
+        await user.click(within(confirm).getByRole('button', { name: 'Verwerfen' }));
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     });
 });

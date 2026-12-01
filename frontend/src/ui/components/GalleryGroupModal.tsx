@@ -42,7 +42,7 @@ export default function GalleryGroupModal({ isOpen, onClose, availableGroups, ed
     const { showToast, confirm } = useUI();
     const { data: orgs, isLoading } = useSWR<Org[]>('/api/management/orgs', fetcher);
 
-    const { register, handleSubmit, reset, setValue, formState: { isSubmitting, dirtyFields } } = useForm<GroupFormValues>({
+    const { register, handleSubmit, reset, setValue, formState: { isSubmitting, dirtyFields, isDirty } } = useForm<GroupFormValues>({
         resolver: zodResolver(groupSchema),
         defaultValues: { name: '', slug: '', is_public: 'null', parent_id: '', is_free_download: false, is_editorial_only: false, is_hidden: false }
     });
@@ -130,6 +130,7 @@ export default function GalleryGroupModal({ isOpen, onClose, availableGroups, ed
         <ModalDialogShell
             title={editingGroup ? <Trans>Meta-Galerie bearbeiten</Trans> : <Trans>Neue Meta-Galerie erstellen</Trans>}
             onClose={onClose}
+            isDirty={isDirty}
             onDelete={editingGroup ? handleDelete : undefined}
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit(onSubmit)}

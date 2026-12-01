@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../test-setup';
 import ModalShell from '../ModalShell';
+import UIProvider from '../UIProvider';
 // The stylesheet as text: the dynamic cap is a CSS property, and a test that
 // reads the rule is the only way to see it (see the test below).
 import indexCss from '../../../index.css?raw';
@@ -645,5 +646,89 @@ describe('ModalShell', () => {
 
         const box = screen.getByRole('dialog').firstElementChild as HTMLElement;
         expect(Array.from(box.classList)).toEqual(['modal-box', 'relative', 'max-w-4xl']);
+    });
+});
+
+/**
+ * UX-M01 — the dirty check belongs to the shell, not to each form dialog, so
+ * all dismissal paths are covered by one contract. The confirmation is the
+ * real global one from `UIProvider`; a shell without that provider keeps the
+ * old immediate close (see the other tests in this file).
+ */
+describe('ModalShell dirty check', () => {
+    function renderDirtyShell(isDirty: boolean) {
+        const onClose = vi.fn();
+        const result = renderWithProviders(
+            <UIProvider>
+                <ModalShell title="Projekt" onClose={onClose} isDirty={isDirty}>
+                    <label>
+                        Kundenname
+                        <input data-testid="customer-name" />
+                    </label>
+                </ModalShell>
+            </UIProvider>,
+        );
+        return { onClose, ...result };
+    }
+
+    const dismissals: Array<[string, (dialog: HTMLElement) => void]> = [
+        ['Escape', (dialog) => fireEvent.keyDown(dialog, { key: 'Escape' })],
+        ['the native cancel event', (dialog) => fireEvent(dialog, new Event('cancel', { cancelable: true }))],
+        ['the backdrop', () => fireEvent.click(document.querySelector('.modal-backdrop') as HTMLElement)],
+        ['the header close button', () => fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))],
+    ];
+
+    it.each(dismissals)('asks before discarding dirty input on %s; cancelling keeps the values', async (_path, dismiss) => {
+        const user = userEvent.setup();
+        const { onClose } = renderDirtyShell(true);
+        await user.type(screen.getByTestId('customer-name'), 'Max Mustermann');
+
+        dismiss(screen.getByRole('dialog', { name: 'Projekt' }));
+
+        const confirm = await screen.findByRole('dialog', { name: 'Ungespeicherte Änderungen' });
+        expect(confirm).toHaveTextContent('Möchtest du die eingegebenen Daten wirklich verwerfen?');
+        expect(onClose).not.toHaveBeenCalled();
+
+        await user.click(within(confirm).getByRole('button', { name: 'Abbrechen' }));
+
+        expect(screen.queryByRole('dialog', { name: 'Ungespeicherte Änderungen' })).not.toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Projekt' })).toBeInTheDocument();
+        expect(screen.getByTestId('customer-name')).toHaveValue('Max Mustermann');
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it.each(dismissals)('closes immediately when clean on %s', (_path, dismiss) => {
+        const { onClose } = renderDirtyShell(false);
+
+        dismiss(screen.getByRole('dialog', { name: 'Projekt' }));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog', { name: 'Ungespeicherte Änderungen' })).not.toBeInTheDocument();
+    });
+
+    it('closes the dialog after the user confirms the discard', async () => {
+        const user = userEvent.setup();
+        const { onClose } = renderDirtyShell(true);
+        await user.type(screen.getByTestId('customer-name'), 'Max Mustermann');
+
+        await user.click(screen.getByRole('button', { name: 'Schließen' }));
+        const confirm = await screen.findByRole('dialog', { name: 'Ungespeicherte Änderungen' });
+        await user.click(within(confirm).getByRole('button', { name: 'Verwerfen' }));
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not require a UIProvider for a dialog that does not opt in', () => {
+        // The 28 other dialogs render through this shell without a provider in
+        // their unit tests; the optional bridge keeps them renderable.
+        const onClose = vi.fn();
+        renderWithProviders(
+            <ModalShell title="Historie" onClose={onClose}>
+                <p>Nur Text</p>
+            </ModalShell>,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });

@@ -29,7 +29,7 @@ interface Props {
 export default function ProductModal({ isOpen, onClose, editingProduct: product, onSave }: Props) {
     "use no memo";
     const productSchema = createProductSchema();
-    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<ProductFormValues>({
+    const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<ProductFormValues>({
         resolver: zodResolver(productSchema)
     });
 
@@ -61,6 +61,7 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
             title={product ? <Trans>Katalog-Eintrag bearbeiten</Trans> : <Trans>Neuen Eintrag anlegen</Trans>}
             icon="mdi--package-variant-closed"
             onClose={onClose}
+            isDirty={isDirty}
             // No delete action for an existing entry, so no `onDelete` and the
             // shell renders no delete button. The edit session is `product`, an
             // unrelated value. See TextSnippetModal.

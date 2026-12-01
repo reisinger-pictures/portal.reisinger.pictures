@@ -87,6 +87,45 @@ test.describe('Projekte-Board (Admin)', () => {
         await expect(page.locator('main').getByText(clientName, { exact: false }).first()).toBeVisible();
     });
 
+    test('Projekt-Dialog verwirft Eingaben erst nach Bestätigung (Escape)', { tag: ['@regression', '@feature:ux-m01'] }, async ({ page }) => {
+        const { kanban } = await setup(page, admin);
+        const clientName = `Dirty Projekt ${Math.random().toString(36).substring(2, 8)}`;
+        const main = page.locator('main');
+        const modal = main.locator('.modal-open');
+        const confirmModal = page.locator('.modal-global');
+        const clientNameField = () => modal.locator('.form-control:has-text("Kundenname")').first().locator('input').first();
+
+        await kanban.openCreateModal('Anfrage', 'Neues Projekt');
+        await clientNameField().fill(clientName);
+
+        // Abbrechen im Bestätigungsdialog: das Projekt-Dialog bleibt mit allen
+        // Eingaben offen, statt sie still zu verwerfen.
+        await page.keyboard.press('Escape');
+        await expect(confirmModal).toBeVisible();
+        await expect(confirmModal).toContainText('Ungespeicherte Änderungen');
+        await confirmModal.getByRole('button', { name: 'Abbrechen' }).click();
+        await expect(confirmModal).toHaveCount(0);
+        await expect(modal).toBeVisible();
+        await expect(clientNameField()).toHaveValue(clientName);
+
+        // Verwerfen: der Dialog schließt und ein neuer Dialog startet leer.
+        // Fokus bewusst wieder ins Eingabefeld setzen, damit Escape sicher beim
+        // Projekt-Dialog ankommt, auch wenn der Bestätigungsdialog ihn gerade
+        // zurückgegeben hat.
+        await clientNameField().click();
+        await page.keyboard.press('Escape');
+        await expect(confirmModal).toBeVisible();
+        await confirmModal.getByRole('button', { name: 'Verwerfen' }).click();
+        await expect(modal).toHaveCount(0);
+
+        await kanban.openCreateModal('Anfrage', 'Neues Projekt');
+        await expect(clientNameField()).toHaveValue('');
+        await clientNameField().fill(clientName);
+        await submitAndAwaitCreate(kanban);
+        await expect(page.locator('.toast')).toContainText('Projekt angelegt');
+        await expect(page.locator('main').getByText(clientName, { exact: false }).first()).toBeVisible();
+    });
+
     test('Admin löscht ein Projekt mit Bestätigung', { tag: ['@regression', '@feature:kanban'] }, async ({ page }) => {
         const { kanban } = await setup(page, admin);
         const clientName = `Lösch Projekt ${Math.random().toString(36).substring(2, 8)}`;

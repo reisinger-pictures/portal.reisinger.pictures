@@ -73,7 +73,9 @@ export default function TextSnippetModal({ isOpen, onClose, editingSnippet: snip
             // `h-80vh` is this dialog's own height, unchanged: the shell adds
             // `max-h-90vh flex flex-col` alongside it and 80vh is the tighter
             // of the two, so the box is exactly as tall as it always was.
-            boxClassName="max-w-4xl h-80vh"
+            // #225: two single-line fields do not need 4xl; 2xl matches
+            // ProjectModal/CustomerModal and keeps the editor comfortable.
+            boxClassName="max-w-2xl h-80vh"
             // The only bounded form layout this dialog had was hand-rolled:
             // a fixed-height box, a `flex-1` form and a `flex-1` region for
             // the editor. `scrollableBody` is that layout, expressed through
@@ -86,12 +88,12 @@ export default function TextSnippetModal({ isOpen, onClose, editingSnippet: snip
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                     <div className="form-control">
                         <label className="label"><span className="label-text font-bold"><Trans>Titel (Intern)</Trans></span></label>
-                        <input required type="text" {...register('title')} className={`input input-bordered ${errors.title ? 'input-error' : ''}`} />
+                        <input required type="text" {...register('title')} className={`input input-bordered max-w-sm ${errors.title ? 'input-error' : ''}`} />
                         {errors.title && <span className="text-error text-xs mt-1">{errors.title.message}</span>}
                     </div>
                     <div className="form-control">
                         <label className="label"><span className="label-text font-bold"><Trans>Kürzel (Shortcut)</Trans></span></label>
-                        <div className="join w-full">
+                        <div className="join w-full max-w-xs">
                             <span className="btn no-animation join-item bg-base-300 border-base-300 font-mono opacity-70">/</span>
                             <input type="text" required {...register('shortcut')} className={`input input-bordered join-item w-full font-mono lowercase ${errors.shortcut ? 'input-error' : ''}`} />
                         </div>

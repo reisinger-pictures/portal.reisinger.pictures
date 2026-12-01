@@ -24,7 +24,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreate }: Props) {
     const { showToast } = useUI();
     const userSchema = createUserSchema();
 
-    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<UserFormValues>({
+    const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<UserFormValues>({
         resolver: zodResolver(userSchema)
     });
 
@@ -63,6 +63,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreate }: Props) {
             // cancel button all through this one prop, so all four discard the
             // cancelled invitation exactly as the hand-rolled handlers did.
             onClose={handleClose}
+            isDirty={isDirty}
             // This dialog only ever creates a user; there is no delete action
             // for an existing record, so there is no `onDelete` and the shell
             // renders no delete button.

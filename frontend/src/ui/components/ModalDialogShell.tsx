@@ -2,11 +2,17 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type ReactNode, type RefObject } from 'react';
 import ModalShell from './ModalShell';
+import { useGuardedClose } from './ModalConfirmContext';
 
 interface ModalDialogShellProps {
     title: ReactNode;
     icon?: string;
     onClose: () => void;
+    /**
+     * Forwarded to `ModalShell` and used for the footer's cancel button too, so
+     * every way out of this form asks the same confirmation when dirty.
+     */
+    isDirty?: boolean;
     /**
      * When provided, the footer renders a `Löschen` button wired to it. The
      * delete action follows this prop and nothing else (D-20): a dialog opened
@@ -71,6 +77,7 @@ export default function ModalDialogShell({
     title,
     icon,
     onClose,
+    isDirty = false,
     onDelete,
     isSubmitting,
     onSubmit,
@@ -88,6 +95,8 @@ export default function ModalDialogShell({
     testId,
     children,
 }: ModalDialogShellProps) {
+    const requestClose = useGuardedClose(onClose, isDirty);
+
     // No `shrink-0` on this row, on purpose: in the bounded layout ModalShell
     // wraps the footer in its own `shrink-0` region, so pinning the row is the
     // shell's job. That is what lets a bounded dialog use this footer verbatim
@@ -98,7 +107,7 @@ export default function ModalDialogShell({
                 <button type="button" className="btn btn-outline btn-error" onClick={onDelete}><Trans>Löschen</Trans></button>
             ) : <div></div>}
             <div>
-                <button type="button" className="btn btn-ghost mr-2" onClick={onClose}>{cancelText}</button>
+                <button type="button" className="btn btn-ghost mr-2" onClick={requestClose}>{cancelText}</button>
                 <button type="submit" className={`btn ${submitClassName}`} disabled={isSubmitting}>
                     {isSubmitting ? <span className="loading loading-spinner"></span> : submitText}
                 </button>
@@ -111,6 +120,7 @@ export default function ModalDialogShell({
             title={title}
             icon={icon}
             onClose={onClose}
+            isDirty={isDirty}
             modalRef={modalRef}
             maxWidth={maxWidth}
             secondaryAction={secondaryAction}

@@ -241,4 +241,56 @@ describe('AIBatchEditModal', () => {
         expect(scroller).not.toContainElement(screen.getByPlaceholderText(/z\.B\. Sommerfest/i));
         expect(scroller).toContainElement(screen.getAllByPlaceholderText(/Spezifischer Bild-Kontext/i)[0]);
     });
+
+    // #224: a dialog full of short fields must not use the viewport width.
+    it('sizes the box to the content instead of 7xl', () => {
+        setupMocks();
+
+        renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
+
+        const box = screen.getByRole('dialog').firstElementChild as HTMLElement;
+        expect(box).toHaveClass('max-w-4xl');
+        expect(box).not.toHaveClass('max-w-7xl');
+    });
+
+    it('gives context and description more width than title/keywords and Ort/Stadt', () => {
+        setupMocks();
+
+        renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
+
+        const context = screen.getAllByPlaceholderText('Spezifischer Bild-Kontext')[0];
+        const title = screen.getAllByPlaceholderText('Titel')[0];
+        const description = screen.getAllByPlaceholderText('Beschreibung')[0];
+        const city = screen.getAllByPlaceholderText('Stadt')[0];
+        const grid = context.parentElement as HTMLElement;
+
+        // One four-column rhythm keeps the row readable at md; the wide fields
+        // span it while Ort/Stadt share only half of it.
+        expect(grid).toHaveClass('md:grid-cols-4');
+        expect(context).toHaveClass('md:col-span-4');
+        expect(title.parentElement).toHaveClass('md:col-span-2');
+        expect(description).toHaveClass('md:col-span-4');
+        expect(city.parentElement).toHaveClass('md:col-span-2');
+    });
+
+    it('shows the disabled-save reason next to the save button when the title is too long', async () => {
+        const user = userEvent.setup();
+        setupMocks();
+
+        renderWithProviders(<AIBatchEditModal isOpen={true} onClose={vi.fn()} photos={mockPhotos} galleryId="g1" />);
+
+        const saveButton = screen.getAllByRole('button', {name: 'Speichern'})[0];
+        expect(saveButton).toBeEnabled();
+        expect(screen.queryByText('Titel > 120 Zeichen')).not.toBeInTheDocument();
+
+        const titleInput = screen.getAllByPlaceholderText('Titel')[0];
+        await user.type(titleInput, 'x'.repeat(121));
+
+        const reason = screen.getByText('Titel > 120 Zeichen');
+        expect(reason).toBeVisible();
+        expect(saveButton).toBeDisabled();
+        // The reason sits in the button column, not only in the field counter.
+        expect(reason.parentElement).toContainElement(saveButton);
+        expect(screen.getAllByText('Titel > 120 Zeichen')).toHaveLength(1);
+    });
 });

@@ -124,8 +124,11 @@ test.describe('Reise speichern erzeugt Buchungen und Eigenbelege (D-126)', () =>
 
             // Deleting the trip removes its bookings again.
             await page.getByRole('tab', {name: 'Reisen', exact: true}).click();
-            page.once('dialog', (dialog) => void dialog.accept());
+            // #209: the styled dialog replaces the native browser confirm.
             await main.getByRole('button', {name: `Reise ${tripReceipt} löschen`}).click();
+            const dialog = page.getByRole('dialog', {name: 'Reise löschen?'});
+            await expect(dialog).toContainText(tripReceipt);
+            await dialog.getByRole('button', {name: 'Löschen'}).click();
             await expect(main.getByRole('row', {name: new RegExp(tripReceipt)})).toHaveCount(0);
 
             await page.getByRole('tab', {name: 'Buchungen', exact: true}).click();

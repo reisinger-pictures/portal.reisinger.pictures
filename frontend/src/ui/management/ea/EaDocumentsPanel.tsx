@@ -597,6 +597,8 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const [csvResult, setCsvResult] = useState<EaImportResult | null>(null);
     const [correctionKind, setCorrectionKind] = useState<EaCorrectionKind>('monthly');
     const [correctionMonth, setCorrectionMonth] = useState(month);
+    // #223: Jahresdokumente have no month; the disabled field says why.
+    const correctionMonthUnavailable = correctionKind === 'assets' || correctionKind === 'annual';
     const [isCreatingCorrection, setIsCreatingCorrection] = useState(false);
     const [correctionDocId, setCorrectionDocId] = useState<number | null>(null);
     const [correctionError, setCorrectionError] = useState<string | null>(null);
@@ -613,6 +615,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const fileInputId = useId();
     const csvInputId = useId();
     const deleteDialogTitleId = useId();
+    const correctionMonthReasonId = useId();
 
     const submit = async (values: UploadFormValues) => {
         if (!file || isSaving) return;
@@ -1080,13 +1083,20 @@ export default function EaDocumentsPanel({year, month}: Props) {
                     <label className="form-control">
                         <span className="label-text"><Trans>Monat des Korrektur-PDF</Trans></span>
                         <select className="select select-bordered" value={correctionMonth}
-                            disabled={correctionKind === 'assets' || correctionKind === 'annual'}
+                            disabled={correctionMonthUnavailable}
                             required={correctionKind === 'monthly' || correctionKind === 'eigenbeleg'}
+                            aria-describedby={correctionMonthUnavailable ? correctionMonthReasonId : undefined}
                             onChange={(event) => setCorrectionMonth(Number(event.target.value))}>
                             {EUR_MONTHS.map((name, index) => (
                                 <option key={name} value={index + 1}>{name}</option>
                             ))}
                         </select>
+                        {correctionMonthUnavailable && (
+                            <span id={correctionMonthReasonId} className="text-xs opacity-70 mt-1"
+                                data-testid="ea-correction-month-unavailable">
+                                <Trans>Jahresdokumente haben keinen Monat.</Trans>
+                            </span>
+                        )}
                     </label>
                     <div>
                         <button type="button" className="btn btn-primary btn-sm"

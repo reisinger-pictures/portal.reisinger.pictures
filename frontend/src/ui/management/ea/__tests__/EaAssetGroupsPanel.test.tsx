@@ -17,6 +17,17 @@ import {
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetGroupsPanel from '../EaAssetGroupsPanel';
 
+const { confirmMock } = vi.hoisted(() => ({confirmMock: vi.fn()}));
+
+vi.mock('../../../components/UIContext', () => ({
+    useUI: () => ({
+        confirm: confirmMock,
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    }),
+}));
+
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
     return {
@@ -85,6 +96,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(revalidateEa).mockResolvedValue(undefined);
+        confirmMock.mockResolvedValue(true);
     });
 
     it('legt eine Gruppe mit Namen und Betriebsanteil an', async () => {
@@ -195,9 +207,9 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/75 %/);
     });
 
-    it('löscht eine Gruppe', async () => {
+    it('löscht eine Gruppe erst nach Bestätigung und nennt Namen und Mitgliederzahl (#218)', async () => {
         const user = userEvent.setup();
-        setData([group()]);
+        setData([group({name: 'Kamera-Set', asset_ids: [1]})]);
         vi.mocked(deleteEaAssetGroup).mockResolvedValue({success: true});
 
         renderWithProviders(<EaAssetGroupsPanel/>);
@@ -205,9 +217,35 @@ describe('EaAssetGroupsPanel (#57)', () => {
 
         await user.click(within(panel).getByRole('button', {name: 'Gruppe löschen'}));
 
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Gruppe löschen?',
+            message: expect.stringContaining('Kamera-Set'),
+            confirmText: 'Löschen',
+            confirmColor: 'error',
+        }));
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('1 Anlagegüter'),
+        }));
         expect(deleteEaAssetGroup).toHaveBeenCalledWith(1);
         expect(revalidateEa).toHaveBeenCalled();
         expect(within(panel).getByRole('status')).toHaveTextContent(/gelöscht/);
+    });
+
+    it('löscht nichts, wenn die Löschbestätigung abgebrochen wird (#218)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(false);
+        setData([group({name: 'Kamera-Set', asset_ids: [1]})]);
+
+        renderWithProviders(<EaAssetGroupsPanel/>);
+        const panel = screen.getByTestId('ea-asset-groups-panel');
+
+        await user.click(within(panel).getByRole('button', {name: 'Gruppe löschen'}));
+
+        expect(confirmMock).toHaveBeenCalled();
+        expect(deleteEaAssetGroup).not.toHaveBeenCalled();
+        expect(revalidateEa).not.toHaveBeenCalled();
+        expect(within(panel).queryByRole('status')).not.toBeInTheDocument();
+        expect(within(panel).getByRole('button', {name: 'Gruppe löschen'})).toBeEnabled();
     });
 
     it('zeigt beide Scope-Badges und die Eigenbeleg-Jahre privater Gruppen', () => {

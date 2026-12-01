@@ -3,8 +3,10 @@ import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
-// D-99 (issue #97): the travel tab is a guided save flow — calculate, check,
-// save with a mandatory receipt number, list the stored trips and delete them.
+// D-99/D-126 (issue #97): the travel tab is a guided save flow — calculate,
+// check, save with a receipt number, list the stored trips and delete them.
+// #206/#207/#212: the fields are grouped, the share source is explicit and an
+// outdated calculation blocks saving; #209: deletion uses the styled dialog.
 test.describe('Reisekosten speichern (D-99)', () => {
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Speicher-Flow wird einmal geprüft');
 
@@ -20,7 +22,7 @@ test.describe('Reisekosten speichern (D-99)', () => {
         if (helper) await helper.teardown();
     });
 
-    test('berechnet, validiert die Belegnummer, speichert und löscht eine Reise', { tag: ['@feature:ea-travel'] }, async ({ page }) => {
+    test('berechnet, zeigt den Gesamtbetrag, markiert veraltete Ergebnisse, speichert und löscht eine Reise', { tag: ['@feature:ea-travel'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
 
@@ -37,18 +39,35 @@ test.describe('Reisekosten speichern (D-99)', () => {
         const vehicle = main.getByLabel('Fahrzeug');
         await expect(vehicle.locator('option').first()).toBeAttached();
 
+        // #207: without both time fields the manual share is the source.
+        await expect(main.getByLabel('Betriebsanteil (%)')).not.toHaveAttribute('readonly');
+        await expect(main.getByTestId('ea-travel-share-rule')).toContainText('Ohne beide Zeitfelder');
+
         await main.getByLabel('Kilometer').fill('120');
         await main.getByLabel('Tage').fill('2');
         await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
 
         await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
+        // #212: the total is part of the checked result, not only of the list.
+        await expect(main.getByTestId('ea-travel-result')).toContainText('Gesamtbetrag der Reise');
+        await expect(main.getByTestId('ea-travel-total')).toBeVisible();
         await expect(main.getByRole('heading', { name: 'Reise speichern', exact: true })).toBeVisible();
 
-        // Mandatory receipt number (#120): the save button stays disabled and
-        // the inline message names the requirement before any request.
+        // #212: an edit keeps the calculation on screen, marks it as outdated
+        // and blocks saving until it has been recalculated.
+        await main.getByLabel('Kilometer').fill('150');
+        await expect(main.getByTestId('ea-travel-stale')).toContainText('veraltet');
         const saveButton = main.getByRole('button', { name: 'Reise speichern', exact: true });
         await expect(saveButton).toBeDisabled();
-        await expect(main.getByTestId('ea-travel-receipt-error')).toContainText('Bitte eine Belegnummer angeben.');
+        await expect(main.getByTestId('ea-travel-save-blocker')).toContainText('neu berechnen');
+        await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
+        await expect(main.getByTestId('ea-travel-stale')).toHaveCount(0);
+
+        // #212: no red pre-touched error on the receipt field; the disabled
+        // save button names the missing input instead.
+        await expect(saveButton).toBeDisabled();
+        await expect(main.getByTestId('ea-travel-save-blocker')).toContainText('Belegnummer');
+        await expect(main.getByTestId('ea-travel-receipt-error')).toHaveCount(0);
 
         const receiptNo = `E2E-${Date.now()}`;
         await main.getByLabel('Belegnummer', {exact: true}).fill(receiptNo);
@@ -60,10 +79,26 @@ test.describe('Reisekosten speichern (D-99)', () => {
         await expect(row).toBeVisible();
         await expect(row).toContainText('Österreich');
 
-        // Delete needs the confirmation; Playwright auto-dismisses dialogs unless
-        // the test accepts them explicitly.
-        page.once('dialog', (dialog) => void dialog.accept());
-        await main.getByRole('button', { name: `Reise ${receiptNo} löschen` }).click();
+        // #209: the styled dialog names receipt, amount and month; cancelling
+        // keeps the trip, confirming removes it.
+        const deleteButton = main.getByRole('button', { name: `Reise ${receiptNo} löschen` });
+        await deleteButton.click();
+        const dialog = page.getByRole('dialog', { name: 'Reise löschen?' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog).toContainText(receiptNo);
+        await expect(dialog).toContainText(/\d+,\d{2}\s*€/);
+        await expect(dialog).toContainText(
+            /(Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) \d{4}/,
+        );
+        await expect(dialog.getByRole('button', { name: 'Löschen' })).toHaveClass(/btn-error/);
+
+        await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(row).toBeVisible();
+
+        await deleteButton.click();
+        await dialog.getByRole('button', { name: 'Löschen' }).click();
+        await expect(dialog).toHaveCount(0);
         await expect(row).toHaveCount(0);
     });
 
@@ -86,11 +121,17 @@ test.describe('Reisekosten speichern (D-99)', () => {
         await main.getByLabel('Reiseveranlassung').selectOption('Privat');
         await expect(main.getByTestId('ea-travel-private-hint')).toContainText('Private Reisen sind nicht abziehbar');
         await expect(main.getByLabel('Betriebsanteil (%)')).toHaveValue('0');
+        // #207: purpose outranks times/manual input; no required 0-% field.
+        await expect(main.getByLabel('Betriebsanteil (%)')).toHaveAttribute('readonly');
+        await expect(main.getByLabel('Betriebsanteil (%)')).not.toHaveAttribute('required');
+        await expect(main.getByTestId('ea-travel-share-rule')).toContainText('Privat');
 
         await main.getByLabel('Kilometer').fill('120');
         await main.getByLabel('Tage').fill('2');
         await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
         await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
+        // #207: no times were entered, so no derived share may be claimed.
+        await expect(main.getByTestId('ea-travel-derived-share')).toHaveCount(0);
 
         const receiptNo = `E2E-PRIVAT-${Date.now()}`;
         await main.getByLabel('Belegnummer', {exact: true}).fill(receiptNo);
@@ -103,8 +144,10 @@ test.describe('Reisekosten speichern (D-99)', () => {
         // spalte ist für eine gefahrene Reise nie null.
         await expect(row).toContainText('0,00 €');
 
-        page.once('dialog', (dialog) => void dialog.accept());
         await main.getByRole('button', { name: `Reise ${receiptNo} löschen` }).click();
+        const dialog = page.getByRole('dialog', { name: 'Reise löschen?' });
+        await expect(dialog).toContainText(receiptNo);
+        await dialog.getByRole('button', { name: 'Löschen' }).click();
         await expect(row).toHaveCount(0);
     });
 });

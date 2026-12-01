@@ -6,6 +6,7 @@ import IptcMetadataEditor from '../../components/IptcMetadataEditor';
 import { IptcData } from '../../../logic/usePhoto';
 import { useUI } from '../../components/UIContext';
 import ModalShell from '../../components/ModalShell';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { useForm, useWatch } from 'react-hook-form';
 import AIGalleryDefaultsModal from './AIGalleryDefaultsModal';
 
@@ -34,7 +35,7 @@ export default function GalleryMetadataDefaultsModal({ isOpen, onClose, gallery,
     const { showToast } = useUI();
     const [isAiModalOpen, setIsAiModalOpen] = useState(false);
 
-    const { register, handleSubmit, reset, setValue, control, formState: { isSubmitting } } = useForm({
+    const { register, handleSubmit, reset, setValue, control, formState: { isSubmitting, isDirty } } = useForm({
         defaultValues: {
             allow_client_metadata_edit: false, apply_metadata_to_photos: false,
             title: '', description: '', keywords: '', location: '', city: '', state: '', country: '', iso_country: ''
@@ -57,6 +58,8 @@ export default function GalleryMetadataDefaultsModal({ isOpen, onClose, gallery,
             });
         }
     }, [isOpen, gallery, reset]);
+
+    const requestClose = useGuardedClose(onClose, isDirty);
 
     const watchApplyMeta = useWatch({ control, name: 'apply_metadata_to_photos' });
 
@@ -106,6 +109,7 @@ export default function GalleryMetadataDefaultsModal({ isOpen, onClose, gallery,
             title={<Trans>Metadaten-Vorgaben</Trans>}
             icon="mdi--tag-multiple"
             onClose={onClose}
+            isDirty={isDirty}
             maxWidth="2xl"
             onFormSubmit={handleSubmit(onSubmit)}
             footer={
@@ -113,7 +117,7 @@ export default function GalleryMetadataDefaultsModal({ isOpen, onClose, gallery,
                 // not fit here: "KI generieren" opens a nested dialog and is not
                 // a submit. The footer markup is therefore kept verbatim.
                 <div className="mt-6 flex flex-col sm:flex-row justify-end gap-3 w-full">
-                    <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={onClose}><Trans>Abbrechen</Trans></button>
+                    <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={requestClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-outline btn-primary w-full sm:w-auto" onClick={() => setIsAiModalOpen(true)}>
                         <span className="iconify mdi--auto-fix"></span> <Trans>KI generieren</Trans>
                     </button>

@@ -233,11 +233,14 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
         // the named `90vh`; the fixed `h-90vh` it used before would have sat
         // beside the shell's own `max-h-90vh` and left the winner to the
         // stylesheet.
+        // #224: every row holds short text fields, so a 7xl box made them
+        // unnaturally wide. The 4xl cap follows the content; the fields keep a
+        // fixed four-column rhythm at md so the row stays horizontally readable.
         <ModalShell
             title={<span className="text-2xl"><Trans>KI Beschriftung</Trans></span>}
             icon="mdi--robot-outline"
             onClose={onClose}
-            boxClassName="w-11/12 max-w-7xl bg-base-200"
+            boxClassName="w-11/12 max-w-4xl bg-base-200"
             height="90vh"
             scrollableBody
             bodyClassName="bg-base-100 rounded-box border border-base-300 p-2 space-y-2"
@@ -286,14 +289,14 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                             <div className="w-full md:w-32 shrink-0">
                                 <img src={p?.thumb_url} className="w-full h-auto object-cover rounded shadow-sm aspect-video" alt={t`Thumb`} />
                             </div>
-                            <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2">
-                                <input type="text" value={row.specificContext} onChange={e => updateRowField(idx, 'specificContext', e.target.value)} placeholder={t`Spezifischer Bild-Kontext`} className="input input-sm input-bordered md:col-span-2" />
-                                <div className="relative">
+                            <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-2">
+                                <input type="text" value={row.specificContext} onChange={e => updateRowField(idx, 'specificContext', e.target.value)} placeholder={t`Spezifischer Bild-Kontext`} className="input input-sm input-bordered md:col-span-4" />
+                                <div className="relative md:col-span-2">
                                     <input type="text" value={row.title} onChange={e => updateRowField(idx, 'title', e.target.value)} placeholder={t`Titel`} className={`input input-sm input-bordered w-full pr-14 ${isTitleTooLong ? 'input-error text-error' : ''}`} />
                                     <span className={`absolute right-2 top-1.5 text-xs ${isTitleTooLong ? 'text-error font-bold' : 'opacity-50'}`}>${row.title.length}/120</span>
                                 </div>
-                                <input type="text" value={row.keywords} onChange={e => updateRowField(idx, 'keywords', e.target.value)} placeholder={t`Keywords`} className="input input-sm input-bordered" />
-                                <textarea value={row.description} onChange={e => updateRowField(idx, 'description', e.target.value)} placeholder={t`Beschreibung`} className="textarea textarea-bordered textarea-sm md:col-span-2 h-16 leading-tight"></textarea>
+                                <input type="text" value={row.keywords} onChange={e => updateRowField(idx, 'keywords', e.target.value)} placeholder={t`Keywords`} className="input input-sm input-bordered md:col-span-2" />
+                                <textarea value={row.description} onChange={e => updateRowField(idx, 'description', e.target.value)} placeholder={t`Beschreibung`} className="textarea textarea-bordered textarea-sm md:col-span-4 h-16 leading-tight"></textarea>
                                 <div className="grid grid-cols-2 gap-2 md:col-span-2">
                                     <input type="text" value={row.location} onChange={e => updateRowField(idx, 'location', e.target.value)} placeholder={t`Ort/Gebäude`} className="input input-sm input-bordered" />
                                     <input type="text" value={row.city} onChange={e => updateRowField(idx, 'city', e.target.value)} placeholder={t`Stadt`} className="input input-sm input-bordered" />
@@ -306,6 +309,14 @@ export default function AIBatchEditModal({ isOpen, onClose, photos, galleryId }:
                                 <button onClick={() => handleSave(idx)} disabled={row.isSaving || isTitleTooLong} className="btn btn-sm btn-outline w-full">
                                     {row.isSaving ? <span className="loading loading-spinner loading-xs"></span> : <Trans>Speichern</Trans>}
                                 </button>
+                                {/* #224: a disabled save button needs its reason
+                                    in the button column, not only in the tiny
+                                    counter inside the title field. */}
+                                {isTitleTooLong && (
+                                    <span className="text-error text-xs text-center" role="status" data-testid="ai-batch-save-disabled-reason">
+                                        {t`Titel > 120 Zeichen`}
+                                    </span>
+                                )}
                             </div>
                         </div>
                     );

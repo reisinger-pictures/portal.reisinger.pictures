@@ -153,6 +153,10 @@ msgstr "{groupCount} Gruppen, {galleryCount} Galerien"
 msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
 msgstr "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{label} (bereits zugeordnet)"
+msgstr "{label} (bereits zugeordnet)"
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "{legacyRoleName} · {legacyRoleId} (ungültig)"
 msgstr "{legacyRoleName} · {legacyRoleId} (ungültig)"
@@ -1064,8 +1068,8 @@ msgid "Angebotstext (Einleitung)"
 msgstr "Angebotstext (Einleitung)"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Anhängen"
-msgstr "Anhängen"
+#~ msgid "Anhängen"
+#~ msgstr "Anhängen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlage"
@@ -1355,6 +1359,10 @@ msgstr "Auf Standard zurücksetzen"
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Auf X günstigste Bilder beschränken"
 msgstr "Auf X günstigste Bilder beschränken"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Aufenthalt"
+msgstr "Aufenthalt"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Aufnahmedatum"
@@ -1700,6 +1708,10 @@ msgstr "Beide Ports bleiben offen. Es kostet nichts, und ein nicht vorhersehbare
 msgid "Beide Protokolle sind eingerichtet. SFTP ist der einfachere Weg: ein Port, kein Zertifikat, keine passive Port-Range. FTPS ist der Rückweg für Kameras, die SFTP nicht sprechen — und der braucht „Vertrauenswürdige Zielserver\" und den Passiven Modus."
 msgstr "Beide Protokolle sind eingerichtet. SFTP ist der einfachere Weg: ein Port, kein Zertifikat, keine passive Port-Range. FTPS ist der Rückweg für Kameras, die SFTP nicht sprechen — und der braucht „Vertrauenswürdige Zielserver\" und den Passiven Modus."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
+msgstr "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Beigetreten"
 msgstr "Beigetreten"
@@ -1717,8 +1729,12 @@ msgid "Beim nächsten Speichern wird dein Profil auf den aktuellen Fragenkatalog
 msgstr "Beim nächsten Speichern wird dein Profil auf den aktuellen Fragenkatalog aktualisiert."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
-msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
+#~ msgid "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
+#~ msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
+msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
 
 #: src/ui/OrgInviteView.tsx
 msgid "Beitreten & Fortfahren"
@@ -1726,7 +1742,6 @@ msgstr "Beitreten & Fortfahren"
 
 #: src/ui/client/CheckoutReturnView.tsx
 #: src/ui/client/ClientOrdersView.tsx
-#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
@@ -1755,8 +1770,8 @@ msgid "Beleg / Typ"
 msgstr "Beleg / Typ"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#~ msgid "Beleg anhängen"
-#~ msgstr "Beleg anhängen"
+msgid "Beleg anhängen"
+msgstr "Beleg anhängen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg aufteilen"
@@ -1786,9 +1801,17 @@ msgstr "Beleg löschen?"
 msgid "Beleg prüfen"
 msgstr "Beleg prüfen"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beleg und Speichern"
+msgstr "Beleg und Speichern"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Beleg wählen"
-msgstr "Beleg wählen"
+#~ msgid "Beleg wählen"
+#~ msgstr "Beleg wählen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg zum Anhängen wählen"
+msgstr "Beleg zum Anhängen wählen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belegbetrag (€)"
@@ -2254,6 +2277,10 @@ msgstr "Betriebsanteil setzen"
 msgid "Betriebsanteil setzen (%)"
 msgstr "Betriebsanteil setzen (%)"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Betriebsanteil und Zeiten"
+msgstr "Betriebsanteil und Zeiten"
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Betriebsanteil-Hilfe: Geben Sie den betrieblichen Anteil in 5-%-Schritten von 0 % bis 100 % an. Der Privatanteil ergibt sich aus 100 % abzüglich des Betriebsanteils."
 #~ msgstr "Betriebsanteil-Hilfe: Geben Sie den betrieblichen Anteil in 5-%-Schritten von 0 % bis 100 % an. Der Privatanteil ergibt sich aus 100 % abzüglich des Betriebsanteils."
@@ -2264,8 +2291,8 @@ msgstr "Betriebsanteil: {businessShare} %"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort."
-msgstr "Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort."
+#~ msgid "Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort."
+#~ msgstr "Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -2430,6 +2457,10 @@ msgid "Bis {allowanceLimit} Gewinn, {allowanceRate}, höchstens {allowanceMaximu
 msgstr "Bis {allowanceLimit} Gewinn, {allowanceRate}, höchstens {allowanceMaximum}."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte {label} prüfen."
+msgstr "Bitte {label} prüfen."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte 0 bis 6 Mitfahrer angeben"
 msgstr "Bitte 0 bis 6 Mitfahrer angeben"
 
@@ -2480,6 +2511,10 @@ msgstr "Bitte die Rechnungsnummer angeben"
 msgid "Bitte ein Datum in der Vergangenheit angeben."
 msgstr "Bitte ein Datum in der Vergangenheit angeben."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte ein Fahrzeug auswählen."
+msgstr "Bitte ein Fahrzeug auswählen."
+
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Bitte ein gültiges Anschaffungsdatum wählen"
@@ -2498,6 +2533,10 @@ msgstr "Bitte ein gültiges Datum angeben"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Bitte ein gültiges Rechnungsdatum wählen"
 msgstr "Bitte ein gültiges Rechnungsdatum wählen"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte ein im Katalog definiertes Transportmittel wählen."
+msgstr "Bitte ein im Katalog definiertes Transportmittel wählen."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte ein Reiseziel wählen"
@@ -2531,13 +2570,14 @@ msgstr "Bitte eine Begründung mit mindestens fünf Zeichen angeben."
 msgid "Bitte eine Belegnummer angeben"
 msgstr "Bitte eine Belegnummer angeben"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte eine Belegnummer angeben."
 msgstr "Bitte eine Belegnummer angeben."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden."
-msgstr "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden."
+#~ msgid "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden."
+#~ msgstr "Bitte eine Belegnummer angeben. Ohne Belegnummer kann die Reise nicht gespeichert werden."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte eine Belegnummer für die Übernachtung angeben."
@@ -3676,6 +3716,10 @@ msgstr "Details zur Lizenz..."
 msgid "Details..."
 msgstr "Details..."
 
+#: src/ui/management/ea/MovableAssetDepreciationHint.tsx
+msgid "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen."
+msgstr "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Die Abschreibung wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft."
 #~ msgstr "Die Abschreibung wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft."
@@ -3691,6 +3735,10 @@ msgstr "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
 msgstr "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Die Anzahl der Mahlzeiten kürzt das Tagesgeld."
+msgstr "Die Anzahl der Mahlzeiten kürzt das Tagesgeld."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Die Art-Listen gelten je Brand für Einnahmen und Ausgaben. Doppelte Arten sind nicht erlaubt."
@@ -3731,6 +3779,10 @@ msgstr "Die Belegnummer darf höchstens 64 Zeichen lang sein"
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
 msgstr "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
+msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
@@ -4386,6 +4438,14 @@ msgstr "Eigene Belegnummer darf höchstens 64 Zeichen lang sein"
 msgid "Eigene Nr."
 msgstr "Eigene Nr."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
+msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
+msgstr "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
+
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 msgid "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
 msgstr "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
@@ -4802,6 +4862,14 @@ msgstr "Ergebnis als Contact Sheet (extern)"
 msgid "Ergebnis als Contact Sheet (intern)"
 msgstr "Ergebnis als Contact Sheet (intern)"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ergebnis veraltet: bitte neu berechnen."
+msgstr "Ergebnis veraltet: bitte neu berechnen."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen, bevor Sie speichern."
+msgstr "Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen, bevor Sie speichern."
+
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Ergonomisches Mobiliar"
 msgstr "Ergonomisches Mobiliar"
@@ -5000,6 +5068,10 @@ msgstr "Extern-Link wurde erstellt."
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 msgid "Extra-Bild"
 msgstr "Extra-Bild"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Fahrt"
+msgstr "Fahrt"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Fahrtzeit (Minuten)"
@@ -5624,6 +5696,10 @@ msgstr "Für FTPS ist kein Verschlüsselungsmodus hinterlegt. Die Kamera kann FT
 msgid "Für Galerie:"
 msgstr "Für Galerie:"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Für Hin-/Rückfahrt entfällt das Tagesgeld."
+msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld."
+
 #: src/ui/Privacy.tsx
 msgid "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
 msgstr "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
@@ -5842,6 +5918,10 @@ msgstr "Gesamt (Auszahlung)"
 msgid "Gesamtbetrag"
 msgstr "Gesamtbetrag"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Gesamtbetrag der Reise"
+msgstr "Gesamtbetrag der Reise"
+
 #: src/ui/management/components/invoice/InvoiceTotalSummary.tsx
 msgid "Gesamtbetrag: {totalFormatted}"
 msgstr "Gesamtbetrag: {totalFormatted}"
@@ -6001,6 +6081,10 @@ msgstr "Gruppe anlegen"
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Gruppe löschen"
 msgstr "Gruppe löschen"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Gruppe löschen?"
+msgstr "Gruppe löschen?"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Gruppe lösen"
@@ -6476,6 +6560,10 @@ msgstr "Jahre"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Jahresbericht"
 msgstr "Jahresbericht"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Jahresdokumente haben keinen Monat."
+msgstr "Jahresdokumente haben keinen Monat."
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Jede Buchung wird in 5-%-Schritten zwischen privat und betrieblich aufgeteilt."
@@ -7387,6 +7475,7 @@ msgstr "Lokal:"
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ProductBatchTable.tsx
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
@@ -7755,8 +7844,8 @@ msgid "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Down
 msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
-msgstr "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
+#~ msgid "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
+#~ msgstr "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
@@ -7819,6 +7908,7 @@ msgstr "Möchtest du den Gutscheincode \"{couponCode}\" wirklich entfernen?"
 msgid "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
 msgstr "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
 
+#: src/ui/components/ModalConfirmContext.ts
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Möchtest du die eingegebenen Daten wirklich verwerfen?"
 msgstr "Möchtest du die eingegebenen Daten wirklich verwerfen?"
@@ -8785,6 +8875,14 @@ msgstr "ohne @"
 msgid "Ohne aktivierte Konfiguration wird Turnstile nicht geladen. Die Aufbewahrung von Turnstile-Signalen und technischen Protokolldaten richtet sich nach den beim Betreiber und bei Cloudflare geltenden Aufbewahrungsregeln; die konkreten Fristen teilt der Betreiber auf Anfrage mit."
 msgstr "Ohne aktivierte Konfiguration wird Turnstile nicht geladen. Die Aufbewahrung von Turnstile-Signalen und technischen Protokolldaten richtet sich nach den beim Betreiber und bei Cloudflare geltenden Aufbewahrungsregeln; die konkreten Fristen teilt der Betreiber auf Anfrage mit."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster."
+msgstr "Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale."
+msgstr "Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale."
+
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Ohne das aktuelle Passwort kannst du das Kamera-Passwort zurücksetzen. Das alte Passwort wird dabei sofort ungültig — die Kamera muss danach neu konfiguriert werden."
 msgstr "Ohne das aktuelle Passwort kannst du das Kamera-Passwort zurücksetzen. Das alte Passwort wird dabei sofort ungültig — die Kamera muss danach neu konfiguriert werden."
@@ -8834,6 +8932,10 @@ msgstr "Optional: Ihre eigene Referenz neben der Belegnummer."
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 msgid "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 msgstr "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Optionale Ist-Kosten"
+msgstr "Optionale Ist-Kosten"
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Ordner"
@@ -9282,6 +9384,10 @@ msgstr "Privat erzwingen (Nur mit Link / Passwort)"
 #~ msgid "Privat- oder Mischnutzung"
 #~ msgstr "Privat- oder Mischnutzung"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
+msgstr "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
@@ -9711,8 +9817,8 @@ msgid "Reihenfolge nicht umstellen: erst Konto und Passwort, dann Kamera. Wer zu
 msgstr "Reihenfolge nicht umstellen: erst Konto und Passwort, dann Kamera. Wer zuerst die Kamera konfiguriert, hat noch kein gültiges Passwort und wundert sich über Error 41."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Reise {label} wirklich löschen?"
-msgstr "Reise {label} wirklich löschen?"
+#~ msgid "Reise {label} wirklich löschen?"
+#~ msgstr "Reise {label} wirklich löschen?"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Reise {tripLabel} löschen"
@@ -9725,6 +9831,10 @@ msgstr "Reise gespeichert und gebucht."
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Reise gespeichert."
 #~ msgstr "Reise gespeichert."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Reise löschen?"
+msgstr "Reise löschen?"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Reise speichern"
@@ -10174,6 +10284,14 @@ msgstr "Soll {monthLabel} {year} wieder geöffnet werden? Der Vorgang wird im Pr
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
 msgstr "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."
+msgstr "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Soll die Reise {label} mit {amount} für {tripMonthLabel} {tripYear} wirklich gelöscht werden?"
+msgstr "Soll die Reise {label} mit {amount} für {tripMonthLabel} {tripYear} wirklich gelöscht werden?"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "SOLL E/A"
@@ -10701,6 +10819,10 @@ msgid "Tagesgeld"
 msgstr "Tagesgeld"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tagesgeld für 5 Tage, Nächtigung für 15 Nächte."
+msgstr "Tagesgeld für 5 Tage, Nächtigung für 15 Nächte."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tatsächliche Fahrtkosten (€)"
 msgstr "Tatsächliche Fahrtkosten (€)"
 
@@ -10844,6 +10966,10 @@ msgstr "Titel / Name"
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Titel & Beschreibung"
 msgstr "Titel & Beschreibung"
+
+#: src/ui/management/components/AIBatchEditModal.tsx
+msgid "Titel > 120 Zeichen"
+msgstr "Titel > 120 Zeichen"
 
 #: src/ui/management/components/TextSnippetModal.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
@@ -11088,6 +11214,7 @@ msgstr "Unbezahlte Rechnungen sind vorgemerkt. Erst das Zahlungsdatum schaltet s
 msgid "Unfallversicherung Pauschale"
 msgstr "Unfallversicherung Pauschale"
 
+#: src/ui/components/ModalConfirmContext.ts
 #: src/ui/components/UIProvider.tsx
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Ungespeicherte Änderungen"
@@ -11459,6 +11586,7 @@ msgstr "Verwendung"
 msgid "Verwendungszähler"
 msgstr "Verwendungszähler"
 
+#: src/ui/components/ModalConfirmContext.ts
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Verwerfen"

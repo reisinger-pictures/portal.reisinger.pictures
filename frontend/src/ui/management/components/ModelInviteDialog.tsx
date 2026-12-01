@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import ErrorMessage from '../../components/ErrorMessage';
 import EmptyState from '../../components/EmptyState';
 import ModalShell from '../../components/ModalShell';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { useUI } from '../../components/UIContext';
 import { usePermissions } from '../../../logic/usePermissions';
 import {
@@ -92,10 +93,11 @@ export default function ModelInviteDialog({ onClose }: Props) {
     const [createdEmail, setCreatedEmail] = useState('');
 
     const schema = createInviteSchema();
-    const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateInviteValues>({
+    const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<CreateInviteValues>({
         resolver: zodResolver(schema),
         defaultValues: { label: '', email: '' },
     });
+    const requestClose = useGuardedClose(onClose, isDirty);
 
     const handleCopyLink = async (link: string) => {
         try {
@@ -151,6 +153,7 @@ export default function ModelInviteDialog({ onClose }: Props) {
             title={<Trans>Einladung erstellen</Trans>}
             icon="mdi--account-plus"
             onClose={onClose}
+            isDirty={isDirty}
             className="z-50"
             boxClassName="max-w-4xl"
             testId="model-invite-dialog"
@@ -161,7 +164,7 @@ export default function ModelInviteDialog({ onClose }: Props) {
             scrollableBody
             footer={
                 <div className="modal-action">
-                    <button type="button" className="btn btn-ghost" data-testid="model-invite-close" onClick={onClose}><Trans>Schließen</Trans></button>
+                    <button type="button" className="btn btn-ghost" data-testid="model-invite-close" onClick={requestClose}><Trans>Schließen</Trans></button>
                 </div>
             }
         >

@@ -8,6 +8,7 @@ import {describeFtpConnection} from '../../logic/ftpConnection';
 import {useFtp, type FtpAccountStatus} from '../../logic/useFtp';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import ModalShell from '../components/ModalShell';
+import { useGuardedClose } from '../components/ModalConfirmContext';
 import { useUI } from '../components/UIContext';
 import {FtpConnectionRows, FtpConnectionUnconfigured} from './FtpConnectionRows';
 import KameraEinrichtungContent from './KameraEinrichtungContent';
@@ -159,11 +160,17 @@ export default function ManagementFtpInbox() {
         register,
         handleSubmit,
         reset: resetChangeForm,
-        formState: {errors: changeErrors, isSubmitting: isChanging},
+        formState: {errors: changeErrors, isSubmitting: isChanging, isDirty: isChangeDirty},
     } = useForm<ChangePasswordFormValues>({
         resolver: zodResolver(changePasswordSchema),
         defaultValues: {current_password: ''},
     });
+    // The hook has to sit above the loading early return below; the close it
+    // guards resets the secret-bearing field just like the plain handler does.
+    const requestCloseChange = useGuardedClose(() => {
+        setShowChangeDialog(false);
+        resetChangeForm();
+    }, isChangeDirty);
 
     /**
      * Import one batch, reload the queue, and report what happened.
@@ -581,12 +588,13 @@ export default function ManagementFtpInbox() {
                         title={<Trans>Kamera-Passwort ändern</Trans>}
                         icon="mdi--key-outline"
                         onClose={closeChangeDialog}
+                        isDirty={isChangeDirty}
                         testId="ftp-change-password-dialog"
                         onFormSubmit={handleSubmit(handleChangePassword)}
                         noValidate
                         footer={
                             <div className="mt-6 flex flex-col sm:flex-row justify-end gap-3 w-full">
-                                <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={closeChangeDialog}><Trans>Abbrechen</Trans></button>
+                                <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={requestCloseChange}><Trans>Abbrechen</Trans></button>
                                 <button
                                     type="submit"
                                     className="btn btn-primary w-full sm:w-auto"

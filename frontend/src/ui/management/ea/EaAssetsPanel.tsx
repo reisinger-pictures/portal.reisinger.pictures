@@ -390,8 +390,13 @@ interface AssetDocumentsProps {
 function AssetDocuments({
     asset, documents, selection, busy, idPrefix, onSelectionChange, onAttach, onDetach,
 }: AssetDocumentsProps) {
-    const documentLabel = t`Beleg`;
+    // #215: the picker adds a link, it does not replace one. Label, option text
+    // and the visible hint all say so; attached receipts stay selectable so the
+    // existing (idempotent) attach call keeps its semantics.
+    const documentLabel = t`Beleg zum Anhängen wählen`;
     const selectId = `document-${idPrefix}-${asset.id}`;
+    const sharedHintId = `document-shared-hint-${idPrefix}-${asset.id}`;
+    const attachedIds = new Set((asset.documents ?? []).map((document) => document.id));
 
     return (
         <>
@@ -407,23 +412,34 @@ function AssetDocuments({
                     </li>
                 ))}
             </ul>
-            <div className="flex flex-wrap items-center gap-1 mt-1">
+            <div className="mt-1">
                 <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
-                <select id={selectId} className="select select-bordered select-xs max-w-40"
-                    value={selection}
-                    onChange={(event) => onSelectionChange(event.target.value)}>
-                    <option value=""><Trans>Beleg wählen</Trans></option>
-                    {documents.map((document) => (
-                        <option key={document.id} value={document.id}>
-                            {document.receipt_no ?? document.original_name}
-                        </option>
-                    ))}
-                </select>
-                <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
-                    disabled={busy || selection === ''}
-                    onClick={onAttach}>
-                    <Trans>Anhängen</Trans>
-                </button>
+                <div className="flex flex-wrap items-center gap-1">
+                    <select id={selectId} className="select select-bordered select-xs max-w-40"
+                        value={selection}
+                        aria-describedby={sharedHintId}
+                        onChange={(event) => onSelectionChange(event.target.value)}>
+                        <option value=""><Trans>Beleg zum Anhängen wählen</Trans></option>
+                        {documents.map((document) => {
+                            const label = document.receipt_no ?? document.original_name;
+                            return (
+                                <option key={document.id} value={document.id}>
+                                    {attachedIds.has(document.id)
+                                        ? t`${label} (bereits zugeordnet)`
+                                        : label}
+                                </option>
+                            );
+                        })}
+                    </select>
+                    <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
+                        disabled={busy || selection === ''}
+                        onClick={onAttach}>
+                        <Trans>Beleg anhängen</Trans>
+                    </button>
+                </div>
+                <span id={sharedHintId} className="block text-xs opacity-70">
+                    <Trans>Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.</Trans>
+                </span>
             </div>
         </>
     );

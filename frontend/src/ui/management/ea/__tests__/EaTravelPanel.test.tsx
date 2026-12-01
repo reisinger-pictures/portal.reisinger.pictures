@@ -11,6 +11,18 @@ import {
 import { renderWithProviders } from '../../../../test-setup';
 import EaTravelPanel from '../EaTravelPanel';
 
+const {confirmMock} = vi.hoisted(() => ({confirmMock: vi.fn()}));
+
+// #209: the panel uses the project dialog, not window.confirm.
+vi.mock('../../../components/UIContext', () => ({
+    useUI: () => ({
+        confirm: confirmMock,
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    }),
+}));
+
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
     return {
@@ -123,6 +135,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         vi.mocked(deleteEaTravelTrip).mockReset();
         vi.mocked(deleteEaTravelTrip).mockResolvedValue(undefined);
         vi.mocked(useEaTravelTrips).mockReset();
+        confirmMock.mockReset();
     });
 
     it('ist zunächst ein Rechner ohne Speicher- oder Listeninhalt', () => {
@@ -218,7 +231,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.queryByTestId('ea-travel-private-hint')).not.toBeInTheDocument();
     });
 
-    it('verlangt beim Speichern eine Belegnummer und blockiert den Button (#120)', async () => {
+    it('begründet den gesperrten Speichern-Button ohne Sofortfehler an der Belegnummer (#212)', async () => {
         const user = userEvent.setup();
         renderPanel([]);
 
@@ -226,11 +239,14 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
 
         const saveButton = screen.getByRole('button', {name: 'Reise speichern'});
         expect(saveButton).toBeDisabled();
-        expect(screen.getByTestId('ea-travel-receipt-error')).toHaveTextContent('Bitte eine Belegnummer angeben.');
+        expect(screen.queryByTestId('ea-travel-receipt-error')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-travel-receipt-hint')).toBeVisible();
+        expect(screen.getByTestId('ea-travel-save-blocker'))
+            .toHaveTextContent('Bitte eine Belegnummer angeben.');
 
         await user.type(screen.getByLabelText(/Belegnummer/), 'RE-2026-3');
 
-        expect(screen.queryByTestId('ea-travel-receipt-error')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-travel-save-blocker')).not.toBeInTheDocument();
         expect(saveButton).toBeEnabled();
         expect(createEaTravelTrip).not.toHaveBeenCalled();
     });
@@ -345,10 +361,11 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
     });
 
-    it('listet gespeicherte Reisen und löscht sie nach Bestätigung', async () => {
+    it('listet gespeicherte Reisen und löscht sie nach dem gestalteten Dialog (#209)', async () => {
         const user = userEvent.setup();
         const mutate = vi.fn().mockResolvedValue(undefined);
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const nativeConfirm = vi.spyOn(window, 'confirm');
+        confirmMock.mockResolvedValue(true);
         renderPanel([savedTrip()], mutate);
 
         expect(screen.getByText('RE-1')).toBeVisible();
@@ -356,6 +373,16 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
 
         await user.click(screen.getByRole('button', {name: 'Reise RE-1 löschen'}));
 
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Reise löschen?',
+            confirmText: 'Löschen',
+            confirmColor: 'error',
+        }));
+        const options = confirmMock.mock.calls[0][0] as {message: string};
+        expect(options.message).toContain('RE-1');
+        expect(options.message).toContain('80,00');
+        expect(options.message).toContain('Jänner 2026');
+        expect(nativeConfirm).not.toHaveBeenCalled();
         expect(deleteEaTravelTrip).toHaveBeenCalledWith(7);
         expect(mutate).toHaveBeenCalled();
     });
@@ -368,14 +395,16 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(within(row).getByText('0,00 €')).toBeVisible();
     });
 
-    it('löscht nicht, wenn die Bestätigung abgelehnt wird', async () => {
+    it('löscht nicht, wenn der Dialog abgebrochen wird (#209)', async () => {
         const user = userEvent.setup();
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
+        confirmMock.mockResolvedValue(false);
         renderPanel([savedTrip()]);
 
         await user.click(screen.getByRole('button', {name: 'Reise RE-1 löschen'}));
 
+        expect(confirmMock).toHaveBeenCalled();
         expect(deleteEaTravelTrip).not.toHaveBeenCalled();
+        expect(screen.getByText('RE-1')).toBeVisible();
     });
 
     it('zeigt den Status der 5-Tage-Regel und den gekappten Tagesgeldbetrag (#142)', async () => {
@@ -558,6 +587,184 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(vehicle.options).toHaveLength(0);
         expect(vehicle.value).toBe('');
         expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+        expect(calculateEaTravel).not.toHaveBeenCalled();
+    });
+
+    // #208: the two most important rules must be readable before any input,
+    // not only after something has been typed into the form.
+    it('erklärt Ist-Kosten, Zeitableitung und Kappung vor der Eingabe (#208)', () => {
+        renderPanel([]);
+
+        expect(screen.getByTestId('ea-travel-actual-costs-hint')).toHaveTextContent(
+            'Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert.',
+        );
+        expect(screen.getByTestId('ea-travel-time-hint')).toHaveTextContent(
+            'Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab.',
+        );
+        expect(screen.getByText('Tagesgeld für 5 Tage, Nächtigung für 15 Nächte.')).toBeVisible();
+    });
+
+    it('erklärt Mahlzeiten, Belege und Hin-/Rückfahrt direkt an den Feldern (#208)', () => {
+        renderPanel([]);
+
+        const meals = screen.getByLabelText('Mahlzeiten');
+        const receipts = screen.getByLabelText('Belege vorhanden');
+        const outbound = screen.getByLabelText('Hin-/Rückfahrt');
+
+        expect(within(meals.closest('.flex.flex-col') as HTMLElement).getByText(
+            'Die Anzahl der Mahlzeiten kürzt das Tagesgeld.',
+        )).toBeVisible();
+        expect(within(receipts.closest('.flex.flex-col') as HTMLElement).getByText(
+            'Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale.',
+        )).toBeVisible();
+        expect(within(outbound.closest('.flex.flex-col') as HTMLElement).getByText(
+            'Für Hin-/Rückfahrt entfällt das Tagesgeld.',
+        )).toBeVisible();
+        expect(screen.queryByText(/\(Optional\)/)).not.toBeInTheDocument();
+    });
+
+    it('erklärt den eigenen Beleg vor dem Anhaken (#208)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            night_cents: 1700,
+            total_cents: 9700,
+            business_cents: 9700,
+        });
+        renderPanel([]);
+        await calculate(user);
+
+        const toggle = screen.getByLabelText('Übernachtung mit eigenem Beleg');
+        expect(toggle).not.toBeChecked();
+        expect(screen.getByTestId('ea-travel-night-own-receipt-hint')).toHaveTextContent(
+            'Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise.',
+        );
+        await user.click(toggle);
+        expect(screen.getByTestId('ea-travel-night-own-receipt-hint')).toBeVisible();
+    });
+
+    // #206: the fields stay grouped and labelled exactly as the flows expect.
+    it('gliedert die 15 Felder in benannte Abschnitte (#206)', () => {
+        renderPanel([]);
+
+        for (const name of [
+            'Fahrt',
+            'Aufenthalt',
+            'Betriebsanteil und Zeiten',
+            'Optionale Ist-Kosten',
+            'Beleg und Speichern',
+        ]) {
+            expect(screen.getByRole('group', {name})).toBeVisible();
+        }
+        const fahrt = screen.getByRole('group', {name: 'Fahrt'});
+        expect(within(fahrt).getByLabelText('Fahrzeug')).toBeVisible();
+        expect(within(fahrt).getByLabelText('Kilometer')).toBeVisible();
+        const aufenthalt = screen.getByRole('group', {name: 'Aufenthalt'});
+        expect(within(aufenthalt).getByLabelText('Tage')).toBeVisible();
+        expect(within(aufenthalt).getByLabelText('Mahlzeiten')).toBeVisible();
+        const anteile = screen.getByRole('group', {name: 'Betriebsanteil und Zeiten'});
+        expect(within(anteile).getByLabelText('Reiseveranlassung')).toBeVisible();
+        expect(within(anteile).getByLabelText('Betriebsanteil (%)')).toBeVisible();
+        expect(within(anteile).getByLabelText('Betriebliche Zeit (Minuten)')).toBeVisible();
+        const istKosten = screen.getByRole('group', {name: 'Optionale Ist-Kosten'});
+        expect(within(istKosten).getByLabelText('Tatsächliche Fahrtkosten (€)')).toBeVisible();
+    });
+
+    // #212: changing an input keeps the calculation on screen but forbids
+    // saving the numbers that no longer match the form.
+    it('behält das Ergebnis nach einer Eingabeänderung und markiert es als veraltet (#212)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await calculate(user);
+        expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
+
+        const kilometres = screen.getByLabelText('Kilometer');
+        await user.clear(kilometres);
+        await user.type(kilometres, '150');
+
+        expect(screen.getByTestId('ea-travel-result')).toBeVisible();
+        expect(screen.getByTestId('ea-travel-stale')).toHaveTextContent(/veraltet/);
+        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeDisabled();
+        expect(screen.getByTestId('ea-travel-save-blocker')).toHaveTextContent('neu berechnen');
+
+        await calculate(user);
+
+        expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-travel-save-blocker')).toHaveTextContent('Belegnummer');
+    });
+
+    it('zeigt den Gesamtbetrag zusätzlich zum betrieblichen Anteil (#212)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            total_cents: 12345,
+            business_cents: 6170,
+        });
+        renderPanel([]);
+
+        await calculate(user);
+
+        expect(screen.getByTestId('ea-travel-result')).toHaveTextContent('Gesamtbetrag der Reise');
+        expect(screen.getByTestId('ea-travel-total')).toHaveTextContent(/123,45\s*€/);
+        expect(screen.getByTestId('ea-travel-result')).toHaveTextContent(/61,70\s*€/);
+    });
+
+    // #207: Privat > derived-from-times > manual; the derived label appears
+    // only when both time fields are filled.
+    it('macht die Priorität der Anteilsquellen sichtbar (#207)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        const share = screen.getByLabelText('Betriebsanteil (%)');
+        const businessTime = screen.getByLabelText('Betriebliche Zeit (Minuten)');
+        expect(share).toBeRequired();
+        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('Ohne beide Zeitfelder');
+
+        await user.type(businessTime, '55');
+        expect(share).not.toHaveAttribute('readonly');
+        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('Ohne beide Zeitfelder');
+
+        await user.type(screen.getByLabelText('Private Zeit (Minuten)'), '45');
+        expect(share).toHaveAttribute('readonly');
+        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('abgeleitet');
+
+        await user.selectOptions(screen.getByLabelText('Reiseveranlassung'), 'Privat');
+        expect(share).toHaveValue(0);
+        expect(share).not.toBeRequired();
+        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('Privat');
+    });
+
+    it('zeigt den abgeleiteten Anteil nur bei gefüllten Zeitfeldern (#207)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue({
+            ...calculated,
+            business_share: 55,
+            business_cents: 4400,
+        });
+        renderPanel([]);
+
+        await calculate(user);
+        expect(screen.queryByTestId('ea-travel-derived-share')).not.toBeInTheDocument();
+
+        await user.type(screen.getByLabelText('Betriebliche Zeit (Minuten)'), '55');
+        await user.type(screen.getByLabelText('Private Zeit (Minuten)'), '45');
+        await calculate(user);
+
+        expect(screen.getByTestId('ea-travel-derived-share'))
+            .toHaveTextContent('Betriebsanteil aus Reisezeit: 55 % (5-%-Raster).');
+    });
+
+    it('nennt den blockierenden Grund für einen deaktivierten Berechnen-Button (#212)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        const passengers = screen.getByLabelText('Mitfahrer');
+        await user.clear(passengers);
+        await user.type(passengers, '7');
+
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+        expect(screen.getByTestId('ea-travel-calculate-blocker')).toHaveTextContent('Mitfahrer');
         expect(calculateEaTravel).not.toHaveBeenCalled();
     });
 });

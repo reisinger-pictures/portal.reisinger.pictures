@@ -107,6 +107,16 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(onClose).toHaveBeenCalledTimes(3);
     });
 
+    // UX-A02 (#216): derselbe Hinweis wie im Bearbeiten-Dialog, aus einer
+    // gemeinsamen Komponente — keine pauschale Sofortabschreibung beweglicher Güter.
+    it('nennt bei beweglichen Gütern die echte GWG-Bedingung und keine pauschale Sofortabschreibung (#216)', () => {
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByText('Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen.')).toBeVisible();
+        expect(within(dialog).queryByText('Bewegliche Güter werden über die Nutzungsdauer abgeschrieben, als geringwertige Wirtschaftsgüter sofort.')).not.toBeInTheDocument();
+    });
+
     it('übernimmt die Stammdaten eines Entwurfs aus dem anderen Verzeichnis', () => {
         renderDialog({
             scope: 'nutzungseinlage',
