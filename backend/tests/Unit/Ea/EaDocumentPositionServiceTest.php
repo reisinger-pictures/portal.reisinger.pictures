@@ -11,6 +11,7 @@ use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaEntnahmeService;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 /** Portal #59/D-90: reine Allokationsarithmetik in ganzen Cent. */
 class EaDocumentPositionServiceTest extends TestCase
@@ -45,6 +46,21 @@ class EaDocumentPositionServiceTest extends TestCase
             ['amount_cents' => 240000],
             ['amount_cents' => 60001],
         ], 300000);
+    }
+
+    public function test_invalid_position_amount_message_is_in_euros(): void
+    {
+        $this->expectException(EaDocumentPositionException::class);
+        $this->expectExceptionMessage('Der Positionsbetrag muss ein positiver Betrag in Euro sein.');
+
+        $validate = new ReflectionMethod(EaDocumentPositionService::class, 'validatePosition');
+        $validate->invoke($this->service(), [
+            'name' => 'Body',
+            'amount_cents' => 0,
+            'business_share' => 100,
+            'useful_life_years' => 3,
+            'method' => 'linear',
+        ]);
     }
 
     public function test_exact_allocation_leaves_no_remainder(): void

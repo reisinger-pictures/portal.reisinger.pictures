@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ea\Domain;
 
+use App\Support\PersistedMoney;
 use InvalidArgumentException;
 
 /**
@@ -101,8 +102,8 @@ final class AssetPlausibility
                 'text' => sprintf(
                     '⚠ Abschreibung %d passt nicht zum erwarteten Plan (erwartet: %s, tatsächlich: %s).',
                     $year,
-                    self::euro((int) $expectedRow['depreciation_cents']),
-                    self::euro((int) $row['depreciation_cents']),
+                    PersistedMoney::formatEuroCents((int) $expectedRow['depreciation_cents']),
+                    PersistedMoney::formatEuroCents((int) $row['depreciation_cents']),
                 ),
             ];
         }
@@ -152,9 +153,9 @@ final class AssetPlausibility
             $warnings[] = [
                 'code' => 'EUE-057',
                 'text' => sprintf(
-                    '⚠ Restbuchwert %d stimmt nicht (Differenz: %d ct).',
+                    '⚠ Restbuchwert %d stimmt nicht (Differenz: %s).',
                     $priorYear,
-                    abs((int) $stored['book_value_cents'] - (int) $expectedRow['book_value_cents']),
+                    PersistedMoney::formatEuroCents(abs((int) $stored['book_value_cents'] - (int) $expectedRow['book_value_cents'])),
                 ),
             ];
         }
@@ -184,18 +185,5 @@ final class AssetPlausibility
     private static function wholeEuro(int $cents): int
     {
         return intdiv($cents + 50, 100);
-    }
-
-    private static function euro(int $cents): string
-    {
-        $sign = $cents < 0 ? '-' : '';
-        $absolute = abs($cents);
-
-        return sprintf(
-            '%s%d,%02d €',
-            $sign,
-            intdiv($absolute, 100),
-            $absolute % 100,
-        );
     }
 }

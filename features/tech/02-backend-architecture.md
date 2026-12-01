@@ -152,6 +152,12 @@ Geld-Varianten (`Product.php:19`, Integer-Cast) sowie
 `payout_pools.*` / `photographer_statements.*` (alle Betragsspalten mit
 `_cents`-Suffix, `V011__payout_system.php:16-22,33-37`).
 
+**Geltend für die gesamte Applikation (STRICT):** Jeder Geldbetrag, den ein
+Nutzer liest oder eingibt, steht in deutscher Euro-Schreibweise — auch in
+Backend-Prüfmeldungen, die das Frontend rendert (`PersistedMoney::formatEuroCents`).
+Ganze Cent bleiben ausschließlich intern in State, Datenbank und API-Payloads;
+die Umrechnung passiert nur an der Darstellungsgrenze.
+
 **Offen auf der Code-Seite, entschieden hier.** `calc_base_price` und
 `calc_hourly_rate` sind heute Euro (`DatabaseSeeder.php:159-160` → `'50'` /
 `'80'`), obwohl sie Geldfelder sind, und der Shooting-Kalkulator rechnet

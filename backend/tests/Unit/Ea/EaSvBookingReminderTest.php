@@ -97,13 +97,16 @@ class EaSvBookingReminderTest extends TestCase
         $this->assertSame('SV-9225', $missing['code']);
         $this->assertFalse($missing['ok']);
         $this->assertStringContainsString('⚠', $missing['message']);
-        $this->assertStringContainsString('3885 ct erwartet', $missing['message']);
+        $this->assertStringContainsString('38,85 € erwartet', $missing['message']);
+        $this->assertStringContainsString('0,00 € gebucht', $missing['message']);
+        $this->assertStringNotContainsString(' ct', $missing['message']);
         $this->assertStringContainsString('💡', $missing['hint']);
 
         $done = $reminder->quarterEndCheck(2026, 6, 3885);
         $this->assertNotNull($done);
         $this->assertTrue($done['ok']);
-        $this->assertStringContainsString('SV-Buchung Q2 2026 erfasst', $done['message']);
+        $this->assertStringContainsString('SV-Buchung Q2 2026 erfasst (38,85 €).', $done['message']);
+        $this->assertStringNotContainsString(' ct', $done['message']);
     }
 
     public function test_a_missing_q2_is_labelled_and_offers_a_prepared_booking(): void

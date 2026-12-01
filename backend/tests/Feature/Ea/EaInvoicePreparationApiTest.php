@@ -8,6 +8,7 @@ use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Services\Ea\EaInvoicePreparationService;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /** Portal #87: vorbereitete Rechnungen sind sichtbar, aber erst mit Zahlung gebucht. */
 class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
@@ -65,6 +66,14 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             'amount_cents' => 11900,
             'paid_at' => null,
         ]);
+    }
+
+    public function test_zero_amount_error_names_a_euro_minimum(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Der Betrag der Rechnungsvorbereitung muss mindestens 0,01 € betragen.');
+
+        app(EaInvoicePreparationService::class)->create($this->payload(['amount_cents' => 0]));
     }
 
     public function test_duplicate_invoice_number_in_the_same_brand_is_rejected_with_422(): void

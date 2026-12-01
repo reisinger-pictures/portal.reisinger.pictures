@@ -75,6 +75,9 @@ Dynamische String-Konkatenation für Tailwind-Klassen (z.B. `btn-${color}`) ist 
 ### Tailwind-Only Policy (STRICT)
 Das `style`-Attribut ist **strikt verboten** – mit Ausnahme von dynamischen Werten, die sich zur Laufzeit ändern (z. B. berechnete Breiten/Höhen aus Benutzereingaben, animierte Werte). Statische Layout-Werte (insb. vh/vw/dvh/dvw-basierte Größen) MÜSSEN via Tailwind-Klassen gelöst werden. Werte in eckigen Klammern (JIT-Bracket-Syntax wie `w-[30%]`, `text-[10px]`, `max-w-[200px]`) sind ebenfalls **strikt verboten** — außer bei Iconify-Icons. Tailwind 4 bietet native Fraktionen (`w-3/10`, `w-1/5`), Spacing-Werte (`max-w-xs`, `text-xs`, `h-80`) und `dvh`-Utilities (`h-dvh`, `max-h-dvh`). Reichen diese nicht aus, ist eine Erweiterung der Tailwind-Konfiguration (z. B. via `@utility` in `index.css`) dem Inline-Style vorzuziehen.
 
+### Money UI (STRICT)
+Every money input and output is German euro text: render with `formatEuro`/`formatEuroDecimal` (`formatMoney` only in legacy cents-in call sites), parse with `parseGermanEuroCents`, prefill with `formatGermanEuroInput`. No label, placeholder, help text or visible value may name whole cents; `*_cents` stays internal to state and payloads.
+
 ### Validation (Zod) Policy (STRICT)
 * Alle `react-hook-form` Implementierungen MÜSSEN `@hookform/resolvers/zod` nutzen.
 * Daten aus unsicheren, lokalen Quellen (wie `localStorage`) MÜSSEN via Zod geparst werden (`safeParse` oder `catch`), bevor sie in den State übernommen werden.

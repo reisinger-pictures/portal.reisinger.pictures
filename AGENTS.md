@@ -37,7 +37,7 @@
 
 - Always use `pnpm lint:fix` for local linting (plain `pnpm lint` is reserved for CI/PR checks); when reporting a test failure before proposing a fix, state what failed, cite the relevant logs/DOM evidence, explain the inferred root cause, and connect the proposed fix to it.
 - Do not use multi-line regular expressions for code search-and-replace or Base64 to emit file contents. Any `patch.mjs` replacement must check that the target exists before replacing it, then verify the content changed and fail clearly otherwise.
-- Money is stored and computed **only as whole cents** (`*_cents`, `int` in PHP, `integer`/`bigint` in the database). Floating-point or decimal money columns and float money values are not allowed, including in new travel and asset models; round with integer arithmetic (`Money`/`bcdiv` helpers). This applies to every amount that is persisted, regardless of the source workbook's decimal presentation.
+- Money is stored and computed **only as whole cents** (`*_cents`, `int` in PHP, `integer`/`bigint` in the database). Floating-point or decimal money columns and float money values are not allowed, including in new travel and asset models; round with integer arithmetic (`Money`/`bcdiv` helpers). This applies to every amount that is persisted, regardless of the source workbook's decimal presentation. Every money input and output that a user reads — including backend-generated messages rendered in the UI — is German euro text; conversion happens only at the presentation boundary, never in storage, state or API payloads.
 
 ## 6. Agent roles and delegation
 

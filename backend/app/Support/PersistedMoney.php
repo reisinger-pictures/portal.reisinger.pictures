@@ -122,6 +122,16 @@ final class PersistedMoney
         return ($negative ? '-' : '').$groupedWhole.$decimalSeparator.$formattedFraction;
     }
 
+    /**
+     * Format integer cents as a German Euro string for human-readable output.
+     *
+     * The persisted value stays an integer; this is only the display boundary.
+     */
+    public static function formatEuroCents(int $cents): string
+    {
+        return self::formatCents($cents).' €';
+    }
+
     private static function throwCeilingExceeded(string $field): never
     {
         throw new InvalidArgumentException("{$field} exceeds the persisted money ceiling.");

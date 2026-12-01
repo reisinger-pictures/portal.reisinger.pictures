@@ -8,11 +8,13 @@ use App\Enums\UserRole;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
+use App\Services\Ea\EaInvoiceCorrectionService;
 use App\Services\Ea\EaInvoiceTakeoverData;
 use App\Services\Ea\EaInvoiceTakeoverService;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\Event;
+use InvalidArgumentException;
 
 class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
 {
@@ -262,6 +264,16 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
         $this->assertSame($first, $second);
         $this->assertDatabaseCount('ea_entries', 2);
         $this->assertSame(1, EaAuditLog::where('action', 'invoice_correction_created')->count());
+    }
+
+    public function test_zero_refund_error_names_a_euro_minimum(): void
+    {
+        $this->bookInvoice();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Der Rückzahlungsbetrag muss mindestens 0,01 € betragen.');
+
+        app(EaInvoiceCorrectionService::class)->correct(self::INVOICE, 0, 2026, 5, 4, 'Test');
     }
 
     public function test_refund_larger_than_the_invoice_is_rejected(): void

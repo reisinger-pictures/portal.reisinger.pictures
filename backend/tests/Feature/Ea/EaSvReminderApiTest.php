@@ -41,7 +41,8 @@ class EaSvReminderApiTest extends EaBookkeepingTestCase
         $missing = collect($june->json('checks'))->firstWhere('code', 'SV-9225');
         $this->assertNotNull($missing);
         $this->assertFalse($missing['ok']);
-        $this->assertStringContainsString('3885 ct erwartet', $missing['message']);
+        $this->assertStringContainsString('38,85 € erwartet', $missing['message']);
+        $this->assertStringNotContainsString(' ct', $missing['message']);
 
         // Q1, Q3 und Q4 haben keinen belegten Zahlungsbetrag — kein Hinweis.
         foreach ([3, 9, 12, 4] as $month) {

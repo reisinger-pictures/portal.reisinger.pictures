@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ea\Domain;
 
+use App\Support\PersistedMoney;
 use InvalidArgumentException;
 
 /**
@@ -170,13 +171,16 @@ final class ProjectAnalytics
                 JournalRules::check(
                     'P121-INCOME',
                     $incomeRows === $incomeBooked,
-                    sprintf('Einnahmen je Projekt und Monat ergeben %d ct.', $incomeRows),
+                    sprintf('Einnahmen je Projekt und Monat ergeben %s.', PersistedMoney::formatEuroCents($incomeRows)),
                     'Bitte prüfen, ob alle Einnahmen ein Projekt und einen Monat haben.',
                 ),
                 JournalRules::check(
                     'P121-EXPENSE',
                     $expenseRows === $expenseBooked,
-                    sprintf('Ausgaben je Projekt und Monat ergeben %d ct (nach 9225-Bereinigung).', $expenseRows),
+                    sprintf(
+                        'Ausgaben je Projekt und Monat ergeben %s (nach 9225-Bereinigung).',
+                        PersistedMoney::formatEuroCents($expenseRows),
+                    ),
                     'Bitte prüfen, ob alle Ausgaben ein Projekt und einen Monat haben.',
                 ),
                 JournalRules::check(

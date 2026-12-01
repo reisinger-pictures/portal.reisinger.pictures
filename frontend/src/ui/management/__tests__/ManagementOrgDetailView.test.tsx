@@ -344,7 +344,7 @@ describe('ManagementOrgDetailView', () => {
 
         // Conditional field: the label and its placeholder only exist once a
         // flatrate level is chosen, so nothing else pins them.
-        expect(within(main).queryByText('Geteiltes Flatrate-Budget (Cent)')).not.toBeInTheDocument();
+        expect(within(main).queryByText('Geteiltes Flatrate-Budget (€)')).not.toBeInTheDocument();
 
         expect(within(main).queryByText(/\(optional\)/i)).not.toBeInTheDocument();
     });
@@ -424,11 +424,11 @@ describe('ManagementOrgDetailView', () => {
             'web',
         );
 
-        const budgetControl = fieldOf(main, 'Geteiltes Flatrate-Budget (Cent)');
-        const budgetInput = within(budgetControl).getByRole('spinbutton');
-        expect(budgetInput).toHaveAttribute('placeholder', 'z.B. 50000 für 500€');
+        const budgetControl = fieldOf(main, 'Geteiltes Flatrate-Budget (€)');
+        const budgetInput = within(budgetControl).getByRole('textbox');
+        expect(budgetInput).toHaveAttribute('placeholder', 'z.B. 500,00');
 
-        await eventUser.type(budgetInput, '50000');
+        await eventUser.type(budgetInput, '500,00');
         submitFormOf(main, 'Speichern');
 
         expect(updateOrg).toHaveBeenCalledWith(
@@ -437,6 +437,75 @@ describe('ManagementOrgDetailView', () => {
                 default_flatrate_level: 'web',
                 shared_flatrate_cents: 50000,
             }),
+        );
+    });
+
+    it('shows a stored shared budget as German euros', () => {
+        mockOrgData({
+            org: {...org, default_flatrate_level: 'web', shared_flatrate_cents: 123450},
+        });
+        renderView();
+        const main = screen.getByTestId('page-layout');
+
+        expect(within(fieldOf(main, 'Geteiltes Flatrate-Budget (€)')).getByRole('textbox'))
+            .toHaveValue('1.234,50');
+    });
+
+    it('does not render "0,00" for an unset shared budget', () => {
+        mockOrgData({
+            org: {...org, default_flatrate_level: 'web', shared_flatrate_cents: null},
+        });
+        renderView();
+        const main = screen.getByTestId('page-layout');
+
+        expect(within(fieldOf(main, 'Geteiltes Flatrate-Budget (€)')).getByRole('textbox'))
+            .toHaveValue('');
+    });
+
+    it('parses a German euro budget with thousands separators into whole cents', async () => {
+        const eventUser = userEvent.setup();
+
+        renderView();
+        const main = screen.getByTestId('page-layout');
+        await eventUser.selectOptions(
+            within(fieldOf(main, 'Standard-Flatrate-Level')).getByRole('combobox'),
+            'web',
+        );
+
+        await eventUser.type(
+            within(fieldOf(main, 'Geteiltes Flatrate-Budget (€)')).getByRole('textbox'),
+            '1.250,50',
+        );
+        submitFormOf(main, 'Speichern');
+
+        expect(updateOrg).toHaveBeenCalledWith(
+            'org-1',
+            expect.objectContaining({shared_flatrate_cents: 125050}),
+        );
+    });
+
+    it('rejects an invalid euro budget with a German error toast instead of saving it', async () => {
+        const eventUser = userEvent.setup();
+
+        renderView();
+        const main = screen.getByTestId('page-layout');
+        await eventUser.selectOptions(
+            within(fieldOf(main, 'Standard-Flatrate-Level')).getByRole('combobox'),
+            'web',
+        );
+
+        // Three fraction digits are not a valid German euro amount; the parser
+        // must not round or default it to zero.
+        await eventUser.type(
+            within(fieldOf(main, 'Geteiltes Flatrate-Budget (€)')).getByRole('textbox'),
+            '500,000',
+        );
+        submitFormOf(main, 'Speichern');
+
+        expect(updateOrg).not.toHaveBeenCalled();
+        expect(uiContext.showToast).toHaveBeenCalledWith(
+            'error',
+            'Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50.',
         );
     });
 

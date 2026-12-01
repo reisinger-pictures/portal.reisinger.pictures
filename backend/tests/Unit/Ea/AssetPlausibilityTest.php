@@ -121,7 +121,8 @@ final class AssetPlausibilityTest extends TestCase
 
         $this->assertCount(1, $warnings);
         $this->assertSame('EUE-057', $warnings[0]['code']);
-        $this->assertStringContainsString('Differenz: 2345 ct', $warnings[0]['text']);
+        $this->assertStringContainsString('Differenz: 23,45 €', $warnings[0]['text']);
+        $this->assertStringNotContainsString('ct', $warnings[0]['text']);
     }
 
     public function test_eue_057_asks_to_remove_a_prior_year_value_in_the_acquisition_year(): void

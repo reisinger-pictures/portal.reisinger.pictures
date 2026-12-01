@@ -298,6 +298,24 @@ class JournalRulesTest extends TestCase
         }
     }
 
+    /** Die Vorsteuer-Prüfung zeigt Euro-Beträge, keine Cent-Zahlen. */
+    public function test_vat_check_message_renders_euro_amounts(): void
+    {
+        $checks = JournalRules::checks([
+            'kind' => 'expense', 'day' => 5, 'month' => 5,
+            'kind_type' => 'Software', 'category' => 'Software',
+            'description' => 'Abo', 'receipt_no' => 'R-VAT', 'business_share' => 100,
+            'amount_cents' => 1000, 'vat_kind' => 'IG-Erwerb 20 %',
+        ]);
+
+        $vat = $this->checkByCode($checks, 'VAT');
+        $this->assertTrue($vat['ok']);
+        $this->assertStringContainsString('Vorsteuer 2,00 € aus 10,00 € Brutto (IG-Erwerb 20 %).', $vat['message']);
+        $this->assertStringNotContainsString(' ct', $vat['message']);
+        $this->assertStringNotContainsString('Cent', $vat['hint']);
+        $this->assertStringContainsString('in Euro angezeigt', $vat['hint']);
+    }
+
     /** EUE-037/042 — Tagesbereich, USt-Arten, Monatsnamen, Kopfhinweis. */
     public function test_day_range_vat_kind_months_and_header_hint(): void
     {

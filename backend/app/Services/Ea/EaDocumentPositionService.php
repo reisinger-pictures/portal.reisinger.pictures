@@ -332,7 +332,7 @@ final class EaDocumentPositionService
 
         $amount = $position['amount_cents'] ?? null;
         if (! is_int($amount) || $amount <= 0) {
-            throw new EaDocumentPositionException('Der Positionsbetrag muss eine positive ganze Cent-Zahl sein.');
+            throw new EaDocumentPositionException('Der Positionsbetrag muss ein positiver Betrag in Euro sein.');
         }
 
         $share = $position['business_share'] ?? null;

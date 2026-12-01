@@ -18,6 +18,7 @@ php -r 'echo PHP_VERSION, PHP_EOL;'
 - Windows (Git Bash): `export PATH="/c/Users/flori/.config/herd/bin/php85:$PATH"`; otherwise call the binary directly.
 - Backend tests: `php artisan test` with the existing suite green.
 - Pint (`STRICT`) is the formatter **and** its own auto-fix: `cd backend && ./vendor/bin/pint` reformats, `./vendor/bin/pint --test` checks only (CI mode). Never fix style violations by hand.
+- User-visible money text in check messages uses `PersistedMoney::formatEuroCents()`; numeric fields and API payloads stay integer cents. Never print a raw `ct` amount in a message the UI renders.
 
 ## Database Setup Policy (STRICT)
 

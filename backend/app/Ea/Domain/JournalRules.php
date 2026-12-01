@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ea\Domain;
 
 use App\Ea\Reference\ReferenceTables;
+use App\Support\PersistedMoney;
 use InvalidArgumentException;
 
 /**
@@ -370,8 +371,13 @@ final class JournalRules
                 $checks[] = self::check(
                     'VAT',
                     true,
-                    sprintf('Vorsteuer %d ct aus %d ct Brutto (%s).', $value, $gross, $vatKind),
-                    'Die Vorsteuer wird je Zeile aus dem Bruttobetrag kaufmännisch auf ganze Cent gerundet.',
+                    sprintf(
+                        'Vorsteuer %s aus %s Brutto (%s).',
+                        PersistedMoney::formatEuroCents($value),
+                        PersistedMoney::formatEuroCents($gross),
+                        $vatKind,
+                    ),
+                    'Die Vorsteuer wird je Zeile aus dem Bruttobetrag kaufmännisch auf zwei Nachkommastellen gerundet und in Euro angezeigt.',
                 );
             }
         }

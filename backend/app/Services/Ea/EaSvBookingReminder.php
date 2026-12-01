@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Ea;
 
 use App\Ea\Domain\JournalRules;
+use App\Support\PersistedMoney;
 use Illuminate\Support\Collection;
 
 /**
@@ -224,8 +225,13 @@ final class EaSvBookingReminder
             'SV-9225',
             $done,
             $done
-                ? sprintf('SV-Buchung Q2 %d erfasst (%d ct).', $year, $quarterBookedCents)
-                : sprintf('SV-Buchung Q2 %d fehlt (%d ct gebucht, 3885 ct erwartet).', $year, $quarterBookedCents),
+                ? sprintf('SV-Buchung Q2 %d erfasst (%s).', $year, PersistedMoney::formatEuroCents($quarterBookedCents))
+                : sprintf(
+                    'SV-Buchung Q2 %d fehlt (%s gebucht, %s erwartet).',
+                    $year,
+                    PersistedMoney::formatEuroCents($quarterBookedCents),
+                    PersistedMoney::formatEuroCents(self::QUARTER_TARGET_CENTS),
+                ),
             'Bitte die tatsächliche Quartalszahlung als Ausgabe mit KZ 9225 erfassen. Die berechnete SV-Spalte ist keine Buchung.',
         );
     }

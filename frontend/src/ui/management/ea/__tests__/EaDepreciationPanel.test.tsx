@@ -80,7 +80,7 @@ describe('EaDepreciationPanel (D-93, #90)', () => {
         // Die fallende Basis macht „30 % vom Rest" sichtbar; das letzte Jahr
         // endet auf dem Erinnerungswert von einem Cent.
         expect(within(table).getByText('14.000,00 €')).toBeVisible();
-        expect(within(table).getByText('1 ct (Erinnerungswert)')).toBeVisible();
+        expect(within(table).getByText('0,01 € (Erinnerungswert)')).toBeVisible();
         expect(screen.getByText(/30 % des Restbuchwerts/)).toBeVisible();
 
         expect(fetchEaComparison).toHaveBeenCalledWith({

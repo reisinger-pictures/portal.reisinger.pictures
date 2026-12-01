@@ -9,6 +9,7 @@ import {flattenGroups} from '../../logic/utils';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import {usePermissions} from '../../logic/usePermissions';
 import {apiMutate} from '../../api';
+import {formatGermanEuroInput, parseGermanEuroCents} from '../../logic/eaPaymentBalancesApi';
 import {useUI} from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 import PageLayout from '../components/PageLayout';
@@ -23,8 +24,8 @@ interface OrgSettingsProps {
     setFreq: (v: 'immediate' | 'monthly' | 'quarterly') => void;
     defaultFlatrateLevel: 'none' | 'web' | 'print' | 'original';
     setDefaultFlatrateLevel: (v: 'none' | 'web' | 'print' | 'original') => void;
-    sharedFlatrateCents: number;
-    setSharedFlatrateCents: (v: number) => void;
+    sharedFlatrateEuro: string;
+    setSharedFlatrateEuro: (v: string) => void;
     autoJoinPolicy: 'immediate' | 'requires_invite' | 'disabled';
     setAutoJoinPolicy: (v: 'immediate' | 'requires_invite' | 'disabled') => void;
     canEditDefaultRole: boolean;
@@ -36,7 +37,7 @@ interface OrgSettingsProps {
     handleSaveGeneral: (e: React.FormEvent) => void;
 }
 
-const OrgSettings = ({name, setName, domain, setDomain, freq, setFreq, defaultFlatrateLevel, setDefaultFlatrateLevel, sharedFlatrateCents, setSharedFlatrateCents, autoJoinPolicy, setAutoJoinPolicy, canEditDefaultRole, defaultRoleId, setDefaultRoleId, defaultRoleInfo, defaultRoleOptions, isOrgAdminDefaultRole, handleSaveGeneral}: OrgSettingsProps) => {
+const OrgSettings = ({name, setName, domain, setDomain, freq, setFreq, defaultFlatrateLevel, setDefaultFlatrateLevel, sharedFlatrateEuro, setSharedFlatrateEuro, autoJoinPolicy, setAutoJoinPolicy, canEditDefaultRole, defaultRoleId, setDefaultRoleId, defaultRoleInfo, defaultRoleOptions, isOrgAdminDefaultRole, handleSaveGeneral}: OrgSettingsProps) => {
     const legacyRoleName = defaultRoleInfo?.name ?? t`Unbekannte Rolle`;
     const legacyRoleId = defaultRoleInfo?.id ?? '';
     const legacyRoleLabel = t`${legacyRoleName} · ${legacyRoleId} (ungültig)`;
@@ -76,10 +77,10 @@ const OrgSettings = ({name, setName, domain, setDomain, freq, setFreq, defaultFl
         </div>
         {defaultFlatrateLevel !== 'none' && (
             <div className="form-control">
-                <label className="label"><span className="label-text font-bold"><Trans>Geteiltes Flatrate-Budget (Cent)</Trans></span></label>
-                <input type="number" min="0" value={sharedFlatrateCents || ''}
-                       onChange={e => setSharedFlatrateCents(Number(e.target.value))}
-                       className="input input-bordered" placeholder={t`z.B. 50000 für 500€`}/>
+                <label className="label"><span className="label-text font-bold"><Trans>Geteiltes Flatrate-Budget (€)</Trans></span></label>
+                <input type="text" inputMode="decimal" value={sharedFlatrateEuro}
+                       onChange={e => setSharedFlatrateEuro(e.target.value)}
+                       className="input input-bordered" placeholder={t`z.B. 500,00`}/>
             </div>
         )}
         <div className="form-control">
@@ -255,7 +256,7 @@ export default function ManagementOrgDetailView() {
     const [domain, setDomain] = useState('');
     const [freq, setFreq] = useState<'immediate' | 'monthly' | 'quarterly'>('immediate');
     const [defaultFlatrateLevel, setDefaultFlatrateLevel] = useState<'none' | 'web' | 'print' | 'original'>('none');
-    const [sharedFlatrateCents, setSharedFlatrateCents] = useState(0);
+    const [sharedFlatrateEuro, setSharedFlatrateEuro] = useState('');
     const [autoJoinPolicy, setAutoJoinPolicy] = useState<'immediate' | 'requires_invite' | 'disabled'>('immediate');
     const [defaultRoleId, setDefaultRoleId] = useState('');
 
@@ -272,7 +273,9 @@ export default function ManagementOrgDetailView() {
         setDomain(org.domain || '');
         setFreq(org.invoice_frequency);
         setDefaultFlatrateLevel(org.default_flatrate_level || 'none');
-        setSharedFlatrateCents(org.shared_flatrate_cents ?? 0);
+        setSharedFlatrateEuro(
+            org.shared_flatrate_cents ? formatGermanEuroInput(org.shared_flatrate_cents) : '',
+        );
         setAutoJoinPolicy(org.auto_join_policy || 'immediate');
         setDefaultRoleId(org.default_role_id ?? '');
         setSelUsers(org.users?.map(u => u.id) || []);
@@ -281,6 +284,16 @@ export default function ManagementOrgDetailView() {
 
     const handleSaveGeneral = async (e: React.FormEvent) => {
         e.preventDefault();
+        // The field is euros for the user; the payload stays whole cents. An
+        // empty field keeps the previous "no budget" value of 0, while malformed
+        // or negative text must never be silently written as 0 or NaN.
+        const sharedFlatrateCents = sharedFlatrateEuro.trim() === ''
+            ? 0
+            : parseGermanEuroCents(sharedFlatrateEuro);
+        if (sharedFlatrateCents === null || sharedFlatrateCents < 0) {
+            showToast('error', t`Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50.`);
+            return;
+        }
         try {
             const data: Partial<Org> = {
                 name,
@@ -416,7 +429,7 @@ export default function ManagementOrgDetailView() {
                                     <OrgSettings name={name} setName={setName} domain={domain} setDomain={setDomain} freq={freq}
                                     setFreq={setFreq}
                                      defaultFlatrateLevel={defaultFlatrateLevel} setDefaultFlatrateLevel={setDefaultFlatrateLevel}
-                                     sharedFlatrateCents={sharedFlatrateCents} setSharedFlatrateCents={setSharedFlatrateCents}
+                                     sharedFlatrateEuro={sharedFlatrateEuro} setSharedFlatrateEuro={setSharedFlatrateEuro}
                                      autoJoinPolicy={autoJoinPolicy} setAutoJoinPolicy={setAutoJoinPolicy}
                                      canEditDefaultRole={isAdmin || isSuperAdmin} defaultRoleId={defaultRoleId}
                                      setDefaultRoleId={setDefaultRoleId} defaultRoleInfo={org.default_role_info ?? null}

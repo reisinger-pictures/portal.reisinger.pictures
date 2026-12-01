@@ -22,6 +22,8 @@ class WarehouseReconciliationTest extends TestCase
         $this->assertSame(0, $result['unmatched_cents']);
         $this->assertSame('receipt_no', $result['matched'][0]['by']);
         $this->assertTrue($result['all_ok']);
+        $this->assertStringContainsString('Wareneingang über receipt_no zugeordnet (10,00 €).', $result['web_hints'][0]['message']);
+        $this->assertStringNotContainsString(' ct', $result['web_hints'][0]['message']);
     }
 
     /** EUE-047 */
@@ -56,6 +58,8 @@ class WarehouseReconciliationTest extends TestCase
         $this->assertSame('WEB', $result['web_hints'][1]['code']);
         $this->assertFalse($result['web_hints'][1]['ok']);
         $this->assertStringContainsString('⚠', $result['web_hints'][1]['message']);
+        $this->assertStringContainsString('Ware B" (25,00 €) ohne passende Ausgabe.', $result['web_hints'][1]['message']);
+        $this->assertStringNotContainsString(' ct', $result['web_hints'][1]['message']);
         $this->assertStringContainsString('💡', $result['web_hints'][1]['hint']);
     }
 

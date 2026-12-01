@@ -60,7 +60,8 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                 <p className="text-sm opacity-70">
                     <Trans>
                         Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben,
-                        unten Stunden / Ergebnis. Alle Beträge sind ganze Cent, alle Zeiten ganze Minuten.
+                        unten Stunden / Ergebnis. Alle Beträge werden in Euro mit zwei Nachkommastellen angezeigt,
+                        alle Zeiten in ganzen Minuten.
                     </Trans>
                 </p>
 
@@ -166,9 +167,8 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                                 Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen
                                 keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte.
                                 Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet.
-                                „Euro pro Stunde" ist das Ergebnis in ganzen Cent geteilt durch die erfassten
-                                ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim
-                                Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet.
+                                „Euro pro Stunde" ist das Ergebnis in Euro, geteilt durch die erfassten ganzen
+                                Minuten, mal 60. Angezeigt wird der Wert mit zwei Nachkommastellen in Euro pro Stunde.
                             </Trans>
                         </p>
                     </>

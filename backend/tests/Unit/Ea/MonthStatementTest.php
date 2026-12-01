@@ -88,7 +88,15 @@ class MonthStatementTest extends TestCase
         foreach ($view['checks'] as $check) {
             $this->assertTrue($check['ok'], $check['code'].': '.$check['message']);
             $this->assertStringContainsString('💡', $check['hint']);
+            $this->assertStringNotContainsString(' ct', $check['message']);
         }
+
+        $checks = array_column($view['checks'], null, 'code');
+        $this->assertStringContainsString('stimmt überein (2.000,00 €).', $checks['BE-ART']['message']);
+        $this->assertStringContainsString(
+            'E1B 700,00 €, Wareneingang 0,00 €, Stunden 0 Minuten.',
+            $checks['E1A-E1B']['message'],
+        );
     }
 
     /** EUE-014 … EUE-022 und EUE-094/098 — SV-Werte und ESt-Schätzung. */

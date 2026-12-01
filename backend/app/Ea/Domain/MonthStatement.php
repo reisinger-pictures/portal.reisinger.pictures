@@ -10,6 +10,7 @@ use App\Ea\Reference\IncomeTaxTariff;
 use App\Ea\Reference\YearTables;
 use App\Models\EaAssetYear;
 use App\Models\EaTravelTrip;
+use App\Support\PersistedMoney;
 use DateTimeInterface;
 use InvalidArgumentException;
 
@@ -641,7 +642,12 @@ final class MonthStatement
                 ($statement['complete'][E1Statement::GROUP_E1A] || $totals['income_cents'] + $journalExpenseCents === 0)
                     && ($statement['complete'][E1Statement::GROUP_E1B] || $e1bTotal === 0)
                     && $warehouseCheck['all_ok'],
-                sprintf('E1A/E1B aufgeteilt: E1B %d ct, Wareneingang %d ct, Stunden %d Minuten.', $e1bTotal, $totals['warehouse_cents'], $totals['hours_minutes']),
+                sprintf(
+                    'E1A/E1B aufgeteilt: E1B %s, Wareneingang %s, Stunden %d Minuten.',
+                    PersistedMoney::formatEuroCents($e1bTotal),
+                    PersistedMoney::formatEuroCents($totals['warehouse_cents']),
+                    $totals['hours_minutes'],
+                ),
                 'Bitte E1B-Kennzahlen und Wareneingänge prüfen, damit die Summen vollständig sind.',
             ),
         ];
@@ -656,8 +662,14 @@ final class MonthStatement
             $code,
             $delta === 0,
             $delta === 0
-                ? sprintf('%s stimmt überein (%d ct).', $label, $actual)
-                : sprintf('%s weicht um %d ct ab ( erwartet %d ct, tatsächlich %d ct ).', $label, abs($delta), $expected, $actual),
+                ? sprintf('%s stimmt überein (%s).', $label, PersistedMoney::formatEuroCents($actual))
+                : sprintf(
+                    '%s weicht um %s ab ( erwartet %s, tatsächlich %s ).',
+                    $label,
+                    PersistedMoney::formatEuroCents(abs($delta)),
+                    PersistedMoney::formatEuroCents($expected),
+                    PersistedMoney::formatEuroCents($actual),
+                ),
             $delta === 0
                 ? 'Keine Korrektur nötig.'
                 : 'Bitte die betroffenen Buchungen und Kennzahlen prüfen und die Differenz ausgleichen.',

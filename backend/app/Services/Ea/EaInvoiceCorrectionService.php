@@ -87,7 +87,7 @@ class EaInvoiceCorrectionService
             }
 
             if ($refundCents < 1) {
-                throw new InvalidArgumentException('Der Rückzahlungsbetrag muss mindestens 1 Cent betragen.');
+                throw new InvalidArgumentException('Der Rückzahlungsbetrag muss mindestens 0,01 € betragen.');
             }
 
             if ($refundCents > (int) $original->amount_cents) {

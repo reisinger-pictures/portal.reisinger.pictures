@@ -55,7 +55,7 @@ class EaInvoicePreparationService
         }
 
         if ($amountCents < 1) {
-            throw new InvalidArgumentException('Der Betrag der Rechnungsvorbereitung muss mindestens 1 Cent betragen.');
+            throw new InvalidArgumentException('Der Betrag der Rechnungsvorbereitung muss mindestens 0,01 € betragen.');
         }
         PersistedMoney::assertFitsCents($amountCents, 'invoice_preparation.amount_cents');
 

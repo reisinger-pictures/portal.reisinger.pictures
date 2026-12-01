@@ -354,8 +354,12 @@ msgid "✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst."
 msgstr "✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst."
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
-msgid "1 ct (Erinnerungswert)"
-msgstr "1 ct (Erinnerungswert)"
+msgid "0,01 € (Erinnerungswert)"
+msgstr "0,01 € (Erinnerungswert)"
+
+#: src/ui/management/ea/EaDepreciationPanel.tsx
+#~ msgid "1 ct (Erinnerungswert)"
+#~ msgstr "1 ct (Erinnerungswert)"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "1 Datei liegt im Quarantäne-Ordner"
@@ -2670,6 +2674,10 @@ msgstr "Bitte einen gültigen Betrag eingeben."
 msgid "Bitte einen gültigen Betrag in Euro angeben"
 msgstr "Bitte einen gültigen Betrag in Euro angeben"
 
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
+msgstr "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Bitte einen gültigen Rechnungsbetrag über null angeben"
 msgstr "Bitte einen gültigen Rechnungsbetrag über null angeben"
@@ -3984,8 +3992,12 @@ msgstr "Die vorbereiteten Rechnungen konnten nicht geladen werden."
 #~ msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Cent pro Minute\" ist das Ergebnis geteilt durch die erfassten Minuten."
 
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
-msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
-msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
+msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in Euro, geteilt durch die erfassten ganzen Minuten, mal 60. Angezeigt wird der Wert mit zwei Nachkommastellen in Euro pro Stunde."
+msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in Euro, geteilt durch die erfassten ganzen Minuten, mal 60. Angezeigt wird der Wert mit zwei Nachkommastellen in Euro pro Stunde."
+
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+#~ msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
+#~ msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut."
@@ -4580,8 +4592,12 @@ msgid "Einnahmen-Arten"
 msgstr "Einnahmen-Arten"
 
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
-msgid "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben, unten Stunden / Ergebnis. Alle Beträge sind ganze Cent, alle Zeiten ganze Minuten."
-msgstr "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben, unten Stunden / Ergebnis. Alle Beträge sind ganze Cent, alle Zeiten ganze Minuten."
+#~ msgid "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben, unten Stunden / Ergebnis. Alle Beträge sind ganze Cent, alle Zeiten ganze Minuten."
+#~ msgstr "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben, unten Stunden / Ergebnis. Alle Beträge sind ganze Cent, alle Zeiten ganze Minuten."
+
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+msgid "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben, unten Stunden / Ergebnis. Alle Beträge werden in Euro mit zwei Nachkommastellen angezeigt, alle Zeiten in ganzen Minuten."
+msgstr "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben, unten Stunden / Ergebnis. Alle Beträge werden in Euro mit zwei Nachkommastellen angezeigt, alle Zeiten in ganzen Minuten."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Einordnung der Pauschalen"
@@ -5869,8 +5885,12 @@ msgid "Gespeicherte Reisen"
 msgstr "Gespeicherte Reisen"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
-msgid "Geteiltes Flatrate-Budget (Cent)"
-msgstr "Geteiltes Flatrate-Budget (Cent)"
+msgid "Geteiltes Flatrate-Budget (€)"
+msgstr "Geteiltes Flatrate-Budget (€)"
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+#~ msgid "Geteiltes Flatrate-Budget (Cent)"
+#~ msgstr "Geteiltes Flatrate-Budget (Cent)"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
@@ -8899,8 +8919,12 @@ msgid "Organisationsadministrator"
 msgstr "Organisationsadministrator"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
-msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 1 Cent abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
-msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 1 Cent abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+
+#: src/ui/management/ea/EaDepreciationPanel.tsx
+#~ msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 1 Cent abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
+#~ msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 1 Cent abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr 30 % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 1 Cent abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
@@ -11894,8 +11918,12 @@ msgid "z.B. 450.00"
 msgstr "z.B. 450.00"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
-msgid "z.B. 50000 für 500€"
-msgstr "z.B. 50000 für 500€"
+msgid "z.B. 500,00"
+msgstr "z.B. 500,00"
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+#~ msgid "z.B. 50000 für 500€"
+#~ msgstr "z.B. 50000 für 500€"
 
 #: src/ui/client/components/LicenseSelectorCard.tsx
 msgid "Z.B. Exklusivrecht erforderlich..."

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ea\Domain;
 
+use App\Support\PersistedMoney;
 use InvalidArgumentException;
 
 /**
@@ -83,7 +84,7 @@ final class WarehouseReconciliation
                 $hints[] = JournalRules::check(
                     'WEB',
                     true,
-                    sprintf('Wareneingang über %s zugeordnet (%d ct).', $by, $cents),
+                    sprintf('Wareneingang über %s zugeordnet (%s).', $by, PersistedMoney::formatEuroCents($cents)),
                     'Der Wareneingang ist mit einer Ausgabe im A-Blatt abgeglichen.',
                 );
 
@@ -95,7 +96,7 @@ final class WarehouseReconciliation
             $hints[] = JournalRules::check(
                 'WEB',
                 false,
-                sprintf('Wareneingang "%s" (%d ct) ohne passende Ausgabe.', self::descriptionOf($row), $cents),
+                sprintf('Wareneingang "%s" (%s) ohne passende Ausgabe.', self::descriptionOf($row), PersistedMoney::formatEuroCents($cents)),
                 $receipt === ''
                     ? 'Bitte eine Belegnummer vergeben und die Ausgabe im A-Blatt erfassen.'
                     : sprintf('Bitte die Ausgabe mit Belegnummer %s im A-Blatt prüfen oder Beschreibung und Betrag korrigieren.', $receipt),

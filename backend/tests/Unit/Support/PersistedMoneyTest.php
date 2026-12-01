@@ -151,6 +151,16 @@ class PersistedMoneyTest extends TestCase
         }
     }
 
+    public function test_format_euro_cents_renders_german_euros_without_a_float_division(): void
+    {
+        $this->assertSame('38,85 €', PersistedMoney::formatEuroCents(3885));
+        $this->assertSame('12.345,67 €', PersistedMoney::formatEuroCents(1234567));
+        $this->assertSame('0,00 €', PersistedMoney::formatEuroCents(0));
+        $this->assertSame('0,01 €', PersistedMoney::formatEuroCents(1));
+        $this->assertSame('-12,34 €', PersistedMoney::formatEuroCents(-1234));
+        $this->assertSame('21.474.836,47 €', PersistedMoney::formatEuroCents(PersistedMoney::MAX_CENTS));
+    }
+
     public function test_negative_invoice_snapshot_totals_are_rejected_before_insert(): void
     {
         $order = Order::create([

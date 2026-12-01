@@ -13,6 +13,7 @@ use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
 use App\Services\Ea\EaTravelBookingService;
 use App\Support\BrandRegistry;
+use App\Support\PersistedMoney;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -417,9 +418,10 @@ class EaTravelController extends Controller
 
             if (! $wholeCents || (int) $value < 0 || (int) $value > self::MAX_ACTUAL_COST_CENTS) {
                 $message = sprintf(
-                    '%s müssen ganze Cent zwischen 0 und %s sein.',
+                    '%s müssen zwischen %s und %s liegen.',
                     $label,
-                    number_format(self::MAX_ACTUAL_COST_CENTS, 0, ',', '.'),
+                    PersistedMoney::formatEuroCents(0),
+                    PersistedMoney::formatEuroCents(self::MAX_ACTUAL_COST_CENTS),
                 );
 
                 return response()->json(['message' => $message, 'error' => $message], 422);

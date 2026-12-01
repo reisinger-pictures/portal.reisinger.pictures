@@ -185,9 +185,9 @@ class EaTravelValidationApiTest extends EaBookkeepingTestCase
 
     public function test_invalid_actual_costs_are_rejected_with_a_german_error(): void
     {
-        // AUDIT-H4 / EUE-081: ganze Cent, nicht negativ, mit Obergrenze.
-        $driveMessage = 'Tatsächliche Fahrtkosten müssen ganze Cent zwischen 0 und 1.000.000.000 sein.';
-        $nightMessage = 'Tatsächliche Nächtigungskosten müssen ganze Cent zwischen 0 und 1.000.000.000 sein.';
+        // AUDIT-H4 / EUE-081: whole cents internally, but the user sees a euro range.
+        $driveMessage = 'Tatsächliche Fahrtkosten müssen zwischen 0,00 € und 10.000.000,00 € liegen.';
+        $nightMessage = 'Tatsächliche Nächtigungskosten müssen zwischen 0,00 € und 10.000.000,00 € liegen.';
         $token = $this->tokenFor();
 
         foreach ([

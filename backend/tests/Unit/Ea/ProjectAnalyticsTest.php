@@ -124,6 +124,15 @@ class ProjectAnalyticsTest extends TestCase
         $this->assertSame(0, $data['undistributed_hours_minutes']);
         $this->assertSame(0, $data['sv_excluded_cents']);
         $this->assertTrue($data['match']);
+
+        $checks = array_column($data['checks'], null, 'code');
+        $this->assertStringContainsString('Einnahmen je Projekt und Monat ergeben 600,00 €.', $checks['P121-INCOME']['message']);
+        $this->assertStringContainsString(
+            'Ausgaben je Projekt und Monat ergeben 160,00 € (nach 9225-Bereinigung).',
+            $checks['P121-EXPENSE']['message'],
+        );
+        $this->assertStringNotContainsString(' ct', $checks['P121-INCOME']['message']);
+        $this->assertStringNotContainsString(' ct', $checks['P121-EXPENSE']['message']);
     }
 
     public function test_9225_is_excluded_only_with_the_flag_and_reported_separately(): void
