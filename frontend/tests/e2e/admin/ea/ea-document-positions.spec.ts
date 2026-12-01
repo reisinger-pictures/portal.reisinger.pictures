@@ -46,9 +46,10 @@ const PNG_B = Buffer.from(
     'base64',
 );
 
+/** UI values are German euro text; the API payload assertions below stay in whole cents. */
 interface SplitPositionInput {
     name: string;
-    amountCents: string;
+    amountEuro: string;
     businessShare: string;
     usefulLifeYears: string;
     label?: string;
@@ -137,7 +138,7 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const row = cell.getByTestId(`ea-document-position-${index}`);
         await expect(row).toBeVisible();
         await row.locator(`input[name="positions.${index}.name"]`).fill(position.name);
-        await row.locator(`input[name="positions.${index}.amountCents"]`).fill(position.amountCents);
+        await row.locator(`input[name="positions.${index}.amountCents"]`).fill(position.amountEuro);
         // Explicit, like a user picking the share — never rely on the default.
         const share = row.locator(`select[name="positions.${index}.businessShare"]`);
         await share.selectOption(position.businessShare);
@@ -157,10 +158,10 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         page: Page,
         cell: Locator,
         documentId: number,
-        totalCents: string,
+        totalEuro: string,
         positions: SplitPositionInput[],
     ) {
-        await cell.locator('input[name="totalCents"]').fill(totalCents);
+        await cell.locator('input[name="totalCents"]').fill(totalEuro);
         for (const [index, position] of positions.entries()) {
             if (index > 0) {
                 await cell.getByRole('button', {name: 'Position hinzufügen'}).click();
@@ -240,14 +241,14 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const cellA = await openPositions(main, docA.id);
         // #123/D-104: an over-allocation is named live and blocks the submit
         // before the API's 422 would be the only guard.
-        await cellA.locator('input[name="totalCents"]').fill('100000');
-        await cellA.locator('input[name="positions.0.amountCents"]').fill('200000');
+        await cellA.locator('input[name="totalCents"]').fill('1.000,00');
+        await cellA.locator('input[name="positions.0.amountCents"]').fill('2.000,00');
         await expect(cellA.getByTestId('ea-document-positions-overallocation'))
             .toHaveText('Die Positionen überschreiten den Belegbetrag');
         await expect(cellA.getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
-        await splitDocument(page, cellA, docA.id, '300000', [
-            {name: objective, amountCents: '200000', businessShare: '100', usefulLifeYears: '3', label: 'Body'},
-            {name: accessory, amountCents: '100000', businessShare: '75', usefulLifeYears: '3'},
+        await splitDocument(page, cellA, docA.id, '3.000,00', [
+            {name: objective, amountEuro: '2.000,00', businessShare: '100', usefulLifeYears: '3', label: 'Body'},
+            {name: accessory, amountEuro: '1.000,00', businessShare: '75', usefulLifeYears: '3'},
         ]);
         await expect(cellA).toContainText(/verteilt:\s*3\.000,00/);
         await expect(cellA).toContainText(/offen:\s*0,00/);
@@ -279,8 +280,8 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         // are assigned to the same group through the row editor.
         const shutter = `Blende-${suffix}`;
         const cellB = await openPositions(main, docB.id);
-        await splitDocument(page, cellB, docB.id, '240000', [
-            {name: shutter, amountCents: '240000', businessShare: '60', usefulLifeYears: '3'},
+        await splitDocument(page, cellB, docB.id, '2.400,00', [
+            {name: shutter, amountEuro: '2.400,00', businessShare: '60', usefulLifeYears: '3'},
         ]);
         const positionsB = await page.request.get(`/api/management/ea/documents/${docB.id}/positions`, {headers});
         expect(positionsB.ok()).toBe(true);
