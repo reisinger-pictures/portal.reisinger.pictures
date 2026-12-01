@@ -64,7 +64,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
      * Seit der Tab-Trennung rendert jeder Tab genau ein Verzeichnis; das Panel
      * trägt sein Verzeichnis als `data-scope` (D-10: Scope über <main>).
      */
-    function scopePanel(main: Locator, scope: 'business' | 'private'): Locator {
+    function scopePanel(main: Locator, scope: 'business' | 'nutzungseinlage'): Locator {
         return main.locator(`[data-testid="ea-assets-panel"][data-scope="${scope}"]`);
     }
 
@@ -132,7 +132,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const business = await createAsset(page, headers, businessName, 100, year);
         const privateAsset = await createAsset(page, headers, privateName, 30, year);
         expect(business.scope).toBe('business');
-        expect(privateAsset.scope).toBe('private');
+        expect(privateAsset.scope).toBe('nutzungseinlage');
 
         const main = await openAssets(page);
         const businessPanel = scopePanel(main, 'business');
@@ -144,7 +144,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(businessPanel.getByRole('row').filter({ hasText: privateName })).toHaveCount(0);
 
         await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
-        const privatePanel = scopePanel(main, 'private');
+        const privatePanel = scopePanel(main, 'nutzungseinlage');
         await expect(privatePanel.getByRole('heading', { name: 'Nutzungseinlagen' })).toBeVisible();
         const privateRow = visibleAsset(privatePanel, privateName);
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
@@ -210,7 +210,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         });
         expect(created.status()).toBe(201);
         const asset = (await created.json() as { asset: { id: number; scope: string } }).asset;
-        expect(asset.scope).toBe('private');
+        expect(asset.scope).toBe('nutzungseinlage');
 
         const firstPlan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
         expect(firstPlan.ok()).toBe(true);
@@ -222,7 +222,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(firstBody.asset.years.every((row) => row.eigenbeleg_cents === 12500)).toBe(true);
 
         const main = await openPrivateAssets(page);
-        const privatePanel = scopePanel(main, 'private');
+        const privatePanel = scopePanel(main, 'nutzungseinlage');
         const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
         await expect(row.getByText('Eigenbeleg offen')).toBeVisible();
@@ -404,7 +404,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expectStatusBadgesInsideRow(businessEntry);
 
             await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
-            const privatePanel = scopePanel(main, 'private');
+            const privatePanel = scopePanel(main, 'nutzungseinlage');
             const privateEntry = visibleAsset(privatePanel, privateName);
             await expect(privateEntry).toBeVisible({ timeout: 20_000 });
             await expectStatusBadgesInsideRow(privateEntry);

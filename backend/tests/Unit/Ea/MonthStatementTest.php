@@ -224,7 +224,7 @@ class MonthStatementTest extends TestCase
                 ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 6000, 'asset' => ['purchase_date' => '2025-07-01']],
                 ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 800, 'asset' => ['purchase_date' => '2026-01-15']],
                 ['year' => 2026, 'scope' => 'business', 'method' => 'linear', 'business_use_cents' => 400, 'asset' => ['purchase_date' => '2026-02-15']],
-                ['year' => 2026, 'scope' => 'private', 'method' => 'linear', 'business_use_cents' => 999, 'asset' => ['purchase_date' => '2025-01-01']],
+                ['year' => 2026, 'scope' => 'nutzungseinlage', 'method' => 'linear', 'business_use_cents' => 999, 'asset' => ['purchase_date' => '2025-01-01']],
             ],
         );
 

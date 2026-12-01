@@ -63,7 +63,7 @@ function tabLabel(id: TabId): ReactNode {
         case 'wareneingang': return <Trans>Wareneingang</Trans>;
         case 'belege': return <Trans>Belege</Trans>;
         case 'anlagen': return <Trans>Anlagenverzeichnis</Trans>;
-        case 'private-anlagen': return <Trans>Nutzungseinlagen</Trans>;
+        case 'nutzungseinlagen': return <Trans>Nutzungseinlagen</Trans>;
         case 'monat': return <Trans>Monat</Trans>;
         case 'auswertungen': return <Trans>Auswertungen</Trans>;
         case 'reisen': return <Trans>Reisen</Trans>;
@@ -360,11 +360,11 @@ export default function ManagementEaView() {
      * The version forces a remount so the target form picks up the prefill.
      */
     const [assetDraft, setAssetDraft] = useState<{
-        scope: 'business' | 'private';
+        scope: 'business' | 'nutzungseinlage';
         payload: EaCreateAssetPayload;
         version: number;
     } | null>(null);
-    const switchAssetScope = (scope: 'business' | 'private', payload: EaCreateAssetPayload) => {
+    const switchAssetScope = (scope: 'business' | 'nutzungseinlage', payload: EaCreateAssetPayload) => {
         setAssetDraft((previous) => ({scope, payload, version: (previous?.version ?? 0) + 1}));
     };
 
@@ -973,12 +973,12 @@ export default function ManagementEaView() {
                         </>
                     )}
 
-                    {tab === 'private-anlagen' && (
+                    {tab === 'nutzungseinlagen' && (
                         <EaAssetsPanel
-                            key={`private-${assetDraft?.version ?? 0}`}
+                            key={`nutzungseinlage-${assetDraft?.version ?? 0}`}
                             year={year}
-                            scope="private"
-                            prefill={assetDraft?.scope === 'private' ? assetDraft.payload : undefined}
+                            scope="nutzungseinlage"
+                            prefill={assetDraft?.scope === 'nutzungseinlage' ? assetDraft.payload : undefined}
                             onSwitchScope={switchAssetScope}
                         />
                     )}

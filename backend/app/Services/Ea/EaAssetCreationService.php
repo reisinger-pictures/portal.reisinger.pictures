@@ -77,8 +77,8 @@ final class EaAssetCreationService
         // D-93: Privatanlagen sind immer linear — auch bei übermitteltem
         // `method=degressive` und auch als Gruppenmitglied mit effektiv
         // privatem Anteil. Gebuchte Jahre werden nicht umgeschrieben.
-        $isPrivate = $asset->scope === 'private'
-            || (bool) $asset->is_private_investment
+        $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
+            || (bool) $asset->is_nutzungseinlage
             || $asset->effectiveBusinessShare() < 50;
 
         // D-128: Gebäude werden linear mit ihrem festen Jahressatz abgeschrieben;
@@ -90,7 +90,7 @@ final class EaAssetCreationService
                 $month,
             );
         } else {
-            $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE && ! $isPrivate
+            $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE && ! $istNutzungseinlage
                 ? $calculator->degressivePlan((int) $asset->cost_cents, (int) $asset->useful_life_years, (int) $asset->degressive_rate, $month, $switchYear)
                 : $calculator->linearPlan((int) $asset->cost_cents, (int) $asset->useful_life_years, $month);
         }
@@ -119,7 +119,7 @@ final class EaAssetCreationService
 
             // D-85/EUE-055: im privaten Verzeichnis entsteht der Eigenbeleg
             // automatisch mit dem Plan — ohne Benutzeraktion und ohne Buchung.
-            if ($asset->scope === 'private' && $asset->ea_asset_group_id === null) {
+            if ($asset->scope === 'nutzungseinlage' && $asset->ea_asset_group_id === null) {
                 $this->eigenbelegService->createForYear($asset, $yearRow);
             }
         }
@@ -171,11 +171,11 @@ final class EaAssetCreationService
      */
     public function convertUnbookedPlanToLinear(EaAsset $asset): int
     {
-        $isPrivate = $asset->scope === 'private'
-            || (bool) $asset->is_private_investment
+        $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
+            || (bool) $asset->is_nutzungseinlage
             || $asset->effectiveBusinessShare() < 50;
 
-        if (! $isPrivate || $asset->method !== DepreciationCalculator::METHOD_DEGRESSIVE) {
+        if (! $istNutzungseinlage || $asset->method !== DepreciationCalculator::METHOD_DEGRESSIVE) {
             return 0;
         }
 

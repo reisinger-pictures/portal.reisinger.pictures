@@ -32,11 +32,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
                 'name' => 'Rein privates Gut',
                 'invoice_no' => 'CORR-PRIV-1',
                 'business_share' => 0,
-                'is_private_investment' => true,
+                'is_nutzungseinlage' => true,
             ]));
 
         $response->assertCreated();
-        $response->assertJsonPath('asset.scope', 'private');
+        $response->assertJsonPath('asset.scope', 'nutzungseinlage');
         $response->assertJsonPath('asset.business_share', 0);
 
         $asset = EaAsset::forCurrentBrand()->findOrFail($response->json('asset.id'));
@@ -51,7 +51,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->assertCount(3, $years);
 
         foreach ($years as $year) {
-            $this->assertSame('private', $year->scope);
+            $this->assertSame('nutzungseinlage', $year->scope);
             $this->assertSame('linear', $year->method);
             $this->assertSame(100, (int) $year->private_use_percent);
             $this->assertSame(0, (int) $year->eigenbeleg_cents);
@@ -104,11 +104,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
 
         $response->assertOk();
         $response->assertJsonPath('asset.id', $asset->id);
-        $response->assertJsonPath('asset.scope', 'private');
+        $response->assertJsonPath('asset.scope', 'nutzungseinlage');
         $response->assertJsonPath('asset.business_share', 0);
 
         $fresh = $asset->refresh();
-        $this->assertSame('private', $fresh->scope);
+        $this->assertSame('nutzungseinlage', $fresh->scope);
         $this->assertSame(0, (int) $fresh->business_share);
 
         // Der offene Plan folgt dem korrigierten Anteil; der Eigenbeleg
@@ -121,7 +121,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->assertSame(3, $years->pluck('year')->unique()->count());
 
         foreach ($years as $year) {
-            $this->assertSame('private', $year->scope);
+            $this->assertSame('nutzungseinlage', $year->scope);
             $this->assertSame(100, (int) $year->private_use_percent);
             $this->assertSame(0, (int) $year->business_use_cents);
             $this->assertSame('EB-'.$asset->id.'-'.$year->year, $year->eigenbeleg_no);

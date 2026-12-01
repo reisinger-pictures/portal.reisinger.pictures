@@ -10,7 +10,7 @@ import type { EaAssetComparison } from '../../../logic/useEa';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
-type EaAssetScope = 'business' | 'private';
+type EaAssetScope = 'business' | 'nutzungseinlage';
 
 export interface EaDepreciationPanelProps {
     /** The directory the entry belongs to; the projection is business-only. */
@@ -34,7 +34,7 @@ export interface EaDepreciationPanelProps {
  * and degressive side by side — per year the amounts, the difference, the
  * degressive and the linear book value, with the last year marked as the
  * remaining 1 cent (Erinnerungswert). Degressive is only offered for new
- * business goods; private goods are always linear, so they get no projection
+ * business goods; Nutzungseinlage goods are always linear, so they get no projection
  * here at all.
  */
 export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }: EaDepreciationPanelProps) {

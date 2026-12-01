@@ -96,7 +96,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
             group = body.groups.find((entry) => entry.name === groupName);
             return group !== undefined;
         }, { message: `Gruppe ${groupName} muss in der API vorhanden sein` }).toBe(true);
-        expect(group?.scope).toBe('private');
+        expect(group?.scope).toBe('nutzungseinlage');
 
         const card = panel.getByTestId(`ea-asset-group-${group?.id}`);
         await expect(card).toBeVisible();

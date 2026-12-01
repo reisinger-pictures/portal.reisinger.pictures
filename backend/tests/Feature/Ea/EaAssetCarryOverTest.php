@@ -69,7 +69,7 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $response->assertJsonPath('created', 1);
 
         $row = EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
-        $this->assertSame('private', $row->scope);
+        $this->assertSame('nutzungseinlage', $row->scope);
         $this->assertSame(75, (int) DB::table('ea_asset_years')->where('id', $row->id)->value('private_use_percent'));
     }
 
@@ -113,7 +113,7 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => $usefulLife,
             'business_share' => $share,
-            'scope' => $share < 50 ? 'private' : 'business',
+            'scope' => $share < 50 ? 'nutzungseinlage' : 'business',
             'method' => 'linear',
         ]);
 

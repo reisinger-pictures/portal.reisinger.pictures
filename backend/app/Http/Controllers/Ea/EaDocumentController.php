@@ -736,7 +736,7 @@ class EaDocumentController extends Controller
         $assetRows = EaAssetYear::forCurrentBrand()
             ->where('year', $year)
             ->with(['asset' => static fn ($query) => $query
-                ->select('id', 'brand', 'purchase_date', 'is_private_investment')
+                ->select('id', 'brand', 'purchase_date', 'is_nutzungseinlage')
                 ->forCurrentBrand()])
             ->orderBy('id')
             ->get(['id', 'ea_asset_id', 'year', 'scope', 'method', 'business_use_cents', 'ea_entry_id'])

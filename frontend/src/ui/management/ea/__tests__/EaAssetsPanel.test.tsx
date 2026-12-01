@@ -82,7 +82,7 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     method: 'linear',
     degressive_rate: null,
     status: 'active',
-    is_private_investment: false,
+    is_nutzungseinlage: false,
     years: [plan()],
     ...overrides,
 });
@@ -195,7 +195,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     it('zeigt im Anlagenverzeichnis ausschließlich betriebliche Zeilen', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
-            asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: true}),
+            asset({id: 2, name: 'Privat-Notebook', scope: 'nutzungseinlage', is_nutzungseinlage: true}),
         );
 
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
@@ -209,10 +209,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     it('zeigt unter „Nutzungseinlagen" ausschließlich private Zeilen', () => {
         setAssets(
             asset({id: 1, name: 'Betrieb-Kamera', scope: 'business'}),
-            asset({id: 2, name: 'Privat-Notebook', scope: 'private', is_private_investment: true}),
+            asset({id: 2, name: 'Privat-Notebook', scope: 'nutzungseinlage', is_nutzungseinlage: true}),
         );
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Nutzungseinlagen');
         expect(desktopTable().getByText('Privat-Notebook')).toBeVisible();
@@ -223,12 +223,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
-            is_private_investment: true,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
             business_share: 30,
         }));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const table = screen.getByTestId('ea-assets-table');
         const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent ?? '');
@@ -283,10 +283,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
-            is_private_investment: true,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
             years: [plan({
-                scope: 'private',
+                scope: 'nutzungseinlage',
                 depreciation_cents: 4273,
                 business_use_cents: 0,
                 usage_percent: 30,
@@ -297,7 +297,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             })],
         }));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const status = desktopTable().getByTestId('ea-asset-status');
         const badge = within(status).getByTestId('ea-asset-status-badge');
@@ -326,10 +326,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
-            is_private_investment: true,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
             years: [plan({
-                scope: 'private',
+                scope: 'nutzungseinlage',
                 depreciation_cents: 4273,
                 business_use_cents: 0,
                 usage_percent: 0,
@@ -340,7 +340,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             })],
         }));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const header = desktopTable().getByRole('columnheader', {name: /AfA 2026/});
         const badge = within(header).getByTestId('ea-afa-documentation-badge');
@@ -370,11 +370,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
-            is_private_investment: true,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
         }));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const headerBadge = within(desktopTable().getByRole('columnheader', {name: /AfA 2026/}))
             .getByTestId('ea-afa-documentation-badge');
@@ -419,7 +419,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel
             year={2026}
-            scope="private"
+            scope="nutzungseinlage"
             prefill={{
                 name: 'Canon 16mm',
                 invoice_no: 'R-77',
@@ -609,9 +609,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     });
 
     it('zeigt keinen GWG-Bereich in „Nutzungseinlagen"', () => {
-        setAssets(asset({id: 1, name: 'Privat-GWG', cost_cents: 80000, scope: 'private', is_private_investment: true}));
+        setAssets(asset({id: 1, name: 'Privat-GWG', cost_cents: 80000, scope: 'nutzungseinlage', is_nutzungseinlage: true}));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.queryByTestId('ea-gwg-section')).not.toBeInTheDocument();
     });
@@ -621,11 +621,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
-            is_private_investment: true,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
             business_share: 30,
             years: [plan({
-                scope: 'private',
+                scope: 'nutzungseinlage',
                 private_use_percent: 70,
                 usage_percent: 30,
                 theoretical_depreciation_cents: 20000,
@@ -645,7 +645,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             already_created: false,
         });
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
         await user.click(desktopTable().getByRole('button', {name: 'Eigenbeleg erzeugen'}));
@@ -870,11 +870,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(2));
         expect(updateEaAsset).toHaveBeenNthCalledWith(1, 1, expect.objectContaining({
             business_share: 40,
-            is_private_investment: true,
+            is_nutzungseinlage: true,
         }));
         expect(updateEaAsset).toHaveBeenNthCalledWith(2, 2, expect.objectContaining({
             business_share: 40,
-            is_private_investment: true,
+            is_nutzungseinlage: true,
         }));
         expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/auf 40 % gesetzt/);
     });
@@ -980,16 +980,16 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
+            scope: 'nutzungseinlage',
             years: [plan({
-                scope: 'private',
+                scope: 'nutzungseinlage',
                 eigenbeleg_no: 'EB-2026-123456',
                 eigenbeleg_cents: 4273,
                 eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
             })],
         }));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const badge = desktopTable().getByTestId('ea-asset-status-badge');
         expect(badge).toHaveClass('whitespace-nowrap', 'max-w-20');
@@ -1076,9 +1076,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     it('hält private Anteile bei 0–45 % und verhindert ungültige Vorschauen (#113)', async () => {
         const user = userEvent.setup();
-        setAssets(asset({id: 1, name: 'Privat-Kamera', scope: 'private', is_private_investment: true, business_share: 30}));
+        setAssets(asset({id: 1, name: 'Privat-Kamera', scope: 'nutzungseinlage', is_nutzungseinlage: true, business_share: 30}));
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
         const input = within(row).getByTestId('ea-asset-share-input');
@@ -1167,7 +1167,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             business_share: 50,
-            is_private_investment: false,
+            is_nutzungseinlage: false,
         }));
         await waitFor(() => expect(mutate).toHaveBeenCalled());
         expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/übernommen/);
@@ -1379,7 +1379,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(useEaReference).mockReturnValue(pendingSwr<ReturnType<typeof useEaReference>>());
         vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
 
-        const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        const {rerender} = renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.getByTestId('ea-assets-loading')).toBeVisible();
         expect(screen.getByTestId('ea-assets-loading')).toHaveTextContent(/werden geladen/);
@@ -1389,10 +1389,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
-            scope: 'private',
-            is_private_investment: true,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
         }));
-        rerender(panelTree(<EaAssetsPanel year={2026} scope="private"/>));
+        rerender(panelTree(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>));
 
         expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
         expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
@@ -1402,7 +1402,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     it('zeigt den Leerzustand erst nach abgeschlossener Abfrage ohne Güter (#202)', () => {
         setAssets();
 
-        renderPanel(<EaAssetsPanel year={2026} scope="private"/>);
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
         expect(screen.getByText(/keine Anlagen erfasst/)).toBeVisible();

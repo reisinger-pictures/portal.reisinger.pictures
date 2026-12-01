@@ -17,13 +17,13 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
 
         $private = $this->storeAsset($token, 25);
         $private->assertCreated();
-        $private->assertJsonPath('asset.scope', 'private');
+        $private->assertJsonPath('asset.scope', 'nutzungseinlage');
         $privateId = (int) $private->json('asset.id');
 
         foreach ($private->json('asset.years') as $year) {
-            $this->assertSame('private', $year['scope']);
+            $this->assertSame('nutzungseinlage', $year['scope']);
         }
-        $this->assertSame(3, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $privateId)->where('scope', 'private')->count());
+        $this->assertSame(3, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $privateId)->where('scope', 'nutzungseinlage')->count());
 
         $business = $this->storeAsset($token, 50);
         $business->assertCreated();
@@ -40,7 +40,7 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
 
-        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(80) + ['scope' => 'private'])
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(80) + ['scope' => 'nutzungseinlage'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('scope');
 
@@ -63,7 +63,7 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
             'cost_cents' => 100000,
             'useful_life_years' => 3,
             'business_share' => 25,
-            'scope' => 'private',
+            'scope' => 'nutzungseinlage',
             'method' => 'linear',
         ]);
 
@@ -71,11 +71,11 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
         $all->assertOk();
         $this->assertCount(2, $all->json('assets'));
 
-        $private = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets?scope=private');
+        $private = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets?scope=nutzungseinlage');
         $private->assertOk();
         $this->assertCount(1, $private->json('assets'));
         $this->assertSame('privat', $private->json('assets.0.name'));
-        $this->assertSame('private', $private->json('assets.0.scope'));
+        $this->assertSame('nutzungseinlage', $private->json('assets.0.scope'));
 
         $business = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets?scope=business');
         $business->assertOk();
@@ -91,7 +91,7 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
 
         $linear = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(25));
         $linear->assertCreated();
-        $linear->assertJsonPath('asset.scope', 'private');
+        $linear->assertJsonPath('asset.scope', 'nutzungseinlage');
         $linear->assertJsonPath('asset.method', 'linear');
 
         $degressive = $this->withHeaders($this->bearer($token))->postJson(

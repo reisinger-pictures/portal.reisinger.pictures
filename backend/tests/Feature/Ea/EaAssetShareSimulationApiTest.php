@@ -494,7 +494,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => 3,
             'business_share' => $share,
-            'scope' => $share < 50 ? 'private' : 'business',
+            'scope' => $share < 50 ? 'nutzungseinlage' : 'business',
             'method' => 'linear',
         ], $assetOverrides));
 

@@ -16,7 +16,7 @@ import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPa
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaDepreciationPanel from './EaDepreciationPanel';
 
-type EaAssetScope = 'business' | 'private';
+type EaAssetScope = 'business' | 'nutzungseinlage';
 
 /** #82: `is_used` is an additional API field of the same write path. */
 interface EaAssetPayloadWithUsed extends EaCreateAssetPayload {
@@ -118,7 +118,7 @@ type CreateFormValues = z.infer<ReturnType<typeof createSchema>>;
 
 export interface EaAssetCreateDialogProps {
     year: number;
-    /** The directory the entry is created in: business => Anlagenverzeichnis, private => Private Güter. */
+    /** The directory the entry is created in: business => Anlagenverzeichnis, nutzungseinlage => Nutzungseinlagen. */
     scope: EaAssetScope;
     /** Draft taken over from the other directory (wrong-directory hand-off). */
     prefill?: Partial<EaCreateAssetPayload>;
@@ -182,7 +182,7 @@ export default function EaAssetCreateDialog({
             purchaseDate: defaultPurchaseDate <= today ? defaultPurchaseDate : today,
             businessShare: prefill?.business_share !== undefined
                 ? String(prefill.business_share)
-                : (scope === 'private' ? '0' : '100'),
+                : (scope === 'nutzungseinlage' ? '0' : '100'),
             degressiveRate: '30',
             category: prefill?.category ?? '',
             isUsed: false,
@@ -226,7 +226,7 @@ export default function EaAssetCreateDialog({
     const rate = Number(rateInput);
     const rateValid = Number.isFinite(rate) && rate >= 1 && rate <= 30;
 
-    // The API derives the directory from the share: `< 50` is private, `>= 50`
+    // The API derives the directory from the share: `< 50` is a Nutzungseinlage, `>= 50`
     // is business. The form enforces the same boundary so an entry cannot land
     // in the other directory.
     const shareFitsScope = shareValid && (scope === 'business' ? share >= 50 : share < 50);
@@ -315,7 +315,7 @@ export default function EaAssetCreateDialog({
             method: 'linear',
             degressive_rate: null,
             category: land ? null : category,
-            is_private_investment: scope === 'private',
+            is_nutzungseinlage: scope === 'nutzungseinlage',
         };
     };
 
@@ -343,7 +343,7 @@ export default function EaAssetCreateDialog({
                 category: land
                     ? null
                     : (values.category.trim() === '' ? suggestedCategory : values.category.trim()),
-                is_private_investment: scope === 'private',
+                is_nutzungseinlage: scope === 'nutzungseinlage',
                 is_used: values.isUsed,
             };
             await createEaAsset(payload);
@@ -357,7 +357,7 @@ export default function EaAssetCreateDialog({
 
     const switchDirectory = () => {
         if (!onSwitchScope) return;
-        onSwitchScope(scope === 'business' ? 'private' : 'business', draft());
+        onSwitchScope(scope === 'business' ? 'nutzungseinlage' : 'business', draft());
     };
 
     return (

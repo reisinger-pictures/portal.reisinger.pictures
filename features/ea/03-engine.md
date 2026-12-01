@@ -127,8 +127,8 @@ acht Kennzahlen und die Zahllast:
 - Lineare AfA mit Halbjahresfaktor 1 bzw. 0,5 (EUE-049); Restbuchwert mit
   Erinnerungswert 0,01 € (EUE-050); GWG-Hinweis unter 1.000 €, genau 1.000 €
   löst keinen Hinweis aus (EUE-051). Nach D-93 erscheint der Hinweis nur im
-  Erwerbsjahr, und Privatanlagen (`scope === 'private'` bzw. veraltet
-  `is_private_investment`) werden immer linear über die Nutzungsjahre
+  Erwerbsjahr, und Privatanlagen (`scope === 'nutzungseinlage'` bzw. Flag
+  `is_nutzungseinlage`) werden immer linear über die Nutzungsjahre
   abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv. D-93 betrifft
   ausschließlich die Abschreibungsmethode; Scope/Betriebsanteil, Entnahme,
   Eigenbeleg und `EaAssetCarryOver` bleiben unverändert.

@@ -279,7 +279,7 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
                 'method' => $asset->method,
                 'degressive_rate' => $asset->degressive_rate,
                 'category' => $asset->category,
-                'is_private_investment' => (bool) $asset->is_private_investment,
+                'is_nutzungseinlage' => (bool) $asset->is_nutzungseinlage,
             ], $overrides))
             ->assertOk();
     }

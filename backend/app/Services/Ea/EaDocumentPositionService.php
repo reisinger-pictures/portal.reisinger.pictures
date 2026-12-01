@@ -105,7 +105,7 @@ final class EaDocumentPositionService
                     'cost_cents' => $validated['amount_cents'],
                     'useful_life_years' => $validated['useful_life_years'],
                     'business_share' => $validated['business_share'],
-                    'scope' => $validated['business_share'] < 50 ? 'private' : 'business',
+                    'scope' => $validated['business_share'] < 50 ? 'nutzungseinlage' : 'business',
                     'method' => $validated['method'],
                     'degressive_rate' => $validated['degressive_rate'],
                     'ea_asset_group_id' => null,
@@ -215,7 +215,7 @@ final class EaDocumentPositionService
                     $this->groupService->removeIndividualBookkeeping($asset);
                     $asset->update([
                         'ea_asset_group_id' => $group->id,
-                        'scope' => (int) $group->business_share < 50 ? 'private' : 'business',
+                        'scope' => (int) $group->business_share < 50 ? 'nutzungseinlage' : 'business',
                     ]);
                 }
             } else {
@@ -227,7 +227,7 @@ final class EaDocumentPositionService
                     $affectedGroupIds[(int) $asset->ea_asset_group_id] = true;
                     $asset->update([
                         'ea_asset_group_id' => null,
-                        'scope' => (int) $asset->business_share < 50 ? 'private' : 'business',
+                        'scope' => (int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business',
                     ]);
                     $this->groupService->restoreIndividualBookkeeping($asset);
                 }

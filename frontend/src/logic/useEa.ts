@@ -201,10 +201,10 @@ export interface EaPlanYear {
     ea_entry_id?: number | null;
     booked_at?: string | null;
     /** D-85: directory this year row belongs to. Optional for legacy caches. */
-    scope?: 'business' | 'private';
+    scope?: 'business' | 'nutzungseinlage';
     /** D-85: set when this row was created by the idempotent year carry-over. */
     carry_over_from_year?: number | null;
-    /** D-85: documentation-only voucher of a private asset's theoretical AfA. */
+    /** D-85: documentation-only voucher of a Nutzungseinlage's theoretical AfA. */
     eigenbeleg_no?: string | null;
     /** Whole cents of the theoretical depreciation before the usage share. */
     theoretical_depreciation_cents?: number | null;
@@ -215,7 +215,7 @@ export interface EaPlanYear {
     eigenbeleg_created_at?: string | null;
 }
 
-/** D-85: a private asset's Eigenbeleg; never a journal entry. */
+/** D-85: a Nutzungseinlage's Eigenbeleg; never a journal entry. */
 export interface EaEigenbeleg {
     year: number;
     eigenbeleg_no: string | null;
@@ -256,13 +256,13 @@ export interface EaAsset {
     status: string;
     years: EaPlanYear[];
     /** D-85: server-derived directory (`business` at >= 50 % business share). */
-    scope?: 'business' | 'private';
+    scope?: 'business' | 'nutzungseinlage';
     /** D-85: receipts belong to the master and are never duplicated per year. */
     documents?: EaAssetDocument[];
     /** #57: billing group; `null` means the asset is billed individually. */
     ea_asset_group_id?: number | null;
-    /** #34 P5.4: private/mixed-use investment shown in its own view. */
-    is_private_investment?: boolean;
+    /** #34 P5.4: Nutzungseinlage/mixed-use investment shown in its own view. */
+    is_nutzungseinlage?: boolean;
     category?: string | null;
     /** #34 P5.3: a permanent switch to linear is recorded here. */
     switched_to_linear_at?: string | null;
@@ -288,14 +288,14 @@ export interface EaAsset {
 
 /**
  * #57: one group is one billing unit. Business groups (>= 50 %) produce a
- * single Entnahme, private groups a single Eigenbeleg per year. Receipts stay
+ * single Entnahme, Nutzungseinlage groups a single Eigenbeleg per year. Receipts stay
  * on the individual assets.
  */
 export interface EaAssetGroup {
     id: number;
     name: string;
     business_share: number;
-    scope: 'business' | 'private';
+    scope: 'business' | 'nutzungseinlage';
     asset_ids: number[];
     assets: Array<{id: number; name: string; invoice_no: string; cost_cents: number}>;
     years: Array<{
@@ -359,7 +359,7 @@ export interface EaCreateAssetPayload {
     degressive_rate: number | null;
     /** D-128: Grund und Boden hat keine AfA-Kategorie (`null`). */
     category: string | null;
-    is_private_investment: boolean;
+    is_nutzungseinlage: boolean;
 }
 
 export function createEaAsset(payload: EaCreateAssetPayload): Promise<{asset: EaAsset}> {
@@ -945,7 +945,7 @@ export function useEaSettings() {
 }
 
 /** D-85: an optional scope queries one of the two asset directories server-side. */
-export function useEaAssets(scope?: 'business' | 'private') {
+export function useEaAssets(scope?: 'business' | 'nutzungseinlage') {
     const query = scope === undefined ? '' : `?scope=${scope}`;
     return useSWR<{assets: EaAsset[]}>(`/api/management/ea/assets${query}`, fetcher, SWR_OPTIONS);
 }
@@ -1250,7 +1250,7 @@ export async function fetchEaComparison(params: {
 
 /**
  * #34 P5.5 / D-85: idempotent year-end action for an asset. A business asset
- * returns a journal `entry`; a private asset only returns an `eigenbeleg` and
+ * returns a journal `entry`; a Nutzungseinlage only returns an `eigenbeleg` and
  * never affects profit. Both result shapes are optional so callers must branch
  * on the directory rather than assume an entry exists.
  */

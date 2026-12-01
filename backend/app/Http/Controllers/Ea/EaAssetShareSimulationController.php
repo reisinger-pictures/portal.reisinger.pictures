@@ -46,7 +46,7 @@ final class EaAssetShareSimulationController extends Controller
 
     /** D-85: das Verzeichnis bestimmt den zulässigen Anteil (5-%-Schritte). */
     private const SHARE_BOUNDS = [
-        'private' => [0, 45],
+        'nutzungseinlage' => [0, 45],
         'business' => [50, 100],
     ];
 
@@ -203,7 +203,7 @@ final class EaAssetShareSimulationController extends Controller
      */
     private function projectedEntnahmeCents(EaAsset $asset, int $share): int
     {
-        if ($share >= 100 || $this->isPrivateDirectory($asset)) {
+        if ($share >= 100 || $this->istNutzungseinlage($asset)) {
             return 0;
         }
 
@@ -277,11 +277,11 @@ final class EaAssetShareSimulationController extends Controller
         }
     }
 
-    private function isPrivateDirectory(EaAsset $asset): bool
+    private function istNutzungseinlage(EaAsset $asset): bool
     {
         // D-85: `scope` ist maßgeblich; eine Altzeile ohne Scope fällt wie im
         // Frontend auf den Anteil zurück (< 50 % → privat).
-        return $asset->scope === 'private'
+        return $asset->scope === 'nutzungseinlage'
             || ($asset->scope === null && (int) $asset->business_share < 50);
     }
 
@@ -330,11 +330,11 @@ final class EaAssetShareSimulationController extends Controller
      */
     private function assertDirectoryShare(EaAsset $asset, int $share, int $index): void
     {
-        $isPrivate = $this->isPrivateDirectory($asset);
-        [$min, $max] = self::SHARE_BOUNDS[$isPrivate ? 'private' : 'business'];
+        $istNutzungseinlage = $this->istNutzungseinlage($asset);
+        [$min, $max] = self::SHARE_BOUNDS[$istNutzungseinlage ? 'nutzungseinlage' : 'business'];
 
         if ($share < $min || $share > $max) {
-            $directory = $isPrivate ? 'privaten' : 'betrieblichen';
+            $directory = $istNutzungseinlage ? 'privaten' : 'betrieblichen';
             throw ValidationException::withMessages([
                 'changes.'.$index.'.business_share' => sprintf(
                     'Im %s Verzeichnis sind nur Betriebsanteile von %d bis %d %% in 5-%%-Schritten zulässig.',

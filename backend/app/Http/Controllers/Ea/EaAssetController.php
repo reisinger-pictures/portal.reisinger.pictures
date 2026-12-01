@@ -70,14 +70,14 @@ class EaAssetController extends Controller
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'private' => 'nullable|boolean',
-            'scope' => 'nullable|in:business,private',
+            'nutzungseinlage' => 'nullable|boolean',
+            'scope' => 'nullable|in:business,nutzungseinlage',
         ]);
 
         $query = EaAsset::forCurrentBrand()->with(['years', 'assetDocuments']);
 
-        if (($data['private'] ?? false) === true || ($data['private'] ?? null) === '1') {
-            $query->where('is_private_investment', true);
+        if (($data['nutzungseinlage'] ?? false) === true || ($data['nutzungseinlage'] ?? null) === '1') {
+            $query->where('is_nutzungseinlage', true);
         }
 
         if (isset($data['scope'])) {
@@ -106,7 +106,7 @@ class EaAssetController extends Controller
             return response()->json(['error' => EaAssetGroupService::BOOKED_GROUP_MESSAGE], 422);
         }
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
-        $data['scope'] = $effectiveShare < 50 ? 'private' : 'business';
+        $data['scope'] = $effectiveShare < 50 ? 'nutzungseinlage' : 'business';
 
         // Portal #91: auch das Anlegen darf nicht in einen abgeschlossenen
         // oder signierten Monat buchen. Die Zielmonate hängen vom effektiven
@@ -178,7 +178,7 @@ class EaAssetController extends Controller
         }
 
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
-        $data['scope'] = $effectiveShare < 50 ? 'private' : 'business';
+        $data['scope'] = $effectiveShare < 50 ? 'nutzungseinlage' : 'business';
 
         $calculator = new DepreciationCalculator(new RuleValues);
         if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE) {
@@ -567,7 +567,7 @@ class EaAssetController extends Controller
         // D-85: das private Verzeichnis dokumentiert die fiktive AfA in einem
         // Eigenbeleg. Es entsteht keine Buchung und kein Aufwand, der den
         // Gewinn mindert.
-        if ($asset->scope === 'private') {
+        if ($asset->scope === 'nutzungseinlage') {
             return $this->bookPrivateEigenbeleg($asset, $plan, $year);
         }
 
@@ -832,7 +832,7 @@ class EaAssetController extends Controller
             'method' => ['required', Rule::in([DepreciationCalculator::METHOD_LINEAR, DepreciationCalculator::METHOD_DEGRESSIVE])],
             'degressive_rate' => 'nullable|integer|min:100|max:3000',
             'category' => 'nullable|string|max:190',
-            'is_private_investment' => 'nullable|boolean',
+            'is_nutzungseinlage' => 'nullable|boolean',
             'is_used' => 'nullable|boolean',
             'is_immaterial' => 'nullable|boolean',
             'immaterial_exception' => ['nullable', 'string', Rule::in((new DegressiveRules)->allowedImmaterialExceptions())],
@@ -1246,7 +1246,7 @@ class EaAssetController extends Controller
             'method' => $asset->method,
             'degressive_rate' => $asset->degressive_rate === null ? null : (int) $asset->degressive_rate,
             'category' => $asset->category,
-            'is_private_investment' => (bool) $asset->is_private_investment,
+            'is_nutzungseinlage' => (bool) $asset->is_nutzungseinlage,
             // DEG-006/007/008: Ausschlussmerkmale und die gespeicherte Ausnahme
             // werden angezeigt; die Prüfung selbst läuft nur beim Anlegen.
             'is_used' => (bool) $asset->is_used,

@@ -113,7 +113,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => 3,
             'business_share' => 30,
-            'scope' => 'private',
+            'scope' => 'nutzungseinlage',
             'method' => 'linear',
         ]);
 
@@ -190,7 +190,7 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => 3,
             'business_share' => 30,
-            'scope' => 'private',
+            'scope' => 'nutzungseinlage',
             'method' => 'linear',
         ]);
         EaEntry::create([

@@ -27,8 +27,8 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     method: 'linear',
     degressive_rate: null,
     status: 'active',
-    scope: 'private',
-    is_private_investment: true,
+    scope: 'nutzungseinlage',
+    is_nutzungseinlage: true,
     years: [],
     ...overrides,
 });
@@ -100,7 +100,7 @@ describe('EaEigenbelegDialog (#89)', () => {
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(3, expect.objectContaining({
             business_share: 40,
-            is_private_investment: true,
+            is_nutzungseinlage: true,
             method: 'linear',
         })));
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(3, 2026);

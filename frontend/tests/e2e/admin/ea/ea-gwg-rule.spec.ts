@@ -82,7 +82,7 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         await expect(businessRow.getByTestId('ea-gwg-hint')).toHaveText(hint);
 
         await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
-        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
         const privateRow = privatePanel.locator('article:visible, tr:visible')
             .filter({ hasText: privateName }).first();
         await expect(privateRow).toBeVisible();

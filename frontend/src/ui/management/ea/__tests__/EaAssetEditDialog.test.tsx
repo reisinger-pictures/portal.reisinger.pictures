@@ -104,7 +104,7 @@ describe('EaAssetEditDialog (#84)', () => {
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
             name: 'Canon 16mm korrigiert',
             business_share: 30,
-            is_private_investment: true,
+            is_nutzungseinlage: true,
             purchase_date: '2022-03-09',
             method: 'linear',
             degressive_rate: null,

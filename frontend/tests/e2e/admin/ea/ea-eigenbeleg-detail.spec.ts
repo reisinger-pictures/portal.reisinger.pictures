@@ -67,7 +67,7 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
 
     /** The asset row rendered at this viewport (desktop table or mobile card). */
     function visibleAsset(main: Locator, name: string): Locator {
-        return main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+        return main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
             .locator('article:visible, tr:visible')
             .filter({hasText: name})
             .first();

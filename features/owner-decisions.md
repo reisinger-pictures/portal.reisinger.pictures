@@ -1,6 +1,6 @@
 # Owner Decisions
 
-This is the canonical current contract for owner decisions D-1 through D-128. Apply these decisions unless a later reviewed decision replaces one. Each entry is one binding sentence; where a decision has context, consequences or rejected alternatives beyond that sentence, they live in the reference the entry names — a GitHub issue where one carries the decision, otherwise the domain specification. Implementation status belongs in GitHub issues; security findings additionally carry a machine-readable status in `ratchet.findings.json` (human record: `features/security/`).
+This is the canonical current contract for owner decisions D-1 through D-129. Apply these decisions unless a later reviewed decision replaces one. Each entry is one binding sentence; where a decision has context, consequences or rejected alternatives beyond that sentence, they live in the reference the entry names — a GitHub issue where one carries the decision, otherwise the domain specification. Implementation status belongs in GitHub issues; security findings additionally carry a machine-readable status in `ratchet.findings.json` (human record: `features/security/`).
 
 ## Operations and deployment
 
@@ -386,7 +386,7 @@ The registration wave of 25.11.2026, 02:06–02:20 CET, is classified **„Nein 
 
 ### D-93: GWG only in the acquisition year; private assets always linear
 
-Immediate expensing is a **depreciation-method** rule with two boundaries: the GWG hint applies only in the asset's acquisition year (no badge and no hint in later years), and a private asset (`scope === 'private'` or the legacy `is_private_investment`, for a group member decided by the effective group share) is always depreciated linearly over its useful life — never GWG, never degressive — with a later group-share change linearising the open plan while booked years stay untouched and no new private↔business transition workflow introduced. Issue [#55](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/55).
+Immediate expensing is a **depreciation-method** rule with two boundaries: the GWG hint applies only in the asset's acquisition year (no badge and no hint in later years), and a private asset (`scope === 'nutzungseinlage'` or the `is_nutzungseinlage` flag, for a group member decided by the effective group share) is always depreciated linearly over its useful life — never GWG, never degressive — with a later group-share change linearising the open plan while booked years stay untouched and no new private↔business transition workflow introduced. Issue [#55](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/55).
 
 ### D-94: No external tax review as an acceptance gate
 
@@ -527,3 +527,7 @@ Wareneingang zählt für die Belegpflicht — fehlende Belege blockieren Signatu
 ### D-128: Grund und Boden ist ein Sonderfall ohne AfA
 
 Grund und Boden ist ein **Sonderfall im Modell** — ohne AfA-Kennzahl, ohne Nutzungsdauer und ohne AfA-Plan, angesetzt zu Anschaffungskosten bzw. niedrigerem Teilwert, steuerlich relevant erst bei einer späteren Veräußerung; Gebäude werden mit 2,5 % bzw. 1,5 % abgeschrieben, bewegliche Güter wie bisher, und D-113 sowie die AfA-, Eigenbeleg- und Monatsabschlussregeln bleiben unangetastet. Issue [#151](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/151).
+
+### D-129: Deutsche, kanonische Bezeichner der Nutzungseinlage
+
+Die internen Bezeichner des privaten Anlagenverzeichnisses sind deutsch und kanonisch: `is_nutzungseinlage` als DB-/API-/TS-Feld, `scope = 'nutzungseinlage'` als Scope-Wert und die Tab-ID `nutzungseinlagen` mit der URL `?bereich=nutzungseinlagen`. Eine UI-Kompatibilität für die alte Schreibweise ist ausdrücklich nicht erforderlich — `?bereich=private-anlagen` ist kein gültiger Link mehr, und die frühere Kennzeichnung als stabile URL ist überholt. V084 führt die Umbenennung sauber in der Datenbank durch (`ea_assets.is_private_investment` → `is_nutzungseinlage`, Scope-Werte `private` → `nutzungseinlage` in `ea_assets` und `ea_asset_years`), ohne erfundene Zeilen, ohne Geldänderung und mit `down()` als Umkehrung; eine Kompatibilitätsschicht in UI oder API entsteht nicht. Schema-/Backfill-/Rollback-Detail: [`features/ea/04-data-model.md`](ea/04-data-model.md#schema-entscheidung-v084-kanonische-bezeichner-der-nutzungseinlage-d-129).

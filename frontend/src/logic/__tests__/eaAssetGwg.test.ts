@@ -26,11 +26,11 @@ describe('gwgEligible (D-93)', () => {
     });
 
     it('is false for a private asset in its acquisition year', () => {
-        expect(gwgEligible(asset({scope: 'private', business_share: 30}), 2026, limitCents)).toBe(false);
+        expect(gwgEligible(asset({scope: 'nutzungseinlage', business_share: 30}), 2026, limitCents)).toBe(false);
     });
 
     it('is false for a legacy private-investment asset', () => {
-        expect(gwgEligible(asset({scope: undefined, is_private_investment: true}), 2026, limitCents)).toBe(false);
+        expect(gwgEligible(asset({scope: undefined, is_nutzungseinlage: true}), 2026, limitCents)).toBe(false);
     });
 
     it('is false for a business asset in a later year', () => {

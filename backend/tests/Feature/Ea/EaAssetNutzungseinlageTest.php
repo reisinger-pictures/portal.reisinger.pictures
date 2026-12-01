@@ -15,7 +15,7 @@ use App\Services\Ea\EaAssetCreationService;
 use App\Support\BrandRegistry;
 
 /** #34: Anzeige statt Rechner, Kategorievorschlag, Einmal-Wechsel, Privat-AV, Jahresbuchung. */
-class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
+class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
 {
     public function test_compare_returns_first_year_amounts_and_a_catalogue_category(): void
     {
@@ -45,11 +45,11 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
         $all->assertOk();
         $this->assertCount(2, $all->json('assets'));
 
-        $private = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets?private=1');
+        $private = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets?nutzungseinlage=1');
         $private->assertOk();
         $this->assertCount(1, $private->json('assets'));
         $this->assertSame('Privat-Laptop', $private->json('assets.0.name'));
-        $this->assertTrue($private->json('assets.0.is_private_investment'));
+        $this->assertTrue($private->json('assets.0.is_nutzungseinlage'));
     }
 
     public function test_private_goods_do_not_warn_about_a_missing_withdrawal(): void
@@ -64,7 +64,7 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
 
         $asset = collect($response->json('assets'))->firstWhere('name', 'Reines Privatgut');
         $this->assertNotNull($asset);
-        $this->assertSame('private', $asset['scope']);
+        $this->assertSame('nutzungseinlage', $asset['scope']);
         $this->assertNotContains('EUE-055', array_column($asset['warnings'] ?? [], 'code'));
     }
 
@@ -211,7 +211,7 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => 3,
             'business_share' => 30,
-            'scope' => 'private',
+            'scope' => 'nutzungseinlage',
             'method' => DepreciationCalculator::METHOD_DEGRESSIVE,
             'degressive_rate' => 3000,
         ]);
@@ -223,7 +223,7 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
 
         $business = $this->createAsset('Betrieb-Degressiv', 'degressive', false, 100, $purchaseDate);
 
-        $this->assertSame('private', $private->scope);
+        $this->assertSame('nutzungseinlage', $private->scope);
         $this->assertSame('business', $business->scope);
 
         // 240000 ct / 3 Jahre, Anschaffung in der zweiten Jahreshälfte:
@@ -312,7 +312,7 @@ class EaAssetPrivateInvestmentTest extends EaBookkeepingTestCase
             'useful_life_years' => 3,
             'business_share' => $share,
             'method' => $method,
-            'is_private_investment' => $private,
+            'is_nutzungseinlage' => $private,
         ];
 
         if ($method === 'degressive') {

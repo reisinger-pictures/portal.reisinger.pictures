@@ -262,7 +262,7 @@ final class EaAusfuellhilfeService
 
             // D-85: das private Verzeichnis erzeugt nur einen Eigenbeleg,
             // nie eine steuerliche Abschreibung.
-            if (($row['scope'] ?? null) === 'private') {
+            if (($row['scope'] ?? null) === 'nutzungseinlage') {
                 continue;
             }
 

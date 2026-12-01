@@ -89,7 +89,7 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
             await createPrivateAsset(page, headers, name);
 
             const main = await openPrivateAssets(page);
-            const row = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+            const row = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
                 .locator('article:visible, tr:visible')
                 .filter({hasText: name})
                 .first();

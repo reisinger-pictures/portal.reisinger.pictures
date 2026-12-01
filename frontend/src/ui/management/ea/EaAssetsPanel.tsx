@@ -60,11 +60,11 @@ const EXCEPTION_LABELS: Record<string, string> = {
     health: 'Gesundheit/Life-Science',
 };
 
-type EaAssetScope = 'business' | 'private';
+type EaAssetScope = 'business' | 'nutzungseinlage';
 
 export interface EaAssetsPanelProps {
     year: number;
-    /** Directory: business => Anlagenverzeichnis, private => Private Güter. */
+    /** Directory: business => Anlagenverzeichnis, nutzungseinlage => Nutzungseinlagen. */
     scope: EaAssetScope;
     /** Forwards an entered draft to the other directory (tab switch in the view). */
     onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload) => void;
@@ -74,10 +74,10 @@ export interface EaAssetsPanelProps {
 
 /**
  * D-85: `scope` is authoritative; older cached rows only carry the legacy
- * `is_private_investment` flag and therefore still land in the right directory.
+ * `is_nutzungseinlage` flag and therefore still land in the right directory.
  */
 const scopeOf = (asset: EaAsset): EaAssetScope =>
-    asset.scope ?? (asset.is_private_investment === true ? 'private' : 'business');
+    asset.scope ?? (asset.is_nutzungseinlage === true ? 'nutzungseinlage' : 'business');
 
 /** #84 fail closed: years that were booked are final and never rewritten. */
 const hasBookedYear = (asset: EaAsset): boolean =>
@@ -86,7 +86,7 @@ const hasBookedYear = (asset: EaAsset): boolean =>
 interface AssetActionsProps {
     asset: EaAsset;
     plan: EaPlanYear | undefined;
-    isPrivate: boolean;
+    istNutzungseinlage: boolean;
     booked: boolean;
     busy: boolean;
     switching: boolean;
@@ -127,7 +127,7 @@ function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?
  * table height.
  */
 function AssetActions({
-    asset, plan, isPrivate, booked, busy, switching, reason, idPrefix,
+    asset, plan, istNutzungseinlage, booked, busy, switching, reason, idPrefix,
     onBook, onCreateEigenbeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
@@ -146,7 +146,7 @@ function AssetActions({
     return (
         <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
             <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
-            {!isPrivate && plan && plan.ea_entry_id == null && (
+            {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
@@ -154,7 +154,7 @@ function AssetActions({
                     <Trans>AfA buchen</Trans>
                 </button>
             )}
-            {isPrivate && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
+            {istNutzungseinlage && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
@@ -176,7 +176,7 @@ function AssetActions({
                 onClick={onRemove}>
                 <Trans>Löschen</Trans>
             </button>
-            {!isPrivate && asset.method === 'degressive' && !switched && (
+            {!istNutzungseinlage && asset.method === 'degressive' && !switched && (
                 switching ? (
                     <div className="flex flex-col gap-1">
                         {/* #162: the label and the five-character rule used to be
@@ -215,7 +215,7 @@ interface AssetFlagsProps {
 
 /** Name-cell flags and warnings, shared by the desktop table and the mobile card. */
 function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
-    const isPrivate = scopeOf(asset) === 'private';
+    const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
     const hint = asset.switch_hint;
     const hintYear = hint?.year ?? 0;
     const hintAdvantage = hint ? cents(hint.advantage_cents) : '';
@@ -227,7 +227,7 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
         <>
             {isGwg && <span className="badge badge-info badge-outline ml-2"><Trans>GWG</Trans></span>}
             {isGwg && <span className="ml-2 text-xs text-info" data-testid="ea-gwg-hint">{GWG_HINT}</span>}
-            {scope === 'business' && isPrivate && <span className="badge badge-warning ml-2"><Trans>Privat</Trans></span>}
+            {scope === 'business' && istNutzungseinlage && <span className="badge badge-warning ml-2"><Trans>Privat</Trans></span>}
             {asset.is_used && <span className="badge badge-warning ml-2"><Trans>Gebraucht</Trans></span>}
             {asset.is_immaterial && <span className="badge badge-info badge-outline ml-2"><Trans>Immateriell</Trans></span>}
             {asset.immaterial_exception && (
@@ -242,7 +242,7 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
                     {warning.text}
                 </span>
             ))}
-            {hint && !isPrivate && (
+            {hint && !istNutzungseinlage && (
                 <span className="block text-xs text-warning-strong mt-1" role="status">
                     <Trans>
                         Wechsel zur linearen AfA ab Jahr {hintYear} empfohlen; Vorteil {hintAdvantage}.
@@ -257,7 +257,7 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
 // EUE-054 minimum of 50 %, i.e. any private share above 0 %. Since the
 // backend caps private_use_percent at 50 % through business_share >= 50,
 // a "> 50 %" threshold would be unreachable for every creatable asset.
-// D-85 routes sub-50 % assets to the private directory instead, where the
+// D-85 routes sub-50 % assets to the Nutzungseinlagen directory instead, where the
 // EUE-054 withdrawal question does not apply.
 const withdrawalHint = (plan: EaPlanYear): boolean =>
     plan.private_use_percent > 0 && plan.private_use_percent < 100;
@@ -265,12 +265,12 @@ const withdrawalHint = (plan: EaPlanYear): boolean =>
 interface AssetStatusProps {
     asset: EaAsset;
     plan: EaPlanYear | undefined;
-    isPrivate: boolean;
+    istNutzungseinlage: boolean;
     onShowEigenbeleg: () => void;
 }
 
 /** #101: the status stays a short badge; the detail values live in the title. */
-function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusProps) {
+function AssetStatus({ asset, plan, istNutzungseinlage, onShowEigenbeleg }: AssetStatusProps) {
     const eigenbelegNo = plan?.eigenbeleg_no ?? '';
     const eigenbelegDone = plan?.eigenbeleg_no != null || plan?.eigenbeleg_created_at != null;
     const switched = asset.switched_to_linear_at != null;
@@ -292,7 +292,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
 
     return (
         <>
-            {isPrivate ? (
+            {istNutzungseinlage ? (
                 eigenbelegDone ? (
                     <button type="button" className="badge badge-success max-w-20 whitespace-nowrap"
                         title={eigenbelegTitle}
@@ -319,7 +319,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
                     </span>
                 )
             )}
-            {plan && !isPrivate && withdrawalHint(plan) && (
+            {plan && !istNutzungseinlage && withdrawalHint(plan) && (
                 asset.entnahme?.done ? (
                     <span className="badge badge-success ml-1 max-w-20 whitespace-nowrap"
                         title={withdrawalTitle}>
@@ -345,7 +345,7 @@ function AssetStatus({ asset, plan, isPrivate, onShowEigenbeleg }: AssetStatusPr
  * F12 (#201): the Eigenbeleg status badge keeps its numbers in the tooltip,
  * while the „reine Dokumentation" sentence above the table scrolls out of
  * view. A compact badge beside the AfA value marks the effect permanently.
- * Only private assets are documentation-only; booked business AfA changes the
+ * Only Nutzungseinlage assets are documentation-only; booked business AfA changes the
  * profit and must not carry the same label.
  *
  * The table header narrows the badge to „Doku" below `lg`: the long label
@@ -430,12 +430,12 @@ function AssetDocuments({
 }
 
 /**
- * #113: D-85 — der Anteil bleibt im Verzeichnis des Guts. Privat 0–45 %,
+ * #113: D-85 — der Anteil bleibt im Verzeichnis des Guts. Nutzungseinlagen 0–45 %,
  * betrieblich 50–100 %, jeweils in 5-%-Schritten. Ein Wechsel zwischen den
  * Verzeichnissen ist eine Verzeichnisänderung und läuft über „Bearbeiten".
  */
 const shareBounds = (scope: EaAssetScope): {min: number; max: number} =>
-    scope === 'private' ? {min: 0, max: 45} : {min: 50, max: 100};
+    scope === 'nutzungseinlage' ? {min: 0, max: 45} : {min: 50, max: 100};
 
 const isDirectoryShare = (share: number, scope: EaAssetScope): boolean => {
     const {min, max} = shareBounds(scope);
@@ -510,7 +510,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     // on purpose: a background revalidation must keep the loaded rows visible.
     const isAssetsPending = assets.data === undefined || assets.isLoading || reference.isLoading;
     // D-93: the GWG area and the GWG badge share one rule — only the
-    // acquisition year, never private assets, strictly below the limit.
+    // acquisition year, never Nutzungseinlage assets, strictly below the limit.
     const gwgAssets = shown.filter((asset) => gwgEligible(asset, year, gwgLimitCents));
 
     // Batch-Änderung des Betriebsanteils (owner 2026-11-28): Mehrfachauswahl in
@@ -637,7 +637,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     method: asset.method === 'degressive' ? 'degressive' : 'linear',
                     degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                     category: asset.category ?? '',
-                    is_private_investment: nextShare < 50,
+                    is_nutzungseinlage: nextShare < 50,
                 });
                 updated += 1;
             }
@@ -689,7 +689,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     method: asset.method === 'degressive' ? 'degressive' : 'linear',
                     degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                     category: asset.category ?? '',
-                    is_private_investment: nextShare < 50,
+                    is_nutzungseinlage: nextShare < 50,
                 });
                 updated += 1;
             }
@@ -968,7 +968,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             {shown.map((asset) => {
                                 const plan = asset.years.find((candidate) => candidate.year === year);
                                 const isGwg = gwgEligible(asset, year, gwgLimitCents);
-                                const isPrivate = scopeOf(asset) === 'private';
+                                const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
                                 const booked = hasBookedYear(asset);
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                 // #113: dasselbe Anteilsfeld wie in der Tabelle, damit
@@ -1010,7 +1010,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 <dd className="text-right">{cents(asset.cost_cents)}</dd>
                                                 <dt className="flex flex-wrap items-center gap-1">
                                                     <span className="opacity-60"><Trans>AfA {year}</Trans></span>
-                                                    {scope === 'private' && <AfaDocumentationBadge />}
+                                                    {scope === 'nutzungseinlage' && <AfaDocumentationBadge />}
                                                 </dt>
                                                 <dd className="text-right">{plan ? cents(plan.depreciation_cents) : '—'}</dd>
                                                 {scope === 'business' && (
@@ -1055,7 +1055,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 )}
                                             </div>
                                             <div className="flex flex-wrap items-center gap-1" data-testid="ea-asset-status">
-                                                <AssetStatus asset={asset} plan={plan} isPrivate={isPrivate}
+                                                <AssetStatus asset={asset} plan={plan} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
                                                     }} />
@@ -1063,7 +1063,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             <AssetActions
                                                 asset={asset}
                                                 plan={plan}
-                                                isPrivate={isPrivate}
+                                                istNutzungseinlage={istNutzungseinlage}
                                                 booked={booked}
                                                 busy={busyId === asset.id}
                                                 switching={switchingId === asset.id}
@@ -1125,7 +1125,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     <th><Trans>Anteil (%)</Trans></th>
                                     <th className="text-right">
                                         <span><Trans>AfA {year}</Trans></span>
-                                        {scope === 'private' && <AfaDocumentationBadge compactBelowLg />}
+                                        {scope === 'nutzungseinlage' && <AfaDocumentationBadge compactBelowLg />}
                                     </th>
                                     {scope === 'business' && (
                                         <th className="hidden text-right xl:table-cell"><Trans>Betriebl. Anteil</Trans></th>
@@ -1141,9 +1141,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             <tbody>
                                 {shown.map((asset) => {
                                     const plan = asset.years.find((candidate) => candidate.year === year);
-                                    // D-93: GWG nur im Erwerbsjahr, nie für Privatanlagen.
+                                    // D-93: GWG nur im Erwerbsjahr, nie für Nutzungseinlagen.
                                     const isGwg = gwgEligible(asset, year, gwgLimitCents);
-                                    const isPrivate = scopeOf(asset) === 'private';
+                                    const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
                                     const booked = hasBookedYear(asset);
                                     const assetScope = scopeOf(asset);
                                     const simulatable = isSimulatableShare(asset, year);
@@ -1216,7 +1216,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 </>
                                             )}
                                             <td data-testid="ea-asset-status">
-                                                <AssetStatus asset={asset} plan={plan} isPrivate={isPrivate}
+                                                <AssetStatus asset={asset} plan={plan} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
                                                     }} />
@@ -1225,7 +1225,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 <AssetActions
                                                     asset={asset}
                                                     plan={plan}
-                                                    isPrivate={isPrivate}
+                                                    istNutzungseinlage={istNutzungseinlage}
                                                     booked={booked}
                                                     busy={busyId === asset.id}
                                                     switching={switchingId === asset.id}
@@ -1372,7 +1372,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             : undefined}
                         onCreated={() => {
                             setIsCreateOpen(false);
-                            setMessage(scope === 'private'
+                            setMessage(scope === 'nutzungseinlage'
                                 ? t`Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch.`
                                 : t`Das Anlagegut wurde angelegt.`);
                             void assets.mutate();

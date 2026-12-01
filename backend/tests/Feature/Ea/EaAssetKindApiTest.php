@@ -200,7 +200,7 @@ class EaAssetKindApiTest extends EaBookkeepingTestCase
                 'business_share' => 70,
                 'method' => 'linear',
                 'category' => 'Laptop',
-                'is_private_investment' => false,
+                'is_nutzungseinlage' => false,
             ])
             ->assertOk();
 

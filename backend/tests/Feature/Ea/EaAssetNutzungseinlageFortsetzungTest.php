@@ -15,7 +15,7 @@ use App\Support\BrandRegistry;
  * fortgeschrieben; die kumulierten Eigenbelege sind auf den Anschaffungswert
  * begrenzt. Betriebliche Güter behalten den festen Plan.
  */
-class EaAssetPrivateContinuationTest extends EaBookkeepingTestCase
+class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
 {
     public function test_private_asset_continues_beyond_useful_life_until_initial_cost_is_reached(): void
     {
@@ -40,7 +40,7 @@ class EaAssetPrivateContinuationTest extends EaBookkeepingTestCase
             $this->assertSame(30, (int) $row->usage_percent);
             $this->assertSame(15000, (int) $row->business_use_cents);
             $this->assertSame(1, (int) $row->book_value_cents);
-            $this->assertSame('private', $row->scope);
+            $this->assertSame('nutzungseinlage', $row->scope);
             $this->assertSame('linear', $row->method);
             $this->assertStringStartsWith('EB-', (string) $row->eigenbeleg_no);
         }
@@ -113,7 +113,7 @@ class EaAssetPrivateContinuationTest extends EaBookkeepingTestCase
             'cost_cents' => 100000,
             'useful_life_years' => $life,
             'business_share' => $businessShare,
-            'scope' => $businessShare < 50 ? 'private' : 'business',
+            'scope' => $businessShare < 50 ? 'nutzungseinlage' : 'business',
             'method' => 'linear',
         ]);
     }

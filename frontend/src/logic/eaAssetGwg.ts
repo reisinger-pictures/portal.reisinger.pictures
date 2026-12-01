@@ -2,8 +2,8 @@ import type { EaAsset } from './useEa';
 
 /**
  * D-93 / EUE-051: the GWG hint is a depreciation-method hint, valid only in
- * the acquisition year and only for a business asset below the limit. Private
- * assets are always depreciated linearly, so they never get the hint.
+ * the acquisition year and only for a business asset below the limit.
+ * Nutzungseinlage assets are always depreciated linearly, so they never get the hint.
  *
  * All money values are whole cents; the limit comes from the reference API.
  */
@@ -13,7 +13,7 @@ export function gwgEligible(asset: EaAsset, year: number, limitCents: number): b
         return false;
     }
 
-    if (asset.scope === 'private' || asset.is_private_investment === true) {
+    if (asset.scope === 'nutzungseinlage' || asset.is_nutzungseinlage === true) {
         return false;
     }
 

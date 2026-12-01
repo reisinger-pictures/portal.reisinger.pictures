@@ -287,7 +287,7 @@ export default function EaAssetGroupsPanel() {
                                         )}
                                     </div>
 
-                                    {group.scope === 'private' && (
+                                    {group.scope === 'nutzungseinlage' && (
                                         <div className="mt-3" data-testid={`ea-asset-group-years-${group.id}`}>
                                             <h3 className="font-medium"><Trans>Eigenbelege der Gruppe</Trans></h3>
                                             {group.years.length === 0 ? (

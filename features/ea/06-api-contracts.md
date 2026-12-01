@@ -630,7 +630,7 @@ Eigentümer; es gibt keinen elektronischen Übermittlungsweg.
 
 ### Anlagen (#34)
 
-`GET /ea/assets?private=1` liefert nur Nutzungseinlagen. `GET /ea/assets/compare`
+`GET /ea/assets?scope=nutzungseinlage` liefert nur Nutzungseinlagen. `GET /ea/assets/compare`
 akzeptiert zusätzlich `business_share` (50–100 in 5-%-Schritten), `name` und
 `degressive_rate` (Basispunkte, 100–3000 = 1–30 %; die UI führt den Satz als
 Prozentfeld und sendet `prozent × 100`) und liefert
@@ -726,7 +726,7 @@ Berechnungen und Einstellungen. Nicht vollständig abgedeckt sind `POST
 (Zielmonat in `purchase_date`), `POST /assets/carry-over` und Pfade ohne
 Monatsbezug; hier greifen die jeweils bestehenden fachlichen Prüfungen.
 
-Bei `scope = private` erzeugt das Portal den Eigenbeleg **automatisch** mit dem
+Bei `scope = nutzungseinlage` erzeugt das Portal den Eigenbeleg **automatisch** mit dem
 AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaAssetEigenbelegService`);
 die Jahreszeile trägt `eigenbeleg_no`, `theoretical_depreciation_cents`,
 `usage_percent` (`100 - private_use_percent`), `eigenbeleg_cents` und

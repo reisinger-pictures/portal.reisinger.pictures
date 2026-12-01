@@ -34,7 +34,7 @@ test.describe('EAR cockpit navigation', () => {
             { id: 'wareneingang', tab: 'Wareneingang', heading: 'Wareneingang' },
             { id: 'belege', tab: 'Belege', heading: 'Belege' },
             { id: 'anlagen', tab: 'Anlagenverzeichnis', heading: 'Anlagenverzeichnis' },
-            { id: 'private-anlagen', tab: 'Nutzungseinlagen', heading: 'Nutzungseinlagen' },
+            { id: 'nutzungseinlagen', tab: 'Nutzungseinlagen', heading: 'Nutzungseinlagen' },
             { id: 'monat', tab: 'Monat', heading: 'Monatsabschluss' },
             { id: 'auswertungen', tab: 'Auswertungen', heading: 'Auswertungen' },
             { id: 'reisen', tab: 'Reisen', heading: 'Reisekosten' },
@@ -81,16 +81,16 @@ test.describe('EAR cockpit navigation', () => {
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
         const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
-        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
         await expect(businessPanel.getByRole('heading', { name: 'Anlagenverzeichnis' })).toBeVisible();
         await expect(privatePanel).toHaveCount(0);
         await expect(businessPanel.getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
 
         await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
-        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
             .getByRole('heading', { name: 'Nutzungseinlagen' })).toBeVisible();
         await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="business"]')).toHaveCount(0);
-        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="private"]')
+        await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
             .getByRole('button', { name: 'Anlagegut anlegen' })).toBeVisible();
     });
 

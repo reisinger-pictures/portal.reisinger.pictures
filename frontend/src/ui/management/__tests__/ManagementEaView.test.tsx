@@ -898,10 +898,10 @@ describe('ManagementEaView', () => {
         expect(view.queryByTestId('ea-settings-readonly')).not.toBeInTheDocument();
     });
 
-    it('rendert den Deep-Link bereich=private-anlagen als eigenen Tab', () => {
+    it('rendert den Deep-Link bereich=nutzungseinlagen als eigenen Tab', () => {
         mockHooks();
 
-        renderView('/steuern?bereich=private-anlagen&jahr=2026&monat=5');
+        renderView('/steuern?bereich=nutzungseinlagen&jahr=2026&monat=5');
 
         const view = main();
         expect(view.getByRole('heading', {name: 'Nutzungseinlagen', level: 2})).toBeVisible();
@@ -981,15 +981,15 @@ describe('normalizedEaSearch (#76)', () => {
         expect(normalizedEaSearch(new URLSearchParams('bereich=unbekannt'), 2026, 5, 'unbekannt').get('bereich')).toBe('buchungen');
     });
 
-    it('preserves the private-anlagen tab in the normalized search', () => {
+    it('preserves the nutzungseinlagen tab in the normalized search', () => {
         const next = normalizedEaSearch(
-            new URLSearchParams('bereich=private-anlagen&jahr=2026&monat=5'),
+            new URLSearchParams('bereich=nutzungseinlagen&jahr=2026&monat=5'),
             2026,
             5,
-            'private-anlagen',
+            'nutzungseinlagen',
         );
 
-        expect(next.get('bereich')).toBe('private-anlagen');
+        expect(next.get('bereich')).toBe('nutzungseinlagen');
     });
 });
 

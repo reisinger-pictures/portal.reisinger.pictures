@@ -419,7 +419,7 @@ final class MonthStatement
         return EaAssetYear::forCurrentBrand()
             ->where('year', $year)
             ->with(['asset' => static fn ($query) => $query
-                ->select('id', 'brand', 'purchase_date', 'is_private_investment')
+                ->select('id', 'brand', 'purchase_date', 'is_nutzungseinlage')
                 ->forCurrentBrand()])
             ->orderBy('id')
             ->get(['id', 'ea_asset_id', 'year', 'scope', 'method', 'business_use_cents', 'ea_entry_id'])
@@ -518,7 +518,7 @@ final class MonthStatement
     {
         $scope = $row['scope'] ?? null;
 
-        if ($scope === 'private') {
+        if ($scope === 'nutzungseinlage') {
             return true;
         }
 
@@ -528,7 +528,7 @@ final class MonthStatement
 
         $asset = $row['asset'] ?? null;
 
-        return is_array($asset) && ($asset['is_private_investment'] ?? false) === true;
+        return is_array($asset) && ($asset['is_nutzungseinlage'] ?? false) === true;
     }
 
     /**

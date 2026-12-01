@@ -34,7 +34,7 @@ export interface EaEigenbelegDialogProps {
 }
 
 /**
- * #89 / D-85: guided Eigenbeleg flow for a private asset year. The voucher is
+ * #89 / D-85: guided Eigenbeleg flow for a Nutzungseinlage year. The voucher is
  * documentation only — no expense, no journal entry, no profit effect. The
  * backend generates it in the background; the dialog explains, prefills and
  * shows the resulting split before the user confirms.
@@ -81,7 +81,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                     method: 'linear',
                     degressive_rate: null,
                     category: asset.category ?? '',
-                    is_private_investment: true,
+                    is_nutzungseinlage: true,
                 });
             }
             const result = await bookEaAssetDepreciation(asset.id, plan.year);

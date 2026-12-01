@@ -66,7 +66,7 @@ final class EaAssetCarryOver
             ['ea_asset_id' => $asset->id, 'year' => $targetYear],
             [
                 'brand' => $brand,
-                'scope' => $asset->scope ?? ((int) $asset->business_share < 50 ? 'private' : 'business'),
+                'scope' => $asset->scope ?? ((int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business'),
                 'carry_over_from_year' => $targetYear - 1,
                 'method' => $planRow['method'],
                 'depreciation_cents' => $depreciationCents,
@@ -81,7 +81,7 @@ final class EaAssetCarryOver
         // D-85/EUE-055: der Eigenbeleg des privaten Verzeichnisses entsteht
         // automatisch mit der neuen Jahreszeile, ohne Benutzeraktion.
         if ($row->wasRecentlyCreated
-            && ($row->scope ?? $asset->scope) === 'private'
+            && ($row->scope ?? $asset->scope) === 'nutzungseinlage'
             && $asset->ea_asset_group_id === null) {
             $this->eigenbelegService->createForYear($asset, $row);
         }
@@ -205,8 +205,8 @@ final class EaAssetCarryOver
 
     private function isPrivate(EaAsset $asset): bool
     {
-        $scope = $asset->scope ?? ((int) $asset->business_share < 50 ? 'private' : 'business');
+        $scope = $asset->scope ?? ((int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business');
 
-        return $scope === 'private';
+        return $scope === 'nutzungseinlage';
     }
 }

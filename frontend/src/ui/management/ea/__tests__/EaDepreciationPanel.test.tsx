@@ -124,7 +124,7 @@ describe('EaDepreciationPanel (D-93, #90)', () => {
     });
 
     it('zeigt für private Güter keinen Verlauf und fragt die API nicht ab', () => {
-        renderPanel({scope: 'private', draft: {...draft, businessShare: 0}});
+        renderPanel({scope: 'nutzungseinlage', draft: {...draft, businessShare: 0}});
 
         expect(screen.queryByTestId('ea-depreciation-panel')).not.toBeInTheDocument();
         expect(fetchEaComparison).not.toHaveBeenCalled();

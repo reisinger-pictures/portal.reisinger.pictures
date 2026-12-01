@@ -25,7 +25,7 @@ final class EaAssetGroupSerializer
             'id' => (int) $group->id,
             'name' => $group->name,
             'business_share' => (int) $group->business_share,
-            'scope' => (int) $group->business_share < 50 ? 'private' : 'business',
+            'scope' => (int) $group->business_share < 50 ? 'nutzungseinlage' : 'business',
             'asset_ids' => $group->assets->map(fn (EaAsset $asset): int => (int) $asset->id)->values()->all(),
             'assets' => $group->assets->map(fn (EaAsset $asset): array => [
                 'id' => (int) $asset->id,

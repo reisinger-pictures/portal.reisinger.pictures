@@ -109,7 +109,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
     it('übernimmt die Stammdaten eines Entwurfs aus dem anderen Verzeichnis', () => {
         renderDialog({
-            scope: 'private',
+            scope: 'nutzungseinlage',
             prefill: {
                 name: 'Canon 16mm',
                 invoice_no: 'R-77',
@@ -161,14 +161,14 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
     it('legt ein rein privates Gut mit 0 % linear an (#82)', async () => {
         const user = userEvent.setup();
         const onCreated = vi.fn();
-        renderDialog({scope: 'private', onCreated});
+        renderDialog({scope: 'nutzungseinlage', onCreated});
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         const share = within(dialog).getByLabelText('Betriebsanteil (%)');
         expect(share).toHaveAttribute('min', '0');
         expect(share).toHaveAttribute('step', '5');
         expect(share).toHaveValue(0);
-        // Private Güter: kein degressiver Weg.
+        // Nutzungseinlagen: kein degressiver Weg.
         expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
         expect(within(dialog).queryByLabelText(/Degressiver Satz/)).not.toBeInTheDocument();
 
@@ -180,7 +180,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             method: 'linear',
             degressive_rate: null,
             business_share: 0,
-            is_private_investment: true,
+            is_nutzungseinlage: true,
             purchase_date: '2026-01-01',
             is_used: false,
         })));
@@ -189,7 +189,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
     it('akzeptiert im privaten Verzeichnis ein beliebiges Anschaffungsdatum (#85)', async () => {
         const user = userEvent.setup();
-        renderDialog({scope: 'private'});
+        renderDialog({scope: 'nutzungseinlage'});
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         const date = within(dialog).getByLabelText('Anschaffungsdatum');
@@ -230,7 +230,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             method: 'linear',
             degressive_rate: null,
             category: 'Laptop',
-            is_private_investment: false,
+            is_nutzungseinlage: false,
             is_used: false,
         }));
     });
@@ -366,12 +366,12 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(within(dialog).getByTestId('ea-scope-hint')).toHaveTextContent(/Nutzungseinlagen/);
         await user.click(within(dialog).getByTestId('ea-switch-scope'));
 
-        expect(onSwitchScope).toHaveBeenCalledWith('private', expect.objectContaining({
+        expect(onSwitchScope).toHaveBeenCalledWith('nutzungseinlage', expect.objectContaining({
             business_share: 10,
             cost_cents: 200000,
             useful_life_years: 10,
             method: 'linear',
-            is_private_investment: false,
+            is_nutzungseinlage: false,
         }));
     });
 

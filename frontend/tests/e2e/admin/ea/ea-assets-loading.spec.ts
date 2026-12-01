@@ -111,7 +111,7 @@ test.describe('EAR Nutzungseinlagen — kein leerer Zwischenzustand (#202)', () 
 
             await page.getByRole('tab', {name: 'Nutzungseinlagen', exact: true}).click();
 
-            const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+            const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             for (const name of names) {
                 const asset = panel.locator('article:visible, tr:visible')
                     .filter({hasText: name}).first();

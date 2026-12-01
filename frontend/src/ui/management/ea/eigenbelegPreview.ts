@@ -6,7 +6,7 @@ import {
 } from '../../../logic/useEa';
 
 /**
- * Preview source of a private asset's Eigenbeleg. A receipt attached to the
+ * Preview source of a Nutzungseinlage's Eigenbeleg. A receipt attached to the
  * asset master with the Eigenbeleg number wins (authenticated same-origin
  * preview). Without one, the generated Eigenbeleg PDF endpoint is the
  * documented fallback.

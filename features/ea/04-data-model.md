@@ -29,7 +29,8 @@
 | `ea_travel_trips` | gespeicherte Reisezeilen (D-83a) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
 | `ea_warehouse_entries` | Wareneingangsbuch WEB (D-83b) | Jahr 2026, Monat, Tag, Lieferant, Warenbezeichnung, Belegnummer, Ausgaben-Art, Betriebsanteil aus dem Katalog |
 
-Die Migrationen sind additiv und enthalten keinen Backfill; der aktuelle Stand
+Die Migrationen sind überwiegend additiv; Backfill-Ausnahmen sind in den
+einzelnen Schema-Entscheidungen dokumentiert (V079, V084). Der aktuelle Stand
 steht ausschließlich in
 [`features/tech/07-architectural-decisions.md`](../tech/07-architectural-decisions.md#ad-2).
 
@@ -58,9 +59,11 @@ dokumentiert.
 ### Schema-Entscheidung V063 (#34)
 
 **Schema.** `ea_assets` erhält `category` (nullable, Kategorievorschlag aus
-dem Referenzkatalog), `is_private_investment` (bool, default false für die
-Nutzungseinlagen-Ansicht), `switched_to_linear_at` (timestamp, nullable) und
-`switch_reason` (text, nullable). `ea_asset_years` erhält `ea_entry_id`
+dem Referenzkatalog), `is_private_investment` (bool, default false — der
+ursprüngliche Name des Nutzungseinlagen-Flags; der aktuelle Name ist
+`is_nutzungseinlage`, siehe §V084 „Kanonische Bezeichner der Nutzungseinlage"
+unten), `switched_to_linear_at` (timestamp, nullable) und `switch_reason`
+(text, nullable). `ea_asset_years` erhält `ea_entry_id`
 (nullable FK auf `ea_entries`) und `booked_at` (timestamp, nullable) für die
 idempotente Jahresabschlussbuchung.
 
@@ -239,15 +242,15 @@ Veranlassung und Kennzahl, nicht die Reise selbst oder ihre Beträge.
 **Schema.** `ea_assets` bleibt der stabile Stamm (Anschaffungsdaten, Belege)
 und wird **nicht** pro Jahr dupliziert; das bestehende `ea_asset_years` ist
 bereits die jahresbezogene Zeile und trägt nach der Migration `scope`
-(`business`|`private`, 16) und `carry_over_from_year` (integer, nullable).
+(`business`|`nutzungseinlage`, 16) und `carry_over_from_year` (integer, nullable).
 `ea_assets` erhält zusätzlich `scope` (16, nullable), serverseitig aus dem
-ganzzahligen `business_share` abgeleitet: `< 50` → `private`, `>= 50` →
-`business`. Die bisherige Validierung auf `50…100` wird auf `0…100` in
+ganzzahligen `business_share` abgeleitet: `< 50` → `nutzungseinlage`, `>= 50`
+→ `business`. Die bisherige Validierung auf `50…100` wird auf `0…100` in
 5-%-Schritten erweitert; damit ist die bisher nicht speicherbare Konstellation
 unter 50 % darstellbar und landet im gesonderten **privaten** Verzeichnis (D-85,
 bewusste Abweichung von EUE-054 — das gepinnte Artefakt bleibt unverändert).
-`is_private_investment` bleibt als Alt-Flag erhalten, ist aber nicht mehr die
-Quelle der Einordnung.
+`is_nutzungseinlage` bleibt als Flag erhalten (V084 hat die Spalte umbenannt),
+ist aber nicht mehr die Quelle der Einordnung.
 
 Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt, ersetzt
 die steuerlich absetzbare AfA-Buchung aber durch einen **Eigenbeleg**: Er
@@ -579,6 +582,37 @@ Cent-Beträge; es wird kein Ist-Wert aus Notizen oder Belegen erfunden.
 **Rollback.** `down()` ist leer; das Entfernen der Spalten würde nur die
 Ist-Kosteninformation neuer Reisen verlieren, nicht deren Buchungen.
 
+### Schema-Entscheidung V084 (kanonische Bezeichner der Nutzungseinlage, D-129)
+
+**Entscheidung (2026-12-01):** Die internen Bezeichner des privaten
+Anlagenverzeichnisses sind deutsch und kanonisch: `is_nutzungseinlage` als
+DB-/API-/TS-Feld, `nutzungseinlage` als Scope-Wert und `nutzungseinlagen` als
+Tab-ID (`?bereich=nutzungseinlagen`). Eine UI-Kompatibilität mit der alten
+Schreibweise gibt es nicht: `?bereich=private-anlagen` ist damit kein gültiger
+Link mehr, und die frühere Kennzeichnung als stabile URL ist überholt.
+
+**Schema.** `ea_assets.is_private_investment` wird mit `renameColumn` in
+`is_nutzungseinlage` umbenannt — eine echte Umbenennung, keine neue Spalte:
+Typ, Nullability, Default und Eloquent-Cast bleiben erhalten. Die Spalten
+`ea_assets.scope` und `ea_asset_years.scope` behalten Typ und Länge; nur ihre
+gespeicherten Werte ändern sich. `business` bleibt unverändert, die 50-%-Grenze
+des Betriebsanteils wird nicht neu bewertet. Eine Kompatibilitätsschicht für
+alte Bezeichner entsteht weder in der UI noch in der API.
+
+**Backfill.** Ein set-basiertes UPDATE ersetzt in beiden Tabellen jeden
+Scope-Wert `private` durch `nutzungseinlage`; der Lauf ist idempotent, weil
+bereits kanonische Zeilen nicht gematcht werden. Es werden keine Zeilen
+angelegt, keine Zuordnungen erfunden und keine Beträge, Anteile oder AfA-Pläne
+verändert. Nach `up()` gibt es weder den alten Spaltennamen noch einen
+Alt-Scope-Wert.
+
+**Rollback.** Anders als bei den additiven Migrationen stellt `down()` den
+alten Zustand her: zuerst werden die kanonischen Scope-Werte in
+`ea_assets.scope` und `ea_asset_years.scope` zurück auf `private` gesetzt, dann
+wird `is_nutzungseinlage` zurück in `is_private_investment` umbenannt. Auch
+dabei werden keine Zeilen erfunden und keine Beträge verändert; eine
+UI-/API-Kompatibilität für die alten Bezeichner gibt es in keiner Richtung.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.
@@ -606,12 +640,12 @@ brand-scoped; ein fremder Datensatz liefert 404, eine ungültige Eingabe 422.
 
 - `GET reference`, `GET/PUT settings`, `GET summary`
 - `GET/POST/PUT/DELETE entries`
-- `GET/POST assets` (Index mit optionalem `scope=business|private`),
+- `GET/POST assets` (Index mit optionalem `scope=business|nutzungseinlage`),
   `GET assets/compare`, `GET assets/{id}/plan`,
   `POST assets/{id}/switch-to-linear`, `POST assets/carry-over` (idempotent,
   `{year}` aus `EaYear::SUPPORTED`), `POST/DELETE assets/{id}/documents`
   (Beleg am Stamm, markenbegrenzt). Die Buchungsaktion `POST
-  assets/{id}/book-depreciation` erzeugt bei `scope = private` einen
+  assets/{id}/book-depreciation` erzeugt bei `scope = nutzungseinlage` einen
   Eigenbeleg ohne Journalbuchung.
 - `POST vat/calc`, `POST travel/calc`, `POST est/calc`
 - `GET/POST travel`, `DELETE travel/{id}` (D-83a, brand-scoped, Cent-Beträge

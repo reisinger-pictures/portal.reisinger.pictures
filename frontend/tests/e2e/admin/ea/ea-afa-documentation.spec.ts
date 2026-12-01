@@ -62,7 +62,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Dokumentationshinweis (#201)', () 
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', {name: 'Nutzungseinlagen', exact: true}))
             .toBeVisible({timeout: 30_000});
-        return main.locator('[data-testid="ea-assets-panel"][data-scope="private"]');
+        return main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
     }
 
     test('hält den Dokumentationshinweis an der AfA-Spalte sichtbar und lässt Tooltip und Kleinsatz stehen',

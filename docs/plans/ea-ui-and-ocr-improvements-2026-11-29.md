@@ -26,7 +26,7 @@ One GitHub issue exists per finding; non-UX topics keep one issue per topic.
 
 | View | State | Viewport | Local capture | URL / route |
 |---|---|---|---|---|
-| Nutzungseinlagen | populated (29 private assets) | 1281x1143 | `prod-private-desktop-01.png` | `/steuern?bereich=private-anlagen&jahr=2026&monat=11` |
+| Nutzungseinlagen | populated (29 private assets) | 1281x1143 | `prod-private-desktop-01.png` | `/steuern?bereich=nutzungseinlagen&jahr=2026&monat=11` |
 | Nutzungseinlagen | action cell close-up | 1281x1143 | `prod-private-action-clip.png` | same |
 | Nutzungseinlagen | populated, top of table | 390x844 | `prod-private-mobile-01.png`, `prod-private-mobile-table.png` | same |
 | Anlagegut bearbeiten | dialog open | 1281x1143 | `prod-asset-edit-dialog.png` | same, first `Bearbeiten` |

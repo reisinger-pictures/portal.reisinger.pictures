@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Kosten in ganzen Cent, Nutzungsdauer in Jahren, Betriebsanteil als ganze
  * Prozentzahl (0–100, 5-%-Schritte) und daraus serverseitig abgeleitetes
- * `scope` (`business` ab 50 %, sonst `private`). Die Methode ist linear oder degressiv;
+ * `scope` (`business` ab 50 %, sonst `nutzungseinlage`). Die Methode ist linear oder degressiv;
  * ein Wechsel zur linearen AfA wird als Jahresplan (`ea_asset_years`)
  * festgehalten und ist nur einmal zulässig.
  *
@@ -39,7 +39,7 @@ class EaAsset extends Model
         'brand', 'name', 'invoice_no', 'supplier', 'purchase_date', 'cost_cents',
         'asset_kind', 'building_rate_per_10000',
         'useful_life_years', 'business_share', 'scope', 'ea_asset_group_id', 'method', 'degressive_rate',
-        'category', 'is_private_investment', 'switched_to_linear_at',
+        'category', 'is_nutzungseinlage', 'switched_to_linear_at',
         'switch_reason', 'status', 'disposed_on', 'disposal_proceeds_cents', 'notes',
         'is_used', 'is_immaterial', 'immaterial_exception', 'special_depreciation',
         'is_electric_vehicle',
@@ -57,7 +57,7 @@ class EaAsset extends Model
         'scope' => 'string',
         'ea_asset_group_id' => 'integer',
         'degressive_rate' => 'integer',
-        'is_private_investment' => 'boolean',
+        'is_nutzungseinlage' => 'boolean',
         'switched_to_linear_at' => 'datetime',
         'disposal_proceeds_cents' => 'integer',
         'is_used' => 'boolean',

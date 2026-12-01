@@ -196,8 +196,8 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     const showError = (field: keyof EditFormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
     const movesToPrivate = Number.isFinite(share) && share < 50;
-    const currentlyPrivate = asset.scope === 'private'
-        || (asset.scope === undefined && asset.is_private_investment === true);
+    const currentlyPrivate = asset.scope === 'nutzungseinlage'
+        || (asset.scope === undefined && asset.is_nutzungseinlage === true);
     const buildingRateLabel = buildingRateInput === '150' ? '1,5' : '2,5';
     const methodLabel = isLand
         ? 'keine AfA (Grund und Boden)'
@@ -227,7 +227,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     ? Math.round(Number(values.degressiveRate) * 100)
                     : null,
                 category: isLand ? null : values.category.trim(),
-                is_private_investment: Number(values.businessShare) < 50,
+                is_nutzungseinlage: Number(values.businessShare) < 50,
             });
             onSaved(result.asset);
             onClose();

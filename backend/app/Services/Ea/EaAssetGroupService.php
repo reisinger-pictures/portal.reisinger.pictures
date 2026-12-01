@@ -149,7 +149,7 @@ final class EaAssetGroupService
         // Positionsschlüssel aus der Pivot hält ihre Entnahmen getrennt.
         $this->entnahmeService->createForAsset($asset, EaAssetPositionKey::forAsset($asset));
 
-        if ($asset->scope === 'private') {
+        if ($asset->scope === 'nutzungseinlage') {
             foreach ($asset->years as $year) {
                 $this->eigenbelegService->createForYear($asset, $year);
             }

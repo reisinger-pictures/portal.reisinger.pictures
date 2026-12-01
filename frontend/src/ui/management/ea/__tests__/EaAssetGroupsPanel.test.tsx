@@ -217,7 +217,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
                 id: 2,
                 name: 'Privatgruppe',
                 business_share: 30,
-                scope: 'private',
+                scope: 'nutzungseinlage',
                 asset_ids: [2],
                 assets: [{id: 2, name: 'Privat-Notebook', invoice_no: 'R-2', cost_cents: 100000}],
                 years: [{

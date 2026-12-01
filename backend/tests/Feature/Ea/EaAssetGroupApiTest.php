@@ -67,7 +67,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
         $this->assertSame(0, $first->years()->whereNotNull('eigenbeleg_no')->count());
         $this->assertSame(0, $second->years()->whereNotNull('eigenbeleg_no')->count());
-        $this->assertSame('private', $this->group($token, $groupId)['scope']);
+        $this->assertSame('nutzungseinlage', $this->group($token, $groupId)['scope']);
     }
 
     /**
@@ -141,7 +141,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $groupId = $this->createGroup($token, 'Privat-Gruppe', 30);
         $this->assign($token, $groupId, $asset);
 
-        $this->assertSame('private', $asset->fresh()->scope);
+        $this->assertSame('nutzungseinlage', $asset->fresh()->scope);
         $this->assertSame(30, (int) EaAssetGroup::findOrFail($groupId)->business_share);
     }
 
@@ -410,7 +410,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         foreach ([$first, $second] as $member) {
             $fresh = $member->fresh();
             $this->assertSame(40, $fresh->effectiveBusinessShare());
-            $this->assertSame('private', $fresh->scope);
+            $this->assertSame('nutzungseinlage', $fresh->scope);
             $this->assertSame($groupId, (int) $fresh->ea_asset_group_id);
         }
 
@@ -442,7 +442,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             ])->assertOk();
 
         $fresh = $asset->fresh();
-        $this->assertSame('private', $fresh->scope);
+        $this->assertSame('nutzungseinlage', $fresh->scope);
         $this->assertSame(40, $fresh->effectiveBusinessShare());
         $this->assertSame('linear', $fresh->method);
 
@@ -535,7 +535,7 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             ->deleteJson("/api/management/ea/asset-groups/{$groupId}/assets/{$asset->id}")
             ->assertOk();
 
-        $this->assertSame('private', $asset->fresh()->scope);
+        $this->assertSame('nutzungseinlage', $asset->fresh()->scope);
         $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
         $this->assertSame(24000, (int) $asset->years()->first()->eigenbeleg_cents);
     }
