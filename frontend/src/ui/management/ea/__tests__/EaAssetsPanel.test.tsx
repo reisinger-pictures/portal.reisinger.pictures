@@ -410,7 +410,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.getByTestId('ea-asset-create-dialog')).toBeInTheDocument();
         expect(screen.getByLabelText('Bezeichnung')).toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', {name: 'Abbrechen'}));
+        await user.click(screen.getByRole('button', {name: 'Schließen'}));
         expect(screen.queryByTestId('ea-asset-create-dialog')).not.toBeInTheDocument();
     });
 
@@ -708,6 +708,25 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.click(button);
         expect(carryOverEaAssets).toHaveBeenCalledTimes(2);
         expect(within(panel).getByRole('status')).toHaveTextContent(/bereits vollständig übernommen/);
+    });
+
+    it('deaktiviert „Jahr übernehmen" im Leerzustand mit sichtbarer Begründung (#246)', async () => {
+        const user = userEvent.setup();
+        setAssets();
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const panel = screen.getByTestId('ea-assets-panel');
+        const button = within(panel).getByTestId('ea-carry-over');
+
+        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-describedby', 'ea-carry-over-hint');
+        const reason = within(panel).getByTestId('ea-carry-over-empty-reason');
+        expect(reason).toBeVisible();
+        expect(reason).toHaveTextContent(/keine Güter, für die das Vorjahr übernommen werden könnte/);
+        expect(within(panel).getByTestId('ea-carry-over-hint')).toContainElement(reason);
+
+        await user.click(button);
+        expect(carryOverEaAssets).not.toHaveBeenCalled();
     });
 
     it('hängt einen Beleg aus dem Jahresverzeichnis an (D-85)', async () => {
@@ -1070,7 +1089,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
 
-    it('hält ein langes Eigenbeleg-Badge in der Pill und nennt den vollen Wert im title (#156)', () => {
+    it('zeigt die volle Eigenbeleg-Nummer ohne Hover-Zwang und ohne die Breitenkappe zu sprengen (#242)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
@@ -1086,9 +1105,17 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const badge = desktopTable().getByTestId('ea-asset-status-badge');
-        expect(badge).toHaveClass('whitespace-nowrap', 'max-w-20');
+        // Die ganze Nummer steht sichtbar im Badge, nicht nur im Tooltip.
+        expect(badge).toHaveTextContent(/^Eigenbeleg EB-2026-123456$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Eigenbeleg EB-2026-123456'));
-        expect(within(badge).getByText('Eigenbeleg EB-2026-123456')).toHaveClass('truncate');
+        // Umbruch darf die fixed-height Pill nicht verlassen: h-auto lässt sie wachsen.
+        // Die Kappe schützt die 864-px-Tabelle (#101); die Nummer bleibt bei
+        // umbrechend sichtbar, nicht einzeilig abgeschnitten.
+        expect(badge).toHaveClass('badge', 'badge-success', 'h-auto', 'max-w-20', 'break-words', 'whitespace-normal');
+        expect(badge).not.toHaveClass('truncate', 'whitespace-nowrap');
+        expect(badge.querySelector('.truncate')).toBeNull();
+        // Das Badge bleibt eine Schaltfläche mit derselben Detailansicht.
+        expect(badge).toHaveAttribute('type', 'button');
     });
 
     it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch (#156)', () => {
@@ -1531,8 +1558,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = desktopTable().getByText('Canon 16mm').closest('tr') as HTMLElement;
         expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
-        expect(within(row).getByTestId('ea-asset-status-hint'))
-            .toHaveTextContent('keine AfA-Zeile für 2026');
+        const statusHint = within(row).getByTestId('ea-asset-status-hint');
+        expect(statusHint).toHaveTextContent('keine AfA-Zeile für 2026');
+        expect(statusHint).toHaveClass('max-w-20', 'break-words');
         expect(within(row).getByTestId('ea-asset-remaining-cost'))
             .toHaveTextContent(/Restkosten 295,60/);
         expect(within(row).getByTestId('ea-asset-remaining-cost'))
@@ -1551,7 +1579,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('keine AfA-Zeile für 2026');
     });
 
-    it('zeigt „Eigenbeleg offen" nur bei vorhandener Jahreszeile ohne Eigenbeleg (#217)', () => {
+    it('macht „Eigenbeleg offen" per Klick erreichbar und nennt den offenen Schritt ohne Automatik-Behauptung (#217, #245)', async () => {
+        const user = userEvent.setup();
         setAssets(
             asset({
                 id: 1, name: 'Mit Zeile', scope: 'nutzungseinlage', is_nutzungseinlage: true,
@@ -1567,10 +1596,23 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const withRow = desktopTable().getByText('Mit Zeile').closest('tr') as HTMLElement;
         const withoutRow = desktopTable().getByText('Ohne Zeile').closest('tr') as HTMLElement;
-        expect(within(withRow).getByTestId('ea-asset-status-badge')).toHaveTextContent('Eigenbeleg offen');
+        const badge = within(withRow).getByTestId('ea-asset-status-badge');
+        expect(badge).toHaveTextContent('Eigenbeleg offen');
+        expect(badge).toHaveAttribute('type', 'button');
+        expect(badge).toHaveAttribute('title', 'Eigenbeleg für 2026 erzeugen');
+
+        // Das Badge selbst startet denselben geführten Eigenbeleg-Dialog wie die Aktionsspalte.
+        await user.click(badge);
+        expect(await screen.findByTestId('ea-eigenbeleg-dialog')).toBeVisible();
+
         expect(within(withoutRow).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
         expect(within(withoutRow).getByTestId('ea-asset-status-hint'))
             .toHaveTextContent('keine AfA-Zeile für 2026');
+
+        // Kein Widerspruch mehr zur fehlenden Automatik im Einleitungstext.
+        const panel = screen.getByTestId('ea-assets-panel');
+        expect(panel).not.toHaveTextContent('erzeugt das System automatisch');
+        expect(panel).toHaveTextContent(/Eigenbeleg erzeugen/);
     });
 
     it('nennt bei Grund und Boden den sachlichen Grund statt einer offenen Aufgabe (#217)', () => {

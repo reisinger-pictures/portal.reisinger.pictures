@@ -78,7 +78,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
     });
 
-    it('ist ein Dialog mit Fokusfalle und genau einer beschrifteten Verwerfen-Aktion (#157)', async () => {
+    it('hält die benannte Schließen-Aktion oben rechts und bietet nur eine Verwerfen-Aktion (#157, #243)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderDialog({onClose});
@@ -88,23 +88,25 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(dialog).toHaveAttribute('aria-modal', 'true');
         expect(within(dialog).getByRole('heading', {name: 'Anlagegut anlegen'})).toBeVisible();
 
-        // #157: nur die Fußzeile trägt eine Beschriftung; die Ecke ist ein reines
-        // Icon (Name für Screenreader), das ebenso wie `Abbrechen` und Escape schließt.
-        const dismissals = within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/});
-        expect(dismissals).toHaveLength(2);
-        expect(dismissals
-            .filter((button) => button.textContent?.trim() !== '✕')
-            .map((button) => button.textContent?.trim()))
-            .toEqual(['Abbrechen']);
+        // #243: wave-C-#234-Muster — der Kopf bricht nicht um, das Icon ist
+        // sichtbar und die Aktion heißt eindeutig „Schließen".
+        const header = within(dialog).getByTestId('ea-asset-create-header');
+        expect(header).not.toHaveClass('flex-wrap');
+        const close = within(header).getByRole('button', {name: 'Schließen'});
+        expect(close).toHaveClass('shrink-0');
+        expect(within(close).getByText('Schließen')).toBeVisible();
+        expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+        expect(within(close).queryByText('✕')).not.toBeInTheDocument();
 
-        await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
+        // Dieselbe Wirkung wie das frühere „Abbrechen": es gibt nur noch diese eine Aktion.
+        expect(within(dialog).getAllByRole('button', {name: 'Schließen'})).toHaveLength(1);
+        expect(within(dialog).queryByRole('button', {name: 'Abbrechen'})).not.toBeInTheDocument();
+
+        await user.click(close);
         expect(onClose).toHaveBeenCalledTimes(1);
 
-        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
-        expect(onClose).toHaveBeenCalledTimes(2);
-
         await user.keyboard('{Escape}');
-        expect(onClose).toHaveBeenCalledTimes(3);
+        expect(onClose).toHaveBeenCalledTimes(2);
     });
 
     // UX-A02 (#216): derselbe Hinweis wie im Bearbeiten-Dialog, aus einer

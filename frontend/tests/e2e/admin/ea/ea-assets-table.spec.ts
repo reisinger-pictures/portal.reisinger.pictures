@@ -14,10 +14,10 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * clientWidth/scrollWidth are both 0 there. This spec measures the rendered
  * box at 864 px in a real browser: the overflow container around the table has
  * no horizontal overflow, and the "Belege" header ends inside that container.
- * Measured with the built CSS the table's min-content is 701 px, so it fits
- * container widths from about 800 px upwards (750 px at 864, 713 px at 1024).
- * The 768–797 px band still scrolls by roughly 30 px; that band is a named
- * follow-up, not covered by this pin.
+ * The width budget is a measured property of the built CSS, not a literal
+ * asserted here — CI re-measures the geometry on every run. Narrower desktop
+ * widths remain a separate, already documented follow-up and are not part of
+ * this pin.
  *
  * Locators stay scoped to <main> and the asset's own row (D-10).
  */

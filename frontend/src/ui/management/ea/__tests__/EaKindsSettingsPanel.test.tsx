@@ -78,7 +78,7 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         expect(screen.getByLabelText('Art 1 (Ausgaben)')).toHaveValue('Bürobedarf');
         expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).toHaveValue('9230');
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveValue(100);
-        expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveAttribute('required');
+        expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).not.toBeRequired();
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveAttribute('step', '5');
         expect(screen.getByText('Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten.')).toBeVisible();
 
@@ -385,5 +385,29 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         await user.clear(life);
         expect(screen.queryByText('Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen')).toBeNull();
         expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeEnabled();
+    });
+
+    // #244: die Pflichtmarkierung folgt dem Zod-Schema. Nur der Name ist
+    // `min(1)`; `shareIsValid('')` ist ausdrücklich erlaubt und wird zu null.
+    it('markiert nur den Namen als Pflicht und speichert einen leeren Anteil als null', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        expect(screen.getByLabelText('Art 1 (Ausgaben)')).toBeRequired();
+        expect(screen.getByLabelText('E1a-Kennzahl 1 (Ausgaben)')).not.toBeRequired();
+        const share = screen.getByLabelText('Betriebsanteil 1 (Ausgaben)');
+        expect(share).not.toBeRequired();
+        expect(screen.getAllByText(/Leere Kennzahl, Anteil oder Nutzungsdauer bleiben ungesetzt\./))
+            .toHaveLength(2);
+
+        await user.clear(share);
+        expect(screen.queryByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeNull();
+        expect(screen.getByRole('button', {name: 'Arten speichern'})).toBeEnabled();
+        await user.click(screen.getByRole('button', {name: 'Arten speichern'}));
+
+        expect(saveEaKinds).toHaveBeenCalledWith({
+            expense: [{type: 'Bürobedarf', e1a: '9230', share_percent: null, default_life_years: null}],
+            income: [{type: 'Honorar', e1a: '9040', share_percent: 100, default_life_years: null}],
+        });
     });
 });

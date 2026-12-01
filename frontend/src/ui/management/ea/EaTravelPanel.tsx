@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -161,6 +161,11 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     // stale; saving a stale result is blocked until it is recalculated.
     const [isStale, setIsStale] = useState(false);
     const {confirm} = useUI();
+    // #248: the visible select and the vehicle used by the calculation must be
+    // the same value. The reference can arrive after mount (tab switch, reload),
+    // so its first vehicle is both the form default and the sync target below.
+    const vehicles = reference?.vehicle_types ?? [];
+    const firstVehicle = vehicles[0]?.name ?? '';
     const {
         register,
         control,
@@ -170,16 +175,25 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         formState: {errors, isValid},
     } = useForm<TravelFormValues>({
         resolver: zodResolver(createTravelSchema()),
-        defaultValues: INITIAL,
+        defaultValues: {...INITIAL, vehicle: firstVehicle},
         // `onChange` keeps `isValid` live for the disabled buttons. With
         // `onTouched` the last edited field stays untouched until focus moves,
         // so the button remained disabled after all fields were filled (#116).
         mode: 'onChange',
     });
 
-    const vehicles = reference?.vehicle_types ?? [];
     const countries = reference?.travel.countries ?? [];
     const vehicleInput = useWatch({control, name: 'vehicle'});
+
+    // #248: RHF keeps its own field value; mirror a late-arriving reference into
+    // it once so the select is never empty while the button stays enabled. No
+    // calculation rule changes — the fallback in `travelInput` is untouched.
+    useEffect(() => {
+        if (firstVehicle !== '' && vehicleInput === '') {
+            setValue('vehicle', firstVehicle, {shouldValidate: true});
+        }
+    }, [firstVehicle, vehicleInput, setValue]);
+
     const purpose = useWatch({control, name: 'purpose'});
     const receiptNo = useWatch({control, name: 'receiptNo'});
     const nightOwnReceipt = useWatch({control, name: 'nightOwnReceipt'});

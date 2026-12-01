@@ -778,3 +778,75 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(calculateEaTravel).not.toHaveBeenCalled();
     });
 });
+
+/** #248: the visible select value and the button state must agree. */
+describe('EaTravelPanel Fahrzeug-Select (#248)', () => {
+    const twoVehicles = {
+        ...reference,
+        vehicle_types: [
+            {name: 'Pkw', category: 'car'},
+            {name: 'Motorrad', category: 'bike'},
+        ],
+    } as unknown as EaReference;
+
+    beforeEach(() => {
+        vi.restoreAllMocks();
+        vi.mocked(calculateEaTravel).mockReset();
+        vi.mocked(calculateEaTravel).mockResolvedValue(calculated);
+        vi.mocked(createEaTravelTrip).mockReset();
+        vi.mocked(deleteEaTravelTrip).mockReset();
+        vi.mocked(useEaTravelTrips).mockReset();
+    });
+
+    it('zeigt das erste Fahrzeug als sichtbaren Wert und hält den Button aktiv', async () => {
+        renderPanel([], vi.fn(), twoVehicles);
+
+        const vehicle = screen.getByLabelText('Fahrzeug') as HTMLSelectElement;
+        expect(vehicle.options).toHaveLength(2);
+        expect(vehicle.value).toBe('Pkw');
+        expect(vehicle.selectedIndex).toBe(0);
+        const button = screen.getByRole('button', {name: 'Reisekosten berechnen'});
+        await waitFor(() => expect(button).toBeEnabled());
+    });
+
+    it('bleibt nach Tab-Wechsel und Reload konsistent (#248)', async () => {
+        const {unmount} = renderPanel([], vi.fn(), twoVehicles);
+        expect((screen.getByLabelText('Fahrzeug') as HTMLSelectElement).value).toBe('Pkw');
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeEnabled());
+
+        unmount();
+        renderPanel([], vi.fn(), twoVehicles);
+
+        expect((screen.getByLabelText('Fahrzeug') as HTMLSelectElement).value).toBe('Pkw');
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeEnabled());
+    });
+
+    it('synchronisiert eine erst nach dem Mount eintreffende Referenz (#248)', async () => {
+        vi.mocked(useEaTravelTrips).mockReturnValue(swrResult<ReturnType<typeof useEaTravelTrips>>({
+            trips: [], total_cents: 0, business_cents: 0,
+        }));
+        const {rerender} = renderWithProviders(<EaTravelPanel year={2026} month={3}/>);
+
+        const empty = screen.getByLabelText('Fahrzeug') as HTMLSelectElement;
+        expect(empty.options).toHaveLength(0);
+        expect(empty.value).toBe('');
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+
+        rerender(<EaTravelPanel reference={twoVehicles} year={2026} month={3}/>);
+
+        expect((screen.getByLabelText('Fahrzeug') as HTMLSelectElement).value).toBe('Pkw');
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeEnabled());
+    });
+
+    it('ändert die Berechnung nicht: weiterhin das erste Fahrzeug der Referenz (#248)', async () => {
+        const user = userEvent.setup();
+        renderPanel([], vi.fn());
+
+        const button = screen.getByRole('button', {name: 'Reisekosten berechnen'});
+        await waitFor(() => expect(button).toBeEnabled());
+        expect((screen.getByLabelText('Fahrzeug') as HTMLSelectElement).value).toBe('Pkw');
+        await user.click(button);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({vehicle: 'Pkw'}));
+    });
+});

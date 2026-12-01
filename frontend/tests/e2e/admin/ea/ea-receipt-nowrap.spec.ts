@@ -28,7 +28,7 @@ async function textLineCount(locator: Locator): Promise<number> {
 
 async function expectSingleLine(locator: Locator): Promise<void> {
     await expect(locator).toBeVisible();
-    await expect(locator).toHaveText(receiptNo);
+    await expect(locator).toContainText(receiptNo);
     expect(await textLineCount(locator)).toBe(1);
 }
 

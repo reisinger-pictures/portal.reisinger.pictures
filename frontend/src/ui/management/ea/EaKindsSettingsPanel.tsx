@@ -294,7 +294,6 @@ function KindListSection({
                                 aria-label={t`Betriebsanteil ${position} (${label})`}
                                 {...register(`${direction}.${index}.share`)}
                                 disabled={disabled}
-                                required
                             />
                             {rowErrors?.[index]?.share?.message && (
                                 <span className="text-error-strong text-xs mt-1">{rowErrors[index].share?.message}</span>

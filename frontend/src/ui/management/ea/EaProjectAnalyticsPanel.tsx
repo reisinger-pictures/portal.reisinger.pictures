@@ -143,8 +143,13 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                         )}
 
                         <p className={`text-sm mt-3 ${data.match ? 'text-success-strong' : 'text-error-strong'}`} role="status">
+                            {/* #258: der 9225-Hinweis gilt nur, wenn tatsächlich
+                                etwas ausgeschlossen wurde — im UV-Modus ist der
+                                Betrag 0 und die Aussage wäre sachlich falsch. */}
                             {data.match
-                                ? t`✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst.`
+                                ? data.sv_excluded_cents > 0
+                                    ? t`✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst. Die SV-Bereinigung (KZ 9225) ist nicht in der Projektsumme enthalten.`
+                                    : t`✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst.`
                                 : t`Δ Abweichung Projekte: ${deviation}.`}
                         </p>
 

@@ -112,10 +112,10 @@ describe('EaProjectAnalyticsPanel', () => {
         expect(within(february).getByText('200,00 €')).toBeVisible();
         expect(within(february).getByText('300,00 €')).toBeVisible();
 
-        expect(within(panel).getByText(/✓✓ Abgleich Projekte/)).toBeVisible();
+        expect(within(panel).getByText(/✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden/)).toBeVisible();
         expect(within(panel).getByText(/^Vorjahres-AfA/)).toBeVisible();
         expect(within(panel).getByText('123,45 €')).toBeVisible();
-        expect(within(panel).getByText(/SV-Bereinigung/)).toBeVisible();
+        expect(within(panel).getByText(/^SV-Bereinigung/)).toBeVisible();
         expect(within(panel).getByText('99,99 €')).toBeVisible();
         expect(within(panel).getByText(/Stunden ohne Projekt/)).toBeVisible();
         expect(within(panel).getByText('60 Min.')).toBeVisible();
@@ -152,6 +152,28 @@ describe('EaProjectAnalyticsPanel', () => {
 
         const totalRow = within(table).getAllByRole('rowgroup')[2];
         expect(within(totalRow).getByText('300,00 €/h')).toBeVisible();
+    });
+
+    // #258: "alle Buchungen" was wrong while the footnote excludes KZ 9225.
+    it('nennt nur die berücksichtigten Buchungen und erklärt den 9225-Ausschluss im Status (#258)', () => {
+        renderPanel(analytics({sv_excluded_cents: 15540}));
+
+        const panel = screen.getByTestId('ea-project-analytics-panel');
+        const status = within(panel).getByRole('status');
+        expect(status).toHaveTextContent('alle berücksichtigten Buchungen und Stunden sind erfasst');
+        expect(status).toHaveTextContent('Die SV-Bereinigung (KZ 9225) ist nicht in der Projektsumme enthalten.');
+        expect(status).not.toHaveTextContent('alle Buchungen und Stunden');
+        // Der bezifferte Ausschluss bleibt sichtbar und passt zur Fußnote.
+        expect(within(panel).getByText('155,40 €')).toBeVisible();
+        expect(within(panel).getByText(/Gebuchte 9225-Beiträge werden außer im UV-Modus/)).toBeVisible();
+    });
+
+    it('nennt den 9225-Ausschluss nicht, wenn im UV-Modus nichts ausgeschlossen ist (#258)', () => {
+        renderPanel(analytics({sv_excluded_cents: 0}));
+
+        const status = within(screen.getByTestId('ea-project-analytics-panel')).getByRole('status');
+        expect(status).toHaveTextContent('alle berücksichtigten Buchungen und Stunden sind erfasst');
+        expect(status).not.toHaveTextContent('SV-Bereinigung (KZ 9225) ist nicht in der Projektsumme enthalten');
     });
 
     it('shows the deviation message when a check fails', () => {

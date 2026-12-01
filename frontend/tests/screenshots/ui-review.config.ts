@@ -121,6 +121,19 @@ export const uiReviewConfig: UiReviewConfig = {
             nav: [{kind: 'click', target: 'role=button[name="+ Ausgabe"]', waitFor: 'role=dialog[name="Neue Ausgabe"]'}],
         },
         {
+            name: 'ea-buchung-bearbeiten-dialog',
+            path: '/steuern?bereich=buchungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Edit-booking dialog (#237): four semantic fieldsets in a 1-/2-column grid, the #233 receipt preview and the single named close control (#234). Opened from the first seeded expense row.',
+            nav: [{
+                kind: 'click',
+                target: 'role=button[name="Bearbeiten"] >> nth=0',
+                waitFor: 'role=dialog[name="Ausgabe bearbeiten"]',
+            }],
+        },
+        {
             name: 'ea-einnahme-dialog',
             path: '/steuern?bereich=buchungen',
             states: ['filled'],

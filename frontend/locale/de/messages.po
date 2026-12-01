@@ -354,8 +354,16 @@ msgid "✓✓ Abgleich mit dem Journal: kein Unterschied."
 msgstr "✓✓ Abgleich mit dem Journal: kein Unterschied."
 
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
-msgid "✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst."
-msgstr "✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst."
+msgid "✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst."
+msgstr "✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst."
+
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+msgid "✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst. Die SV-Bereinigung (KZ 9225) ist nicht in der Projektsumme enthalten."
+msgstr "✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst. Die SV-Bereinigung (KZ 9225) ist nicht in der Projektsumme enthalten."
+
+#: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
+#~ msgid "✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst."
+#~ msgstr "✓✓ Abgleich Projekte: alle Buchungen und Stunden sind erfasst."
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 msgid "0,01 € (Erinnerungswert)"
@@ -528,7 +536,6 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 #: src/ui/management/components/UserPermissionsModal.tsx
-#: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
@@ -1245,6 +1252,10 @@ msgstr "Anteil neu"
 msgid "Anteil übernehmen"
 msgstr "Anteil übernehmen"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Anteil und Beleg"
+msgstr "Anteil und Beleg"
+
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Antrag auf Ausgleich"
 msgstr "Antrag auf Ausgleich"
@@ -1261,6 +1272,10 @@ msgstr "Antrag speichern"
 #: src/ui/management/ManagementEaView.tsx
 msgid "Anträge"
 msgstr "Anträge"
+
+#: src/ui/management/ea/EaApplicationsPanel.tsx
+msgid "Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat."
+msgstr "Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Anträge nicht verfügbar"
@@ -1777,6 +1792,10 @@ msgstr "Beleg {originalName} wurde mit {name} verknüpft."
 msgid "Beleg {originalName} wurde von {name} gelöst."
 msgstr "Beleg {originalName} wurde von {name} gelöst."
 
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Beleg {receiptNo} ist auf {receiptCount} Buchungen verwendet."
+msgstr "Beleg {receiptNo} ist auf {receiptCount} Buchungen verwendet."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg {total} · verteilt {allocated} · offen {remaining}"
 msgstr "Beleg {total} · verteilt {allocated} · offen {remaining}"
@@ -2028,6 +2047,10 @@ msgstr "Beschreibung"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Beschreibung darf höchstens 190 Zeichen lang sein"
 msgstr "Beschreibung darf höchstens 190 Zeichen lang sein"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Beschreibung und Betrag"
+msgstr "Beschreibung und Betrag"
 
 #: src/ui/management/eur/EurWarehousePanel.tsx
 #~ msgid "Beschreibung und Betrag angeben; der Tag ist optional und liegt zwischen 1 und 31."
@@ -2919,6 +2942,10 @@ msgstr "Buchungen nicht verfügbar"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Buchungen werden geladen …"
 msgstr "Buchungen werden geladen …"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Buchungsdaten"
+msgstr "Buchungsdaten"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Buchungsdatum"
@@ -4234,6 +4261,10 @@ msgstr "Dieses Profil wird unwiderruflich gelöscht – inklusive aller Fotos, d
 msgid "Dieses Profil wurde mit einem älteren Fragenkatalog erfasst. Beim nächsten Speichern wird es auf den aktuellen Stand migriert."
 msgstr "Dieses Profil wurde mit einem älteren Fragenkatalog erfasst. Beim nächsten Speichern wird es auf den aktuellen Stand migriert."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr übernommen werden könnte. Legen Sie zuerst ein Anlagegut an."
+msgstr "Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr übernommen werden könnte. Legen Sie zuerst ein Anlagegut an."
+
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 msgid "Differenz"
 msgstr "Differenz"
@@ -4438,6 +4469,10 @@ msgstr "Eigenbeleg erstellen"
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 msgid "Eigenbeleg erzeugen"
 msgstr "Eigenbeleg erzeugen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Eigenbeleg für {year} erzeugen"
+msgstr "Eigenbeleg für {year} erzeugen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Eigenbeleg offen"
@@ -4848,6 +4883,10 @@ msgstr "Entwurf speichern"
 #: src/logic/mollieMethods.ts
 msgid "EPS-Überweisung"
 msgstr "EPS-Überweisung"
+
+#: src/ui/management/ea/EaApplicationsPanel.tsx
+msgid "Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat."
+msgstr "Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat."
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Erben (Aktuell:"
@@ -7755,6 +7794,10 @@ msgstr "Mehrere Rollen pro Unterzeichner erlauben"
 msgid "Mehrere Unterzeichner auf einem Vertrag"
 msgstr "Mehrere Unterzeichner auf einem Vertrag"
 
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "mehrfach ({receiptCount})"
+msgstr "mehrfach ({receiptCount})"
+
 #: src/ui/ContractJoinView.tsx
 msgid "Mehrfachauswahl möglich"
 msgstr "Mehrfachauswahl möglich"
@@ -8458,8 +8501,12 @@ msgstr "Neuen Vertrag erstellen"
 #~ msgstr "Neuer Anteil (%)"
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Neuer Antrag"
-msgstr "Neuer Antrag"
+#~ msgid "Neuer Antrag"
+#~ msgstr "Neuer Antrag"
+
+#: src/ui/management/ea/EaApplicationsPanel.tsx
+msgid "Neuer Antrag für {year}"
+msgstr "Neuer Antrag für {year}"
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Neuer Auftrag"
@@ -8576,8 +8623,12 @@ msgid "Noch kein Extern-Link erstellt."
 msgstr "Noch kein Extern-Link erstellt."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an."
-msgstr "Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an."
+#~ msgid "Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an."
+#~ msgstr "Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an."
+
+#: src/ui/management/ea/EaApplicationsPanel.tsx
+msgid "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
+msgstr "Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Noch keine Arten in dieser Richtung."
@@ -8888,8 +8939,12 @@ msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für d
 msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
-msgstr "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgid "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+msgstr "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Nutzungsrechte"
@@ -11817,8 +11872,8 @@ msgid "Vorgaben..."
 msgstr "Vorgaben..."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
-msgid "Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst."
-msgstr "Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst."
+#~ msgid "Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst."
+#~ msgstr "Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -12518,6 +12573,10 @@ msgstr "Zuordnung"
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Zuordnung aufheben"
 msgstr "Zuordnung aufheben"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Zuordnung und Steuer"
+msgstr "Zuordnung und Steuer"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Zurück zum Portal"

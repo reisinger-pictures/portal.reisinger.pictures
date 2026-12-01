@@ -83,13 +83,16 @@ export default function EaApplicationsPanel({year}: Props) {
         <div className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Anträge</Trans></h2>
-                <p className="text-sm opacity-70">
-                    <Trans>Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich erfasst.</Trans>
+                <p className="text-sm opacity-70" data-testid="ea-applications-year-scope">
+                    <Trans>
+                        Anträge für {year}: Vorgänge wie Ausgleich oder Fristverlängerung bleiben hier übersichtlich
+                        erfasst. Ein Antrag gilt für das ganze Wirtschaftsjahr, nicht für einen einzelnen Monat.
+                    </Trans>
                 </p>
 
                 {items.length === 0 ? (
                     <p className="opacity-70 mt-4">
-                        <Trans>Noch keine Anträge erfasst. Legen Sie unten den ersten Antrag an.</Trans>
+                        <Trans>Noch keine Anträge für {year} erfasst. Legen Sie unten den ersten Antrag an.</Trans>
                     </p>
                 ) : (
                     <div className="overflow-x-auto mt-4">
@@ -125,7 +128,10 @@ export default function EaApplicationsPanel({year}: Props) {
 
                 <div className="divider my-4"/>
 
-                <h3 className="font-semibold"><Trans>Neuer Antrag</Trans></h3>
+                <h3 className="font-semibold"><Trans>Neuer Antrag für {year}</Trans></h3>
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Er wird dem Wirtschaftsjahr {year} zugeordnet, keinem einzelnen Monat.</Trans>
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                     <label className="form-control">
                         <span className="label-text"><Trans>Art</Trans></span>

@@ -290,6 +290,41 @@ describe('EaEntryEditDialog · Dialog-Rahmen (#157/#234)', () => {
     });
 });
 
+/** #237: vier fachliche Abschnitte statt eines einzigen flachen Rasters. */
+describe('EaEntryEditDialog · Feldgruppierung (#237)', () => {
+    const sections: Array<[string, string, string[]]> = [
+        ['Buchungsdaten', 'ea-entry-edit-section-buchungsdaten', ['Datum', 'Kategorie']],
+        ['Beschreibung und Betrag', 'ea-entry-edit-section-beschreibung-betrag', ['Beschreibung', 'Betrag (€)']],
+        ['Anteil und Beleg', 'ea-entry-edit-section-anteil-beleg',
+            ['Betriebsanteil (%)', 'Belegnummer', 'Eigene Belegnummer']],
+        ['Zuordnung und Steuer', 'ea-entry-edit-section-zuordnung-steuer',
+            ['Zahlungsart', 'Projekt', 'USt-Behandlung', 'Notiz']],
+    ];
+
+    it('gruppiert alle Felder in semantischen Abschnitten mit 1-/2-Spalten-Raster', () => {
+        const dialog = renderEdit();
+
+        for (const [legend, testId, labels] of sections) {
+            const section = within(dialog).getByTestId(testId);
+            expect(section).toHaveTextContent(legend);
+            expect(within(dialog).getByRole('group', {name: legend})).toBe(section);
+            expect(section.querySelector('.grid')).toHaveClass('grid-cols-1', 'md:grid-cols-2');
+            for (const label of labels) {
+                expect(within(section).getByLabelText(label)).toBeInTheDocument();
+            }
+        }
+
+        // Reihenfolge der Abschnitte entspricht der fachlichen Leserichtung.
+        const legends = within(dialog).getAllByRole('group')
+            .map((group) => group.querySelector('legend')?.textContent);
+        expect(legends).toEqual(sections.map(([legend]) => legend));
+
+        // Die Notiz und die Belegvorschau nutzen die volle Breite ihres Rasters.
+        expect(within(dialog).getByLabelText('Notiz').closest('label')).toHaveClass('md:col-span-2');
+        expect(within(dialog).getByTestId('ea-entry-receipt-section')).toHaveClass('md:col-span-2');
+    });
+});
+
 /** #233: Belegvorschau, Ersetzen und Entfernen gehören zum einen Speichern. */
 describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
     const newPdf = () => new File(['%PDF-1.4 neu'], 'neuer-beleg.pdf', {type: 'application/pdf'});

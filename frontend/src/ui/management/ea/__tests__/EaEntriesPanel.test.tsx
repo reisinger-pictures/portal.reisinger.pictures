@@ -186,7 +186,8 @@ describe('EaEntriesPanel', () => {
         expect(table.getByText('Kategorie')).toBeVisible();
         expect(table.getByTestId('ea-entry-category')).toHaveTextContent('Büro');
         expect(table.getByText('Software')).toBeVisible();
-        expect(table.getAllByRole('columnheader')).toHaveLength(9);
+        // #263: "Eigene Nr." and "Prüfung" are collapsed when no row has data.
+        expect(table.getAllByRole('columnheader')).toHaveLength(7);
     });
 
     it('kennzeichnet eine fehlende Kategorie in Karte und Tabelle als Strich (#159)', () => {
@@ -788,5 +789,97 @@ describe('EaEntriesPanel eigene Belegnummer (#172)', () => {
         expect(within(section).getByTestId('ea-entry-receipt')).toHaveTextContent('EB-2026-05-7');
         expect(within(section).getByTestId('ea-entry-own-receipt')).toHaveTextContent('PAP-2026-7');
         expect(within(section).getByRole('columnheader', {name: 'Eigene Nr.'})).toBeVisible();
+    });
+});
+
+/** #262: identical receipt numbers get a display-only marker on every booking. */
+describe('EaEntriesPanel mehrfach verwendete Belegnummer (#262)', () => {
+    const receiptEntry = (
+        id: number, direction: 'expense' | 'income', receipt_no: string, amount_cents: number,
+    ): EaEntry => ({
+        id, year: 2026, month: 1, direction, kind_type: 'Dienstleistung',
+        e1a_code: direction === 'income' ? '9040' : '9190', business_share: 100,
+        amount_cents, business_amount_cents: amount_cents,
+        vat_kind: null, payment_method: null, project: null, customer: null,
+        receipt_no, note: null, checks: [],
+    });
+
+    it('kennzeichnet alle drei Buchungen mit R-2026-001, aber keine eindeutige Nummer', () => {
+        renderPanel({
+            entries: [
+                receiptEntry(1, 'expense', 'R-2026-001', 24000),
+                receiptEntry(2, 'expense', 'R-2026-001', 2000),
+                receiptEntry(3, 'income', 'R-2026-001', 24000),
+                receiptEntry(4, 'expense', 'R-UNIQUE', 10000),
+            ],
+            totals: {income_cents: 24000, expense_cents: 36000},
+        });
+
+        const expenseBadges = within(sectionTable('expense')).getAllByTestId('ea-entry-receipt-multiple');
+        const incomeBadges = within(sectionTable('income')).getAllByTestId('ea-entry-receipt-multiple');
+        expect(expenseBadges).toHaveLength(2);
+        expect(incomeBadges).toHaveLength(1);
+        for (const badge of [...expenseBadges, ...incomeBadges]) {
+            expect(badge).toHaveTextContent('mehrfach (3)');
+            expect(badge).toHaveAttribute('title', 'Beleg R-2026-001 ist auf 3 Buchungen verwendet.');
+        }
+        // Kompakte Ansicht und Tabelle tragen dieselbe Kennzeichnung.
+        expect(screen.getAllByTestId('ea-entry-receipt-multiple')).toHaveLength(6);
+
+        const uniqueCard = screen.getAllByRole('article').find((card) => within(card).queryByText('R-UNIQUE'));
+        expect(uniqueCard).toBeDefined();
+        expect(within(uniqueCard!).queryByTestId('ea-entry-receipt-multiple')).not.toBeInTheDocument();
+        const uniqueRow = within(sectionTable('expense')).getAllByRole('row')
+            .find((row) => within(row).queryByText('R-UNIQUE'));
+        expect(within(uniqueRow!).queryByTestId('ea-entry-receipt-multiple')).not.toBeInTheDocument();
+    });
+
+    it('zählt über beide Richtungen, auch beim Leistungstausch (D-115)', () => {
+        renderPanel({entries: barterPair('LT-7'), totals: {income_cents: 25000, expense_cents: 25000}});
+
+        const badges = screen.getAllByTestId('ea-entry-receipt-multiple');
+        expect(badges).toHaveLength(4); // zwei Buchungen × Karte und Tabelle
+        expect(badges[0]).toHaveTextContent('mehrfach (2)');
+    });
+});
+
+/** #263: the two always-empty columns collapse; actions stay on one line. */
+describe('EaEntriesPanel Tabellenbreite (#263)', () => {
+    it('blendet beide leeren Spalten aus und hält Bearbeiten/Löschen in einer Zeile', () => {
+        renderPanel({
+            entries: [{...data.entries[1]!, checks: []}],
+            totals: {income_cents: 25000, expense_cents: 0},
+        });
+
+        const table = within(sectionTable('income'));
+        expect(table.queryByRole('columnheader', {name: 'Eigene Nr.'})).not.toBeInTheDocument();
+        expect(table.queryByRole('columnheader', {name: 'Prüfung'})).not.toBeInTheDocument();
+        expect(table.getAllByRole('columnheader')).toHaveLength(7);
+        expect(table.queryByTestId('ea-entry-own-receipt')).not.toBeInTheDocument();
+
+        const edit = table.getByRole('button', {name: 'Bearbeiten'});
+        const del = table.getByRole('button', {name: 'Löschen'});
+        expect(edit.parentElement).toBe(del.parentElement);
+        expect(edit.parentElement).toHaveClass('flex-nowrap');
+        expect(edit.parentElement).not.toHaveClass('flex-wrap');
+        expect(screen.getAllByRole('article')[0]).not.toHaveTextContent('Eigene Nr.');
+    });
+
+    it('zeigt die Spalten wieder, sobald Wert oder fehlgeschlagener Check vorliegen', () => {
+        renderPanel({
+            entries: [{
+                ...data.entries[1]!,
+                own_receipt_no: 'EIGEN-1',
+                checks: [{code: 'X', ok: false, message: 'Hinweis', hint: 'Hilfe'}],
+            }],
+            totals: {income_cents: 25000, expense_cents: 0},
+        });
+
+        const table = within(sectionTable('income'));
+        expect(table.getByRole('columnheader', {name: 'Eigene Nr.'})).toBeVisible();
+        expect(table.getByRole('columnheader', {name: 'Prüfung'})).toBeVisible();
+        expect(table.getByTestId('ea-entry-own-receipt')).toHaveTextContent('EIGEN-1');
+        expect(table.getByText('Hinweis')).toBeVisible();
+        expect(table.getAllByRole('columnheader')).toHaveLength(9);
     });
 });

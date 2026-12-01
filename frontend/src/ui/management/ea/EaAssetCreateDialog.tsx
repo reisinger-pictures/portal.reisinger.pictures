@@ -366,8 +366,12 @@ export default function EaAssetCreateDialog({
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-asset-create-title"
                  className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl"
                  data-testid="ea-asset-create-dialog">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
+                {/* #243: wave-C-#234-Muster — kein `flex-wrap`, der Text darf
+                    schmal werden (`min-w-0 flex-1`) und die Schließen-Aktion
+                    bleibt mit Icon und Beschriftung oben rechts (`shrink-0`).
+                    Die Fußzeile hat kein „Abbrechen" mehr: gleiche Wirkung. */}
+                <div className="flex items-start justify-between gap-3" data-testid="ea-asset-create-header">
+                    <div className="min-w-0 flex-1">
                         <h2 id="ea-asset-create-title" className="text-xl font-semibold">
                             <Trans>Anlagegut anlegen</Trans>
                         </h2>
@@ -379,11 +383,13 @@ export default function EaAssetCreateDialog({
                             )}
                         </p>
                     </div>
-                    {/* #157: eine beschriftete Verwerfen-Aktion (Fußzeile) genügt;
-                        die Ecke bleibt als reines Icon mit Namen für Screenreader. */}
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={onClose}
                         aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
+                             className="h-4 w-4" aria-hidden="true">
+                            <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/>
+                        </svg>
+                        <span><Trans>Schließen</Trans></span>
                     </button>
                 </div>
 
@@ -518,9 +524,6 @@ export default function EaAssetCreateDialog({
                 )}
 
                 <div className="mt-6 flex flex-wrap justify-end gap-2">
-                    <button type="button" className="btn btn-outline" onClick={onClose}>
-                        <Trans>Abbrechen</Trans>
-                    </button>
                     <button type="button" className="btn btn-primary" disabled={isCreating || !canCreate}
                         onClick={() => void handleSubmit((values) => submit(values, 'linear'))()}>
                         {isLand ? <Trans>Anlegen</Trans> : <Trans>Linear anlegen</Trans>}

@@ -317,7 +317,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-entry-edit-dialog"
-                 className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                 className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
                 {/* #234: kein `flex-wrap` — der Schließen-Button bleibt dauerhaft
                     oben rechts und bricht nicht als verwaistes Icon in die
                     Feldfläche um. Es gibt genau diese eine Verwerfen-Aktion
@@ -346,190 +346,220 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                  * below its field. The `required` attributes stay: they drive the
                  * label star (see index.css).
                  */}
-                <form onSubmit={handleSubmit(submit)} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Datum</Trans></span>
-                        <input type="date" className="input input-bordered" {...register('date')} required/>
-                        {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
-                    </label>
-                    <div>
-                        <label className="form-control">
-                            <span className="label-text"><Trans>Kategorie</Trans></span>
-                            <select className="select select-bordered" {...register('kindType')}
-                                onChange={(event) => selectCategory(event.target.value)} required>
-                                <option value="">—</option>
-                                {kindOptions.map((kind) => (
-                                    <option key={kind.type} value={kind.type}>{kind.type}</option>
-                                ))}
-                            </select>
-                            {errors.kindType && <span className="text-error-strong text-xs mt-1">{errors.kindType.message}</span>}
-                        </label>
-                        <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
-                            {/*
-                              * Eine gespeicherte Artenliste normalisiert `e1a` auf den bare
-                              * Code (EaKindService::canonicalKz) — dann ist `selectedName`
-                              * leer und die KZ-only-Form verhindert ein hängendes "→ 9190 · ".
-                              */}
-                            {selectedKind
-                                ? (selectedName === ''
-                                    ? <Trans>→ {codeText}</Trans>
-                                    : <Trans>→ {codeText} · {selectedName}</Trans>)
-                                : <Trans>Kennzahl und Bezeichnung erscheinen nach der Auswahl.</Trans>}
-                        </span>
-                        {/* Der gespeicherte Namens-Snapshot bleibt erhalten, bis er ausdrücklich übernommen wird. */}
-                        <input type="hidden" {...register('category')}/>
-                    </div>
-                    {categoryMismatch && (
-                        <div className="alert alert-warning alert-soft text-sm md:col-span-2" role="status"
-                             data-testid="ea-entry-category-mismatch">
-                            <span>
-                                <Trans>Die gespeicherte Kategorie weicht von der Art ab:</Trans>{' '}
-                                <span className="font-semibold">{categoryValue || '—'}</span>{' '}
-                                <Trans>Sie wird nicht automatisch geändert.</Trans>
-                            </span>
-                            <button type="button" className="btn btn-ghost btn-xs" onClick={takeOverCategory}>
-                                <Trans>Kategorie aus der Art übernehmen</Trans>
-                            </button>
-                        </div>
-                    )}
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Beschreibung</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('description')} required/>
-                        {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                        <input type="text" inputMode="decimal" className="input input-bordered"
-                            {...register('amountEuro')} required/>
-                        {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                        <input type="number" min={0} max={100} step={5} className="input input-bordered"
-                            {...register('businessShare')} required/>
-                        {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Belegnummer</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
-                        {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
-                    </label>
-                    {/* #172: die eigene Nummer steht neben der Belegnummer und
-                        ersetzt sie nicht; leer bedeutet "nicht gesetzt". */}
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
-                        <input type="text" className="input input-bordered" maxLength={64}
-                            aria-label={t`Eigene Belegnummer`}
-                            {...register('ownReceiptNo')}/>
-                        <span className="text-xs opacity-70 mt-1">
-                            <Trans>Optional: Ihre eigene Referenz neben der Belegnummer.</Trans>
-                        </span>
-                        {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
-                    </label>
-                    {/* #233: Vorschau, Austausch und Entfernen des Belegs gehören
-                        zur selben Operation wie das Speichern der Buchung. */}
-                    <section className="rounded-box border border-base-300 p-3 md:col-span-2"
-                             aria-label={t`Beleg`} data-testid="ea-entry-receipt-section">
-                        <h3 className="font-semibold"><Trans>Beleg</Trans></h3>
-                        {currentDocument === null ? (
-                            <p className="text-sm opacity-70 mt-1">
-                                <Trans>Für diese Buchung ist kein Beleg hinterlegt.</Trans>
-                            </p>
-                        ) : removeReceipt ? (
-                            <p className="text-sm mt-1" role="status">
-                                <Trans>Der aktuelle Beleg wird beim Speichern entfernt.</Trans>
-                            </p>
-                        ) : (
-                            <div className="mt-2">
-                                {isImageDocument(currentDocument) ? (
-                                    <img src={eaDocumentPreviewUrl(currentDocument.id)}
-                                         alt={t`Belegvorschau ${currentDocumentName}`}
-                                         className="max-h-48 w-full rounded-box border border-base-300 object-contain"/>
-                                ) : (
-                                    <iframe src={eaDocumentPreviewUrl(currentDocument.id)}
-                                            title={t`Vorschau ${currentDocumentName}`}
-                                            className="h-48 w-full rounded-box border border-base-300"/>
-                                )}
-                                <p className="text-xs opacity-70 mt-1">{currentDocument.original_name}</p>
-                            </div>
-                        )}
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <input ref={receiptInputRef} id={receiptInputId} type="file"
-                                   accept=".pdf,image/png,image/jpeg" className="peer sr-only"
-                                   onChange={(event) => chooseReceiptFile(event.target.files?.[0] ?? null)}/>
-                            <label htmlFor={receiptInputId}
-                                   className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
-                                <Trans>Beleg auswählen</Trans>
+                <form onSubmit={handleSubmit(submit)} noValidate className="mt-5">
+                    {/* #237: vier fachliche Abschnitte mit je einem eigenen Raster
+                        (Mobil eine Spalte, Desktop zwei). Felder, Validierung,
+                        Vorgaben und Payload bleiben unverändert. */}
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-2"
+                              data-testid="ea-entry-edit-section-buchungsdaten">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Buchungsdaten</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-start">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Datum</Trans></span>
+                                <input type="date" className="input input-bordered" {...register('date')} required/>
+                                {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
                             </label>
-                            {receiptFile !== null && (
-                                <>
-                                    <span className="text-xs opacity-70" aria-live="polite">{receiptFile.name}</span>
-                                    <button type="button" className="btn btn-ghost btn-xs" onClick={clearReceiptFile}>
-                                        <Trans>Auswahl entfernen</Trans>
-                                    </button>
-                                </>
-                            )}
-                            {currentDocument !== null && (
-                                <label className="label cursor-pointer justify-start gap-2">
-                                    <input type="checkbox" className="checkbox checkbox-sm"
-                                           checked={removeReceipt}
-                                           onChange={(event) => toggleRemoveReceipt(event.target.checked)}/>
-                                    <span className="text-sm"><Trans>Aktuellen Beleg entfernen</Trans></span>
+                            <div>
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Kategorie</Trans></span>
+                                    <select className="select select-bordered" {...register('kindType')}
+                                        onChange={(event) => selectCategory(event.target.value)} required>
+                                        <option value="">—</option>
+                                        {kindOptions.map((kind) => (
+                                            <option key={kind.type} value={kind.type}>{kind.type}</option>
+                                        ))}
+                                    </select>
+                                    {errors.kindType && <span className="text-error-strong text-xs mt-1">{errors.kindType.message}</span>}
                                 </label>
+                                <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
+                                    {/*
+                                      * Eine gespeicherte Artenliste normalisiert `e1a` auf den bare
+                                      * Code (EaKindService::canonicalKz) — dann ist `selectedName`
+                                      * leer und die KZ-only-Form verhindert ein hängendes "→ 9190 · ".
+                                      */}
+                                    {selectedKind
+                                        ? (selectedName === ''
+                                            ? <Trans>→ {codeText}</Trans>
+                                            : <Trans>→ {codeText} · {selectedName}</Trans>)
+                                        : <Trans>Kennzahl und Bezeichnung erscheinen nach der Auswahl.</Trans>}
+                                </span>
+                                {/* Der gespeicherte Namens-Snapshot bleibt erhalten, bis er ausdrücklich übernommen wird. */}
+                                <input type="hidden" {...register('category')}/>
+                            </div>
+                            {categoryMismatch && (
+                                <div className="alert alert-warning alert-soft text-sm md:col-span-2" role="status"
+                                     data-testid="ea-entry-category-mismatch">
+                                    <span>
+                                        <Trans>Die gespeicherte Kategorie weicht von der Art ab:</Trans>{' '}
+                                        <span className="font-semibold">{categoryValue || '—'}</span>{' '}
+                                        <Trans>Sie wird nicht automatisch geändert.</Trans>
+                                    </span>
+                                    <button type="button" className="btn btn-ghost btn-xs" onClick={takeOverCategory}>
+                                        <Trans>Kategorie aus der Art übernehmen</Trans>
+                                    </button>
+                                </div>
                             )}
                         </div>
-                        {currentDocument !== null && receiptNumberChanged && receiptFile === null && (
-                            <p className="text-xs text-warning-strong mt-2" role="status">
-                                <Trans>Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer.</Trans>
-                            </p>
-                        )}
-                        <p className="text-xs opacity-70 mt-2">
-                            <Trans>Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern" wirksam.</Trans>
-                        </p>
-                    </section>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Zahlungsart</Trans></span>
-                        <select className="select select-bordered" {...register('paymentMethod')}>
-                            <option value="">—</option>
-                            {(reference?.payment_methods ?? []).map((method) => (
-                                <option key={method.kind} value={method.kind}>{method.kind}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Projekt</Trans></span>
-                        <select className="select select-bordered" {...register('projectId')}>
-                            <option value="">—</option>
-                            {(reference?.ea_projects ?? []).map((project) => (
-                                <option key={project.id} value={project.id}>{project.name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>USt-Behandlung</Trans></span>
-                        <select className="select select-bordered" {...register('vatKind')}>
-                            <option value="">—</option>
-                            {(reference?.vat_kinds ?? []).map((vatKind) => (
-                                <option key={vatKind} value={vatKind}>{vatKind}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control md:col-span-2">
-                        <span className="label-text"><Trans>Notiz</Trans></span>
-                        <textarea className="textarea textarea-bordered" rows={2} {...register('note')}/>
-                    </label>
+                    </fieldset>
 
-                    <p className="text-sm opacity-70 md:col-span-2">
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4"
+                              data-testid="ea-entry-edit-section-beschreibung-betrag">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Beschreibung und Betrag</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-start">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Beschreibung</Trans></span>
+                                <input type="text" className="input input-bordered" {...register('description')} required/>
+                                {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Betrag (€)</Trans></span>
+                                <input type="text" inputMode="decimal" className="input input-bordered"
+                                    {...register('amountEuro')} required/>
+                                {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4"
+                              data-testid="ea-entry-edit-section-anteil-beleg">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Anteil und Beleg</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-start">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                                <input type="number" min={0} max={100} step={5} className="input input-bordered"
+                                    {...register('businessShare')} required/>
+                                {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Belegnummer</Trans></span>
+                                <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
+                                {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                            </label>
+                            {/* #172: die eigene Nummer steht neben der Belegnummer und
+                                ersetzt sie nicht; leer bedeutet "nicht gesetzt". */}
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
+                                <input type="text" className="input input-bordered" maxLength={64}
+                                    aria-label={t`Eigene Belegnummer`}
+                                    {...register('ownReceiptNo')}/>
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Optional: Ihre eigene Referenz neben der Belegnummer.</Trans>
+                                </span>
+                                {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
+                            </label>
+                            {/* #233: Vorschau, Austausch und Entfernen des Belegs gehören
+                                zur selben Operation wie das Speichern der Buchung. */}
+                            <section className="rounded-box border border-base-300 p-3 md:col-span-2"
+                                     aria-label={t`Beleg`} data-testid="ea-entry-receipt-section">
+                                <h3 className="font-semibold"><Trans>Beleg</Trans></h3>
+                                {currentDocument === null ? (
+                                    <p className="text-sm opacity-70 mt-1">
+                                        <Trans>Für diese Buchung ist kein Beleg hinterlegt.</Trans>
+                                    </p>
+                                ) : removeReceipt ? (
+                                    <p className="text-sm mt-1" role="status">
+                                        <Trans>Der aktuelle Beleg wird beim Speichern entfernt.</Trans>
+                                    </p>
+                                ) : (
+                                    <div className="mt-2">
+                                        {isImageDocument(currentDocument) ? (
+                                            <img src={eaDocumentPreviewUrl(currentDocument.id)}
+                                                 alt={t`Belegvorschau ${currentDocumentName}`}
+                                                 className="max-h-48 w-full rounded-box border border-base-300 object-contain"/>
+                                        ) : (
+                                            <iframe src={eaDocumentPreviewUrl(currentDocument.id)}
+                                                    title={t`Vorschau ${currentDocumentName}`}
+                                                    className="h-48 w-full rounded-box border border-base-300"/>
+                                        )}
+                                        <p className="text-xs opacity-70 mt-1">{currentDocument.original_name}</p>
+                                    </div>
+                                )}
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    <input ref={receiptInputRef} id={receiptInputId} type="file"
+                                           accept=".pdf,image/png,image/jpeg" className="peer sr-only"
+                                           onChange={(event) => chooseReceiptFile(event.target.files?.[0] ?? null)}/>
+                                    <label htmlFor={receiptInputId}
+                                           className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                                        <Trans>Beleg auswählen</Trans>
+                                    </label>
+                                    {receiptFile !== null && (
+                                        <>
+                                            <span className="text-xs opacity-70" aria-live="polite">{receiptFile.name}</span>
+                                            <button type="button" className="btn btn-ghost btn-xs" onClick={clearReceiptFile}>
+                                                <Trans>Auswahl entfernen</Trans>
+                                            </button>
+                                        </>
+                                    )}
+                                    {currentDocument !== null && (
+                                        <label className="label cursor-pointer justify-start gap-2">
+                                            <input type="checkbox" className="checkbox checkbox-sm"
+                                                   checked={removeReceipt}
+                                                   onChange={(event) => toggleRemoveReceipt(event.target.checked)}/>
+                                            <span className="text-sm"><Trans>Aktuellen Beleg entfernen</Trans></span>
+                                        </label>
+                                    )}
+                                </div>
+                                {currentDocument !== null && receiptNumberChanged && receiptFile === null && (
+                                    <p className="text-xs text-warning-strong mt-2" role="status">
+                                        <Trans>Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer.</Trans>
+                                    </p>
+                                )}
+                                <p className="text-xs opacity-70 mt-2">
+                                    <Trans>Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern" wirksam.</Trans>
+                                </p>
+                            </section>
+                        </div>
+                    </fieldset>
+
+                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4"
+                              data-testid="ea-entry-edit-section-zuordnung-steuer">
+                        <legend className="text-sm font-semibold text-primary"><Trans>Zuordnung und Steuer</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-start">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Zahlungsart</Trans></span>
+                                <select className="select select-bordered" {...register('paymentMethod')}>
+                                    <option value="">—</option>
+                                    {(reference?.payment_methods ?? []).map((method) => (
+                                        <option key={method.kind} value={method.kind}>{method.kind}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Projekt</Trans></span>
+                                <select className="select select-bordered" {...register('projectId')}>
+                                    <option value="">—</option>
+                                    {(reference?.ea_projects ?? []).map((project) => (
+                                        <option key={project.id} value={project.id}>{project.name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>USt-Behandlung</Trans></span>
+                                <select className="select select-bordered" {...register('vatKind')}>
+                                    <option value="">—</option>
+                                    {(reference?.vat_kinds ?? []).map((vatKind) => (
+                                        <option key={vatKind} value={vatKind}>{vatKind}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="form-control md:col-span-2">
+                                <span className="label-text"><Trans>Notiz</Trans></span>
+                                <textarea className="textarea textarea-bordered" rows={2} {...register('note')}/>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <p className="text-sm opacity-70 mt-4">
                         <Trans>Mit dem Datum ändern sich Monat und Buchungstag der Buchung.</Trans>
                     </p>
 
                     {saveError && (
-                        <div className="alert alert-error text-sm md:col-span-2" role="alert"><span>{saveError}</span></div>
+                        <div className="alert alert-error text-sm mt-4" role="alert"><span>{saveError}</span></div>
                     )}
 
                     {/* #234: nur die Kopfzeile schließt den Dialog. „Abbrechen"
                         unten hatte dieselbe Wirkung ohne Unterschied. */}
-                    <div className="flex justify-end gap-2 md:col-span-2">
+                    <div className="flex justify-end gap-2 mt-4">
                         <button type="submit" className="btn btn-primary"
                             disabled={!isValid || isSaving}>
                             <Trans>Buchung speichern</Trans>

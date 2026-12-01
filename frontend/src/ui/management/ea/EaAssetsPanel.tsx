@@ -298,10 +298,11 @@ interface AssetStatusProps {
     year: number;
     istNutzungseinlage: boolean;
     onShowEigenbeleg: () => void;
+    onCreateEigenbeleg: (plan: EaPlanYear) => void;
 }
 
 /** #101: the status stays a short badge; the detail values live in the title. */
-function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg }: AssetStatusProps) {
+function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, onCreateEigenbeleg }: AssetStatusProps) {
     const gap = shareGapReason(asset, year, hasBookedYear(asset));
     // #217: a missing year row, land and group membership are documented facts.
     // Only an existing row with a missing Eigenbeleg is an open action.
@@ -328,10 +329,12 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg }
     const eigenbelegAmountText = plan?.eigenbeleg_cents != null
         ? cents(plan.eigenbeleg_cents) : '—';
     const eigenbelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Eigenbeleg ${eigenbelegAmountText}`;
-    // #156: the badge keeps daisyUI's fixed pill height, so its text must not
-    // wrap; the full value stays reachable through the title.
+    // #242: the complete number must be readable without hover. The badge wraps
+    // inside the same capped width as the hints and grows vertically (`h-auto`),
+    // so the 864 px table keeps its width budget and no value is clipped.
     const eigenbelegBadgeLabel = t`Eigenbeleg ${eigenbelegNo}`;
     const eigenbelegTitle = `${eigenbelegBadgeLabel} · ${eigenbelegDetail}`;
+    const eigenbelegOpenTitle = t`Eigenbeleg für ${year} erzeugen`;
     const switchTitle = t`Der Wechsel zur linearen AfA ist dauerhaft.`;
 
     return (
@@ -339,7 +342,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg }
             {showPlanHint ? (
                 // #101/#217: the factual hints stay within the badge's width;
                 // the table has a fixed width budget at 864 px.
-                <span className="block max-w-24 break-words text-xs opacity-70" data-testid="ea-asset-status-hint">
+                <span className="block max-w-20 break-words text-xs opacity-70" data-testid="ea-asset-status-hint">
                     {statusHint}
                     {remaining > 0 && gap !== 'land' && (
                         <span className="block break-words" data-testid="ea-asset-remaining-cost">
@@ -354,17 +357,21 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg }
                 </span>
             ) : istNutzungseinlage ? (
                 eigenbelegDone ? (
-                    <button type="button" className="badge badge-success max-w-20 whitespace-nowrap"
+                    <button type="button" className="badge badge-success h-auto max-w-20 break-words whitespace-normal text-left"
                         title={eigenbelegTitle}
                         onClick={onShowEigenbeleg}
                         data-testid="ea-asset-status-badge">
-                        <span className="truncate"><Trans>Eigenbeleg {eigenbelegNo}</Trans></span>
+                        <Trans>Eigenbeleg {eigenbelegNo}</Trans>
                     </button>
                 ) : (
-                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
+                    // #245: an open Eigenbeleg is a reachable action, not dead text.
+                    // Without a plan year #217 already shows the factual hint above.
+                    <button type="button" className="badge badge-ghost badge-outline whitespace-nowrap"
+                        title={eigenbelegOpenTitle}
+                        onClick={() => { if (plan) onCreateEigenbeleg(plan); }}
                         data-testid="ea-asset-status-badge">
                         <Trans>Eigenbeleg offen</Trans>
-                    </span>
+                    </button>
                 )
             ) : (
                 plan && plan.ea_entry_id != null ? (
@@ -485,7 +492,7 @@ function AssetDocuments({
             <div className="mt-1">
                 <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
                 <div className="flex flex-wrap items-center gap-1">
-                    <select id={selectId} className="select select-bordered select-xs max-w-32"
+                    <select id={selectId} className="select select-bordered select-xs max-w-24"
                         value={selection}
                         aria-describedby={sharedHintId}
                         onChange={(event) => onSelectionChange(event.target.value)}>
@@ -940,7 +947,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             onClick={() => setIsCreateOpen(true)} data-testid="ea-asset-create-open">
                             <Trans>Anlagegut anlegen</Trans>
                         </button>
-                        <button type="button" className="btn btn-sm btn-outline" disabled={carryOverBusy}
+                        <button type="button" className="btn btn-sm btn-outline"
+                            disabled={carryOverBusy || shown.length === 0}
                             onClick={() => void carryOver()} title={carryOverTitle}
                             aria-describedby="ea-carry-over-hint" data-testid="ea-carry-over">
                             <Trans>Jahr übernehmen</Trans>
@@ -951,11 +959,16 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     {scope === 'business' ? (
                         <Trans>Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft.</Trans>
                     ) : (
-                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
+                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
                     <Trans>„Jahr übernehmen" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
+                    {!isAssetsPending && shown.length === 0 && (
+                        <span className="block break-words" data-testid="ea-carry-over-empty-reason">
+                            <Trans>Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr übernommen werden könnte. Legen Sie zuerst ein Anlagegut an.</Trans>
+                        </span>
+                    )}
                 </p>
 
                 {message && <p className="alert alert-info mt-3" role="status">{message}</p>}
@@ -1132,7 +1145,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                         )}
                                                     </>
                                                 ) : (
-                                                    <span className="block max-w-24 break-words text-xs opacity-70" title={shareUnavailable}
+                                                    <span className="block max-w-20 break-words text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
                                                         {shareGap === 'booked'
                                                             ? <Trans>nicht simulierbar</Trans>
@@ -1144,7 +1157,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
-                                                    }} />
+                                                    }}
+                                                    onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})} />
                                             </div>
                                             <AssetActions
                                                 asset={asset}
@@ -1258,7 +1272,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 <DisabledReason busy={isBatchBusy} booked={booked} />
                                             </td>
                                             <td>
-                                                <span className="font-medium break-words">{asset.name}</span>
+                                                {/* #101: generated asset names are single long tokens; `break-all` keeps
+                                                    their min-content small so the 864 px table cannot be pushed past its container. */}
+                                                <span className="font-medium max-w-24 break-all">{asset.name}</span>
                                                 <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                             </td>
                                             <td data-testid="ea-asset-method">{methodText}</td>
@@ -1268,7 +1284,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     <span className="flex flex-col gap-1">
                                                         <input type="number" step={5}
                                                             min={shareMin} max={shareMax}
-                                                            className="input input-bordered input-xs w-16"
+                                                            className="input input-bordered input-xs w-14"
                                                             aria-label={t`Betriebsanteil für ${assetName}`}
                                                             aria-invalid={!draftShareIsValid}
                                                             aria-describedby={draftShareIsValid ? undefined : shareErrorId}
@@ -1284,7 +1300,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                         )}
                                                     </span>
                                                 ) : (
-                                                    <span className="block max-w-24 break-words text-xs opacity-70" title={shareUnavailable}
+                                                    <span className="block max-w-20 break-words text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
                                                         {shareGap === 'booked'
                                                             ? <Trans>nicht simulierbar</Trans>
@@ -1307,7 +1323,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
-                                                    }} />
+                                                    }}
+                                                    onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})} />
                                             </td>
                                             <td>
                                                 <AssetActions

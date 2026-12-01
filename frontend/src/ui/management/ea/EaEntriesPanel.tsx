@@ -29,6 +29,21 @@ const readServerError = (cause: unknown, fallback: string): string => {
 const sumBusinessAmounts = (rows: EaEntry[]): number =>
     rows.reduce((sum, entry) => sum + entry.business_amount_cents, 0);
 
+/**
+ * #262: display-only count of identical receipt numbers across *all* bookings,
+ * both directions. A Leistungstausch legitimately shares one number (D-115);
+ * the marker states the fact, it does not judge or change the booking.
+ */
+const countReceipts = (entries: EaEntry[]): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const entry of entries) {
+        const number = entry.receipt_no?.trim();
+        if (!number) continue;
+        counts.set(number, (counts.get(number) ?? 0) + 1);
+    }
+    return counts;
+};
+
 interface Props {
     data?: EaEntriesResponse;
     isLoading: boolean;
@@ -63,6 +78,7 @@ function CheckPill({check}: {check: {code: string; message: string; hint: string
 interface EntrySectionProps {
     direction: EaEntry['direction'];
     entries: EaEntry[];
+    receiptCounts: Map<string, number>;
     onCreate: () => void;
     onEdit: (entry: EaEntry) => void;
     onDelete: (entry: EaEntry) => void;
@@ -79,10 +95,15 @@ interface EntrySectionProps {
  * of its own direction — the barter is never counted twice in one sum, and the
  * pair cancels out in the balance.
  */
-function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect}: EntrySectionProps) {
+function EntrySection({direction, entries, receiptCounts, onCreate, onEdit, onDelete, onCorrect}: EntrySectionProps) {
     const headingId = useId();
     const isExpense = direction === 'expense';
     const total = sumBusinessAmounts(entries);
+    // #263: both columns were empty in every row. Show them only when a row in
+    // this section actually carries a value; the actions then keep one line.
+    const hasOwnReceipt = entries.some((entry) =>
+        typeof entry.own_receipt_no === 'string' && entry.own_receipt_no.trim() !== '');
+    const hasChecks = entries.some((entry) => (entry.checks ?? []).some((check) => !check.ok));
 
     return (
         <section aria-labelledby={headingId} data-testid={`ea-entries-section-${direction}`} className="mt-6">
@@ -120,7 +141,10 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
             ) : (
                 <>
                     <div className="md:hidden mt-3 space-y-3">
-                        {entries.map((entry) => (
+                        {entries.map((entry) => {
+                            const receiptNo = entry.receipt_no?.trim() ?? '';
+                            const receiptCount = receiptCounts.get(receiptNo) ?? 0;
+                            return (
                             <article key={entry.id} className="card card-compact bg-base-200 border border-base-300">
                                 <div className="card-body gap-2">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -146,9 +170,22 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                         <dt className="opacity-60"><Trans>Betrieblich</Trans></dt>
                                         <dd className="text-right">{cents(entry.business_amount_cents)}</dd>
                                         <dt className="opacity-60"><Trans>Beleg</Trans></dt>
-                                        <dd className="text-right">{entry.receipt_no ?? '—'}</dd>
-                                        <dt className="opacity-60"><Trans>Eigene Nr.</Trans></dt>
-                                        <dd className="text-right">{entry.own_receipt_no ?? '—'}</dd>
+                                        <dd className="text-right">
+                                            {entry.receipt_no ?? '—'}
+                                            {receiptCount > 1 && (
+                                                <span className="badge badge-warning badge-xs ml-1"
+                                                    title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
+                                                    data-testid="ea-entry-receipt-multiple">
+                                                    <Trans>mehrfach ({receiptCount})</Trans>
+                                                </span>
+                                            )}
+                                        </dd>
+                                        {hasOwnReceipt && (
+                                            <>
+                                                <dt className="opacity-60"><Trans>Eigene Nr.</Trans></dt>
+                                                <dd className="text-right">{entry.own_receipt_no ?? '—'}</dd>
+                                            </>
+                                        )}
                                     </dl>
                                     {(entry.checks ?? []).filter((check) => !check.ok).length > 0 && (
                                         <div className="flex flex-wrap gap-1">
@@ -175,7 +212,8 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                     </div>
                                 </div>
                             </article>
-                        ))}
+                            );
+                        })}
                     </div>
                     <div className="hidden md:block overflow-x-auto mt-3">
                         <table className="table table-sm">
@@ -187,13 +225,16 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                     <th className="text-right"><Trans>Anteil</Trans></th>
                                     <th className="text-right"><Trans>Betrieblich</Trans></th>
                                     <th><Trans>Beleg</Trans></th>
-                                    <th><Trans>Eigene Nr.</Trans></th>
-                                    <th><Trans>Prüfung</Trans></th>
+                                    {hasOwnReceipt && <th><Trans>Eigene Nr.</Trans></th>}
+                                    {hasChecks && <th><Trans>Prüfung</Trans></th>}
                                     <th><Trans>Aktion</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {entries.map((entry) => (
+                                {entries.map((entry) => {
+                                    const receiptNo = entry.receipt_no?.trim() ?? '';
+                                    const receiptCount = receiptCounts.get(receiptNo) ?? 0;
+                                    return (
                                     <tr key={entry.id}>
                                         <td>{MONTHS[entry.month - 1]}</td>
                                         <td>
@@ -218,20 +259,33 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                             it mid-token (`KERSCHI-2026-05`) made it
                                             unreadable. The table scrolls horizontally
                                             instead of breaking the value. */}
-                                        <td className="whitespace-nowrap" data-testid="ea-entry-receipt">{entry.receipt_no ?? '—'}</td>
-                                        {/* #172: the owner's own reference is its own
-                                            column; the system receipt number above stays
-                                            unchanged. */}
-                                        <td className="whitespace-nowrap" data-testid="ea-entry-own-receipt">{entry.own_receipt_no ?? '—'}</td>
-                                        <td>
-                                            <div className="flex flex-wrap gap-1">
-                                                {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
-                                                    <CheckPill key={check.code} check={check}/>
-                                                ))}
-                                            </div>
+                                        <td className="whitespace-nowrap" data-testid="ea-entry-receipt">
+                                            {entry.receipt_no ?? '—'}
+                                            {receiptCount > 1 && (
+                                                <span className="badge badge-warning badge-xs ml-1"
+                                                    title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
+                                                    data-testid="ea-entry-receipt-multiple">
+                                                    <Trans>mehrfach ({receiptCount})</Trans>
+                                                </span>
+                                            )}
                                         </td>
+                                        {/* #172/#263: the owner's own reference keeps its
+                                            own column, but only when a row carries one. */}
+                                        {hasOwnReceipt && (
+                                            <td className="whitespace-nowrap" data-testid="ea-entry-own-receipt">{entry.own_receipt_no ?? '—'}</td>
+                                        )}
+                                        {hasChecks && (
+                                            <td>
+                                                <div className="flex flex-wrap gap-1">
+                                                    {(entry.checks ?? []).filter((check) => !check.ok).map((check) => (
+                                                        <CheckPill key={check.code} check={check}/>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                        )}
                                         <td>
-                                            <div className="flex flex-wrap gap-1">
+                                            {/* #263: no wrapping — both actions stay on one line. */}
+                                            <div className="flex flex-nowrap gap-1 whitespace-nowrap">
                                                 <button type="button" className="btn btn-ghost btn-xs"
                                                     onClick={() => onEdit(entry)}>
                                                     <Trans>Bearbeiten</Trans>
@@ -249,7 +303,8 @@ function EntrySection({direction, entries, onCreate, onEdit, onDelete, onCorrect
                                             </div>
                                         </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -382,6 +437,9 @@ export default function EaEntriesPanel({
 
     const expenseEntries = data.entries.filter((entry) => entry.direction === 'expense');
     const incomeEntries = data.entries.filter((entry) => entry.direction === 'income');
+    // #262: counted once across both directions, not per section (a barter pair
+    // appears in both), so every row with that number gets the same marker.
+    const receiptCounts = countReceipts(data.entries);
 
     return (
         <div id="ea-buchungen" className="card bg-base-100 border border-base-300 shadow-sm">
@@ -431,6 +489,7 @@ export default function EaEntriesPanel({
                 <EntrySection
                     direction="expense"
                     entries={expenseEntries}
+                    receiptCounts={receiptCounts}
                     onCreate={onCreateExpense}
                     onEdit={setEditTarget}
                     onDelete={setDeleteTarget}
@@ -439,6 +498,7 @@ export default function EaEntriesPanel({
                 <EntrySection
                     direction="income"
                     entries={incomeEntries}
+                    receiptCounts={receiptCounts}
                     onCreate={onCreateIncome}
                     onEdit={setEditTarget}
                     onDelete={setDeleteTarget}
