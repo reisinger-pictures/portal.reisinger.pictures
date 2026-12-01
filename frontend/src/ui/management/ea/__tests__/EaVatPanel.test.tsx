@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { calculateEaVat, type EaVatResult } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -30,10 +30,14 @@ const result: EaVatResult = {
     ],
 };
 
+function renderVatPanel(year = 2026) {
+    return renderWithProviders(<EaVatPanel year={year}/>);
+}
+
 describe('EaVatPanel declaration blocks', () => {
     it('renders both declaration blocks after a calculation', async () => {
         vi.mocked(calculateEaVat).mockResolvedValue(result);
-        renderWithProviders(<EaVatPanel/>);
+        renderVatPanel();
 
         await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
 
@@ -62,7 +66,7 @@ describe('EaVatPanel declaration blocks', () => {
                 },
             },
         });
-        renderWithProviders(<EaVatPanel/>);
+        renderVatPanel();
 
         await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
 
@@ -75,10 +79,82 @@ describe('EaVatPanel declaration blocks', () => {
 
     it('omits the declaration section when the response has no blocks', async () => {
         vi.mocked(calculateEaVat).mockResolvedValue({...result, erklaerung: []});
-        renderWithProviders(<EaVatPanel/>);
+        renderVatPanel();
 
         await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
 
         expect(screen.queryByRole('heading', {name: 'Erklärungen'})).not.toBeInTheDocument();
+    });
+});
+
+/** #220: cockpit year, field grouping and invalidation of an old result. */
+describe('EaVatPanel Jahr, Gruppierung und Ergebnis-Invalidierung (#220)', () => {
+    it('verwendet und zeigt das ausgewählte Wirtschaftsjahr statt einer festen 2026', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue({...result, year: 2027});
+        renderVatPanel(2027);
+
+        expect(screen.getByTestId('ea-vat-year')).toHaveTextContent('2027');
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+
+        expect(calculateEaVat).toHaveBeenCalledWith({
+            year: 2027,
+            month: 1,
+            small_business_income_cents: null,
+            reverse_charge_cents: null,
+            ig_bases_cents: {'20': null, '10': null, '13': null, '49': null},
+        });
+    });
+
+    it('gliedert die sieben Felder in Zeitraum, Umsatz und IG-Erwerb-Basen', () => {
+        renderVatPanel();
+
+        const sections = [
+            ['Zeitraum', 'ea-vat-section-zeitraum'],
+            ['Umsatz und Reverse Charge', 'ea-vat-section-umsatz'],
+            ['IG-Erwerb-Basen', 'ea-vat-section-ig-erwerb'],
+        ] as const;
+        for (const [legend, testId] of sections) {
+            const section = screen.getByTestId(testId);
+            expect(section).toHaveTextContent(legend);
+            expect(screen.getByRole('group', {name: legend})).toBe(section);
+        }
+
+        expect(within(screen.getByTestId('ea-vat-section-zeitraum')).getByRole('combobox', {name: 'Monat'})).toBeVisible();
+        expect(within(screen.getByTestId('ea-vat-section-umsatz')).getByRole('textbox', {name: /Kleinunternehmer-Umsatz/})).toBeVisible();
+        expect(within(screen.getByTestId('ea-vat-section-umsatz')).getByRole('textbox', {name: /Reverse Charge/})).toBeVisible();
+        const bases = within(screen.getByTestId('ea-vat-section-ig-erwerb'));
+        for (const label of ['IG-Erwerb 20 % (€)', 'IG-Erwerb 10 % (€)', 'IG-Erwerb 13 % (€)', 'IG-Erwerb 4,9 % (€)']) {
+            expect(bases.getByRole('textbox', {name: label})).toBeVisible();
+        }
+    });
+
+    it('markiert die Kennzahlen nach einer Eingabeänderung als veraltet', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue(result);
+        renderVatPanel();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+        expect(screen.getByRole('heading', {name: 'Erklärungen'})).toBeVisible();
+        expect(screen.queryByTestId('ea-vat-stale')).not.toBeInTheDocument();
+
+        await userEvent.type(screen.getByRole('textbox', {name: /Kleinunternehmer-Umsatz/}), '1000');
+        expect(screen.getByTestId('ea-vat-stale')).toHaveTextContent(/veraltet/);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+        expect(screen.queryByTestId('ea-vat-stale')).not.toBeInTheDocument();
+    });
+
+    it('markiert ein Ergebnis beim Wechsel des Wirtschaftsjahrs als veraltet', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue(result);
+        const {rerender} = renderVatPanel(2026);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+        expect(screen.queryByTestId('ea-vat-stale')).not.toBeInTheDocument();
+
+        rerender(<EaVatPanel year={2027}/>);
+        expect(screen.getByTestId('ea-vat-year')).toHaveTextContent('2027');
+        expect(screen.getByTestId('ea-vat-stale')).toHaveTextContent(/veraltet/);
     });
 });

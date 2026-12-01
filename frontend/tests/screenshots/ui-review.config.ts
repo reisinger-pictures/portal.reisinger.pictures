@@ -11,7 +11,7 @@
 
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
-import { seedEaBookkeeping, seedGallery, seedGalleryGroup, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
+import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -153,7 +153,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; wide tables, guided create/edit/Eigenbeleg dialogs, GWG section and depreciation projection (no calculator).',
+            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; wide tables, guided create/edit/Eigenbeleg dialogs, GWG section and depreciation projection. The Anlagegruppen (Abrechnungseinheiten) panel is at the end of this tab (#218) — it has no own `bereich` and is therefore reviewed here.',
         },
         {
             name: 'ea-anlage-dialog',
@@ -167,6 +167,14 @@ export const uiReviewConfig: UiReviewConfig = {
                 target: 'role=button[name="Anlagegut anlegen"] >> nth=0',
                 waitFor: 'role=dialog[name="Anlagegut anlegen"]',
             }],
+        },
+        {
+            name: 'ea-nutzungseinlagen',
+            path: '/steuern?bereich=nutzungseinlagen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Private Güter / Nutzungseinlagen (0–45 % Betriebsanteil) as its own Verzeichnis (D-85), with its wide table and receipt column. The plain EA seed leaves this asset without an attached receipt; `ea-asset-beleg-vorschau-dialog` on the same route adds one to exercise the #214 filename button.',
         },
         {
             name: 'ea-einstellungen',
@@ -191,6 +199,37 @@ export const uiReviewConfig: UiReviewConfig = {
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Belege-Tab: privat gespeicherte Belege mit Belegnummer, Größe und Status sowie Upload-Formular.',
+        },
+        {
+            name: 'ea-beleg-vorschau-dialog',
+            path: '/steuern?bereich=belege',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            // The dialog is opened from a row, not from the URL. The row is
+            // addressed by the seeded file name because a repeated run uploads
+            // the same fixed document again, so `nth=0` would be arbitrary.
+            nav: [{
+                kind: 'click',
+                target: 'tr:has-text("ui-review-eigenbeleg.pdf") >> role=button[name="Vorschau"]',
+                waitFor: 'role=dialog[name="Vorschau: ui-review-eigenbeleg.pdf"]',
+            }],
+            note: 'Beleg-Vorschau (#232) as a dialog from the Belege tab: the seeded PDF preview is the surface the owner asked to distinguish from the "Öffnen" link that leaves the app. The document list is unfiltered by month, so the seeded upload is present on every run. Its twin for #214 opens the same preview from an asset row (see `ea-asset-beleg-vorschau-dialog`).',
+        },
+        {
+            name: 'ea-asset-beleg-vorschau-dialog',
+            path: '/steuern?bereich=nutzungseinlagen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaAssetDocumentPreview(context.request)},
+            // More than one copy of the seeded PDF can be attached after a
+            // repeated run; nth=0 pins the first button deterministically.
+            nav: [{
+                kind: 'click',
+                target: 'role=button[name="ui-review-eigenbeleg.pdf"] >> nth=0',
+                waitFor: 'role=dialog[name="Vorschau: ui-review-eigenbeleg.pdf"]',
+            }],
+            note: 'The asset-side Beleg-Vorschau (#214): the attached receipt used to be a bare filename, now a button opening the same same-origin preview as the Belege tab. The seed attaches the shared PDF to the seeded private asset so the button exists; the dialog name comes from the document file name.',
         },
         {
             name: 'ea-monat',
@@ -232,6 +271,32 @@ export const uiReviewConfig: UiReviewConfig = {
             seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Signatur-Dialog: dokumentiert eine bereits erfolgte externe Signatur, Anbieter, optionaler Beleg und Notiz; die Belegvollständigkeit bleibt serverseitig erzwungen.',
             nav: [{kind: 'click', target: 'role=button[name="Signatur erfassen"]', waitFor: 'role=dialog[name="Signatur erfassen"]'}],
+        },
+        {
+            // URL from the #206/#207/#208/#209/#212 reports — the deep link the
+            // owner used, so the capture reproduces the same month/year state.
+            name: 'ea-reisen',
+            path: '/steuern?bereich=reisen&jahr=2026&monat=12',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Reisekosten form and Gespeicherte Reisen list (#206–#212): grouping of the many fields, option hints before input, derived business share and the result/save area. Deep-linked to the reported month so the capture is deterministic.',
+        },
+        {
+            name: 'ea-steuer',
+            path: '/steuern?bereich=steuer',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Einkommensteuer panel with its result and the Ausfuellhilfe below it (#219): the eleven field groups, the action inside the first grid and the stale-result behaviour are all on this one tab.',
+        },
+        {
+            name: 'ea-ust',
+            path: '/steuern?bereich=ust',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Umsatzsteuer panel (#220): seven fields in one grid and the Kennzahlen/Zahllast table. The EA header year selector is captured alongside it so the panel\'s fixed year can be judged in context.',
         },
         {
             name: 'projects-board',
@@ -391,6 +456,22 @@ export const uiReviewConfig: UiReviewConfig = {
             note: 'The detail dialog of the seeded model. The search step is copied from `admin-models` above so the table shows that single model. Only `role=dialog` is asserted: the dialog\'s accessible name is the model\'s display name, which the harness cannot substitute.',
         },
         {
+            // Flow: an admin opens the KI metadata editor of a delivery gallery.
+            name: 'gallery-ai-batch-edit-dialog',
+            path: '/galleries/:slug',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {
+                // The dialog maps one row per photo. `seedGallery` alone would
+                // open it with no rows, so this adds one photo to that gallery.
+                filled: context => seedGalleryWithPhoto(context.request),
+            },
+            nav: [
+                { kind: 'click', target: 'role=button[name="KI Beschriftung"]', waitFor: 'role=dialog[name="KI Beschriftung"]' },
+            ],
+            note: 'KI-Batch-Edit (#224) as a dialog on one seeded delivery gallery with a photo. The trigger sits on the same action row as the other gallery dialogs but is photographer-gated and hidden only when AI is reported as unconfigured; the harness backend runs with AI disabled, which reports it as configured. The seeded photo gives the caption row its real layout.',
+        },
+        {
             // Flow: an admin assigns the photographers of a delivery gallery to
             // an existing group of the organisation.
             name: 'gallery-photographer-team-dialog',
@@ -403,7 +484,7 @@ export const uiReviewConfig: UiReviewConfig = {
             nav: [
                 { kind: 'click', target: 'role=button[name="Fotografen..."]', waitFor: 'role=dialog[name="Fotografen-Team"]' },
             ],
-            note: 'The photographer team of one seeded delivery gallery as a dialog. A gallery has to exist for a dialog scoped to it, so this is the reference entry for the other gallery dialogs: everything else on this action row (Vorgaben, Zugriff, KI Beschriftung, Einladungslink, E-Mail senden) reuses this seed and this route unchanged. "Bewertungen..." is the one exception — it only renders for a selection gallery, so it needs a second seed. The action row is photographer-gated, which the admin login satisfies because the E2E admin carries every role.',
+            note: 'The photographer team of one seeded delivery gallery as a dialog. A gallery has to exist for a dialog scoped to it, so this is the reference entry for the other gallery dialogs: everything else on this action row (Vorgaben, Zugriff, Einladungslink, E-Mail senden) reuses this seed and this route unchanged. Two exceptions: "Bewertungen..." only renders for a selection gallery and needs its own seed, and "KI Beschriftung" needs a photo in the gallery so its per-image rows are not empty. The action row is photographer-gated, which the admin login satisfies because the E2E admin carries every role.',
         },
         {
             // Flow: an admin grants a registered user access to the gallery
@@ -504,6 +585,19 @@ export const uiReviewConfig: UiReviewConfig = {
                 { kind: 'click', target: 'button[data-tip="Galerie bearbeiten"]', waitFor: 'role=dialog[name="Galerie bearbeiten"]' },
             ],
             note: 'The gallery settings form of one seeded delivery gallery as a dialog, opened from the pencil next to the gallery title. Not the same trigger as the action-row dialogs: it is the heading pencil, gated on `isPhotographer` (which the harness admin satisfies), and it mounts the SAME `GalleryModal` that the dashboard\'s "Neue Galerie" button opens — the dialog is named "Galerie bearbeiten" here and "Neue Galerie" there, because GalleryModal picks the title from `editingGallery` (GalleryModal.tsx:172). The dialog\'s accessible name therefore happens to equal the tooltip, which is why it is still read from the component rather than assumed.',
+        },
+        {
+            // Flow: an admin creates a reusable text snippet from the admin list.
+            name: 'text-snippet-dialog',
+            path: '/admin-snippets',
+            states: ['filled'],
+            auth: 'admin',
+            nav: [
+                // `name*=` because the button's text is "+ Neuer Baustein"; a
+                // plain `name=` would have to reproduce the leading plus.
+                { kind: 'click', target: 'role=button[name*="Neuer Baustein"]', waitFor: 'role=dialog[name="Neuen Textbaustein anlegen"]' },
+            ],
+            note: 'TextSnippet (#225) as a dialog. The route loads the snippet list first, so the dialog is judged over the real list surface; no seed is needed because the create form is deliberately empty. The name differs from the button label because ModalDialogShell names the dialog after the form action.',
         },
         {
             // Flow: an admin opens the meta-gallery settings from the heading

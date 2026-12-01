@@ -80,6 +80,7 @@ let inviteListCache: Record<string, unknown> | null = null;
 let registeredModelCache: RegisteredModel | null = null;
 let photographerCache: PhotographerCredentials | null = null;
 let galleryCache: SeededGallery | null = null;
+let galleryWithPhotoCache: SeededGallery | null = null;
 let selectionGalleryCache: SeededGallery | null = null;
 let notifiedGalleryCache: SeededGallery | null = null;
 let galleryGroupCache: SeededGalleryGroup | null = null;
@@ -91,8 +92,12 @@ type SeededEaBookkeeping = {
     businessAsset: string;
     privateAsset: string;
     invoiceNumber: string;
+    /** Ids for the asset-side receipt preview (#214), read back after creation. */
+    privateAssetId: number;
+    receiptDocumentId: number;
 };
 let eaBookkeepingCache: SeededEaBookkeeping | null = null;
+let eaAssetDocumentPreviewCache = false;
 
 /**
  * Create one admin invite and resolve its magic-link token from Mailpit. The
@@ -305,6 +310,50 @@ export async function seedGallery(request: APIRequestContext): Promise<SeededGal
         label: 'gallery',
     });
     return galleryCache;
+}
+
+/**
+ * Filled state of the KI-Batch-Edit dialog: the delivery gallery of `seedGallery`
+ * plus one photo, so the dialog's per-photo rows actually render. Without a
+ * photo the dialog opens with an empty row list and its row layout — the
+ * surface #224 is about — cannot be reviewed at all.
+ *
+ * The upload is the same API call as the E2E coupon setup
+ * (tests/e2e/admin/pricing/coupon-admin-crud.spec.ts:104): the harness admin
+ * (every role via E2ETestUserSeeder) owns the cached gallery, and the mutation
+ * headers come from the same browser-auth helper every other harness mutation
+ * uses. The returned slug is the cached gallery's one — no second gallery.
+ */
+export async function seedGalleryWithPhoto(request: APIRequestContext): Promise<SeededGallery> {
+    if (galleryWithPhotoCache) return galleryWithPhotoCache;
+
+    const gallery = await seedGallery(request);
+    const helper = new E2ESessionHelper(request);
+    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const sample = readFileSync(path.resolve(process.cwd(), '../backend/tests/Fixtures/sample.jpg'));
+
+    const response = await request.post('/api/management/upload', {
+        headers: {
+            'Accept': 'application/json',
+            'Cookie': cookie,
+            ...await browserAuthHeadersFromRequest(request),
+        },
+        multipart: {
+            gallery_id: gallery.id,
+            lr_uuid: `ui-review-ki-batch-${uniqueId()}`,
+            file: {name: 'ui-review-ki-batch.jpg', mimeType: 'image/jpeg', buffer: sample},
+        },
+    });
+    if (!response.ok()) {
+        throw new Error(`UI-review seed: gallery photo upload failed (${response.status()}): ${await response.text()}`);
+    }
+    const body = (await response.json()) as { photo_id?: string | number };
+    if (body.photo_id === undefined || body.photo_id === null) {
+        throw new Error(`UI-review seed: gallery photo upload returned no photo_id: ${JSON.stringify(body)}`);
+    }
+
+    galleryWithPhotoCache = gallery;
+    return galleryWithPhotoCache;
 }
 
 /**
@@ -565,6 +614,45 @@ export async function seedEaBookkeeping(request: APIRequestContext): Promise<See
         throw new Error(`UI-review EA seed: document upload failed (${upload.status()}): ${await upload.text()}`);
     }
 
-    eaBookkeepingCache = {expenseReceipt, incomeReceipt, businessAsset, privateAsset, invoiceNumber};
+    // #214: read the created ids back for the asset-side preview. The upload
+    // above deliberately re-uploads the minimal PDF on every run, so the first
+    // document with this name is a valid, stable target for the preview route.
+    const assets = await list<{id: number; name: string}>('/api/management/ea/assets', 'assets');
+    const documents = await list<{id: number; original_name: string}>('/api/management/ea/documents?year=2026', 'documents');
+    const privateAssetId = assets.find((asset) => asset.name === privateAsset)?.id;
+    const receiptDocumentId = documents.find((document) => document.original_name === 'ui-review-eigenbeleg.pdf')?.id;
+    if (privateAssetId === undefined || receiptDocumentId === undefined) {
+        throw new Error('UI-review EA seed: could not resolve the private asset and its receipt for the asset-side preview.');
+    }
+
+    eaBookkeepingCache = {
+        expenseReceipt, incomeReceipt, businessAsset, privateAsset, invoiceNumber,
+        privateAssetId, receiptDocumentId,
+    };
     return eaBookkeepingCache;
+}
+
+/**
+ * Filled state of the asset-side receipt preview (#214): the shared EA seed plus
+ * one attachment of the seeded PDF to the seeded private asset, so the filename
+ * button in the Nutzungseinlagen table has a deterministic target. Attachment
+ * is idempotent server-side, and the helper is cached per worker.
+ */
+export async function seedEaAssetDocumentPreview(request: APIRequestContext): Promise<Record<string, unknown>> {
+    if (eaAssetDocumentPreviewCache) return {};
+
+    const ea = await seedEaBookkeeping(request);
+    const helper = new E2ESessionHelper(request);
+    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const headers = {'Accept': 'application/json', 'Cookie': cookie, ...await browserAuthHeadersFromRequest(request)};
+    const response = await request.post(`/api/management/ea/assets/${ea.privateAssetId}/documents`, {
+        data: {document_id: ea.receiptDocumentId},
+        headers,
+    });
+    if (!response.ok()) {
+        throw new Error(`UI-review EA seed: attaching the receipt to the asset failed (${response.status()}): ${await response.text()}`);
+    }
+
+    eaAssetDocumentPreviewCache = true;
+    return {};
 }

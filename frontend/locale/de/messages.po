@@ -1223,6 +1223,10 @@ msgid "Anteil bitte im eigenen Feld pflegen"
 msgstr "Anteil bitte im eigenen Feld pflegen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anteil folgt der Anlagegruppe"
+msgstr "Anteil folgt der Anlagegruppe"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
 msgstr "Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung."
 
@@ -1885,6 +1889,7 @@ msgstr "Belegnummer Übernachtung"
 #~ msgid "Belegvorschau {0}"
 #~ msgstr "Belegvorschau {0}"
 
+#: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belegvorschau {name}"
 msgstr "Belegvorschau {name}"
@@ -2491,6 +2496,10 @@ msgstr "Bitte bestätige zuerst die Sicherheitsprüfung."
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Bitte das aktuelle Kamera-Passwort eingeben."
 msgstr "Bitte das aktuelle Kamera-Passwort eingeben."
+
+#: src/ui/management/ea/EaIncomeTaxPanel.tsx
+msgid "Bitte den Gewinn angeben."
+msgstr "Bitte den Gewinn angeben."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -4063,7 +4072,7 @@ msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen über
 msgid "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert."
 msgstr "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert."
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert. Zum Aufbewahren verwenden Sie „Öffnen“."
 msgstr "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert. Zum Aufbewahren verwenden Sie „Öffnen“."
 
@@ -4528,6 +4537,10 @@ msgid "Einkäufe & Anfragen"
 msgstr "Einkäufe & Anfragen"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
+msgid "Einkommen und Lohnsteuer"
+msgstr "Einkommen und Lohnsteuer"
+
+#: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Einkommensteuer"
 msgstr "Einkommensteuer"
 
@@ -4871,6 +4884,14 @@ msgid "Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen
 msgstr "Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen, bevor Sie speichern."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
+msgid "Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen."
+msgstr "Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen."
+
+#: src/ui/management/ea/EaVatPanel.tsx
+msgid "Ergebnis veraltet: Eingaben oder Wirtschaftsjahr haben sich geändert. Bitte neu berechnen."
+msgstr "Ergebnis veraltet: Eingaben oder Wirtschaftsjahr haben sich geändert. Bitte neu berechnen."
+
+#: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Ergonomisches Mobiliar"
 msgstr "Ergonomisches Mobiliar"
 
@@ -5012,8 +5033,8 @@ msgid "Es gelten die zum Zeitpunkt der Bestellung auf dem Portal ausgewiesenen P
 msgstr "Es gelten die zum Zeitpunkt der Bestellung auf dem Portal ausgewiesenen Preise. Die Zahlung erfolgt wahlweise per Online-Zahlung (über den Zahlungsdienstleister Mollie) oder auf Rechnung. Der Kaufpreis ist mit Bestellung fällig. Die Rechnung wird elektronisch übermittelt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Es gilt der Anteil der Anlagegruppe"
-msgstr "Es gilt der Anteil der Anlagegruppe"
+#~ msgid "Es gilt der Anteil der Anlagegruppe"
+#~ msgstr "Es gilt der Anteil der Anlagegruppe"
 
 #: src/ui/LicenseTerms.tsx
 msgid "Es gilt österreichisches Recht unter Ausschluss des UN-Kaufrechts. Sollte eine Bestimmung dieser Bedingungen unwirksam sein, bleibt die Wirksamkeit der übrigen Bestimmungen unberührt. Gerichtsstand ist, soweit gesetzlich zulässig, der Sitz des Fotografen."
@@ -5661,8 +5682,8 @@ msgid "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchunge
 msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchungen oder Wareneingänge, damit der Monat geprüft werden kann."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Für dieses Jahr gibt es keine AfA-Zeile"
-msgstr "Für dieses Jahr gibt es keine AfA-Zeile"
+#~ msgid "Für dieses Jahr gibt es keine AfA-Zeile"
+#~ msgstr "Für dieses Jahr gibt es keine AfA-Zeile"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Für dieses Jahr ist noch keine Rechnung vorbereitet."
@@ -6062,6 +6083,10 @@ msgstr "Grundhonorar wirklich löschen?"
 msgid "Grundhonorare"
 msgstr "Grundhonorare"
 
+#: src/ui/management/ea/EaIncomeTaxPanel.tsx
+msgid "Grundlagen"
+msgstr "Grundlagen"
+
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 msgid "Grundpreis"
 msgstr "Grundpreis"
@@ -6300,6 +6325,10 @@ msgstr "IG-Erwerb 20 % (€)"
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "IG-Erwerb 4,9 % (€)"
 msgstr "IG-Erwerb 4,9 % (€)"
+
+#: src/ui/management/ea/EaVatPanel.tsx
+msgid "IG-Erwerb-Basen"
+msgstr "IG-Erwerb-Basen"
 
 #: src/ui/client/components/SelectionFilterBar.tsx
 msgid "Ignoriert"
@@ -6701,6 +6730,10 @@ msgstr "Kategorien (beliebige)"
 msgid "Kauf auf Rechnung"
 msgstr "Kauf auf Rechnung"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "kein AfA-Plan – Grund und Boden"
+msgstr "kein AfA-Plan – Grund und Boden"
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Kein aktiver Profil-Link."
 msgstr "Kein aktiver Profil-Link."
@@ -6738,6 +6771,14 @@ msgstr "Keine"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "keine AfA"
 msgstr "keine AfA"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "keine AfA-Zeile für {selectedYear}"
+msgstr "keine AfA-Zeile für {selectedYear}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "keine AfA-Zeile für {year}"
+msgstr "keine AfA-Zeile für {year}"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Keine Angabe"
@@ -7966,6 +8007,10 @@ msgstr "Models ausgewählt"
 msgid "Models für Kategorie"
 msgstr "Models für Kategorie"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "mögliche Privateinlage {privateShareText}"
+msgstr "mögliche Privateinlage {privateShareText}"
+
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Mollie-Verbindungstest"
 msgstr "Mollie-Verbindungstest"
@@ -9159,6 +9204,10 @@ msgstr "Passwort speichern & Anmelden"
 msgid "Passwort zurücksetzen"
 msgstr "Passwort zurücksetzen"
 
+#: src/ui/management/ea/EaIncomeTaxPanel.tsx
+msgid "Pauschalen und Arbeitszimmer"
+msgstr "Pauschalen und Arbeitszimmer"
+
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Pauschalpreis"
 msgstr "Pauschalpreis"
@@ -9528,6 +9577,10 @@ msgstr "Prognose des Betriebsergebnisses (€)"
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Prognose des Vermietungsergebnisses (€)"
 msgstr "Prognose des Vermietungsergebnisses (€)"
+
+#: src/ui/management/ea/EaIncomeTaxPanel.tsx
+msgid "Prognosewerte"
+msgstr "Prognosewerte"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
@@ -9901,6 +9954,10 @@ msgstr "Restbuchwert"
 msgid "Restbuchwert linear"
 msgstr "Restbuchwert linear"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Restkosten {remainingText} noch nicht aufgebraucht"
+msgstr "Restkosten {remainingText} noch nicht aufgebraucht"
+
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Restriktiv"
 msgstr "Restriktiv"
@@ -9996,6 +10053,7 @@ msgstr "Schliessen"
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
+#: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
@@ -11155,6 +11213,10 @@ msgstr "Umsatz"
 msgid "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet."
 msgstr "Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet."
 
+#: src/ui/management/ea/EaVatPanel.tsx
+msgid "Umsatz und Reverse Charge"
+msgstr "Umsatz und Reverse Charge"
+
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "Umsatzsteuer"
@@ -11691,7 +11753,7 @@ msgstr "Vorlage"
 msgid "Vorschau"
 msgstr "Vorschau"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Vorschau {name}"
 msgstr "Vorschau {name}"
 
@@ -11703,7 +11765,7 @@ msgstr "Vorschau berechnen"
 msgid "Vorschau der Anteilsänderung — noch nicht gespeichert"
 msgstr "Vorschau der Anteilsänderung — noch nicht gespeichert"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Vorschau: {name}"
 msgstr "Vorschau: {name}"
 
@@ -11980,6 +12042,10 @@ msgstr "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben
 msgid "Wirtschaftsgutart"
 msgstr "Wirtschaftsgutart"
 
+#: src/ui/management/ea/EaVatPanel.tsx
+msgid "Wirtschaftsjahr"
+msgstr "Wirtschaftsjahr"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Wirtschaftsjahr {year}"
 msgstr "Wirtschaftsjahr {year}"
@@ -12231,6 +12297,7 @@ msgstr "Zeilen des Monats"
 msgid "Zeitpunkt"
 msgstr "Zeitpunkt"
 
+#: src/ui/management/ea/EaVatPanel.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Zeitraum"

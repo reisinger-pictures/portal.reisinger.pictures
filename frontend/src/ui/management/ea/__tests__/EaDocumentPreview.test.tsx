@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useEaAssetGroups, useEaDocuments, type EaDocument } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaDocumentsPanel from '../EaDocumentsPanel';
+import EaDocumentPreviewDialog from '../EaDocumentPreviewDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -106,5 +107,20 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
         expect(open).not.toHaveBeenCalled();
         expect(screen.getByRole('dialog', {name: 'Vorschau: beleg-2026.pdf'})).toBeVisible();
         open.mockRestore();
+    });
+});
+
+describe('geteilter Vorschau-Dialog (#214)', () => {
+    it('akzeptiert einen angehängten Beleg ohne mime_type und lädt ihn same-origin', () => {
+        // EaAssetDocument liefert nur id/Name/Hash; die Endung entscheidet
+        // über Bild vs. PDF, damit beide Panels denselben Dialog nutzen.
+        renderWithProviders(
+            <EaDocumentPreviewDialog document={{id: 9, original_name: 'scan.png'}} onClose={vi.fn()} />,
+        );
+
+        const dialog = screen.getByRole('dialog', {name: 'Vorschau: scan.png'});
+        expect(within(dialog).getByRole('img', {name: 'Belegvorschau scan.png'}))
+            .toHaveAttribute('src', '/api/management/ea/documents/9/preview');
+        expect(within(dialog).queryByTitle('Vorschau scan.png')).not.toBeInTheDocument();
     });
 });

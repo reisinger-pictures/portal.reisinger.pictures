@@ -88,6 +88,8 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const [result, setResult] = useState<EaIncomeTaxResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+    // #219: the last calculation stays visible after an edit but is marked stale.
+    const [isStale, setIsStale] = useState(false);
 
     // EUE-103: Bruttolohn, bezahlte Lohnsteuer und Vorauszahlung.
     const [employmentIncomeEuro, setEmploymentIncomeEuro] = useState('');
@@ -100,7 +102,9 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const [businessForecastEuro, setBusinessForecastEuro] = useState('');
     const [rentalForecastEuro, setRentalForecastEuro] = useState('');
 
-    const profitCents = Math.round(Number(profitEuro.replace(',', '.')) * 100);
+    // #219: an empty required field is missing input, never an invented 0 €.
+    const profit = parseMoneyInput(profitEuro);
+    const profitCents = profit.cents ?? 0;
     const ergonomics = parseMoneyInput(ergonomicsEuro);
     const workplace = parseMoneyInput(workplaceEuro);
     const office = parseMoneyInput(officeEuro);
@@ -111,6 +115,11 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const rentalForecast = parseMoneyInput(rentalForecastEuro);
 
     const invalidAmount = t`Bitte einen gültigen Betrag eingeben.`;
+    const profitError = profit.invalid
+        ? invalidAmount
+        : profit.cents === null
+            ? t`Bitte den Gewinn angeben.`
+            : null;
     const ergonomicsError = ergonomics.invalid
         ? invalidAmount
         : ergonomics.cents !== null && ergonomics.cents > 30000
@@ -124,14 +133,21 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const otherInvalid = [
         office, employmentIncome, wageTax, prepayment, businessForecast, rentalForecast,
     ].some((input) => input.invalid);
-    const isValid = Number.isFinite(profitCents) && profitCents >= 0
+    const isValid = profitError === null
         && ergonomicsError === null && workplaceError === null && !otherInvalid;
+
+    // #219: any edit invalidates the displayed numbers until they are recalculated.
+    const markStale = () => {
+        setIsStale(true);
+        setError(null);
+    };
 
     const submit = async () => {
         if (!isValid || isLoading) return;
 
         setIsLoading(true);
         setError(null);
+        setIsStale(false);
 
         const options: EaIncomeTaxOptions = {mode};
         if (employmentIncome.cents !== null) options.employment_income_cents = employmentIncome.cents;
@@ -187,163 +203,192 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                 <Trans>Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif 2026. Der Gewinn wird serverseitig versteuert.</Trans>
             </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 items-end">
-                <label className="form-control md:col-span-2">
-                    <span className="label-text"><Trans>Gewinn (€)</Trans></span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        className="input input-bordered"
-                        value={profitEuro}
-                        onChange={(event) => setProfitEuro(event.target.value)}
-                        required
-                    />
-                </label>
-                <label className="form-control">
-                    <span className="label-text"><Trans>Rechenmodus</Trans></span>
-                    <select
-                        className="select select-bordered"
-                        value={mode}
-                        onChange={(event) => setMode(event.target.value as EaIncomeTaxMode)}
-                        required
-                    >
-                        <option value="total"><Trans>Gesamt</Trans></option>
-                        <option value="business"><Trans>Nur Betrieb</Trans></option>
-                        <option value="rental"><Trans>Nur Vermietung</Trans></option>
-                        <option value="forecast"><Trans>Prognose</Trans></option>
-                        <option value="gross_wage"><Trans>Nur Bruttolohn</Trans></option>
-                        <option value="other_profits"><Trans>Nur andere Gewinne</Trans></option>
-                    </select>
-                </label>
-                <div className="md:col-span-3">
-                    <button type="button" className="btn btn-primary" onClick={submit} disabled={!isValid || isLoading}>
-                        <Trans>Steuer berechnen</Trans>
-                    </button>
+            {/* #219: elf Eingaben in fachliche Abschnitte gegliedert; auf dem
+                Desktop ein Raster je Abschnitt, auf dem Handy eine lesbare Spalte. */}
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-income-tax-section-basics">
+                <legend className="text-sm font-semibold text-primary"><Trans>Grundlagen</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2 items-end">
+                    <label className="form-control md:col-span-2">
+                        <span className="label-text"><Trans>Gewinn (€)</Trans></span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-invalid={profitError !== null}
+                            aria-describedby={profitError !== null ? 'ea-income-tax-profit-error' : undefined}
+                            className="input input-bordered"
+                            value={profitEuro}
+                            onChange={(event) => { setProfitEuro(event.target.value); markStale(); }}
+                            required
+                        />
+                        {profitError !== null && (
+                            <span id="ea-income-tax-profit-error" className="text-sm text-error-strong" role="alert" data-testid="ea-income-tax-profit-error">
+                                {profitError}
+                            </span>
+                        )}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Rechenmodus</Trans></span>
+                        <select
+                            className="select select-bordered"
+                            value={mode}
+                            onChange={(event) => { setMode(event.target.value as EaIncomeTaxMode); markStale(); }}
+                            required
+                        >
+                            <option value="total"><Trans>Gesamt</Trans></option>
+                            <option value="business"><Trans>Nur Betrieb</Trans></option>
+                            <option value="rental"><Trans>Nur Vermietung</Trans></option>
+                            <option value="forecast"><Trans>Prognose</Trans></option>
+                            <option value="gross_wage"><Trans>Nur Bruttolohn</Trans></option>
+                            <option value="other_profits"><Trans>Nur andere Gewinne</Trans></option>
+                        </select>
+                    </label>
                 </div>
+            </fieldset>
+
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-income-tax-section-employment">
+                <legend className="text-sm font-semibold text-primary"><Trans>Einkommen und Lohnsteuer</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                    <label className="form-control">
+                        <span className="label-text">{employmentLabel}</span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={employmentLabel}
+                            className="input input-bordered"
+                            value={employmentIncomeEuro}
+                            onChange={(event) => { setEmploymentIncomeEuro(event.target.value); markStale(); }}
+                        />
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text">{wageTaxLabel}</span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={wageTaxLabel}
+                            className="input input-bordered"
+                            value={wageTaxEuro}
+                            onChange={(event) => { setWageTaxEuro(event.target.value); markStale(); }}
+                        />
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text">{prepaymentLabel}</span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={prepaymentLabel}
+                            className="input input-bordered"
+                            value={prepaymentEuro}
+                            onChange={(event) => { setPrepaymentEuro(event.target.value); markStale(); }}
+                        />
+                    </label>
+                </div>
+            </fieldset>
+
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-income-tax-section-allowances">
+                <legend className="text-sm font-semibold text-primary"><Trans>Pauschalen und Arbeitszimmer</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                    <label className="form-control">
+                        {/* #178: the KZ badge carries `9215 / 9217`; without wrapping
+                            on the label and a non-shrinking pill, the space inside
+                            the badge broke it out of the fixed-height pill. */}
+                        <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
+                            <Trans>Ergonomisches Mobiliar</Trans>
+                            <span className="badge badge-outline whitespace-nowrap shrink-0">{KZ_ERGONOMICS}</span>
+                            <EaHelpPopover help={help.data?.help.find((row) => row.kz === KZ_ERGONOMICS)}/>
+                        </span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={t`Ergonomisches Mobiliar (E39)`}
+                            className="input input-bordered"
+                            value={ergonomicsEuro}
+                            onChange={(event) => { setErgonomicsEuro(event.target.value); markStale(); }}
+                        />
+                        {ergonomicsError !== null && <span className="text-sm text-error-strong" role="alert">{ergonomicsError}</span>}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
+                            <Trans>Arbeitsplatzpauschale</Trans>
+                            <span className="badge badge-outline whitespace-nowrap shrink-0" data-testid="ea-kz-workplace">{KZ_WORKPLACE}</span>
+                            <EaHelpPopover help={help.data?.help.find((row) => row.kz === '9215')}/>
+                        </span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={t`Arbeitsplatzpauschale (E40)`}
+                            className="input input-bordered"
+                            value={workplaceEuro}
+                            onChange={(event) => { setWorkplaceEuro(event.target.value); markStale(); }}
+                        />
+                        {workplaceError !== null && <span className="text-sm text-error-strong" role="alert">{workplaceError}</span>}
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text">{officeLabel}</span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={officeLabel}
+                            className="input input-bordered"
+                            value={officeEuro}
+                            onChange={(event) => { setOfficeEuro(event.target.value); markStale(); }}
+                        />
+                    </label>
+                </div>
+            </fieldset>
+
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-income-tax-section-forecast">
+                <legend className="text-sm font-semibold text-primary"><Trans>Prognosewerte</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                    <label className="form-control">
+                        <span className="label-text">{prognoseLabel}</span>
+                        <select
+                            className="select select-bordered"
+                            aria-label={prognoseLabel}
+                            value={prognose}
+                            onChange={(event) => { setPrognose(event.target.value); markStale(); }}
+                        >
+                            <option value="">—</option>
+                            <option value="ja"><Trans>Ja</Trans></option>
+                            <option value="nein"><Trans>Nein</Trans></option>
+                        </select>
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text">{businessForecastLabel}</span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={businessForecastLabel}
+                            className="input input-bordered"
+                            value={businessForecastEuro}
+                            onChange={(event) => { setBusinessForecastEuro(event.target.value); markStale(); }}
+                        />
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text">{rentalForecastLabel}</span>
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={rentalForecastLabel}
+                            className="input input-bordered"
+                            value={rentalForecastEuro}
+                            onChange={(event) => { setRentalForecastEuro(event.target.value); markStale(); }}
+                        />
+                    </label>
+                </div>
+            </fieldset>
+
+            {/* #219: die einzige Berechnungsaktion steht nach allen Eingabefeldern. */}
+            <div className="mt-4">
+                <button type="button" className="btn btn-primary" onClick={submit} disabled={!isValid || isLoading}>
+                    <Trans>Steuer berechnen</Trans>
+                </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                <label className="form-control">
-                    <span className="label-text">{employmentLabel}</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={employmentLabel}
-                        className="input input-bordered"
-                        value={employmentIncomeEuro}
-                        onChange={(event) => setEmploymentIncomeEuro(event.target.value)}
-                    />
-                </label>
-                <label className="form-control">
-                    <span className="label-text">{wageTaxLabel}</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={wageTaxLabel}
-                        className="input input-bordered"
-                        value={wageTaxEuro}
-                        onChange={(event) => setWageTaxEuro(event.target.value)}
-                    />
-                </label>
-                <label className="form-control">
-                    <span className="label-text">{prepaymentLabel}</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={prepaymentLabel}
-                        className="input input-bordered"
-                        value={prepaymentEuro}
-                        onChange={(event) => setPrepaymentEuro(event.target.value)}
-                    />
-                </label>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                <label className="form-control">
-                    {/* #178: the KZ badge carries `9215 / 9217`; without wrapping
-                        on the label and a non-shrinking pill, the space inside
-                        the badge broke it out of the fixed-height pill. */}
-                    <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
-                        <Trans>Ergonomisches Mobiliar</Trans>
-                        <span className="badge badge-outline whitespace-nowrap shrink-0">{KZ_ERGONOMICS}</span>
-                        <EaHelpPopover help={help.data?.help.find((row) => row.kz === KZ_ERGONOMICS)}/>
-                    </span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={t`Ergonomisches Mobiliar (E39)`}
-                        className="input input-bordered"
-                        value={ergonomicsEuro}
-                        onChange={(event) => setErgonomicsEuro(event.target.value)}
-                    />
-                    {ergonomicsError !== null && <span className="text-sm text-error-strong" role="alert">{ergonomicsError}</span>}
-                </label>
-                <label className="form-control">
-                    <span className="label-text flex flex-wrap items-center gap-2 min-w-0">
-                        <Trans>Arbeitsplatzpauschale</Trans>
-                        <span className="badge badge-outline whitespace-nowrap shrink-0" data-testid="ea-kz-workplace">{KZ_WORKPLACE}</span>
-                        <EaHelpPopover help={help.data?.help.find((row) => row.kz === '9215')}/>
-                    </span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={t`Arbeitsplatzpauschale (E40)`}
-                        className="input input-bordered"
-                        value={workplaceEuro}
-                        onChange={(event) => setWorkplaceEuro(event.target.value)}
-                    />
-                    {workplaceError !== null && <span className="text-sm text-error-strong" role="alert">{workplaceError}</span>}
-                </label>
-                <label className="form-control">
-                    <span className="label-text">{officeLabel}</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={officeLabel}
-                        className="input input-bordered"
-                        value={officeEuro}
-                        onChange={(event) => setOfficeEuro(event.target.value)}
-                    />
-                </label>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                <label className="form-control">
-                    <span className="label-text">{prognoseLabel}</span>
-                    <select
-                        className="select select-bordered"
-                        aria-label={prognoseLabel}
-                        value={prognose}
-                        onChange={(event) => setPrognose(event.target.value)}
-                    >
-                        <option value="">—</option>
-                        <option value="ja"><Trans>Ja</Trans></option>
-                        <option value="nein"><Trans>Nein</Trans></option>
-                    </select>
-                </label>
-                <label className="form-control">
-                    <span className="label-text">{businessForecastLabel}</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={businessForecastLabel}
-                        className="input input-bordered"
-                        value={businessForecastEuro}
-                        onChange={(event) => setBusinessForecastEuro(event.target.value)}
-                    />
-                </label>
-                <label className="form-control">
-                    <span className="label-text">{rentalForecastLabel}</span>
-                    <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={rentalForecastLabel}
-                        className="input input-bordered"
-                        value={rentalForecastEuro}
-                        onChange={(event) => setRentalForecastEuro(event.target.value)}
-                    />
-                </label>
-            </div>
+            {result && isStale && (
+                <div className="alert alert-warning mt-4" role="status" data-testid="ea-income-tax-stale">
+                    <span><Trans>Ergebnis veraltet: Die Eingaben haben sich geändert. Bitte neu berechnen.</Trans></span>
+                </div>
+            )}
 
             <details className="mt-4 rounded-box border border-base-300 p-3">
                 <summary className="cursor-pointer font-medium"><Trans>Ausfüllhilfe je Kennzahl</Trans></summary>

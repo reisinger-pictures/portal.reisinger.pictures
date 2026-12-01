@@ -1010,7 +1010,7 @@ export default function ManagementEaView() {
                         </>
                     )}
 
-                    {tab === 'ust' && <EaVatPanel/>}
+                    {tab === 'ust' && <EaVatPanel year={year}/>}
 
                     {tab === 'antraege' && <EaApplicationsPanel year={year}/>}
 

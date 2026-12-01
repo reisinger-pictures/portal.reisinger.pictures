@@ -225,7 +225,10 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const privatePanel = scopePanel(main, 'nutzungseinlage');
         const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
-        await expect(row.getByText('Eigenbeleg offen')).toBeVisible();
+        // UX-A07: ohne Zeile für 2026 ist kein Eigenbeleg offen — der sachliche
+        // Hinweis nennt die fehlende AfA-Zeile und die mögliche Privateinlage.
+        await expect(row.getByText('keine AfA-Zeile für 2026')).toBeVisible();
+        await expect(row.getByText(/mögliche Privateinlage 75 %/)).toBeVisible();
 
         const carryOver = page.waitForResponse((response) =>
             response.request().method() === 'POST'
@@ -324,6 +327,17 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
         const attachedList = row.getByTestId('ea-asset-documents');
         await expect(attachedList.getByText(document.original_name)).toBeVisible({ timeout: 10_000 });
+
+        // UX-A05: der Dateiname öffnet die geteilte Same-Origin-Vorschau,
+        // ohne neues Fenster — Lösen bleibt erst nach dem Schließen klickbar.
+        await attachedList.getByRole('button', { name: document.original_name }).click();
+        const preview = main.getByRole('dialog', { name: `Vorschau: ${document.original_name}` });
+        await expect(preview).toBeVisible();
+        await expect(preview.getByTitle(`Vorschau ${document.original_name}`))
+            .toHaveAttribute('src', `/api/management/ea/documents/${document.id}/preview`);
+        await preview.getByRole('button', { name: 'Schließen' }).click();
+        await expect(preview).toHaveCount(0);
+
         const detached = page.waitForResponse((response) =>
             response.request().method() === 'DELETE'
             && response.url().endsWith(`/api/management/ea/assets/${asset.id}/documents/${document.id}`));

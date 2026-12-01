@@ -25,6 +25,7 @@ import {
 } from '../../../logic/useEa';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
+import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import EaEigenbelegDialog from './EaEigenbelegDialog';
 import EaEigenbelegDetailDialog from './EaEigenbelegDetailDialog';
 
@@ -82,6 +83,35 @@ const scopeOf = (asset: EaAsset): EaAssetScope =>
 /** #84 fail closed: years that were booked are final and never rewritten. */
 const hasBookedYear = (asset: EaAsset): boolean =>
     asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
+
+/**
+ * #217: why no business share can be changed in this year. A missing year row
+ * is a data fact, not an open input — the binding Nutzungseinlage rule keeps
+ * depreciating until the total costs are used up, and a group member follows
+ * its group's share.
+ */
+type ShareGapReason = 'booked' | 'group' | 'land' | 'missing-year';
+
+const shareGapReason = (asset: EaAsset, year: number, booked: boolean): ShareGapReason | null => {
+    if (booked) return 'booked';
+    if (asset.ea_asset_group_id != null) return 'group';
+    if (asset.asset_kind === 'land') return 'land';
+    if (!asset.years.some((candidate) => candidate.year === year)) return 'missing-year';
+    return null;
+};
+
+const shareGapHint = (gap: ShareGapReason, selectedYear: number): string =>
+    gap === 'booked'
+        ? t`Gebuchte Jahre bleiben unverändert`
+        : gap === 'group'
+            ? t`Anteil folgt der Anlagegruppe`
+            : gap === 'land'
+                ? t`kein AfA-Plan – Grund und Boden`
+                : t`keine AfA-Zeile für ${selectedYear}`;
+
+/** #217: total costs, not the plan's year count, decide whether AfA remains. */
+const remainingCostCents = (asset: EaAsset): number =>
+    asset.years.reduce((remaining, row) => remaining - row.depreciation_cents, asset.cost_cents);
 
 interface AssetActionsProps {
     asset: EaAsset;
@@ -265,12 +295,26 @@ const withdrawalHint = (plan: EaPlanYear): boolean =>
 interface AssetStatusProps {
     asset: EaAsset;
     plan: EaPlanYear | undefined;
+    year: number;
     istNutzungseinlage: boolean;
     onShowEigenbeleg: () => void;
 }
 
 /** #101: the status stays a short badge; the detail values live in the title. */
-function AssetStatus({ asset, plan, istNutzungseinlage, onShowEigenbeleg }: AssetStatusProps) {
+function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg }: AssetStatusProps) {
+    const gap = shareGapReason(asset, year, hasBookedYear(asset));
+    // #217: a missing year row, land and group membership are documented facts.
+    // Only an existing row with a missing Eigenbeleg is an open action.
+    const showPlanHint = plan === undefined || gap === 'land' || gap === 'group';
+    // Ein gebuchtes Jahr erklärt nicht, warum das gewählte Jahr keine Zeile hat.
+    const statusHint = plan === undefined && gap !== 'land' && gap !== 'group'
+        ? t`keine AfA-Zeile für ${year}`
+        : gap !== null
+            ? shareGapHint(gap, year)
+            : '';
+    const remaining = Math.max(remainingCostCents(asset), 0);
+    const remainingText = cents(remaining);
+    const privateShareText = `${100 - asset.business_share} %`;
     const eigenbelegNo = plan?.eigenbeleg_no ?? '';
     const eigenbelegDone = plan?.eigenbeleg_no != null || plan?.eigenbeleg_created_at != null;
     const switched = asset.switched_to_linear_at != null;
@@ -292,7 +336,21 @@ function AssetStatus({ asset, plan, istNutzungseinlage, onShowEigenbeleg }: Asse
 
     return (
         <>
-            {istNutzungseinlage ? (
+            {showPlanHint ? (
+                <span className="block text-xs opacity-70" data-testid="ea-asset-status-hint">
+                    {statusHint}
+                    {remaining > 0 && gap !== 'land' && (
+                        <span className="block" data-testid="ea-asset-remaining-cost">
+                            <Trans>Restkosten {remainingText} noch nicht aufgebraucht</Trans>
+                        </span>
+                    )}
+                    {istNutzungseinlage && gap !== 'land' && (
+                        <span className="block" data-testid="ea-asset-private-share-hint">
+                            <Trans>mögliche Privateinlage {privateShareText}</Trans>
+                        </span>
+                    )}
+                </span>
+            ) : istNutzungseinlage ? (
                 eigenbelegDone ? (
                     <button type="button" className="badge badge-success max-w-20 whitespace-nowrap"
                         title={eigenbelegTitle}
@@ -390,6 +448,9 @@ interface AssetDocumentsProps {
 function AssetDocuments({
     asset, documents, selection, busy, idPrefix, onSelectionChange, onAttach, onDetach,
 }: AssetDocumentsProps) {
+    // #214: the filename opens the same same-origin preview the document tab
+    // uses; detach and attach stay separate actions next to/below it.
+    const [previewDocument, setPreviewDocument] = useState<EaAssetDocument | null>(null);
     // #215: the picker adds a link, it does not replace one. Label, option text
     // and the visible hint all say so; attached receipts stay selectable so the
     // existing (idempotent) attach call keeps its semantics.
@@ -403,7 +464,14 @@ function AssetDocuments({
             <ul className="text-xs" data-testid="ea-asset-documents">
                 {(asset.documents ?? []).map((document) => (
                     <li key={document.id} className="flex items-center gap-1">
-                        <span className={idPrefix === 'table' ? 'max-w-40 min-w-0 break-all' : 'max-w-40 min-w-0 truncate'} title={document.original_name}>{document.original_name}</span>
+                        <button type="button" className={idPrefix === 'table'
+                            ? 'link link-hover text-left max-w-40 min-w-0 break-all'
+                            : 'link link-hover text-left max-w-40 min-w-0 truncate'}
+                            title={document.original_name}
+                            data-testid="ea-asset-document-preview-open"
+                            onClick={() => setPreviewDocument(document)}>
+                            {document.original_name}
+                        </button>
                         <button type="button" className="btn btn-ghost btn-xs whitespace-nowrap min-h-11 md:min-h-0"
                             disabled={busy}
                             onClick={() => onDetach(document)}>
@@ -415,7 +483,7 @@ function AssetDocuments({
             <div className="mt-1">
                 <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
                 <div className="flex flex-wrap items-center gap-1">
-                    <select id={selectId} className="select select-bordered select-xs max-w-40"
+                    <select id={selectId} className="select select-bordered select-xs max-w-32"
                         value={selection}
                         aria-describedby={sharedHintId}
                         onChange={(event) => onSelectionChange(event.target.value)}>
@@ -437,10 +505,13 @@ function AssetDocuments({
                         <Trans>Beleg anhängen</Trans>
                     </button>
                 </div>
-                <span id={sharedHintId} className="block text-xs opacity-70">
+                <span id={sharedHintId} className="block max-w-40 break-words text-xs opacity-70">
                     <Trans>Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.</Trans>
                 </span>
             </div>
+            {previewDocument && (
+                <EaDocumentPreviewDialog document={previewDocument} onClose={() => setPreviewDocument(null)} />
+            )}
         </>
     );
 }
@@ -459,14 +530,12 @@ const isDirectoryShare = (share: number, scope: EaAssetScope): boolean => {
 };
 
 /**
- * #113: nur was der Schreibpfad auch ändern würde, ist simulierbar. Gebuchte
- * Jahre sind final, ein Gruppenmitglied folgt dem Gruppenanteil, und ohne
- * AfA-Zeile im Jahr gibt es keine Wirkung zu zeigen.
+ * #113/#217: nur was der Schreibpfad auch ändern würde, ist simulierbar. Der
+ * Grund dafür ist dieselbe sachliche Einordnung wie im Status — die Anzeige
+ * spricht bei fehlender Zeile nicht mehr von einer offenen Eingabe.
  */
-const isSimulatableShare = (asset: EaAsset, year: number): boolean =>
-    !hasBookedYear(asset)
-    && asset.ea_asset_group_id == null
-    && asset.years.some((candidate) => candidate.year === year);
+const isSimulatableShare = (asset: EaAsset, year: number, booked: boolean): boolean =>
+    shareGapReason(asset, year, booked) === null;
 
 const signedCents = (value: number): string => `${value > 0 ? '+' : ''}${formatEuro(value / 100)}`;
 
@@ -559,19 +628,15 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     const draftShareValid = (asset: EaAsset): boolean =>
         isDirectoryShare(draftShareNumber(asset), scopeOf(asset));
 
-    // #113: derselbe Grund steht in Karte und Tabelle am deaktivierten Feld,
-    // damit ein Gut nicht stillschweigend ohne Anteilsfeld erscheint.
-    const shareUnavailableHint = (asset: EaAsset, booked: boolean): string =>
-        booked
-            ? t`Gebuchte Jahre bleiben unverändert`
-            : asset.ea_asset_group_id != null
-                ? t`Es gilt der Anteil der Anlagegruppe`
-                : t`Für dieses Jahr gibt es keine AfA-Zeile`;
+    // #113/#217: derselbe sachliche Grund steht in Karte und Tabelle am
+    // Anteilsfeld; die Anzeige behauptet keine offene Eingabe.
+    const shareUnavailableHint = (gap: ShareGapReason | null): string =>
+        shareGapHint(gap ?? 'missing-year', year);
 
     // Nur gültige, tatsächlich geänderte und simulierbare Güter werden
     // übernommen — auch beim Bestätigen, nicht nur in der Vorschau.
     const changedShareAssets = shown.filter((asset) =>
-        isSimulatableShare(asset, year)
+        isSimulatableShare(asset, year, hasBookedYear(asset))
         && draftShareValid(asset)
         && draftShareNumber(asset) !== asset.business_share);
     const changedShareCount = changedShareAssets.length;
@@ -989,7 +1054,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                 // #113: dasselbe Anteilsfeld wie in der Tabelle, damit
                                 // die Vorschau-Leiste auf dem Handy bedienbar bleibt.
-                                const simulatable = isSimulatableShare(asset, year);
+                                const shareGap = shareGapReason(asset, year, booked);
+                                const simulatable = shareGap === null;
                                 const shareBound = shareBounds(scopeOf(asset));
                                 const shareMin = shareBound.min;
                                 const shareMax = shareBound.max;
@@ -997,7 +1063,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                 const draftShare = draftShareValue(asset);
                                 const draftShareIsValid = draftShareValid(asset);
                                 const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
-                                const shareUnavailable = shareUnavailableHint(asset, booked);
+                                const shareUnavailable = shareUnavailableHint(shareGap);
                                 // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
                                 const methodText = depreciationLabel(asset);
                                 return (
@@ -1066,12 +1132,14 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 ) : (
                                                     <span className="text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
-                                                        <Trans>nicht simulierbar</Trans>
+                                                        {shareGap === 'booked'
+                                                            ? <Trans>nicht simulierbar</Trans>
+                                                            : shareUnavailable}
                                                     </span>
                                                 )}
                                             </div>
                                             <div className="flex flex-wrap items-center gap-1" data-testid="ea-asset-status">
-                                                <AssetStatus asset={asset} plan={plan} istNutzungseinlage={istNutzungseinlage}
+                                                <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
                                                     }} />
@@ -1162,7 +1230,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
                                     const booked = hasBookedYear(asset);
                                     const assetScope = scopeOf(asset);
-                                    const simulatable = isSimulatableShare(asset, year);
+                                    const shareGap = shareGapReason(asset, year, booked);
+                                    const simulatable = shareGap === null;
                                     const shareBound = shareBounds(assetScope);
                                     const shareMin = shareBound.min;
                                     const shareMax = shareBound.max;
@@ -1170,9 +1239,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     const draftShare = draftShareValue(asset);
                                     const draftShareIsValid = draftShareValid(asset);
                                     const shareErrorId = `ea-asset-share-error-${asset.id}`;
-                                    // #113: der Grund steht am deaktivierten Feld,
-                                    // damit die Zeile nicht stillschweigend fehlt.
-                                    const shareUnavailable = shareUnavailableHint(asset, booked);
+                                    // #113/#217: der sachliche Grund steht am Anteilsfeld.
+                                    const shareUnavailable = shareUnavailableHint(shareGap);
                                     // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
                                     const methodText = depreciationLabel(asset);
                                     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
@@ -1216,7 +1284,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 ) : (
                                                     <span className="text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
-                                                        <Trans>nicht simulierbar</Trans>
+                                                        {shareGap === 'booked'
+                                                            ? <Trans>nicht simulierbar</Trans>
+                                                            : shareUnavailable}
                                                     </span>
                                                 )}
                                             </td>
@@ -1232,7 +1302,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 </>
                                             )}
                                             <td data-testid="ea-asset-status">
-                                                <AssetStatus asset={asset} plan={plan} istNutzungseinlage={istNutzungseinlage}
+                                                <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
                                                     }} />

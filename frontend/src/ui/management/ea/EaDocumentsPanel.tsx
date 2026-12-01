@@ -9,6 +9,8 @@ import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { emptyOcrAnalysis } from './ocrAnalysis';
+import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
+import { isImageDocument } from './eaDocumentPreview';
 import {
     createEaCorrectionDocument,
     createEaDocumentPositions,
@@ -69,65 +71,6 @@ const hasSignedVersion = (document: EaDocument): boolean =>
 
 /** Beträge kommen als ganze Cent an; die Anzeige rechnet nur für die Ausgabe. */
 const cents = (value: number): string => formatEuro(value / 100);
-
-/** #104: the row renders an image thumbnail, everything else is a PDF preview. */
-const isImageDocument = (document: EaDocument): boolean => {
-    const mime = document.mime_type?.toLowerCase() ?? '';
-    if (mime.startsWith('image/')) return true;
-    return /\.(png|jpe?g|webp)$/i.test(document.original_name);
-};
-
-interface DocumentPreviewDialogProps {
-    document: EaDocument;
-    onClose: () => void;
-}
-
-/**
- * #104: same-origin preview without a new trust boundary — the authenticated
- * endpoint is embedded in an iframe, no `window.open`, nothing cached in the
- * browser. The download link in the row stays the only way to store the file.
- */
-function DocumentPreviewDialog({document, onClose}: DocumentPreviewDialogProps) {
-    const titleId = useId();
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const name = document.original_name;
-    const previewUrl = eaDocumentPreviewUrl(document.id);
-    const image = isImageDocument(document);
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-                 data-testid="ea-document-preview-dialog"
-                 className="flex max-h-dvh w-full max-w-4xl flex-col gap-3 overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h3 id={titleId} className="text-xl font-semibold">
-                        <Trans>Vorschau: {name}</Trans>
-                    </h3>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
-                {image ? (
-                    <img
-                        src={previewUrl}
-                        alt={t`Belegvorschau ${name}`}
-                        className="max-h-128 w-full rounded-box border border-base-300 object-contain"
-                    />
-                ) : (
-                    <iframe
-                        src={previewUrl}
-                        title={t`Vorschau ${name}`}
-                        className="h-128 w-full rounded-box border border-base-300"
-                    />
-                )}
-                <p className="text-sm opacity-70">
-                    <Trans>Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert. Zum Aufbewahren verwenden Sie „Öffnen“.</Trans>
-                </p>
-            </div>
-        </div>
-    );
-}
 
 interface SignedCellProps {
     document: EaDocument;
@@ -1118,7 +1061,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                 )}
 
                 {previewDocument && (
-                    <DocumentPreviewDialog document={previewDocument} onClose={() => setPreviewTargetId(null)}/>
+                    <EaDocumentPreviewDialog document={previewDocument} onClose={() => setPreviewTargetId(null)}/>
                 )}
 
                 {positionsDocument && (

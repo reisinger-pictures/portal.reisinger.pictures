@@ -51,10 +51,10 @@ function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
-function renderPanel(e1ByCode?: EaIncomeTaxResult['e1_by_code']) {
+function renderPanel(e1ByCode?: EaIncomeTaxResult['e1_by_code'], profitCents = 100000) {
     vi.mocked(useEaHelpTexts).mockReturnValue(swrResult<ReturnType<typeof useEaHelpTexts>>({help: []}));
     return renderWithProviders(
-        <EaIncomeTaxPanel defaultProfitCents={100000} e1ByCode={e1ByCode}/>,
+        <EaIncomeTaxPanel defaultProfitCents={profitCents} e1ByCode={e1ByCode}/>,
     );
 }
 
@@ -251,6 +251,65 @@ describe('EaIncomeTaxPanel completion controls', () => {
         expect(screen.getByText('9040')).toBeVisible();
         expect(screen.getByText('E1B 9460')).toBeVisible();
         expect(screen.queryByRole('heading', {name: 'Weitere Kennzahlen'})).not.toBeInTheDocument();
+    });
+});
+
+/** #219: structure, required profit and invalidation of an old result. */
+describe('EaIncomeTaxPanel Formulargliederung und Ergebnis-Invalidierung (#219)', () => {
+    it('gliedert die elf Eingaben in benannte Abschnitte und stellt die Aktion ans Ende', () => {
+        const {container} = renderPanel();
+
+        const sections = [
+            ['Grundlagen', 'ea-income-tax-section-basics'],
+            ['Einkommen und Lohnsteuer', 'ea-income-tax-section-employment'],
+            ['Pauschalen und Arbeitszimmer', 'ea-income-tax-section-allowances'],
+            ['Prognosewerte', 'ea-income-tax-section-forecast'],
+        ] as const;
+        for (const [legend, testId] of sections) {
+            const section = screen.getByTestId(testId);
+            expect(section).toHaveTextContent(legend);
+            expect(screen.getByRole('group', {name: legend})).toBe(section);
+        }
+
+        const button = screen.getByRole('button', {name: 'Steuer berechnen'});
+        const controls = Array.from(container.querySelectorAll('input, select, button'));
+        expect(controls.indexOf(button)).toBe(controls.length - 1);
+    });
+
+    it('behandelt einen leeren Gewinn als fehlende Pflichtangabe und blockiert die Berechnung', async () => {
+        vi.mocked(calculateEaIncomeTax).mockClear();
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        renderPanel(undefined, 0);
+
+        const profit = screen.getByRole('textbox', {name: /Gewinn \(€\)/});
+        expect(profit).toHaveValue('');
+        expect(screen.getByTestId('ea-income-tax-profit-error')).toHaveTextContent('Bitte den Gewinn angeben.');
+        expect(profit).toHaveAttribute('aria-invalid', 'true');
+
+        const button = screen.getByRole('button', {name: 'Steuer berechnen'});
+        expect(button).toBeDisabled();
+        await userEvent.click(button);
+        expect(calculateEaIncomeTax).not.toHaveBeenCalled();
+
+        await userEvent.type(profit, '1000');
+        expect(screen.queryByTestId('ea-income-tax-profit-error')).not.toBeInTheDocument();
+        expect(button).toBeEnabled();
+    });
+
+    it('markiert ein berechnetes Ergebnis nach einer Eingabeänderung als veraltet', async () => {
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        renderPanel();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Steuer berechnen'}));
+        expect(screen.getByRole('heading', {name: 'Weitere Kennzahlen'})).toBeVisible();
+        expect(screen.queryByTestId('ea-income-tax-stale')).not.toBeInTheDocument();
+
+        await userEvent.type(screen.getByRole('textbox', {name: 'Ergonomisches Mobiliar (E39)'}), '100');
+        expect(screen.getByTestId('ea-income-tax-stale')).toHaveTextContent(/veraltet/);
+        expect(screen.getByRole('heading', {name: 'Weitere Kennzahlen'})).toBeVisible();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Steuer berechnen'}));
+        expect(screen.queryByTestId('ea-income-tax-stale')).not.toBeInTheDocument();
     });
 });
 

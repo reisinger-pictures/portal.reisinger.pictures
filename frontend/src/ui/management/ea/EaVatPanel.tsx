@@ -44,14 +44,23 @@ const toCents = (value: string): number | null => {
     return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : null;
 };
 
-export default function EaVatPanel() {
+interface Props {
+    /** Year selected in the EA cockpit header; it must reach the calculation. */
+    year: number;
+}
+
+export default function EaVatPanel({year}: Props) {
     const [form, setForm] = useState<FormState>(INITIAL);
     const [result, setResult] = useState<EaVatResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+    // #220: an edit keeps the last result visible but marks it as outdated.
+    const [isStale, setIsStale] = useState(false);
 
     const update = (key: keyof FormState, value: string) => {
         setForm((current) => ({...current, [key]: value}));
+        setIsStale(true);
+        setError(null);
     };
 
     const submit = async () => {
@@ -59,10 +68,11 @@ export default function EaVatPanel() {
 
         setIsLoading(true);
         setError(null);
+        setIsStale(false);
 
         try {
             const response = await calculateEaVat({
-                year: 2026,
+                year,
                 month: Number(form.month),
                 small_business_income_cents: toCents(form.incomeEuro),
                 reverse_charge_cents: toCents(form.reverseEuro),
@@ -95,87 +105,114 @@ export default function EaVatPanel() {
                 <p className="text-sm opacity-70">
                     <Trans>Monatliche Kennzahlen und Zahllast. Leere Felder bleiben leer und werden nicht als Null ausgewiesen.</Trans>
                 </p>
+                {/* #220: the calculation uses the cockpit year, never a hardcoded one. */}
+                <p className="text-sm mt-1" data-testid="ea-vat-year">
+                    <Trans>Wirtschaftsjahr</Trans>: <span className="font-semibold">{year}</span>
+                </p>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Monat</Trans></span>
-                        <select
-                            className="select select-bordered"
-                            value={form.month}
-                            onChange={(event) => update('month', event.target.value)}
-                        >
-                            {MONTHS.map((name, index) => (
-                                <option key={name} value={String(index + 1)}>{name}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Kleinunternehmer-Umsatz (€)</Trans></span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            className="input input-bordered"
-                            value={form.incomeEuro}
-                            onChange={(event) => update('incomeEuro', event.target.value)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Reverse Charge (€)</Trans></span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            className="input input-bordered"
-                            value={form.reverseEuro}
-                            onChange={(event) => update('reverseEuro', event.target.value)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>IG-Erwerb 20 % (€)</Trans></span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            className="input input-bordered"
-                            value={form.base20}
-                            onChange={(event) => update('base20', event.target.value)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>IG-Erwerb 10 % (€)</Trans></span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            className="input input-bordered"
-                            value={form.base10}
-                            onChange={(event) => update('base10', event.target.value)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>IG-Erwerb 13 % (€)</Trans></span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            className="input input-bordered"
-                            value={form.base13}
-                            onChange={(event) => update('base13', event.target.value)}
-                        />
-                    </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>IG-Erwerb 4,9 % (€)</Trans></span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            className="input input-bordered"
-                            value={form.base49}
-                            onChange={(event) => update('base49', event.target.value)}
-                        />
-                    </label>
-                </div>
+                {/* #220: sieben Felder in drei fachliche Abschnitte; auf dem
+                    Handy eine Spalte, auf dem Desktop ein Raster je Abschnitt. */}
+                <fieldset className="min-w-0 border-0 p-0 m-0 mt-2" data-testid="ea-vat-section-zeitraum">
+                    <legend className="text-sm font-semibold text-primary"><Trans>Zeitraum</Trans></legend>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Monat</Trans></span>
+                            <select
+                                className="select select-bordered"
+                                value={form.month}
+                                onChange={(event) => update('month', event.target.value)}
+                            >
+                                {MONTHS.map((name, index) => (
+                                    <option key={name} value={String(index + 1)}>{name}</option>
+                                ))}
+                            </select>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-vat-section-umsatz">
+                    <legend className="text-sm font-semibold text-primary"><Trans>Umsatz und Reverse Charge</Trans></legend>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Kleinunternehmer-Umsatz (€)</Trans></span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                className="input input-bordered"
+                                value={form.incomeEuro}
+                                onChange={(event) => update('incomeEuro', event.target.value)}
+                            />
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Reverse Charge (€)</Trans></span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                className="input input-bordered"
+                                value={form.reverseEuro}
+                                onChange={(event) => update('reverseEuro', event.target.value)}
+                            />
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-vat-section-ig-erwerb">
+                    <legend className="text-sm font-semibold text-primary"><Trans>IG-Erwerb-Basen</Trans></legend>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>IG-Erwerb 20 % (€)</Trans></span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                className="input input-bordered"
+                                value={form.base20}
+                                onChange={(event) => update('base20', event.target.value)}
+                            />
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>IG-Erwerb 10 % (€)</Trans></span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                className="input input-bordered"
+                                value={form.base10}
+                                onChange={(event) => update('base10', event.target.value)}
+                            />
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>IG-Erwerb 13 % (€)</Trans></span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                className="input input-bordered"
+                                value={form.base13}
+                                onChange={(event) => update('base13', event.target.value)}
+                            />
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>IG-Erwerb 4,9 % (€)</Trans></span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                className="input input-bordered"
+                                value={form.base49}
+                                onChange={(event) => update('base49', event.target.value)}
+                            />
+                        </label>
+                    </div>
+                </fieldset>
 
                 <div className="mt-4">
                     <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={isLoading}>
                         <Trans>Kennzahlen berechnen</Trans>
                     </button>
                 </div>
+
+                {result && (isStale || result.year !== year) && (
+                    <div className="alert alert-warning mt-4" role="status" data-testid="ea-vat-stale">
+                        <span><Trans>Ergebnis veraltet: Eingaben oder Wirtschaftsjahr haben sich geändert. Bitte neu berechnen.</Trans></span>
+                    </div>
+                )}
 
                 {error && (
                     <div className="alert alert-error mt-4" role="alert">

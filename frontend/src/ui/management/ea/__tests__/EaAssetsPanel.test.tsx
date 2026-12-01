@@ -795,6 +795,51 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(detachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
 
+    it('öffnet den zugeordneten Beleg per Klick im selben Same-Origin-Dialog (#214)', async () => {
+        const user = userEvent.setup();
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        setAssets(asset({
+            documents: [{id: 7, receipt_no: 'R-7', original_name: 'rechnung.pdf', sha256: 'abc'}],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
+        await user.click(within(row).getByRole('button', {name: 'rechnung.pdf'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'Vorschau: rechnung.pdf'});
+        const frame = within(dialog).getByTitle('Vorschau rechnung.pdf');
+        expect(frame.tagName).toBe('IFRAME');
+        expect(frame).toHaveAttribute('src', '/api/management/ea/documents/7/preview');
+        expect(open).not.toHaveBeenCalled();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        // #215: Lösen und Anhängen bleiben daneben unverändert bedienbar.
+        expect(within(row).getByRole('button', {name: 'Lösen'})).toBeVisible();
+        expect(within(row).getByRole('button', {name: 'Beleg anhängen'})).toBeVisible();
+        expect(within(row).getByText('Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein.'))
+            .toBeVisible();
+        open.mockRestore();
+    });
+
+    it('zeigt auch in der Karte einen Bildbeleg als Bild im Vorschau-Dialog (#214)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            documents: [{id: 8, receipt_no: null, original_name: 'scan.png', sha256: 'abc'}],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByRole('article');
+        await user.click(within(card).getByRole('button', {name: 'scan.png'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'Vorschau: scan.png'});
+        expect(within(dialog).getByRole('img', {name: 'Belegvorschau scan.png'}))
+            .toHaveAttribute('src', '/api/management/ea/documents/8/preview');
+        expect(within(dialog).queryByTitle('Vorschau scan.png')).not.toBeInTheDocument();
+    });
+
     it('verlangt eine Begründung für den einmaligen Wechsel zu linear (P5.3)', async () => {
         const user = userEvent.setup();
         setAssets(asset({method: 'degressive', degressive_rate: 3000}));
@@ -1455,5 +1500,119 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
         expect(screen.getByText(/keine Anlagen erfasst/)).toBeVisible();
+    });
+
+    /**
+     * #217/Repro: Kauf 2022, Nutzungsdauer im Bearbeiten-Dialog von 7 auf 3
+     * Jahre geändert, ausgewählt ist 2026. Der Plan endet dadurch bei 2024.
+     * Die fehlende Zeile ist kein Beleg für „abgeschrieben": die Gesamtkosten
+     * sind noch nicht aufgebraucht, die Jahresanzahl steuert nur die Höhe der
+     * möglichen Privateinlage.
+     */
+    it('deutet eine fehlende AfA-Zeile nicht als offenen Eigenbeleg oder Eingabeaufgabe (#217)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Canon 16mm',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            purchase_date: '2022-03-09',
+            useful_life_years: 3,
+            business_share: 30,
+            cost_cents: 149560,
+            years: [
+                plan({year: 2022, depreciation_cents: 40000}),
+                plan({year: 2023, depreciation_cents: 40000}),
+                plan({year: 2024, depreciation_cents: 40000}),
+            ],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = desktopTable().getByText('Canon 16mm').closest('tr') as HTMLElement;
+        expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
+        expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
+        expect(within(row).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('keine AfA-Zeile für 2026');
+        expect(within(row).getByTestId('ea-asset-remaining-cost'))
+            .toHaveTextContent(/Restkosten 295,60/);
+        expect(within(row).getByTestId('ea-asset-remaining-cost'))
+            .toHaveTextContent(/noch nicht aufgebraucht/);
+        expect(within(row).getByTestId('ea-asset-private-share-hint'))
+            .toHaveTextContent(/mögliche Privateinlage 70 %/);
+        expect(within(row).getByTestId('ea-asset-share-unavailable'))
+            .toHaveTextContent('keine AfA-Zeile für 2026');
+        expect(within(row).queryByText(/abgeschrieben/)).not.toBeInTheDocument();
+
+        // Dieselbe sachliche Einordnung in der Karte unter md.
+        const card = assetCards().getByRole('article');
+        expect(within(card).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('keine AfA-Zeile für 2026');
+        expect(within(card).getByTestId('ea-asset-share-unavailable'))
+            .toHaveTextContent('keine AfA-Zeile für 2026');
+    });
+
+    it('zeigt „Eigenbeleg offen" nur bei vorhandener Jahreszeile ohne Eigenbeleg (#217)', () => {
+        setAssets(
+            asset({
+                id: 1, name: 'Mit Zeile', scope: 'nutzungseinlage', is_nutzungseinlage: true,
+                years: [plan({scope: 'nutzungseinlage'})],
+            }),
+            asset({
+                id: 2, name: 'Ohne Zeile', scope: 'nutzungseinlage', is_nutzungseinlage: true,
+                years: [],
+            }),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const withRow = desktopTable().getByText('Mit Zeile').closest('tr') as HTMLElement;
+        const withoutRow = desktopTable().getByText('Ohne Zeile').closest('tr') as HTMLElement;
+        expect(within(withRow).getByTestId('ea-asset-status-badge')).toHaveTextContent('Eigenbeleg offen');
+        expect(within(withoutRow).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
+        expect(within(withoutRow).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('keine AfA-Zeile für 2026');
+    });
+
+    it('nennt bei Grund und Boden den sachlichen Grund statt einer offenen Aufgabe (#217)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Grundstück',
+            scope: 'business',
+            asset_kind: 'land',
+            useful_life_years: null,
+            years: [],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Grundstück').closest('tr') as HTMLElement;
+        expect(within(row).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('kein AfA-Plan – Grund und Boden');
+        expect(within(row).getByTestId('ea-asset-share-unavailable'))
+            .toHaveTextContent('kein AfA-Plan – Grund und Boden');
+        expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
+        expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
+        expect(within(row).queryByText(/Restkosten/)).not.toBeInTheDocument();
+    });
+
+    it('nennt bei privaten Gruppenmitgliedern den Gruppenanteil statt eines offenen Eigenbelegs (#217)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Gruppen-Gut',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            ea_asset_group_id: 5,
+            years: [plan({scope: 'nutzungseinlage'})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = desktopTable().getByText('Gruppen-Gut').closest('tr') as HTMLElement;
+        expect(within(row).getByTestId('ea-asset-status-hint'))
+            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+        expect(within(row).getByTestId('ea-asset-share-unavailable'))
+            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+        expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
+        expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
     });
 });
