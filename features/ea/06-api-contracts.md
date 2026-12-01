@@ -434,9 +434,15 @@ Endpunkts. Siehe
   `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert die PDF- oder
   Chiffre-Persistenz, bleiben weder Buchung noch Beleg noch Audit-Eintrag
   zurück; auditiert wird nur der vollständig persistierte Zustand.
-- `GET/POST/DELETE /ea/travel` — Reisezeilen (`year`, `month`, `receipt_no`,
+- `GET/POST/DELETE /ea/travel` — Reisezeilen (`year`, `month`, `receipt_no?`,
   Fahrzeug, Kilometer, Land, Tage, Mahlzeiten, `purpose`, `business_share`,
-  `night_receipt_no?`). `POST` berechnet serverseitig in ganzen Cent und legt
+  `night_receipt_no?`). Ohne übermittelte (oder bei leerer) `receipt_no` vergibt
+  der Server genau eine brand-weite eindeutige Nummer im A-Kreis nach D-122
+  (`A-<YYYY>-<NNN>`, auch für 2026: die Owner-Ausnahme betrifft nur den nicht
+  verbindlichen Vorschlag im Dialog). Sie wird als `receipt_no` und als
+  `trip.receipt_no` der `POST`-Antwort zurückgegeben und von Buchung und
+  Eigenbeleg übernommen; ein explizit übermittelter Wert bleibt unverändert
+  (Doppelbeleg weiterhin 422). `POST` berechnet serverseitig in ganzen Cent und legt
   nach [D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen)
   in derselben Transaktion die Ausgabenbuchung(en) mit KZ `9160` und den/die
   verschlüsselten Eigenbeleg(e) an: ohne eigenen Beleg eine Zeile für die
@@ -444,8 +450,9 @@ Endpunkts. Siehe
   für die Übernachtung. Die Belegnummer der Buchung entspricht der Reise
   (EUE-077), `external_id = travel:<id>` bzw. `travel:<id>:night` macht den
   Vorgang idempotent. `DELETE` entfernt Reise, Buchungen und Eigenbelege; der
-  Monats-Guard (D-97) gilt für beide Schreibwege. Antwort `{trip, entries,
-  documents}` beim Anlegen, `{trips, total_cents, business_cents}` beim Lesen.
+  Monats-Guard (D-97) gilt für beide Schreibwege. Antwort `{receipt_no, trip,
+  entries, documents}` beim Anlegen, `{trips, total_cents, business_cents}`
+  beim Lesen.
   Die FR-Zeile bleibt sichtbar, zählt aber nicht doppelt.
   EUE-072/071: mit `business_time_minutes` und `private_time_minutes` (ganze
   Minuten, paarweise erforderlich, zusammen > 0) leitet der Server den

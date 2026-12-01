@@ -288,7 +288,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Einkommensteuer panel with its result and the Ausfuellhilfe below it (#219): the eleven field groups, the action inside the first grid and the stale-result behaviour are all on this one tab.',
+            note: 'Einkommensteuer panel (#219): eleven inputs grouped into four fieldsets (Grundlagen, Einkommen und Lohnsteuer, Pauschalen und Arbeitszimmer, Prognosewerte), with the single "Steuer berechnen" action after all of them, a stale-result warning when inputs change, and the in-panel "Ausfüllhilfe je Kennzahl" above the separate Ausfuellhilfe panel on this tab.',
         },
         {
             name: 'ea-ust',
@@ -296,7 +296,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Umsatzsteuer panel (#220): seven fields in one grid and the Kennzahlen/Zahllast table. The EA header year selector is captured alongside it so the panel\'s fixed year can be judged in context.',
+            note: 'Umsatzsteuer panel (#220): its "Wirtschaftsjahr" line shows the cockpit year passed in from the EA header selector, the seven inputs are grouped into three fieldsets (Zeitraum, Umsatz, IG-Erwerb), and the Kennzahlen/Zahllast table warns when inputs or the year changed.',
         },
         {
             name: 'projects-board',

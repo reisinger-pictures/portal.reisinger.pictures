@@ -66,7 +66,8 @@ export function useEaTravelTrips(year: number, month?: number) {
 /**
  * `POST /ea/travel` payload. It carries the same inputs as `travel/calc`; the
  * server recomputes the row, so a stale client result can never become a
- * booking. `receipt_no` is required here (EUE-077).
+ * booking. `receipt_no` is optional: an empty or omitted number is assigned by
+ * the server when the trip is saved.
  */
 export interface EaTravelTripPayload {
     year: number;
@@ -91,14 +92,20 @@ export interface EaTravelTripPayload {
     /** EUE-081: optionale Ist-Kosten, ausschließlich ganze Cent. */
     actual_drive_cents?: number;
     actual_night_cents?: number;
-    receipt_no: string;
+    receipt_no: string | null | undefined;
     /** D-126: own receipt for the overnight part; omitted/`null` keeps it in the trip booking. */
     night_receipt_no?: string | null;
     note?: string | null;
 }
 
-export async function createEaTravelTrip(payload: EaTravelTripPayload): Promise<{trip: EaTravelTrip}> {
-    const result = await apiMutate<{trip: EaTravelTrip}>('/api/management/ea/travel', 'POST', payload);
+/** `POST /ea/travel` answer: the assigned number is returned at both levels. */
+export interface EaTravelSaveResponse {
+    trip: EaTravelTrip;
+    receipt_no?: string | null;
+}
+
+export async function createEaTravelTrip(payload: EaTravelTripPayload): Promise<EaTravelSaveResponse> {
+    const result = await apiMutate<EaTravelSaveResponse>('/api/management/ea/travel', 'POST', payload);
     await revalidateEa();
     return result;
 }

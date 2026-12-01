@@ -1,11 +1,16 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
-import { revalidateEa, updateEaEntry, useEaReference, type EaEntry, type EaEntryPayload } from '../../../logic/useEa';
+import {
+    deleteEaDocument, eaDocumentPreviewUrl, revalidateEa, updateEaEntry, uploadEaDocument,
+    useEaDocuments, useEaReference,
+    type EaDocument, type EaEntry, type EaEntryPayload,
+} from '../../../logic/useEa';
+import { isImageDocument } from './eaDocumentPreview';
 
 interface Props {
     entry: EaEntry;
@@ -116,6 +121,23 @@ const readServerError = (cause: unknown, fallback: string): string => {
 };
 
 /**
+ * #233: `ea_entries` has no document foreign key; the backend projects the link
+ * read-only via the receipt number (`linked_entry_ids`). Prefer that projection
+ * and fall back to receipt number + month for payloads without it. When several
+ * receipts carry the same number, the newest one is the relevant preview.
+ */
+const linkedDocument = (documents: EaDocument[] | undefined, entry: EaEntry): EaDocument | null => {
+    if (documents === undefined || entry.receipt_no === null) return null;
+    const receiptNo = entry.receipt_no.trim();
+    if (receiptNo === '') return null;
+    const matches = documents
+        .filter((document) => document.linked_entry_ids.includes(entry.id)
+            || (document.receipt_no?.trim() === receiptNo && document.month === entry.month))
+        .sort((left, right) => right.id - left.id);
+    return matches[0] ?? null;
+};
+
+/**
  * #93 / D-95: editing is a context dialog on the existing record, not a generic
  * booking mask. The direction is fixed by the entry that opened it; only the
  * fields the server validates can change.
@@ -125,7 +147,15 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // #233: Die Belegänderung gehört zum selben Speichern wie die Buchung.
+    // Erst beim Speichern werden Datei und/oder Entfernen wirksam.
+    const [receiptFile, setReceiptFile] = useState<File | null>(null);
+    const [removeReceipt, setRemoveReceipt] = useState(false);
+    const receiptInputId = useId();
+    const receiptInputRef = useRef<HTMLInputElement>(null);
     const {data: reference} = useEaReference();
+    const {data: documentsData} = useEaDocuments(entry.year);
+    const currentDocument = linkedDocument(documentsData?.documents, entry);
     const editSchema = createEditSchema();
 
     const kinds = entry.direction === 'income'
@@ -188,6 +218,26 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         setValue('category', kindTypeValue, {shouldValidate: true, shouldDirty: true});
     };
 
+    // #233: eine neue Datei ersetzt eine markierte Entfernung und umgekehrt —
+    // nie werden beide Operationen für denselben Speichervorgang gemeldet.
+    const chooseReceiptFile = (file: File | null) => {
+        setReceiptFile(file);
+        if (file !== null) setRemoveReceipt(false);
+    };
+
+    const clearReceiptFile = () => {
+        setReceiptFile(null);
+        if (receiptInputRef.current !== null) receiptInputRef.current.value = '';
+    };
+
+    const toggleRemoveReceipt = (checked: boolean) => {
+        setRemoveReceipt(checked);
+        if (checked) clearReceiptFile();
+    };
+
+    const receiptNoValue = useWatch({control, name: 'receiptNo'}) ?? '';
+    const receiptNumberChanged = receiptNoValue.trim() !== (entry.receipt_no ?? '').trim();
+
     const submit = async (values: EditFormValues) => {
         if (isSaving) return;
         const amountCents = amountCentsOrNull(values.amountEuro);
@@ -219,7 +269,29 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         setIsSaving(true);
         setSaveError(null);
 
+        // #233: ein Klick speichert Buchung und Belegänderung. Der neue Beleg
+        // wird zuerst geschrieben — mit der Belegnummer und dem Monat aus dem
+        // Formular — damit eine gespeicherte Nummer nie ohne zugehörigen Beleg
+        // zurückbleibt. Danach weicht der alte Beleg, wenn er ersetzt oder
+        // ausdrücklich entfernt wird. Scheitert ein Belegschritt, wird die
+        // Buchung nicht angefasst und der Servergrund angezeigt.
+        let documentStep = false;
         try {
+            if (receiptFile !== null) {
+                documentStep = true;
+                const month = Number(values.date.slice(5, 7));
+                await uploadEaDocument({
+                    file: receiptFile,
+                    year: entry.year,
+                    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : entry.month,
+                    receipt_no: values.receiptNo.trim(),
+                });
+            }
+            if (currentDocument !== null && (removeReceipt || receiptFile !== null)) {
+                documentStep = true;
+                await deleteEaDocument(currentDocument.id);
+            }
+            documentStep = false;
             await updateEaEntry(entry.id, payload);
             // The written entry feeds the journal, the summary and the month
             // view; a failed refetch must not turn a successful save into an error.
@@ -228,7 +300,9 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         } catch (cause) {
             setSaveError(readServerError(
                 cause,
-                t`Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten.`,
+                documentStep
+                    ? t`Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut.`
+                    : t`Die Buchung konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und den Betriebsanteil in 5-%-Schritten.`,
             ));
         } finally {
             setIsSaving(false);
@@ -236,14 +310,20 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     };
 
     const directionLabel = entry.direction === 'income' ? t`Einnahme` : t`Ausgabe`;
+    // Lingui-Makros brauchen eine einfache Variable, keinen Property-Zugriff.
+    const currentDocumentName = currentDocument?.original_name ?? '';
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-entry-edit-dialog"
                  className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
+                {/* #234: kein `flex-wrap` — der Schließen-Button bleibt dauerhaft
+                    oben rechts und bricht nicht als verwaistes Icon in die
+                    Feldfläche um. Es gibt genau diese eine Verwerfen-Aktion
+                    („Abbrechen" in der Fußzeile entfällt: gleiche Wirkung). */}
+                <div className="flex items-start justify-between gap-3" data-testid="ea-entry-edit-header">
+                    <div className="min-w-0 flex-1">
                         <h2 id={titleId} className="text-xl font-semibold">
                             {entry.direction === 'income' ? <Trans>Einnahme bearbeiten</Trans> : <Trans>Ausgabe bearbeiten</Trans>}
                         </h2>
@@ -251,11 +331,13 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             <Trans>Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden.</Trans>
                         </p>
                     </div>
-                    {/* #157: eine beschriftete Verwerfen-Aktion (Fußzeile) genügt;
-                        die Ecke bleibt als reines Icon mit Namen für Screenreader. */}
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={onClose}
                         aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
+                             className="h-4 w-4" aria-hidden="true">
+                            <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/>
+                        </svg>
+                        <span><Trans>Schließen</Trans></span>
                     </button>
                 </div>
 
@@ -344,6 +426,67 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                         </span>
                         {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
                     </label>
+                    {/* #233: Vorschau, Austausch und Entfernen des Belegs gehören
+                        zur selben Operation wie das Speichern der Buchung. */}
+                    <section className="rounded-box border border-base-300 p-3 md:col-span-2"
+                             aria-label={t`Beleg`} data-testid="ea-entry-receipt-section">
+                        <h3 className="font-semibold"><Trans>Beleg</Trans></h3>
+                        {currentDocument === null ? (
+                            <p className="text-sm opacity-70 mt-1">
+                                <Trans>Für diese Buchung ist kein Beleg hinterlegt.</Trans>
+                            </p>
+                        ) : removeReceipt ? (
+                            <p className="text-sm mt-1" role="status">
+                                <Trans>Der aktuelle Beleg wird beim Speichern entfernt.</Trans>
+                            </p>
+                        ) : (
+                            <div className="mt-2">
+                                {isImageDocument(currentDocument) ? (
+                                    <img src={eaDocumentPreviewUrl(currentDocument.id)}
+                                         alt={t`Belegvorschau ${currentDocumentName}`}
+                                         className="max-h-48 w-full rounded-box border border-base-300 object-contain"/>
+                                ) : (
+                                    <iframe src={eaDocumentPreviewUrl(currentDocument.id)}
+                                            title={t`Vorschau ${currentDocumentName}`}
+                                            className="h-48 w-full rounded-box border border-base-300"/>
+                                )}
+                                <p className="text-xs opacity-70 mt-1">{currentDocument.original_name}</p>
+                            </div>
+                        )}
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <input ref={receiptInputRef} id={receiptInputId} type="file"
+                                   accept=".pdf,image/png,image/jpeg" className="peer sr-only"
+                                   onChange={(event) => chooseReceiptFile(event.target.files?.[0] ?? null)}/>
+                            <label htmlFor={receiptInputId}
+                                   className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                                <Trans>Beleg auswählen</Trans>
+                            </label>
+                            {receiptFile !== null && (
+                                <>
+                                    <span className="text-xs opacity-70" aria-live="polite">{receiptFile.name}</span>
+                                    <button type="button" className="btn btn-ghost btn-xs" onClick={clearReceiptFile}>
+                                        <Trans>Auswahl entfernen</Trans>
+                                    </button>
+                                </>
+                            )}
+                            {currentDocument !== null && (
+                                <label className="label cursor-pointer justify-start gap-2">
+                                    <input type="checkbox" className="checkbox checkbox-sm"
+                                           checked={removeReceipt}
+                                           onChange={(event) => toggleRemoveReceipt(event.target.checked)}/>
+                                    <span className="text-sm"><Trans>Aktuellen Beleg entfernen</Trans></span>
+                                </label>
+                            )}
+                        </div>
+                        {currentDocument !== null && receiptNumberChanged && receiptFile === null && (
+                            <p className="text-xs text-warning-strong mt-2" role="status">
+                                <Trans>Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer.</Trans>
+                            </p>
+                        )}
+                        <p className="text-xs opacity-70 mt-2">
+                            <Trans>Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern" wirksam.</Trans>
+                        </p>
+                    </section>
                     <label className="form-control">
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>
                         <select className="select select-bordered" {...register('paymentMethod')}>
@@ -384,10 +527,9 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                         <div className="alert alert-error text-sm md:col-span-2" role="alert"><span>{saveError}</span></div>
                     )}
 
+                    {/* #234: nur die Kopfzeile schließt den Dialog. „Abbrechen"
+                        unten hatte dieselbe Wirkung ohne Unterschied. */}
                     <div className="flex justify-end gap-2 md:col-span-2">
-                        <button type="button" className="btn btn-outline" onClick={onClose} disabled={isSaving}>
-                            <Trans>Abbrechen</Trans>
-                        </button>
                         <button type="submit" className="btn btn-primary"
                             disabled={!isValid || isSaving}>
                             <Trans>Buchung speichern</Trans>

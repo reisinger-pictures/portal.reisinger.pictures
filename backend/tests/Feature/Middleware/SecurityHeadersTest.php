@@ -12,9 +12,15 @@ class SecurityHeadersTest extends TestCase
         $response = $this->getJson('/up');
 
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
-        // SAMEORIGIN still blocks third-party framing; the portal's own SPA
-        // needs same-origin framing for its EA document/PDF previews.
-        $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+
+        // Boundary: this proves the BACKEND emits exactly one SAMEORIGIN header.
+        // The second header in the production incident was added by Caddy at the
+        // edge, so this PHPUnit test cannot detect that conflict; the static
+        // check in scripts/check-csp-policy.sh covers the edge declaration.
+        $frameOptions = $response->headers->all('X-Frame-Options');
+        $this->assertCount(1, $frameOptions, 'The backend must emit exactly one X-Frame-Options header.');
+        $this->assertSame('SAMEORIGIN', $frameOptions[0]);
+
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     }
 }

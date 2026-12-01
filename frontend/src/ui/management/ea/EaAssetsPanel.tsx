@@ -337,15 +337,17 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg }
     return (
         <>
             {showPlanHint ? (
-                <span className="block text-xs opacity-70" data-testid="ea-asset-status-hint">
+                // #101/#217: the factual hints stay within the badge's width;
+                // the table has a fixed width budget at 864 px.
+                <span className="block max-w-24 break-words text-xs opacity-70" data-testid="ea-asset-status-hint">
                     {statusHint}
                     {remaining > 0 && gap !== 'land' && (
-                        <span className="block" data-testid="ea-asset-remaining-cost">
+                        <span className="block break-words" data-testid="ea-asset-remaining-cost">
                             <Trans>Restkosten {remainingText} noch nicht aufgebraucht</Trans>
                         </span>
                     )}
                     {istNutzungseinlage && gap !== 'land' && (
-                        <span className="block" data-testid="ea-asset-private-share-hint">
+                        <span className="block break-words" data-testid="ea-asset-private-share-hint">
                             <Trans>mögliche Privateinlage {privateShareText}</Trans>
                         </span>
                     )}
@@ -1130,7 +1132,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                         )}
                                                     </>
                                                 ) : (
-                                                    <span className="text-xs opacity-70" title={shareUnavailable}
+                                                    <span className="block max-w-24 break-words text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
                                                         {shareGap === 'booked'
                                                             ? <Trans>nicht simulierbar</Trans>
@@ -1282,7 +1284,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                         )}
                                                     </span>
                                                 ) : (
-                                                    <span className="text-xs opacity-70" title={shareUnavailable}
+                                                    <span className="block max-w-24 break-words text-xs opacity-70" title={shareUnavailable}
                                                         data-testid="ea-asset-share-unavailable">
                                                         {shareGap === 'booked'
                                                             ? <Trans>nicht simulierbar</Trans>

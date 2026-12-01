@@ -231,29 +231,38 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.queryByTestId('ea-travel-private-hint')).not.toBeInTheDocument();
     });
 
-    it('begründet den gesperrten Speichern-Button ohne Sofortfehler an der Belegnummer (#212)', async () => {
+    it('erlaubt das Speichern ohne Belegnummer und zeigt die vom Server vergebene Nummer (#212)', async () => {
         const user = userEvent.setup();
+        vi.mocked(createEaTravelTrip).mockResolvedValueOnce({
+            trip: savedTrip({receipt_no: null}),
+            receipt_no: 'A-2026-001',
+        });
         renderPanel([]);
 
         await calculate(user);
 
         const saveButton = screen.getByRole('button', {name: 'Reise speichern'});
-        expect(saveButton).toBeDisabled();
-        expect(screen.queryByTestId('ea-travel-receipt-error')).not.toBeInTheDocument();
-        expect(screen.getByTestId('ea-travel-receipt-hint')).toBeVisible();
-        expect(screen.getByTestId('ea-travel-save-blocker'))
-            .toHaveTextContent('Bitte eine Belegnummer angeben.');
-
-        await user.type(screen.getByLabelText(/Belegnummer/), 'RE-2026-3');
-
-        expect(screen.queryByTestId('ea-travel-save-blocker')).not.toBeInTheDocument();
         expect(saveButton).toBeEnabled();
-        expect(createEaTravelTrip).not.toHaveBeenCalled();
+        expect(screen.queryByText('Bitte eine Belegnummer angeben.')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-travel-receipt-hint'))
+            .toHaveTextContent('Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.');
+        expect(screen.queryByTestId('ea-travel-save-blocker')).not.toBeInTheDocument();
+
+        await user.click(saveButton);
+
+        expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
+            receipt_no: null,
+        }));
+        expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: A-2026-001.')).toBeVisible();
     });
 
     it('speichert die geprüfte Reise mit Belegnummer und aktualisiert die Liste', async () => {
         const user = userEvent.setup();
         const mutate = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(createEaTravelTrip).mockResolvedValueOnce({
+            trip: savedTrip({receipt_no: 'RE-2026-3'}),
+            receipt_no: 'RE-2026-3',
+        });
         renderPanel([], mutate);
 
         await calculate(user);
@@ -269,7 +278,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
             purpose: 'Geschäftlich',
             receipt_no: 'RE-2026-3',
         }));
-        expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
+        expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: RE-2026-3.')).toBeVisible();
         expect(mutate).toHaveBeenCalled();
     });
 
@@ -306,7 +315,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
             receipt_no: 'RE-2026-3',
             night_receipt_no: 'RE-HOTEL-3',
         }));
-        expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
+        expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: RE-1.')).toBeVisible();
     });
 
     it('verlangt für die Übernachtung eine andere Belegnummer als für die Reise (#97)', async () => {
@@ -358,7 +367,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
             receipt_no: 'RE-2026-3',
             night_receipt_no: null,
         }));
-        expect(await screen.findByText('Reise gespeichert und gebucht.')).toBeVisible();
+        expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: RE-1.')).toBeVisible();
     });
 
     it('listet gespeicherte Reisen und löscht sie nach dem gestalteten Dialog (#209)', async () => {
@@ -691,7 +700,8 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         await calculate(user);
 
         expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
-        expect(screen.getByTestId('ea-travel-save-blocker')).toHaveTextContent('Belegnummer');
+        expect(screen.queryByTestId('ea-travel-save-blocker')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeEnabled();
     });
 
     it('zeigt den Gesamtbetrag zusätzlich zum betrieblichen Anteil (#212)', async () => {

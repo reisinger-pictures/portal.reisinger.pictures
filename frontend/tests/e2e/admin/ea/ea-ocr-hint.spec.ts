@@ -86,6 +86,9 @@ test.describe('EAR Belege — OCR-Analyse (#54, #160, #183)', () => {
             response.request().method() === 'POST'
             && response.url().endsWith(`/api/management/ea/documents/${documentId}/ocr`));
         await row.getByRole('button', { name: 'OCR-Hinweise' }).click();
+        // #228: der Klick muss sofort sichtbar antworten — der Dialog öffnet
+        // sich vor der Antwort, die kompakte Zeile bleibt zusätzlich erhalten.
+        await expect(main.getByRole('dialog', { name: /^OCR-Hinweise: / })).toBeVisible();
         const ocrResponse = await ocr;
         expect(ocrResponse.status()).toBe(200);
         const ocrBody = await ocrResponse.json() as {

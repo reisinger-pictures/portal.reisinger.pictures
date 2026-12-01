@@ -227,8 +227,12 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(row).toBeVisible({ timeout: 20_000 });
         // UX-A07: ohne Zeile für 2026 ist kein Eigenbeleg offen — der sachliche
         // Hinweis nennt die fehlende AfA-Zeile und die mögliche Privateinlage.
-        await expect(row.getByText('keine AfA-Zeile für 2026')).toBeVisible();
-        await expect(row.getByText(/mögliche Privateinlage 75 %/)).toBeVisible();
+        // Der sachliche Grund steht am Anteilsfeld UND im Status — beide sind
+        // gewollt. Die Prüfung bleibt auf die Statuszelle scoped, damit der
+        // locator eindeutig ist (D-10: <main> + eigene Zeile + eigene Zelle).
+        const status = row.getByTestId('ea-asset-status');
+        await expect(status.getByText('keine AfA-Zeile für 2026')).toBeVisible();
+        await expect(status.getByText(/mögliche Privateinlage 75 %/)).toBeVisible();
 
         const carryOver = page.waitForResponse((response) =>
             response.request().method() === 'POST'

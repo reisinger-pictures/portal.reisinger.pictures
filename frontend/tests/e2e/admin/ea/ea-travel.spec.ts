@@ -63,11 +63,11 @@ test.describe('Reisekosten speichern (D-99)', () => {
         await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
         await expect(main.getByTestId('ea-travel-stale')).toHaveCount(0);
 
-        // #212: no red pre-touched error on the receipt field; the disabled
-        // save button names the missing input instead.
-        await expect(saveButton).toBeDisabled();
-        await expect(main.getByTestId('ea-travel-save-blocker')).toContainText('Belegnummer');
-        await expect(main.getByTestId('ea-travel-receipt-error')).toHaveCount(0);
+        // #212: no red pre-touched error on the receipt field. An empty number
+        // is allowed; the server assigns one when the trip is saved.
+        await expect(saveButton).toBeEnabled();
+        await expect(main.getByTestId('ea-travel-save-blocker')).toHaveCount(0);
+        await expect(main.getByTestId('ea-travel-receipt-hint')).toContainText('vergibt der Server beim Speichern');
 
         const receiptNo = `E2E-${Date.now()}`;
         await main.getByLabel('Belegnummer', {exact: true}).fill(receiptNo);

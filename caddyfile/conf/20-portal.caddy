@@ -1,0 +1,6 @@
+# Repository-side contract mirror of the edge's X-Frame-Options directive.
+# The authoritative Caddyfile lives in proxy-stack on the host; this file is
+# read by scripts/check-csp-policy.sh (no ssh needed) to catch edge drift.
+# The plain `header` form is required: appending (`header +`) would add a
+# second header to responses that already carry the backend's SAMEORIGIN.
+header X-Frame-Options SAMEORIGIN

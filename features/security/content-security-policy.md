@@ -25,7 +25,7 @@ The authoritative copy is [`deployment/content-security-policy.txt`](../../deplo
 | `img-src 'self' data: https:` | `data:` for the generated previews (the watermark preview is a `data:` URI). The galleries deliver same-origin via `/api/media/…` (`backend/app/Models/Photo.php:177`), so the `https:` allowance has **no consumer in the code** — it is a leftover that the portal does not need and does not use. |
 | `font-src 'self'` | The portal serves its own fonts; no third-party font host. |
 | `connect-src 'self' https://challenges.cloudflare.com` | Every API call is same-origin, including the Mollie checkout create and the return-page status read. The Cloudflare origin is the challenge's own network traffic. No browser code talks to a payment provider directly any more. |
-| `frame-src 'self' https://challenges.cloudflare.com` | The Turnstile frame and the portal's own same-origin EA document/PDF previews. The Stripe card iframe and its 3DS/SCA frames are gone with the frontend integration. `X-Frame-Options` is `SAMEORIGIN` at the edge (`20-portal.caddy`) and on API responses (`SetSecurityHeaders`): `DENY` also blocked the portal's own previews, while `SAMEORIGIN` still prevents third-party framing. |
+| `frame-src 'self' https://challenges.cloudflare.com` | The Turnstile frame and the portal's own same-origin EA document/PDF previews. The Stripe card iframe and its 3DS/SCA frames are gone with the frontend integration. Preview responses carry exactly one `X-Frame-Options: SAMEORIGIN`: the backend sets it with `HeaderBag::set()` (`SetSecurityHeaders`), which replaces any earlier value, and the edge fragment (`caddyfile/conf/20-portal.caddy`) declares `header X-Frame-Options SAMEORIGIN` without the appending `+`. Conflicting values make the browser fall back to `DENY`, which blocks the portal's own previews; `SAMEORIGIN` still prevents third-party framing. |
 | `object-src 'none'` | No plugins, no `<object>`, no `<embed>`. |
 | `base-uri 'self'` | A `<base>` tag may not redirect the relative URLs. |
 | `form-action 'self'` | Forms may only post to the portal's own origin — no form-action hijacking into a third party. |
@@ -96,3 +96,20 @@ The mirror can drift from the host. One command proves they still agree:
 It reads the policy from the host (the Caddy container's `Caddyfile` plus all `conf/*.caddy` fragments imported by `import conf/*.caddy`) and compares it with `deployment/content-security-policy.txt`. Since 2026-11 the page policy lives in a fragment, not in the main `Caddyfile`; a separate snippet fragment declares `frame-ancestors 'none'`. The check therefore compares the mirror against the whole set of declared CSP headers (order-independent). Exit 0 means the mirror is among them; exit 1 means the host serves no matching policy — then the mirror is updated here (and the change is reviewed like any other contract change).
 
 The check follows the same pattern as [`check-license-pricing.sh`](../../scripts/check-license-pricing.sh) and [`check-seeded-settings.sh`](../../scripts/check-seeded-settings.sh): it runs from the checkout against the host, it needs no secret, and it is read-only.
+
+The same command also checks the edge's `X-Frame-Options` contract against the local fragment: exactly one `header X-Frame-Options SAMEORIGIN`, no `DENY` and no appending `header +`. That part needs no ssh, so `./scripts/check-csp-policy.sh --local-only` runs in CI without host access; the CSP comparison itself still reads the host. The fragment in this repository is a readable contract mirror, not the deployed config: the Caddy volume of `proxy-stack` stays authoritative, and a change to the edge header must be applied there too.
+
+## Manual check of the preview flow
+
+The E2E servers are the backend and Vite only, with no Caddy in front, so a browser test there cannot produce the edge header. The rendered preview is therefore verified on production:
+
+1. Open `https://portal.reisinger.pictures/steuern?bereich=belege&jahr=2026&monat=12` and choose "Vorschau" for `SVS Vorschreibung 2026 Q4.pdf`. The dialog renders the PDF and the console contains no `Refused to display … in a frame` entry.
+2. Read the response headers (or use DevTools → Network → the preview request → Response Headers):
+
+   ```sh
+   curl -sS -D - -o /dev/null -b '<session-cookie>' \
+     'https://portal.reisinger.pictures/api/management/ea/documents/42/preview' \
+     | grep -i '^x-frame-options:'
+   ```
+
+   Expected: exactly one line, `x-frame-options: SAMEORIGIN`.

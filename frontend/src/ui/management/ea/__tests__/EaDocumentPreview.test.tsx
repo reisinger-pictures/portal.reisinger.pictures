@@ -58,10 +58,17 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
         const user = userEvent.setup();
         const row = renderDocuments([baseDocument()]);
 
-        // The download stays a separate, clearly named action.
-        expect(within(row).getByRole('link', {name: 'Öffnen'}))
-            .toHaveAttribute('href', '/api/management/ea/documents/42/download');
-        expect(within(row).getByRole('button', {name: 'Vorschau'})).toBeVisible();
+        // #232: the download is a clearly named link with an external-link
+        // icon; the preview stays a visually distinct dialog button.
+        const openLink = within(row).getByRole('link', {name: 'Dokument öffnen'});
+        expect(openLink).toHaveAttribute('href', '/api/management/ea/documents/42/download');
+        expect(within(openLink).getByText('Öffnen')).toBeVisible();
+        expect(openLink.querySelector('span.iconify.mdi--open-in-new'))
+            .toHaveAttribute('aria-hidden', 'true');
+
+        const previewButton = within(row).getByRole('button', {name: 'Vorschau'});
+        expect(previewButton).toBeVisible();
+        expect(previewButton.querySelector('span.iconify')).toBeNull();
 
         await user.click(within(row).getByRole('button', {name: 'Vorschau'}));
 

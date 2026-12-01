@@ -239,4 +239,56 @@ describe('BrandSettingsCard', () => {
         // The persisted overlay — not the effective value — hydrates the select.
         expect(within(card).getByRole('combobox', { name: 'Preisstrategie' })).toHaveValue('volume_licensing');
     });
+
+    it('gliedert die Felder in sechs benannte Abschnitte mit je einem Desktop-Grid', () => {
+        renderWithProviders(<BrandSettingsCard />);
+        const card = openBrandSection();
+        const form = card.querySelector('form') as HTMLFormElement;
+
+        const sections = [
+            ['Identität', 'brand-settings-section-identitaet', ['name', 'portal_name']],
+            ['Kontakt', 'brand-settings-section-kontakt', ['from_name', 'from_address', 'accounting_email']],
+            ['URLs', 'brand-settings-section-urls', ['impressum_url', 'frontend_url']],
+            ['Farben', 'brand-settings-section-farben', ['primary_color', 'secondary_color']],
+            ['Features', 'brand-settings-section-features', ['features.orgs']],
+            ['Preise', 'brand-settings-section-preise', ['pricing_strategy']],
+        ] as const;
+
+        const groups = within(form).getAllByRole('group');
+        expect(groups.map((group) => group.querySelector('legend')?.textContent)).toEqual(
+            sections.map(([legend]) => legend)
+        );
+
+        for (const [legend, testId, names] of sections) {
+            const section = within(form).getByRole('group', { name: legend });
+            expect(section).toBe(screen.getByTestId(testId));
+            expect(section.querySelector('legend')).toHaveTextContent(legend);
+            expect(
+                Array.from(section.querySelectorAll('input, select')).map((field) => field.getAttribute('name'))
+            ).toEqual(names);
+            expect(section.querySelector('.grid')).toHaveClass('grid-cols-1', 'md:grid-cols-2');
+        }
+    });
+
+    it('behält alle elf Felder mit ihren Namen in der ursprünglichen Reihenfolge', () => {
+        renderWithProviders(<BrandSettingsCard />);
+        const card = openBrandSection();
+        const form = card.querySelector('form') as HTMLFormElement;
+
+        expect(
+            Array.from(form.querySelectorAll('input, select')).map((field) => field.getAttribute('name'))
+        ).toEqual([
+            'name',
+            'portal_name',
+            'from_name',
+            'from_address',
+            'accounting_email',
+            'impressum_url',
+            'frontend_url',
+            'primary_color',
+            'secondary_color',
+            'features.orgs',
+            'pricing_strategy',
+        ]);
+    });
 });

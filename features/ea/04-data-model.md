@@ -217,9 +217,11 @@ nicht die Anlagegüter, ihre AfA-Pläne oder Buchungen.
 
 **Schema.** `ea_travel_trips` (V067) erhält `receipt_no` (64), `start_km` und
 `end_km` (bigint), `purpose` (32) und `e1a_code` (8) — alle nullable. Die
-Belegnummer ist für neue Reisen Pflicht (EUE-077) und brand-weit eindeutig;
-weil eine Zeile im Portal genau eine Reise ist, ist eine Wiederverwendung für
-eine andere Reise ein Fehler. Dieselbe Belegnummer mehrerer Zeilen einer
+Die Belegnummer ist optional; fehlt sie, vergibt `EaTravelController::store()`
+eine brand-weit eindeutige Nummer im A-Kreis (`A-<Jahr>-<Nummer>`, D-122), die
+in der Antwort zurückgegeben wird (#212). Übermittelte Werte sind brand-weit
+eindeutig (EUE-077); weil eine Zeile im Portal genau eine Reise ist, ist eine
+Wiederverwendung für eine andere Reise ein Fehler. Dieselbe Belegnummer mehrerer Zeilen einer
 zusammengehörigen Reise gibt es im Portal nicht. Nach EUE-067 wird entweder
 die Distanz (`kilometres`) **oder** ein Start-/Endkilometerstand angegeben,
 nie beides; der Endstand muss größer sein. Die gefahrene Distanz wird

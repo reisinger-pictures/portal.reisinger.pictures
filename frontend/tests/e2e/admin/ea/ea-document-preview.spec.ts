@@ -104,9 +104,12 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             await expect(pdfRow).toBeVisible();
             await expect(imageRow).toBeVisible();
 
-            // (1) PDF: "Vorschau" opens a same-origin iframe, "Öffnen" stays a download.
-            await expect(pdfRow.getByRole('link', {name: 'Öffnen'}))
-                .toHaveAttribute('href', `/api/management/ea/documents/${pdf.id}/download`);
+            // (1) PDF: "Vorschau" opens a same-origin iframe, "Öffnen" stays a
+            // clearly named download link with a visible external-link icon (#232).
+            const openLink = pdfRow.getByRole('link', {name: 'Dokument öffnen'});
+            await expect(openLink).toHaveAttribute('href', `/api/management/ea/documents/${pdf.id}/download`);
+            await expect(openLink.locator('span.iconify.mdi--open-in-new'))
+                .toHaveAttribute('aria-hidden', 'true');
             await pdfRow.getByRole('button', {name: 'Vorschau'}).click();
             const pdfDialog = main.getByRole('dialog', {name: `Vorschau: ${pdfName}`});
             await expect(pdfDialog).toBeVisible();
@@ -140,4 +143,65 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             expect(download.status()).toBe(200);
             expect(download.headers()['content-disposition'] ?? '').toContain('attachment');
         });
+
+    /** #229: the same flow runs once per configured viewport. */
+    async function assertScrollAffordance(page: Page) {
+        const headers = await login(page);
+        const document = await upload(page, headers,
+            `Beleg-Tabelle-${Date.now()}.png`, 'image/png', PNG);
+        const main = await openBelege(page);
+        const row = main.getByTestId(`ea-document-row-${document.id}`);
+        await expect(row).toBeVisible({timeout: 30_000});
+
+        await expect(main.getByTestId('ea-documents-scroll-hint')).toBeVisible();
+        const wrapper = main.getByTestId('ea-documents-table-scroll');
+        await expect(wrapper).toHaveClass(/overflow-x-auto/);
+        const geometry = await wrapper.evaluate((element) => ({
+            right: element.getBoundingClientRect().right,
+            viewport: window.innerWidth,
+        }));
+        expect(geometry.right, 'Tabelle darf das Seiten-Layout nicht horizontal überlaufen')
+            .toBeLessThanOrEqual(geometry.viewport + 1);
+
+        const preview = row.getByRole('button', {name: 'Vorschau'});
+        const open = row.getByRole('link', {name: 'Dokument öffnen'});
+        const ocr = row.getByRole('button', {name: 'OCR-Hinweise'});
+        const remove = row.getByRole('button', {name: 'Entfernen'});
+        for (const action of [preview, open, ocr, remove]) {
+            await action.scrollIntoViewIfNeeded();
+            await expect(action).toBeVisible();
+            await expect(action).toBeEnabled();
+        }
+
+        // Nur die nicht-destruktiven Aktionen werden tatsächlich ausgelöst.
+        await preview.click();
+        const previewDialog = main.getByRole('dialog', {name: `Vorschau: ${document.original_name}`});
+        await expect(previewDialog).toBeVisible();
+        await previewDialog.getByRole('button', {name: 'Schließen'}).click();
+        await expect(previewDialog).toHaveCount(0);
+
+        await ocr.click();
+        const ocrDialog = main.getByRole('dialog', {name: `OCR-Hinweise: ${document.original_name}`});
+        await expect(ocrDialog).toBeVisible();
+        await ocrDialog.getByRole('button', {name: 'Schließen'}).click();
+        await expect(ocrDialog).toHaveCount(0);
+    }
+
+    test.describe('Desktop', () => {
+        test.use({viewport: {width: 1280, height: 800}});
+
+        test('Scroll-Hinweis und alle Aktionen erreichbar (#229)',
+            {tag: ['@regression']}, async ({page}) => {
+                await assertScrollAffordance(page);
+            });
+    });
+
+    test.describe('Mobil', () => {
+        test.use({viewport: {width: 390, height: 844}});
+
+        test('Scroll-Hinweis und alle Aktionen erreichbar (#229)',
+            {tag: ['@regression', '@mobile']}, async ({page}) => {
+                await assertScrollAffordance(page);
+            });
+    });
 });

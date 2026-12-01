@@ -88,8 +88,8 @@ const createTravelSchema = () => z.object({
         t`Tatsächliche Nächtigungskosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben`),
     // #127: private trips are persisted with purpose = Privat and 0 % share.
     purpose: z.enum(['Geschäftlich', 'Privat']),
-    // EUE-077: required at save time; the maximum is validated here, the
-    // non-empty check drives the disabled save button and the inline message.
+    // EUE-077: optional at save time — an empty number is assigned by the
+    // server. Only the maximum is validated here.
     receiptNo: z.string().max(64, t`Die Belegnummer darf höchstens 64 Zeichen lang sein`),
     // D-126: the overnight part may carry its own receipt and then becomes its
     // own booking/eigenbeleg. Without the toggle it stays part of the trip.
@@ -211,7 +211,6 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
             ? t`Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt.`
             : t`Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster.`;
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
-    const receiptNoValid = receiptNo.trim() !== '';
     const nightReceiptValid = !nightOwnReceipt
         || (nightReceiptNo.trim() !== '' && nightReceiptNo.trim() !== receiptNo.trim());
     // #142: EUE-070 caps the day allowance at five days and the night
@@ -222,10 +221,11 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         : daysCount > 5
             ? t`5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt.`
             : t`5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten.`;
-    // The calculate button needs the trip facts, the save button additionally
-    // a receipt number and a calculation that still matches the inputs (#212).
+    // The calculate button needs the trip facts; the save button additionally
+    // a calculation that still matches the inputs (#212). A missing receipt
+    // number is no blocker — the server assigns one when saving.
     const canCalculate = isValid && vehicle !== '' && !vehicleUnknown;
-    const canSave = canCalculate && receiptNoValid && nightReceiptValid && !isStale;
+    const canSave = canCalculate && nightReceiptValid && !isStale;
 
     // #212: a disabled button names the field or condition that blocks it.
     // The labels are the German labels of the corresponding controls.
@@ -261,7 +261,6 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     ];
     const saveBlockers = [
         ...(isStale ? [t`Ergebnis veraltet: bitte neu berechnen.`] : []),
-        ...(!receiptNoValid ? [t`Bitte eine Belegnummer angeben.`] : []),
         ...(!nightReceiptValid ? [t`Bitte eine eigene Belegnummer für die Übernachtung angeben.`] : []),
         ...invalidFields.map(fieldBlocker),
     ];
@@ -356,9 +355,9 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         setSaveMessage(null);
 
         try {
-            await createEaTravelTrip({
+            const response = await createEaTravelTrip({
                 ...travelInput(values),
-                receipt_no: values.receiptNo.trim(),
+                receipt_no: values.receiptNo.trim() || null,
                 // Only send the overnight receipt when the shown calculation
                 // actually has a night part and the toggle is set. A stale
                 // form value from an earlier calculation must not reach the
@@ -372,7 +371,9 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
             resetField('receiptNo');
             resetField('nightReceiptNo');
             resetField('nightOwnReceipt');
-            setSaveMessage(t`Reise gespeichert und gebucht.`);
+            // The number comes from the save response — never invent one here.
+            const savedReceiptNo = response.trip.receipt_no ?? response.receipt_no ?? '';
+            setSaveMessage(t`Reise gespeichert und gebucht. Belegnummer: ${savedReceiptNo}.`);
             await trips.mutate();
         } catch {
             setSaveError(t`Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer – sie darf nur einmal vergeben sein – und versuchen Sie es erneut.`);
@@ -773,11 +774,11 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                                 {...register('receiptNo')}
                                             />
                                         </label>
-                                        {/* #212: no pre-touched red error. An empty
-                                            number is explained at the disabled
-                                            save button instead. */}
+                                        {/* #212: no pre-touched red error. An
+                                            empty number is allowed; the hint
+                                            explains the server assignment. */}
                                         <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
-                                            <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg.</Trans>
+                                            <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
                                         </span>
                                         {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                                     </div>
@@ -797,7 +798,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                                 <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
                                             </label>
                                             <p className="text-xs opacity-70 mt-1" data-testid="ea-travel-night-own-receipt-hint">
-                                                <Trans>Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise.</Trans>
+                                                <Trans>Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer.</Trans>
                                             </p>
                                             {nightOwnReceipt && (
                                                 <label className="form-control mt-3">

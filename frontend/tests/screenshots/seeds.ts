@@ -262,7 +262,14 @@ async function createGallerySeed(
             type: definition.type,
             is_public: definition.isPublic,
         },
-        headers: { 'Accept': 'application/json', 'Cookie': cookie },
+        headers: {
+            'Accept': 'application/json',
+            'Cookie': cookie,
+            // A cookie-authenticated mutation needs the same Origin + XSRF
+            // headers as the E2E helper's other writes; without them the
+            // backend's CSRF guard rejects the seed with 403.
+            ...await browserAuthHeadersFromRequest(request),
+        },
     });
 
     if (!response.ok()) {

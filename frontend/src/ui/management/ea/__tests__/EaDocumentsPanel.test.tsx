@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaCorrectionDocument,
@@ -129,6 +129,8 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'monthly', year: 2026, month: 3});
         const link = await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'});
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/7/download');
+        // #232: every download link in this panel is marked as an external file.
+        expect(link.querySelector('span.iconify.mdi--open-in-new')).toHaveAttribute('aria-hidden', 'true');
     });
 
     it('omits the month for an asset correction document', async () => {
@@ -208,6 +210,8 @@ describe('EaDocumentsPanel signed upload', () => {
         expect(uploadSignedEaDocument).toHaveBeenCalledWith(42, chosen);
         const link = await within(row).findByRole('link', {name: 'Signiertes PDF herunterladen'});
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/42/signed/download');
+        // #232: the same external-link marking as the row's "Öffnen" action.
+        expect(link.querySelector('span.iconify.mdi--open-in-new')).toHaveAttribute('aria-hidden', 'true');
         expect(within(row).queryByRole('alert')).not.toBeInTheDocument();
     });
 
@@ -245,6 +249,9 @@ describe('EaDocumentsPanel signed upload', () => {
         await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
 
         expect(ocrEaDocument).toHaveBeenCalledWith(42);
+        // #228: the click answers with a visible dialog, not only an inline cell.
+        const dialog = screen.getByRole('dialog', {name: 'OCR-Hinweise: korrektur-2026-01.pdf'});
+        expect(within(dialog).getByRole('status')).toHaveTextContent('OCR-Analyse abgeschlossen.');
         const analysis = within(row).getByTestId('ea-document-ocr-42');
         expect(analysis).toHaveTextContent('Betrag bestätigt');
         expect(analysis).toHaveTextContent('Belegnummer im Beleg: R-2026-42');
@@ -318,6 +325,68 @@ describe('EaDocumentsPanel signed upload', () => {
         const analysis = within(row).getByTestId('ea-document-ocr-42');
         expect(analysis).toHaveTextContent('OCR nicht möglich');
         expect(analysis).toHaveTextContent('Der Beleg enthält keinen erkennbaren Text.');
+    });
+
+    it('öffnet sofort einen Dialog mit Lade- und Erfolgszustand (#228)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        let resolveOcr: (value: {document: EaDocument; ocr: EaOcrAnalysis}) => void = () => undefined;
+        vi.mocked(ocrEaDocument).mockReturnValue(new Promise<{document: EaDocument; ocr: EaOcrAnalysis}>((resolve) => {
+            resolveOcr = resolve;
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'OCR-Hinweise: korrektur-2026-01.pdf'});
+        expect(dialog).toBeVisible();
+        expect(within(dialog).getByRole('status')).toHaveTextContent('OCR-Analyse wird geladen …');
+
+        await act(async () => {
+            resolveOcr({document: unsignedDocument, ocr: okAnalysis});
+        });
+
+        expect(within(dialog).getByRole('status')).toHaveTextContent('OCR-Analyse abgeschlossen.');
+        const panel = within(dialog).getByTestId('ea-document-ocr-panel');
+        expect(panel).toHaveTextContent('Betrag bestätigt');
+        expect(within(panel).getByTestId('ea-ocr-text')).toHaveTextContent('Gesamt 1.234,56 €');
+        expect(within(dialog).queryByTestId('ea-document-ocr-loading')).not.toBeInTheDocument();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('zeigt einen fehlgeschlagenen OCR-Aufruf sichtbar im Dialog (#228)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        vi.mocked(ocrEaDocument).mockRejectedValue(new Error('netzwerk'));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        await user.click(within(row).getByRole('button', {name: 'OCR-Hinweise'}));
+
+        const dialog = screen.getByRole('dialog', {name: 'OCR-Hinweise: korrektur-2026-01.pdf'});
+        const alert = await within(dialog).findByRole('alert');
+        expect(alert).toHaveTextContent('OCR konnte nicht ausgeführt werden.');
+        expect(within(dialog).queryByTestId('ea-document-ocr-panel')).not.toBeInTheDocument();
+        expect(within(dialog).queryByTestId('ea-document-ocr-loading')).not.toBeInTheDocument();
+    });
+});
+
+/** #229: a cut-off action column needs a standing, visible scroll affordance. */
+describe('EaDocumentsPanel Scroll-Affordanz (#229)', () => {
+    it('zeigt den horizontalen Scroll-Hinweis nur mit Belegen', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        const empty = renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        expect(screen.queryByTestId('ea-documents-scroll-hint')).not.toBeInTheDocument();
+        empty.unmount();
+
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        expect(screen.getByTestId('ea-documents-scroll-hint'))
+            .toHaveTextContent('Tabelle horizontal scrollen, um alle Aktionen zu sehen.');
+        expect(screen.getByTestId('ea-documents-table-scroll')).toHaveClass('overflow-x-auto');
     });
 });
 

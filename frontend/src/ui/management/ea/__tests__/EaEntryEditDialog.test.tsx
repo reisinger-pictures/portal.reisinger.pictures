@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+    deleteEaDocument,
     revalidateEa,
     updateEaEntry,
+    uploadEaDocument,
+    useEaDocuments,
     useEaReference,
+    type EaDocument,
+    type EaDocumentOcrResponse,
     type EaEntry,
     type EaReference,
 } from '../../../../logic/useEa';
@@ -16,7 +21,10 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
     return {
         ...actual,
         useEaReference: vi.fn(),
+        useEaDocuments: vi.fn(),
         updateEaEntry: vi.fn(),
+        uploadEaDocument: vi.fn(),
+        deleteEaDocument: vi.fn(),
         revalidateEa: vi.fn(),
     };
 });
@@ -58,6 +66,21 @@ const baseEntry: EaEntry = {
     category: 'Software', description: 'Abo Software', note: null, checks: [],
 };
 
+const receiptDocument = (overrides: Partial<EaDocument> = {}): EaDocument => ({
+    id: 42, year: 2026, month: 5, receipt_no: 'R-7', original_name: 'alter-beleg.pdf',
+    mime_type: 'application/pdf', size_bytes: 1024, status: 'unsigned', sha256: 'hash',
+    signed_at: null, signed_sha256: null, signed_storage_path: null, signed_size_bytes: null,
+    linked_entry_ids: [5], total_cents: null, allocated_cents: 0, remaining_cents: null,
+    positions: [], ocr: null,
+    ...overrides,
+});
+
+function renderDocuments(documents: EaDocument[]) {
+    vi.mocked(useEaDocuments).mockReturnValue(
+        swrResult<ReturnType<typeof useEaDocuments>>({documents}),
+    );
+}
+
 function renderEdit(entry: EaEntry = baseEntry, referenceData: EaReference = reference) {
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(referenceData));
     renderWithProviders(<EaEntryEditDialog entry={entry} onClose={() => {}}/>);
@@ -68,7 +91,21 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(revalidateEa).mockResolvedValue(undefined);
     vi.mocked(updateEaEntry).mockResolvedValue({entry: baseEntry});
+    vi.mocked(deleteEaDocument).mockResolvedValue(undefined);
+    const uploadResponse: EaDocumentOcrResponse = {
+        document: receiptDocument({id: 99, original_name: 'neuer-beleg.pdf'}),
+        ocr: {
+            status: 'ok', reason_code: null, reason: null, text: '',
+            external_receipt_no: null, date: null, amount_cents: null,
+            expected_amount_cents: null, expected_date: null,
+            candidates: [], checked_at: null,
+        },
+    };
+    vi.mocked(uploadEaDocument).mockResolvedValue(uploadResponse);
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(reference));
+    vi.mocked(useEaDocuments).mockReturnValue(
+        swrResult<ReturnType<typeof useEaDocuments>>({documents: []}),
+    );
 });
 
 describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
@@ -229,27 +266,147 @@ describe('EaEntryEditDialog · Kennzahl (D-117/EUE-034)', () => {
     });
 });
 
-describe('EaEntryEditDialog · Dialog-Rahmen (#157)', () => {
-    // #157: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete
-    // Verwerfen-Aktionen mit demselben `onClose`. Jetzt trägt nur die Fußzeile
-    // eine Beschriftung; die Ecke ist ein reines Icon (Name für Screenreader).
-    it('bietet genau eine beschriftete Verwerfen-Aktion und schließt oben über ein reines Icon (#157)', async () => {
+describe('EaEntryEditDialog · Dialog-Rahmen (#157/#234)', () => {
+    // #234: Das verwaiste „✕" in einer eigenen Zeile war nicht als Schließen
+    // erkennbar. Der Button bleibt in der Kopfzeile, zeigt Icon und Namen und
+    // ist die einzige Verwerfen-Aktion („Abbrechen" hatte dieselbe Wirkung).
+    it('bietet genau eine benannte Schließen-Aktion oben rechts mit sichtbarem Icon (#234)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(<EaEntryEditDialog entry={baseEntry} onClose={onClose}/>);
 
         const dialog = screen.getByTestId('ea-entry-edit-dialog');
-        const dismissals = within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/});
-        expect(dismissals).toHaveLength(2);
-        expect(dismissals
-            .filter((button) => button.textContent?.trim() !== '✕')
-            .map((button) => button.textContent?.trim()))
-            .toEqual(['Abbrechen']);
+        expect(within(dialog).getByTestId('ea-entry-edit-header')).not.toHaveClass('flex-wrap');
+        expect(within(dialog).queryByRole('button', {name: 'Abbrechen'})).not.toBeInTheDocument();
 
-        await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
+        const close = within(dialog).getByRole('button', {name: 'Schließen'});
+        expect(within(dialog).getAllByRole('button', {name: 'Schließen'})).toHaveLength(1);
+        expect(close).toHaveTextContent('Schließen');
+        expect(close.querySelector('svg')).toBeInTheDocument();
+        expect(close).toHaveClass('shrink-0');
+
+        await user.click(close);
         expect(onClose).toHaveBeenCalledTimes(1);
-        await user.click(within(dialog).getByRole('button', {name: 'Schließen'}));
-        expect(onClose).toHaveBeenCalledTimes(2);
+    });
+});
+
+/** #233: Belegvorschau, Ersetzen und Entfernen gehören zum einen Speichern. */
+describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
+    const newPdf = () => new File(['%PDF-1.4 neu'], 'neuer-beleg.pdf', {type: 'application/pdf'});
+
+    it('zeigt den verknüpften Beleg als Same-Origin-Vorschau an', () => {
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        const section = within(dialog).getByTestId('ea-entry-receipt-section');
+        const frame = within(section).getByTitle('Vorschau alter-beleg.pdf');
+        expect(frame.tagName).toBe('IFRAME');
+        expect(frame).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
+        expect(within(section).getByText('Beleg auswählen')).toBeVisible();
+        expect(within(section).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'})).not.toBeChecked();
+    });
+
+    it('zeigt Bildbelege als Bild statt als iframe', () => {
+        renderDocuments([receiptDocument({
+            id: 7, original_name: 'scan.png', mime_type: 'image/png',
+        })]);
+        const dialog = renderEdit();
+
+        const section = within(dialog).getByTestId('ea-entry-receipt-section');
+        expect(within(section).getByRole('img', {name: 'Belegvorschau scan.png'}))
+            .toHaveAttribute('src', '/api/management/ea/documents/7/preview');
+        expect(within(section).queryByTitle('Vorschau scan.png')).not.toBeInTheDocument();
+    });
+
+    it('lädt eine ausgewählte PDF beim Speichern hoch und entfernt den alten Beleg in einem Schritt', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        const remove = within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'});
+        await user.click(remove);
+        expect(remove).toBeChecked();
+        // Die Auswahl ersetzt eine zuvor markierte Entfernung.
+        await user.upload(within(dialog).getByLabelText('Beleg auswählen'), newPdf());
+        expect(remove).not.toBeChecked();
+        expect(within(dialog).getByTestId('ea-entry-receipt-section')).toHaveTextContent('neuer-beleg.pdf');
+        const description = within(dialog).getByLabelText('Beschreibung');
+        await user.clear(description);
+        await user.type(description, 'Neuer Beleg');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        expect(deleteEaDocument).toHaveBeenCalledWith(42);
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
+            file: expect.any(File), year: 2026, month: 5, receipt_no: 'R-7',
+        }));
+        // Der bestehende Payload-Vertrag bleibt unverändert vollständig.
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({
+            year: 2026, month: 5, day: 12, direction: 'expense', kind_type: 'Software',
+            description: 'Neuer Beleg', amount_cents: 10000, business_share: 100,
+            receipt_no: 'R-7', own_receipt_no: null, payment_method: null,
+            ea_project_id: null, vat_kind: null, note: null,
+        }));
+    });
+
+    it('verwendet beim Austausch die geänderte Belegnummer und den geänderten Monat', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        await user.upload(within(dialog).getByLabelText('Beleg auswählen'), newPdf());
+        const receiptNo = within(dialog).getByLabelText('Belegnummer');
+        await user.clear(receiptNo);
+        await user.type(receiptNo, 'R-8');
+        fireEvent.change(within(dialog).getByLabelText('Datum'), {target: {value: '2026-06-08'}});
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
+            year: 2026, month: 6, receipt_no: 'R-8',
+        }));
+        expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({
+            month: 6, day: 8, receipt_no: 'R-8',
+        }));
+    });
+
+    it('entfernt den Beleg nur beim Speichern und lädt dann keine Datei hoch', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'}));
+        expect(within(dialog).getByTestId('ea-entry-receipt-section'))
+            .toHaveTextContent('Der aktuelle Beleg wird beim Speichern entfernt.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        expect(deleteEaDocument).toHaveBeenCalledWith(42);
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(updateEaEntry).toHaveBeenCalledTimes(1);
+    });
+
+    it('behält die Belegnummer-Validierung auch mit ausgewählter Datei', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit();
+
+        await user.upload(within(dialog).getByLabelText('Beleg auswählen'), newPdf());
+        await user.clear(within(dialog).getByLabelText('Belegnummer'));
+        expect(within(dialog).getByText('Bitte eine Belegnummer angeben')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+    });
+
+    it('meldet einen fehlgeschlagenen Beleg-Upload, ohne die Buchung zu schreiben', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockRejectedValue({info: {error: 'Die Datei ist ungültig.'}});
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+
+        await user.upload(within(dialog).getByLabelText('Beleg auswählen'), newPdf());
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('Die Datei ist ungültig.');
+        expect(updateEaEntry).not.toHaveBeenCalled();
     });
 });
 

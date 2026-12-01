@@ -85,7 +85,9 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
 
     if (hasSignedVersion(uploaded ?? document)) {
         return (
-            <a className="btn btn-ghost btn-xs" href={eaDocumentSignedDownloadUrl(document.id)}>
+            <a className="btn btn-ghost btn-xs" href={eaDocumentSignedDownloadUrl(document.id)}
+               aria-label={t`Signiertes PDF herunterladen`}>
+                <span className="iconify mdi--open-in-new" aria-hidden="true"/>
                 <Trans>Signiertes PDF herunterladen</Trans>
             </a>
         );
@@ -492,6 +494,68 @@ function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialog
     );
 }
 
+interface OcrAnalysisDialogProps {
+    document: EaDocument;
+    analysis: EaOcrAnalysis | null;
+    busy: boolean;
+    failure: string | null;
+    onClose: () => void;
+}
+
+/**
+ * #228: the row button's visible answer. The click opens this dialog at once;
+ * loading, result and failure each have their own visible region, while the
+ * compact analysis stays in the row for the list view.
+ */
+function OcrAnalysisDialog({document, analysis, busy, failure, onClose}: OcrAnalysisDialogProps) {
+    const titleId = useId();
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const name = document.original_name;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+                 data-testid="ea-document-ocr-dialog"
+                 className="flex max-h-dvh w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h3 id={titleId} className="text-xl font-semibold">
+                        <Trans>OCR-Hinweise: {name}</Trans>
+                    </h3>
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                            aria-label={t`Schließen`}>
+                        <span aria-hidden="true">✕</span>
+                    </button>
+                </div>
+                {busy && (
+                    <p className="alert alert-info" role="status" data-testid="ea-document-ocr-loading">
+                        <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
+                        <Trans>OCR-Analyse wird geladen …</Trans>
+                    </p>
+                )}
+                {failure !== null && (
+                    <div className="alert alert-error" role="alert" data-testid="ea-document-ocr-error">
+                        <span>{failure}</span>
+                    </div>
+                )}
+                {!busy && failure === null && analysis !== null && (
+                    <div className="rounded-box border border-base-300 bg-base-200 p-4"
+                         data-testid="ea-document-ocr-panel">
+                        <p className="text-sm font-semibold" role="status">
+                            <Trans>OCR-Analyse abgeschlossen.</Trans>
+                        </p>
+                        <OcrAnalysisCell analysis={analysis} documentId={document.id} showText/>
+                    </div>
+                )}
+                {!busy && failure === null && analysis === null && (
+                    <p className="text-sm opacity-70">
+                        <Trans>Für diesen Beleg liegt keine OCR-Analyse vor.</Trans>
+                    </p>
+                )}
+            </div>
+        </div>
+    );
+}
+
 export default function EaDocumentsPanel({year, month}: Props) {
     const documents = useEaDocuments(year);
     const groups = useEaAssetGroups();
@@ -550,6 +614,10 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const [signedBusyId, setSignedBusyId] = useState<number | null>(null);
     const [ocrAnalyses, setOcrAnalyses] = useState<Record<number, EaOcrAnalysis>>({});
     const [ocrBusyId, setOcrBusyId] = useState<number | null>(null);
+    // #228: the click opens the dialog before the request starts, so even a
+    // slow or failing OCR is a visible reaction.
+    const [ocrTargetId, setOcrTargetId] = useState<number | null>(null);
+    const [ocrFailure, setOcrFailure] = useState<{id: number; message: string} | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<EaDocument | null>(null);
     const [deleteFailure, setDeleteFailure] = useState<ServerFailure | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -668,7 +736,12 @@ export default function EaDocumentsPanel({year, month}: Props) {
     };
 
     const runOcr = async (id: number) => {
+        // #228: a second click while a request is in flight must not open a
+        // dialog for a row that never got a request. Fail closed before any
+        // dialog state is changed.
         if (ocrBusyId !== null) return;
+        setOcrTargetId(id);
+        setOcrFailure(null);
         setOcrBusyId(id);
         try {
             const {ocr} = await ocrEaDocument(id);
@@ -676,15 +749,17 @@ export default function EaDocumentsPanel({year, month}: Props) {
         } catch {
             // Nur der Request ist gescheitert; die gespeicherte Analyse bleibt
             // gültig und wird nicht durch einen leeren Zustand ersetzt.
+            const reason = t`OCR konnte nicht ausgeführt werden.`;
             setOcrAnalyses((previous) => ({
                 ...previous,
                 [id]: {
                     ...(previous[id] ?? emptyOcrAnalysis()),
                     status: 'unsupported',
                     reason_code: null,
-                    reason: t`OCR konnte nicht ausgeführt werden.`,
+                    reason,
                 },
             }));
+            setOcrFailure({id, message: reason});
         } finally {
             setOcrBusyId(null);
         }
@@ -754,6 +829,12 @@ export default function EaDocumentsPanel({year, month}: Props) {
     // refetch updates the open editor instead of leaving stale values.
     const previewDocument = items.find((document) => document.id === previewTargetId) ?? null;
     const positionsDocument = items.find((document) => document.id === positionsTargetId) ?? null;
+    const ocrDocument = items.find((document) => document.id === ocrTargetId) ?? null;
+    const ocrAnalysisForDialog = ocrTargetId === null
+        ? null
+        : ocrAnalyses[ocrTargetId] ?? ocrDocument?.ocr ?? null;
+    const ocrFailureForDialog = ocrFailure?.id === ocrTargetId ? ocrFailure.message : null;
+    const ocrBusyForDialog = ocrTargetId !== null && ocrBusyId === ocrTargetId;
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -777,110 +858,121 @@ export default function EaDocumentsPanel({year, month}: Props) {
                         <Trans>Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch.</Trans>
                     </p>
                 ) : (
-                    <div className="overflow-x-auto mt-4">
-                        <table className="table table-sm">
-                            <thead>
-                                <tr>
-                                    <th><Trans>Datei</Trans></th>
-                                    <th><Trans>Belegnummer</Trans></th>
-                                    <th><Trans>Eigene Nr.</Trans></th>
-                                    <th><Trans>Monat</Trans></th>
-                                    <th><Trans>Größe</Trans></th>
-                                    <th><Trans>Status</Trans></th>
-                                    <th><Trans>Signatur</Trans></th>
-                                    <th><Trans>Aktion</Trans></th>
-                                    <th><Trans>Aufteilung</Trans></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {items.map((document) => {
-                                    const name = document.original_name;
-                                    const total = document.total_cents === null ? '—' : cents(document.total_cents);
-                                    const allocated = cents(document.allocated_cents);
-                                    const remaining = document.remaining_cents === null ? '—' : cents(document.remaining_cents);
-                                    const analysis = ocrAnalyses[document.id] ?? document.ocr;
+                    <>
+                        {/* #229: overflow-x-auto alone has no affordance on macOS;
+                            the standing hint names the cut-off action column. */}
+                        <p className="mt-4 flex items-center gap-1 text-xs opacity-70"
+                           data-testid="ea-documents-scroll-hint">
+                            <span className="iconify mdi--chevron-right" aria-hidden="true"/>
+                            <Trans>Tabelle horizontal scrollen, um alle Aktionen zu sehen.</Trans>
+                        </p>
+                        <div className="mt-2 overflow-x-auto" data-testid="ea-documents-table-scroll">
+                            <table className="table table-sm" data-testid="ea-documents-table">
+                                <thead>
+                                    <tr>
+                                        <th><Trans>Datei</Trans></th>
+                                        <th><Trans>Belegnummer</Trans></th>
+                                        <th><Trans>Eigene Nr.</Trans></th>
+                                        <th><Trans>Monat</Trans></th>
+                                        <th><Trans>Größe</Trans></th>
+                                        <th><Trans>Status</Trans></th>
+                                        <th><Trans>Signatur</Trans></th>
+                                        <th><Trans>Aktion</Trans></th>
+                                        <th><Trans>Aufteilung</Trans></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {items.map((document) => {
+                                        const name = document.original_name;
+                                        const total = document.total_cents === null ? '—' : cents(document.total_cents);
+                                        const allocated = cents(document.allocated_cents);
+                                        const remaining = document.remaining_cents === null ? '—' : cents(document.remaining_cents);
+                                        const analysis = ocrAnalyses[document.id] ?? document.ocr;
 
-                                    return (
-                                        <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
-                                            <td>
-                                                {name}
-                                                {isImageDocument(document) && (
-                                                    <img
-                                                        src={eaDocumentPreviewUrl(document.id)}
-                                                        alt={t`Belegvorschau ${name}`}
-                                                        loading="lazy"
-                                                        className="mt-1 h-16 w-16 rounded-box border border-base-300 object-cover"
+                                        return (
+                                            <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
+                                                <td>
+                                                    {name}
+                                                    {isImageDocument(document) && (
+                                                        <img
+                                                            src={eaDocumentPreviewUrl(document.id)}
+                                                            alt={t`Belegvorschau ${name}`}
+                                                            loading="lazy"
+                                                            className="mt-1 h-16 w-16 rounded-box border border-base-300 object-cover"
+                                                        />
+                                                    )}
+                                                    {analysis !== null && (
+                                                        <OcrAnalysisCell analysis={analysis} documentId={document.id}/>
+                                                    )}
+                                                </td>
+                                                {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
+                                                <td className="whitespace-nowrap" data-testid="ea-document-receipt">{document.receipt_no ?? '—'}</td>
+                                                {/* #172: own reference of the linked booking, shown
+                                                    separately from the receipt number. */}
+                                                <td className="whitespace-nowrap" data-testid="ea-document-own-receipt">
+                                                    {document.linked_own_receipt_nos?.length
+                                                        ? document.linked_own_receipt_nos.join(', ')
+                                                        : '—'}
+                                                </td>
+                                                <td>{document.month ?? '—'}</td>
+                                                <td>{formatSize(document.size_bytes)}</td>
+                                                <td>
+                                                    {document.status === 'uploaded' ? <Trans>Hochgeladen</Trans>
+                                                        : document.status === 'unsigned' ? <Trans>Unsigniert</Trans>
+                                                            : document.status === 'signed' ? <Trans>Signiert</Trans>
+                                                                : document.status}
+                                                </td>
+                                                <td>
+                                                    <SignedCell
+                                                        document={document}
+                                                        uploaded={signedDocs[document.id]}
+                                                        failure={signedErrors[document.id]}
+                                                        busy={signedBusyId === document.id}
+                                                        onUpload={(id, chosen) => void uploadSigned(id, chosen)}
                                                     />
-                                                )}
-                                                {analysis !== null && (
-                                                    <OcrAnalysisCell analysis={analysis} documentId={document.id}/>
-                                                )}
-                                            </td>
-                                            {/* #173: Belegnummern sind ein Token und brechen nicht um. */}
-                                            <td className="whitespace-nowrap" data-testid="ea-document-receipt">{document.receipt_no ?? '—'}</td>
-                                            {/* #172: own reference of the linked booking, shown
-                                                separately from the receipt number. */}
-                                            <td className="whitespace-nowrap" data-testid="ea-document-own-receipt">
-                                                {document.linked_own_receipt_nos?.length
-                                                    ? document.linked_own_receipt_nos.join(', ')
-                                                    : '—'}
-                                            </td>
-                                            <td>{document.month ?? '—'}</td>
-                                            <td>{formatSize(document.size_bytes)}</td>
-                                            <td>
-                                                {document.status === 'uploaded' ? <Trans>Hochgeladen</Trans>
-                                                    : document.status === 'unsigned' ? <Trans>Unsigniert</Trans>
-                                                        : document.status === 'signed' ? <Trans>Signiert</Trans>
-                                                            : document.status}
-                                            </td>
-                                            <td>
-                                                <SignedCell
-                                                    document={document}
-                                                    uploaded={signedDocs[document.id]}
-                                                    failure={signedErrors[document.id]}
-                                                    busy={signedBusyId === document.id}
-                                                    onUpload={(id, chosen) => void uploadSigned(id, chosen)}
-                                                />
-                                            </td>
-                                            <td>
-                                                <div className="flex flex-wrap gap-1">
-                                                    <button type="button" className="btn btn-ghost btn-xs"
-                                                        onClick={() => setPreviewTargetId(document.id)}>
-                                                        <Trans>Vorschau</Trans>
-                                                    </button>
-                                                    <a className="btn btn-ghost btn-xs" href={eaDocumentDownloadUrl(document.id)}>
-                                                        <Trans>Öffnen</Trans>
-                                                    </a>
-                                                    <button type="button" className="btn btn-ghost btn-xs"
-                                                        disabled={ocrBusyId === document.id}
-                                                        onClick={() => void runOcr(document.id)}>
-                                                        <Trans>OCR-Hinweise</Trans>
-                                                    </button>
-                                                    <button type="button" className="btn btn-ghost btn-xs"
-                                                        onClick={() => requestDelete(document)}>
-                                                        <Trans>Entfernen</Trans>
-                                                    </button>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <div className="flex flex-col items-start gap-1">
-                                                    <span className="text-xs whitespace-nowrap opacity-70">
-                                                        <Trans>Beleg {total} · verteilt {allocated} · offen {remaining}</Trans>
-                                                    </span>
-                                                    <button type="button" className="btn btn-ghost btn-xs"
-                                                        onClick={() => setPositionsTargetId(document.id)}>
-                                                        {document.positions.length === 0
-                                                            ? <Trans>Aufteilen</Trans>
-                                                            : <Trans>Positionen</Trans>}
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
+                                                </td>
+                                                <td>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                            onClick={() => setPreviewTargetId(document.id)}>
+                                                            <Trans>Vorschau</Trans>
+                                                        </button>
+                                                        <a className="btn btn-ghost btn-xs" href={eaDocumentDownloadUrl(document.id)}
+                                                           aria-label={t`Dokument öffnen`}>
+                                                            <span className="iconify mdi--open-in-new" aria-hidden="true"/>
+                                                            <Trans>Öffnen</Trans>
+                                                        </a>
+                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                            disabled={ocrBusyId === document.id}
+                                                            onClick={() => void runOcr(document.id)}>
+                                                            <Trans>OCR-Hinweise</Trans>
+                                                        </button>
+                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                            onClick={() => requestDelete(document)}>
+                                                            <Trans>Entfernen</Trans>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        <span className="text-xs whitespace-nowrap opacity-70">
+                                                            <Trans>Beleg {total} · verteilt {allocated} · offen {remaining}</Trans>
+                                                        </span>
+                                                        <button type="button" className="btn btn-ghost btn-xs"
+                                                            onClick={() => setPositionsTargetId(document.id)}>
+                                                            {document.positions.length === 0
+                                                                ? <Trans>Aufteilen</Trans>
+                                                                : <Trans>Positionen</Trans>}
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
 
                 <div className="divider my-4"/>
@@ -1051,7 +1143,9 @@ export default function EaDocumentsPanel({year, month}: Props) {
 
                 {correctionDocId !== null && (
                     <p className="alert alert-success mt-3" role="status">
-                        <a className="link" href={eaDocumentDownloadUrl(correctionDocId)}>
+                        <a className="link" href={eaDocumentDownloadUrl(correctionDocId)}
+                           aria-label={t`Unsigniertes Korrektur-PDF herunterladen`}>
+                            <span className="iconify mdi--open-in-new" aria-hidden="true"/>
                             <Trans>Unsigniertes Korrektur-PDF herunterladen</Trans>
                         </a>
                     </p>
@@ -1062,6 +1156,16 @@ export default function EaDocumentsPanel({year, month}: Props) {
 
                 {previewDocument && (
                     <EaDocumentPreviewDialog document={previewDocument} onClose={() => setPreviewTargetId(null)}/>
+                )}
+
+                {ocrDocument && (
+                    <OcrAnalysisDialog
+                        document={ocrDocument}
+                        analysis={ocrAnalysisForDialog}
+                        busy={ocrBusyForDialog}
+                        failure={ocrFailureForDialog}
+                        onClose={() => setOcrTargetId(null)}
+                    />
                 )}
 
                 {positionsDocument && (

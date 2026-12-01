@@ -12,6 +12,7 @@ use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
 use App\Services\Ea\EaTravelBookingService;
+use App\Services\Ea\TravelReceiptNumberGenerator;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
 use Closure;
@@ -58,7 +59,10 @@ class EaTravelController extends Controller
             && in_array(mb_strtolower(trim($purpose), 'UTF-8'), ['privat', self::PURPOSE_PRIVATE_TOKEN], true);
     }
 
-    public function __construct(private readonly EaTravelBookingService $booking) {}
+    public function __construct(
+        private readonly EaTravelBookingService $booking,
+        private readonly TravelReceiptNumberGenerator $receiptNumbers,
+    ) {}
 
     /**
      * #132: die API nimmt die ODS-Bezeichnung und die interne Kurzform an;
@@ -152,7 +156,9 @@ class EaTravelController extends Controller
                 self::PURPOSE_BUSINESS_TOKEN,
                 self::PURPOSE_PRIVATE_TOKEN,
             ])],
-            'receipt_no' => 'required|string|max:64',
+            // #212: ohne übermittelte Nummer vergibt der Server eine stabile
+            // Belegnummer im A-Kreis (D-122); ein expliziter Wert bleibt Freitext.
+            'receipt_no' => 'nullable|string|max:64',
             // D-126: die Übernachtung darf einen eigenen Beleg haben. Ob das
             // fachlich möglich ist, entscheidet die berechnete Nächtigung.
             'night_receipt_no' => 'nullable|string|max:64',
@@ -188,8 +194,16 @@ class EaTravelController extends Controller
             return $gate;
         }
 
+        // #212: fehlt die Nummer (oder ist sie leer), vergibt der Server genau
+        // einmal eine A-Kreis-Nummer nach D-122. Ein übermittelter Wert bleibt
+        // unverändert erhalten.
+        $suppliedReceiptNo = trim((string) ($data['receipt_no'] ?? ''));
+        $tripReceiptNo = $suppliedReceiptNo !== ''
+            ? $suppliedReceiptNo
+            : $this->receiptNumbers->generate((int) $data['year']);
+
         // EUE-077: eine Belegnummer gehört zu genau einer Reise des Brands.
-        if (EaTravelTrip::forCurrentBrand()->where('receipt_no', trim((string) $data['receipt_no']))->exists()) {
+        if (EaTravelTrip::forCurrentBrand()->where('receipt_no', $tripReceiptNo)->exists()) {
             return response()->json([
                 'message' => 'Diese Belegnummer ist bereits für eine andere Reise vergeben.',
             ], 422);
@@ -207,7 +221,6 @@ class EaTravelController extends Controller
             ], 422);
         }
 
-        $tripReceiptNo = trim((string) $data['receipt_no']);
         $nightReceiptNo = trim((string) ($data['night_receipt_no'] ?? ''));
 
         if ($nightReceiptNo !== '') {
@@ -323,6 +336,10 @@ class EaTravelController extends Controller
         }
 
         return response()->json([
+            // #212: die vergebene Nummer steht zusätzlich oben, damit die UI
+            // sie auch ohne einen Pflicht-Eingabewert anzeigen kann. Sie bleibt
+            // dieselbe wie in trip/entries/documents.
+            'receipt_no' => $tripReceiptNo,
             'trip' => $this->serialize($trip),
             'entries' => array_map(fn (EaEntry $entry): array => $this->booking->serializeEntry($entry), $entries),
             'documents' => array_map(fn (EaDocument $document): array => $this->booking->serializeDocument($document), $documents),

@@ -23,7 +23,8 @@ class SetSecurityHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         // SAMEORIGIN keeps cross-origin clickjacking blocked while allowing the
         // portal's own SPA to show EA document/PDF previews in a same-origin
-        // iframe. DENY also blocked those previews in production.
+        // iframe. DENY also blocked those previews in production. set() replaces
+        // any earlier value on the bag, so the backend emits exactly one header.
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
 

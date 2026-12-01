@@ -27,13 +27,34 @@
 # `frame-ancestors 'none'`-Snippet-Policy) und an keinen Dateinamen gebunden.
 #
 # Aufrufvarianten (für Tests und Schattenbetrieb):
+#   --local-only                          nur die statische X-Frame-Options-
+#                                         Prüfung, kein ssh (z. B. in CI)
 #   PORTAL_SSH_TARGET=<ziel>              das Ziel (Default: die Produktion)
 #   PORTAL_CADDY_CONTAINER=<name>          der Caddy-Container
 #   PORTAL_CADDY_CONF_DIR=<pfad>           Verzeichnis der importierten
 #                                          *.caddy-Fragmente (Default: /etc/caddy/conf)
+#   PORTAL_XFO_FRAGMENT=<pfad>            lokales Edge-Fragment fuer die
+#                                          statische Pruefung (Default:
+#                                          caddyfile/conf/20-portal.caddy)
+#
+# Neben dem CSP-Abgleich wird statisch geprueft, dass das lokale Edge-Fragment
+# genau eine `header X-Frame-Options SAMEORIGIN`-Deklaration enthaelt. `DENY`,
+# ein append (`header +`) oder mehrere Deklarationen erzeugen einen zweiten
+# bzw. widerspruechlichen Header und lassen den Browser auf deny zurueckfallen.
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+LOCAL_ONLY=0
+case "${1:-}" in
+    --local-only) LOCAL_ONLY=1 ;;
+    "") ;;
+    *)
+        echo "FEHLER: Unbekannte Option: $1" >&2
+        echo "Nutzung: $0 [--local-only]" >&2
+        exit 1
+        ;;
+esac
 
 SSH_TARGET="${PORTAL_SSH_TARGET:-root@reisinger.pictures}"
 CADDY_CONTAINER="${PORTAL_CADDY_CONTAINER:-caddy}"
@@ -50,6 +71,61 @@ expected="$(tr -d '\n' < "$MIRROR_FILE" | sed 's/^[[:space:]]*//; s/[[:space:]]*
 if [[ -z "$expected" ]]; then
     echo "FEHLER: $MIRROR_FILE ist leer." >&2
     exit 1
+fi
+
+# Statische Edge-Pruefung: genau eine XFO-Deklaration mit SAMEORIGIN.
+# Diese Pruefung braucht kein ssh und laeuft daher auch in CI ohne Host-Zugriff.
+check_local_x_frame_options() {
+    local fragment="${PORTAL_XFO_FRAGMENT:-caddyfile/conf/20-portal.caddy}"
+    if [[ ! -f "$fragment" ]]; then
+        echo "FEHLER: $fragment fehlt — der Edge-Header kann nicht statisch geprueft werden." >&2
+        echo "        Erwartet: header X-Frame-Options SAMEORIGIN" >&2
+        return 1
+    fi
+
+    local -a declarations=()
+    mapfile -t declarations < <(sed 's/#.*$//' "$fragment" | grep -i 'X-Frame-Options' || true)
+
+    if (( ${#declarations[@]} == 0 )); then
+        echo "FEHLER: $fragment enthaelt keine X-Frame-Options-Deklaration." >&2
+        echo "        Erwartet: header X-Frame-Options SAMEORIGIN" >&2
+        return 1
+    fi
+
+    if (( ${#declarations[@]} > 1 )); then
+        echo "FEHLER: $fragment enthaelt ${#declarations[@]} X-Frame-Options-Deklarationen — genau eine ist erlaubt." >&2
+        printf '    %s\n' "${declarations[@]}" >&2
+        return 1
+    fi
+
+    local declaration="${declarations[0]}"
+    if printf '%s\n' "$declaration" | grep -qi 'DENY'; then
+        echo "FEHLER: $fragment setzt X-Frame-Options auf DENY — das blockiert die Same-Origin-PDF-Vorschau." >&2
+        echo "    Gefunden: $declaration" >&2
+        echo "    Erwartet: header X-Frame-Options SAMEORIGIN" >&2
+        return 1
+    fi
+    if printf '%s\n' "$declaration" | grep -Eq '^[[:space:]]*header[[:space:]]+\+'; then
+        echo "FEHLER: $fragment haengt X-Frame-Options an (header +) — das erzeugt einen zweiten Header." >&2
+        echo "    Gefunden: $declaration" >&2
+        echo "    Erwartet: header X-Frame-Options SAMEORIGIN" >&2
+        return 1
+    fi
+    if ! printf '%s\n' "$declaration" | grep -Eqi '^[[:space:]]*header[[:space:]]+X-Frame-Options[[:space:]]+"?SAMEORIGIN"?[[:space:]]*$'; then
+        echo "FEHLER: $fragment deklariert X-Frame-Options nicht wie erwartet." >&2
+        echo "    Gefunden: $declaration" >&2
+        echo "    Erwartet: header X-Frame-Options SAMEORIGIN" >&2
+        return 1
+    fi
+
+    echo "X-Frame-Options stimmt: genau eine Deklaration mit SAMEORIGIN in $fragment."
+}
+
+check_local_x_frame_options
+
+if (( LOCAL_ONLY )); then
+    echo "Nur lokale Pruefung (--local-only): der CSP-Host-Abgleich wurde uebersprungen."
+    exit 0
 fi
 
 # Das Haupt-Caddyfile und alle importierten Fragmente lesen. Die Glob-Expansion

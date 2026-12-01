@@ -283,27 +283,28 @@ class EaTravelPersistenceTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_travel_trips', 1);
     }
 
-    public function test_store_requires_a_receipt_number_and_rejects_duplicates(): void
+    public function test_store_generates_a_receipt_number_and_rejects_duplicate_supplied_numbers(): void
     {
         $token = $this->tokenFor();
 
+        // #212: ohne Belegnummer ist die Reise gültig; der Server vergibt sie.
         $without = $this->payload();
         unset($without['receipt_no']);
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/travel', $without)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('receipt_no');
+            ->assertCreated();
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/travel', $this->payload())
             ->assertCreated();
 
+        // Ein ausdrücklich doppelt angegebener Wert bleibt ein Fehler (EUE-077).
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/travel', $this->payload())
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Diese Belegnummer ist bereits für eine andere Reise vergeben.');
 
-        $this->assertDatabaseCount('ea_travel_trips', 1);
+        $this->assertDatabaseCount('ea_travel_trips', 2);
     }
 
     public function test_store_derives_distance_from_km_readings_and_rejects_mixing(): void

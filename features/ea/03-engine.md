@@ -114,8 +114,9 @@ acht Kennzahlen und die Zahllast:
   entfernt. Geprüft wird im Schreibpfad — `EaTravelController::store()` und
   `missingStoreField()` antworten mit 422 und deutschem Text auf fehlendes
   `month`/`purpose` sowie auf `year`/`month`/`purpose` außerhalb der Regeln;
-  `receipt_no` ist Pflicht und je Brand eindeutig (EUE-077), `country` und
-  `vehicle` müssen im Katalog stehen (EUE-078). Die Monats-Belegpflicht führt
+  `receipt_no` ist optional: fehlt sie, vergibt der Server beim Speichern eine
+  eindeutige Nummer im A-Kreis (D-122); übermittelte Werte bleiben je Brand
+  eindeutig (EUE-077). `country` und `vehicle` müssen im Katalog stehen (EUE-078). Die Monats-Belegpflicht führt
   Reisen über `EaMonthCompletenessService::missingReceipts()` mit. Start-/
   Enddatum und die Veranlassungsspalte je Hin-/Rückfahrt (EUE-076/EUE-079)
   haben keinen API-Vertrag und bleiben zurückgestellt (#132).

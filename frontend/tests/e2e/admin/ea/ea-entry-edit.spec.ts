@@ -52,6 +52,59 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             .first();
     }
 
+    async function createEntry(page: Page, headers: Record<string, string>, receipt: string): Promise<void> {
+        const created = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year: 2026,
+                month: 5,
+                day: 1,
+                direction: 'expense',
+                kind_type: 'Software',
+                category: 'Software',
+                business_share: 100,
+                amount_cents: 10000,
+                receipt_no: receipt,
+                description: 'E2E Ausgangsbuchung',
+            },
+        });
+        expect(created.status()).toBe(201);
+    }
+
+    /** A stored PDF with the booking's receipt number — the read-only document link. */
+    async function uploadReceipt(
+        page: Page, headers: Record<string, string>, receipt: string, fileName: string,
+    ): Promise<number> {
+        const uploaded = await page.request.post('/api/management/ea/documents', {
+            headers,
+            multipart: {
+                file: {
+                    name: fileName,
+                    mimeType: 'application/pdf',
+                    buffer: Buffer.from(`%PDF-1.4\n% E2E ${fileName}\n`),
+                },
+                year: '2026',
+                month: '5',
+                receipt_no: receipt,
+            },
+        });
+        expect([200, 201]).toContain(uploaded.status());
+        const body = await uploaded.json() as {document: {id: number}};
+        return body.document.id;
+    }
+
+    interface E2eDocument {
+        id: number;
+        original_name: string;
+        receipt_no: string | null;
+    }
+
+    async function documents(page: Page, headers: Record<string, string>): Promise<E2eDocument[]> {
+        const response = await page.request.get('/api/management/ea/documents?year=2026', {headers});
+        expect(response.ok()).toBe(true);
+        return (await response.json() as {documents: E2eDocument[]}).documents;
+    }
+
     test('bearbeitet eine Buchung mit vorbelegten Werten und löscht sie nach Bestätigung',
         {tag: ['@feature:ea-entry-edit']}, async ({page}) => {
             const headers = await login(page);
@@ -173,5 +226,118 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
                 entries: Array<{receipt_no: string | null}>;
             }).entries;
             expect(after.some((entry) => entry.receipt_no === changedReceipt)).toBe(false);
+        });
+
+    /**
+     * #233: Die Belegvorschau gehört in den Bearbeiten-Dialog. Ersetzen ist
+     * keine zweite Aktion in einem anderen Tab, sondern Teil des einen
+     * Speicherns: alter Beleg weg, neuer Beleg unter derselben Nummer, geänderte
+     * Buchungsfelder — alles nach einem Klick.
+     */
+    test('zeigt den Beleg im Dialog und ersetzt ihn mit einem Speichern (#233)',
+        {tag: ['@feature:ea-entry-edit', '@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const receipt = `E2E-PDF-${suffix}`;
+            const oldName = `alter-beleg-${suffix}.pdf`;
+            const newName = `neuer-beleg-${suffix}.pdf`;
+            await createEntry(page, headers, receipt);
+            const oldId = await uploadReceipt(page, headers, receipt, oldName);
+
+            const main = await openBuchungen(page);
+            await visibleEntry(main, receipt).getByRole('button', {name: 'Bearbeiten'}).click();
+            const editDialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+            await expect(editDialog).toBeVisible();
+
+            // Same-Origin-Vorschau des bereits hinterlegten Belegs — kein
+            // window.open, kein anderer Tab.
+            await expect(editDialog.getByTitle(`Vorschau ${oldName}`))
+                .toHaveAttribute('src', `/api/management/ea/documents/${oldId}/preview`);
+
+            await editDialog.getByLabel('Beleg auswählen').setInputFiles({
+                name: newName,
+                mimeType: 'application/pdf',
+                buffer: Buffer.from(`%PDF-1.4\n% ersetzt ${oldId}\n`),
+            });
+            await expect(editDialog).toContainText(newName);
+            await editDialog.getByLabel('Beschreibung').fill('E2E Beleg getauscht');
+            await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+            await expect(editDialog).toHaveCount(0);
+
+            const stored = await documents(page, headers);
+            expect(stored.some((document) => document.id === oldId)).toBe(false);
+            expect(stored.some((document) => document.receipt_no === receipt
+                && document.original_name === newName)).toBe(true);
+
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            expect(entriesResponse.ok()).toBe(true);
+            const entries = (await entriesResponse.json() as {
+                entries: Array<{receipt_no: string | null; description: string | null; amount_cents: number}>;
+            }).entries;
+            const updated = entries.find((entry) => entry.receipt_no === receipt);
+            expect(updated).toBeDefined();
+            expect(updated?.description).toBe('E2E Beleg getauscht');
+            expect(updated?.amount_cents).toBe(10000);
+        });
+
+    test('entfernt den Beleg im selben Speichervorgang wie die Buchung (#233)',
+        {tag: ['@feature:ea-entry-edit', '@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const receipt = `E2E-REMOVE-${suffix}`;
+            await createEntry(page, headers, receipt);
+            const oldId = await uploadReceipt(page, headers, receipt, `beleg-${suffix}.pdf`);
+
+            const main = await openBuchungen(page);
+            await visibleEntry(main, receipt).getByRole('button', {name: 'Bearbeiten'}).click();
+            const editDialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+            await expect(editDialog).toBeVisible();
+            await editDialog.getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'}).check();
+            await expect(editDialog).toContainText('Der aktuelle Beleg wird beim Speichern entfernt.');
+            await editDialog.getByLabel('Beschreibung').fill('E2E Beleg entfernt');
+            await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+            await expect(editDialog).toHaveCount(0);
+
+            expect((await documents(page, headers)).some((document) => document.id === oldId)).toBe(false);
+            const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            const entries = (await entriesResponse.json() as {
+                entries: Array<{receipt_no: string | null; description: string | null}>;
+            }).entries;
+            expect(entries.some((entry) => entry.receipt_no === receipt
+                && entry.description === 'E2E Beleg entfernt')).toBe(true);
+        });
+
+    /**
+     * #234: Der Schließen-Button darf nicht als verwaistes „✕" in die Feldfläche
+     * umbrechen. Die Position wird am gerenderten Dialog gemessen, der Name
+     * über die zugängliche Beschriftung geprüft.
+     */
+    test('schließt über die benannte Schließen-Aktion oben rechts (#234)',
+        {tag: ['@feature:ea-entry-edit', '@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const receipt = `E2E-CLOSE-${Date.now()}`;
+            await createEntry(page, headers, receipt);
+
+            const main = await openBuchungen(page);
+            await visibleEntry(main, receipt).getByRole('button', {name: 'Bearbeiten'}).click();
+            const editDialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+            await expect(editDialog).toBeVisible();
+
+            const close = editDialog.getByRole('button', {name: 'Schließen'});
+            await expect(close).toBeVisible();
+            await expect(close.locator('svg')).toBeVisible();
+            // Eine einzige Verwerfen-Aktion: „Abbrechen" unten hatte dieselbe Wirkung.
+            await expect(editDialog.getByRole('button', {name: 'Abbrechen'})).toHaveCount(0);
+
+            const dialogBox = await editDialog.boundingBox();
+            const closeBox = await close.boundingBox();
+            expect(dialogBox).not.toBeNull();
+            expect(closeBox).not.toBeNull();
+            expect(closeBox!.y - dialogBox!.y).toBeLessThan(100);
+            expect(dialogBox!.x + dialogBox!.width - closeBox!.x - closeBox!.width).toBeLessThan(60);
+
+            await close.click();
+            await expect(editDialog).toHaveCount(0);
+            await expect(visibleEntry(main, receipt)).toBeVisible();
         });
 });

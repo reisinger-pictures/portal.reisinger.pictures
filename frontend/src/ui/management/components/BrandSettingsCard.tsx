@@ -183,104 +183,132 @@ function BrandSettingsForm({ brand }: { brand: BrandSetting }) {
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="pt-2">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>Markenname</Trans></span></label>
-                    <input type="text" className="input input-bordered" placeholder={t`Reisinger Pictures`}
-                           disabled={!canEdit} required {...register('name')} />
-                    {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
-                </div>
+            <fieldset className="min-w-0 border-0 p-0 m-0" data-testid="brand-settings-section-identitaet">
+                <legend className="text-sm font-semibold text-primary"><Trans>Identität</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="form-control md:col-span-2">
+                        <label className="label"><span className="label-text font-bold"><Trans>Markenname</Trans></span></label>
+                        <input type="text" className="input input-bordered" placeholder={t`Reisinger Pictures`}
+                               disabled={!canEdit} required {...register('name')} />
+                        {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                    </div>
 
-                <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>Portal-Name</Trans></span></label>
-                    <input type="text" className="input input-bordered" placeholder={t`Reisinger Foto Portal`}
-                           disabled={!canEdit} required {...register('portal_name')} />
-                    {errors.portal_name &&
-                        <span className="text-error text-xs mt-1">{errors.portal_name.message}</span>}
+                    <div className="form-control md:col-span-2">
+                        <label className="label"><span className="label-text font-bold"><Trans>Portal-Name</Trans></span></label>
+                        <input type="text" className="input input-bordered" placeholder={t`Reisinger Foto Portal`}
+                               disabled={!canEdit} required {...register('portal_name')} />
+                        {errors.portal_name &&
+                            <span className="text-error text-xs mt-1">{errors.portal_name.message}</span>}
+                    </div>
                 </div>
+            </fieldset>
 
-                <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Absender-Name</Trans></span></label>
-                    <input type="text" className="input input-bordered" placeholder={t`Reisinger Foto Portal`}
-                           disabled={!canEdit} required {...register('from_name')} />
-                    {errors.from_name && <span className="text-error text-xs mt-1">{errors.from_name.message}</span>}
-                </div>
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="brand-settings-section-kontakt">
+                <legend className="text-sm font-semibold text-primary"><Trans>Kontakt</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="form-control">
+                        <label className="label"><span className="label-text font-bold"><Trans>Absender-Name</Trans></span></label>
+                        <input type="text" className="input input-bordered" placeholder={t`Reisinger Foto Portal`}
+                               disabled={!canEdit} required {...register('from_name')} />
+                        {errors.from_name && <span className="text-error text-xs mt-1">{errors.from_name.message}</span>}
+                    </div>
 
-                <div className="form-control">
-                    <label className="label"><span className="label-text font-bold">Absender-E-Mail</span></label>
-                    <input type="email" className="input input-bordered" placeholder="florian@reisinger.pictures"
-                           disabled={!canEdit} {...register('from_address')} />
-                    {errors.from_address &&
-                        <span className="text-error text-xs mt-1">{errors.from_address.message}</span>}
-                </div>
+                    <div className="form-control">
+                        <label className="label"><span className="label-text font-bold">Absender-E-Mail</span></label>
+                        <input type="email" className="input input-bordered" placeholder="florian@reisinger.pictures"
+                               disabled={!canEdit} {...register('from_address')} />
+                        {errors.from_address &&
+                            <span className="text-error text-xs mt-1">{errors.from_address.message}</span>}
+                    </div>
 
-                <div className="form-control md:col-span-2">
-                    <label className="label" htmlFor={accountingEmailId}><span className="label-text font-bold">Buchhaltungs-E-Mail</span></label>
-                    <input id={accountingEmailId} type="email" className="input input-bordered" placeholder="buchhaltung@reisinger.pictures"
-                           disabled={!canEdit} {...register('accounting_email')} />
-                    {errors.accounting_email &&
-                        <span className="text-error text-xs mt-1">{errors.accounting_email.message}</span>}
+                    <div className="form-control md:col-span-2">
+                        <label className="label" htmlFor={accountingEmailId}><span className="label-text font-bold">Buchhaltungs-E-Mail</span></label>
+                        <input id={accountingEmailId} type="email" className="input input-bordered" placeholder="buchhaltung@reisinger.pictures"
+                               disabled={!canEdit} {...register('accounting_email')} />
+                        {errors.accounting_email &&
+                            <span className="text-error text-xs mt-1">{errors.accounting_email.message}</span>}
+                    </div>
                 </div>
+            </fieldset>
 
-                <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>Impressum-URL</Trans></span></label>
-                    <input type="url" className="input input-bordered" placeholder="https://reisinger.pictures/impressum/"
-                           disabled={!canEdit} {...register('impressum_url')} />
-                    {errors.impressum_url &&
-                        <span className="text-error text-xs mt-1">{errors.impressum_url.message}</span>}
-                </div>
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="brand-settings-section-urls">
+                <legend className="text-sm font-semibold text-primary"><Trans>URLs</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="form-control md:col-span-2">
+                        <label className="label"><span className="label-text font-bold"><Trans>Impressum-URL</Trans></span></label>
+                        <input type="url" className="input input-bordered" placeholder="https://reisinger.pictures/impressum/"
+                               disabled={!canEdit} {...register('impressum_url')} />
+                        {errors.impressum_url &&
+                            <span className="text-error text-xs mt-1">{errors.impressum_url.message}</span>}
+                    </div>
 
-                <div className="form-control md:col-span-2">
-                    <label className="label"><span className="label-text font-bold"><Trans>Frontend-URL</Trans></span></label>
-                    <input type="url" className="input input-bordered" placeholder="https://portal.reisinger.pictures"
-                           disabled={!canEdit} {...register('frontend_url')} />
-                    {errors.frontend_url &&
-                        <span className="text-error text-xs mt-1">{errors.frontend_url.message}</span>}
+                    <div className="form-control md:col-span-2">
+                        <label className="label"><span className="label-text font-bold"><Trans>Frontend-URL</Trans></span></label>
+                        <input type="url" className="input input-bordered" placeholder="https://portal.reisinger.pictures"
+                               disabled={!canEdit} {...register('frontend_url')} />
+                        {errors.frontend_url &&
+                            <span className="text-error text-xs mt-1">{errors.frontend_url.message}</span>}
+                    </div>
                 </div>
+            </fieldset>
 
-                <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Primärfarbe (Hex)</Trans></span></label>
-                    <input type="text" className="input input-bordered font-mono" placeholder="#1E5631"
-                           aria-label={t`Primärfarbe (Hex)`} required
-                           disabled={!canEdit} {...register('primary_color')} />
-                    {errors.primary_color &&
-                        <span className="text-error text-xs mt-1">{errors.primary_color.message}</span>}
-                </div>
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="brand-settings-section-farben">
+                <legend className="text-sm font-semibold text-primary"><Trans>Farben</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="form-control">
+                        <label className="label"><span className="label-text font-bold"><Trans>Primärfarbe (Hex)</Trans></span></label>
+                        <input type="text" className="input input-bordered font-mono" placeholder="#1E5631"
+                               aria-label={t`Primärfarbe (Hex)`} required
+                               disabled={!canEdit} {...register('primary_color')} />
+                        {errors.primary_color &&
+                            <span className="text-error text-xs mt-1">{errors.primary_color.message}</span>}
+                    </div>
 
-                <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Sekundärfarbe (Hex)</Trans></span></label>
-                    <input type="text" className="input input-bordered font-mono" placeholder="#A4B494"
-                           aria-label={t`Sekundärfarbe (Hex)`} required
-                           disabled={!canEdit} {...register('secondary_color')} />
-                    {errors.secondary_color &&
-                        <span className="text-error text-xs mt-1">{errors.secondary_color.message}</span>}
+                    <div className="form-control">
+                        <label className="label"><span className="label-text font-bold"><Trans>Sekundärfarbe (Hex)</Trans></span></label>
+                        <input type="text" className="input input-bordered font-mono" placeholder="#A4B494"
+                               aria-label={t`Sekundärfarbe (Hex)`} required
+                               disabled={!canEdit} {...register('secondary_color')} />
+                        {errors.secondary_color &&
+                            <span className="text-error text-xs mt-1">{errors.secondary_color.message}</span>}
+                    </div>
                 </div>
+            </fieldset>
 
-                <div className="form-control md:col-span-2">
-                    <label className="label cursor-pointer justify-start gap-3">
-                        <input type="checkbox" className="toggle toggle-primary" disabled={!canEdit}
-                               {...register('features.orgs')} />
-                        <span className="label-text font-bold"><Trans>Organisationen-Feature aktivieren</Trans></span>
-                    </label>
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="brand-settings-section-features">
+                <legend className="text-sm font-semibold text-primary"><Trans>Features</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="form-control md:col-span-2">
+                        <label className="label cursor-pointer justify-start gap-3">
+                            <input type="checkbox" className="toggle toggle-primary" disabled={!canEdit}
+                                   {...register('features.orgs')} />
+                            <span className="label-text font-bold"><Trans>Organisationen-Feature aktivieren</Trans></span>
+                        </label>
+                    </div>
                 </div>
+            </fieldset>
 
-                <div className="form-control md:col-span-2">
-                    <label className="label" htmlFor={pricingStrategyId}>
-                        <span className="label-text font-bold"><Trans>Preisstrategie</Trans></span>
-                    </label>
-                    <select id={pricingStrategyId} className="select select-bordered" disabled={!canEdit}
-                            {...register('pricing_strategy')}>
-                        <option value=""><Trans>Standard (DB-Einstellung)</Trans></option>
-                        <option value="scope_licensing"><Trans>Scope-Lizenzierung</Trans></option>
-                        <option value="volume_licensing"><Trans>Mengen-Lizenzierung</Trans></option>
-                    </select>
-                    <span className="text-xs opacity-70 mt-1">
-                        <Trans>Aktiv: {strategyModeLabel} ({strategySourceLabel})</Trans>
-                    </span>
-                    {errors.pricing_strategy &&
-                        <span className="text-error text-xs mt-1">{errors.pricing_strategy.message}</span>}
+            <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="brand-settings-section-preise">
+                <legend className="text-sm font-semibold text-primary"><Trans>Preise</Trans></legend>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="form-control md:col-span-2">
+                        <label className="label" htmlFor={pricingStrategyId}>
+                            <span className="label-text font-bold"><Trans>Preisstrategie</Trans></span>
+                        </label>
+                        <select id={pricingStrategyId} className="select select-bordered" disabled={!canEdit}
+                                {...register('pricing_strategy')}>
+                            <option value=""><Trans>Standard (DB-Einstellung)</Trans></option>
+                            <option value="scope_licensing"><Trans>Scope-Lizenzierung</Trans></option>
+                            <option value="volume_licensing"><Trans>Mengen-Lizenzierung</Trans></option>
+                        </select>
+                        <span className="text-xs opacity-70 mt-1">
+                            <Trans>Aktiv: {strategyModeLabel} ({strategySourceLabel})</Trans>
+                        </span>
+                        {errors.pricing_strategy &&
+                            <span className="text-error text-xs mt-1">{errors.pricing_strategy.message}</span>}
+                    </div>
                 </div>
-            </div>
+            </fieldset>
 
             <div className="mt-6 border-t border-base-300 pt-6 flex items-center gap-4">
                 <button type="submit" disabled={isSubmitting || !canEdit} className="btn btn-primary px-8">

@@ -535,7 +535,6 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
-#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
@@ -797,6 +796,10 @@ msgstr "Aktuell sind keine privaten Galerien für dich freigeschaltet."
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Aktuelle Ziel-Galerie"
 msgstr "Aktuelle Ziel-Galerie"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Aktuellen Beleg entfernen"
+msgstr "Aktuellen Beleg entfernen"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Aktueller Brand-Kontext: {portalName}"
@@ -1539,6 +1542,10 @@ msgstr "Auswahl abschließen?"
 msgid "Auswahl aufheben"
 msgstr "Auswahl aufheben"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Auswahl entfernen"
+msgstr "Auswahl entfernen"
+
 #: src/ui/management/components/GalleryAccessModal.tsx
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
@@ -1688,6 +1695,10 @@ msgstr "Bedeutung"
 msgid "Begründung"
 msgstr "Begründung"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer."
+msgstr "Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer."
+
 #: src/ui/LicenseTerms.tsx
 msgid "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
 msgstr "Bei Verträgen über die Lieferung digitaler Inhalte im Sinne des § 18 Abs. 1 Z 11 des österreichischen Fern- und Auswärtsgeschäfte-Gesetzes (FAGG) erlischt das Rücktrittsrecht vorzeitig, wenn der Kunde bei der Bestellung ausdrücklich zugestimmt hat, dass die Ausführung des Vertrages – nämlich der sofortige Download der Fotos – vor Ablauf der Widerrufsfrist beginnt, und wenn der Kunde zur Kenntnis genommen hat, dass er durch diese Zustimmung sein Rücktrittsrecht verliert."
@@ -1747,6 +1758,7 @@ msgstr "Beitreten & Fortfahren"
 #: src/ui/client/CheckoutReturnView.tsx
 #: src/ui/client/ClientOrdersView.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
@@ -1782,6 +1794,7 @@ msgid "Beleg aufteilen"
 msgstr "Beleg aufteilen"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Beleg auswählen"
 msgstr "Beleg auswählen"
 
@@ -1888,6 +1901,10 @@ msgstr "Belegnummer Übernachtung"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Belegvorschau {0}"
 #~ msgstr "Belegvorschau {0}"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Belegvorschau {currentDocumentName}"
+msgstr "Belegvorschau {currentDocumentName}"
 
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
@@ -2579,7 +2596,6 @@ msgstr "Bitte eine Begründung mit mindestens fünf Zeichen angeben."
 msgid "Bitte eine Belegnummer angeben"
 msgstr "Bitte eine Belegnummer angeben"
 
-#: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte eine Belegnummer angeben."
 msgstr "Bitte eine Belegnummer angeben."
@@ -3387,6 +3403,10 @@ msgstr "Delta (Aufpreis):"
 msgid "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 msgstr "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Der aktuelle Beleg wird beim Speichern entfernt."
+msgstr "Der aktuelle Beleg wird beim Speichern entfernt."
+
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
@@ -3415,6 +3435,10 @@ msgstr "Der Beleg konnte nicht gelöst werden."
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut."
 msgstr "Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut."
+msgstr "Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut."
@@ -3790,8 +3814,12 @@ msgid "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
 msgstr "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
-msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
+#~ msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
+#~ msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
+msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
@@ -4218,6 +4246,10 @@ msgstr "Divers"
 msgid "Doku"
 msgstr "Doku"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Dokument öffnen"
+msgstr "Dokument öffnen"
+
 #: src/logic/useInvoiceDraft.ts
 msgid "Dokument wurde erstellt."
 msgstr "Dokument wurde erstellt."
@@ -4448,8 +4480,16 @@ msgid "Eigene Nr."
 msgstr "Eigene Nr."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
-msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
+#~ msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
+#~ msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
+msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
+msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
@@ -5106,6 +5146,10 @@ msgstr "Fahrzeug"
 msgid "Fahrzeugtypen"
 msgstr "Fahrzeugtypen"
 
+#: src/ui/management/components/BrandSettingsCard.tsx
+msgid "Farben"
+msgstr "Farben"
+
 #: src/logic/modelRegistration.ts
 msgid "Fashion / Editorial"
 msgstr "Fashion / Editorial"
@@ -5113,6 +5157,10 @@ msgstr "Fashion / Editorial"
 #: src/ui/client/components/SelectionFilterBar.tsx
 msgid "Favoriten"
 msgstr "Favoriten"
+
+#: src/ui/management/components/BrandSettingsCard.tsx
+msgid "Features"
+msgstr "Features"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Fehlende Belege: {missingCount}"
@@ -5669,9 +5717,17 @@ msgstr "Für die Wiederaufnahme eines Checkout-Vorgangs speichert Ihr Browser bi
 msgid "Für diese Auswertung liegen noch keine Daten vor. Erfassen Sie zuerst Buchungen im Journal."
 msgstr "Für diese Auswertung liegen noch keine Daten vor. Erfassen Sie zuerst Buchungen im Journal."
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Für diese Buchung ist kein Beleg hinterlegt."
+msgstr "Für diese Buchung ist kein Beleg hinterlegt."
+
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
 msgstr "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Für diesen Beleg liegt keine OCR-Analyse vor."
+msgstr "Für diesen Beleg liegt keine OCR-Analyse vor."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Für diesen Monat sind keine Prüfhinweise hinterlegt."
@@ -6309,6 +6365,10 @@ msgstr "Ich habe die <0>Datenschutzerklärung</0> gelesen und akzeptiert."
 #: src/logic/mollieMethods.ts
 msgid "iDEAL"
 msgstr "iDEAL"
+
+#: src/ui/management/components/BrandSettingsCard.tsx
+msgid "Identität"
+msgstr "Identität"
 
 #: src/ui/management/ea/EaVatPanel.tsx
 msgid "IG-Erwerb 10 % (€)"
@@ -7105,6 +7165,7 @@ msgid "Konnte Link nicht kopieren."
 msgstr "Konnte Link nicht kopieren."
 
 #: src/ui/Impressum.tsx
+#: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Kontakt"
 msgstr "Kontakt"
 
@@ -8851,8 +8912,20 @@ msgid "OCR nicht möglich"
 msgstr "OCR nicht möglich"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "OCR-Analyse abgeschlossen."
+msgstr "OCR-Analyse abgeschlossen."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "OCR-Analyse wird geladen …"
+msgstr "OCR-Analyse wird geladen …"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "OCR-Hinweise"
 msgstr "OCR-Hinweise"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "OCR-Hinweise: {name}"
+msgstr "OCR-Hinweise: {name}"
 
 #: src/ui/management/components/UploadDropzone.tsx
 msgid "oder auf den Button klicken, um Dateien auszuwählen"
@@ -9361,6 +9434,10 @@ msgstr "Preis / Stück"
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "Preis wird geladen…"
 msgstr "Preis wird geladen…"
+
+#: src/ui/management/components/BrandSettingsCard.tsx
+msgid "Preise"
+msgstr "Preise"
 
 #: src/ui/management/components/PricingSettingsTabs.tsx
 msgid "Preise & Lizenzen"
@@ -9878,8 +9955,17 @@ msgid "Reise {tripLabel} löschen"
 msgstr "Reise {tripLabel} löschen"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Reise gespeichert und gebucht."
-msgstr "Reise gespeichert und gebucht."
+#~ msgid "Reise gespeichert und gebucht."
+#~ msgstr "Reise gespeichert und gebucht."
+
+#. placeholder {0}: response.trip.receipt_no ?? response.receipt_no
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Reise gespeichert und gebucht. Belegnummer: {0}."
+#~ msgstr "Reise gespeichert und gebucht. Belegnummer: {0}."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Reise gespeichert und gebucht. Belegnummer: {savedReceiptNo}."
+msgstr "Reise gespeichert und gebucht. Belegnummer: {savedReceiptNo}."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Reise gespeichert."
@@ -10838,6 +10924,10 @@ msgstr "System-Einstellungen"
 msgid "Tabelle einfügen"
 msgstr "Tabelle einfügen"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Tabelle horizontal scrollen, um alle Aktionen zu sehen."
+msgstr "Tabelle horizontal scrollen, um alle Aktionen zu sehen."
+
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Tabelle löschen"
 msgstr "Tabelle löschen"
@@ -11414,6 +11504,10 @@ msgstr "URL"
 msgid "URL Slug"
 msgstr "URL Slug"
 
+#: src/ui/management/components/BrandSettingsCard.tsx
+msgid "URLs"
+msgstr "URLs"
+
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Ursprungsbetrag"
 msgstr "Ursprungsbetrag"
@@ -11752,6 +11846,10 @@ msgstr "Vorlage"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Vorschau"
 msgstr "Vorschau"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Vorschau {currentDocumentName}"
+msgstr "Vorschau {currentDocumentName}"
 
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Vorschau {name}"
