@@ -5,6 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import {
     calculateEaTravel,
     EUR_MONTHS,
@@ -19,6 +20,16 @@ import {
 } from '../../../logic/eaTravelApi';
 
 const cents = (value: number): string => formatEuro(value / 100);
+
+/**
+ * EUE-081: die optionalen Ist-Kosten sind deutscher Euro-Text. Die Grenze bleibt
+ * die serverseitige Obergrenze von 1.000.000.000 ct (10.000.000,00 €); ein leeres
+ * Feld bedeutet weiterhin „nicht angegeben“.
+ */
+const optionalActualCentsValid = (value: string): boolean => {
+    const amount = parseGermanEuroCents(value);
+    return amount === null ? value.trim() === '' : amount >= 0 && amount <= 1000000000;
+};
 
 interface Props {
     reference?: EaReference;
@@ -69,13 +80,11 @@ const createTravelSchema = () => z.object({
         || (Number.isInteger(Number(value)) && Number(value) >= 0),
     t`Bitte ganze Minuten für die Fahrtzeit angeben`),
     outboundReturn: z.boolean(),
-    // EUE-081: optionale Ist-Kosten in ganzen Cent; leer bedeutet Pauschale.
-    actualDriveCents: z.string().refine((value) => value.trim() === '' || (
-        /^\d+$/.test(value.trim()) && Number(value) <= 1000000000
-    ), t`Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben`),
-    actualNightCents: z.string().refine((value) => value.trim() === '' || (
-        /^\d+$/.test(value.trim()) && Number(value) <= 1000000000
-    ), t`Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben`),
+    // EUE-081: optionale Ist-Kosten als Euro-Text, leer bedeutet Pauschale.
+    actualDriveCents: z.string().refine(optionalActualCentsValid,
+        t`Tatsächliche Fahrtkosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben`),
+    actualNightCents: z.string().refine(optionalActualCentsValid,
+        t`Tatsächliche Nächtigungskosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben`),
     // #127: private trips are persisted with purpose = Privat and 0 % share.
     purpose: z.enum(['Geschäftlich', 'Privat']),
     // EUE-077: required at save time; the maximum is validated here, the
@@ -222,35 +231,37 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         },
     });
 
-    const travelInput = (values: TravelFormValues) => ({
-        year,
-        month,
-        vehicle: values.vehicle === '' ? (vehicles[0]?.name ?? '') : values.vehicle,
-        kilometres: Number(values.kilometres),
-        passengers: Number(values.passengers),
-        country: values.country,
-        purpose: values.purpose,
-        days: Number(values.days),
-        meals: Number(values.meals),
-        with_receipts: values.withReceipts,
-        business_share: Number(values.businessShare),
-        ...(optionalInteger(values.businessTimeMinutes) === undefined ? {} : {
-            business_time_minutes: optionalInteger(values.businessTimeMinutes),
-        }),
-        ...(optionalInteger(values.privateTimeMinutes) === undefined ? {} : {
-            private_time_minutes: optionalInteger(values.privateTimeMinutes),
-        }),
-        ...(optionalInteger(values.travelMinutes) === undefined ? {} : {
-            travel_minutes: optionalInteger(values.travelMinutes),
-        }),
-        outbound_return: values.outboundReturn,
-        ...(optionalInteger(values.actualDriveCents) === undefined ? {} : {
-            actual_drive_cents: optionalInteger(values.actualDriveCents),
-        }),
-        ...(optionalInteger(values.actualNightCents) === undefined ? {} : {
-            actual_night_cents: optionalInteger(values.actualNightCents),
-        }),
-    });
+    const travelInput = (values: TravelFormValues) => {
+        // EUE-081: der Euro-Text wird erst hier in die Whole-Cent-Payload
+        // übersetzt; ein leeres Feld bleibt undefiniert und damit der Pauschale.
+        const actualDriveCents = parseGermanEuroCents(values.actualDriveCents);
+        const actualNightCents = parseGermanEuroCents(values.actualNightCents);
+        return {
+            year,
+            month,
+            vehicle: values.vehicle === '' ? (vehicles[0]?.name ?? '') : values.vehicle,
+            kilometres: Number(values.kilometres),
+            passengers: Number(values.passengers),
+            country: values.country,
+            purpose: values.purpose,
+            days: Number(values.days),
+            meals: Number(values.meals),
+            with_receipts: values.withReceipts,
+            business_share: Number(values.businessShare),
+            ...(optionalInteger(values.businessTimeMinutes) === undefined ? {} : {
+                business_time_minutes: optionalInteger(values.businessTimeMinutes),
+            }),
+            ...(optionalInteger(values.privateTimeMinutes) === undefined ? {} : {
+                private_time_minutes: optionalInteger(values.privateTimeMinutes),
+            }),
+            ...(optionalInteger(values.travelMinutes) === undefined ? {} : {
+                travel_minutes: optionalInteger(values.travelMinutes),
+            }),
+            outbound_return: values.outboundReturn,
+            ...(actualDriveCents === null ? {} : {actual_drive_cents: actualDriveCents}),
+            ...(actualNightCents === null ? {} : {actual_night_cents: actualNightCents}),
+        };
+    };
 
     const calculate = async (values: TravelFormValues) => {
         if (isLoading) return;
@@ -314,10 +325,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const derivedShare = result?.business_share === undefined ? null : String(result.business_share);
     const actualDriveLabel = result?.actual_drive_cents == null
         ? null
-        : String(result.actual_drive_cents);
+        : cents(result.actual_drive_cents);
     const actualNightLabel = result?.actual_night_cents == null
         ? null
-        : String(result.actual_night_cents);
+        : cents(result.actual_night_cents);
 
     const remove = async (trip: EaTravelTrip) => {
         if (deletingId !== null) return;
@@ -476,22 +487,20 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             <span className="label-text"><Trans>Hin-/Rückfahrt</Trans></span>
                         </label>
                         <label className="form-control">
-                            <span className="label-text"><Trans>Tatsächliche Fahrtkosten (Cent)</Trans></span>
+                            <span className="label-text"><Trans>Tatsächliche Fahrtkosten (€)</Trans></span>
                             <input
-                                type="number"
-                                min={0}
-                                max={1000000000}
+                                type="text"
+                                inputMode="decimal"
                                 className="input input-bordered"
                                 {...field('actualDriveCents')}
                             />
                             {errors.actualDriveCents && <span className="text-error-strong text-xs mt-1">{errors.actualDriveCents.message}</span>}
                         </label>
                         <label className="form-control">
-                            <span className="label-text"><Trans>Tatsächliche Nächtigungskosten (Cent)</Trans></span>
+                            <span className="label-text"><Trans>Tatsächliche Nächtigungskosten (€)</Trans></span>
                             <input
-                                type="number"
-                                min={0}
-                                max={1000000000}
+                                type="text"
+                                inputMode="decimal"
                                 className="input input-bordered"
                                 {...field('actualNightCents')}
                             />
@@ -581,12 +590,12 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 )}
                                 {actualDriveLabel !== null && (
                                     <p className="text-sm" data-testid="ea-travel-actual-drive">
-                                        <Trans>Ist-Fahrtkosten: {actualDriveLabel} Cent.</Trans>
+                                        <Trans>Ist-Fahrtkosten: {actualDriveLabel}.</Trans>
                                     </p>
                                 )}
                                 {actualNightLabel !== null && (
                                     <p className="text-sm" data-testid="ea-travel-actual-night">
-                                        <Trans>Ist-Nächtigungskosten: {actualNightLabel} Cent.</Trans>
+                                        <Trans>Ist-Nächtigungskosten: {actualNightLabel}.</Trans>
                                     </p>
                                 )}
                             </div>

@@ -68,7 +68,7 @@ export function createOpeningBalancesSchema() {
         openings: z.array(z.object({
             method: z.string(),
             value: z.string().refine((raw) => raw.trim() === '' || parseGermanEuroCents(raw) !== null, {
-                message: t`Bitte einen Betrag in ganzen Cent angeben, z. B. 1.234,56.`,
+                message: t`Bitte einen Betrag in Euro angeben, z. B. 1.234,56.`,
             }),
         })),
     });

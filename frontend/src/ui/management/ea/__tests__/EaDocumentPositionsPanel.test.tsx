@@ -180,9 +180,9 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const names = within(dialog).getAllByRole('textbox', {name: 'Name'});
         await user.type(names[0], 'Kamera');
         await user.type(names[1], 'Objektiv');
-        const amounts = within(dialog).getAllByRole('spinbutton', {name: 'Betrag in Cent'});
-        await user.type(amounts[0], '20000');
-        await user.type(amounts[1], '10000');
+        const amounts = within(dialog).getAllByRole('textbox', {name: 'Betrag (€)'});
+        await user.type(amounts[0], '200,00');
+        await user.type(amounts[1], '100,00');
         const shares = within(dialog).getAllByRole('combobox', {name: 'Betriebsanteil'});
         await user.selectOptions(shares[0], '100');
         await user.selectOptions(shares[1], '75');
@@ -192,7 +192,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const labels = within(dialog).getAllByRole('textbox', {name: 'Bezeichnung'});
         await user.type(labels[0], 'Body');
         await user.type(labels[1], 'Optik');
-        await user.type(within(dialog).getByRole('spinbutton', {name: 'Belegbetrag in Cent'}), '30000');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Belegbetrag (€)'}), '300,00');
         expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeEnabled();
         await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
 
@@ -208,6 +208,39 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         expect(positionsDialog()).toBeVisible();
     });
 
+    it('liest deutsche Euro-Texte als ganze Cent und bietet keine Cent-Eingabe an (#59/D-90)', async () => {
+        setData([document({positions: [], total_cents: 149560})]);
+        vi.mocked(createEaDocumentPositions).mockResolvedValue({
+            document: {
+                id: 42,
+                receipt_no: 'R-42',
+                original_name: 'rechnung-42.pdf',
+                total_cents: 149560,
+                allocated_cents: 149560,
+                remaining_cents: 0,
+            },
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const {user, dialog} = await openPositions();
+
+        expect(within(dialog).queryByText(/in Cent/)).not.toBeInTheDocument();
+        await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '1.495,60');
+        await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Belegbetrag (€)'}), '1.495,60');
+
+        await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
+
+        expect(createEaDocumentPositions).toHaveBeenCalledWith(42, {
+            total_cents: 149560,
+            positions: [{
+                name: 'Kamera', amount_cents: 149560, business_share: 100,
+                useful_life_years: 10, label: null, method: 'linear',
+            }],
+        });
+    });
+
     it('blockiert eine Überallokation live, bevor gespeichert wird (#123)', async () => {
         setData([document({positions: [], total_cents: 50000})]);
 
@@ -215,7 +248,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const {user, dialog} = await openPositions();
 
         await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
-        await user.type(within(dialog).getByRole('spinbutton', {name: 'Betrag in Cent'}), '60000');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '600,00');
         await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
 
         expect(within(dialog).getByTestId('ea-document-positions-overallocation'))
@@ -224,8 +257,8 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         expect(submit).toBeDisabled();
 
         // The stored receipt total (500,00 €) is the cap while no total is typed.
-        await user.clear(within(dialog).getByRole('spinbutton', {name: /^Betrag in Cent/}));
-        await user.type(within(dialog).getByRole('spinbutton', {name: /^Betrag in Cent/}), '50000');
+        await user.clear(within(dialog).getByRole('textbox', {name: /^Betrag \(€\)/}));
+        await user.type(within(dialog).getByRole('textbox', {name: /^Betrag \(€\)/}), '500,00');
         // `onTouched` revalidates the whole form when the field is left; the
         // live sum message above already disappeared while typing.
         await user.tab();
@@ -242,9 +275,9 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const {user, dialog} = await openPositions();
 
         await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
-        await user.type(within(dialog).getByRole('spinbutton', {name: 'Betrag in Cent'}), '30000');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '300,00');
         await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
-        await user.type(within(dialog).getByRole('spinbutton', {name: 'Belegbetrag in Cent'}), '20000');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Belegbetrag (€)'}), '200,00');
 
         expect(within(dialog).getByTestId('ea-document-positions-overallocation'))
             .toHaveTextContent('Die Positionen überschreiten den Belegbetrag');
@@ -264,7 +297,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         const {user, dialog} = await openPositions();
 
         await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
-        await user.type(within(dialog).getByRole('spinbutton', {name: 'Betrag in Cent'}), '60000');
+        await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '600,00');
         await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
         await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
 

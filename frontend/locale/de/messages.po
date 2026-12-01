@@ -1787,12 +1787,20 @@ msgid "Beleg wählen"
 msgstr "Beleg wählen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Belegbetrag als ganze Cent angeben"
-msgstr "Belegbetrag als ganze Cent angeben"
+msgid "Belegbetrag (€)"
+msgstr "Belegbetrag (€)"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Belegbetrag in Cent"
-msgstr "Belegbetrag in Cent"
+#~ msgid "Belegbetrag als ganze Cent angeben"
+#~ msgstr "Belegbetrag als ganze Cent angeben"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Belegbetrag bitte als gültigen Eurobetrag angeben"
+msgstr "Belegbetrag bitte als gültigen Eurobetrag angeben"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Belegbetrag in Cent"
+#~ msgstr "Belegbetrag in Cent"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}"
@@ -2051,6 +2059,7 @@ msgstr "Beteiligte Personen"
 msgid "Betrag"
 msgstr "Betrag"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
@@ -2061,8 +2070,8 @@ msgid "Betrag (€)"
 msgstr "Betrag (€)"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Betrag als ganze Cent angeben"
-msgstr "Betrag als ganze Cent angeben"
+#~ msgid "Betrag als ganze Cent angeben"
+#~ msgstr "Betrag als ganze Cent angeben"
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betrag Ausgabe (€)"
@@ -2071,6 +2080,10 @@ msgstr "Betrag Ausgabe (€)"
 #: src/ui/management/ea/ocrAnalysis.ts
 msgid "Betrag bestätigt"
 msgstr "Betrag bestätigt"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Betrag bitte als gültigen Eurobetrag angeben"
+msgstr "Betrag bitte als gültigen Eurobetrag angeben"
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betrag Einnahme (€)"
@@ -2081,8 +2094,8 @@ msgid "Betrag in €"
 msgstr "Betrag in €"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Betrag in Cent"
-msgstr "Betrag in Cent"
+#~ msgid "Betrag in Cent"
+#~ msgstr "Betrag in Cent"
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Beträge gleich"
@@ -2620,8 +2633,12 @@ msgid "Bitte einen Betrag größer als null angeben"
 msgstr "Bitte einen Betrag größer als null angeben"
 
 #: src/logic/eaPaymentBalancesApi.ts
-msgid "Bitte einen Betrag in ganzen Cent angeben, z. B. 1.234,56."
-msgstr "Bitte einen Betrag in ganzen Cent angeben, z. B. 1.234,56."
+msgid "Bitte einen Betrag in Euro angeben, z. B. 1.234,56."
+msgstr "Bitte einen Betrag in Euro angeben, z. B. 1.234,56."
+
+#: src/logic/eaPaymentBalancesApi.ts
+#~ msgid "Bitte einen Betrag in ganzen Cent angeben, z. B. 1.234,56."
+#~ msgstr "Bitte einen Betrag in ganzen Cent angeben, z. B. 1.234,56."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Bitte einen Betreff angeben. Die Art ist voreingestellt und kann geändert werden."
@@ -6375,16 +6392,24 @@ msgid "ISO"
 msgstr "ISO"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Ist-Fahrtkosten: {actualDriveLabel} Cent."
-msgstr "Ist-Fahrtkosten: {actualDriveLabel} Cent."
+#~ msgid "Ist-Fahrtkosten: {actualDriveLabel} Cent."
+#~ msgstr "Ist-Fahrtkosten: {actualDriveLabel} Cent."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Fahrtkosten: {actualDriveLabel}."
+msgstr "Ist-Fahrtkosten: {actualDriveLabel}."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
 msgstr "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Ist-Nächtigungskosten: {actualNightLabel} Cent."
-msgstr "Ist-Nächtigungskosten: {actualNightLabel} Cent."
+#~ msgid "Ist-Nächtigungskosten: {actualNightLabel} Cent."
+#~ msgstr "Ist-Nächtigungskosten: {actualNightLabel} Cent."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Nächtigungskosten: {actualNightLabel}."
+msgstr "Ist-Nächtigungskosten: {actualNightLabel}."
 
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ShootingCalculatorModal.tsx
@@ -10652,20 +10677,36 @@ msgid "Tagesgeld"
 msgstr "Tagesgeld"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Tatsächliche Fahrtkosten (Cent)"
-msgstr "Tatsächliche Fahrtkosten (Cent)"
+msgid "Tatsächliche Fahrtkosten (€)"
+msgstr "Tatsächliche Fahrtkosten (€)"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
-msgstr "Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+#~ msgid "Tatsächliche Fahrtkosten (Cent)"
+#~ msgstr "Tatsächliche Fahrtkosten (Cent)"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Tatsächliche Nächtigungskosten (Cent)"
-msgstr "Tatsächliche Nächtigungskosten (Cent)"
+msgid "Tatsächliche Fahrtkosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben"
+msgstr "Tatsächliche Fahrtkosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
-msgstr "Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+#~ msgid "Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+#~ msgstr "Tatsächliche Fahrtkosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tatsächliche Nächtigungskosten (€)"
+msgstr "Tatsächliche Nächtigungskosten (€)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Tatsächliche Nächtigungskosten (Cent)"
+#~ msgstr "Tatsächliche Nächtigungskosten (Cent)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tatsächliche Nächtigungskosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben"
+msgstr "Tatsächliche Nächtigungskosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
+#~ msgstr "Tatsächliche Nächtigungskosten bitte in ganzen Cent zwischen 0 und 1.000.000.000 angeben"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "TCP kommt nicht durch"

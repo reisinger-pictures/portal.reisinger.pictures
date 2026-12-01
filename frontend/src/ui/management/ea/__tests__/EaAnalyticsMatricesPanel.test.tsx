@@ -249,7 +249,7 @@ describe('EaAnalyticsMatricesPanel', () => {
 
         await user.clear(input);
         await user.type(input, '1.234,567');
-        expect(await screen.findByText(/Bitte einen Betrag in ganzen Cent/)).toBeVisible();
+        expect(await screen.findByText(/Bitte einen Betrag in Euro/)).toBeVisible();
         expect(save).toBeDisabled();
         expect(saveEaPaymentOpeningBalances).not.toHaveBeenCalled();
 

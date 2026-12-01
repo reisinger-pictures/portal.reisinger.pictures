@@ -37,16 +37,16 @@ test.describe('Reise mit Ist-Kosten (EUE-081)', () => {
 
             await main.getByLabel('Kilometer').fill('100');
             await main.getByLabel('Tage').fill('2');
-            await main.getByLabel('Tatsächliche Fahrtkosten (Cent)').fill('25000');
-            await main.getByLabel('Tatsächliche Nächtigungskosten (Cent)').fill('9000');
+            await main.getByLabel('Tatsächliche Fahrtkosten (€)').fill('250,00');
+            await main.getByLabel('Tatsächliche Nächtigungskosten (€)').fill('90,00');
 
             await expect(main.getByTestId('ea-travel-actual-costs-hint')).toBeVisible();
             await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
 
-            // 25.000 ct Ist-Fahrt + 2 × 3.000 ct Tagesgeld + 9.000 ct
-            // Ist-Nächtigung = 40.000 ct; die Pauschalen sind ersetzt.
-            await expect(main.getByTestId('ea-travel-actual-drive')).toContainText('25000 Cent');
-            await expect(main.getByTestId('ea-travel-actual-night')).toContainText('9000 Cent');
+            // 250,00 € Ist-Fahrt + 2 × 30,00 € Tagesgeld + 90,00 €
+            // Ist-Nächtigung = 400,00 €; die Pauschalen sind ersetzt.
+            await expect(main.getByTestId('ea-travel-actual-drive')).toContainText(/250,00\s*€/);
+            await expect(main.getByTestId('ea-travel-actual-night')).toContainText(/90,00\s*€/);
             await expect(main.getByTestId('ea-travel-result')).toContainText('400,00 €');
 
             const receiptNo = `E2E-IST-${Date.now()}`;

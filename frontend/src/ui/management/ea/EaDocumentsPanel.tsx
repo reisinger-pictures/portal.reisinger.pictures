@@ -5,6 +5,7 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { emptyOcrAnalysis } from './ocrAnalysis';
@@ -197,8 +198,8 @@ const readServerError = (cause: unknown, fallback: string): string => {
 /** Sum of the position amounts that already form a valid whole-cent value. */
 const positionSumCents = (positions: {amountCents: string}[]): number =>
     positions.reduce((sum, position) => {
-        const amount = Number(position.amountCents);
-        return Number.isSafeInteger(amount) && amount > 0 ? sum + amount : sum;
+        const amount = parseGermanEuroCents(position.amountCents);
+        return amount !== null && amount > 0 ? sum + amount : sum;
     }, 0);
 
 // Factory, called inside the component: a `t` macro at module scope would be
@@ -206,15 +207,15 @@ const positionSumCents = (positions: {amountCents: string}[]): number =>
 const createSplitSchema = (storedTotalCents: number | null) => z.object({
     totalCents: z.string().refine((value) => {
         if (value.trim() === '') return true;
-        const amount = Number(value);
-        return Number.isSafeInteger(amount) && amount >= 0;
-    }, t`Belegbetrag als ganze Cent angeben`),
+        const amount = parseGermanEuroCents(value);
+        return amount !== null && amount >= 0;
+    }, t`Belegbetrag bitte als gültigen Eurobetrag angeben`),
     positions: z.array(z.object({
         name: z.string().trim().min(1, t`Bitte einen Namen angeben`),
         amountCents: z.string().refine((value) => {
-            const amount = Number(value);
-            return value.trim() !== '' && Number.isSafeInteger(amount) && amount > 0;
-        }, t`Betrag als ganze Cent angeben`),
+            const amount = parseGermanEuroCents(value);
+            return amount !== null && amount > 0;
+        }, t`Betrag bitte als gültigen Eurobetrag angeben`),
         businessShare: z.string().refine((value) => {
             const share = Number(value);
             return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
@@ -229,8 +230,8 @@ const createSplitSchema = (storedTotalCents: number | null) => z.object({
     // #59/D-90: the server refuses an over-allocation with 422; the form checks
     // the same boundary live so an invalid split never leaves the dialog. A
     // typed total wins, exactly like `EaDocumentPositionService::createPositions`.
-    const typed = values.totalCents.trim() === '' ? null : Number(values.totalCents);
-    const total = typed !== null && Number.isSafeInteger(typed) && typed >= 0 ? typed : storedTotalCents;
+    const typed = values.totalCents.trim() === '' ? null : parseGermanEuroCents(values.totalCents);
+    const total = typed !== null && typed >= 0 ? typed : storedTotalCents;
     if (total === null) return;
     if (positionSumCents(values.positions) > total) {
         context.addIssue({
@@ -287,8 +288,8 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     // first, then the stored receipt total) while the user is still typing.
     const watchedPositions = useWatch({control, name: 'positions'}) ?? [];
     const watchedTotal = useWatch({control, name: 'totalCents'}) ?? '';
-    const typedTotal = watchedTotal.trim() === '' ? null : Number(watchedTotal);
-    const capCents = typedTotal !== null && Number.isSafeInteger(typedTotal) && typedTotal >= 0
+    const typedTotal = watchedTotal.trim() === '' ? null : parseGermanEuroCents(watchedTotal);
+    const capCents = typedTotal !== null && typedTotal >= 0
         ? typedTotal
         : doc.total_cents;
     const overAllocated = capCents !== null && positionSumCents(watchedPositions) > capCents;
@@ -304,10 +305,12 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         setMessage(null);
         try {
             await createEaDocumentPositions(doc.id, {
-                total_cents: values.totalCents.trim() === '' ? null : Number(values.totalCents),
+                total_cents: parseGermanEuroCents(values.totalCents),
                 positions: values.positions.map((position) => ({
                     name: position.name.trim(),
-                    amount_cents: Number(position.amountCents),
+                    // The schema has already rejected everything but a positive
+                    // whole-cent amount; the fallback only narrows `null` for TS.
+                    amount_cents: parseGermanEuroCents(position.amountCents) ?? 0,
                     business_share: Number(position.businessShare),
                     useful_life_years: Number(position.usefulLifeYears),
                     label: position.label.trim() === '' ? null : position.label.trim(),
@@ -408,8 +411,9 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
             <form onSubmit={handleSubmit(onSplit)} noValidate className="space-y-2">
                 <fieldset disabled={alreadySplit || busy} className="space-y-2">
                     <label className="form-control">
-                        <span className="label-text"><Trans>Belegbetrag in Cent</Trans></span>
-                        <input type="number" className="input input-bordered input-sm" {...register('totalCents')}/>
+                        <span className="label-text"><Trans>Belegbetrag (€)</Trans></span>
+                        <input type="text" inputMode="decimal" className="input input-bordered input-sm"
+                            {...register('totalCents')}/>
                         {!overAllocated && errors.totalCents && showError(touchedFields.totalCents) && (
                             <span className="text-error-strong text-xs mt-1">{errors.totalCents.message}</span>
                         )}
@@ -426,8 +430,8 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                                 )}
                             </label>
                             <label className="form-control">
-                                <span className="label-text"><Trans>Betrag in Cent</Trans></span>
-                                <input type="number" className="input input-bordered input-sm" required
+                                <span className="label-text"><Trans>Betrag (€)</Trans></span>
+                                <input type="text" inputMode="decimal" className="input input-bordered input-sm" required
                                     {...register(`positions.${index}.amountCents`)}/>
                                 {errors.positions?.[index]?.amountCents && showError(touchedFields.positions?.[index]?.amountCents) && (
                                     <span className="text-error-strong text-xs mt-1">{errors.positions[index]?.amountCents?.message}</span>
