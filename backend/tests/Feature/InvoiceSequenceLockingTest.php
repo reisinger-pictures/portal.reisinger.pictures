@@ -16,13 +16,15 @@ class InvoiceSequenceLockingTest extends TestCase
         $num1 = InvoiceSequence::getNextInvoiceNumber('P-');
         $num2 = InvoiceSequence::getNextInvoiceNumber('P-');
         $numL = InvoiceSequence::getNextInvoiceNumber('L-');
+        $num3 = InvoiceSequence::getNextInvoiceNumber('P-');
 
         $year = (int) date('Y');
 
         $this->assertEquals(sprintf('P-%04d-0001', $year), $num1);
         $this->assertEquals(sprintf('P-%04d-0002', $year), $num2);
 
-        // Auch bei anderem Präfix wird die Sequence (aktuell pro Jahr global) weitergezählt
-        $this->assertEquals(sprintf('L-%04d-0003', $year), $numL);
+        // Issue #266: der Lieferschein-Kreis zählt unabhängig vom Rechnungskreis.
+        $this->assertEquals(sprintf('L-%04d-0001', $year), $numL);
+        $this->assertEquals(sprintf('P-%04d-0003', $year), $num3);
     }
 }

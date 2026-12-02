@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\InvoiceSequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -21,24 +22,32 @@ class InvoiceSequenceRaceTest extends TestCase
     public function test_first_call_creates_the_sequence_row_and_returns_first_number(): void
     {
         $year = (int) date('Y');
-        $this->assertDatabaseMissing('invoice_sequences', ['year' => $year]);
+        $this->assertDatabaseMissing('invoice_number_sequences', ['prefix' => 'P-', 'year' => $year]);
 
         $number = InvoiceSequence::getNextInvoiceNumber('P-');
 
         $this->assertSame(sprintf('P-%04d-0001', $year), $number);
+        $this->assertDatabaseHas('invoice_number_sequences', [
+            'prefix' => 'P-',
+            'year' => $year,
+            'current_value' => 1,
+        ]);
         $this->assertDatabaseHas('invoice_sequences', ['year' => $year, 'current_value' => 1]);
     }
 
     public function test_existing_sequence_row_is_tolerated_and_incremented(): void
     {
         $year = (int) date('Y');
-        InvoiceSequence::create(['year' => $year, 'current_value' => 5]);
+        DB::table('invoice_number_sequences')->insert(['prefix' => 'L-', 'year' => $year, 'current_value' => 5]);
 
         // insertOrIgnore() must not raise a duplicate-key error on the existing PK.
         $number = InvoiceSequence::getNextInvoiceNumber('L-');
 
         $this->assertSame(sprintf('L-%04d-0006', $year), $number);
-        $this->assertSame(6, (int) InvoiceSequence::where('year', $year)->sole()->current_value);
-        $this->assertSame(1, InvoiceSequence::where('year', $year)->count());
+        $this->assertSame(6, (int) DB::table('invoice_number_sequences')
+            ->where('prefix', 'L-')
+            ->where('year', $year)
+            ->value('current_value'));
+        $this->assertSame(1, DB::table('invoice_number_sequences')->where('year', $year)->count());
     }
 }

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\InvoiceSequence;
 use App\Models\InvoiceSnapshot;
 use App\Models\Order;
 use App\Models\Org;
@@ -11,6 +10,7 @@ use App\Models\User;
 use App\Services\InvoiceService;
 use App\Support\PersistedMoney;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\MailpitAssertions;
 use Tests\TestCase;
@@ -94,7 +94,8 @@ class InvoiceServiceTest extends TestCase
     /**
      * Invarianten zur Rechnungsnummern-Generierung:
      *  - Rückgabe invoice_number identisch mit InvoiceSnapshot->invoice_number der collective Order.
-     *  - InvoiceSequence.current_value inkrementiert exakt 1× pro generateForOrg-Auf­ruf.
+     *  - Der P-Nummernkreis (`invoice_number_sequences`) inkrementiert exakt 1× pro
+     *    generateForOrg-Aufruf; der Lieferschein-Kreis (L-) zählt getrennt (#266).
      *
      * Hinweis: Der Service reicht 'invoice_number' => $invoiceNumber ans InvoiceSnapshot::create
      * durch, sodass der booted()-Creating-Hook (nur bei leerer Nummer aktiv) nicht erneut generiert.
@@ -109,18 +110,24 @@ class InvoiceServiceTest extends TestCase
         $this->makeDeliveryNoteOrder($user, 1000);
 
         $year = (int) date('Y');
-        // makeDeliveryNoteOrder hat bereits 1× inkrementiert (L-Nummer) → $before NACHDEM lesen
-        $before = InvoiceSequence::firstOrCreate(['year' => $year], ['current_value' => 0])->current_value;
+        // makeDeliveryNoteOrder hat bereits 1× im L-Kreis inkrementiert → $before NACHDEM lesen
+        $before = (int) DB::table('invoice_number_sequences')
+            ->where('prefix', 'P-')
+            ->where('year', $year)
+            ->value('current_value');
 
         $result = $this->service->generateForOrg($org);
 
-        $after = InvoiceSequence::where('year', $year)->value('current_value');
+        $after = (int) DB::table('invoice_number_sequences')
+            ->where('prefix', 'P-')
+            ->where('year', $year)
+            ->value('current_value');
 
-        // Exakt EIN Inkrement durch generateForOrg
+        // Exakt EIN Inkrement durch generateForOrg im P-Kreis
         $this->assertSame(
             1,
             $after - $before,
-            'InvoiceSequence muss pro generateForOrg-Aufruf exakt einmal inkrementieren.'
+            'Der P-Nummernkreis muss pro generateForOrg-Aufruf exakt einmal inkrementieren.'
         );
 
         // Rückgabe-Nummer identisch mit Snapshot-Datensatz der collective Order
