@@ -89,8 +89,8 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
      "business_amount_cents": 12000, "vat_kind": null, "receipt_no": null,
      "warnings": [], "hints": []}
   ],
-  "totals": {"income_cents": 0, "expense_cents": 0, "warehouse_cents": 0,
-             "vat_cents": 0, "hours_minutes": 0},
+  "totals": {"income_cents": 0, "expense_cents": 0, "journal_expense_cents": 0,
+             "warehouse_cents": 0, "vat_cents": 0, "hours_minutes": 0},
   "checks": [{"code": "BE-ART", "ok": true, "message": "…", "hint": "…"}],
   "social_insurance": {"amounts_cents": {}, "rates_per_10000": {}},
   "income_tax": {"profit_cents": 0, "tax_cents": 0},
@@ -98,6 +98,11 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
   "signature": {"status": "none", "provider": null, "is_test": false}
 }
 ```
+
+`totals.expense_cents` ist die A-Summe **ohne** die AfA-/Anlagegut-Buchungen;
+`totals.journal_expense_cents` ist der Journalbetrag **einschließlich** AfA und
+die Quelle der KPI-Kachel „Ausgaben" sowie der Prüfung „Betriebsausgaben gegen
+E1A" — beide müssen dieselbe Zahl zeigen ([Issue #253](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/253)).
 
 Jede Zeile meldet fehlgeschlagene Prüfungen als deutsche `warnings`. Der
 `RECEIPT`-Check gilt für **beide Richtungen**: eine Einnahme ohne `receipt_no`
@@ -557,7 +562,17 @@ Endpunkts. Siehe
   unvollständige Monate → 422. `eigenbeleg`, `assets` und `ausfuellhilfe` sind
   nicht betroffen. Dieselbe Prüfung gilt für `POST /ea/documents/corrections`
   mit `kind = "monthly"`: ein unvollständiger Monat erzeugt kein (und damit
-  kein später signierbares) Monats-PDF.
+  kein später signierbares) Monats-PDF. **Validierungsfehler antworten immer
+  mit `422 application/json`** (`{message, errors}`), unabhängig vom
+  `Accept`-Header — nie mit einem 302 zum SPA ([Issue #272](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/272)).
+  Der Client lehnt außerdem eine 2xx-Antwort ab, die kein PDF ist.
+- `POST /ea/documents/{id}/signed` — die signierte Fassung ist unveränderlich.
+  Ist bereits eine Fassung vorhanden (`signed_at`, `signed_storage_path` oder
+  `signed_sha256` gesetzt), antwortet der Endpunkt mit `409` und den deutschen
+  Feldern `{error, action}`; die vorhandenen Bytes und die Prüfsumme bleiben
+  unverändert. Eine zweite Signatur entsteht ausschließlich über
+  `POST /ea/documents/corrections` mit eigener PDF und eigenem Signaturzustand
+  ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf), [Issue #280](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/280)).
 
 ## Auswertungen und Steuer
 

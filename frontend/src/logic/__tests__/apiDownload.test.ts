@@ -97,6 +97,29 @@ describe('apiDownload', () => {
         await expect(apiDownload('/api/anything')).rejects.toThrow('Netzwerkfehler');
     });
 
+    // #272: Laravel redirected a failed validation to the SPA, so the fetch
+    // followed the 302 and saw a 200 text/html page. Treating that as success
+    // wrote an HTML file with a .pdf name.
+    it('rejects a followed redirect that answers with the SPA HTML (#272)', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<!doctype html><html></html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=UTF-8' },
+        })));
+
+        await expect(apiDownload('/api/management/ea/pdf/month?year=2025&month=12'))
+            .rejects.toThrow('keine herunterladbare Datei');
+    });
+
+    it('rejects a non-PDF body on the PDF path (#272)', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['x']), {
+            status: 200,
+            headers: { 'Content-Type': 'image/png' },
+        })));
+
+        await expect(apiDownload('/api/management/ea/pdf/assets?year=2025'))
+            .rejects.toThrow('kein PDF');
+    });
+
     it('yields a null filename when the header is absent', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['%PDF']), {
             status: 200,

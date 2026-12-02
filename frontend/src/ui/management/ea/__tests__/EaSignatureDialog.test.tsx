@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEaSignature, type EaSignature } from '../../../../logic/useEa';
+import { createEaSignature, type EaDocument, type EaSignature } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaSignatureDialog from '../EaSignatureDialog';
 
@@ -23,6 +23,7 @@ const signature = (overrides: Partial<EaSignature> = {}): EaSignature => ({
 });
 
 function renderDialog(overrides: {
+    documents?: EaDocument[];
     onClose?: () => void;
     onSigned?: (isTest: boolean) => void;
     onOpenReceipts?: () => void;
@@ -35,7 +36,7 @@ function renderDialog(overrides: {
         <EaSignatureDialog
             year={2026}
             month={5}
-            documents={[]}
+            documents={overrides.documents ?? []}
             missingReceipts={overrides.missingReceipts}
             onClose={onClose}
             onSigned={onSigned}
@@ -196,5 +197,74 @@ describe('EaSignatureDialog (#91)', () => {
         );
         expect(alert).toHaveTextContent(/Fehlende Belege: R-1, R-2/);
         expect(createEaSignature).not.toHaveBeenCalled();
+    });
+});
+
+/** #249: vier gleich benannte Eigenbelege müssen im Dropdown unterscheidbar sein. */
+describe('EaSignatureDialog Belegauswahl (#249)', () => {
+    const document = (id: number, receiptNo: string | null, month: number | null = 4): EaDocument => ({
+        id,
+        year: 2026,
+        month,
+        receipt_no: receiptNo,
+        original_name: 'Eigenbeleg-04-2026.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 1024,
+        status: 'uploaded',
+        sha256: `hash-${id}`,
+        signed_at: null,
+        signed_sha256: null,
+        signed_storage_path: null,
+        signed_size_bytes: null,
+        linked_entry_ids: [],
+        total_cents: null,
+        allocated_cents: 0,
+        remaining_cents: null,
+        positions: [],
+        ocr: null,
+    });
+
+    function options(documents: EaDocument[]): HTMLElement[] {
+        renderDialog({documents});
+        const select = screen.getByTestId('ea-signature-document-select');
+        return Array.from(select.querySelectorAll('option'));
+    }
+
+    it('gibt jeder Belegoption bei gleichem Dateinamen ein eindeutiges Label', () => {
+        const docs = [
+            document(1, 'EB-04-2026-1'),
+            document(2, 'EB-04-2026-2'),
+            document(3, 'EB-04-2026-3'),
+            document(4, 'EB-04-2026-4'),
+        ];
+
+        const rendered = options(docs);
+        const labels = rendered.slice(1).map((option) => option.textContent ?? '');
+        expect(labels).toHaveLength(4);
+        expect(new Set(labels).size).toBe(4);
+        for (const doc of docs) {
+            expect(labels.some((label) => label.includes(doc.receipt_no ?? ''))).toBe(true);
+        }
+    });
+
+    it('nutzt Monat/Jahr und zuletzt die Belegnummer, wenn Belegnummern gleich sind', () => {
+        const docs = [
+            document(11, 'EB-04', 4),
+            document(12, 'EB-04', 5),
+            document(13, 'EB-04', 4),
+        ];
+
+        const labels = options(docs).slice(1).map((option) => option.textContent ?? '');
+        expect(new Set(labels).size).toBe(3);
+        expect(labels.some((label) => label.includes('04/2026'))).toBe(true);
+        expect(labels.some((label) => label.includes('05/2026'))).toBe(true);
+        // Der letzte gleich gebliebene Beleg erhält die ID — unabhängig von der
+        // Sortierreihenfolge der ansonsten identischen Namen.
+        expect(labels.some((label) => / · Beleg (11|13)$/.test(label))).toBe(true);
+    });
+
+    it('behält die Beleg-ID als Optionswert', () => {
+        const rendered = options([document(21, 'EB-21'), document(22, 'EB-22')]);
+        expect(rendered.slice(1).map((option) => option.getAttribute('value'))).toEqual(['21', '22']);
     });
 });

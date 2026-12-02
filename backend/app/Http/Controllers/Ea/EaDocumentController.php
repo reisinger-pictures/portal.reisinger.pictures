@@ -418,6 +418,22 @@ class EaDocumentController extends Controller
     public function storeSigned(Request $request, int $id): JsonResponse
     {
         $document = EaDocument::forCurrentBrand()->findOrFail($id);
+
+        // D-124: die signierte Fassung ist unveränderlich. Ein zweiter Upload
+        // darf weder die Bytes noch die Prüfsumme überschreiben — eine weitere
+        // Signatur entsteht ausschließlich über eine Berichtigung mit eigener
+        // PDF und eigenem Signaturzustand. Die Prüfung läuft vor jedem
+        // Byte-Vergleich und jedem Schreibzugriff.
+        if ($document->signed_at !== null
+            || $document->signed_storage_path !== null
+            || $document->signed_sha256 !== null) {
+            return $this->rejection(
+                'Dieser Beleg ist bereits signiert. Eine erneute Signatur ist nicht möglich.',
+                'Erstellen Sie eine Berichtigung über „Beleg berichtigen“, um eine neue signierbare Fassung zu erhalten.',
+                409,
+            );
+        }
+
         $file = $request->file('file');
 
         if (! $file instanceof UploadedFile || ! $file->isValid()
@@ -854,9 +870,9 @@ class EaDocumentController extends Controller
         );
     }
 
-    private function rejection(string $error, string $action): JsonResponse
+    private function rejection(string $error, string $action, int $status = 422): JsonResponse
     {
-        return response()->json(['error' => $error, 'action' => $action], 422);
+        return response()->json(['error' => $error, 'action' => $action], $status);
     }
 
     /**

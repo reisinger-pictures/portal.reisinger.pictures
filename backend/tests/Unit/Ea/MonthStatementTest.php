@@ -217,6 +217,38 @@ class MonthStatementTest extends TestCase
         $this->assertCount(4, $aRows);
     }
 
+    /**
+     * #253 — die KPI-Kachel „Ausgaben" zeigt den Journalbetrag (mit AfA),
+     * während `expense_cents` die A-Summe ohne AV-Buchungen bleibt. Die
+     * BA-ART-Prüfung muss denselben Journalbetrag verwenden.
+     */
+    public function test_journal_expense_total_is_exposed_next_to_the_a_sum(): void
+    {
+        $view = MonthStatement::build(
+            2026,
+            5,
+            [
+                ['id' => 1, 'kind' => 'expense', 'code' => '9230', 'description' => 'Software', 'amount_cents' => 2000, 'month' => 5],
+                ['id' => 2, 'kind' => 'expense', 'code' => '9130', 'description' => 'AfA Mai', 'amount_cents' => 1500, 'month' => 5],
+            ],
+            [],
+            [],
+            [],
+            [],
+            [],
+        );
+
+        $this->assertSame(2000, $view['totals']['expense_cents']);
+        $this->assertSame(3500, $view['totals']['journal_expense_cents']);
+        $this->assertSame(1500, $view['totals']['av_cents']);
+
+        $baCheck = array_values(array_filter(
+            $view['checks'],
+            static fn (array $check): bool => $check['code'] === 'BA-ART',
+        ))[0];
+        $this->assertStringContainsString('35,00 €', $baCheck['message']);
+    }
+
     /** #137 — im Jänner zählen die AfA-Zeilen der Vorjahres-Anschaffungen. */
     public function test_january_includes_previous_year_asset_depreciation(): void
     {

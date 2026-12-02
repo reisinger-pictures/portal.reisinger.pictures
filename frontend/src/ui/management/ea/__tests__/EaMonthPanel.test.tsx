@@ -206,7 +206,7 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
             title: 'Monat abschließen?',
-            confirmColor: 'primary',
+            confirmColor: 'error',
         }));
         expect(confirmMock.mock.calls[0][0].message).toMatch(/Mai 2026/);
         expect(closeEaMonth).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
             title: 'Monat wieder öffnen?',
-            confirmColor: 'warning',
+            confirmColor: 'error',
         }));
         await waitFor(() => expect(apiMutate).toHaveBeenCalledWith(
             '/api/management/ea/month/reopen',
@@ -327,6 +327,20 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
             'Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.',
         );
         expect(alert).not.toHaveTextContent('Fehlende Belege:');
+    });
+});
+
+/** #253: the expense tile and the BA-ART check must show the same journal figure. */
+describe('EaMonthPanel Ausgaben-Kachel (#253)', () => {
+    it('zeigt den Journalbetrag einschließlich AfA statt der A-Summe', () => {
+        renderPanel({
+            ...monthData,
+            totals: {...monthData.totals, expense_cents: 2000, journal_expense_cents: 3500},
+        });
+
+        const tile = screen.getByTestId('ea-month-total-expense');
+        expect(tile).toHaveTextContent(/35,00/);
+        expect(tile).not.toHaveTextContent(/20,00/);
     });
 });
 

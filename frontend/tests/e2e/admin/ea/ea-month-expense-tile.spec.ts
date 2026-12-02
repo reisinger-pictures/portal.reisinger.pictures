@@ -1,0 +1,94 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * #253 — die KPI-Kachel „Ausgaben" und die Prüfung „Betriebsausgaben gegen
+ * E1A" müssen denselben Journalbetrag zeigen. Der Monat wird über die API
+ * mit einer Buchung versehen; die Ansicht wird anschließend über die echten
+ * UI-Selektoren geöffnet. Alle Panel-Locators bleiben auf <main> gescoped
+ * (D-10), die Monatskarten liegen in der <aside>-Landmarke.
+ *
+ * Desktop only: das Buchungsjahr ist pro Lauf eindeutig **und der Monat
+ * unterscheidet sich von `ea-month-close.spec.ts`** (dort Monat 11), damit
+ * beide Specs auch bei gleicher Sekunde nie denselben Monat schreiben —
+ * der Abschluss-Lauf sperrt seinen Monat.
+ */
+test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = { email: '', password: '' };
+
+    test.skip(({ isMobile }) => isMobile, 'Desktop-Spezifikation: ein eigenes Buchungsjahr pro Lauf');
+
+    const uniqueYear = 2100 + (Math.floor(Date.now() / 1000) % 800);
+    // Monat 10: `ea-month-close.spec.ts` belegt Monat 11 desselben Jahres.
+    const month = 10;
+
+    test.beforeEach(async ({ request }) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function openMonth(page: Page): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('combobox', { name: 'Jahr', exact: true }).selectOption(String(uniqueYear));
+        const rail = page.getByRole('complementary', { name: 'Monate' });
+        const toggle = rail.getByTestId('ea-months-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await rail.getByTestId(`ea-month-option-${month}`).click();
+        await page.getByRole('tab', { name: 'Monat', exact: true }).click();
+
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { name: 'Monatsabschluss', exact: true }))
+            .toBeVisible({ timeout: 30_000 });
+        return main;
+    }
+
+    test('zeigt den Journalbetrag der Prüfung in der Kachel', { tag: ['@regression', '@feature:ea-month'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+
+        const entry = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year: uniqueYear,
+                month,
+                day: 15,
+                direction: 'expense',
+                kind_type: 'Software',
+                category: 'Software',
+                description: 'E2E Ausgaben-Kachel',
+                business_share: 100,
+                amount_cents: 1990,
+                receipt_no: `E2E-TILE-${Date.now()}`,
+            },
+        });
+        expect(entry.status(), await entry.text()).toBe(201);
+
+        const main = await openMonth(page);
+        const tile = (await main.getByTestId('ea-month-total-expense').textContent())?.trim() ?? '';
+        // The unique year/month carries exactly this booking, so the tile must
+        // show its journal amount — not "0,00 €" and not the AfA-reduced sum.
+        expect(tile).toMatch(/19,90\s?€/);
+
+        // The check list item carries the reconciliation message; the euro
+        // amount in it is the journal total the check compares against.
+        const checkItem = main.locator('li', {hasText: 'Betriebsausgaben gegen E1A'});
+        await expect(checkItem).toHaveCount(1);
+        const checkText = (await checkItem.textContent()) ?? '';
+        // In the fresh year/month the check reconciles; a failing check names
+        // the delta first, so only the passing form has one unambiguous amount.
+        expect(checkText).toContain('stimmt überein');
+        const amount = checkText.match(/\d[\d.]*,\d{2}\s?€/);
+        expect(amount, `Kein Betrag in „${checkText}" gefunden`).not.toBeNull();
+        // Der Server trennt mit einem normalen Leerzeichen, die Kachel mit
+        // U+00A0 — nur die Interpunktion wird verglichen, nicht der Spaces.
+        expect(tile.replace(/\s/g, '')).toBe(amount?.[0].replace(/\s/g, ''));
+    });
+});

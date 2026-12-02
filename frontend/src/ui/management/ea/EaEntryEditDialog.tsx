@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { sortGerman } from '../../../logic/sortGerman';
+import { useUI } from '../../components/UIContext';
 import {
     deleteEaDocument, eaDocumentPreviewUrl, revalidateEa, updateEaEntry, uploadEaDocument,
     useEaDocuments, useEaReference,
@@ -146,6 +147,7 @@ const linkedDocument = (documents: EaDocument[] | undefined, entry: EaEntry): Ea
 export default function EaEntryEditDialog({entry, onClose}: Props) {
     const titleId = useId();
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const {confirm} = useUI();
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     // #233: Die Belegänderung gehört zum selben Speichern wie die Buchung.
@@ -245,6 +247,19 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         if (isSaving) return;
         const amountCents = amountCentsOrNull(values.amountEuro);
         if (amountCents === null) return;
+
+        // #231: removing a receipt deletes a stored file, not just a form value.
+        // Replacing it needs no second dialog — the save itself is deliberate.
+        if (removeReceipt && currentDocument !== null) {
+            const name = currentDocument.original_name || currentDocument.receipt_no || t`Beleg`;
+            const confirmed = await confirm({
+                title: t`Beleg entfernen?`,
+                message: t`Soll der Beleg ${name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht.`,
+                confirmText: t`Beleg entfernen`,
+                confirmColor: 'error',
+            });
+            if (!confirmed) return;
+        }
 
         const share = Number(values.businessShare);
         const kind = kindOptions.find((candidate) => candidate.type === values.kindType);

@@ -502,6 +502,7 @@ class EaMonthController extends Controller
             'totals' => [
                 'income_cents' => 0,
                 'expense_cents' => 0,
+                'journal_expense_cents' => 0,
                 'warehouse_cents' => 0,
                 'travel_cents' => 0,
                 'av_cents' => 0,
@@ -597,6 +598,9 @@ class EaMonthController extends Controller
             'totals' => [
                 'income_cents' => $income,
                 'expense_cents' => $expense,
+                // Wie in `MonthStatement::build()`: die A-Summe lässt die
+                // AV-Buchungen aus, der Journalbetrag der Kachel enthält sie.
+                'journal_expense_cents' => $expense + $av,
                 'warehouse_cents' => $warehouseCents,
                 'travel_cents' => 0,
                 'av_cents' => $av,

@@ -1821,6 +1821,14 @@ msgstr "Beleg auswählen"
 msgid "Beleg einer Gruppe zuordnen"
 msgstr "Beleg einer Gruppe zuordnen"
 
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Beleg entfernen"
+msgstr "Beleg entfernen"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Beleg entfernen?"
+msgstr "Beleg entfernen?"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg hochladen"
 msgstr "Beleg hochladen"
@@ -10483,6 +10491,10 @@ msgstr "Soll {monthLabel} {year} wieder geöffnet werden? Der Vorgang wird im Pr
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
 msgstr "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
+msgstr "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."

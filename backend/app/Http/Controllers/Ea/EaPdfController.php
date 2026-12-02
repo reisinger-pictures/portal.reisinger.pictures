@@ -18,9 +18,12 @@ use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaPdfService;
 use App\Services\SettingResolver;
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -40,7 +43,7 @@ class EaPdfController extends Controller
 
     public function monthly(Request $request): Response|JsonResponse
     {
-        $data = $request->validate([
+        $data = $this->validatePdfRequest($request, [
             'year' => ['required', 'integer', ...$this->yearRule()],
             'month' => 'required|integer|min:1|max:12',
         ]);
@@ -102,7 +105,7 @@ class EaPdfController extends Controller
 
     public function eigenbeleg(Request $request): Response
     {
-        $data = $request->validate([
+        $data = $this->validatePdfRequest($request, [
             'year' => ['required', 'integer', ...$this->yearRule()],
             'month' => 'required|integer|min:1|max:12',
             'description' => 'required|string|max:255',
@@ -120,7 +123,7 @@ class EaPdfController extends Controller
 
     public function assets(Request $request): Response
     {
-        $data = $request->validate([
+        $data = $this->validatePdfRequest($request, [
             'year' => ['required', 'integer', ...$this->yearRule()],
         ]);
 
@@ -142,7 +145,7 @@ class EaPdfController extends Controller
 
     public function ausfuellhilfe(Request $request, EaAusfuellhilfeService $service): Response
     {
-        $data = $request->validate([
+        $data = $this->validatePdfRequest($request, [
             'year' => ['required', 'integer', ...$this->yearRule()],
             'e39_cents' => 'nullable|integer|min:0',
             'e40_cents' => 'nullable|integer|min:0',
@@ -161,6 +164,28 @@ class EaPdfController extends Controller
             $this->pdf->ausfuellhilfe($service->build($year, $data)),
             'Ausfuellhilfe-'.$year.'.pdf',
         );
+    }
+
+    /**
+     * #272: `$request->validate()` lässt Laravel bei fehlendem
+     * `Accept: application/json` eine ValidationException in eine 302 zum SPA
+     * umschreiben. apiDownload folgt der Umleitung und speichert die HTML-
+     * Antwort als PDF. Die PDF-Endpunkte bauen daher ihre 422 selbst — ohne
+     * Rücksicht auf den Accept-Header des Clients.
+     *
+     * @param  array<string, mixed>  $rules
+     * @return array<string, mixed>
+     */
+    private function validatePdfRequest(Request $request, array $rules): array
+    {
+        try {
+            return Validator::make($request->all(), $rules)->validate();
+        } catch (ValidationException $exception) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Die Angaben für den PDF-Ausdruck sind ungültig.',
+                'errors' => $exception->errors(),
+            ], 422));
+        }
     }
 
     private function response(string $bytes, string $filename): Response

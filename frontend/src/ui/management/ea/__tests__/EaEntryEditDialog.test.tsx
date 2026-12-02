@@ -14,7 +14,10 @@ import {
     type EaReference,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { UIContext, type UIContextType } from '../../../components/UIContext';
 import EaEntryEditDialog from '../EaEntryEditDialog';
+
+const {confirmMock} = vi.hoisted(() => ({confirmMock: vi.fn()}));
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -81,14 +84,30 @@ function renderDocuments(documents: EaDocument[]) {
     );
 }
 
+function uiContext(): UIContextType {
+    return {
+        confirm: confirmMock,
+        showToast: vi.fn(),
+        hasUnsavedChanges: false,
+        setUnsavedChanges: vi.fn(),
+    };
+}
+
 function renderEdit(entry: EaEntry = baseEntry, referenceData: EaReference = reference) {
     vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>(referenceData));
-    renderWithProviders(<EaEntryEditDialog entry={entry} onClose={() => {}}/>);
+    const ui = uiContext();
+    renderWithProviders(
+        <UIContext.Provider value={ui}>
+            <EaEntryEditDialog entry={entry} onClose={() => {}}/>
+        </UIContext.Provider>,
+    );
     return screen.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
+    confirmMock.mockReset();
+    confirmMock.mockResolvedValue(true);
     vi.mocked(revalidateEa).mockResolvedValue(undefined);
     vi.mocked(updateEaEntry).mockResolvedValue({entry: baseEntry});
     vi.mocked(deleteEaDocument).mockResolvedValue(undefined);
@@ -246,13 +265,17 @@ describe('EaEntryEditDialog · Kennzahl (D-117/EUE-034)', () => {
 
     it('sendet bei Vermietung E1B 9460 statt 9040 (EUE-034)', async () => {
         const user = userEvent.setup();
-        renderWithProviders(<EaEntryEditDialog
-            entry={{
-                ...baseEntry, direction: 'income', kind_type: 'Vermietung Einnahmen',
-                e1a_code: 'E1B 9460', category: 'Vermietung Einnahmen',
-            }}
-            onClose={() => {}}
-        />);
+        renderWithProviders(
+            <UIContext.Provider value={uiContext()}>
+                <EaEntryEditDialog
+                    entry={{
+                        ...baseEntry, direction: 'income', kind_type: 'Vermietung Einnahmen',
+                        e1a_code: 'E1B 9460', category: 'Vermietung Einnahmen',
+                    }}
+                    onClose={() => {}}
+                />
+            </UIContext.Provider>,
+        );
         const dialog = screen.getByRole('dialog', {name: 'Einnahme bearbeiten'});
 
         expect(within(dialog).getByTestId('ea-kind-details')).toHaveTextContent('→ E1B 9460 · Mieteinnahmen');
@@ -273,7 +296,11 @@ describe('EaEntryEditDialog · Dialog-Rahmen (#157/#234)', () => {
     it('bietet genau eine benannte Schließen-Aktion oben rechts mit sichtbarem Icon (#234)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
-        renderWithProviders(<EaEntryEditDialog entry={baseEntry} onClose={onClose}/>);
+        renderWithProviders(
+            <UIContext.Provider value={uiContext()}>
+                <EaEntryEditDialog entry={baseEntry} onClose={onClose}/>
+            </UIContext.Provider>,
+        );
 
         const dialog = screen.getByTestId('ea-entry-edit-dialog');
         expect(within(dialog).getByTestId('ea-entry-edit-header')).not.toHaveClass('flex-wrap');
@@ -370,6 +397,8 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         await user.type(description, 'Neuer Beleg');
 
         await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+        // Der Austausch ist die bewusste Speicheraktion — keine zweite Frage (#231).
+        expect(confirmMock).not.toHaveBeenCalled();
         expect(deleteEaDocument).toHaveBeenCalledWith(42);
         expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
             file: expect.any(File), year: 2026, month: 5, receipt_no: 'R-7',
@@ -442,6 +471,47 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
         expect(within(dialog).getByRole('alert')).toHaveTextContent('Die Datei ist ungültig.');
         expect(updateEaEntry).not.toHaveBeenCalled();
+    });
+});
+
+/** #231: „Beleg entfernen“ löscht eine Datei und braucht eine Bestätigung. */
+describe('EaEntryEditDialog · Beleg entfernen bestätigen (#231)', () => {
+    async function markForRemoval() {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'}));
+        return {user, dialog};
+    }
+
+    it('nennt den Beleg und führt den Lösch- und Speicherschritt erst nach Bestätigung aus', async () => {
+        const {user, dialog} = await markForRemoval();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Beleg entfernen?',
+            message: expect.stringContaining('alter-beleg.pdf'),
+            confirmText: 'Beleg entfernen',
+            confirmColor: 'error',
+        }));
+        await waitFor(() => expect(deleteEaDocument).toHaveBeenCalledWith(42));
+        expect(updateEaEntry).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('bricht das Speichern beim Abbrechen der Bestätigung vollständig ab', async () => {
+        confirmMock.mockResolvedValue(false);
+        const {user, dialog} = await markForRemoval();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
+
+        expect(confirmMock).toHaveBeenCalledTimes(1);
+        expect(deleteEaDocument).not.toHaveBeenCalled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(revalidateEa).not.toHaveBeenCalled();
+        expect(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'})).toBeChecked();
     });
 });
 

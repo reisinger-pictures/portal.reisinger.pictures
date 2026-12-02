@@ -166,4 +166,25 @@ describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
         expect(screen.getByRole('button', {name: 'Stunden speichern'})).toBeDisabled();
         expect(createEaHour).not.toHaveBeenCalled();
     });
+
+    it('setzt das Datum beim Monatswechsel in der Seite auf den neuen Monat (#257)', () => {
+        // Fixer Zeitpunkt im Juli: März, September und Dezember sind dann
+        // keine laufenden Monate, `initialValues` nimmt immer den 1.
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 6, 15, 10, 0));
+        try {
+            const {rerender} = renderPanel();
+            const dateValue = () => (screen.getByLabelText('Datum') as HTMLInputElement).value;
+
+            expect(dateValue()).toBe('2026-03-01');
+
+            rerender(<EaHoursPanel year={2026} month={9}/>);
+            expect(dateValue()).toBe('2026-09-01');
+
+            rerender(<EaHoursPanel year={2026} month={12}/>);
+            expect(dateValue()).toBe('2026-12-01');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

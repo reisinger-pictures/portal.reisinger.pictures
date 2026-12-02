@@ -469,6 +469,12 @@ export interface EaMonthCheck {
 export interface EaMonthTotals {
     income_cents: number;
     expense_cents: number;
+    /**
+     * #253: der Journal-Ausgabenbetrag einschließlich AfA — dieselbe Quelle wie
+     * die BA-ART-Prüfung. `expense_cents` bleibt die A-Summe ohne AV-Buchungen.
+     * Optional, damit ältere SWR-Caches weiterhin darstellbar bleiben.
+     */
+    journal_expense_cents?: number;
     warehouse_cents: number;
     vat_cents: number;
     hours_minutes: number;

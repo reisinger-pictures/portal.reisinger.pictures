@@ -38,6 +38,39 @@ const createSchema = () => z.object({
 
 type FormValues = z.infer<ReturnType<typeof createSchema>>;
 
+/**
+ * #249: `original_name` alone is not an identifier — four Eigenbelege with the
+ * same filename are indistinguishable. The receipt number is the first
+ * disambiguator; equal labels then get the month/year and, only if that is
+ * still equal, the document id. The option `value` always stays the document id.
+ */
+const documentOptionLabels = (documents: EaDocument[]): Map<number, string> => {
+    const base = new Map<number, string>();
+    const baseCounts = new Map<string, number>();
+    for (const document of documents) {
+        const receiptNo = document.receipt_no?.trim() ?? '';
+        const label = receiptNo === ''
+            ? document.original_name
+            : `${document.original_name} · ${receiptNo}`;
+        base.set(document.id, label);
+        baseCounts.set(label, (baseCounts.get(label) ?? 0) + 1);
+    }
+
+    const labels = new Map<number, string>();
+    const used = new Set<string>();
+    for (const document of documents) {
+        const initial = base.get(document.id) ?? document.original_name;
+        const month = document.month === null ? '—' : String(document.month).padStart(2, '0');
+        let label = (baseCounts.get(initial) ?? 0) > 1
+            ? `${initial} · ${month}/${document.year}`
+            : initial;
+        if (used.has(label)) label = `${label} · Beleg ${document.id}`;
+        used.add(label);
+        labels.set(document.id, label);
+    }
+    return labels;
+};
+
 interface CompletenessFailure {
     message: string;
     missing: string[];
@@ -109,6 +142,7 @@ export default function EaSignatureDialog({
     const provider = useWatch({control, name: 'provider'}) ?? '';
     // #235: sorted render copy; the documents prop keeps its API order.
     const sortedDocuments = sortGerman(documents, (document) => document.original_name);
+    const optionLabels = documentOptionLabels(sortedDocuments);
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const missingList = failure ? failure.missing.join(', ') : '';
 
@@ -183,10 +217,13 @@ export default function EaSignatureDialog({
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Beleg</Trans></span>
-                            <select className="select select-bordered" {...register('documentId')}>
+                            <select className="select select-bordered" data-testid="ea-signature-document-select"
+                                {...register('documentId')}>
                                 <option value="">—</option>
                                 {sortedDocuments.map((document) => (
-                                    <option key={document.id} value={document.id}>{document.original_name}</option>
+                                    <option key={document.id} value={document.id}>
+                                        {optionLabels.get(document.id) ?? document.original_name}
+                                    </option>
                                 ))}
                             </select>
                         </label>

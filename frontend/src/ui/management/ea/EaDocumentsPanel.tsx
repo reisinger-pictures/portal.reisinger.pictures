@@ -200,6 +200,16 @@ type UploadFormValues = z.infer<ReturnType<typeof createUploadSchema>>;
 
 const emptySplitPosition = () => ({name: '', amountCents: '', businessShare: '100', usefulLifeYears: '', label: ''});
 
+/**
+ * #259: a receipt belongs to a group transitively through its split assets —
+ * the document itself carries no group id. The group payload exposes the derived
+ * `document_ids` (older payloads the enriched `documents`), so that is the only
+ * truthful source for the "Gruppe lösen" state.
+ */
+const groupIdForDocument = (documentId: number, groups: EaAssetGroup[]): number | null =>
+    groups.find((group) => group.document_ids?.includes(documentId) === true
+        || group.documents?.some((entry) => entry.id === documentId) === true)?.id ?? null;
+
 interface DocumentPositionsProps {
     doc: EaDocument;
     groups: EaAssetGroup[];
@@ -214,6 +224,19 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [groupSelection, setGroupSelection] = useState('');
+    // A successful write is shown immediately; the refetch lags behind it.
+    // The pending write is bound to the `groups` reference it was written
+    // against: as soon as a fresh payload arrives the loaded data is the truth
+    // again, so an out-of-band change (another tab, another operator) cannot
+    // leave the button enabled against stale state.
+    const [pendingWrite, setPendingWrite] = useState<{
+        groupId: number | null;
+        groups: EaAssetGroup[];
+    } | undefined>(undefined);
+    const currentGroupId = pendingWrite !== undefined && pendingWrite.groups === groups
+        ? pendingWrite.groupId
+        : groupIdForDocument(doc.id, groups);
+    const hasGroup = currentGroupId !== null;
     const {
         control,
         register,
@@ -298,6 +321,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         setMessage(null);
         try {
             await setEaDocumentGroup(doc.id, Number(groupSelection));
+            setPendingWrite({groupId: Number(groupSelection), groups});
             setGroupSelection('');
             setMessage(t`Der Beleg wurde der Gruppe zugeordnet.`);
         } catch {
@@ -308,10 +332,13 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     };
 
     const onDetach = async () => {
+        // #259: without a group there is nothing to change — no PUT, no message.
+        if (!hasGroup) return;
         setBusy(true);
         setMessage(null);
         try {
             await setEaDocumentGroup(doc.id, null);
+            setPendingWrite({groupId: null, groups});
             setMessage(t`Der Beleg wurde aus der Gruppe gelöst.`);
         } catch {
             setMessage(t`Der Beleg konnte nicht gelöst werden.`);
@@ -452,7 +479,8 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                     onClick={() => void onAssign()}>
                     <Trans>Zuordnen</Trans>
                 </button>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                <button type="button" className="btn btn-ghost btn-sm"
+                    disabled={busy || !hasGroup}
                     onClick={() => void onDetach()}>
                     <Trans>Gruppe lösen</Trans>
                 </button>

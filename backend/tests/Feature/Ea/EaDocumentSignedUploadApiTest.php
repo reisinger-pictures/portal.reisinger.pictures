@@ -247,6 +247,53 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'signed_uploaded', 'subject_type' => 'ea_document']);
     }
 
+    public function test_a_second_signed_upload_is_refused_and_only_a_correction_can_be_signed(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'monthly', 2026, 5);
+        $id = (int) $document['id'];
+        $original = $this->storedBytes(EaDocument::findOrFail($id));
+        $signed = $this->signedBytes($original);
+
+        $this->uploadSigned($token, $id, $signed)
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed');
+
+        $first = EaDocument::findOrFail($id);
+        $signedSha256 = $first->signed_sha256;
+        $signedStoragePath = $first->signed_storage_path;
+        $this->assertNotNull($signedSha256);
+        $this->assertNotNull($signedStoragePath);
+
+        $this->uploadSigned($token, $id, $signed)
+            ->assertStatus(409)
+            ->assertJsonStructure(['error', 'action'])
+            ->assertJsonPath('error', 'Dieser Beleg ist bereits signiert. Eine erneute Signatur ist nicht möglich.')
+            ->assertJsonPath('action', 'Erstellen Sie eine Berichtigung über „Beleg berichtigen“, um eine neue signierbare Fassung zu erhalten.');
+
+        $unchanged = EaDocument::findOrFail($id);
+        $this->assertSame($signedSha256, $unchanged->signed_sha256);
+        $this->assertSame($signedStoragePath, $unchanged->signed_storage_path);
+        $this->assertSame($signed, app(BoundFileEncryption::class)->read(
+            (string) $signedStoragePath,
+            BrandRegistry::currentId(),
+            (string) $id,
+        ));
+
+        // #280: eine Berichtigung hat noch keine signierte Fassung und darf
+        // genau einmal signiert werden.
+        $correction = $this->createCorrection($token, 'monthly', 2026, 5);
+        $correctionId = (int) $correction['id'];
+        $correctionRow = EaDocument::findOrFail($correctionId);
+        $this->assertNull($correctionRow->signed_at);
+        $this->assertNull($correctionRow->signed_sha256);
+        $this->assertNull($correctionRow->signed_storage_path);
+
+        $this->uploadSigned($token, $correctionId, $this->signedBytes($this->storedBytes($correctionRow)))
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed');
+    }
+
     public function test_test_only_route_produces_a_verifiable_signature(): void
     {
         $token = $this->tokenFor();

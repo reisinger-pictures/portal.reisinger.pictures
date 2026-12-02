@@ -11,6 +11,7 @@ use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
 use App\Support\BrandRegistry;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 
 /**
@@ -246,5 +247,54 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2023')->assertUnprocessable();
         $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=13&description=x&amount_cents=1')->assertUnprocessable();
         $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=5&amount_cents=1')->assertUnprocessable();
+    }
+
+    /**
+     * #272: apiDownload schickt `Accept: application/pdf, application/octet-stream`.
+     * Ohne `Accept: application/json` darf eine Validierung nicht in eine 302
+     * zum SPA umgeschrieben werden — der Client folgte sonst der Umleitung und
+     * speicherte die HTML-Antwort als PDF.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function invalidPdfUrls(): array
+    {
+        return [
+            'month' => ['/api/management/ea/pdf/month?year=2025&month=12'],
+            'ausfuellhilfe' => ['/api/management/ea/pdf/ausfuellhilfe?year=2023'],
+            'assets' => ['/api/management/ea/pdf/assets?year=2023'],
+            'eigenbeleg' => ['/api/management/ea/pdf/eigenbeleg?year=2026&month=13&description=x&amount_cents=1'],
+        ];
+    }
+
+    #[DataProvider('invalidPdfUrls')]
+    public function test_pdf_validation_returns_json_422_without_a_redirect(string $url): void
+    {
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer '.$this->tokenFor(),
+            'Accept' => 'application/pdf, application/octet-stream',
+        ])->get($url);
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('application/json', (string) $response->headers->get('Content-Type'));
+        $response->assertJsonPath('message', 'Die Angaben für den PDF-Ausdruck sind ungültig.');
+        $response->assertJsonStructure(['message', 'errors']);
+        $this->assertNull($response->headers->get('Location'));
+    }
+
+    /**
+     * #272: die 422 hängt nicht am Accept-Header. Ohne Accept schreibt
+     * Laravel eine ValidationException sonst in einen 302 zum SPA um.
+     */
+    public function test_pdf_validation_without_accept_header_stays_json_422(): void
+    {
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer '.$this->tokenFor(),
+        ])->get('/api/management/ea/pdf/assets?year=abc');
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('application/json', (string) $response->headers->get('Content-Type'));
+        $response->assertJsonStructure(['message', 'errors']);
+        $this->assertNull($response->headers->get('Location'));
     }
 }

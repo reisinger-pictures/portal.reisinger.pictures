@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm } from 'react-hook-form';
@@ -85,6 +85,14 @@ export default function EaHoursPanel({year, month}: Props) {
         // so the button remained disabled after all fields were filled (#116).
         mode: 'onChange',
     });
+
+    // #257: the cockpit keeps this panel mounted when the month changes inside
+    // the page; `defaultValues` alone would leave the date in the previous
+    // month. Re-deriving it from the same props makes an in-page switch and a
+    // direct URL load follow the identical path.
+    useEffect(() => {
+        reset(initialValues(year, month));
+    }, [year, month, reset]);
 
     const submit = async (values: HoursFormValues) => {
         if (isSaving) return;

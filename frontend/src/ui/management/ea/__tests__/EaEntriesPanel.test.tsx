@@ -11,7 +11,19 @@ import {
     type EaReference,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import {UIContext, type UIContextType} from '../../../components/UIContext';
 import EaEntriesPanel from '../EaEntriesPanel';
+
+/** #231: the edit dialog confirms receipt removal through the UI context. */
+const uiValue: UIContextType = {
+    confirm: vi.fn().mockResolvedValue(true),
+    showToast: vi.fn(),
+    hasUnsavedChanges: false,
+    setUnsavedChanges: vi.fn(),
+};
+const EaPanel = (props: React.ComponentProps<typeof EaEntriesPanel>) => (
+    <UIContext.Provider value={uiValue}><EaEntriesPanel {...props} /></UIContext.Provider>
+);
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -83,7 +95,7 @@ const sectionTable = (direction: 'expense' | 'income') =>
 
 function renderPanel(response: EaEntriesResponse = data) {
     return renderWithProviders(
-        <EaEntriesPanel
+        <EaPanel
             data={response}
             isLoading={false}
             error={undefined}
@@ -222,7 +234,7 @@ describe('EaEntriesPanel', () => {
         const user = userEvent.setup();
         const onCreateLeistungstausch = vi.fn();
         renderWithProviders(
-            <EaEntriesPanel
+            <EaPanel
                 data={data}
                 isLoading={false}
                 error={undefined}
@@ -348,7 +360,7 @@ describe('EaEntriesPanel', () => {
 
     it('keeps the loading and error states unchanged', () => {
         const {unmount} = renderWithProviders(
-            <EaEntriesPanel data={undefined} isLoading error={undefined} onRetry={() => {}}
+            <EaPanel data={undefined} isLoading error={undefined} onRetry={() => {}}
                 onCreateExpense={() => {}} onCreateIncome={() => {}}
                 onCreateLeistungstausch={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
         );
@@ -356,7 +368,7 @@ describe('EaEntriesPanel', () => {
         unmount();
 
         renderWithProviders(
-            <EaEntriesPanel data={undefined} isLoading={false} error={new Error('boom')}
+            <EaPanel data={undefined} isLoading={false} error={new Error('boom')}
                 onRetry={vi.fn()} onCreateExpense={() => {}} onCreateIncome={() => {}}
                 onCreateLeistungstausch={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
         );
@@ -619,7 +631,7 @@ describe('EaEntriesPanel Fehlerzustand', () => {
     };
 
     it('ersetzt vorhandene Buchungen nicht durch einen veralteten Fehler-Banner', () => {
-        renderWithProviders(<EaEntriesPanel {...panelProps} error={new Error('alter Fehler')}/>);
+        renderWithProviders(<EaPanel {...panelProps} error={new Error('alter Fehler')}/>);
 
         expect(screen.queryByRole('heading', {name: 'Buchungen nicht verfügbar'})).not.toBeInTheDocument();
         expect(screen.getAllByRole('article')).toHaveLength(2);
@@ -628,11 +640,11 @@ describe('EaEntriesPanel Fehlerzustand', () => {
 
     it('entfernt den Hinweis, sobald der nächste Abruf erfolgreich war', () => {
         const {rerender} = renderWithProviders(
-            <EaEntriesPanel {...panelProps} error={new Error('alter Fehler')}/>,
+            <EaPanel {...panelProps} error={new Error('alter Fehler')}/>,
         );
         expect(screen.getByTestId('ea-entries-refresh-error')).toBeVisible();
 
-        rerender(<EaEntriesPanel {...panelProps} error={undefined}/>);
+        rerender(<EaPanel {...panelProps} error={undefined}/>);
 
         expect(screen.queryByTestId('ea-entries-refresh-error')).not.toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -705,7 +717,7 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         const onCreateInvoice = vi.fn();
 
         renderWithProviders(
-            <EaEntriesPanel
+            <EaPanel
                 data={{entries: [...barterPair('LT-2'), incomeEntry({id: 40, receipt_no: 'R-4', correctable: true})], totals: {income_cents: 50000, expense_cents: 25000}}}
                 isLoading={false}
                 error={undefined}

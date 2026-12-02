@@ -327,4 +327,49 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         expect(matched.years).toHaveLength(1);
         expect(matched.years[0]).toMatchObject({year: 2026, eigenbeleg_cents: 54000, usage_percent: 30});
     });
+
+    /** #259: ohne Gruppe darf „Gruppe lösen“ weder aktiv noch wirksam sein. */
+    test('Gruppe lösen bleibt ohne Zuordnung deaktiviert und sendet keine PUT', {tag: ['@regression']}, async ({page}) => {
+        const headers = await login(page);
+        const suffix = Date.now();
+        const doc = await upload(page, headers, `Gruppenlos-${suffix}`, PNG_A);
+        const groupName = `Loesgruppe-${suffix}`;
+        const groupResponse = await page.request.post('/api/management/ea/asset-groups', {
+            headers,
+            data: {name: groupName, business_share: 100},
+        });
+        expect(groupResponse.status()).toBe(201);
+        const groupId = (await groupResponse.json() as {group: {id: number}}).group.id;
+
+        // Jede PUT auf die Gruppenzuordnung dieses Belegs wird protokolliert.
+        const groupWrites: Array<number | null> = [];
+        page.on('request', (request) => {
+            if (request.method() === 'PUT'
+                && new URL(request.url()).pathname === `/api/management/ea/documents/${doc.id}/group`) {
+                const payload = request.postDataJSON() as {group_id?: number | null};
+                groupWrites.push(payload.group_id ?? null);
+            }
+        });
+
+        const main = await openBelege(page);
+        const cell = await openPositions(main, doc.id);
+        const detach = cell.getByRole('button', {name: 'Gruppe lösen', exact: true});
+        await expect(detach).toBeDisabled();
+        // Ein Klick auf den deaktivierten Knopf darf weder Anfrage noch Meldung auslösen.
+        await detach.evaluate((element: HTMLButtonElement) => element.click());
+        expect(groupWrites).toEqual([]);
+        await expect(cell.getByTestId('ea-document-positions-status')).toHaveCount(0);
+
+        // Der Split erzeugt das Anlagegut, über das der Beleg der Gruppe gehört.
+        await splitDocument(page, cell, doc.id, '150,00', [
+            {name: `Asset-${suffix}`, amountEuro: '150,00', businessShare: '100', usefulLifeYears: '3'},
+        ]);
+        await assignToGroup(page, cell, doc.id, groupId, groupName);
+
+        await expect(detach).toBeEnabled();
+        await detach.click();
+        await expect(cell.getByTestId('ea-document-positions-status'))
+            .toHaveText('Der Beleg wurde aus der Gruppe gelöst.');
+        expect(groupWrites).toEqual([groupId, null]);
+    });
 });

@@ -306,4 +306,41 @@ class EaMonthApiTest extends EaBookkeepingTestCase
         $december->assertJsonPath('totals.av_cents', 0);
         $december->assertJsonPath('income_tax.profit_cents', 0);
     }
+
+    /** #253 — der Monats-Payload liefert den Journalbetrag für die KPI-Kachel getrennt von der A-Summe. */
+    public function test_month_payload_exposes_journal_expense_for_the_expense_tile(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 6,
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software', 'e1a_code' => '9230',
+            'business_share' => 100, 'amount_cents' => 2000, 'business_amount_cents' => 2000,
+        ]);
+        // Manuelle AfA ohne verknüpfte Jahreszeile: im Journal, aber nicht in A.
+        EaEntry::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 5, 'day' => 7,
+            'direction' => 'expense', 'kind_type' => 'AfA', 'category' => 'AfA', 'e1a_code' => '9130',
+            'business_share' => 100, 'amount_cents' => 1500, 'business_amount_cents' => 1500,
+        ]);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/month?year=2026&month=5')
+            ->assertOk();
+
+        $response->assertJsonPath('totals.expense_cents', 2000);
+        $response->assertJsonPath('totals.journal_expense_cents', 3500);
+        $response->assertJsonPath('totals.av_cents', 1500);
+
+        $baCheck = null;
+        foreach ($response->json('checks') as $check) {
+            if ($check['code'] === 'BA-ART') {
+                $baCheck = $check;
+                break;
+            }
+        }
+        $this->assertNotNull($baCheck, 'Die BA-ART-Prüfung fehlt im Monats-Payload.');
+        $this->assertStringContainsString('35,00 €', $baCheck['message']);
+    }
 }

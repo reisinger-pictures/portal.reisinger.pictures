@@ -136,6 +136,10 @@ final class MonthStatement
         $totals = [
             'income_cents' => $incomeCents,
             'expense_cents' => $expenseCents,
+            // #253: der Journalbetrag ist die Grundlage der BA-ART-Prüfung und
+            // der KPI-Kachel „Ausgaben"; er enthält die AfA-Buchungen, die in
+            // `expense_cents` bewusst fehlen.
+            'journal_expense_cents' => $journalExpenseCents,
             'warehouse_cents' => $warehouseCents,
             'travel_cents' => $travelCents,
             'av_cents' => $avCents,

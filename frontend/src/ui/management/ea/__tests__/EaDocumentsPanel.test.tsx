@@ -6,9 +6,11 @@ import {
     deleteEaDocument,
     ocrEaDocument,
     revalidateEa,
+    setEaDocumentGroup,
     uploadSignedEaDocument,
     useEaAssetGroups,
     useEaDocuments,
+    type EaAssetGroup,
     type EaDocument,
     type EaOcrAnalysis,
 } from '../../../../logic/useEa';
@@ -78,6 +80,21 @@ const okAnalysis: EaOcrAnalysis = {
 
 function documentsWithUnsigned() {
     return swrResult<ReturnType<typeof useEaDocuments>>({documents: [unsignedDocument]});
+}
+
+const groupFixture = (overrides: Partial<EaAssetGroup> = {}): EaAssetGroup => ({
+    id: 1,
+    name: 'Kamera-Set',
+    business_share: 100,
+    scope: 'business',
+    asset_ids: [],
+    assets: [],
+    years: [],
+    ...overrides,
+});
+
+function setGroups(groups: EaAssetGroup[]) {
+    vi.mocked(useEaAssetGroups).mockReturnValue(swrResult<ReturnType<typeof useEaAssetGroups>>({groups}));
 }
 
 beforeEach(() => {
@@ -507,5 +524,85 @@ describe('EaDocumentsPanel eigene Belegnummer (#172)', () => {
 
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
         expect(within(row).getByTestId('ea-document-own-receipt')).toHaveTextContent('—');
+    });
+});
+
+/** #259: „Gruppe lösen“ ist nur mit einer tatsächlichen Zuordnung sinnvoll. */
+describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
+    async function openPositionsDialog() {
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const row = screen.getByTestId('ea-document-row-42');
+        await userEvent.click(within(row).getByRole('button', {name: 'Aufteilen'}));
+        return within(screen.getByRole('dialog', {name: 'Aufteilung: korrektur-2026-01.pdf'}));
+    }
+
+    beforeEach(() => {
+        vi.mocked(setEaDocumentGroup).mockResolvedValue({group: groupFixture()});
+    });
+
+    it('deaktiviert „Gruppe lösen“ ohne Gruppe und sendet keine Anfrage', async () => {
+        setGroups([groupFixture()]);
+
+        const dialog = await openPositionsDialog();
+        const detach = dialog.getByRole('button', {name: 'Gruppe lösen'});
+        expect(detach).toBeDisabled();
+        await userEvent.click(detach);
+
+        expect(setEaDocumentGroup).not.toHaveBeenCalled();
+        expect(dialog.queryByTestId('ea-document-positions-status')).not.toBeInTheDocument();
+    });
+
+    it('erlaubt das Lösen, wenn der Beleg in den Gruppendaten geführt wird', async () => {
+        setGroups([groupFixture({document_ids: [42]})]);
+
+        const dialog = await openPositionsDialog();
+        expect(dialog.getByRole('button', {name: 'Gruppe lösen'})).toBeEnabled();
+    });
+
+    it('meldet Zuordnung und Lösung nur nach einem tatsächlichen Wechsel', async () => {
+        setGroups([groupFixture()]);
+
+        const dialog = await openPositionsDialog();
+        const detach = dialog.getByRole('button', {name: 'Gruppe lösen'});
+        expect(detach).toBeDisabled();
+
+        await userEvent.selectOptions(
+            dialog.getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'}), '1',
+        );
+        await userEvent.click(dialog.getByRole('button', {name: 'Zuordnen'}));
+
+        expect(setEaDocumentGroup).toHaveBeenCalledWith(42, 1);
+        expect(dialog.getByTestId('ea-document-positions-status'))
+            .toHaveTextContent('Der Beleg wurde der Gruppe zugeordnet.');
+        expect(detach).toBeEnabled();
+
+        await userEvent.click(detach);
+
+        expect(setEaDocumentGroup).toHaveBeenLastCalledWith(42, null);
+        expect(setEaDocumentGroup).toHaveBeenCalledTimes(2);
+        expect(dialog.getByTestId('ea-document-positions-status'))
+            .toHaveTextContent('Der Beleg wurde aus der Gruppe gelöst.');
+        expect(detach).toBeDisabled();
+    });
+
+    it('gibt die optimistische Zuordnung auf, sobald frische Gruppendaten sie nicht führen', async () => {
+        setGroups([groupFixture()]);
+        const {rerender} = renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const row = screen.getByTestId('ea-document-row-42');
+        await userEvent.click(within(row).getByRole('button', {name: 'Aufteilen'}));
+        const dialog = within(screen.getByRole('dialog', {name: 'Aufteilung: korrektur-2026-01.pdf'}));
+
+        await userEvent.selectOptions(
+            dialog.getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'}), '1',
+        );
+        await userEvent.click(dialog.getByRole('button', {name: 'Zuordnen'}));
+        expect(dialog.getByRole('button', {name: 'Gruppe lösen'})).toBeEnabled();
+
+        // Eine frische Antwort ohne die Mitgliedschaft (etwa aus einer anderen
+        // Sitzung) ist die Wahrheit — der lokale Schreibzustand verfällt.
+        setGroups([groupFixture()]);
+        rerender(<EaDocumentsPanel year={2026} month={1}/>);
+        expect(screen.getByRole('button', {name: 'Gruppe lösen'})).toBeDisabled();
     });
 });

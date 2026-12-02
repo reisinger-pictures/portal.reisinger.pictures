@@ -146,7 +146,9 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
             title: t`Monat abschließen?`,
             message: t`Soll ${monthLabel} ${year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt.`,
             confirmText: t`Abschließen`,
-            confirmColor: 'primary',
+            // #231: both month-lock actions are destructive, so the
+            // confirmation button uses the error colour.
+            confirmColor: 'error',
         });
         if (!confirmed) return;
 
@@ -180,7 +182,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
             title: t`Monat wieder öffnen?`,
             message: t`Soll ${monthLabel} ${year} wieder geöffnet werden? Der Vorgang wird im Prüfprotokoll dokumentiert und der Schreibschutz endet.`,
             confirmText: t`Wieder öffnen`,
-            confirmColor: 'warning',
+            confirmColor: 'error',
         });
         if (!confirmed) return;
 
@@ -280,7 +282,11 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                     </div>
                     <div className="rounded-box border border-base-300 p-3">
                         <div className="text-xs opacity-60"><Trans>Ausgaben</Trans></div>
-                        <div className="font-semibold">{cents(totals.expense_cents)}</div>
+                        {/* #253: die Kachel zeigt denselben Journalbetrag wie die
+                            BA-ART-Prüfung; `expense_cents` lässt die AfA außen vor. */}
+                        <div className="font-semibold" data-testid="ea-month-total-expense">
+                            {cents(totals.journal_expense_cents ?? totals.expense_cents)}
+                        </div>
                     </div>
                     <div className="rounded-box border border-base-300 p-3">
                         <div className="text-xs opacity-60"><Trans>Wareneingang</Trans></div>

@@ -368,6 +368,7 @@ export const apiDownload = async (
     options: ApiDownloadOptions = {}
 ): Promise<DownloadedFile> => {
     const method = options.method ?? (options.body !== undefined && options.body !== null ? 'POST' : 'GET');
+    const wantsPdf = options.accept === undefined;
     const requestOptions: RequestInit = {
         headers: {
             'Accept': options.accept ?? 'application/pdf, application/octet-stream',
@@ -384,6 +385,17 @@ export const apiDownload = async (
 
     if (!res.ok) {
         await handleApiError(res);
+    }
+
+    // #272: ein gefolgter 302 zum SPA liefert 200 text/html. Ohne diesen
+    // Guard speichert apiDownload die HTML-Seite als PDF-Datei. Bild- und
+    // PEM-Downloads (eigener accept-Header) behalten ihr bestehendes Verhalten.
+    const contentType = (res.headers.get('content-type') ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    if (contentType === 'text/html') {
+        throw new Error('Die Antwort enthält keine herunterladbare Datei. Bitte versuchen Sie es erneut.');
+    }
+    if (wantsPdf && contentType !== 'application/pdf' && contentType !== 'application/octet-stream') {
+        throw new Error('Die Antwort enthält kein PDF. Bitte versuchen Sie es erneut.');
     }
 
     const blob = await res.blob();
