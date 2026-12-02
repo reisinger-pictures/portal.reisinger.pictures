@@ -36,7 +36,12 @@ test.describe('Reise mit Ist-Kosten (EUE-081)', () => {
             await expect(vehicle.locator('option').first()).toBeAttached();
 
             await main.getByLabel('Kilometer').fill('100');
-            await main.getByLabel('Tage').fill('2');
+            // #285: "Tage" also matches "Geschäftliche Tage"; use the canonical
+            // aria-label. The business units default to 1 day / 0 nights, so set
+            // them explicitly to keep the 2-day / 1-night Ist-Kosten expectation.
+            await main.getByLabel('Reisetage', { exact: true }).fill('2');
+            await main.getByLabel('Geschäftliche Tage', { exact: true }).fill('2');
+            await main.getByLabel('Geschäftliche Nächte', { exact: true }).fill('1');
             await main.getByLabel('Tatsächliche Fahrtkosten (€)').fill('250,00');
             await main.getByLabel('Tatsächliche Nächtigungskosten (€)').fill('90,00');
 

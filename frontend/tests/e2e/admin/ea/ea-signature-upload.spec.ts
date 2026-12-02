@@ -306,6 +306,16 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
 
         // Monatsbericht über die UI erzeugen und extern signieren.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Monatsbericht' });
+        // `createCorrection` ruft nach dem POST `documents.mutate()` auf. Der
+        // Refresh-GET muss vor dem Klick registriert werden, sonst ist er schon
+        // vorbei, wenn die 201-Antwort gelesen ist.
+        const monthlyRefreshed = page.waitForResponse((response) => {
+            const url = new URL(response.url());
+            return response.request().method() === 'GET'
+                && url.pathname === '/api/management/ea/documents'
+                && url.searchParams.get('year') === String(year)
+                && response.status() === 200;
+        });
         const monthlyCreated = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().includes('/api/management/ea/documents/corrections'));
@@ -315,13 +325,34 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // als Assertions-Nachricht landet sie in künftigen CI-Logs.
         const monthlyBody = await monthlyResponse.text();
         expect(monthlyResponse.status(), monthlyBody).toBe(201);
-        const monthlyId = (JSON.parse(monthlyBody) as { document: { id: number } }).document.id;
-        // Die Dokumentliste kommt per SWR (`useEaDocuments`) und wird nach dem
-        // API-Aufruf neu geladen; `count()` würde diesen Refetch überholen.
-        // `toBeVisible()` wartet automatisch. `.first()` deckt den Fall ab, dass
-        // ein Retry einen gleichnamigen Monatsbericht im geteilten Brand bereits
-        // angelegt hat — geprüft bleibt der exakte Dateiname in `<main>`.
-        await expect(main.getByText(`Monatsbericht-${year}-${mm}.pdf`).first()).toBeVisible();
+        const monthlyDocument = (JSON.parse(monthlyBody) as {
+            document: {id: number; original_name: string; year: number; month: number};
+        }).document;
+        const monthlyName = `Monatsbericht-${year}-${mm}.pdf`;
+        expect(
+            monthlyDocument,
+            `POST corrections returned 201 with ${monthlyBody}, expected ${monthlyName} for year ${year} and month ${month}`,
+        ).toMatchObject({original_name: monthlyName, year, month});
+        const monthlyId = monthlyDocument.id;
+
+        // Das Panel friert die letzte geladene Liste ein (`lastLoaded`); erst
+        // der Refetch kann die neue Zeile liefern. Im Fehlerzustand steht die
+        // echte "Erneut laden"-Schaltfläche bereit; im Normalzustand genügt der
+        // mutate() des Erzeugens, dessen GET oben registriert wurde. Die
+        // Zeilenprüfung wartet auf diesen GET mit der Dokument-ID, nicht auf
+        // einen Zufallstreffer im geteilten Brand. `.first()` deckt einen Retry
+        // mit gleichem Dateinamen ab; geprüft bleibt der exakte Name in `<main>`.
+        const documentsError = main.locator('div.card')
+            .filter({ hasText: 'Die Belegliste konnte nicht geladen werden' });
+        const reload = documentsError.getByRole('button', { name: 'Erneut laden' });
+        if (await reload.count() > 0) await reload.first().click();
+        const refreshed = await monthlyRefreshed;
+        const refreshedBody = await refreshed.json() as {documents: Array<{id: number}>};
+        expect(
+            refreshedBody.documents.some((document) => document.id === monthlyId),
+            `GET /api/management/ea/documents?year=${year} did not contain document ${monthlyId} (${monthlyName}) after creation`,
+        ).toBe(true);
+        await expect(main.getByText(monthlyName).first()).toBeVisible();
 
         async function sign(documentId: number) {
             const signedResponse = await page.request.post(`/api/test/ea/sign-document/${documentId}`, { headers });

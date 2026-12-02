@@ -43,9 +43,13 @@ test.describe('Reise speichern erzeugt Buchungen und Eigenbelege (D-126)', () =>
             const vehicle = main.getByLabel('Fahrzeug');
             await expect(vehicle.locator('option').first()).toBeAttached();
 
-            // Two days create a night allowance; the night may carry its own
-            // receipt and then becomes its own booking.
-            await main.getByLabel('Tage').fill('2');
+            // Two business days and one business night create the night
+            // allowance; the night may carry its own receipt and then becomes
+            // its own booking. "Tage" also matches "Geschäftliche Tage" (#285),
+            // so every count uses the canonical aria-label with exact matching.
+            await main.getByLabel('Reisetage', { exact: true }).fill('2');
+            await main.getByLabel('Geschäftliche Tage', { exact: true }).fill('2');
+            await main.getByLabel('Geschäftliche Nächte', { exact: true }).fill('1');
             await main.getByRole('button', {name: 'Reisekosten berechnen'}).click();
             await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
 

@@ -39,12 +39,15 @@ test.describe('Reisekosten speichern (D-99)', () => {
         const vehicle = main.getByLabel('Fahrzeug');
         await expect(vehicle.locator('option').first()).toBeAttached();
 
-        // #207: without both time fields the manual share is the source.
-        await expect(main.getByLabel('Betriebsanteil (%)')).not.toHaveAttribute('readonly');
-        await expect(main.getByTestId('ea-travel-share-rule')).toContainText('Ohne beide Zeitfelder');
+        // #285 supersedes #207: the business share comes from whole business
+        // days/nights, not from a percentage field or derived times. The
+        // defaults cover the whole one-day trip, and the hint names the source.
+        await expect(main.getByLabel('Geschäftliche Tage', { exact: true })).toHaveValue('1');
+        await expect(main.getByLabel('Geschäftliche Nächte', { exact: true })).toHaveValue('0');
+        await expect(main.getByTestId('ea-travel-split-hint')).toContainText('Geschäftstagen');
 
         await main.getByLabel('Kilometer').fill('120');
-        await main.getByLabel('Tage').fill('2');
+        await main.getByLabel('Reisetage', { exact: true }).fill('2');
         await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
 
         await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
@@ -119,19 +122,22 @@ test.describe('Reisekosten speichern (D-99)', () => {
         await expect(vehicle.locator('option').first()).toBeAttached();
 
         await main.getByLabel('Reiseveranlassung').selectOption('Privat');
-        await expect(main.getByTestId('ea-travel-private-hint')).toContainText('Private Reisen sind nicht abziehbar');
-        await expect(main.getByLabel('Betriebsanteil (%)')).toHaveValue('0');
-        // #207: purpose outranks times/manual input; no required 0-% field.
-        await expect(main.getByLabel('Betriebsanteil (%)')).toHaveAttribute('readonly');
-        await expect(main.getByLabel('Betriebsanteil (%)')).not.toHaveAttribute('required');
-        await expect(main.getByTestId('ea-travel-share-rule')).toContainText('Privat');
+        await expect(main.getByTestId('ea-travel-split-hint'))
+            .toContainText('private Einheiten sind nicht abziehbar');
+        // #285 supersedes #207: purpose makes every unit private, so the
+        // business share is a derived 0 without a percentage input. `exact`
+        // keeps this from matching "Standard-Betriebsanteil (%)" in <main>.
+        await expect(main.getByTestId('ea-travel-private-days')).toContainText('Private Tage: 1');
+        await expect(main.getByTestId('ea-travel-private-nights')).toContainText('Private Nächte: 0');
+        await expect(main.getByLabel('Betriebsanteil (%)', { exact: true })).toHaveCount(0);
 
         await main.getByLabel('Kilometer').fill('120');
-        await main.getByLabel('Tage').fill('2');
+        await main.getByLabel('Reisetage', { exact: true }).fill('2');
         await main.getByRole('button', { name: 'Reisekosten berechnen' }).click();
         await expect(main.getByText('Betrieblicher Anteil')).toBeVisible();
-        // #207: no times were entered, so no derived share may be claimed.
-        await expect(main.getByTestId('ea-travel-derived-share')).toHaveCount(0);
+        // #285: no business units were entered, so every day is private and
+        // produces no deduction; there is no time-derived share any more.
+        await expect(main.getByTestId('ea-travel-day-row-1')).toContainText('Privat – kein Abzug');
 
         const receiptNo = `E2E-PRIVAT-${Date.now()}`;
         await main.getByLabel('Belegnummer', {exact: true}).fill(receiptNo);

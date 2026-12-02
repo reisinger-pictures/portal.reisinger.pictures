@@ -35,14 +35,17 @@ test.describe('Reise mit Tages-/Nachtaufteilung (#285)', () => {
             await expect(main.getByRole('heading', {name: 'Reisekosten', exact: true})).toBeVisible();
             await expect(main.getByLabel('Fahrzeug').locator('option').first()).toBeAttached();
 
-            await main.getByLabel('Reisetage').fill('10');
-            await expect(main.getByLabel('Nächte')).toHaveValue('9');
-            await main.getByLabel('Nächte').fill('6');
-            await main.getByLabel('Geschäftliche Tage').fill('4');
-            await main.getByLabel('Geschäftliche Nächte').fill('5');
+            // #285: "Tage"/"Nächte" are substrings of the new business fields,
+            // so every count uses the canonical aria-label with exact matching.
+            await main.getByLabel('Reisetage', { exact: true }).fill('10');
+            await expect(main.getByLabel('Nächte', { exact: true })).toHaveValue('9');
+            await main.getByLabel('Nächte', { exact: true }).fill('6');
+            await main.getByLabel('Geschäftliche Tage', { exact: true }).fill('4');
+            await main.getByLabel('Geschäftliche Nächte', { exact: true }).fill('5');
             await expect(main.getByTestId('ea-travel-private-days')).toContainText('Private Tage: 6');
             await expect(main.getByTestId('ea-travel-private-nights')).toContainText('Private Nächte: 1');
-            await expect(main.getByLabel('Betriebsanteil (%)')).toHaveCount(0);
+            // `exact` prevents a match on "Standard-Betriebsanteil (%)" in <main>.
+            await expect(main.getByLabel('Betriebsanteil (%)', { exact: true })).toHaveCount(0);
 
             await main.getByRole('button', {name: 'Reisekosten berechnen'}).click();
             await expect(main.getByTestId('ea-travel-overview')).toBeVisible();

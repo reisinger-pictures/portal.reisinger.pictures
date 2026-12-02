@@ -84,7 +84,7 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             await expect(vehicle).toHaveValue(firstVehicle);
 
             await main.getByLabel('Kilometer').fill('120');
-            await main.getByLabel('Tage').fill('2');
+            await main.getByLabel('Reisetage', { exact: true }).fill('2');
             const calculate = main.getByRole('button', { name: 'Reisekosten berechnen' });
             await expect(calculate).toBeEnabled();
             await expect(main.getByTestId('ea-travel-calculate-blocker')).toHaveCount(0);
@@ -101,7 +101,7 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             await expect(vehicle.locator('option').first()).toBeAttached();
             await expect(vehicle).toHaveValue(firstVehicle);
             await main.getByLabel('Kilometer').fill('120');
-            await main.getByLabel('Tage').fill('2');
+            await main.getByLabel('Reisetage', { exact: true }).fill('2');
             await expect(calculate).toBeEnabled();
             await expect(main.getByTestId('ea-travel-calculate-blocker')).toHaveCount(0);
 
@@ -113,7 +113,7 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
             await expect(vehicle.locator('option').first()).toBeAttached();
             await expect(vehicle).toHaveValue(firstVehicle);
             await main.getByLabel('Kilometer').fill('120');
-            await main.getByLabel('Tage').fill('2');
+            await main.getByLabel('Reisetage', { exact: true }).fill('2');
             await expect(calculate).toBeEnabled();
             await expect(main.getByTestId('ea-travel-calculate-blocker')).toHaveCount(0);
             await expect(main.getByText('Bitte ein Fahrzeug auswählen.')).toHaveCount(0);
