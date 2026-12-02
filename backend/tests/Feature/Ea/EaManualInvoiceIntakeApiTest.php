@@ -6,6 +6,8 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
+use App\Models\EaMonthlyReport;
+use App\Models\EaSignature;
 use App\Services\Ea\EaInvoiceMarkerService;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaReceiptOcrService;
@@ -232,6 +234,66 @@ class EaManualInvoiceIntakeApiTest extends EaBookkeepingTestCase
             'amount_cents' => $amount,
             'business_amount_cents' => $amount,
         ]);
+    }
+
+    public function test_a_closed_month_rejects_the_takeover_before_storing_a_document(): void
+    {
+        $token = $this->tokenFor();
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(), 'year' => 2026, 'month' => 4,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+
+        $this->postFile(self::TAKEOVER, $token, $this->markedInvoice('R-2026-207', '2026-04-14', 14900))
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Der Monat 04/2026 ist abgeschlossen und kann keine neue Rechnungsbuchung aufnehmen.');
+
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_a_signed_month_rejects_the_takeover_before_storing_a_document(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        EaMonthlyReport::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 4, 'status' => 'open',
+        ]);
+        EaSignature::create([
+            'brand' => $brand, 'year' => 2026, 'month' => 4,
+            'provider' => 'Externe Signatur', 'status' => 'signed', 'signed_at' => now(),
+        ]);
+
+        $this->postFile(self::TAKEOVER, $token, $this->markedInvoice('R-2026-208', '2026-04-14', 14900))
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Der Monat 04/2026 ist signiert und kann keine neue Rechnungsbuchung aufnehmen.');
+
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_a_replay_into_a_newly_closed_month_is_rejected_without_a_second_document(): void
+    {
+        $token = $this->tokenFor();
+        $bytes = $this->markedInvoice('R-2026-209', '2026-04-14', 14900);
+
+        $this->postFile(self::TAKEOVER, $token, $bytes)->assertOk()->assertJsonPath('status', 'booked');
+        $document = EaDocument::forCurrentBrand()->firstOrFail();
+
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(), 'year' => 2026, 'month' => 4,
+            'status' => 'closed', 'closed_at' => now(),
+        ]);
+
+        $this->postFile(self::TAKEOVER, $token, $bytes)
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Der Monat 04/2026 ist abgeschlossen und kann keine neue Rechnungsbuchung aufnehmen.');
+
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertDatabaseCount('ea_documents', 1);
+        $this->assertDatabaseHas('ea_documents', ['id' => $document->id]);
     }
 
     /** Symfony 8 setzt bei Test-Uploads keinen Multipart-Content-Type mehr. */

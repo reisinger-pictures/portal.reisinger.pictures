@@ -39,6 +39,7 @@ final class EaDocumentIntakeService
         private readonly EaInvoiceMarkerService $markers,
         private readonly EaPdfFingerprintService $fingerprints,
         private readonly EaReceiptOcrService $ocr,
+        private readonly EaMonthLockService $monthLock,
     ) {}
 
     /**
@@ -138,6 +139,20 @@ final class EaDocumentIntakeService
         $day = (int) $matches[3];
         $amountCents = (int) $decision['amount_cents'];
         $brand = (string) $decision['brand'];
+
+        // D-97: Der globale `ea_month_writable`-Guard sieht an diesem Endpunkt
+        // kein year/month im Request und greift deshalb nicht. Die zentrale
+        // Sperrprüfung muss daher hier, vor dem ersten Schreibzugriff, laufen —
+        // auch bei einem Replay in einen zwischenzeitlich gesperrten Monat.
+        $lockReason = $this->monthLock->lockReason($year, $month);
+        if ($lockReason !== null) {
+            throw new InvalidArgumentException(sprintf(
+                'Der Monat %02d/%d ist %s und kann keine neue Rechnungsbuchung aufnehmen.',
+                $month,
+                $year,
+                $lockReason === 'closed' ? 'abgeschlossen' : 'signiert',
+            ));
+        }
 
         $document = $this->storeInvoiceDocument($file, $year, $month, $invoiceNumber);
 
