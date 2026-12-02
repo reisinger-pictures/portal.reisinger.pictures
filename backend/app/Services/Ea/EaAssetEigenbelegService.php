@@ -42,8 +42,18 @@ final class EaAssetEigenbelegService
             return ['eigenbeleg' => $this->serialize($year), 'already_created' => true];
         }
 
-        $theoreticalCents = (int) $year->depreciation_cents;
-        $usagePercent = 100 - (int) $year->private_use_percent;
+        // D-130: die geplante Schlusszeile trägt bereits die gekappte AfA und
+        // ihren Eigenbeleg. Gespeicherte Werte sind final; nur fehlende Werte
+        // werden aus dem Jahresbetrag und dem Anteil neu berechnet.
+        $theoreticalCents = $year->theoretical_depreciation_cents !== null
+            ? (int) $year->theoretical_depreciation_cents
+            : (int) $year->depreciation_cents;
+        $usagePercent = $year->usage_percent !== null
+            ? (int) $year->usage_percent
+            : 100 - (int) $year->private_use_percent;
+        $eigenbelegCents = $year->eigenbeleg_cents !== null
+            ? (int) $year->eigenbeleg_cents
+            : Share::apply($theoreticalCents, $usagePercent);
 
         // Bestandsnummer behalten: kein zweiter Zähler und keine Umschreibung
         // eines alten Formats (`EB-<assetId>-<Jahr>`).
@@ -58,7 +68,7 @@ final class EaAssetEigenbelegService
             'eigenbeleg_no' => $eigenbelegNo,
             'theoretical_depreciation_cents' => $theoreticalCents,
             'usage_percent' => $usagePercent,
-            'eigenbeleg_cents' => Share::apply($theoreticalCents, $usagePercent),
+            'eigenbeleg_cents' => $eigenbelegCents,
             'eigenbeleg_created_at' => now(),
         ])->save();
 

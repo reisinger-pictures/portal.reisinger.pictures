@@ -47,6 +47,32 @@ final class AssetPlausibilityTest extends TestCase
         $this->assertSame([], $warnings);
     }
 
+    /**
+     * D-130: eine Nutzungseinlage endet bei 0 ct und speichert den Buchwert
+     * als `Kosten - kumulierter Eigenbeleg`. Der Vergleich gegen den linearen
+     * Festplan würde hier zu Fehlalarmen führen.
+     */
+    public function test_d130_private_plan_ending_at_zero_produces_no_warning(): void
+    {
+        $rules = new RuleValues;
+        $plan = (new DepreciationCalculator($rules))->linearPlanUntilConsumed(30000, 3, 1, 30);
+        $years = array_map(static fn (array $row): array => [
+            'year' => 2024 + $row['year'] - 1,
+            'depreciation_cents' => $row['depreciation_cents'],
+            'book_value_cents' => $row['book_value_cents'],
+        ], $plan);
+
+        $asset = $this->linearAsset([
+            'current_year' => 2034,
+            'nutzungseinlage' => true,
+            'business_share_percent' => 30,
+            'years' => $years,
+        ]);
+
+        $this->assertSame(0, $years[array_key_last($years)]['book_value_cents']);
+        $this->assertSame([], $this->plausibility()->warnings($asset));
+    }
+
     public function test_eue_056_warns_when_prior_year_depreciation_differs_by_more_than_one_cent(): void
     {
         $asset = $this->linearAsset([

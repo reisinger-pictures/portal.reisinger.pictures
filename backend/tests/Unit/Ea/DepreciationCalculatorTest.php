@@ -74,54 +74,123 @@ class DepreciationCalculatorTest extends TestCase
     }
 
     /**
-     * #226/Option A: bei einer Nutzungseinlage zählt die Jahresanzahl nur für
-     * die Höhe der Jahres-AfA, nicht für das Planende. 240.000 ct / 3 Jahre,
-     * Julikauf: 40.000 (halbes Jahr), 80.000, 80.000 und erst in Jahr 4 der
-     * Rest von 39.999 ct bis auf 1 ct Erinnerungswert.
+     * D-130: die Nutzungsdauer bestimmt nur die Jahresrate. 300.000 ct / 3
+     * Jahre / 10 % betrieblich → 100.000 ct AfA, 10.000 ct Eigenbeleg je
+     * Jahr und 30 Jahre bis die Eigenbelege die Kosten erreicht haben.
      */
-    public function test_linear_plan_continues_until_costs_are_consumed(): void
+    public function test_until_consumed_plan_applies_the_business_share(): void
     {
+        $plan = $this->calculator->linearPlanUntilConsumed(300000, 3, 1, 10);
+
+        $this->assertCount(30, $plan);
         $this->assertSame([
-            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 40000, 'book_value_cents' => 200000],
-            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 120000],
-            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 40000],
-            ['year' => 4, 'method' => 'linear', 'depreciation_cents' => 39999, 'book_value_cents' => 1],
-        ], $this->calculator->linearPlanUntilConsumed(240000, 3, 7));
+            'year' => 1,
+            'method' => 'linear',
+            'depreciation_cents' => 100000,
+            'book_value_cents' => 290000,
+            'eigenbeleg_cents' => 10000,
+        ], $plan[0]);
+        foreach (array_slice($plan, 0, 29) as $row) {
+            $this->assertSame(100000, $row['depreciation_cents']);
+            $this->assertSame(10000, $row['eigenbeleg_cents']);
+        }
+        $this->assertSame(30, $plan[29]['year']);
+        // Die regelmäßige Rate trifft den Rest exakt; sie bleibt ungekappt.
+        $this->assertSame(100000, $plan[29]['depreciation_cents']);
+        $this->assertSame(10000, $plan[29]['eigenbeleg_cents']);
+        $this->assertSame(0, $plan[29]['book_value_cents']);
+        $this->assertSame(300000, array_sum(array_column($plan, 'eigenbeleg_cents')));
+    }
+
+    /** D-130: Julikauf halbiert nur das erste Jahr; 31 Zeilen, erster EB 5.000 ct. */
+    public function test_until_consumed_plan_halves_only_the_first_year(): void
+    {
+        $plan = $this->calculator->linearPlanUntilConsumed(300000, 3, 7, 10);
+
+        $this->assertCount(31, $plan);
+        $this->assertSame(50000, $plan[0]['depreciation_cents']);
+        $this->assertSame(5000, $plan[0]['eigenbeleg_cents']);
+        $this->assertSame(100000, $plan[1]['depreciation_cents']);
+        $this->assertSame(10000, $plan[1]['eigenbeleg_cents']);
+        $last = $plan[30];
+        $this->assertSame(31, $last['year']);
+        // Nur 5.000 ct Rest, die 10.000 ct Rate würde überschießen: kleinste
+        // ganze Cent-AfA mit 10 % = 5.000 ct ist 49.995 ct.
+        $this->assertSame(49995, $last['depreciation_cents']);
+        $this->assertSame(5000, $last['eigenbeleg_cents']);
+        $this->assertSame(0, $last['book_value_cents']);
+        $this->assertSame(300000, array_sum(array_column($plan, 'eigenbeleg_cents')));
     }
 
     /**
-     * #284: volle Jahre, deren Kosten aufgehen, erhalten weiterhin genau
-     * `usefulLifeYears` Zeilen — die letzte nur bis auf 1 ct, nicht 80.000 ct.
+     * D-130/#284: nach vier gebuchten Jahren à 2.991 ct (Opening 11.964 ct)
+     * bleibt von 29.912 ct ein Rest, den die letzte Zeile exakt ausschöpft.
      */
-    public function test_until_consumed_full_year_plan_keeps_the_memory_value(): void
+    public function test_until_consumed_plan_uses_opening_eigenbeleg_and_caps_the_last_row(): void
     {
-        $this->assertSame([
-            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 160000],
-            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 80000],
-            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 79999, 'book_value_cents' => 1],
-        ], $this->calculator->linearPlanUntilConsumed(240000, 3, 1));
+        $plan = $this->calculator->linearPlanUntilConsumed(29912, 3, 1, 30, 5, 11964);
+
+        $this->assertSame([5, 6, 7, 8, 9, 10, 11], array_column($plan, 'year'));
+        $this->assertSame([2991, 2991, 2991, 2991, 2991, 2991, 2], array_column($plan, 'eigenbeleg_cents'));
+        $this->assertSame([9971, 9971, 9971, 9971, 9971, 9971, 5], array_column($plan, 'depreciation_cents'));
+        $this->assertSame([14957, 11966, 8975, 5984, 2993, 2, 0], array_column($plan, 'book_value_cents'));
+        $this->assertSame(29912, 11964 + array_sum(array_column($plan, 'eigenbeleg_cents')));
     }
 
-    /** #284: auch die letzte Zeile darf genau 1 ct AfA tragen. */
-    public function test_until_consumed_plan_can_end_with_a_one_cent_depreciation(): void
+    /** D-130: auch 3 ct über 3 Jahre / 50 % schreiben drei 1-ct-Eigenbelege. */
+    public function test_until_consumed_plan_can_end_at_zero(): void
     {
         $this->assertSame([
-            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 2],
-            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 1],
-        ], $this->calculator->linearPlanUntilConsumed(3, 3, 1));
+            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 2, 'eigenbeleg_cents' => 1],
+            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 1, 'eigenbeleg_cents' => 1],
+            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 0, 'eigenbeleg_cents' => 1],
+        ], $this->calculator->linearPlanUntilConsumed(3, 3, 1, 50));
+    }
+
+    /** D-130: ohne Betriebsanteil gibt es keinen Eigenbeleg und keinen endlosen Plan. */
+    public function test_zero_share_returns_a_finite_fixed_plan_without_eigenbeleg(): void
+    {
+        $plan = $this->calculator->linearPlanUntilConsumed(240000, 3, 7, 0);
+
+        $this->assertSame($this->calculator->linearPlan(240000, 3, 7), $plan);
+        foreach ($plan as $row) {
+            $this->assertArrayNotHasKey('eigenbeleg_cents', $row);
+        }
     }
 
     /**
-     * #226: nach gebuchten Jahren läuft der offene Plan mit der neuen
-     * Jahresrate (299,12 € / 3 ≈ 9.971 ct) vom gespeicherten Rest (12.820 ct)
-     * weiter und endet bei 1 ct.
+     * D-130: die Fail-closed-Grenze folgt dem gerundeten Jahres-Eigenbeleg.
+     * Kaufmännische Rundung und die Halbjahresregel dürfen einen langsamen
+     * Plan nicht vor dem Kostenverbrauch abschneiden.
      */
-    public function test_until_consumed_plan_continues_from_a_saved_book_value(): void
+    public function test_long_horizon_reaches_zero_despite_rounded_annual_eigenbeleg(): void
     {
-        $this->assertSame([
-            ['year' => 5, 'method' => 'linear', 'depreciation_cents' => 9971, 'book_value_cents' => 2849],
-            ['year' => 6, 'method' => 'linear', 'depreciation_cents' => 2848, 'book_value_cents' => 1],
-        ], $this->calculator->linearPlanUntilConsumed(29912, 3, 1, 5, 12820));
+        foreach ([[24, 483], [99, 1995]] as [$life, $expectedYears]) {
+            $plan = $this->calculator->linearPlanUntilConsumed(29912, $life, 1, 5);
+
+            $this->assertCount($expectedYears, $plan);
+            $this->assertSame(29912, array_sum(array_column($plan, 'eigenbeleg_cents')));
+            $this->assertSame(0, $plan[array_key_last($plan)]['book_value_cents']);
+        }
+    }
+
+    /** D-130: eine auf 0 ct gerundete Halbjahresrate beendet den Plan nicht. */
+    public function test_zero_first_year_eigenbeleg_is_skipped_not_terminal(): void
+    {
+        $plan = $this->calculator->linearPlanUntilConsumed(1000, 99, 7, 5);
+
+        $this->assertSame(2, $plan[0]['year']);
+        $this->assertCount(1000, $plan);
+        $this->assertSame(1000, array_sum(array_column($plan, 'eigenbeleg_cents')));
+        $this->assertSame(0, $plan[array_key_last($plan)]['book_value_cents']);
+    }
+
+    /** D-130: kleinste ganze Cent-AfA, die einen gegebenen Eigenbeleg erzeugt. */
+    public function test_depreciation_for_eigenbeleg_cents_is_the_smallest_solution(): void
+    {
+        $this->assertSame(5, $this->calculator->depreciationForEigenbelegCents(2, 30));
+        $this->assertSame(99995, $this->calculator->depreciationForEigenbelegCents(10000, 10));
+        $this->assertSame(0, $this->calculator->depreciationForEigenbelegCents(1, 0));
     }
 
     public function test_residual_keeps_one_cent_memory_value(): void

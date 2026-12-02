@@ -68,18 +68,20 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             ->postJson('/api/management/ea/assets', $this->payload([
                 'name' => 'Mischgut',
                 'invoice_no' => 'CORR-MIX-1',
-                'business_share' => 50,
+                'business_share' => 55,
             ]));
 
         $response->assertCreated();
         $response->assertJsonPath('asset.scope', 'business');
         $response->assertJsonPath('asset.entnahme.done', true);
-        $response->assertJsonPath('asset.entnahme.amount_cents', 120000);
+        // D-130: 55 % betrieblich lässt 45 % Privatanteil — die Entnahme
+        // beträgt 45 % der 240000 ct (= 108000 ct).
+        $response->assertJsonPath('asset.entnahme.amount_cents', 108000);
 
         $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'CORR-MIX-1')->firstOrFail();
         $this->assertSame('Entnahme', $entry->kind_type);
         $this->assertSame('9040', $entry->e1a_code);
-        $this->assertSame(120000, (int) $entry->amount_cents);
+        $this->assertSame(108000, (int) $entry->amount_cents);
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
     }
 
@@ -88,7 +90,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $asset = $this->createAsset([
             'name' => 'Korrektur-Kamera',
             'invoice_no' => 'CORR-UPD-1',
-            'business_share' => 50,
+            'business_share' => 55,
         ]);
 
         $this->assertSame('business', $asset->scope);
@@ -139,13 +141,13 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
     }
 
     /**
-     * #226/#284: Repro aus #217 — Kauf 2022, 299,12 €, Nutzungsdauer 7 → 3.
-     * Die bereits dokumentierten Jahre 2022–2025 bleiben unverändert; die
-     * offenen Folgejahre folgen der neuen Jahres-AfA (29912 / 3 = 9971 ct)
-     * und laufen weiter, bis nur noch 1 ct Rest steht. 2026 behält daher eine
-     * AfA-Zeile, obwohl die alte 7-Jahres-Logik sie gelöscht hätte.
+     * D-130 (Repro aus #217): Kauf 2022, 299,12 €, Nutzungsdauer 7 → 3,
+     * Betriebsanteil 0 %. Ohne Eigenbeleg gibt es keinen Verbrauch, auf den
+     * der Plan laufen könnte: der endliche Festplan aus `linearPlan()` gilt.
+     * Die bereits dokumentierten Jahre 2022–2025 bleiben unverändert; jenseits
+     * der neuen Nutzungsdauer entstehen keine neuen Zeilen.
      */
-    public function test_changing_useful_life_keeps_unconsumed_future_year_rows(): void
+    public function test_changing_useful_life_keeps_documented_years_without_eigenbeleg(): void
     {
         $asset = $this->createAsset([
             'name' => 'Repro 226',
@@ -193,19 +195,70 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             ->orderBy('year')->get()->toArray();
         $this->assertSame($bookedBefore, $bookedAfter);
 
-        $row2026 = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
-            ->where('year', 2026)->firstOrFail();
-        $this->assertSame(9971, (int) $row2026->depreciation_cents);
-        $this->assertSame(2849, (int) $row2026->book_value_cents);
-        $this->assertNotNull($row2026->eigenbeleg_created_at);
-
-        $row2027 = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
-            ->where('year', 2027)->firstOrFail();
-        $this->assertSame(2848, (int) $row2027->depreciation_cents);
-        $this->assertSame(1, (int) $row2027->book_value_cents);
+        // Der neue Festplan endet nach drei Jahren; alle diese Jahre sind
+        // bereits dokumentiert und werden nicht umgeschrieben.
+        $this->assertSame([2022, 2023, 2024, 2025], $asset->years()->orderBy('year')
+            ->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        foreach ($asset->years()->orderBy('year')->get() as $row) {
+            $this->assertSame(0, (int) $row->eigenbeleg_cents);
+            $this->assertNotNull($row->eigenbeleg_created_at);
+        }
 
         $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
-            ->where('year', 2028)->count());
+            ->where('year', '>=', 2026)->count());
+    }
+
+    /**
+     * D-130/#284: bei einem Betriebsanteil über 0 zählen
+     * die kumulierten Eigenbelege, nicht die Nutzungsdauer. Nach einer
+     * Verkürzung von 5 auf 3 Jahre bleiben dokumentierte Jahre byte-identisch;
+     * der offene Plan schließt am gespeicherten Eigenbeleg an und läuft bis
+     * zur Belegsumme weiter.
+     */
+    public function test_changing_useful_life_keeps_unconsumed_future_year_rows(): void
+    {
+        $asset = $this->createAsset([
+            'name' => 'Repro 226 mit Anteil',
+            'invoice_no' => 'CORR-226-30',
+            'purchase_date' => '2024-01-15',
+            'cost_cents' => 30000,
+            'useful_life_years' => 5,
+            'business_share' => 30,
+        ]);
+
+        $original = $asset->years()->orderBy('year')->get();
+        $eigenbelegService = app(EaAssetEigenbelegService::class);
+        foreach ($original->whereIn('year', [2024, 2025]) as $row) {
+            $eigenbelegService->createForYear($asset, $row);
+        }
+        $documented = $asset->years()->whereIn('year', [2024, 2025])
+            ->orderBy('year')->get()->toArray();
+
+        $response = $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'Repro 226 mit Anteil',
+                'invoice_no' => 'CORR-226-30',
+                'purchase_date' => '2024-01-15',
+                'cost_cents' => 30000,
+                'useful_life_years' => 3,
+                'business_share' => 30,
+            ]),
+        );
+        $response->assertOk()->assertJsonPath('asset.useful_life_years', 3);
+
+        $this->assertSame($documented, $asset->years()->whereIn('year', [2024, 2025])
+            ->orderBy('year')->get()->toArray());
+
+        $years = $asset->years()->orderBy('year')->get();
+        $this->assertSame(30000, (int) $years->sum('eigenbeleg_cents'));
+        $this->assertSame(0, (int) $years->last()->book_value_cents);
+        // Die neue Jahresrate ist 30000/3 = 10000 ct; der Plan endet erst
+        // nach zehn Jahren, nicht nach drei.
+        $open = $years->where('year', '>=', 2026);
+        $this->assertGreaterThan(0, $open->count());
+        $this->assertSame(3000, (int) $open->first()->eigenbeleg_cents);
+        $this->assertSame(10000, (int) $open->first()->depreciation_cents);
     }
 
     public function test_updating_an_asset_with_a_booked_year_is_refused_and_changes_nothing(): void
@@ -336,7 +389,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $asset = $this->createAsset([
             'name' => 'Betrieblich linear',
             'invoice_no' => 'CORR-DEG-2',
-            'business_share' => 50,
+            'business_share' => 55,
         ]);
 
         $this->withHeaders($this->bearer($this->token))->putJson(
@@ -350,7 +403,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             ]),
         )->assertUnprocessable();
 
-        $this->assertSame(50, (int) $asset->refresh()->business_share);
+        $this->assertSame(55, (int) $asset->refresh()->business_share);
         $this->assertSame('linear', $asset->method);
     }
 

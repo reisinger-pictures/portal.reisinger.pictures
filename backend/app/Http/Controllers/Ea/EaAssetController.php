@@ -106,7 +106,7 @@ class EaAssetController extends Controller
             return response()->json(['error' => EaAssetGroupService::BOOKED_GROUP_MESSAGE], 422);
         }
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
-        $data['scope'] = $effectiveShare < 50 ? 'nutzungseinlage' : 'business';
+        $data['scope'] = $effectiveShare <= 50 ? 'nutzungseinlage' : 'business';
 
         // Portal #91: auch das Anlegen darf nicht in einen abgeschlossenen
         // oder signierten Monat buchen. Die Zielmonate hängen vom effektiven
@@ -178,7 +178,7 @@ class EaAssetController extends Controller
         }
 
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
-        $data['scope'] = $effectiveShare < 50 ? 'nutzungseinlage' : 'business';
+        $data['scope'] = $effectiveShare <= 50 ? 'nutzungseinlage' : 'business';
 
         $calculator = new DepreciationCalculator(new RuleValues);
         if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE) {
@@ -221,7 +221,7 @@ class EaAssetController extends Controller
             // mehr auffindbar und bliebe als zweite Einnahme stehen.
             $warNutzungseinlage = $asset->scope === 'nutzungseinlage'
                 || (bool) $asset->is_nutzungseinlage
-                || $asset->effectiveBusinessShare() < 50;
+                || $asset->effectiveBusinessShare() <= 50;
 
             $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage);
 
@@ -229,7 +229,7 @@ class EaAssetController extends Controller
 
             $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
                 || (bool) $asset->is_nutzungseinlage
-                || $asset->effectiveBusinessShare() < 50;
+                || $asset->effectiveBusinessShare() <= 50;
 
             // Gebuchte Zeilen gibt es hier nicht (fail closed oben); trotzdem
             // werden nur offene Zeilen entfernt, damit kein Buchungsbezug
@@ -350,7 +350,9 @@ class EaAssetController extends Controller
         }
 
         $share = (int) $group->business_share;
-        if ($share < 50 || $share >= 100) {
+        // D-130: erst über 50 % ist eine Gruppe betrieblich und bucht die
+        // EUE-055-Entnahme; genau 50 % ist eine Nutzungseinlage.
+        if ($share <= 50 || $share >= 100) {
             return [null, null];
         }
 
@@ -1129,11 +1131,12 @@ class EaAssetController extends Controller
 
         // EUE-055: bei Privatanteil muss die Entnahme unter derselben
         // Belegnummer gebucht sein. Neue Anlagegüter bekommen sie automatisch;
-        // der Hinweis bleibt für bestehende Güter ohne Entnahme. Ein
-        // Betriebsanteil von 0 % (reines Privatgut) hat nichts zu entnehmen —
-        // der Hinweis würde dort eine Buchung verlangen, die es nicht gibt.
+        // der Hinweis bleibt für bestehende Güter ohne Entnahme. D-130: die
+        // Einordnung folgt dem Verzeichnis — eine Nutzungseinlage (≤ 50 %) hat
+        // keinen Entnahme-Hinweis, ein reines Betriebsgut (100 %) nichts
+        // zu entnehmen. Der Hinweis verlangt dort keine Buchung, die es nicht gibt.
         if ($asset->ea_asset_group_id === null
-            && (int) $asset->business_share > 0
+            && $asset->scope === 'business'
             && (int) $asset->business_share < 100
             && ! $this->entnahmeService->status($asset)['done']) {
             $warnings[] = [
@@ -1167,6 +1170,12 @@ class EaAssetController extends Controller
                 'method' => (string) $asset->method,
                 // DEG-009/014: ein vollzogener oder in den Jahreszeilen sichtbarer
                 // Wechsel entzieht dem rekonstruierten Plan die Gültigkeit.
+                // D-130: der Vergleich richtet sich nach dem Eigenbeleg-Plan
+                // der Einlage, nicht nach dem linearen Festplan.
+                'nutzungseinlage' => $asset->scope === 'nutzungseinlage'
+                    || (bool) $asset->is_nutzungseinlage
+                    || $asset->effectiveBusinessShare() <= 50,
+                'business_share_percent' => $asset->effectiveBusinessShare(),
                 'switched' => $asset->switched_to_linear_at !== null
                     || $years->pluck('method')->filter(static fn (mixed $method): bool => in_array($method, [
                         DepreciationCalculator::METHOD_LINEAR,

@@ -47,6 +47,32 @@ class EaAssetPlausibilityApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('Restbuchwert 2025 fehlt.', implode(' ', array_column($asset['warnings'], 'text')));
     }
 
+    /** D-130: der Eigenbeleg-Plan einer Einlage ist kein Fehlalarm-Fall. */
+    public function test_a_private_plan_has_no_plausibility_warning(): void
+    {
+        $token = $this->tokenFor();
+        $created = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Private Plausibilität',
+            'invoice_no' => 'PL-PRIV',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2024-01-15',
+            'cost_cents' => 30000,
+            'useful_life_years' => 3,
+            'business_share' => 30,
+            'method' => 'linear',
+        ]);
+        $created->assertCreated();
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
+        $response->assertOk();
+
+        $asset = collect($response->json('assets'))->firstWhere('id', $created->json('asset.id'));
+        $codes = array_column($asset['warnings'], 'code');
+
+        $this->assertNotContains('EUE-056', $codes);
+        $this->assertNotContains('EUE-057', $codes);
+    }
+
     public function test_matching_plan_has_no_plausibility_warning(): void
     {
         $token = $this->tokenFor();

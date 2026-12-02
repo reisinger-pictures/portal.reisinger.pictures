@@ -20,8 +20,8 @@ const createSchema = () => z.object({
     share: z.string().refine((value) => {
         const share = Number(value);
         return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
-    }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`).refine((value) => Number(value) < 50,
-        t`Im Verzeichnis „Private Güter" muss der Betriebsanteil unter 50 % liegen`),
+    }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`).refine((value) => Number(value) <= 50,
+        t`Im Verzeichnis „Nutzungseinlagen" muss der Betriebsanteil höchstens 50 % liegen`),
 });
 
 type EigenbelegFormValues = z.infer<ReturnType<typeof createSchema>>;
@@ -54,7 +54,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
 
     const shareInput = useWatch({control, name: 'share'});
     const share = Number(shareInput);
-    const shareValid = Number.isInteger(share) && share >= 0 && share < 50;
+    const shareValid = Number.isInteger(share) && share >= 0 && share <= 50;
     const businessCents = shareValid ? Math.round(theoreticalCents * share / 100) : 0;
     const privateCents = shareValid ? theoreticalCents - businessCents : theoreticalCents;
     const assetName = asset.name;

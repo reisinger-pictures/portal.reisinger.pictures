@@ -57,24 +57,35 @@ final class EaAssetCarryOver
         }
 
         // D-89: Folgejahre werden aus dem effektiven Anteil geschrieben.
-        $privatePercent = 100 - $asset->effectiveBusinessShare();
+        $effectiveShare = $asset->effectiveBusinessShare();
+        $privatePercent = 100 - $effectiveShare;
         $depreciationCents = (int) $planRow['depreciation_cents'];
         $privateCents = Share::apply($depreciationCents, $privatePercent);
 
+        $fields = [
+            'brand' => $brand,
+            'scope' => $asset->scope ?? ($effectiveShare <= 50 ? 'nutzungseinlage' : 'business'),
+            'carry_over_from_year' => $targetYear - 1,
+            'method' => $planRow['method'],
+            'depreciation_cents' => $depreciationCents,
+            'book_value_cents' => (int) $planRow['book_value_cents'],
+            'private_use_percent' => $privatePercent,
+            'private_use_cents' => $privateCents,
+            'business_use_cents' => $depreciationCents - $privateCents,
+            'status' => 'planned',
+        ];
+
+        // D-130: die gekappte Eigenbeleg-Zeile wird mit ihrem Eigenbeleg
+        // gespeichert; `createForYear()` übernimmt gespeicherte Werte.
+        if (array_key_exists('eigenbeleg_cents', $planRow)) {
+            $fields['usage_percent'] = $effectiveShare;
+            $fields['theoretical_depreciation_cents'] = $depreciationCents;
+            $fields['eigenbeleg_cents'] = $planRow['eigenbeleg_cents'];
+        }
+
         $row = EaAssetYear::firstOrCreate(
             ['ea_asset_id' => $asset->id, 'year' => $targetYear],
-            [
-                'brand' => $brand,
-                'scope' => $asset->scope ?? ((int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business'),
-                'carry_over_from_year' => $targetYear - 1,
-                'method' => $planRow['method'],
-                'depreciation_cents' => $depreciationCents,
-                'book_value_cents' => (int) $planRow['book_value_cents'],
-                'private_use_percent' => $privatePercent,
-                'private_use_cents' => $privateCents,
-                'business_use_cents' => $depreciationCents - $privateCents,
-                'status' => 'planned',
-            ],
+            $fields,
         );
 
         // D-85/EUE-055: der Eigenbeleg des privaten Verzeichnisses entsteht
@@ -89,7 +100,7 @@ final class EaAssetCarryOver
     }
 
     /**
-     * @return array{method: string, depreciation_cents: int, book_value_cents: int}|null
+     * @return array{method: string, depreciation_cents: int, book_value_cents: int, eigenbeleg_cents?: int}|null
      */
     private function planRow(EaAsset $asset, int $targetYear): ?array
     {
@@ -135,29 +146,62 @@ final class EaAssetCarryOver
             ];
         }
 
-        // #226/Option A: Nutzungseinlagen werden bis zum Kostenverbrauch
-        // fortgeschrieben. Der Plan wird nach Jahr indexiert (nicht nach
-        // fester Zeilenzahl); mit Erreichen von 1 ct gibt es keine Zeile mehr.
+        // D-130: Nutzungseinlagen werden bis zum Verbrauch der kumulierten
+        // Eigenbelege fortgeschrieben. Der Plan beginnt direkt im Zieljahr;
+        // ohne weitere Zeile ist die Reihe beendet.
+        $effectiveShare = $asset->effectiveBusinessShare();
         $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
             || (bool) $asset->is_nutzungseinlage
-            || $asset->effectiveBusinessShare() < 50;
+            || $effectiveShare <= 50;
+
+        // D-130: nur mit einem Anteil > 0 % gibt es Eigenbelege, die der Plan
+        // verbraucht. Bei 0 % bleibt der endliche Festplan wie beim Betriebsgut
+        // ab Anschaffungsjahr indexiert.
+        $usesConsumptionPlan = $istNutzungseinlage && $effectiveShare > 0 && $kind !== EaAsset::KIND_BUILDING;
 
         if ($kind === EaAsset::KIND_BUILDING) {
             $plan = $this->calculator->buildingPlan($cost, (int) $asset->building_rate_per_10000, $month);
-        } elseif ($istNutzungseinlage) {
-            $plan = $this->calculator->linearPlanUntilConsumed($cost, $life, $month);
+        } elseif ($usesConsumptionPlan) {
+            $openingEigenbeleg = 0;
+            foreach ($asset->years()->get() as $priorYear) {
+                if ((int) $priorYear->year >= $targetYear) {
+                    continue;
+                }
+                $openingEigenbeleg += $priorYear->eigenbeleg_cents !== null
+                    ? (int) $priorYear->eigenbeleg_cents
+                    : Share::apply((int) $priorYear->depreciation_cents, $effectiveShare);
+            }
+            $plan = $this->calculator->linearPlanUntilConsumed(
+                $cost,
+                $life,
+                $month,
+                $effectiveShare,
+                $targetYear - $purchaseYear,
+                $openingEigenbeleg,
+            );
         } else {
             $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
                 ? $this->calculator->degressivePlan($cost, $life, (int) $asset->degressive_rate, $month)
                 : $this->calculator->linearPlan($cost, $life, $month);
         }
 
-        $row = $plan[$targetYear - $purchaseYear] ?? null;
+        $row = $usesConsumptionPlan
+            ? ($plan[0] ?? null)
+            : ($plan[$targetYear - $purchaseYear] ?? null);
 
-        return $row === null ? null : [
+        if ($row === null) {
+            return null;
+        }
+
+        $result = [
             'method' => $row['method'],
             'depreciation_cents' => (int) $row['depreciation_cents'],
             'book_value_cents' => (int) $row['book_value_cents'],
         ];
+        if (array_key_exists('eigenbeleg_cents', $row)) {
+            $result['eigenbeleg_cents'] = (int) $row['eigenbeleg_cents'];
+        }
+
+        return $result;
     }
 }

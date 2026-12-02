@@ -209,7 +209,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     // #99: Fehler erst nach Berühren/Verlassen oder einem Submit-Versuch.
     const showError = (field: keyof EditFormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
-    const movesToPrivate = Number.isFinite(share) && share < 50;
+    const movesToPrivate = Number.isFinite(share) && share <= 50;
     const currentlyPrivate = asset.scope === 'nutzungseinlage'
         || (asset.scope === undefined && asset.is_nutzungseinlage === true);
     const buildingRateLabel = buildingRateInput === '150' ? '1,5' : '2,5';
@@ -241,7 +241,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     ? Math.round(Number(values.degressiveRate) * 100)
                     : null,
                 category: isLand ? null : values.category.trim(),
-                is_nutzungseinlage: Number(values.businessShare) < 50,
+                is_nutzungseinlage: Number(values.businessShare) <= 50,
             });
             onSaved(result.asset);
             onClose();
@@ -386,9 +386,9 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 {movesToPrivate !== currentlyPrivate && (
                     <p className="alert alert-warning mt-3" role="status" data-testid="ea-edit-scope-hint">
                         {movesToPrivate ? (
-                            <Trans>Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen".</Trans>
+                            <Trans>Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen".</Trans>
                         ) : (
-                            <Trans>Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis".</Trans>
+                            <Trans>Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis".</Trans>
                         )}
                     </p>
                 )}

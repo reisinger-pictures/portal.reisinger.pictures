@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Ea;
 
 use App\Ea\Domain\DepreciationCalculator;
-use App\Ea\Parity\Money;
 use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\EaYear;
 use App\Ea\Support\EaAssetPositionKey;
@@ -171,8 +170,8 @@ final class EaAssetGroupService
             ->where('kind_type', 'Entnahme');
 
         // Nur betriebliche Gruppen buchen die EUE-055-Entnahme. Private
-        // Gruppen (< 50 % betrieblich) dokumentieren mit dem Eigenbeleg.
-        if ($businessPercent < 50 || $privatePercent <= 0) {
+        // Gruppen (≤ 50 % betrieblich, D-130) dokumentieren mit dem Eigenbeleg.
+        if ($businessPercent <= 50 || $privatePercent <= 0) {
             $query->delete();
 
             return;
@@ -226,8 +225,9 @@ final class EaAssetGroupService
 
         // Ohne abschreibbares Mitglied gibt es keinen Eigenbeleg-Träger. Alte
         // Zeilen werden entfernt, statt sie stillschweigend stehen zu lassen
-        // (z. B. wenn das einzige Mitglied zu Grund und Boden wird).
-        if ($businessPercent >= 50 || $depreciable === []) {
+        // (z. B. wenn das einzige Mitglied zu Grund und Boden wird). D-130:
+        // 50 % ist eine Nutzungseinlage; erst > 50 % ist die Gruppe betrieblich.
+        if ($businessPercent > 50 || $depreciable === []) {
             $group->years()->delete();
 
             return;
@@ -241,11 +241,7 @@ final class EaAssetGroupService
         // eines späteren Jahreswechsels nach oben erweitert und kürzt nie eine
         // bereits vorhandene Zeile: `sync()` läuft auch ohne Zieljahr (z. B. aus
         // dem Gruppen-Update) und würde sonst einen früheren Jahreswechsel
-        // zurückdrehen. Deshalb gehört das Bestands-Maximum in den Horizont —
-        // die vorhandenen Zeilen werden im Lauf neu berechnet und über
-        // `$keptIds` gehalten. Die kumulierte Anschaffungswert-Grenze
-        // (`$cumulative + $eigenbeleg > $depreciableCost`) begrenzt die Summe
-        // der Eigenbelege auf die abschreibbaren Mitglieder.
+        // zurückdrehen. Deshalb gehört das Bestands-Maximum in den Horizont.
         $lastYear = max(
             $horizon ?? 0,
             EaYear::LAST_PINNED,
@@ -253,55 +249,79 @@ final class EaAssetGroupService
             (int) $group->years()->max('year'),
         );
         $cumulative = 0;
-        $book = 1;
-        $keptIds = [];
+        // D-130: vorhandene Zeilen sind sichtbar und werden nie wegen der
+        // Obergrenze gelöscht. Nur Zeilen, die die Schleife neu berechnet,
+        // ändern ihre Beträge.
+        $existingByYear = $group->years()->get()->keyBy('year');
+        // Zeilen vor dem ersten Anschaffungsjahr sind veraltet und werden
+        // entfernt; Zeilen ab `$firstYear` bleiben auch jenseits der
+        // Obergrenze sichtbar (D-130).
+        $keptIds = $existingByYear
+            ->filter(static fn (EaAssetGroupYear $row, int $year): bool => $year >= $firstYear)
+            ->pluck('id')->all();
 
         for ($year = $firstYear; $year <= $lastYear; $year++) {
-            // Jedes Mitglied trägt nur in seinen eigenen Planjahren bei.
-            // Gebäude enden mit ihrem festen Satzplan; bewegliche Güter setzen
-            // die fiktive AfA wie bisher über die Nutzungsdauer hinaus fort.
+            // Jedes Mitglied trägt nur in seinen eigenen Planjahren bei —
+            // bewegliche Güter mit Halbjahresregel im Anschaffungsjahr (D-130).
             $annual = $this->annualContributionCents($depreciable, $year, $calculator);
 
             if ($annual <= 0) {
                 continue;
             }
 
-            $eigenbeleg = Share::apply($annual, $businessPercent);
+            $uncapped = Share::apply($annual, $businessPercent);
+            $remaining = $depreciableCost - $cumulative;
 
-            if ($cumulative + $eigenbeleg > $depreciableCost) {
-                break;
+            if ($remaining <= 0) {
+                // Kein Bedarf mehr, aber die existing Zeile bleibt sichtbar.
+                continue;
             }
 
-            $row = EaAssetGroupYear::firstOrCreate(
-                ['ea_asset_group_id' => $group->id, 'year' => $year],
-                [
-                    'brand' => $group->brand,
-                    'depreciation_cents' => $annual,
-                    'book_value_cents' => $book,
-                ],
-            );
+            if ($uncapped > $remaining) {
+                // Nur bei Überschuss kappen; eine exakt passende Rate bleibt
+                // die Summe der Mitglieds-AfA (theoretische AfA).
+                $eigenbeleg = $remaining;
+                $theoretical = $calculator->depreciationForEigenbelegCents($eigenbeleg, $businessPercent);
+                if ($theoretical <= 0) {
+                    // Fail closed: kein ganzzahliger Betrag reproduziert den Rest.
+                    continue;
+                }
+            } else {
+                $eigenbeleg = $uncapped;
+                $theoretical = $annual;
+            }
+
+            $row = $existingByYear->get($year);
+            if ($row === null) {
+                $row = EaAssetGroupYear::firstOrCreate(
+                    ['ea_asset_group_id' => $group->id, 'year' => $year],
+                    [
+                        'brand' => $group->brand,
+                        'depreciation_cents' => $theoretical,
+                        'book_value_cents' => max($depreciableCost - $cumulative - $eigenbeleg, 0),
+                    ],
+                );
+            }
 
             // Die Beträge werden bei jeder Änderung der Mitgliedschaft oder
             // des Anteils neu berechnet; Belegnummer und Erstellungszeitpunkt
-            // bleiben stabil.
+            // bleiben stabil. Der Buchwert läuft auf 0 statt auf 1 ct.
+            $cumulative += $eigenbeleg;
             $row->forceFill([
-                'depreciation_cents' => $annual,
-                'book_value_cents' => $book,
+                'depreciation_cents' => $theoretical,
+                'book_value_cents' => max($depreciableCost - $cumulative, 0),
                 'eigenbeleg_no' => sprintf('EBG-%d-%d', $group->id, $year),
-                'theoretical_depreciation_cents' => $annual,
+                'theoretical_depreciation_cents' => $theoretical,
                 'usage_percent' => $businessPercent,
                 'eigenbeleg_cents' => $eigenbeleg,
                 'eigenbeleg_created_at' => $row->eigenbeleg_created_at ?? now(),
             ])->save();
 
             $keptIds[] = $row->id;
-            $cumulative += $eigenbeleg;
         }
 
-        // Überzählige oder inzwischen über die Obergrenze fallende Zeilen
-        // entfernen, damit die Gruppe genau eine Zeile je Jahr behält. Ohne
-        // Plan (kein abschreibbares Mitglied, keine gültige Nutzungsdauer)
-        // bleibt keine Zeile stehen.
+        // Nur echte Scope-Wechsel und Gruppen ohne abschreibbares Mitglied
+        // entfernen Zeilen (siehe Guard oben); die Obergrenze tut es nicht.
         $group->years()->whereNotIn('id', $keptIds)->delete();
     }
 
@@ -337,7 +357,14 @@ final class EaAssetGroupService
 
             $life = (int) $member->useful_life_years;
             if ($life > 0) {
-                $annual += Money::divideCents((int) $member->cost_cents, $life);
+                // D-130: Halbjahresregel auch im Gruppenbeitrag des
+                // Anschaffungsjahres, dieselbe Rate wie beim Einzelgut.
+                $annual += $calculator->linearAnnualCents(
+                    (int) $member->cost_cents,
+                    $life,
+                    (int) $purchase->format('n'),
+                    $year === $purchaseYear,
+                );
             }
         }
 

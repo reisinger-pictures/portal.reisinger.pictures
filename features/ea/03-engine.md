@@ -126,28 +126,54 @@ acht Kennzahlen und die Zahllast:
 [`DepreciationCalculator`](../../backend/app/Ea/Domain/DepreciationCalculator.php):
 
 - Lineare AfA mit Halbjahresfaktor 1 bzw. 0,5 (EUE-049); Restbuchwert mit
-  Erinnerungswert 0,01 € (EUE-050); GWG-Hinweis unter 1.000 €, genau 1.000 €
-  löst keinen Hinweis aus (EUE-051). Nach D-93 erscheint der Hinweis nur im
-  Erwerbsjahr, und Privatanlagen (`scope === 'nutzungseinlage'` bzw. Flag
-  `is_nutzungseinlage`) werden immer linear über die Nutzungsjahre
-  abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv. D-93 betrifft
-  ausschließlich die Abschreibungsmethode; Scope/Betriebsanteil, Entnahme,
-  Eigenbeleg und `EaAssetCarryOver` bleiben unverändert. **#226 ergänzt dies nur für die Planlänge der Nutzungseinlage** (siehe nächster Punkt).
-- **#226 (Option A, nur Nutzungseinlagen):** der AfA-Plan einer
+  Erinnerungswert 0,01 € (EUE-050) für Betriebsgüter und Gebäude; GWG-Hinweis
+  unter 1.000 €, genau 1.000 € löst keinen Hinweis aus (EUE-051). Nach D-93
+  erscheint der Hinweis nur im Erwerbsjahr, und Privatanlagen
+  (`scope === 'nutzungseinlage'` bzw. Flag `is_nutzungseinlage`) werden immer
+  linear abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv. Degressiv
+  wird bei genau 50 % ausdrücklich abgelehnt (D-130/D-93).
+- **D-130 (#287/#286, Owner 2026-12-02) — kumulierter Eigenbeleg:** eine
   Nutzungseinlage (`scope === 'nutzungseinlage'`, `is_nutzungseinlage` oder
-  effektiver Betriebsanteil < 50 %) läuft **bis zum Kostenverbrauch**, nicht
-  bis `useful_life_years`. Die Jahres-AfA bleibt `Kosten / Nutzungsdauer`
-  (Halbjahresregel im ersten Jahr); der Plan endet, sobald der Restbuchwert
-  ≤ 1 ct ist, statt den Rest im letzten geplanten Jahr zu konzentrieren.
-  `DepreciationCalculator::linearPlanUntilConsumed()` kennt deshalb keine
-  feste Zeilenzahl. AV und Gebäude behalten ihre feste Nutzungsdauer bzw.
-  ihren festen Gebäudesatz mit Rest im letzten Jahr. Degressiv ist für eine
-  Nutzungseinlage nicht erreichbar (D-93: privat immer linear, API verlangt
-  ≥ 50 % Betriebsanteil), es gibt keinen degressiven Kostenverbrauch-Plan.
-  Bereits gebuchte Jahre und Eigenbelege werden nie umgeschrieben; eine
-  Nutzungsdauer-Korrektur schreibt nur die offenen Folgejahre mit der neuen
-  Jahres-AfA neu, bis 1 ct Rest stehen. Der Jahreswechsel indexiert den
-  Kostenverbrauch-Plan nach Jahr und endet bei 1 ct.
+  effektiver Betriebsanteil **≤ 50 %**) hat keine feste Zeilenzahl. Die
+  Nutzungsdauer bestimmt **nur die Höhe der Jahresrate**
+  `linearAnnualCents(cost, life, month, year === 1)` = `Kosten / Nutzungsdauer`
+  (im Anschaffungsjahr ab Juli halbiert). Der Eigenbeleg des Jahres ist
+  `Share::apply(Jahresrate, business_share_percent)`. `linearPlanUntilConsumed()`
+  läuft, bis die **kumulierten Eigenbelege die Anschaffungskosten erreichen** —
+  dynamisch `useful_life_years / business_share_percent` Jahre (50 % verdoppelt
+  die Nutzungsdauer, 25 % vervierfacht sie; 100 % wäre ein Betriebsgut mit
+  Festplan). Nur wenn die Jahresrate den offenen Rest überschreitet, wird der
+  Eigenbeleg gekappt und die dazugehörige theoretische AfA über
+  `depreciationForEigenbelegCents()` bestimmt; eine exakt passende Rate bleibt
+  ungekappt. Der Buchwert ist `max(Kosten − kumulierter Eigenbeleg, 0)` und
+  endet bei **0 ct**, ohne Erinnerungscent. `residualCents()` wird hier nicht
+  verwendet. Bei Anteil ≤ 0 % gibt es keinen Eigenbeleg und der endliche
+  Festplan aus `linearPlan()` wird geliefert; die Fail-closed-Obergrenze
+  berechnet sich aus dem kaufmännisch gerundeten vollen Jahres-Eigenbeleg
+  (`Kosten / gerundeter Eigenbeleg je Jahr` plus Reserve), damit auch
+  Rundung und Halbjahresregel keinen gültigen Plan abschneiden.
+  Für offene Pläne werden `firstYear` (1-basiert ab Anschaffung) und die Summe
+  der schon dokumentierten Eigenbelege als Opening übergeben. AV und Gebäude
+  behalten unverändert ihre feste Laufzeit bzw. ihren Gebäudesatz mit dem
+  1-ct-Erinnerungswert. Bereits gebuchte und 1-ct-Zeilen werden nicht
+  umgeschrieben, gelöscht oder versteckt — die Regel gilt für neu erzeugte und
+  neu berechnete Pläne (Anlegen, Nutzungsdauer-Korrektur, Jahreswechsel,
+  Konvertierung).
+  **Überholt durch D-130:** die frühere #226/#284-Fassung („bis ≤ 1 ct Rest",
+  „< 50 %") beschreibt nur noch den Bestand alter Zeilen, nicht mehr den
+  aktuellen Plan.
+- **Gruppen (D-130):** eine private Gruppe hat kein eigenes
+  `useful_life_years`; ihre theoretische Jahres-AfA ist die Summe der
+  Mitgliederbeiträge `Kosten / Nutzungsdauer` (jeweils halbiert im
+  Anschaffungsjahr des Mitglieds); Gebäude folgen dagegen ihrem festen
+  `buildingPlan()` mit 1-ct-Rest. Der Gruppen-Eigenbeleg ist diese Summe mal
+  Gruppenanteil; der Gruppenplan endet bei beweglichen Mitgliedern, wenn die
+  kumulierten Eigenbelege gleich der Summe der Mitgliederkosten sind (nur bei
+  Überschuss gekappt, Buchwert 0 ct). Ein Gebäude trägt nur in seinen Planjahren
+  bei; eine Gruppe mit Gebäuden kann daher vor der Belegsumme enden und behält
+  einen positiven Buchwert. Die individuellen Nutzungsdauern bleiben auf den
+  Mitgliedern. Vorhandene Gruppenjahreszeilen werden wegen der Kappung nicht
+  gelöscht.
 - Nutzungsdauer 0 oder 2–99, AfA-Kennzahl und Mindestbetriebsanteil 50 %
   (EUE-052 … EUE-054).
 - Degressive AfA (DEG-001 … DEG-015): Satz 1–30 %, konstant, halbe Jahres-AfA
@@ -155,8 +181,9 @@ acht Kennzahlen und die Zahllast:
   dem zweiten Jahr, Vergleich beider Methoden. Die DEG-Regeln sind eine
   Produkterweiterung außerhalb des 131er-Floors
   ([D-67](../owner-decisions.md#d-67-degressive-afa-is-an-in-scope-product-extension-outside-the-131-rule-floor)).
-- Der Betriebsanteil von Anlagegütern liegt in 5-%-Schritten zwischen 50 % und
-  100 % (P5.4). Die Jahresabschlussbuchung bucht ausschließlich die bereits im
+- Der Betriebsanteil liegt in 5-%-Schritten zwischen 50 % und 100 % (P5.4,
+  EUE-054 unverändert); Nutzungseinlagen werden zusätzlich mit 0–50 % in
+  5-%-Schritten gespeichert (D-85/D-130). Die Jahresabschlussbuchung bucht ausschließlich die bereits im
   AfA-Plan enthaltenen `business_use_cents` und ist über
   `ea_asset_years.ea_entry_id` idempotent (P5.5).
 

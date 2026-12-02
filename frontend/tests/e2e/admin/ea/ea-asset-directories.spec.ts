@@ -212,44 +212,33 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const asset = (await created.json() as { asset: { id: number; scope: string } }).asset;
         expect(asset.scope).toBe('nutzungseinlage');
 
-        const firstPlan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
-        expect(firstPlan.ok()).toBe(true);
-        const firstBody = await firstPlan.json() as {
-            asset: { years: Array<{ year: number; eigenbeleg_cents: number | null }> };
+        // D-130: die Nutzungsdauer bestimmt nur die Jahresrate (100000 / 2 =
+        // 50000 ct). Der Eigenbeleg ist 25 % davon = 12500 ct je Jahr, und der
+        // Plan läuft, bis die kumulierten Eigenbelege die 100000 ct Kosten
+        // erreicht haben — 8 Jahre ab 2024. 2026 ist damit bereits beim Anlegen
+        // vorhanden; ein „Jahr übernehmen" wäre obsolete.
+        const plan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
+        expect(plan.ok()).toBe(true);
+        const body = await plan.json() as {
+            asset: { years: Array<{
+                year: number;
+                depreciation_cents: number;
+                book_value_cents: number;
+                eigenbeleg_cents: number | null;
+                eigenbeleg_no: string | null;
+            }> };
         };
-        expect(firstBody.asset.years.map((row) => row.year)).toEqual([2024, 2025]);
-        // 100000 ct / 2 Jahre = 50000 ct theoretisch; 25 % betrieblich = 12500 ct.
-        expect(firstBody.asset.years.every((row) => row.eigenbeleg_cents === 12500)).toBe(true);
+        expect(body.asset.years.map((yearRow) => yearRow.year))
+            .toEqual([2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031]);
+        expect(body.asset.years.every((yearRow) => yearRow.depreciation_cents === 50000)).toBe(true);
+        expect(body.asset.years.every((yearRow) => yearRow.eigenbeleg_cents === 12500)).toBe(true);
+        expect(body.asset.years[7]?.book_value_cents).toBe(0);
+        expect(body.asset.years.find((yearRow) => yearRow.year === 2026)?.eigenbeleg_no).toMatch(/^EB-/);
 
         const main = await openPrivateAssets(page);
         const privatePanel = scopePanel(main, 'nutzungseinlage');
         const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
-        // UX-A07: ohne Zeile für 2026 ist kein Eigenbeleg offen — der sachliche
-        // Hinweis nennt die fehlende AfA-Zeile und die mögliche Privateinlage.
-        // Der sachliche Grund steht am Anteilsfeld UND im Status — beide sind
-        // gewollt. Die Prüfung bleibt auf die Statuszelle scoped, damit der
-        // locator eindeutig ist (D-10: <main> + eigene Zeile + eigene Zelle).
-        const status = row.getByTestId('ea-asset-status');
-        await expect(status.getByText('keine AfA-Zeile für 2026')).toBeVisible();
-        await expect(status.getByText(/mögliche Privateinlage 75 %/)).toBeVisible();
-
-        const carryOver = page.waitForResponse((response) =>
-            response.request().method() === 'POST'
-            && response.url().endsWith('/api/management/ea/assets/carry-over')
-            && response.ok());
-        await privatePanel.getByRole('button', { name: 'Jahr übernehmen' }).click();
-        await carryOver;
-
-        const nextPlan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
-        expect(nextPlan.ok()).toBe(true);
-        const nextBody = await nextPlan.json() as {
-            asset: { years: Array<{ year: number; eigenbeleg_cents: number | null; eigenbeleg_no: string | null }> };
-        };
-        const continuation = nextBody.asset.years.find((entry) => entry.year === 2026);
-        expect(continuation).toBeDefined();
-        expect(continuation?.eigenbeleg_cents).toBe(12500);
-        expect(continuation?.eigenbeleg_no).toMatch(/^EB-/);
         await expect(row.getByText(/Eigenbeleg EB-/)).toBeVisible();
     });
 

@@ -72,6 +72,34 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $this->assertSame(75, (int) DB::table('ea_asset_years')->where('id', $row->id)->value('private_use_percent'));
     }
 
+    /**
+     * D-130: ohne Betriebsanteil gibt es keinen Eigenbeleg-Verbrauch. Der
+     * Jahreswechsel folgt dem endlichen, ab Anschaffungsjahr indexierten
+     * Festplan und legt jenseits der Nutzungsdauer keine Zeile an.
+     */
+    public function test_carry_over_with_a_zero_share_uses_the_finite_indexed_plan(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->asset('Null-Anteil', 0);
+        EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->delete();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2026])
+            ->assertCreated()
+            ->assertJsonPath('created', 1);
+
+        $row = EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
+        $this->assertSame(79999, (int) $row->depreciation_cents);
+        $this->assertSame(1, (int) $row->book_value_cents);
+        $this->assertSame(0, (int) $row->eigenbeleg_cents);
+        $this->assertNotNull($row->eigenbeleg_no);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
+            ->assertOk()
+            ->assertJsonPath('created', 0);
+    }
+
     public function test_carry_over_after_a_switch_uses_the_last_saved_book_value(): void
     {
         $token = $this->tokenFor();
@@ -248,7 +276,7 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => $usefulLife,
             'business_share' => $share,
-            'scope' => $share < 50 ? 'nutzungseinlage' : 'business',
+            'scope' => $share <= 50 ? 'nutzungseinlage' : 'business',
             'method' => 'linear',
         ]);
 

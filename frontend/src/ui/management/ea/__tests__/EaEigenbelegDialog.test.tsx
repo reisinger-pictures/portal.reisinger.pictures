@@ -118,16 +118,16 @@ describe('EaEigenbelegDialog (#89)', () => {
         expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
-    it('weist 50 % und mehr im privaten Verzeichnis zurück', async () => {
+    it('weist mehr als 50 % im privaten Verzeichnis zurück (D-130)', async () => {
         const user = userEvent.setup();
         renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
 
         const share = screen.getByLabelText(/Betriebsanteil/);
         await user.clear(share);
-        await user.type(share, '60');
+        await user.type(share, '55');
         await user.tab();
 
-        expect(screen.getByText(/muss der Betriebsanteil unter 50 % liegen/)).toBeVisible();
+        expect(screen.getByText(/muss der Betriebsanteil höchstens 50 % liegen/)).toBeVisible();
         expect(screen.getByTestId('ea-eigenbeleg-confirm')).toBeDisabled();
         expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });

@@ -233,10 +233,9 @@ export default function EaAssetCreateDialog({
     const rate = Number(rateInput);
     const rateValid = Number.isFinite(rate) && rate >= 1 && rate <= 30;
 
-    // The API derives the directory from the share: `< 50` is a Nutzungseinlage, `>= 50`
-    // is business. The form enforces the same boundary so an entry cannot land
-    // in the other directory.
-    const shareFitsScope = shareValid && (scope === 'business' ? share >= 50 : share < 50);
+    // The API derives the directory from the share (D-130): `<= 50` is a
+    // Nutzungseinlage, `> 50` is business. The form enforces the same boundary.
+    const shareFitsScope = shareValid && (scope === 'business' ? share > 50 : share <= 50);
     const canCreate = isValid && shareFitsScope && lifeValid && buildingRateValid;
     // D-93/D-128: degressive AfA only applies to movable new goods.
     const degressiveAllowed = scope === 'business' && !isUsed && assetKind === 'movable';
@@ -520,9 +519,9 @@ export default function EaAssetCreateDialog({
                     <div className="alert alert-warning mt-4" role="status" data-testid="ea-scope-hint">
                         <span>
                             {scope === 'business' ? (
-                                <Trans>Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen". Übernehmen Sie die Eingaben in das private Verzeichnis.</Trans>
+                                <Trans>Ein Betriebsanteil von höchstens 50 % gehört in das Verzeichnis „Nutzungseinlagen". Übernehmen Sie die Eingaben in das private Verzeichnis.</Trans>
                             ) : (
-                                <Trans>Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis.</Trans>
+                                <Trans>Ein Betriebsanteil über 50 % gehört in das „Anlagenverzeichnis". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis.</Trans>
                             )}
                         </span>
                         {onSwitchScope && (

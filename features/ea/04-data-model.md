@@ -252,8 +252,9 @@ und wird **nicht** pro Jahr dupliziert; das bestehende `ea_asset_years` ist
 bereits die jahresbezogene Zeile und trägt nach der Migration `scope`
 (`business`|`nutzungseinlage`, 16) und `carry_over_from_year` (integer, nullable).
 `ea_assets` erhält zusätzlich `scope` (16, nullable), serverseitig aus dem
-ganzzahligen `business_share` abgeleitet: `< 50` → `nutzungseinlage`, `>= 50`
-→ `business`. Die bisherige Validierung auf `50…100` wird auf `0…100` in
+ganzzahligen `business_share` abgeleitet: `≤ 50` → `nutzungseinlage`, `> 50`
+→ `business` (D-130; die frühere Grenze `< 50` ist überholt). Die bisherige
+Validierung auf `50…100` wird auf `0…100` in
 5-%-Schritten erweitert; damit ist die bisher nicht speicherbare Konstellation
 unter 50 % darstellbar und landet im gesonderten **privaten** Verzeichnis (D-85,
 bewusste Abweichung von EUE-054 — das gepinnte Artefakt bleibt unverändert).
@@ -270,7 +271,10 @@ Kreis `eb`; Altzeilen behalten `EB-{assetId}-{year}`),
 `theoretical_depreciation_cents` (geplante AfA des Jahres), `usage_percent`
 (betrieblicher Nutzungsanteil des Jahres, ganzzahlige Prozent),
 `eigenbeleg_cents` (theoretische AfA × Nutzungsanteil, kaufmännisch auf ganze
-Cent gerundet) und `eigenbeleg_created_at`. Der Eigenbeleg wird **automatisch ohne
+Cent gerundet; in der gekappten Schlusszeile der auf den offenen Rest begrenzte
+Betrag, D-130) und `eigenbeleg_created_at`. Gespeicherte Eigenbeleg-Werte
+bleiben beim automatischen Eigenbeleg erhalten und werden nicht neu berechnet.
+Der Eigenbeleg wird **automatisch ohne
 Benutzeraktion** erzeugt — beim Anlegen des AfA-Plans und beim Jahreswechsel
 über `EaAssetEigenbelegService` — und ist über `eigenbeleg_created_at`
 idempotent. Die bestehende Buchungsaktion des Jahres bleibt als Endpunkt
@@ -301,9 +305,11 @@ Zieljahr erhält jedes aktive Anlagegut, das noch keine Zeile hat, eine neue
 `ea_asset_years`-Zeile mit dem Restbuchwert und dem ganzzahligen AfA-Betrag
 des nächsten Planjahrs; `carry_over_from_year` hält die Herkunft. Bei AV
 folgt die Zeile dem festen Nutzungsdauer-Plan, bei einer Nutzungseinlage
-(#226) dem bis zum Kostenverbrauch laufenden Plan, indexiert nach
-`Jahr − Anschaffungsjahr`, mit Ende bei 1 ct Rest. Bereits vorhandene Zeilen
-und gebuchte Jahre werden nie verändert, veräußerte Güter übersprungen.
+(D-130) dem Plan bis zum Verbrauch der kumulierten Eigenbelege, im Zieljahr
+(`firstYear = Zieljahr − Anschaffungsjahr`) mit der Summe der vorhandenen
+Eigenbelege als Opening und Ende bei **0 ct**. Die alte #226-Fassung mit 1 ct
+Rest ist überholt. Bereits vorhandene Zeilen und gebuchte Jahre werden nie
+verändert, veräußerte Güter übersprungen.
 Alle Beträge bleiben ganze Cent.
 
 **Backfill.** Bestehende Anlagegüter haben ausnahmslos `business_share >= 50`
@@ -374,8 +380,13 @@ Cent, den Eigenbeleg-Feldern (wie in V071) und Unique-Index
 `scope` und alle Berechnungen. Betriebliche Gruppen erzeugen **eine** Entnahme
 (KZ 9040, `receipt_no = GR-<id>`, Betrag `Σ cost × Privatanteil`); private
 Gruppen erzeugen **einen** Eigenbeleg je Jahr über die summierten linearen
-AfA-Beträge, kumuliert begrenzt auf die Summe der Anschaffungskosten, mit
-Restbuchwert 1 ct. Mitglieder erzeugen während der Zugehörigkeit keine
+AfA-Beträge der Mitglieder (`Kosten / Nutzungsdauer`, halbiert im jeweiligen
+Anschaffungsjahr; Gebäude nach ihrem festen `buildingPlan()` mit 1-ct-Rest) mal
+Gruppenanteil; der Plan endet bei beweglichen Mitgliedern, wenn die kumulierten
+Eigenbelege gleich der Summe der Anschaffungskosten sind, mit Buchwert 0 ct
+(D-130; der alte Restbuchwert von 1 ct ist überholt). Eine Gruppe mit Gebäuden
+kann vor der Belegsumme enden und behält einen positiven Buchwert. Vorhandene
+Jahreszeilen werden wegen der Kappung nicht gelöscht. Mitglieder erzeugen während der Zugehörigkeit keine
 einzelnen Entnahmen oder Eigenbelege. Eine Zuordnung mit gebuchtem Jahr wird
 abgewiesen; das Trennen stellt die Einzelabrechnung wieder her.
 

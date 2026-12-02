@@ -331,7 +331,7 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         expect(matched.asset_ids).toHaveLength(3);
         const ascending = (a: number, b: number): number => a - b;
         expect([...(matched.document_ids ?? [])].sort(ascending)).toEqual([docA.id, docB.id].sort(ascending));
-        // Private group (< 50 % share) bills one Eigenbeleg per supported year;
+        // Private group (≤ 50 % share, D-130) bills one Eigenbeleg per supported year;
         // the receipt is filed for 2026, so that is the single 2026 row.
         // (200000 + 100000 + 240000) / 3 years × 30 % group share = 54000 ct.
         expect(matched.years).toHaveLength(1);

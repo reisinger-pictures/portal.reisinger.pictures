@@ -12,7 +12,8 @@ use InvalidArgumentException;
  *
  * Die erwarteten Werte kommen ausschließlich aus dem gepinnten
  * Abschreibungsplan der `DepreciationCalculator` — bei degressiver AfA aus
- * dem gewählten Plan (DEG-015), sonst aus dem linearen Plan (EUE-049). Es gibt
+ * dem gewählten Plan (DEG-015), bei einer Nutzungseinlage aus dem D-130-Plan
+ * bis zum Eigenbeleg-Verbrauch, sonst aus dem linearen Plan (EUE-049). Es gibt
  * keine zweite Formel und keine Nachrechnung mit Float-Geldwerten.
  *
  * EUE-056 vergleicht die Vorjahres-AfA mit der Toleranz aus dem gepinnten
@@ -52,6 +53,8 @@ final class AssetPlausibility
      *     useful_life_years: int,
      *     method: string,
      *     switched: bool,
+     *     nutzungseinlage?: bool,
+     *     business_share_percent?: int,
      *     degressive_rate_per_10000: int,
      *     switch_year: int|null,
      *     years: list<array{year: int, depreciation_cents: int, book_value_cents: int|null}>
@@ -132,8 +135,13 @@ final class AssetPlausibility
         }
 
         // EUE-050 erlaubt keinen Restbuchwert unter 1 Cent; 0 ist im Portal
-        // das Äquivalent zur leeren ODS-Zelle Q3.
-        if ($stored === null || $stored['book_value_cents'] === null || (int) $stored['book_value_cents'] <= 0) {
+        // das Äquivalent zur leeren ODS-Zelle Q3. D-130 beendet eine
+        // Nutzungseinlage dagegen ausdrücklich bei 0 ct — dort ist 0 ein
+        // gültiger, vollständig abgeschriebener Planwert.
+        $nutzungseinlage = ($asset['nutzungseinlage'] ?? false) === true;
+        $bookValue = $stored['book_value_cents'] ?? null;
+        if ($stored === null || $bookValue === null || (int) $bookValue < 0
+            || (! $nutzungseinlage && (int) $bookValue <= 0)) {
             $warnings[] = [
                 'code' => 'EUE-057',
                 'text' => sprintf('⚠ Restbuchwert %d fehlt.', $priorYear),
@@ -164,7 +172,7 @@ final class AssetPlausibility
     }
 
     /**
-     * @param  array{cost_cents: int, useful_life_years: int, acquisition_month: int, method: string, degressive_rate_per_10000: int, switch_year: int|null}  $asset
+     * @param  array{cost_cents: int, useful_life_years: int, acquisition_month: int, method: string, nutzungseinlage?: bool, business_share_percent?: int, degressive_rate_per_10000: int, switch_year: int|null}  $asset
      * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int}>
      */
     private function expectedPlan(array $asset): array
@@ -174,6 +182,17 @@ final class AssetPlausibility
         $month = (int) $asset['acquisition_month'];
         $rate = (int) $asset['degressive_rate_per_10000'];
         $switchYear = $asset['switch_year'] ?? null;
+
+        if (($asset['nutzungseinlage'] ?? false) === true) {
+            // D-130: eine Nutzungseinlage wird bis zum Verbrauch der Eigenbelege
+            // geplant; ihr Buchwert ist `Kosten - kumulierter Eigenbeleg`. Der
+            // Vergleich gegen den linearen Festplan ergäbe sonst Fehlalarme.
+            $share = (int) ($asset['business_share_percent'] ?? 0);
+
+            return $share > 0
+                ? $this->calculator->linearPlanUntilConsumed($cost, $life, $month, $share)
+                : $this->calculator->linearPlan($cost, $life, $month);
+        }
 
         if ($asset['method'] === DepreciationCalculator::METHOD_DEGRESSIVE && $rate > 0) {
             return $this->calculator->degressivePlan($cost, $life, $rate, $month, $switchYear);

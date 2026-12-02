@@ -44,10 +44,10 @@ final class EaAssetShareSimulationController extends Controller
     /** Eine Vorschau betrifft die sichtbare Auswahl einer Ansicht, nicht den Bestand. */
     private const MAX_CHANGES = 50;
 
-    /** D-85: das Verzeichnis bestimmt den zulässigen Anteil (5-%-Schritte). */
+    /** D-85/D-130: das Verzeichnis bestimmt den Anteil (5-%-Schritte). */
     private const SHARE_BOUNDS = [
-        'nutzungseinlage' => [0, 45],
-        'business' => [50, 100],
+        'nutzungseinlage' => [0, 50],
+        'business' => [55, 100],
     ];
 
     public function __construct(
@@ -279,10 +279,10 @@ final class EaAssetShareSimulationController extends Controller
 
     private function istNutzungseinlage(EaAsset $asset): bool
     {
-        // D-85: `scope` ist maßgeblich; eine Altzeile ohne Scope fällt wie im
-        // Frontend auf den Anteil zurück (< 50 % → privat).
+        // D-85/D-130: `scope` ist maßgeblich; eine Altzeile ohne Scope fällt
+        // wie im Frontend auf den Anteil zurück (≤ 50 % → privat).
         return $asset->scope === 'nutzungseinlage'
-            || ($asset->scope === null && (int) $asset->business_share < 50);
+            || ($asset->scope === null && (int) $asset->business_share <= 50);
     }
 
     /**

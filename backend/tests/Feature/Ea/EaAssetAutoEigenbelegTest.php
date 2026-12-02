@@ -28,7 +28,10 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
         $id = (int) $response->json('asset.id');
 
         $years = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->orderBy('year')->get();
-        $this->assertCount(3, $years);
+        // D-130: 240000 ct / 3 Jahre = 80000 ct Jahres-AfA, davon 30 % =
+        // 24000 ct Eigenbeleg — zehn Jahre bis die Eigenbelege die Kosten decken.
+        $this->assertCount(10, $years);
+        $this->assertSame(240000, (int) $years->sum('eigenbeleg_cents'));
 
         foreach ($years as $year) {
             $this->assertNotNull($year->eigenbeleg_created_at);

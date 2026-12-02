@@ -84,9 +84,10 @@ final class EaAssetCreationService
         // D-93: Privatanlagen sind immer linear — auch bei übermitteltem
         // `method=degressive` und auch als Gruppenmitglied mit effektiv
         // privatem Anteil. Gebuchte Jahre werden nicht umgeschrieben.
+        $effectiveShare = $asset->effectiveBusinessShare();
         $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
             || (bool) $asset->is_nutzungseinlage
-            || $asset->effectiveBusinessShare() < 50;
+            || $effectiveShare <= 50;
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
         // #226: bereits vorhandene Zeilen (gebuchte Jahre, Eigenbelege) sind
@@ -105,16 +106,24 @@ final class EaAssetCreationService
                 $month,
             );
         } elseif ($istNutzungseinlage) {
-            // #226/Option A: nur Nutzungseinlagen laufen bis zum Kostenverbrauch.
-            // Der Jahresbetrag bleibt Kosten / Nutzungsdauer; nach gebuchten
-            // Jahren wird der vorhandene Restbuchwert mit dem neuen Betrag
-            // weiter abgeschrieben, bis nur noch 1 Cent steht.
+            // D-130: nur Nutzungseinlagen laufen bis zum Verbrauch der
+            // kumulierten Eigenbelege. Der Jahresbetrag bleibt
+            // Kosten / Nutzungsdauer; bereits dokumentierte Eigenbelege zählen
+            // als Opening, damit vorhandene (gebuchte) Zeilen unverändert
+            // bleiben und die Folgezeilen exakt beim Gesamtwert enden.
+            $openingEigenbeleg = 0;
+            foreach ($preserved as $preservedYear) {
+                $openingEigenbeleg += $preservedYear->eigenbeleg_cents !== null
+                    ? (int) $preservedYear->eigenbeleg_cents
+                    : Share::apply((int) $preservedYear->depreciation_cents, $effectiveShare);
+            }
             $plan = $calculator->linearPlanUntilConsumed(
                 (int) $asset->cost_cents,
                 (int) $asset->useful_life_years,
                 $month,
+                $effectiveShare,
                 $lastPreserved === null ? 1 : (int) $lastPreserved->year - $purchaseYear + 2,
-                $lastPreserved === null ? null : (int) $lastPreserved->book_value_cents,
+                $openingEigenbeleg,
             );
         } else {
             $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
@@ -124,7 +133,7 @@ final class EaAssetCreationService
 
         // D-89: der Gruppenanteil gilt für alle Berechnungen; der eigene
         // Anteil des Guts bleibt unverändert als Information erhalten.
-        $privatePercent = 100 - $asset->effectiveBusinessShare();
+        $privatePercent = 100 - $effectiveShare;
 
         foreach ($plan as $row) {
             $year = $purchaseYear + $row['year'] - 1;
@@ -133,8 +142,7 @@ final class EaAssetCreationService
             }
 
             $privateCents = Share::apply($row['depreciation_cents'], $privatePercent);
-
-            $yearRow = EaAssetYear::create([
+            $fields = [
                 'brand' => $asset->brand,
                 'ea_asset_id' => $asset->id,
                 'year' => $year,
@@ -146,7 +154,19 @@ final class EaAssetCreationService
                 'private_use_cents' => $privateCents,
                 'business_use_cents' => $row['depreciation_cents'] - $privateCents,
                 'status' => 'planned',
-            ]);
+            ];
+
+            // D-130: die gekappte Schlusszeile muss ihren Eigenbeleg und die
+            // dazugehörige theoretische AfA mitbringen, sonst rechnet
+            // `createForYear()` sie auf die unverkappte Rate zurück.
+            if ($istNutzungseinlage) {
+                $fields['usage_percent'] = $effectiveShare;
+                $fields['theoretical_depreciation_cents'] = $row['depreciation_cents'];
+                $fields['eigenbeleg_cents'] = $row['eigenbeleg_cents']
+                    ?? Share::apply((int) $row['depreciation_cents'], $effectiveShare);
+            }
+
+            $yearRow = EaAssetYear::create($fields);
 
             // D-85/EUE-055: im privaten Verzeichnis entsteht der Eigenbeleg
             // automatisch mit dem Plan — ohne Benutzeraktion und ohne Buchung.
@@ -207,9 +227,10 @@ final class EaAssetCreationService
      */
     public function convertUnbookedPlanToLinear(EaAsset $asset): int
     {
+        $effectiveShare = $asset->effectiveBusinessShare();
         $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
             || (bool) $asset->is_nutzungseinlage
-            || $asset->effectiveBusinessShare() < 50;
+            || $effectiveShare <= 50;
 
         if (! $istNutzungseinlage || $asset->method !== DepreciationCalculator::METHOD_DEGRESSIVE) {
             return 0;
@@ -220,8 +241,9 @@ final class EaAssetCreationService
         $life = (int) $asset->useful_life_years;
         $month = (int) $asset->purchase_date->format('n');
         // Der Guard oben lässt nur Nutzungseinlagen durch; der feste Plan gilt
-        // hier nie, weil D-93 sie nicht degressiv führt.
-        $plan = $calculator->linearPlanUntilConsumed($cost, $life, $month);
+        // hier nie, weil D-93 sie nicht degressiv führt. Der Plan wird ab Jahr 1
+        // neu aufgebaut, daher gibt es keinen Opening-Eigenbeleg.
+        $plan = $calculator->linearPlanUntilConsumed($cost, $life, $month, $effectiveShare);
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
         $planByYear = [];
@@ -229,7 +251,7 @@ final class EaAssetCreationService
             $planByYear[$purchaseYear + $row['year'] - 1] = $row;
         }
 
-        $privatePercent = 100 - $asset->effectiveBusinessShare();
+        $privatePercent = 100 - $effectiveShare;
         $updated = 0;
 
         $unbooked = $asset->years()
@@ -257,11 +279,14 @@ final class EaAssetCreationService
             // bleiben unverändert, der Betrag folgt dem linearen Plan.
             if ($year->eigenbeleg_no !== null || $year->eigenbeleg_created_at !== null) {
                 $usagePercent = $year->usage_percent === null
-                    ? $asset->effectiveBusinessShare()
+                    ? $effectiveShare
                     : (int) $year->usage_percent;
                 $fields['usage_percent'] = $usagePercent;
                 $fields['theoretical_depreciation_cents'] = $row['depreciation_cents'];
-                $fields['eigenbeleg_cents'] = Share::apply($row['depreciation_cents'], $usagePercent);
+                // D-130: die gekappte Schlusszeile liefert den Eigenbeleg aus
+                // dem Plan; neu berechnen würde die Kappung wieder aufheben.
+                $fields['eigenbeleg_cents'] = $row['eigenbeleg_cents']
+                    ?? Share::apply($row['depreciation_cents'], $usagePercent);
             }
 
             $year->forceFill($fields)->save();
@@ -332,6 +357,13 @@ final class EaAssetCreationService
 
         if (! $calculator->isBusinessShareValid((int) $data['business_share'])) {
             abort(422, 'Der Betriebsanteil muss zwischen 50 % und 100 % in 5-%-Schritten liegen.');
+        }
+
+        // D-130/D-93: EUE-054 lässt 50 % als Mindestanteil zu, aber genau 50 %
+        // ist seit der Grenzverschiebung eine Nutzungseinlage und damit immer
+        // linear — degressiv wird ausdrücklich abgelehnt.
+        if ((int) $data['business_share'] <= 50) {
+            abort(422, 'Degressive AfA ist für eine Nutzungseinlage mit einem Betriebsanteil bis 50 % nicht zulässig.');
         }
 
         // DEG-006/007/008: die Ausschlüsse kommen aus den gepinnten Regeln;

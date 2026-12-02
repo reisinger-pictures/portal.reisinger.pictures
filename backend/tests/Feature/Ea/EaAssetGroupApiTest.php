@@ -70,6 +70,16 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, $first->years()->whereNotNull('eigenbeleg_no')->count());
         $this->assertSame(0, $second->years()->whereNotNull('eigenbeleg_no')->count());
         $this->assertSame('nutzungseinlage', $this->group($token, $groupId)['scope']);
+
+        // D-130: bis zum Verbrauch fortgeschrieben endet die letzte Zeile mit
+        // der vollen Mitglieds-AfA — die Rate trifft den Rest exakt und darf
+        // nicht durch den Solver verkleinert werden.
+        app(EaAssetGroupService::class)->sync($group->refresh(), 2033);
+        $all = $group->years()->orderBy('year')->get();
+        $this->assertSame(range(2024, 2033), $all->pluck('year')->map(static fn (mixed $y): int => (int) $y)->all());
+        $this->assertSame(300000, (int) $all->sum('eigenbeleg_cents'));
+        $this->assertSame(0, (int) $all->last()->book_value_cents);
+        $this->assertSame(100000, (int) $all->last()->depreciation_cents);
     }
 
     /**
@@ -88,13 +98,14 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assign($token, $groupId, $asset);
         }
 
-        // #226: die Mitgliedspläne enden bei 1 ct (2026), der Jahreswechsel
-        // erzeugt deshalb keine neuen Mitgliedszeilen mehr. Der Eigenbeleg
-        // der Gruppe entsteht weiterhin aus dem Gruppenplan.
+        // D-130: die Mitgliedspläne laufen bis zum kumulierten Eigenbeleg
+        // (240000 und 60000 ct bei 30 % = zehn Jahre). Der Jahreswechsel
+        // erzeugt deshalb je Mitglied eine neue Zeile für 2027; die Gruppe
+        // bekommt weiterhin genau ihren eigenen Eigenbeleg.
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
-            ->assertOk()
-            ->assertJsonPath('created', 0);
+            ->assertCreated()
+            ->assertJsonPath('created', 2);
 
         // (240000/3 + 60000/3) × 30 % = 30000 ct im Zieljahr.
         $row = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2027)->firstOrFail();
@@ -121,8 +132,8 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
-            ->assertOk()
-            ->assertJsonPath('created', 0);
+            ->assertCreated()
+            ->assertJsonPath('created', 2);
         $this->assertSame('EBG-'.$groupId.'-2027', EaAssetGroup::findOrFail($groupId)
             ->years()->where('year', 2027)->firstOrFail()->eigenbeleg_no);
 
@@ -421,14 +432,15 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assertSame($groupId, (int) $fresh->ea_asset_group_id);
         }
 
-        // 40 % → 50 %: genau 50 % ist betrieblich (D-89: "< 50" → privat).
+        // 40 % → 50 %: D-130 verschiebt die Grenze auf ≤ 50 %, beide
+        // Mitglieder bleiben im privaten Verzeichnis.
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/asset-groups/{$groupId}", [
                 'name' => 'Grenz-Set', 'business_share' => 50,
             ])->assertOk();
 
-        $this->assertSame('business', $first->fresh()->scope);
-        $this->assertSame('business', $second->fresh()->scope);
+        $this->assertSame('nutzungseinlage', $first->fresh()->scope);
+        $this->assertSame('nutzungseinlage', $second->fresh()->scope);
     }
 
     /** D-93: ein degressives Mitglied wird beim Wechsel ins private Verzeichnis automatisch linear. */
@@ -460,15 +472,15 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(40, $fresh->effectiveBusinessShare());
         $this->assertSame('linear', $fresh->method);
 
-        // #226: 240000 ct / 3 Jahre, Januarkauf, 80000 ct Jahres-AfA. Der
-        // Kostenverbrauch-Plan endet 2026 bei 1 ct — hier deckt er sich
-        // rechnerisch mit dem festen Plan (kein Reststurz in ein weiteres
-        // Jahr, weil die Kosten in Jahr 3 aufgehen). 60 % Privatanteil.
-        $expected = [80000, 80000, 79999];
-        $privateExpected = [48000, 48000, 47999];
+        // D-130: 240000 ct / 3 Jahre, Januarkauf, 80000 ct Jahres-AfA und
+        // 40 % Betriebsanteil → 32000 ct Eigenbeleg je Jahr. Die kumulierten
+        // Eigenbelege brauchen acht Jahre; die letzte Zeile ist gekappt
+        // (16000 ct Eigenbeleg, 40000 ct AfA) und endet bei 0 ct. 60 % Privatanteil.
+        $expected = [...array_fill(0, 7, 80000), 39999];
+        $privateExpected = [...array_fill(0, 7, 48000), 23999];
         $years = $fresh->years()->orderBy('year')->get();
-        $this->assertSame([2024, 2025, 2026], $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
-        $this->assertSame([160000, 80000, 1], $years->pluck('book_value_cents')
+        $this->assertSame(range(2024, 2031), $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame([208000, 176000, 144000, 112000, 80000, 48000, 16000, 0], $years->pluck('book_value_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
         foreach ($years as $index => $year) {
             $this->assertSame('linear', $year->method);
@@ -482,16 +494,21 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         // Bestehende Zeilen und ihre Eigenbelegnummern bleiben unverändert.
         // Die Gruppe war vorher betrieblich (60 %) und hatte daher noch keine
         // eigenen Eigenbelege; sie entstehen jetzt deterministisch je Jahr.
-        $this->assertSame($rowIdsBefore, $years->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
-        $this->assertSame($memberBelegNosBefore, $years->pluck('eigenbeleg_no')->all());
+        $this->assertSame($rowIdsBefore, $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        $this->assertSame($memberBelegNosBefore, $years->take(3)->pluck('eigenbeleg_no')->all());
+        foreach ($years->skip(3) as $year) {
+            $this->assertNull($year->eigenbeleg_no);
+        }
         $this->assertSame([], $groupBelegNosBefore);
         $groupBelegNosAfter = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get()
             ->mapWithKeys(static fn (EaAssetGroupYear $year): array => [(int) $year->year => $year->eigenbeleg_no])->all();
-        $this->assertSame([
-            2024 => sprintf('EBG-%d-2024', $groupId),
-            2025 => sprintf('EBG-%d-2025', $groupId),
-            2026 => sprintf('EBG-%d-2026', $groupId),
-        ], $groupBelegNosAfter);
+        // Der Gruppenplan endet erst 2031 bei 240000 ct; `sync()` erzeugt ohne
+        // Zieljahr nur die Zeilen bis zum laufenden Buchungsjahr.
+        $expectedGroupBelegNos = [];
+        foreach (range(2024, 2026) as $year) {
+            $expectedGroupBelegNos[$year] = sprintf('EBG-%d-%d', $groupId, $year);
+        }
+        $this->assertSame($expectedGroupBelegNos, $groupBelegNosAfter);
 
         // Die private Gruppe dokumentiert die lineare AfA im Eigenbeleg.
         $group = EaAssetGroup::findOrFail($groupId);
@@ -518,10 +535,10 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
     }
 
     /**
-     * #226/#284: beim Julikauf läuft der Kostenverbrauch-Plan über die
-     * Nutzungsdauer hinaus. `writePlan()` hängt die vierte Zeile an, ohne
-     * vorhandene Zeilen, Eigenbelege oder Buchungen zu verschieben; die neue
-     * Zeile trägt denselben Gruppenanteil wie ihre Geschwister (recalculate
+     * D-130: beim Julikauf läuft der Kostenverbrauch-Plan über die
+     * Nutzungsdauer hinaus. `writePlan()` hängt die Folgezeilen an, ohne
+     * vorhandene Zeilen, Eigenbelege oder Buchungen zu verschieben; die neuen
+     * Zeilen tragen denselben Gruppenanteil wie ihre Geschwister (recalculate
      * läuft vor der Konvertierung, writePlan berechnet den Anteil selbst).
      */
     public function test_a_private_group_member_appends_the_consumed_plan_year_with_the_new_share(): void
@@ -546,14 +563,14 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame('linear', $fresh->method);
 
         $years = $fresh->years()->orderBy('year')->get();
-        $this->assertSame([2024, 2025, 2026, 2027], $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
-        $this->assertSame([40000, 80000, 80000, 39999], $years->pluck('depreciation_cents')
+        $this->assertSame(range(2024, 2031), $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame([40000, ...array_fill(0, 6, 80000), 80000], $years->pluck('depreciation_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
-        $this->assertSame([200000, 120000, 40000, 1], $years->pluck('book_value_cents')
+        $this->assertSame([224000, 192000, 160000, 128000, 96000, 64000, 32000, 0], $years->pluck('book_value_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
 
-        $privateExpected = [24000, 48000, 48000, 23999];
-        $businessExpected = [16000, 32000, 32000, 16000];
+        $privateExpected = [24000, ...array_fill(0, 6, 48000), 48000];
+        $businessExpected = [16000, ...array_fill(0, 7, 32000)];
         foreach ($years as $index => $year) {
             $this->assertSame('linear', $year->method);
             $this->assertSame(60, (int) $year->private_use_percent);
@@ -562,12 +579,14 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assertNull($year->ea_entry_id);
         }
 
-        // Die ersten drei Zeilen bleiben dieselben Datensätze, die vierte ist
-        // neu und hat wie ihre Geschwister keinen eigenen Eigenbeleg.
+        // Die ersten drei Zeilen bleiben dieselben Datensätze, die weiteren
+        // sind neu und haben wie ihre Geschwister keinen eigenen Eigenbeleg.
         $this->assertSame($rowIdsBefore, $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
         $this->assertNotContains((int) $years->last()->id, $rowIdsBefore);
         $this->assertSame($memberBelegNosBefore, $years->take(3)->pluck('eigenbeleg_no')->all());
-        $this->assertNull($years->last()->eigenbeleg_no);
+        foreach ($years->skip(3) as $year) {
+            $this->assertNull($year->eigenbeleg_no);
+        }
     }
 
     /**
@@ -656,7 +675,9 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             ->assertOk();
 
         $this->assertSame('nutzungseinlage', $asset->fresh()->scope);
-        $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
+        // D-130: 240000 ct / 3 Jahre / 30 % → 24000 ct Eigenbeleg je Jahr,
+        // zehn Jahre bis die kumulierten Eigenbelege die Kosten erreichen.
+        $this->assertSame(10, $asset->years()->whereNotNull('eigenbeleg_no')->count());
         $this->assertSame(24000, (int) $asset->years()->first()->eigenbeleg_cents);
     }
 

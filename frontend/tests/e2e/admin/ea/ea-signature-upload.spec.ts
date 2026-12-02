@@ -212,6 +212,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // ist der freie Monat — die Monate 1, 3, 4, 5, 7, 8, 9, 10 und 11 sind
         // in anderen Specs belegt (5 trägt in einer anderen Suite bereits eine
         // signierte Monatsbericht-PDF).
+        // Der Monatsbericht verlangt eine vollständige Beleglage: jede Buchung
+        // braucht ein EaDocument mit derselben Belegnummer im selben Monat,
+        // sonst lehnt `createCorrection` mit 422 ab. Deshalb bekommt jede hier
+        // gebuchte Zeile sofort einen passenden Beleg (selbes API-Muster wie in
+        // `ea-month-close-receipts.spec.ts`). Die zweite Buchung nach der
+        // Signatur bleibt der Auslöser für die Berichtigung — ein Dokument
+        // ändert nichts an der Buchung selbst.
         const main = await openBelege(page);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 
@@ -223,6 +230,29 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const toggle = page.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
         await page.getByTestId(`ea-month-option-${month}`).click();
+
+        /** Beleg zur Buchung hochladen, damit der Monat vollständig ist. */
+        async function uploadReceipt(receiptNo: string) {
+            // Jeder Upload erzeugt eine eigene Dokumentzeile (der SHA-256 wird
+            // gespeichert, aber nicht als Idempotenzschlüssel geprüft). Die
+            // eigenen Bytes verhindern, dass ein zweiter Lauf einen Beleg
+            // eines früheren Laufs im geteilten Brand wiederverwendet.
+            const png = Buffer.from(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+                'base64',
+            );
+            const bytes = Buffer.concat([png, Buffer.from(`\nnonce-${Date.now()}-${Math.random()}`)]);
+            const document = await page.request.post('/api/management/ea/documents', {
+                headers,
+                multipart: {
+                    file: {name: `${receiptNo}.png`, mimeType: 'image/png', buffer: bytes},
+                    year: String(year),
+                    month: String(month),
+                    receipt_no: receiptNo,
+                },
+            });
+            expect([200, 201]).toContain(document.status());
+        }
 
         async function book(receiptNo: string, description: string) {
             const entry = await page.request.post('/api/management/ea/entries', {
@@ -241,6 +271,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
                 },
             });
             expect(entry.status()).toBe(201);
+            await uploadReceipt(receiptNo);
         }
 
         await book(`E2E-BERICHTIGUNG-VOR-${Date.now()}`, 'E2E Berichtigung — Ausgangsbuchung');

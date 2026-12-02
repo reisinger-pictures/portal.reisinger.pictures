@@ -33,7 +33,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
     {
         $this->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => 1, 'business_share' => 50]],
+            'changes' => [['id' => 1, 'business_share' => 55]],
         ])->assertUnauthorized();
     }
 
@@ -45,17 +45,17 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->createEntry($brand, 'income', 200000);
         $this->createEntry($brand, 'expense', 10000);
 
-        // 12345 Cent bei 30 % privat → Privatanteil 8642, betrieblich 3703
-        // (dieselbe Rechnung wie der Schreibpfad); bei 45 % → 5555.
+        // 12345 Cent bei 30 % betrieblich → betrieblich 3703 (dieselbe
+        // Rechnung wie der Schreibpfad); bei 50 % → 6172 (D-130).
         $business = $this->createAssetWithYear($brand, 'Kamera', 100, 20000);
         $private = $this->createAssetWithYear($brand, 'Notebook', 30, 12345);
 
         $currentNotebookUse = self::businessUseFor(12345, 30);
-        $simulatedNotebookUse = self::businessUseFor(12345, 45);
+        $simulatedNotebookUse = self::businessUseFor(12345, 50);
         $currentAfa = 20000 + $currentNotebookUse;
-        $simulatedAfa = 10000 + $simulatedNotebookUse;
-        // 100 → 50 legt zusätzlich die Entnahme über 50 % der Kosten an.
-        $entnahmeCents = Share::apply(240000, 50);
+        $simulatedAfa = self::businessUseFor(20000, 55) + $simulatedNotebookUse;
+        // 100 → 55 legt zusätzlich die Entnahme über 45 % der Kosten an.
+        $entnahmeCents = Share::apply(240000, 45);
         $currentProfit = 200000 - 10000 - $currentAfa;
         $simulatedProfit = 200000 - 10000 - $simulatedAfa + $entnahmeCents;
 
@@ -65,8 +65,8 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $response = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
             'year' => 2026,
             'changes' => [
-                ['id' => $business->id, 'business_share' => 50],
-                ['id' => $private->id, 'business_share' => 45],
+                ['id' => $business->id, 'business_share' => 55],
+                ['id' => $private->id, 'business_share' => 50],
             ],
         ]);
 
@@ -80,25 +80,26 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('entnahme_delta_cents', $entnahmeCents)
             ->assertJsonPath('assets.0.id', $business->id)
             ->assertJsonPath('assets.0.current_business_share', 100)
-            ->assertJsonPath('assets.0.simulated_business_share', 50)
+            ->assertJsonPath('assets.0.simulated_business_share', 55)
             ->assertJsonPath('assets.0.current_business_use_cents', 20000)
-            ->assertJsonPath('assets.0.simulated_business_use_cents', 10000)
-            ->assertJsonPath('assets.0.afa_delta_cents', -10000)
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 11000)
+            ->assertJsonPath('assets.0.afa_delta_cents', -9000)
             ->assertJsonPath('assets.0.current_entnahme_cents', 0)
             ->assertJsonPath('assets.0.simulated_entnahme_cents', $entnahmeCents)
             ->assertJsonPath('assets.0.entnahme_year', 2026)
             ->assertJsonPath('assets.1.id', $private->id)
             ->assertJsonPath('assets.1.current_business_share', 30)
-            ->assertJsonPath('assets.1.simulated_business_share', 45)
+            ->assertJsonPath('assets.1.simulated_business_share', 50)
             ->assertJsonPath('assets.1.current_business_use_cents', $currentNotebookUse)
             ->assertJsonPath('assets.1.simulated_business_use_cents', $simulatedNotebookUse)
             ->assertJsonPath('assets.1.afa_delta_cents', $simulatedNotebookUse - $currentNotebookUse)
             ->assertJsonPath('assets.1.simulated_entnahme_cents', 0);
 
-        // Cent-exakt und ganzzahlig: 5555,25 Cent werden kaufmännisch zu 5555.
+        // Cent-exakt und ganzzahlig: 6172,5 Cent werden kaufmännisch zu 6173
+        // Privatanteil, also bleiben 6172 betrieblich.
         $this->assertSame(3703, $currentNotebookUse);
-        $this->assertSame(5555, $simulatedNotebookUse);
-        $this->assertSame($entnahmeCents + 8148, $simulatedProfit - $currentProfit);
+        $this->assertSame(6172, $simulatedNotebookUse);
+        $this->assertSame($entnahmeCents + 6531, $simulatedProfit - $currentProfit);
 
         // Kein Schreibzugriff: weder Journal noch Audit noch die Anlage selbst.
         $this->assertSame($entriesBefore, EaEntry::query()->count());
@@ -109,17 +110,17 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->assertSame($currentNotebookUse, (int) $this->yearRow($private)->business_use_cents);
     }
 
-    public function test_a_share_change_from_fifty_to_one_hundred_removes_the_entnahme(): void
+    public function test_a_share_change_from_fifty_five_to_one_hundred_removes_the_entnahme(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
         $this->createEntry($brand, 'income', 200000);
 
-        $asset = $this->createAssetWithYear($brand, 'Gemischtes Gut', 50, 12345);
-        $entnahmeCents = Share::apply(240000, 50);
+        $asset = $this->createAssetWithYear($brand, 'Gemischtes Gut', 55, 12345);
+        $entnahmeCents = Share::apply(240000, 45);
         $this->createEntnahme($asset, 2026, 1, $entnahmeCents);
 
-        $currentAfa = self::businessUseFor(12345, 50);
+        $currentAfa = self::businessUseFor(12345, 55);
         $simulatedAfa = 12345;
         $currentProfit = 200000 - $currentAfa + $entnahmeCents;
         $simulatedProfit = 200000 - $simulatedAfa;
@@ -144,7 +145,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $this->assertSame($entriesBefore, EaEntry::query()->count());
         $this->assertSame($auditBefore, EaAuditLog::query()->count());
-        $this->assertSame(50, (int) $asset->refresh()->business_share);
+        $this->assertSame(55, (int) $asset->refresh()->business_share);
         $this->assertSame($entnahmeCents, (int) $this->entnahmeEntry($asset)->amount_cents);
     }
 
@@ -152,18 +153,18 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
-        // 12345 × 50 % = 6172,5 Cent: der Schreibpfad rundet den PRIVATANTEIL
-        // auf 6173 und zieht ihn ab, also bleiben 6172 betrieblich — nicht 6173.
+        // 12345 × 45 % = 5555,25 Cent: der Schreibpfad rundet den PRIVATANTEIL
+        // auf 5555 und zieht ihn ab, also bleiben 6790 betrieblich — nicht 6791.
         $asset = $this->createAssetWithYear($brand, 'Rundung', 100, 12345);
 
         $response = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+            'changes' => [['id' => $asset->id, 'business_share' => 55]],
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('assets.0.simulated_business_use_cents', 6172)
-            ->assertJsonPath('assets.0.afa_delta_cents', 6172 - 12345);
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 6790)
+            ->assertJsonPath('assets.0.afa_delta_cents', 6790 - 12345);
     }
 
     public function test_a_locked_entnahme_month_blocks_the_simulation(): void
@@ -172,7 +173,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $brand = BrandRegistry::currentId();
         $headers = $this->bearer($token);
 
-        // 100 → 50 würde die Entnahme im Kaufmonat anlegen; der Monat ist
+        // 100 → 55 würde die Entnahme im Kaufmonat anlegen; der Monat ist
         // signiert, also lehnt auch der PUT sie ab.
         $target = $this->createAssetWithYear($brand, 'Kaufmonat', 100, 20000);
         EaSignature::create([
@@ -182,13 +183,13 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $target->id, 'business_share' => 50]],
+            'changes' => [['id' => $target->id, 'business_share' => 55]],
         ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
 
-        // 50 → 100 würde die vorhandene Entnahme in einem signierten Monat
+        // 55 → 100 würde die vorhandene Entnahme in einem signierten Monat
         // ersetzen; auch dieser Fall ist gesperrt.
-        $existing = $this->createAssetWithYear($brand, 'Bestehende Entnahme', 50, 20000);
-        $this->createEntnahme($existing, 2026, 3, Share::apply(240000, 50));
+        $existing = $this->createAssetWithYear($brand, 'Bestehende Entnahme', 55, 20000);
+        $this->createEntnahme($existing, 2026, 3, Share::apply(240000, 45));
         EaSignature::create([
             'brand' => $brand, 'year' => 2026, 'month' => 3,
             'provider' => 'TestSign', 'status' => 'signed',
@@ -204,7 +205,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $this->assertSame($entriesBefore, EaEntry::query()->count());
         $this->assertSame($auditBefore, EaAuditLog::query()->count());
-        $this->assertSame(Share::apply(240000, 50), (int) $this->entnahmeEntry($existing)->amount_cents);
+        $this->assertSame(Share::apply(240000, 45), (int) $this->entnahmeEntry($existing)->amount_cents);
     }
 
     public function test_a_locked_purchase_month_blocks_private_and_single_business_assets(): void
@@ -270,16 +271,16 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $simulation = $this->withHeaders($this->bearer($token))->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+            'changes' => [['id' => $asset->id, 'business_share' => 55]],
         ]);
 
         $simulation->assertOk()
             ->assertJsonPath('current_afa_cents', 20000)
             ->assertJsonPath('current_profit_cents', 180000)
-            ->assertJsonPath('simulated_afa_cents', 10000)
-            // 200000 − 0 − 10000 AfA + 120000 Entnahme.
-            ->assertJsonPath('simulated_profit_cents', 310000)
-            ->assertJsonPath('profit_delta_cents', 130000);
+            ->assertJsonPath('simulated_afa_cents', 11000)
+            // 200000 − 0 − 11000 AfA + 108000 Entnahme.
+            ->assertJsonPath('simulated_profit_cents', 297000)
+            ->assertJsonPath('profit_delta_cents', 117000);
     }
 
     public function test_shares_stay_inside_the_directory_of_the_asset(): void
@@ -290,30 +291,30 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $business = $this->createAssetWithYear($brand, 'Betrieb', 100, 20000);
         $headers = $this->bearer($token);
 
-        // Private Güter: 0–45 % in 5-%-Schritten.
-        foreach ([50, 55] as $share) {
+        // Private Güter: 0–50 % in 5-%-Schritten (D-130).
+        foreach ([55, 60] as $share) {
             $this->withHeaders($headers)->postJson(self::URL, [
                 'year' => 2026,
                 'changes' => [['id' => $private->id, 'business_share' => $share]],
             ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.business_share');
         }
 
-        foreach ([0, 45] as $share) {
+        foreach ([0, 50] as $share) {
             $this->withHeaders($headers)->postJson(self::URL, [
                 'year' => 2026,
                 'changes' => [['id' => $private->id, 'business_share' => $share]],
             ])->assertOk();
         }
 
-        // Betriebliche Güter: 50–100 % in 5-%-Schritten.
-        foreach ([45, 0] as $share) {
+        // Betriebliche Güter: 55–100 % in 5-%-Schritten (D-130).
+        foreach ([50, 0] as $share) {
             $this->withHeaders($headers)->postJson(self::URL, [
                 'year' => 2026,
                 'changes' => [['id' => $business->id, 'business_share' => $share]],
             ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.business_share');
         }
 
-        foreach ([50, 100] as $share) {
+        foreach ([55, 100] as $share) {
             $this->withHeaders($headers)->postJson(self::URL, [
                 'year' => 2026,
                 'changes' => [['id' => $business->id, 'business_share' => $share]],
@@ -339,7 +340,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $response = $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $foreign->id, 'business_share' => 50]],
+            'changes' => [['id' => $foreign->id, 'business_share' => 55]],
         ]);
 
         $response->assertUnprocessable()->assertJsonValidationErrors('changes');
@@ -348,7 +349,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => 999999, 'business_share' => 50]],
+            'changes' => [['id' => 999999, 'business_share' => 55]],
         ])->assertUnprocessable()->assertJsonValidationErrors('changes');
 
         // Die fremde Jahreszeile bleibt unberührt.
@@ -375,7 +376,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $response = $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+            'changes' => [['id' => $asset->id, 'business_share' => 55]],
         ]);
 
         $response->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
@@ -402,7 +403,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         ]);
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $member->id, 'business_share' => 50]],
+            'changes' => [['id' => $member->id, 'business_share' => 55]],
         ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
 
         $withoutPlan = EaAsset::create([
@@ -419,7 +420,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         ]);
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
-            'changes' => [['id' => $withoutPlan->id, 'business_share' => 50]],
+            'changes' => [['id' => $withoutPlan->id, 'business_share' => 55]],
         ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
     }
 
@@ -432,7 +433,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2025,
-            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+            'changes' => [['id' => $asset->id, 'business_share' => 55]],
         ])->assertUnprocessable()->assertJsonValidationErrors('year');
 
         $this->withHeaders($headers)->postJson(self::URL, [
@@ -441,7 +442,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('changes');
 
         $tooMany = array_map(
-            static fn (int $index): array => ['id' => 1000 + $index, 'business_share' => 50],
+            static fn (int $index): array => ['id' => 1000 + $index, 'business_share' => 55],
             range(1, 51),
         );
         $this->withHeaders($headers)->postJson(self::URL, [
@@ -452,7 +453,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
             'changes' => [
-                ['id' => $asset->id, 'business_share' => 50],
+                ['id' => $asset->id, 'business_share' => 55],
                 ['id' => $asset->id, 'business_share' => 100],
             ],
         ])->assertUnprocessable()->assertJsonValidationErrors('changes.1.id');
@@ -494,7 +495,7 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             'cost_cents' => 240000,
             'useful_life_years' => 3,
             'business_share' => $share,
-            'scope' => $share < 50 ? 'nutzungseinlage' : 'business',
+            'scope' => $share <= 50 ? 'nutzungseinlage' : 'business',
             'method' => 'linear',
         ], $assetOverrides));
 

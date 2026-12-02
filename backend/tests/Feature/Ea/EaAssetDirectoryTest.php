@@ -23,9 +23,12 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
         foreach ($private->json('asset.years') as $year) {
             $this->assertSame('nutzungseinlage', $year['scope']);
         }
-        $this->assertSame(3, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $privateId)->where('scope', 'nutzungseinlage')->count());
+        // D-130: 25 % von 240000 ct ist 20000 ct Eigenbeleg je Jahr — die
+        // Nutzungseinlage läuft zwölf Jahre bis die Eigenbelege die Kosten decken.
+        $this->assertSame(12, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $privateId)->where('scope', 'nutzungseinlage')->count());
 
-        $business = $this->storeAsset($token, 50);
+        // Genau 50 % ist seit D-130 eine Nutzungseinlage; betrieblich ab 55 %.
+        $business = $this->storeAsset($token, 55);
         $business->assertCreated();
         $business->assertJsonPath('asset.scope', 'business');
         $businessId = (int) $business->json('asset.id');

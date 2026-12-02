@@ -284,12 +284,10 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
     );
 }
 
-// EUE-055 fires when the business share is below 100 % but at least the
-// EUE-054 minimum of 50 %, i.e. any private share above 0 %. Since the
-// backend caps private_use_percent at 50 % through business_share >= 50,
-// a "> 50 %" threshold would be unreachable for every creatable asset.
-// D-85 routes sub-50 % assets to the Nutzungseinlagen directory instead, where the
-// EUE-054 withdrawal question does not apply.
+// EUE-055 fires for a business asset with a private share above 0 %: the
+// backend derives scope from the share (> 50 % is business since D-130), and
+// a Nutzungseinlage (≤ 50 %) documents with an Eigenbeleg instead of a booking.
+// The hint is therefore scope-based, not a second share threshold.
 const withdrawalHint = (plan: EaPlanYear): boolean =>
     plan.private_use_percent > 0 && plan.private_use_percent < 100;
 
@@ -529,12 +527,12 @@ function AssetDocuments({
 }
 
 /**
- * #113: D-85 — der Anteil bleibt im Verzeichnis des Guts. Nutzungseinlagen 0–45 %,
- * betrieblich 50–100 %, jeweils in 5-%-Schritten. Ein Wechsel zwischen den
+ * #113/D-130 — der Anteil bleibt im Verzeichnis des Guts. Nutzungseinlagen 0–50 %,
+ * betrieblich 55–100 %, jeweils in 5-%-Schritten. Ein Wechsel zwischen den
  * Verzeichnissen ist eine Verzeichnisänderung und läuft über „Bearbeiten".
  */
 const shareBounds = (scope: EaAssetScope): {min: number; max: number} =>
-    scope === 'nutzungseinlage' ? {min: 0, max: 45} : {min: 50, max: 100};
+    scope === 'nutzungseinlage' ? {min: 0, max: 50} : {min: 55, max: 100};
 
 const isDirectoryShare = (share: number, scope: EaAssetScope): boolean => {
     const {min, max} = shareBounds(scope);
@@ -729,7 +727,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     method: asset.method === 'degressive' ? 'degressive' : 'linear',
                     degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                     category: asset.category ?? '',
-                    is_nutzungseinlage: nextShare < 50,
+                    is_nutzungseinlage: nextShare <= 50,
                 });
                 updated += 1;
             }
@@ -759,7 +757,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         const nextShare = batchShareNumber;
         const confirmed = await confirm({
             title: t`Betriebsanteil für ${count} Anlagen setzen?`,
-            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
+            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
             confirmText: t`Betriebsanteil setzen`,
             confirmColor: 'primary',
         });
@@ -780,7 +778,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     method: asset.method === 'degressive' ? 'degressive' : 'linear',
                     degressive_rate: asset.method === 'degressive' ? asset.degressive_rate : null,
                     category: asset.category ?? '',
-                    is_nutzungseinlage: nextShare < 50,
+                    is_nutzungseinlage: nextShare <= 50,
                 });
                 updated += 1;
             }

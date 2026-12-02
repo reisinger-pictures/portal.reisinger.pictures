@@ -1169,7 +1169,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         assets: [{
             id: 1,
             current_business_share: 100,
-            simulated_business_share: 50,
+            simulated_business_share: 55,
             current_business_use_cents: 20000,
             simulated_business_use_cents: 10000,
             afa_delta_cents: -10000,
@@ -1189,7 +1189,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const businessRow = desktopTable().getByText('Betrieb-Kamera').closest('tr') as HTMLElement;
         const businessInput = within(businessRow).getByTestId('ea-asset-share-input');
-        expect(businessInput).toHaveAttribute('min', '50');
+        expect(businessInput).toHaveAttribute('min', '55');
         expect(businessInput).toHaveAttribute('max', '100');
         expect(businessInput).toHaveAttribute('step', '5');
 
@@ -1199,7 +1199,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveAttribute('title', 'Gebuchte Jahre bleiben unverändert');
     });
 
-    it('hält private Anteile bei 0–45 % und verhindert ungültige Vorschauen (#113)', async () => {
+    it('hält private Anteile bei 0–50 % und verhindert ungültige Vorschauen (#113/D-130)', async () => {
         const user = userEvent.setup();
         setAssets(asset({id: 1, name: 'Privat-Kamera', scope: 'nutzungseinlage', is_nutzungseinlage: true, business_share: 30}));
 
@@ -1208,15 +1208,15 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = desktopTable().getByText('Privat-Kamera').closest('tr') as HTMLElement;
         const input = within(row).getByTestId('ea-asset-share-input');
         expect(input).toHaveAttribute('min', '0');
-        expect(input).toHaveAttribute('max', '45');
+        expect(input).toHaveAttribute('max', '50');
 
         await user.clear(input);
         expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
         expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
 
-        await user.type(input, '50');
+        await user.type(input, '55');
 
-        expect(within(row).getByTestId('ea-asset-share-error')).toHaveTextContent('0–45 % in 5-%-Schritten');
+        expect(within(row).getByTestId('ea-asset-share-error')).toHaveTextContent('0–50 % in 5-%-Schritten');
         expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
         expect(screen.getByTestId('ea-share-simulation-run')).toBeDisabled();
         expect(simulateEaAssetShares).not.toHaveBeenCalled();
@@ -1232,12 +1232,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
         const input = within(row).getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
 
         await user.click(screen.getByTestId('ea-share-simulation-run'));
 
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 50}]);
+        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 55}]);
         const preview = await screen.findByTestId('ea-share-simulation-preview');
         expect(preview).toHaveTextContent('noch nicht gespeichert');
         expect(within(preview).getByTestId('ea-share-simulation-current-afa')).toHaveTextContent('200,00');
@@ -1247,7 +1247,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(preview).getByTestId('ea-share-simulation-simulated-profit')).toHaveTextContent('1.800,00');
         expect(within(preview).getByTestId('ea-share-simulation-profit-delta')).toHaveTextContent('100,00');
         expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('100 %');
-        expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('50 %');
+        expect(within(preview).getByTestId('ea-share-simulation-row-1')).toHaveTextContent('55 %');
 
         // Bis zur Bestätigung wird nichts geschrieben.
         expect(updateEaAsset).not.toHaveBeenCalled();
@@ -1280,7 +1280,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = desktopTable().getByText('Kamera A').closest('tr') as HTMLElement;
         const input = within(row).getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
         await screen.findByTestId('ea-share-simulation-preview');
 
@@ -1291,7 +1291,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }));
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
-            business_share: 50,
+            business_share: 55,
             is_nutzungseinlage: false,
         }));
         await waitFor(() => expect(mutate).toHaveBeenCalled());
@@ -1310,7 +1310,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
         const input = within(row).getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
         await screen.findByTestId('ea-share-simulation-preview');
 
@@ -1335,7 +1335,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
             .getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
         await screen.findByTestId('ea-share-simulation-preview');
         await user.click(screen.getByTestId('ea-share-simulation-apply'));
@@ -1359,7 +1359,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
             .getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
         await screen.findByTestId('ea-share-simulation-preview');
 
@@ -1386,7 +1386,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(desktopTable().getByText('Degressiv').closest('tr') as HTMLElement)
             .getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
         await screen.findByTestId('ea-share-simulation-preview');
         await user.click(screen.getByTestId('ea-share-simulation-apply'));
@@ -1409,7 +1409,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         for (const input of desktopTable().getAllByTestId('ea-asset-share-input')) {
-            fireEvent.change(input, {target: {value: '50'}});
+            fireEvent.change(input, {target: {value: '55'}});
         }
 
         expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('51 geändert');
@@ -1427,7 +1427,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const card = assetCards().getByRole('article');
         const input = within(card).getByTestId('ea-asset-share-input');
-        expect(input).toHaveAttribute('min', '50');
+        expect(input).toHaveAttribute('min', '55');
         expect(input).toHaveAttribute('max', '100');
         expect(input).toHaveAttribute('step', '5');
 
@@ -1436,17 +1436,17 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(input).toHaveAttribute('aria-invalid', 'true');
         expect(input).toHaveAttribute('aria-describedby', 'ea-asset-share-error-card-1');
         expect(within(card).getByTestId('ea-asset-share-error'))
-            .toHaveTextContent('50–100 % in 5-%-Schritten');
+            .toHaveTextContent('55–100 % in 5-%-Schritten');
 
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         expect(input).toHaveAttribute('aria-invalid', 'false');
         expect(input).not.toHaveAttribute('aria-describedby');
         expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
 
         await user.click(screen.getByTestId('ea-share-simulation-run'));
         await screen.findByTestId('ea-share-simulation-preview');
-        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 50}]);
+        expect(simulateEaAssetShares).toHaveBeenCalledWith(2026, [{id: 1, business_share: 55}]);
     });
 
     it('zeigt den Servergrund einer abgelehnten Vorschau statt einer Sammelmeldung (#113)', async () => {
@@ -1461,7 +1461,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(desktopTable().getByText('Gebucht').closest('tr') as HTMLElement)
             .getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
 
         expect(await screen.findByRole('status')).toHaveTextContent(
@@ -1488,7 +1488,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(desktopTable().getByText('Kamera').closest('tr') as HTMLElement)
             .getByTestId('ea-asset-share-input');
         await user.clear(input);
-        await user.type(input, '50');
+        await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
 
         expect(await screen.findByTestId('ea-share-simulation-entnahme-delta')).toHaveTextContent('+1.200,00');

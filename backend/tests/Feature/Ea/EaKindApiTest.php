@@ -92,7 +92,7 @@ class EaKindApiTest extends EaBookkeepingTestCase
 
         foreach ([
             'Kameras' => ['9130', 5],
-            'Objektive' => ['9130', 8],
+            'Objektive' => ['9130', 5],
         ] as $type => [$e1a, $life]) {
             $this->assertArrayHasKey($type, $byType);
             $this->assertSame($e1a, $byType[$type]['e1a']);
@@ -375,7 +375,7 @@ class EaKindApiTest extends EaBookkeepingTestCase
             $this->assertArrayHasKey('default_life_years', $row);
             $expected = match ($row['type']) {
                 'Kameras' => 5,
-                'Objektive' => 8,
+                'Objektive' => 5,
                 default => null,
             };
             $this->assertSame($expected, $row['default_life_years'], $row['type']);

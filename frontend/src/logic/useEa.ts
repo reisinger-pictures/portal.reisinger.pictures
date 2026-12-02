@@ -258,7 +258,7 @@ export interface EaAsset {
     degressive_rate: number | null;
     status: string;
     years: EaPlanYear[];
-    /** D-85: server-derived directory (`business` at >= 50 % business share). */
+    /** D-85/D-130: server-derived directory (`business` above 50 % business share). */
     scope?: 'business' | 'nutzungseinlage';
     /** D-85: receipts belong to the master and are never duplicated per year. */
     documents?: EaAssetDocument[];
@@ -290,7 +290,7 @@ export interface EaAsset {
 }
 
 /**
- * #57: one group is one billing unit. Business groups (>= 50 %) produce a
+ * #57/D-130: one group is one billing unit. Business groups (> 50 %) produce a
  * single Entnahme, Nutzungseinlage groups a single Eigenbeleg per year. Receipts stay
  * on the individual assets.
  */

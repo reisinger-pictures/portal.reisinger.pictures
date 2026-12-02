@@ -269,9 +269,9 @@ mit 422 abgelehnt (D-113). Bestehende Zeilen ohne das Feld lesen sich als
 `null`. Der gepinnte Referenzkatalog bleibt unverändert; die
 Referenzantwort `GET /ea/reference` verwendet dieselben verwalteten Listen.
 
-Die Zusatz-Vorgaben `Kameras` und `Objektive` (#236) tragen KZ `9130`,
-`share_percent: null` und eine ausdrückliche Vorgabe-Nutzungsdauer von 5 bzw.
-8 Jahren (`default_life_years`); sie stehen nicht im gepinnten Artefakt. Ein
+Die Zusatz-Vorgaben `Kameras` und `Objektive` (#236, #288) tragen KZ `9130`,
+`share_percent: null` und eine ausdrückliche Vorgabe-Nutzungsdauer von je 5
+Jahren (`default_life_years`); sie stehen nicht im gepinnten Artefakt. Ein
 Brand mit eigener gespeicherter Liste ersetzt die Vorgaben vollständig und
 ergänzt die beiden Arten einmal in den Einstellungen.
 
@@ -318,8 +318,8 @@ einen eigenen Dialog korrigieren (Issue #93).
 Zusätzlich zu den gepinnten Default-Arten stehen `Reisen/Diäten` und
 `Nächtigung` (KZ `9160`) als Defaults zur Verfügung; die Einlage-Arten sind
 wie oben beschrieben auf `9130` (Sacheinlagen/Nutzungseinlagen) bzw. `9040`
-(Leistungstausch) gemappt (D-114). `Kameras` und `Objektive` (#236) kommen mit
-KZ `9130`, ohne Betriebsanteil und mit 5 bzw. 8 Jahren
+(Leistungstausch) gemappt (D-114). `Kameras` und `Objektive` (#236, #288) kommen
+mit KZ `9130`, ohne Betriebsanteil und mit je 5 Jahren
 Vorgabe-Nutzungsdauer hinzu; `GET /ea/reference` liefert sie über dieselben
 verwalteten Listen.
 Eine gespeicherte Brand-Liste ersetzt die Defaults weiterhin vollständig
@@ -828,8 +828,8 @@ Anteilsänderung je Anlagegut (Issue #113). Body:
 distinct IDs). `year` folgt derselben Buchungsjahr-Prüfung wie die Übersicht;
 jedes Gut ist brand-scoped, ein fremdes oder unbekanntes Gut wird mit 422
 abgelehnt, ohne Werte zu offenbaren. `business_share` gilt in 5-%-Schritten
-und nur innerhalb des Verzeichnisses des Guts (privat 0–45 %, betrieblich
-50–100 %); ein Wechsel zwischen den Verzeichnissen bleibt dem vollständigen
+und nur innerhalb des Verzeichnisses des Guts (privat 0–50 %, betrieblich
+55–100 %; D-130); ein Wechsel zwischen den Verzeichnissen bleibt dem vollständigen
 Korrekturpfad vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre,
 Gruppenmitglieder (der Gruppenanteil gilt), Güter ohne AfA-Zeile im gewählten
 Jahr und jeder Monat, in den das Gut schreibt, sobald er abgeschlossen oder
@@ -888,14 +888,30 @@ und schreibt kein zweites Mal. Es entsteht keine Journalbuchung und keine
 Gewinnminderung.
 
 Die lineare Fortführung im privaten Verzeichnis ist nicht an die
-`useful_life_years` gebunden: `EaAssetCarryOver` erzeugt für jede weitere
-Jahresübernahme eine Zeile mit `(1 / Nutzungsdauer) × Betriebsanteil ×
-Anschaffungswert`, solange das Gut aktiv ist. Die kumulierten Eigenbelege
-dürfen den initialen Anschaffungswert nicht übersteigen; eine Zeile, die die
-Grenze überschreiten würde, entsteht nicht. Der Restbuchwert bleibt dabei gemäß
-EUE-050 auf dem Mindestwert von 1 Cent. Betriebliche Güter behalten ihren
-festen Plan. `EaAssetsPanel.tsx` zeigt die privaten Güter in der eigenen
-Ansicht `Nutzungseinlagen`.
+`useful_life_years` gebunden: die Jahresrate bleibt
+`Anschaffungswert / Nutzungsdauer` (im Anschaffungsjahr ab Juli halbiert), der
+Eigenbeleg ist diese Rate mal Betriebsanteil, und die Zeilen laufen, bis die
+kumulierten Eigenbelege den Anschaffungswert erreicht haben — dynamisch
+`Nutzungsdauer / Betriebsanteil` Jahre (D-130; bei 50 % verdoppelt sich die
+Nutzungsdauer). Die letzte Zeile kappt den Eigenbeleg auf den offenen Rest und
+trägt die dazugehörige theoretische AfA; der Buchwert endet bei 0 Cent statt
+beim EUE-050-Mindestwert von 1 Cent. Anlegen, Nutzungsdauer-Korrektur,
+Jahreswechsel (`EaAssetCarryOver`, mit der Summe der vorhandenen Eigenbelege
+als Opening) und Konvertierung nutzen denselben Plan; bereits vorhandene und
+gebuchte Zeilen bleiben unverändert. Betriebliche Güter, Gebäude und Grund und
+Boden behalten ihre festen Pläne. `EaAssetsPanel.tsx` zeigt die privaten Güter
+in der eigenen Ansicht `Nutzungseinlagen`.
+
+Für private Gruppen ist die theoretische AfA eines Jahres die Summe der
+Mitgliederbeiträge `Kosten / Nutzungsdauer` (halbiert im jeweiligen
+Anschaffungsjahr); der Eigenbeleg ist diese Summe mal Gruppenanteil, und der
+Plan endet bei kumulierten Eigenbelegen gleich der Summe der Mitgliederkosten
+mit Buchwert 0 Cent, sofern alle Mitglieder bewegliche Güter sind. Gebäude
+laufen nach ihrem festen Satzplan und tragen nur in diesen Jahren bei; eine
+Gruppe mit Gebäuden kann daher vor der Belegsumme enden und behält einen
+positiven Buchwert. Vorhandene Gruppenjahreszeilen werden wegen der Kappung
+nicht gelöscht. Die alte Fassung (Buchwert 1 Cent, Zeile nach Obergrenze
+entfällt) ist durch D-130 ersetzt.
 
 ### Anlagegruppen (Portal #57, D-89)
 

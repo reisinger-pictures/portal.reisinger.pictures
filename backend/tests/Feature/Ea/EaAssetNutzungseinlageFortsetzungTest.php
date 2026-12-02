@@ -11,37 +11,47 @@ use App\Models\EaAssetYear;
 use App\Support\BrandRegistry;
 
 /**
- * #226/Option A: die Nutzungseinlage wird bis zum Kostenverbrauch (1 ct
- * Restbuchwert) fortgeschrieben; die Nutzungsdauer bestimmt nur die Höhe der
- * Jahres-AfA. Betriebliche Güter behalten den festen Plan.
+ * D-130 (#287/#286): die Nutzungseinlage wird bis zum Verbrauch der
+ * kumulierten Eigenbelege (0 ct Restbuchwert) fortgeschrieben; die
+ * Nutzungsdauer bestimmt nur die Höhe der Jahres-AfA. Betriebliche Güter
+ * behalten den festen Plan.
  */
 class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
 {
     public function test_private_asset_continues_beyond_useful_life_until_initial_cost_is_reached(): void
     {
-        // 100000 ct / 2 Jahre, Julikauf: 25000 (halbes Jahr), 50000, dann
-        // 24999 ct bis auf 1 ct. Das dritte Jahr liegt jenseits der
-        // Nutzungsdauer und entsteht trotzdem.
+        // 100000 ct / 2 Jahre / 30 %, Julikauf: 25000 (halbes Jahr) und 50000
+        // sind gebucht; die kumulierten Eigenbelege betragen 22500 ct. Die
+        // Jahresrate bleibt 50000 ct, der Eigenbeleg 15000 ct — es braucht
+        // weitere fünf Jahre plus eine gekappte Schlusszeile (2500 ct).
         $asset = $this->asset('Privat-Fortlauf', 30, 2020, 2, '2020-07-15');
         $this->year($asset, 2020, 25000, 7500, 75000);
         $this->year($asset, 2021, 50000, 15000, 25000);
 
-        $this->assertSame(1, (new EaAssetCarryOver)->carryOver(2022, BrandRegistry::currentId()));
-        $this->assertSame(0, (new EaAssetCarryOver)->carryOver(2023, BrandRegistry::currentId()));
+        $carryOver = new EaAssetCarryOver;
+        foreach (range(2022, 2027) as $targetYear) {
+            $this->assertSame(1, $carryOver->carryOver($targetYear, BrandRegistry::currentId()));
+        }
+        $this->assertSame(0, $carryOver->carryOver(2028, BrandRegistry::currentId()));
 
         $rows = $asset->years()->orderBy('year')->get();
-        $this->assertSame([2020, 2021, 2022], $rows->pluck('year')->all());
-        $this->assertSame(30000, (int) $rows->sum('eigenbeleg_cents'));
+        $this->assertSame(range(2020, 2027), $rows->pluck('year')->all());
+        $this->assertSame(100000, (int) $rows->sum('eigenbeleg_cents'));
 
         $row = $rows->where('year', 2022)->first();
-        $this->assertSame(24999, (int) $row->depreciation_cents);
-        $this->assertSame(7500, (int) $row->eigenbeleg_cents);
+        $this->assertSame(50000, (int) $row->depreciation_cents);
+        $this->assertSame(15000, (int) $row->eigenbeleg_cents);
         $this->assertSame(30, (int) $row->usage_percent);
-        $this->assertSame(7500, (int) $row->business_use_cents);
-        $this->assertSame(1, (int) $row->book_value_cents);
+        $this->assertSame(15000, (int) $row->business_use_cents);
+        $this->assertSame(62500, (int) $row->book_value_cents);
         $this->assertSame('nutzungseinlage', $row->scope);
         $this->assertSame('linear', $row->method);
         $this->assertSame(sprintf('EB-%d-001', $row->year), $row->eigenbeleg_no);
+
+        $last = $rows->last();
+        $this->assertSame(8332, (int) $last->depreciation_cents);
+        $this->assertSame(2500, (int) $last->eigenbeleg_cents);
+        $this->assertSame(0, (int) $last->book_value_cents);
     }
 
     public function test_business_asset_stops_at_the_end_of_its_useful_life(): void
@@ -58,8 +68,10 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
 
     public function test_continuation_keeps_the_residual_book_value_for_a_long_life_asset(): void
     {
-        // 100000 ct / 5 Jahre, Julikauf: 10000, 20000 × 4 und als sechstes
-        // (über die Nutzungsdauer hinaus, 2025) 9999 ct bis auf 1 ct Rest.
+        // 100000 ct / 5 Jahre / 30 %, Julikauf: 10000, 20000 × 4 gebucht
+        // (kumulierter Eigenbeleg 27000 ct). Die Jahresrate bleibt 20000 ct
+        // und der Eigenbeleg 6000 ct — die Reihe läuft über die Nutzungsdauer
+        // hinaus weiter, bis die Eigenbelege die Kosten erreicht haben.
         $asset = $this->asset('Langzeit', 30, 2020, 5, '2020-07-15');
         foreach ([
             [10000, 90000], [20000, 70000], [20000, 50000], [20000, 30000], [20000, 10000],
@@ -67,12 +79,19 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
             $this->year($asset, 2020 + $index, $depreciation, Share::apply($depreciation, 30), $book);
         }
 
-        $this->assertSame(1, (new EaAssetCarryOver)->carryOver(2025, BrandRegistry::currentId()));
+        $carryOver = new EaAssetCarryOver;
+        $this->assertSame(1, $carryOver->carryOver(2025, BrandRegistry::currentId()));
         $row = $asset->years()->where('year', 2025)->firstOrFail();
-        $this->assertSame(9999, (int) $row->depreciation_cents);
-        $this->assertSame(1, (int) $row->book_value_cents);
-        $this->assertSame(3000, (int) $row->eigenbeleg_cents);
-        $this->assertSame(0, (new EaAssetCarryOver)->carryOver(2026, BrandRegistry::currentId()));
+        $this->assertSame(20000, (int) $row->depreciation_cents);
+        $this->assertSame(67000, (int) $row->book_value_cents);
+        $this->assertSame(6000, (int) $row->eigenbeleg_cents);
+
+        foreach (range(2026, 2037) as $targetYear) {
+            $this->assertSame(1, $carryOver->carryOver($targetYear, BrandRegistry::currentId()));
+        }
+        $this->assertSame(0, $carryOver->carryOver(2038, BrandRegistry::currentId()));
+        $this->assertSame(100000, (int) $asset->years()->sum('eigenbeleg_cents'));
+        $this->assertSame(0, (int) $asset->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
     public function test_a_disposed_private_asset_is_not_continued(): void
@@ -88,18 +107,29 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
 
     public function test_continuation_uses_the_business_share_even_for_a_very_small_share(): void
     {
-        // Julikauf 2024, Nutzungsdauer 2: 25000, 50000 und im dritten Jahr
-        // 24999 ct. Nur dieses dritte Jahr liegt jenseits der Nutzungsdauer.
+        // Julikauf 2024, Nutzungsdauer 2, Anteil 5 %: 25000 und 50000 ct
+        // gebucht (kumulierter Eigenbeleg 3750 ct). Die Jahresrate bleibt
+        // 50000 ct, der Eigenbeleg 2500 ct — die Laufzeit ist dynamisch
+        // `2 / 0,05` Jahre, also deutlich länger als die Nutzungsdauer.
         $asset = $this->asset('Kleinanteil', 5, 2024, 2, '2024-07-15');
         $this->year($asset, 2024, 25000, 1250, 75000);
         $this->year($asset, 2025, 50000, 2500, 25000);
 
-        $this->assertSame(1, (new EaAssetCarryOver)->carryOver(2026, BrandRegistry::currentId()));
+        $carryOver = new EaAssetCarryOver;
+        $this->assertSame(1, $carryOver->carryOver(2026, BrandRegistry::currentId()));
         $row = $asset->years()->where('year', 2026)->firstOrFail();
-        $this->assertSame(24999, (int) $row->depreciation_cents);
-        $this->assertSame(1250, (int) $row->eigenbeleg_cents);
+        $this->assertSame(50000, (int) $row->depreciation_cents);
+        $this->assertSame(2500, (int) $row->eigenbeleg_cents);
         $this->assertSame(5, (int) $row->usage_percent);
-        $this->assertSame(1, (int) $row->book_value_cents);
+        $this->assertSame(93750, (int) $row->book_value_cents);
+
+        // 38 weitere volle Jahre plus eine gekappte Schlusszeile (1250 ct).
+        foreach (range(2027, 2064) as $targetYear) {
+            $this->assertSame(1, $carryOver->carryOver($targetYear, BrandRegistry::currentId()));
+        }
+        $this->assertSame(0, $carryOver->carryOver(2065, BrandRegistry::currentId()));
+        $this->assertSame(100000, (int) $asset->years()->sum('eigenbeleg_cents'));
+        $this->assertSame(0, (int) $asset->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
     private function asset(
@@ -118,7 +148,7 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
             'cost_cents' => 100000,
             'useful_life_years' => $life,
             'business_share' => $businessShare,
-            'scope' => $businessShare < 50 ? 'nutzungseinlage' : 'business',
+            'scope' => $businessShare <= 50 ? 'nutzungseinlage' : 'business',
             'method' => 'linear',
         ]);
     }

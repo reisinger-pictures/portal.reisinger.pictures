@@ -2291,8 +2291,12 @@ msgid "Betriebliche AfA"
 msgstr "Betriebliche AfA"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
-msgstr "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+#~ msgid "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+#~ msgstr "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+msgstr "Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Betriebliche Ausgaben"
@@ -3605,8 +3609,12 @@ msgid "Der Betriebsanteil konnte nicht geändert werden."
 msgstr "Der Betriebsanteil konnte nicht geändert werden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
@@ -4675,20 +4683,24 @@ msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
 msgstr "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
-msgstr "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
-
-#: src/ui/management/ea/EaDepreciationPanel.tsx
-#~ msgid "Ein Betriebsanteil über 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
-#~ msgstr "Ein Betriebsanteil über 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
+#~ msgid "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
+#~ msgstr "Ein Betriebsanteil ab 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
-msgstr "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
+msgid "Ein Betriebsanteil über 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
+msgstr "Ein Betriebsanteil über 50 % gehört in das „Anlagenverzeichnis\". Übernehmen Sie die Eingaben in das betriebliche Verzeichnis."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#~ msgid "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
+#~ msgstr "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #~ msgid "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Güter\". Übernehmen Sie die Eingaben in das private Verzeichnis."
 #~ msgstr "Ein Betriebsanteil unter 50 % gehört in das Verzeichnis „Private Güter\". Übernehmen Sie die Eingaben in das private Verzeichnis."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Ein Betriebsanteil von höchstens 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
+msgstr "Ein Betriebsanteil von höchstens 50 % gehört in das Verzeichnis „Nutzungseinlagen\". Übernehmen Sie die Eingaben in das private Verzeichnis."
 
 #: src/ui/components/ErrorMessage.tsx
 #: src/ui/components/ManagementPageShell.tsx
@@ -6628,8 +6640,12 @@ msgid "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vol
 msgstr "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vollständigen Zahlungsdatensatz des Anbieters. Kartendaten werden ausschließlich auf der Seite von Mollie eingegeben und erreichen das Portal nicht. Die genannten Daten werden für die Zahlungsabwicklung, die Erkennung und Begrenzung automatisierter Kartentests und die Nachvollziehbarkeit von Transaktionen verarbeitet. Die jeweils zutreffende Rechtsgrundlage und die Aufbewahrung ergeben sich je nach Datenkategorie aus der geltenden Datenschutz- und Aufbewahrungsrichtlinie sowie den einschlägigen rechtlichen, steuerlichen und abrechnungsbezogenen Pflichten."
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
-msgid "Im Verzeichnis „Private Güter\" muss der Betriebsanteil unter 50 % liegen"
-msgstr "Im Verzeichnis „Private Güter\" muss der Betriebsanteil unter 50 % liegen"
+msgid "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
+msgstr "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
+
+#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#~ msgid "Im Verzeichnis „Private Güter\" muss der Betriebsanteil unter 50 % liegen"
+#~ msgstr "Im Verzeichnis „Private Güter\" muss der Betriebsanteil unter 50 % liegen"
 
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "Im Warenkorb"
@@ -8195,16 +8211,24 @@ msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Dow
 #~ msgstr "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
-msgstr "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
+#~ msgid "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
+#~ msgstr "Mit einem Betriebsanteil ab 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
-msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+msgid "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
+msgstr "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
+
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+#~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+#~ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Güter\"."
 #~ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Güter\"."
+
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+msgstr "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 msgid "Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss."

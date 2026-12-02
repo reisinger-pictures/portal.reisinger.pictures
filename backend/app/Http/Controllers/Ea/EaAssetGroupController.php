@@ -73,7 +73,7 @@ class EaAssetGroupController extends Controller
             // D-89: der geänderte Gruppenanteil überschreibt den eigenen
             // Anteil der Mitglieder — auch für den Scope. Der Guard oben
             // verhindert diese Änderung bereits bei gebuchten Jahren.
-            $scope = (int) $group->business_share < 50 ? 'nutzungseinlage' : 'business';
+            $scope = (int) $group->business_share <= 50 ? 'nutzungseinlage' : 'business';
             foreach ($group->assets as $member) {
                 $member->update(['scope' => $scope]);
                 // Gebuchte Jahre bleiben unberührt; nur offene Planzeilen
@@ -124,7 +124,7 @@ class EaAssetGroupController extends Controller
                 $old = EaAssetGroup::forCurrentBrand()->find($asset->ea_asset_group_id);
                 $asset->update([
                     'ea_asset_group_id' => null,
-                    'scope' => (int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business',
+                    'scope' => (int) $asset->business_share <= 50 ? 'nutzungseinlage' : 'business',
                 ]);
                 $this->service->restoreIndividualBookkeeping($asset);
                 if ($old !== null) {
@@ -136,7 +136,7 @@ class EaAssetGroupController extends Controller
             // Portal #57: der Gruppenanteil überschreibt Anteil und Verzeichnis.
             $asset->update([
                 'ea_asset_group_id' => $group->id,
-                'scope' => (int) $group->business_share < 50 ? 'nutzungseinlage' : 'business',
+                'scope' => (int) $group->business_share <= 50 ? 'nutzungseinlage' : 'business',
             ]);
             // D-89: der Plan eines später zugeordneten Guts muss denselben
             // Anteil verwenden wie die Gruppenbuchung (Entnahme/Eigenbeleg).
@@ -160,7 +160,7 @@ class EaAssetGroupController extends Controller
         DB::transaction(function () use ($group, $asset): void {
             $asset->update([
                 'ea_asset_group_id' => null,
-                'scope' => (int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business',
+                'scope' => (int) $asset->business_share <= 50 ? 'nutzungseinlage' : 'business',
             ]);
             // D-89: nur noch offene Jahre wechseln zurück auf den eigenen
             // Anteil — gebuchte Jahre bleiben in der ursprünglichen Aufteilung.
@@ -187,7 +187,7 @@ class EaAssetGroupController extends Controller
             foreach ($group->assets as $asset) {
                 $asset->update([
                     'ea_asset_group_id' => null,
-                    'scope' => (int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business',
+                    'scope' => (int) $asset->business_share <= 50 ? 'nutzungseinlage' : 'business',
                 ]);
                 $this->creationService->recalculateUnbookedPlanShares($asset);
                 $this->service->restoreIndividualBookkeeping($asset);

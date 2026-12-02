@@ -200,7 +200,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Private Güter / Nutzungseinlagen (0–45 % Betriebsanteil) as its own Verzeichnis (D-85), with its wide table and receipt column. The plain EA seed leaves this asset without an attached receipt; `ea-asset-beleg-vorschau-dialog` on the same route adds one to exercise the #214 filename button.',
+            note: 'Nutzungseinlagen (0–50 % Betriebsanteil, D-130) as its own Verzeichnis (D-85), with its wide table and receipt column. The plain EA seed leaves this asset without an attached receipt; `ea-asset-beleg-vorschau-dialog` on the same route adds one to exercise the #214 filename button.',
         },
         {
             name: 'ea-einstellungen',

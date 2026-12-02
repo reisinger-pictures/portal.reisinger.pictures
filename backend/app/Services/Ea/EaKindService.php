@@ -31,7 +31,7 @@ use JsonException;
  * zusätzlich `default_life_years` (ganze Jahre 2–99 oder null); der Wert ist
  * nur bei Ausgabenarten mit AfA-Kennzahl zulässig und belegt beim Anlegen
  * eines Anlageguts die Nutzungsdauer vor. Die Zusatz-Vorgaben können ihn
- * ausdrücklich mitbringen (Kameras 5, Objektive 8 Jahre, #236); die Zeilen
+ * ausdrücklich mitbringen (Kameras und Objektive je 5 Jahre, #288); die Zeilen
  * des gepinnten Artefakts lassen ihn leer.
  *
  * D-110: die gepinnten Namen werden erst in dieser Schicht bereinigt — ein
@@ -68,8 +68,8 @@ class EaKindService
      * `Leistungstausch` bleibt in beiden Richtungen `9040`, der
      * Betriebsanteil für alle drei Arten unverändert 60 %. #236 ergänzt
      * `Kameras` und `Objektive` mit KZ `9130`, ohne vorbelegten
-     * Betriebsanteil, aber mit einer Vorgabe-Nutzungsdauer von 5 bzw.
-     * 8 Jahren; das gepinnte Artefakt bleibt unverändert.
+     * Betriebsanteil, aber mit einer Vorgabe-Nutzungsdauer von je 5 Jahren
+     * (#288); das gepinnte Artefakt bleibt unverändert.
      *
      * @var list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years?: int|null}>
      */
@@ -80,7 +80,7 @@ class EaKindService
         ['type' => 'Nutzungseinlagen', 'e1a' => '9130', 'share_percent' => 60],
         ['type' => 'Leistungstausch', 'e1a' => '9040', 'share_percent' => 60],
         ['type' => 'Kameras', 'e1a' => '9130', 'share_percent' => null, 'default_life_years' => 5],
-        ['type' => 'Objektive', 'e1a' => '9130', 'share_percent' => null, 'default_life_years' => 8],
+        ['type' => 'Objektive', 'e1a' => '9130', 'share_percent' => null, 'default_life_years' => 5],
     ];
 
     /**

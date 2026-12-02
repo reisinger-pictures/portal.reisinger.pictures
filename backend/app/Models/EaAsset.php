@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Kosten in ganzen Cent, Nutzungsdauer in Jahren, Betriebsanteil als ganze
  * Prozentzahl (0–100, 5-%-Schritte) und daraus serverseitig abgeleitetes
- * `scope` (`business` ab 50 %, sonst `nutzungseinlage`). Die Methode ist linear oder degressiv;
+ * `scope` (`business` über 50 %, sonst `nutzungseinlage`; D-130). Die Methode ist linear oder degressiv;
  * ein Wechsel zur linearen AfA wird als Jahresplan (`ea_asset_years`)
  * festgehalten und ist nur einmal zulässig.
  *
