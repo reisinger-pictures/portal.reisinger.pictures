@@ -1061,7 +1061,7 @@ export default function ManagementEaView() {
                         <>
                             <div className="rounded-box border border-base-300 bg-base-100 p-5">
                                 <p className="opacity-70">
-                                    <Trans>Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht.</Trans>
+                                    <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil; bei genau 50 % kann das Gut in beiden Verzeichnissen geführt werden. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht.</Trans>
                                 </p>
                                 <a href={eaPdfAssetsUrl(year)} className="btn btn-outline btn-sm mt-3" download>
                                     <Trans>Anlagenverzeichnis als PDF</Trans>

@@ -12,6 +12,7 @@ import {
     detachEaAssetDocument,
     fetchEaComparison,
     simulateEaAssetShares,
+    switchEaAssetDirectory,
     switchEaAssetToLinear,
     updateEaAsset,
     useEaAssets,
@@ -58,6 +59,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         attachEaAssetDocument: vi.fn(),
         detachEaAssetDocument: vi.fn(),
         simulateEaAssetShares: vi.fn(),
+        switchEaAssetDirectory: vi.fn(),
     };
 });
 
@@ -182,6 +184,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(deleteEaAsset).mockReset();
         vi.mocked(bookEaAssetDepreciation).mockReset();
         vi.mocked(switchEaAssetToLinear).mockReset();
+        vi.mocked(switchEaAssetDirectory).mockReset();
         vi.mocked(attachEaAssetDocument).mockReset();
         vi.mocked(detachEaAssetDocument).mockReset();
         vi.mocked(carryOverEaAssets).mockReset();
@@ -1189,7 +1192,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const businessRow = desktopTable().getByText('Betrieb-Kamera').closest('tr') as HTMLElement;
         const businessInput = within(businessRow).getByTestId('ea-asset-share-input');
-        expect(businessInput).toHaveAttribute('min', '55');
+        // D-131/#289: genau 50 % liegt in beiden Verzeichnissen.
+        expect(businessInput).toHaveAttribute('min', '50');
         expect(businessInput).toHaveAttribute('max', '100');
         expect(businessInput).toHaveAttribute('step', '5');
 
@@ -1427,7 +1431,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const card = assetCards().getByRole('article');
         const input = within(card).getByTestId('ea-asset-share-input');
-        expect(input).toHaveAttribute('min', '55');
+        // D-131/#289: das betriebliche Band beginnt bei 50 %.
+        expect(input).toHaveAttribute('min', '50');
         expect(input).toHaveAttribute('max', '100');
         expect(input).toHaveAttribute('step', '5');
 
@@ -1436,7 +1441,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(input).toHaveAttribute('aria-invalid', 'true');
         expect(input).toHaveAttribute('aria-describedby', 'ea-asset-share-error-card-1');
         expect(within(card).getByTestId('ea-asset-share-error'))
-            .toHaveTextContent('55–100 % in 5-%-Schritten');
+            .toHaveTextContent('50–100 % in 5-%-Schritten');
 
         await user.clear(input);
         await user.type(input, '55');
@@ -1693,5 +1698,108 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('Anteil folgt der Anlagegruppe');
         expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
+    });
+
+    // D-131/#289: genau 50 % bietet den bewusst aufwendigen Wechselpfad.
+    it('erklärt den Verzeichniswechsel und verlangt eine Begründung mit zehn Zeichen', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Grenz-Gut', business_share: 50, scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Grenz-Gut').closest('tr') as HTMLElement;
+        await user.click(within(row).getByTestId('ea-asset-directory-switch-open'));
+
+        const dialog = screen.getByTestId('ea-directory-switch-dialog');
+        expect(dialog).toHaveAttribute('role', 'dialog');
+        expect(within(dialog).getByTestId('ea-directory-switch-explanation'))
+            .toHaveTextContent(/dokumentiert nur und bucht selbst nichts/);
+        expect(within(dialog).getByTestId('ea-directory-switch-explanation'))
+            .toHaveTextContent(/Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis/);
+
+        const reason = within(dialog).getByTestId('ea-directory-switch-reason');
+        const confirm = within(dialog).getByTestId('ea-directory-switch-confirm');
+        expect(reason).toHaveAttribute('required');
+        expect(reason).toHaveAttribute('minLength', '10');
+        expect(reason).toHaveAttribute('aria-describedby', 'ea-directory-switch-reason-hint');
+        expect(confirm).toBeDisabled();
+
+        await user.type(reason, 'zu kurz');
+        expect(confirm).toBeDisabled();
+        await user.type(reason, ' aber jetzt lang genug');
+        expect(confirm).toBeEnabled();
+        await user.click(confirm);
+
+        await waitFor(() => expect(switchEaAssetDirectory).toHaveBeenCalledWith(1, 'zu kurz aber jetzt lang genug'));
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/Verzeichniswechsel-Beleg/);
+    });
+
+    it('wechselt das Verzeichnis und aktualisiert beide Ansichten', async () => {
+        const user = userEvent.setup();
+        const mutate = vi.fn();
+        vi.mocked(useEaAssets).mockReturnValue({
+            data: {assets: [asset({id: 1, name: 'Grenz-Gut', business_share: 50, scope: 'nutzungseinlage'})]},
+            error: undefined,
+            isLoading: false,
+            mutate,
+        } as unknown as ReturnType<typeof useEaAssets>);
+        vi.mocked(switchEaAssetDirectory).mockResolvedValue({
+            asset: asset({id: 1, name: 'Grenz-Gut', business_share: 50, scope: 'business'}),
+            document: {
+                id: 12,
+                receipt_no: 'WECHSEL-2026-001',
+                original_name: 'Verzeichniswechsel-Beleg-2026-12.pdf',
+                sha256: 'abc',
+            },
+        });
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const row = desktopTable().getByText('Grenz-Gut').closest('tr') as HTMLElement;
+        await user.click(within(row).getByTestId('ea-asset-directory-switch-open'));
+        await user.type(screen.getByTestId('ea-directory-switch-reason'), 'Die Nutzung wechselt zum Betrieb.');
+        await user.click(screen.getByTestId('ea-directory-switch-confirm'));
+
+        await waitFor(() => expect(switchEaAssetDirectory).toHaveBeenCalledWith(1, 'Die Nutzung wechselt zum Betrieb.'));
+        expect(screen.queryByTestId('ea-directory-switch-dialog')).not.toBeInTheDocument();
+        expect(mutate).toHaveBeenCalled();
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent('WECHSEL-2026-001');
+    });
+
+    // D-131/#289: gebuchte Jahre bleiben byte-identisch, dürfen den Wechsel
+    // aber nicht sperren; nur Bearbeiten/Löschen sind bei Buchung gesperrt.
+    it('lässt den Wechsel auch bei gebuchten Jahren zu', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            id: 1,
+            name: 'Gebuchtes Grenz-Gut',
+            business_share: 50,
+            scope: 'business',
+            years: [plan({status: 'booked'})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Gebuchtes Grenz-Gut').closest('tr') as HTMLElement;
+        const switchButton = within(row).getByTestId('ea-asset-directory-switch-open');
+        expect(switchButton).toBeEnabled();
+        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        expect(within(row).getByRole('button', {name: 'Löschen'})).toBeDisabled();
+
+        await user.click(switchButton);
+        expect(screen.getByTestId('ea-directory-switch-dialog')).toBeVisible();
+        expect(screen.getByTestId('ea-directory-switch-explanation'))
+            .toHaveTextContent(/Bereits gebuchte Jahre bleiben unverändert/);
+    });
+
+    it('bietet den Wechsel nur bei genau 50 % und nicht für Gruppenmitglieder', () => {
+        setAssets(
+            asset({id: 1, name: 'Normales Gut', business_share: 25, scope: 'nutzungseinlage'}),
+            asset({id: 2, name: 'Gruppen-Gut', business_share: 50, scope: 'nutzungseinlage', ea_asset_group_id: 5}),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        expect(screen.queryByTestId('ea-asset-directory-switch-open')).not.toBeInTheDocument();
     });
 });

@@ -258,7 +258,7 @@ export interface EaAsset {
     degressive_rate: number | null;
     status: string;
     years: EaPlanYear[];
-    /** D-85/D-130: server-derived directory (`business` above 50 % business share). */
+    /** D-131/#289: server-derived directory; 50 % may live in either one. */
     scope?: 'business' | 'nutzungseinlage';
     /** D-85: receipts belong to the master and are never duplicated per year. */
     documents?: EaAssetDocument[];
@@ -366,6 +366,11 @@ export interface EaCreateAssetPayload {
     /** D-128: Grund und Boden hat keine AfA-Kategorie (`null`). */
     category: string | null;
     is_nutzungseinlage: boolean;
+    /**
+     * D-131/#289: only sent for a business share of exactly 50 %. For every
+     * other share the server derives the directory from the share.
+     */
+    scope?: 'business' | 'nutzungseinlage';
 }
 
 export function createEaAsset(payload: EaCreateAssetPayload): Promise<{asset: EaAsset}> {
@@ -1394,6 +1399,19 @@ export async function detachEaAssetDocument(id: number, documentId: number): Pro
 /** #34 P5.3: one-time, reasoned switch from degressive to linear. */
 export function switchEaAssetToLinear(id: number, year: number, reason: string): Promise<{asset: EaAsset}> {
     return apiMutate(`/api/management/ea/assets/${id}/switch-to-linear`, 'POST', {year, reason});
+}
+
+/**
+ * D-131/#289: explicit directory switch with a mandatory German reason. The
+ * documentation-only Verzeichniswechsel-Beleg is returned with the asset.
+ */
+export interface EaAssetDirectorySwitchResult {
+    asset: EaAsset;
+    document: EaAssetDocument;
+}
+
+export function switchEaAssetDirectory(id: number, reason: string): Promise<EaAssetDirectorySwitchResult> {
+    return apiMutate(`/api/management/ea/assets/${id}/switch-directory`, 'POST', {reason});
 }
 
 export type EaVatKz = '000' | '016' | '057' | '070' | '072' | '073' | '008' | '125' | 'zahllast';

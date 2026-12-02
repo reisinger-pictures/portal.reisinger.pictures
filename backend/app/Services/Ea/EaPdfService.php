@@ -214,6 +214,32 @@ final class EaPdfService
     }
 
     /**
+     * D-131/#289: Verzeichniswechsel-Beleg. Er dokumentiert ausschließlich den
+     * Wechsel — es wird keine Buchung und kein Betrag ausgewiesen. Die Angaben
+     * liegen bereits als deutsche Werte vor; hier passiert nur die Darstellung
+     * im PDF.
+     *
+     * @param  array{name: string, old_scope: string, new_scope: string, business_share: int, reason: string, receipt_no: string}  $data
+     */
+    public function verzeichniswechselBeleg(array $data): string
+    {
+        $html = $this->document('Verzeichniswechsel-Beleg '.(string) ($data['receipt_no'] ?? ''),
+            '<h1>Verzeichniswechsel-Beleg</h1>'
+            .$this->table(['Feld', 'Wert'], [
+                '<tr><td>Belegnummer</td><td>'.$this->text($data['receipt_no'] ?? '').'</td></tr>'
+                .'<tr><td>Anlagegut</td><td>'.$this->text($data['name'] ?? '').'</td></tr>'
+                .'<tr><td>Bisheriges Verzeichnis</td><td>'.$this->text($data['old_scope'] ?? '').'</td></tr>'
+                .'<tr><td>Neues Verzeichnis</td><td>'.$this->text($data['new_scope'] ?? '').'</td></tr>'
+                .'<tr><td>Betriebsanteil</td><td>'.$this->text((string) ($data['business_share'] ?? '')).' %</td></tr>'
+                .'<tr><td>Begründung</td><td>'.$this->text($data['reason'] ?? '').'</td></tr>',
+            ])
+            .'<p>Dieser Beleg dokumentiert nur und bucht selbst nichts. Die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis.</p>'
+        );
+
+        return $this->render($html);
+    }
+
+    /**
      * Berichtigung: eine Zeile je Audit-Änderung nach der Signatur des
      * Monatsberichts. Die Zeilen kommen gefiltert aus der brand-scoped
      * Audit-Auswertung; hier passiert nur die deutsche Darstellung.

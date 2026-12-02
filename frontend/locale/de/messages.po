@@ -211,6 +211,10 @@ msgstr "{name} wurde gelöscht."
 msgid "{name} wurde gespeichert."
 msgstr "{name} wurde gespeichert."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{name} wurde in {target} gewechselt. Der Verzeichniswechsel-Beleg {receipt} dokumentiert nur; die Buchung folgt dem Zielverzeichnis."
+msgstr "{name} wurde in {target} gewechselt. Der Verzeichniswechsel-Beleg {receipt} dokumentiert nur; die Buchung folgt dem Zielverzeichnis."
+
 #: src/ui/client/components/CartItemList.tsx
 msgid "{nextCount, plural, one {Noch # Bild} other {Noch # Bilder}} bis {nextLabel}"
 msgstr "{nextCount, plural, one {Noch # Bild} other {Noch # Bilder}} bis {nextLabel}"
@@ -555,6 +559,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 #: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
@@ -2297,12 +2302,16 @@ msgid "Betriebliche AfA"
 msgstr "Betriebliche AfA"
 
 #: src/ui/management/ManagementEaView.tsx
+msgid "Betriebliche Anlagen ab 50 % Betriebsanteil; bei genau 50 % kann das Gut in beiden Verzeichnissen geführt werden. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+msgstr "Betriebliche Anlagen ab 50 % Betriebsanteil; bei genau 50 % kann das Gut in beiden Verzeichnissen geführt werden. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+
+#: src/ui/management/ManagementEaView.tsx
 #~ msgid "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
 #~ msgstr "Betriebliche Anlagen ab 50 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
-msgstr "Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+#~ msgid "Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
+#~ msgstr "Betriebliche Anlagen ab 55 % Betriebsanteil. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Betriebliche Ausgaben"
@@ -3857,6 +3866,10 @@ msgstr "Der Upload funktioniert, aber der Import findet nichts, weil die Datei i
 msgid "Der Upload kam nicht an"
 msgstr "Der Upload kam nicht an"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
+msgstr "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
 msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
@@ -3872,6 +3885,14 @@ msgstr "Der Wareneingang konnte nicht geladen werden. Prüfen Sie Ihre Verbindun
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut."
 msgstr "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe."
+#~ msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
+msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Wechsel zur linearen AfA ist dauerhaft."
@@ -8246,6 +8267,10 @@ msgstr "Mindestbeitrag Pensionsversicherung GSVG (Neue Selbständige)"
 msgid "Mindestens 1 Bild"
 msgstr "Mindestens 1 Bild"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig."
+msgstr "Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig."
+
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Mindestens 2 Zeichen"
 msgstr "Mindestens 2 Zeichen"
@@ -8315,16 +8340,16 @@ msgid "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenver
 msgstr "Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-#~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
-#~ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #~ msgid "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Güter\"."
 #~ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Private Güter\"."
 
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
-msgstr "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+#~ msgid "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
+#~ msgstr "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 msgid "Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss."
@@ -12237,6 +12262,10 @@ msgstr "Verwendungszähler"
 msgid "Verwerfen"
 msgstr "Verwerfen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Verzeichnis wechseln"
+msgstr "Verzeichnis wechseln"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Verzeichnisstruktur steht auf „Kamera\" statt „Standard\""
 msgstr "Verzeichnisstruktur steht auf „Kamera\" statt „Standard\""
@@ -12443,6 +12472,10 @@ msgstr "Web & Social"
 #: src/ui/Impressum.tsx
 msgid "Website: [Domain]"
 msgstr "Website: [Domain]"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Wechsel bestätigen"
+msgstr "Wechsel bestätigen"
 
 #. placeholder {0}: asset.switch_hint.year
 #. placeholder {1}: cents(asset.switch_hint.advantage_cents)

@@ -233,12 +233,13 @@ export default function EaAssetCreateDialog({
     const rate = Number(rateInput);
     const rateValid = Number.isFinite(rate) && rate >= 1 && rate <= 30;
 
-    // The API derives the directory from the share (D-130): `<= 50` is a
-    // Nutzungseinlage, `> 50` is business. The form enforces the same boundary.
-    const shareFitsScope = shareValid && (scope === 'business' ? share > 50 : share <= 50);
+    // D-131/#289: below 50 % only Nutzungseinlagen, above 50 % only the
+    // business directory; exactly 50 % fits both and sends the tab's scope.
+    const shareFitsScope = shareValid && (scope === 'business' ? share >= 50 : share <= 50);
     const canCreate = isValid && shareFitsScope && lifeValid && buildingRateValid;
-    // D-93/D-128: degressive AfA only applies to movable new goods.
-    const degressiveAllowed = scope === 'business' && !isUsed && assetKind === 'movable';
+    // D-93/D-130: degressive AfA stays forbidden at exactly 50 %, even in the
+    // business directory, and only applies to movable new goods.
+    const degressiveAllowed = scope === 'business' && share !== 50 && !isUsed && assetKind === 'movable';
     // D-128: die AfA-Projektion (linear vs. degressiv über die Nutzungsdauer)
     // hat für Gebäude und Grund und Boden keine Aussage; sie wird nur nicht
     // gerendert. Die Vorschlagsabfrage bleibt für Gebäude aktiv, sonst bliebe
@@ -326,6 +327,8 @@ export default function EaAssetCreateDialog({
             degressive_rate: null,
             category: land ? null : category,
             is_nutzungseinlage: scope === 'nutzungseinlage',
+            // D-131/#289: the only case where the client chooses the directory.
+            ...(share === 50 ? {scope} : {}),
         };
     };
 
@@ -355,6 +358,9 @@ export default function EaAssetCreateDialog({
                     : (values.category.trim() === '' ? suggestedCategory : values.category.trim()),
                 is_nutzungseinlage: scope === 'nutzungseinlage',
                 is_used: values.isUsed,
+                // D-131/#289: sent only at exactly 50 %; every other share is
+                // derived by the server and a conflicting value is a 422.
+                ...(Number(values.businessShare) === 50 ? {scope} : {}),
             };
             await createEaAsset(payload);
             onCreated();

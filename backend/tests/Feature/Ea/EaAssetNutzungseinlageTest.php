@@ -37,7 +37,9 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
     public function test_a_private_investment_asset_is_listed_by_the_private_filter(): void
     {
         $token = $this->tokenFor();
-        $this->createAsset('Privat-Laptop', 'linear', true);
+        // D-131: ein privates Gut trägt einen Anteil im privaten Band; der
+        // Scope wird nicht mehr aus dem alten `is_nutzungseinlage`-Flag geraten.
+        $this->createAsset('Privat-Laptop', 'linear', true, 0);
         $this->createAsset('Firmen-Kamera', 'linear', false);
 
         $all = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');

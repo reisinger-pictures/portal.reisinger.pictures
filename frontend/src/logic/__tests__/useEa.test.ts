@@ -12,7 +12,7 @@ vi.mock('../../api', () => ({
 }));
 
 import { apiMutate } from '../../api';
-import { createEaInvoiceCorrection } from '../useEa';
+import { createEaInvoiceCorrection, switchEaAssetDirectory } from '../useEa';
 
 describe('createEaInvoiceCorrection', () => {
     beforeEach(() => {
@@ -52,5 +52,21 @@ describe('createEaInvoiceCorrection', () => {
             month: 5,
             day: 4,
         })).rejects.toThrow('Rechnung nicht gefunden.');
+    });
+});
+
+describe('switchEaAssetDirectory', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('posts the mandatory reason to the dedicated switch endpoint', async () => {
+        vi.mocked(apiMutate).mockResolvedValue({asset: {}, document: {}});
+
+        await switchEaAssetDirectory(17, 'Die Nutzung wechselt zum Betrieb.');
+
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/ea/assets/17/switch-directory', 'POST', {
+            reason: 'Die Nutzung wechselt zum Betrieb.',
+        });
     });
 });

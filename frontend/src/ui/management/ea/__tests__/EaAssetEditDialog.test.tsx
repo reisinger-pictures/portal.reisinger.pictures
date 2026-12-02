@@ -164,6 +164,32 @@ describe('EaAssetEditDialog (#84)', () => {
         })));
     });
 
+    // D-131/#289: genau 50 % darf in beiden Verzeichnissen liegen. Der
+    // Bearbeiten-Pfad sendet den bestehenden Scope, sonst lehnt der Server
+    // die Korrektur als Verzeichniswechsel ab.
+    it('sendet bei genau 50 % den gespeicherten Verzeichniswert', async () => {
+        const user = userEvent.setup();
+        const onSaved = vi.fn();
+        const onClose = vi.fn();
+        const grenzGut = asset({business_share: 50, scope: 'business'});
+        vi.mocked(updateEaAsset).mockResolvedValue({asset: grenzGut});
+        renderWithProviders(<EaAssetEditDialog asset={grenzGut} onClose={onClose} onSaved={onSaved}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        expect(within(dialog).queryByTestId('ea-edit-scope-hint')).not.toBeInTheDocument();
+        await user.clear(within(dialog).getByLabelText('Bezeichnung'));
+        await user.type(within(dialog).getByLabelText('Bezeichnung'), 'Grenz-Gut');
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            business_share: 50,
+            scope: 'business',
+            is_nutzungseinlage: false,
+        })));
+        expect(onSaved).toHaveBeenCalledWith(grenzGut);
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('speichert die Korrektur und übernimmt den neuen Betriebsanteil (#84)', async () => {
         const user = userEvent.setup();
         const onSaved = vi.fn();

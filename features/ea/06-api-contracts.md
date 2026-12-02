@@ -827,6 +827,22 @@ Betriebsanteil von 0 % (reines Privatgut im eigenen Verzeichnis) hat nichts zu
 entnehmen: dort entsteht keine Entnahme und deshalb auch keine
 `EUE-055`-Warnung.
 
+`POST /ea/assets` und `PUT /ea/assets/{id}` akzeptieren `scope`
+(`nullable|in:business,nutzungseinlage`) nur bei genau 50 % effektivem
+Betriebsanteil (D-131/#289). Bei jedem anderen Anteil leitet der Server den
+Verzeichniswert aus dem Anteil ab (`< 50` → `nutzungseinlage`, `> 50` →
+`business`) und lehnt einen widersprüchlichen clientseitigen Wert mit einer
+deutschen 422 ab; eine Anlagegruppe hat keinen eigenen Scope und bleibt bei 50 %
+eine Nutzungseinlage. Ohne `scope` bleibt 50 % eine Nutzungseinlage. Der
+Bearbeiten-Pfad sendet bei 50 % den gespeicherten Scope, damit das Gut in seinem
+Verzeichnis bleibt. Eine Anteilsänderung, die das Verzeichnis des gespeicherten
+Guts wechseln würde, wird mit einer deutschen 422 abgewiesen, die den
+Verzeichniswechsel-Beleg und die Begründung nennt. Altzeilen ohne Scope werden
+einmal aus dem Anteil normalisiert (`EaAsset::resolvedScope()`); der
+gespeicherte Scope entscheidet bei genau 50 % über Planart und Buchung: nur
+`nutzungseinlage` folgt dem D-130-Verbrauchsplan, `business` dem betrieblichen
+Festplan mit 1-ct-Erinnerungswert.
+
 `PUT /ea/assets/{id}` korrigiert ein noch nicht gebuchtes Anlagegut
 (`EaCreateAssetPayload`; `business_share` in 5-%-Schritten). Der Endpunkt
 schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
@@ -853,8 +869,8 @@ distinct IDs). `year` folgt derselben Buchungsjahr-Prüfung wie die Übersicht;
 jedes Gut ist brand-scoped, ein fremdes oder unbekanntes Gut wird mit 422
 abgelehnt, ohne Werte zu offenbaren. `business_share` gilt in 5-%-Schritten
 und nur innerhalb des Verzeichnisses des Guts (privat 0–50 %, betrieblich
-55–100 %; D-130); ein Wechsel zwischen den Verzeichnissen bleibt dem vollständigen
-Korrekturpfad vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre,
+50–100 %; D-131/#289); ein Wechsel zwischen den Verzeichnissen bleibt dem
+eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre,
 Gruppenmitglieder (der Gruppenanteil gilt), Güter ohne AfA-Zeile im gewählten
 Jahr und jeder Monat, in den das Gut schreibt, sobald er abgeschlossen oder
 signiert ist — der Anschaffungsmonat (auch im privaten Verzeichnis und bei
@@ -994,6 +1010,26 @@ Entscheidungszeitpunkt und nicht das Wechseljahr des Plans speichert.
 `switched_to_linear_at` und `switch_reason`. Ein Rückwechsel auf degressiv
 gibt es nicht: es existiert kein Schreibpfad, der `method` danach wieder auf
 `degressiv` setzt; ein zweiter Wechsel liefert 422 (EUE/DEG-013/014).
+
+`POST /ea/assets/{id}/switch-directory` (D-131/#289) nimmt ausschließlich
+`{reason: string, min:10, max:2000}` mit deutschen Validierungsmeldungen. Der
+Endpunkt ist nur für ein Einzelgut mit genau 50 % effektivem Anteil zulässig;
+ein Gruppenmitglied, ein anderer Anteil und ein abgeschlossener oder signierter
+Monat der betroffenen Entnahme bzw. des Kaufdatums werden mit 422 abgewiesen.
+Gebuchte Jahre sperren den Wechsel nicht. Der Stamm wird in der Transaktion
+gesperrt und neu gelesen; eine zwischenzeitliche Änderung des Verzeichnisses
+durch eine parallele Anfrage bricht mit 409 ab. Er antwortet mit
+`{asset, document}`. `document` ist ein verschlüsseltes `EaDocument` mit
+`receipt_no = WECHSEL-<Jahr>-<NNN>` aus dem eigenen Kreis `wechsel` und
+`original_name = Verzeichniswechsel-Beleg-<Jahr>-<MM>.pdf`, verknüpft über
+`ea_asset_documents`. Der Audit-Eintrag
+`verzeichniswechsel_beleg_created` enthält altes und neues Verzeichnis,
+Betriebsanteil, Begründung und Dokument-ID. Der Beleg bucht selbst nichts: es
+entsteht keine `ea_entries`-Zeile unter seiner Belegnummer. Gebuchte
+`ea_asset_years` und offene Zeilen mit vergebener Eigenbelegnummer bleiben
+byte-identisch; nur die übrigen offenen Zeilen werden für das Zielverzeichnis
+neu geplant, und die Entnahme folgt dem Zielverzeichnis (EUE-055). Vorhandene
+Belege und vergebene Nummern werden nicht umgenummert.
 
 `POST /ea/assets/{id}/book-depreciation` mit `{year}` erzeugt die
 Jahresabschlussbuchung über den bereits im AfA-Plan enthaltenen

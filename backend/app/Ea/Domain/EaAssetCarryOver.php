@@ -64,7 +64,9 @@ final class EaAssetCarryOver
 
         $fields = [
             'brand' => $brand,
-            'scope' => $asset->scope ?? ($effectiveShare <= 50 ? 'nutzungseinlage' : 'business'),
+            // D-131: bei genau 50 % ist der gespeicherte Verzeichniswert
+            // maßgeblich; eine Altzeile ohne Scope wird aus dem Anteil abgeleitet.
+            'scope' => $asset->resolvedScope(),
             'carry_over_from_year' => $targetYear - 1,
             'method' => $planRow['method'],
             'depreciation_cents' => $depreciationCents,
@@ -91,7 +93,7 @@ final class EaAssetCarryOver
         // D-85/EUE-055: der Eigenbeleg des privaten Verzeichnisses entsteht
         // automatisch mit der neuen Jahreszeile, ohne Benutzeraktion.
         if ($row->wasRecentlyCreated
-            && ($row->scope ?? $asset->scope) === 'nutzungseinlage'
+            && ($row->scope ?? $asset->resolvedScope()) === 'nutzungseinlage'
             && $asset->ea_asset_group_id === null) {
             $this->eigenbelegService->createForYear($asset, $row);
         }
@@ -150,9 +152,7 @@ final class EaAssetCarryOver
         // Eigenbelege fortgeschrieben. Der Plan beginnt direkt im Zieljahr;
         // ohne weitere Zeile ist die Reihe beendet.
         $effectiveShare = $asset->effectiveBusinessShare();
-        $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
-            || (bool) $asset->is_nutzungseinlage
-            || $effectiveShare <= 50;
+        $istNutzungseinlage = $asset->isNutzungseinlage();
 
         // D-130: nur mit einem Anteil > 0 % gibt es Eigenbelege, die der Plan
         // verbraucht. Bei 0 % bleibt der endliche Festplan wie beim Betriebsgut

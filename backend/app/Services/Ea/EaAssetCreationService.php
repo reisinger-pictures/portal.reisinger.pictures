@@ -85,9 +85,10 @@ final class EaAssetCreationService
         // `method=degressive` und auch als Gruppenmitglied mit effektiv
         // privatem Anteil. Gebuchte Jahre werden nicht umgeschrieben.
         $effectiveShare = $asset->effectiveBusinessShare();
-        $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
-            || (bool) $asset->is_nutzungseinlage
-            || $effectiveShare <= 50;
+        // D-131/#289: bei genau 50 % entscheidet der gespeicherte Verzeichnis-
+        // wert, nicht der Anteil. Nur Nutzungseinlagen laufen bis zum Verbrauch
+        // der kumulierten Eigenbelege.
+        $istNutzungseinlage = $asset->isNutzungseinlage();
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
         // #226: bereits vorhandene Zeilen (gebuchte Jahre, Eigenbelege) sind
@@ -146,7 +147,7 @@ final class EaAssetCreationService
                 'brand' => $asset->brand,
                 'ea_asset_id' => $asset->id,
                 'year' => $year,
-                'scope' => $asset->scope,
+                'scope' => $asset->resolvedScope(),
                 'method' => $row['method'],
                 'depreciation_cents' => $row['depreciation_cents'],
                 'book_value_cents' => $row['book_value_cents'],
@@ -170,7 +171,7 @@ final class EaAssetCreationService
 
             // D-85/EUE-055: im privaten Verzeichnis entsteht der Eigenbeleg
             // automatisch mit dem Plan — ohne Benutzeraktion und ohne Buchung.
-            if ($asset->scope === 'nutzungseinlage' && $asset->ea_asset_group_id === null) {
+            if ($asset->isNutzungseinlage() && $asset->ea_asset_group_id === null) {
                 $this->eigenbelegService->createForYear($asset, $yearRow);
             }
         }
@@ -228,9 +229,10 @@ final class EaAssetCreationService
     public function convertUnbookedPlanToLinear(EaAsset $asset): int
     {
         $effectiveShare = $asset->effectiveBusinessShare();
-        $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
-            || (bool) $asset->is_nutzungseinlage
-            || $effectiveShare <= 50;
+        // D-131/#289: bei genau 50 % entscheidet der gespeicherte Verzeichnis-
+        // wert, nicht der Anteil. Nur Nutzungseinlagen laufen bis zum Verbrauch
+        // der kumulierten Eigenbelege.
+        $istNutzungseinlage = $asset->isNutzungseinlage();
 
         if (! $istNutzungseinlage || $asset->method !== DepreciationCalculator::METHOD_DEGRESSIVE) {
             return 0;
@@ -359,9 +361,9 @@ final class EaAssetCreationService
             abort(422, 'Der Betriebsanteil muss zwischen 50 % und 100 % in 5-%-Schritten liegen.');
         }
 
-        // D-130/D-93: EUE-054 lässt 50 % als Mindestanteil zu, aber genau 50 %
-        // ist seit der Grenzverschiebung eine Nutzungseinlage und damit immer
-        // linear — degressiv wird ausdrücklich abgelehnt.
+        // D-93/D-130/D-131: genau 50 % ist degressiv ausdrücklich unzulässig —
+        // auch wenn das Gut im betrieblichen Verzeichnis liegt. Die Grenze gilt
+        // hier für den Anteil, nicht für die Planart des Verzeichnisses.
         if ((int) $data['business_share'] <= 50) {
             abort(422, 'Degressive AfA ist für eine Nutzungseinlage mit einem Betriebsanteil bis 50 % nicht zulässig.');
         }

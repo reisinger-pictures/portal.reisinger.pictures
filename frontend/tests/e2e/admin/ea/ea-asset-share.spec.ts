@@ -102,10 +102,10 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         await expect(panel.getByTestId('ea-carry-over'))
             .toHaveAttribute('aria-describedby', 'ea-carry-over-hint');
 
-        // D-130: genau 50 % ist eine Nutzungseinlage; das betriebliche
-        // Verzeichnis beginnt bei 55 % (Schritte von 5 %).
+        // D-131/#289: genau 50 % liegt in beiden Verzeichnissen; das
+        // betriebliche Band beginnt bei 50 % (Schritte von 5 %).
         const input = row.getByTestId('ea-asset-share-input');
-        await expect(input).toHaveAttribute('min', '55');
+        await expect(input).toHaveAttribute('min', '50');
         await expect(input).toHaveAttribute('max', '100');
         await input.fill('55');
         await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');

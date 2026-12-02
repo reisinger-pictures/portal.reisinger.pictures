@@ -85,7 +85,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->assertSame(1, EaEntry::forCurrentBrand()->count());
     }
 
-    public function test_updating_a_mixed_asset_to_zero_share_moves_it_into_the_private_directory(): void
+    public function test_updating_a_mixed_asset_across_the_directory_is_refused_without_writing(): void
     {
         $asset = $this->createAsset([
             'name' => 'Korrektur-Kamera',
@@ -95,7 +95,11 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
 
         $this->assertSame('business', $asset->scope);
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+        $yearsBefore = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->orderBy('year')->get()->toArray();
 
+        // D-131/#289: eine Anteilsänderung, die das Verzeichnis wechseln würde,
+        // gehört nicht in den Bearbeitungspfad. Der Wechsel verlangt einen
+        // Verzeichniswechsel-Beleg mit Begründung.
         $response = $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$asset->id,
             $this->payload([
@@ -105,35 +109,17 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             ]),
         );
 
-        $response->assertOk();
-        $response->assertJsonPath('asset.id', $asset->id);
-        $response->assertJsonPath('asset.scope', 'nutzungseinlage');
-        $response->assertJsonPath('asset.business_share', 0);
+        $response->assertUnprocessable();
+        $this->assertStringContainsString('Verzeichniswechsel-Beleg', (string) $response->json('error'));
+        $this->assertStringContainsString('Begründung', (string) $response->json('error'));
 
         $fresh = $asset->refresh();
-        $this->assertSame('nutzungseinlage', $fresh->scope);
-        $this->assertSame(0, (int) $fresh->business_share);
+        $this->assertSame('business', $fresh->scope);
+        $this->assertSame(55, (int) $fresh->business_share);
+        $this->assertSame($yearsBefore, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->orderBy('year')->get()->toArray());
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
 
-        // Der offene Plan folgt dem korrigierten Anteil; der Eigenbeleg
-        // entsteht für jedes Jahr genau einmal.
-        $years = EaAssetYear::forCurrentBrand()
-            ->where('ea_asset_id', $asset->id)
-            ->orderBy('year')
-            ->get();
-        $this->assertCount(3, $years);
-        $this->assertSame(3, $years->pluck('year')->unique()->count());
-
-        foreach ($years as $year) {
-            $this->assertSame('nutzungseinlage', $year->scope);
-            $this->assertSame(100, (int) $year->private_use_percent);
-            $this->assertSame(0, (int) $year->business_use_cents);
-            $this->assertSame(sprintf('EB-%d-001', $year->year), $year->eigenbeleg_no);
-        }
-
-        // Die alte Einnahme gehört nicht in das private Verzeichnis.
-        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
-
-        $this->assertDatabaseHas('ea_audit_logs', [
+        $this->assertDatabaseMissing('ea_audit_logs', [
             'action' => 'updated',
             'subject_type' => 'ea_asset',
             'subject_id' => $asset->id,

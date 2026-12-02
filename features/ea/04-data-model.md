@@ -23,7 +23,7 @@
 | `ea_customers` | Kunden | Name, Brand; Löschen nur Archivieren |
 | `ea_projects` | Projekte | Name, Brand, aktiv/archiviert |
 | `ea_entries` | Buchungen (Einnahme/Ausgabe) | Jahr 2026, Monat 1–12, Richtung, Art, Betrag in Cent, Betriebsanteil in 5-%-Schritten, Belegnummer, optionale externe ID der Rechnungsübernahme |
-| `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil ≥ 50 %, AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
+| `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil 0–100 % in 5-%-Schritten (bei genau 50 % wählbarer Scope, D-131), AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
 | `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
 | `ea_travel_trips` | gespeicherte Reisezeilen (D-83a, #285) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Nächte, Geschäftstage/-nächte, Tag-/Nachtplan als JSON, abgeleiteter Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
@@ -280,13 +280,46 @@ bereits die jahresbezogene Zeile und trägt nach der Migration `scope`
 (`business`|`nutzungseinlage`, 16) und `carry_over_from_year` (integer, nullable).
 `ea_assets` erhält zusätzlich `scope` (16, nullable), serverseitig aus dem
 ganzzahligen `business_share` abgeleitet: `≤ 50` → `nutzungseinlage`, `> 50`
-→ `business` (D-130; die frühere Grenze `< 50` ist überholt). Die bisherige
+→ `business` (D-130; die frühere Grenze `< 50` ist überholt; D-131 erlaubt
+zusätzlich `business` bei genau 50 %). Die bisherige
 Validierung auf `50…100` wird auf `0…100` in
 5-%-Schritten erweitert; damit ist die bisher nicht speicherbare Konstellation
 unter 50 % darstellbar und landet im gesonderten **privaten** Verzeichnis (D-85,
 bewusste Abweichung von EUE-054 — das gepinnte Artefakt bleibt unverändert).
 `is_nutzungseinlage` bleibt als Flag erhalten (V084 hat die Spalte umbenannt),
 ist aber nicht mehr die Quelle der Einordnung.
+
+### Datenvertrag D-131 (#289) — Verzeichniswechsel ohne Schemaänderung
+
+`ea_assets.scope` bleibt der maßgebliche Verzeichniswert; die Bänder sind
+`nutzungseinlage` 0–50 % und `business` 50–100 % in 5-%-Schritten. Genau 50 %
+darf in beiden Verzeichnissen liegen, ein Gruppenmitglied bleibt dort immer
+`nutzungseinlage`. Der Client übermittelt `scope` nur bei genau 50 % (Anlegen:
+aktiver Tab; Bearbeiten: gespeicherter Wert); bei jedem anderen Anteil leitet
+der Server den Wert aus dem effektiven Anteil ab und lehnt einen
+widersprüchlichen Wert mit einer deutschen 422 ab. Eine Anteilsänderung im
+Bearbeitungspfad, die das Verzeichnis wechseln würde, wird ebenfalls
+abgewiesen. `EaAsset::resolvedScope()` normalisiert Altzeilen ohne Scope einmal
+aus dem Anteil; `isNutzungseinlage()` ist die einzige Entscheidungsquelle für
+Planart, Eigenbeleg und Entnahme eines Einzelguts. Bei genau 50 % ist der
+gespeicherte Scope maßgeblich: nur `nutzungseinlage` läuft nach D-130 bis zum
+Verbrauch der Eigenbelege, `business` erhält den betrieblichen Festplan mit
+1-ct-Erinnerungswert. Gruppenregeln (D-89, 50 % → privat) bleiben unverändert.
+
+`POST /ea/assets/{id}/switch-directory` schreibt nur Stamm (`scope`,
+`is_nutzungseinlage`) und den offenen Plan: gebuchte und Beleg-tragende
+`ea_asset_years`-Zeilen bleiben byte-identisch; nur offene Zeilen werden für das
+Zielverzeichnis neu erzeugt. Der Stamm wird in der Transaktion gesperrt und
+neu gelesen; hat eine parallele Anfrage den Scope inzwischen geändert, bricht
+der Wechsel mit 409 ab und es entsteht kein zweiter Beleg. Der
+Verzeichniswechsel-Beleg ist ein
+verschlüsseltes `EaDocument` mit `receipt_no = WECHSEL-<Jahr>-<NNN>` aus dem
+Kreis `wechsel`, deutschem `original_name` `Verzeichniswechsel-Beleg-<Jahr>-<MM>.pdf`
+und einer Pivot-Zeile in `ea_asset_documents`; die Audit-Aktion
+`verzeichniswechsel_beleg_created` trägt altes und neues Verzeichnis,
+Betriebsanteil, Begründung und Dokument-ID. Der Beleg erzeugt keine
+`ea_entries` und keine neue Spalte; vorhandene Belegnummern werden nicht
+umgenummert.
 
 Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt, ersetzt
 die steuerlich absetzbare AfA-Buchung aber durch einen **Eigenbeleg**: Er

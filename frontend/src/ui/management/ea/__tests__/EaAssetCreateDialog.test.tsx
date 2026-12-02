@@ -677,4 +677,47 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             method: 'linear',
         })));
     });
+
+    // D-131/#289: genau 50 % ist die einzige freie Wahl. Das Formular sendet
+    // den Scope des aktiven Tabs und bietet keinen Scope-Schalter an.
+    it.each(['business', 'nutzungseinlage'] as const)(
+        'sendet bei 50 % den Scope des Tabs %s',
+        async (scope) => {
+            const user = userEvent.setup();
+            renderDialog({scope});
+
+            const dialog = screen.getByTestId('ea-asset-create-dialog');
+            await fillIdentity(user);
+            const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+            await user.clear(share);
+            await user.type(share, '50');
+            await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+
+            const button = within(dialog).getByRole('button', {name: 'Linear anlegen'});
+            await waitFor(() => expect(button).toBeEnabled());
+            await user.click(button);
+
+            await waitFor(() => expect(createEaAsset).toHaveBeenCalledTimes(1));
+            expect(vi.mocked(createEaAsset).mock.calls[0][0]).toMatchObject({
+                business_share: 50,
+                scope,
+            });
+            expect(within(dialog).queryByLabelText('Verzeichnis')).not.toBeInTheDocument();
+            // D-93/D-130: degressiv bleibt bei genau 50 % verboten.
+            expect(within(dialog).queryByRole('button', {name: 'Degressiv anlegen'})).not.toBeInTheDocument();
+        },
+    );
+
+    it('sendet bei anderen Anteilen keinen Scope', async () => {
+        const user = userEvent.setup();
+        renderDialog({scope: 'business'});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(createEaAsset).mock.calls[0][0]).not.toHaveProperty('scope');
+    });
 });

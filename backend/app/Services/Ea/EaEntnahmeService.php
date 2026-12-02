@@ -48,7 +48,7 @@ final class EaEntnahmeService
         // dokumentiert ausschließlich der Eigenbeleg die Anschaffung (D-85);
         // ein 0-%-Anteil bedeutet denselben Fall. Gemischte Güter (50–95 %)
         // behalten das EUE-055-Verhalten unverändert.
-        if ($asset->scope === 'nutzungseinlage' || (int) $asset->business_share === 0) {
+        if ($asset->isNutzungseinlage() || (int) $asset->business_share === 0) {
             return null;
         }
 

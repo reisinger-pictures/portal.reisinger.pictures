@@ -209,9 +209,17 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     // #99: Fehler erst nach Berühren/Verlassen oder einem Submit-Versuch.
     const showError = (field: keyof EditFormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
-    const movesToPrivate = Number.isFinite(share) && share <= 50;
-    const currentlyPrivate = asset.scope === 'nutzungseinlage'
-        || (asset.scope === undefined && asset.is_nutzungseinlage === true);
+    // D-131/#289: bei genau 50 % bleibt das gespeicherte Verzeichnis erhalten
+    // (der Client sendet es), bei jedem anderen Anteil folgt es dem Anteil.
+    const currentScope: 'business' | 'nutzungseinlage' =
+        asset.scope === 'business' || asset.scope === 'nutzungseinlage'
+            ? asset.scope
+            : asset.is_nutzungseinlage === true ? 'nutzungseinlage' : 'business';
+    const targetScope: 'business' | 'nutzungseinlage' = !Number.isFinite(share)
+        ? currentScope
+        : share === 50 ? currentScope : share <= 50 ? 'nutzungseinlage' : 'business';
+    const movesToPrivate = targetScope === 'nutzungseinlage';
+    const currentlyPrivate = currentScope === 'nutzungseinlage';
     const buildingRateLabel = buildingRateInput === '150' ? '1,5' : '2,5';
     const methodLabel = isLand
         ? 'keine AfA (Grund und Boden)'
@@ -241,12 +249,20 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     ? Math.round(Number(values.degressiveRate) * 100)
                     : null,
                 category: isLand ? null : values.category.trim(),
-                is_nutzungseinlage: Number(values.businessShare) <= 50,
+                is_nutzungseinlage: targetScope === 'nutzungseinlage',
+                // D-131/#289: genau 50 % darf in beiden Verzeichnissen liegen;
+                // nur dort übermittelt der Client den bestehenden Scope.
+                ...(Number(values.businessShare) === 50 ? {scope: currentScope} : {}),
             });
             onSaved(result.asset);
             onClose();
-        } catch {
-            setSaveError(t`Das Anlagegut konnte nicht gespeichert werden. Gebuchte Jahre bleiben unverändert.`);
+        } catch (error) {
+            // D-131/#289: der 422-Grund nennt den Verzeichniswechsel-Beleg und
+            // die Begründung. Diesen Text nicht durch eine allgemeine Meldung
+            // ersetzen — nur er sagt, was der Nutzer als Nächstes tun kann.
+            setSaveError(error instanceof Error && error.message !== ''
+                ? error.message
+                : t`Das Anlagegut konnte nicht gespeichert werden. Gebuchte Jahre bleiben unverändert.`);
         } finally {
             setIsSaving(false);
         }
@@ -386,7 +402,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 {movesToPrivate !== currentlyPrivate && (
                     <p className="alert alert-warning mt-3" role="status" data-testid="ea-edit-scope-hint">
                         {movesToPrivate ? (
-                            <Trans>Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen".</Trans>
+                            <Trans>Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen".</Trans>
                         ) : (
                             <Trans>Mit einem Betriebsanteil über 50 % wechselt das Gut in das „Anlagenverzeichnis".</Trans>
                         )}

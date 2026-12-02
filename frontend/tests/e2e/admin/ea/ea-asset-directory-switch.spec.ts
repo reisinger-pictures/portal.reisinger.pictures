@@ -1,0 +1,113 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * D-131/#289: genau 50 % darf in beiden Verzeichnissen liegen. Der Wechsel
+ * läuft über eine ausdrückliche Aktion mit Pflichtbegründung und erzeugt einen
+ * documentation-only Verzeichniswechsel-Beleg.
+ *
+ * Navigation ist SPA-only; alle Locators sind auf <main> und das Panel begrenzt
+ * (D-10). Playwright läuft auf dem Entwicklungsrechner nicht (RAM-Policy); die
+ * CI ist das Gate für diese Spec.
+ */
+test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = { email: '', password: '' };
+
+    test.beforeEach(async ({ request }) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    const year = 2026;
+
+    async function login(page: Page) {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function openAssets(page: Page, tab: 'Anlagenverzeichnis' | 'Nutzungseinlagen'): Promise<Locator> {
+        const sidebar = new SidebarHelper(page);
+        await sidebar.navigateTo('EA Rechnung');
+        await page.getByRole('tab', { name: tab, exact: true }).click();
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { name: tab, exact: true })).toBeVisible();
+        return main;
+    }
+
+    function visibleAsset(panel: Locator, name: string): Locator {
+        return panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+    }
+
+    test('wechselt bei 50 % mit Begründung und aktualisiert beide Verzeichnisse', { tag: ['@feature:ea-asset-directory-switch', '@regression'] }, async ({ page }) => {
+        const headers = await login(page);
+        const name = `D131-Wechsel-${Date.now()}`;
+        const created = await page.request.post('/api/management/ea/assets', {
+            headers,
+            data: {
+                name,
+                supplier: 'Lieferant',
+                purchase_date: `${year}-01-15`,
+                cost_cents: 240000,
+                useful_life_years: 3,
+                business_share: 50,
+                scope: 'business',
+                method: 'linear',
+            },
+        });
+        expect(created.status(), await created.text()).toBe(201);
+        const assetId = ((await created.json()) as { asset: { id: number; scope: string } }).asset.id;
+
+        const main = await openAssets(page, 'Anlagenverzeichnis');
+        const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+        const row = visibleAsset(panel, name);
+        await expect(row).toBeVisible({ timeout: 20_000 });
+
+        await row.getByTestId('ea-asset-directory-switch-open').click();
+        const dialog = main.getByTestId('ea-directory-switch-dialog');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByTestId('ea-directory-switch-explanation'))
+            .toContainText('dokumentiert nur und bucht selbst nichts');
+        const reason = dialog.getByTestId('ea-directory-switch-reason');
+        const confirm = dialog.getByTestId('ea-directory-switch-confirm');
+        await expect(confirm).toBeDisabled();
+
+        await reason.fill('zu kurz');
+        await expect(confirm).toBeDisabled();
+        const switchResponse = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().endsWith(`/api/management/ea/assets/${assetId}/switch-directory`)
+            && response.status() === 200);
+        await reason.fill('Die Nutzung wechselt dauerhaft in den Betrieb.');
+        await confirm.click();
+        expect((await switchResponse).ok()).toBe(true);
+
+        const body = await (await switchResponse).json() as {
+            asset: { scope: string };
+            document: { receipt_no: string; original_name: string };
+        };
+        expect(body.asset.scope).toBe('nutzungseinlage');
+        expect(body.document.receipt_no).toMatch(/^WECHSEL-2026-\d{3}$/);
+        expect(body.document.original_name).toMatch(/^Verzeichniswechsel-Beleg-2026-\d{2}\.pdf$/);
+        await expect(panel.getByRole('status').filter({ hasText: body.document.receipt_no })).toBeVisible();
+        await expect(dialog).toHaveCount(0);
+
+        // Ein Mutate aktualisiert beide Tabs: das Gut erscheint jetzt in den
+        // Nutzungseinlagen und nicht mehr im Anlagenverzeichnis.
+        await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
+        const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
+        await expect(main.getByRole('heading', { name: 'Nutzungseinlagen', exact: true })).toBeVisible();
+        await expect(visibleAsset(privatePanel, name)).toContainText('Verzeichnis wechseln');
+
+        const list = await page.request.get('/api/management/ea/assets', { headers });
+        const assets = (await list.json()) as { assets: Array<{ id: number; scope: string }> };
+        expect(assets.assets.find((candidate) => candidate.id === assetId)?.scope).toBe('nutzungseinlage');
+    });
+});

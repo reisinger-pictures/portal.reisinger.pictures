@@ -14,8 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * EAR · Anlagegut (EUE-049 … EUE-061, DEG-001 … DEG-015).
  *
  * Kosten in ganzen Cent, Nutzungsdauer in Jahren, Betriebsanteil als ganze
- * Prozentzahl (0–100, 5-%-Schritte) und daraus serverseitig abgeleitetes
- * `scope` (`business` über 50 %, sonst `nutzungseinlage`; D-130). Die Methode ist linear oder degressiv;
+ * Prozentzahl (0–100, 5-%-Schritte) und der Verzeichniswert `scope`: über 50 %
+ * `business`, unter 50 % `nutzungseinlage`, bei genau 50 % einer von beiden
+ * (D-131/#289; der Client übermittelt ihn nur an der 50-%-Grenze). Altzeilen
+ * ohne Scope werden aus dem Anteil abgeleitet (D-130). Die Methode ist linear oder degressiv;
  * ein Wechsel zur linearen AfA wird als Jahresplan (`ea_asset_years`)
  * festgehalten und ist nur einmal zulässig.
  *
@@ -93,6 +95,27 @@ class EaAsset extends Model
         $group = EaAssetGroup::forCurrentBrand()->find($this->ea_asset_group_id);
 
         return $group === null ? (int) $this->business_share : (int) $group->business_share;
+    }
+
+    /**
+     * D-131/#289: der gespeicherte Verzeichniswert ist bei genau 50 %
+     * maßgeblich, auch wenn der Anteil allein eine Nutzungseinlage ergäbe.
+     * Eine Altzeile ohne Scope wird aus dem effektiven Anteil abgeleitet
+     * (≤ 50 % → `nutzungseinlage`). Gruppenmitglieder tragen den vom
+     * Gruppenanteil abgeleiteten Wert (D-89).
+     */
+    public function resolvedScope(): string
+    {
+        if ($this->scope === 'business' || $this->scope === 'nutzungseinlage') {
+            return $this->scope;
+        }
+
+        return $this->effectiveBusinessShare() <= 50 ? 'nutzungseinlage' : 'business';
+    }
+
+    public function isNutzungseinlage(): bool
+    {
+        return $this->resolvedScope() === 'nutzungseinlage';
     }
 
     /**

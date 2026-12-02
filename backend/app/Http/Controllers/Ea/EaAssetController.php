@@ -26,15 +26,20 @@ use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthLockService;
+use App\Services\Ea\EaNumberSequenceService;
+use App\Services\Ea\EaPdfService;
+use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * EAR · Anlagegüter und AfA (EUE-049 … EUE-061, DEG-001 … DEG-015).
@@ -58,12 +63,33 @@ class EaAssetController extends Controller
      */
     private const MONTH_LOCK_MESSAGE = 'Der Monat ist abgeschlossen oder signiert; in diesem Monat darf die automatische Entnahme des Anlageguts nicht neu angelegt, geändert oder gelöscht werden.';
 
+    /** D-131/#289: der Verzeichniswechsel ist bewusst der einzige Wechselpfad. */
+    private const SCOPE_CHANGE_MESSAGE = 'Eine Änderung, die das Anlagegut in das andere Verzeichnis stellen würde, ist über „Bearbeiten" nicht zulässig. Nutzen Sie „Verzeichnis wechseln" mit einem Verzeichniswechsel-Beleg und einer Begründung.';
+
+    private const SCOPE_CONFLICT_MESSAGE = 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.';
+
+    private const SWITCH_GROUP_MESSAGE = 'Ein Gruppenmitglied kann das Verzeichnis nicht einzeln wechseln; der Gruppenanteil ist maßgeblich.';
+
+    private const SWITCH_SHARE_MESSAGE = 'Ein Verzeichniswechsel ist nur bei einem effektiven Betriebsanteil von genau 50 % zulässig.';
+
+    private const SWITCH_CONCURRENT_MESSAGE = 'Das Verzeichnis dieses Anlageguts wurde zwischenzeitlich geändert. Bitte laden Sie die Ansicht neu und prüfen Sie den aktuellen Verzeichniswert.';
+
+    private const SWITCH_REASON_MESSAGES = [
+        'reason.required' => 'Bitte eine Begründung für den Verzeichniswechsel angeben.',
+        'reason.string' => 'Die Begründung muss ein Text sein.',
+        'reason.min' => 'Die Begründung muss mindestens 10 Zeichen lang sein.',
+        'reason.max' => 'Die Begründung darf höchstens 2000 Zeichen lang sein.',
+    ];
+
     public function __construct(
         private readonly EaAssetEigenbelegService $eigenbelegService,
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
         private readonly EaAssetCreationService $creationService,
         private readonly EaKindService $kindService,
+        private readonly EaPdfService $pdf = new EaPdfService,
+        private readonly BoundFileEncryption $encryption = new BoundFileEncryption,
+        private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
     ) {}
 
@@ -95,9 +121,10 @@ class EaAssetController extends Controller
     {
         $data = $this->validateAsset($request);
         $data['brand'] = BrandRegistry::currentId();
-        // D-85: die Einordnung ist serverseitig aus dem ganze-Prozent-Anteil
-        // abgeleitet; ein Client kann `scope` nicht setzen (prohibited).
-        // Portal #57: in einer Gruppe überschreibt der Gruppenanteil den des Guts.
+        // D-131/#289: der Client übermittelt `scope` nur bei genau 50 %;
+        // jeder andere Anteil wird serverseitig aus dem ganze-Prozent-Anteil
+        // abgeleitet. Portal #57: in einer Gruppe überschreibt der Gruppenanteil
+        // den des Guts (D-89: eine Gruppe bleibt bei 50 % eine Nutzungseinlage).
         $groupId = isset($data['ea_asset_group_id']) ? (int) $data['ea_asset_group_id'] : null;
         $group = $groupId === null ? null : EaAssetGroup::forCurrentBrand()->findOrFail($groupId);
         // D-89 fail closed: auch das Anlegen eines Guts in eine Gruppe ändert
@@ -106,7 +133,13 @@ class EaAssetController extends Controller
             return response()->json(['error' => EaAssetGroupService::BOOKED_GROUP_MESSAGE], 422);
         }
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
-        $data['scope'] = $effectiveShare <= 50 ? 'nutzungseinlage' : 'business';
+        $requestedScope = isset($data['scope']) ? (string) $data['scope'] : null;
+        $scope = $this->deriveScope($effectiveShare, $requestedScope, $group !== null);
+        if ($requestedScope !== null && $requestedScope !== $scope) {
+            return response()->json(['error' => self::SCOPE_CONFLICT_MESSAGE], 422);
+        }
+        $data['scope'] = $scope;
+        $data['is_nutzungseinlage'] = $scope === 'nutzungseinlage';
 
         // Portal #91: auch das Anlegen darf nicht in einen abgeschlossenen
         // oder signierten Monat buchen. Die Zielmonate hängen vom effektiven
@@ -178,7 +211,23 @@ class EaAssetController extends Controller
         }
 
         $effectiveShare = $group === null ? (int) $data['business_share'] : (int) $group->business_share;
-        $data['scope'] = $effectiveShare <= 50 ? 'nutzungseinlage' : 'business';
+        // D-131/#289: nur genau 50 % darf in beiden Verzeichnissen liegen. Ein
+        // Anteil, der das Gut in das andere Verzeichnis stellen würde, ist im
+        // Bearbeitungspfad immer ein Fehler — der Wechsel braucht seinen eigenen
+        // Pfad mit Verzeichniswechsel-Beleg und Begründung. Gruppenmitglieder
+        // folgen dem Gruppenanteil und können nie einzeln wechseln.
+        $requestedScope = isset($data['scope']) ? (string) $data['scope'] : null;
+        $scope = $this->deriveScope($effectiveShare, $requestedScope, $group !== null);
+        if ($requestedScope !== null && $requestedScope !== $scope) {
+            return response()->json(['error' => self::SCOPE_CONFLICT_MESSAGE], 422);
+        }
+        // D-131/#289: eine Altzeile ohne Scope wird einmal normalisiert und
+        // überall konsistent verglichen.
+        if ($scope !== $asset->resolvedScope()) {
+            return response()->json(['error' => self::SCOPE_CHANGE_MESSAGE], 422);
+        }
+        $data['scope'] = $scope;
+        $data['is_nutzungseinlage'] = $scope === 'nutzungseinlage';
 
         $calculator = new DepreciationCalculator(new RuleValues);
         if ($data['method'] === DepreciationCalculator::METHOD_DEGRESSIVE) {
@@ -219,17 +268,13 @@ class EaAssetController extends Controller
             // wird über Belegnummer und Positionsschlüssel gefunden. Nach dem
             // Speichern einer neuen Belegnummer wäre die alte Buchung nicht
             // mehr auffindbar und bliebe als zweite Einnahme stehen.
-            $warNutzungseinlage = $asset->scope === 'nutzungseinlage'
-                || (bool) $asset->is_nutzungseinlage
-                || $asset->effectiveBusinessShare() <= 50;
+            $warNutzungseinlage = $asset->isNutzungseinlage();
 
             $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage);
 
             $asset->fill($data)->save();
 
-            $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
-                || (bool) $asset->is_nutzungseinlage
-                || $asset->effectiveBusinessShare() <= 50;
+            $istNutzungseinlage = $asset->isNutzungseinlage();
 
             // Gebuchte Zeilen gibt es hier nicht (fail closed oben); trotzdem
             // werden nur offene Zeilen entfernt, damit kein Buchungsbezug
@@ -555,6 +600,225 @@ class EaAssetController extends Controller
     }
 
     /**
+     * D-131/#289: bewusst aufwendiger, ausdrücklicher Wechsel zwischen den
+     * beiden Verzeichnissen. Nur ein Einzelgut mit genau 50 % effektivem
+     * Betriebsanteil darf wechseln; eine Gruppe hat keinen eigenen Scope.
+     *
+     * Der Verzeichniswechsel-Beleg dokumentiert nur. Er erzeugt keine Journal-
+     * buchung; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis
+     * (betrieblich: AfA und EUE-055-Entnahme, privat: fiktive AfA als Beleg der
+     * Nutzungseinlage ohne Ausgabe). Gebuchte Jahre, vorhandene Belege und
+     * vergebene Nummern bleiben byte-identisch; nur offene Jahre werden neu
+     * geplant.
+     */
+    public function switchDirectory(Request $request, int $id): JsonResponse
+    {
+        $asset = EaAsset::forCurrentBrand()->findOrFail($id);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:2000'],
+        ], self::SWITCH_REASON_MESSAGES);
+
+        $reason = trim((string) $data['reason']);
+        if (mb_strlen($reason) < 10) {
+            return response()->json(['error' => self::SWITCH_REASON_MESSAGES['reason.min']], 422);
+        }
+
+        if ($asset->ea_asset_group_id !== null) {
+            return response()->json(['error' => self::SWITCH_GROUP_MESSAGE], 422);
+        }
+
+        if ($asset->effectiveBusinessShare() !== 50) {
+            return response()->json(['error' => self::SWITCH_SHARE_MESSAGE], 422);
+        }
+
+        // D-131/#289: Altzeilen ohne Scope einmal normalisieren. Das Ziel ist
+        // immer das andere Verzeichnis; eine Gleichheit ist deshalb unreachable
+        // und wird durch die Sperre in der Transaktion ersetzt.
+        $oldScope = $asset->resolvedScope();
+        $newScope = $oldScope === 'business' ? 'nutzungseinlage' : 'business';
+
+        // Portal #91: die Entnahme des Zielverzeichnisses und die vorhandene
+        // Entnahme des Stamms dürfen nicht in einen abgeschlossenen oder
+        // signierten Monat fallen. Dieselbe Prüfung wie beim Bearbeiten.
+        [$targetYear, $targetMonth] = $newScope === 'business'
+            ? $this->entnahmeTargetMonth([
+                'purchase_date' => $asset->purchase_date?->toDateString() ?? '',
+                'scope' => 'business',
+                'business_share' => 50,
+            ], null)
+            : [null, null];
+        if ($this->entnahmeMonthLocked(
+            asset: $asset,
+            targetYear: $targetYear,
+            targetMonth: $targetMonth,
+        )) {
+            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
+        }
+        $purchaseDate = $asset->purchase_date;
+        if ($purchaseDate !== null
+            && $this->monthLock->lockReason((int) $purchaseDate->format('Y'), (int) $purchaseDate->format('n')) !== null) {
+            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
+        }
+
+        $brand = BrandRegistry::currentId();
+        $documentYear = EaYear::currentOrLast();
+        $documentMonth = (int) now()->format('n');
+        $calculator = new DepreciationCalculator(new RuleValues);
+        $document = null;
+        $storagePath = null;
+
+        try {
+            $result = DB::transaction(function () use (
+                $asset, $oldScope, $newScope, $reason, $brand, $documentYear, $documentMonth, $calculator, &$storagePath,
+            ): array {
+                // D-131/#289: der Stamm wird gesperrt und autoritativ neu
+                // gelesen. Zwei parallele Wechsel dürfen denselben Stamm nicht
+                // zweimal umstellen und zwei Belege erzeugen.
+                $locked = EaAsset::forCurrentBrand()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
+                if ($locked->resolvedScope() !== $oldScope) {
+                    return ['conflict' => true];
+                }
+                $asset = $locked;
+
+                // Der Stamm ist hier bereits auf das Ziel umgestellt; die alte
+                // Verzeichnisangabe bleibt für den Beleg erhalten.
+                // Beim Verlassen des betrieblichen Verzeichnisses wird nur die
+                // Entnahme entfernt; Eigenbelegfelder gebuchter Jahre bleiben.
+                if ($oldScope === 'business') {
+                    $this->groupService->removeIndividualBookkeeping($asset, true);
+                }
+
+                $asset->forceFill([
+                    'scope' => $newScope,
+                    'is_nutzungseinlage' => $newScope === 'nutzungseinlage',
+                ])->save();
+
+                // Gebuchte Zeilen werden nie angefasst. Ebenso bleiben Zeilen
+                // mit vergebenem Eigenbeleg byte-identisch: keine Umnummerung
+                // und kein Löschen vorhandener Belege. Bei einer Nutzungseinlage
+                // bleibt außerdem die offene Vergangenheit stehen.
+                $openYears = $asset->years()
+                    ->whereNull('ea_entry_id')
+                    ->where('status', '!=', 'booked')
+                    ->whereNull('eigenbeleg_no')
+                    ->whereNull('eigenbeleg_created_at');
+                if ($newScope === 'nutzungseinlage') {
+                    $openYears->where('year', '>=', EaYear::currentOrLast());
+                }
+                $openYears->delete();
+
+                $this->creationService->writePlan($asset, $calculator, (int) $asset->purchase_date->format('n'));
+
+                if ($newScope === 'business' && $asset->ea_asset_group_id === null) {
+                    $this->entnahmeService->createForAsset($asset, EaAssetPositionKey::forAsset($asset));
+                }
+
+                $number = $this->sequences->next($brand, 'wechsel', $documentYear);
+                $receiptNo = sprintf('WECHSEL-%d-%s', $documentYear, EaNumberSequenceService::format($number));
+                $pdfBytes = $this->pdf->verzeichniswechselBeleg([
+                    'name' => (string) $asset->name,
+                    'old_scope' => $this->scopeLabel($oldScope),
+                    'new_scope' => $this->scopeLabel($newScope),
+                    'business_share' => $asset->effectiveBusinessShare(),
+                    'reason' => $reason,
+                    'receipt_no' => $receiptNo,
+                ]);
+                $storagePath = sprintf('ea/%s/verzeichniswechsel/%s.pdf', $brand, $receiptNo);
+
+                $document = EaDocument::create([
+                    'brand' => $brand,
+                    'year' => $documentYear,
+                    'month' => $documentMonth,
+                    'receipt_no' => $receiptNo,
+                    'original_name' => sprintf('Verzeichniswechsel-Beleg-%d-%02d.pdf', $documentYear, $documentMonth),
+                    'storage_path' => $storagePath,
+                    'mime_type' => 'application/pdf',
+                    'size_bytes' => strlen($pdfBytes),
+                    'sha256' => hash('sha256', $pdfBytes),
+                    'status' => 'uploaded',
+                ]);
+                $this->encryption->store($storagePath, $pdfBytes, $brand, (string) $document->id);
+
+                EaAssetDocument::firstOrCreate([
+                    'brand' => $brand,
+                    'ea_asset_id' => $asset->id,
+                    'ea_document_id' => $document->id,
+                ]);
+
+                return ['asset' => $asset, 'document' => $document];
+            });
+        } catch (Throwable $exception) {
+            $this->discardFile($storagePath);
+
+            throw $exception;
+        }
+
+        if (isset($result['conflict'])) {
+            return response()->json(['error' => self::SWITCH_CONCURRENT_MESSAGE], 409);
+        }
+
+        $asset = $result['asset'];
+        $document = $result['document'];
+
+        $this->audit('verzeichniswechsel_beleg_created', $asset, [
+            'old_scope' => $oldScope,
+            'new_scope' => $newScope,
+            'business_share' => $asset->effectiveBusinessShare(),
+            'reason' => $reason,
+            'document_id' => (int) $document->id,
+            'receipt_no' => $document->receipt_no,
+        ]);
+
+        return response()->json([
+            'asset' => $this->serialize($asset->refresh()),
+            'document' => $this->serializeDocument($document),
+        ]);
+    }
+
+    /**
+     * Deutsche Verzeichnisbezeichnung für Beleg und Audit.
+     */
+    private function scopeLabel(string $scope): string
+    {
+        return $scope === 'business' ? 'Anlagenverzeichnis (betrieblich)' : 'Nutzungseinlagen (privat)';
+    }
+
+    /**
+     * Best-effort-Rückbau einer Datei nach einer fehlgeschlagenen Transaktion.
+     */
+    private function discardFile(?string $storagePath): void
+    {
+        if ($storagePath === null) {
+            return;
+        }
+
+        try {
+            $disk = Storage::disk(BoundFileEncryption::DISK);
+            if ($disk->exists($storagePath)) {
+                $disk->delete($storagePath);
+            }
+        } catch (Throwable) {
+            // Der ursprüngliche Fehler bleibt maßgeblich.
+        }
+    }
+
+    /**
+     * D-131/#289: bei genau 50 % darf ein Einzelgut das Verzeichnis des Clients
+     * behalten, sonst gilt die Ableitung aus dem effektiven Anteil. Ein
+     * Gruppenmitglied hat keinen eigenen Scope und bleibt Nutzungseinlage.
+     */
+    private function deriveScope(int $effectiveShare, ?string $requestedScope, bool $isGroupMember): string
+    {
+        if (! $isGroupMember && $effectiveShare === 50
+            && in_array($requestedScope, ['business', 'nutzungseinlage'], true)) {
+            return $requestedScope;
+        }
+
+        return $effectiveShare <= 50 ? 'nutzungseinlage' : 'business';
+    }
+
+    /**
      * #34: Jahresabschlussbuchung der betrieblichen AfA eines Anlageguts.
      * Idempotent über die Verknüpfung im AfA-Jahr.
      *
@@ -582,7 +846,7 @@ class EaAssetController extends Controller
         // D-85: das private Verzeichnis dokumentiert die fiktive AfA in einem
         // Eigenbeleg. Es entsteht keine Buchung und kein Aufwand, der den
         // Gewinn mindert.
-        if ($asset->scope === 'nutzungseinlage') {
+        if ($asset->isNutzungseinlage()) {
             return $this->bookPrivateEigenbeleg($asset, $plan, $year);
         }
 
@@ -847,7 +1111,10 @@ class EaAssetController extends Controller
             'useful_life_years' => $isLand ? 'nullable|integer' : 'required|integer|min:2|max:99',
             'building_rate_per_10000' => ['nullable', 'integer'],
             'business_share' => 'required|integer|min:0|max:100|multiple_of:5',
-            'scope' => 'prohibited',
+            // D-131/#289: nur bei genau 50 % darf der Client das Verzeichnis
+            // wählen; bei jedem anderen Anteil wird ein Wert verworfen bzw.
+            // vom Aufrufer der Pfad mit einer deutschen 422 abgelehnt.
+            'scope' => 'nullable|in:business,nutzungseinlage',
             'ea_asset_group_id' => ['nullable', 'integer', Rule::exists('ea_asset_groups', 'id')->where('brand', BrandRegistry::currentId())],
             'method' => ['required', Rule::in([DepreciationCalculator::METHOD_LINEAR, DepreciationCalculator::METHOD_DEGRESSIVE])],
             'degressive_rate' => 'nullable|integer|min:100|max:3000',
@@ -1172,9 +1439,7 @@ class EaAssetController extends Controller
                 // Wechsel entzieht dem rekonstruierten Plan die Gültigkeit.
                 // D-130: der Vergleich richtet sich nach dem Eigenbeleg-Plan
                 // der Einlage, nicht nach dem linearen Festplan.
-                'nutzungseinlage' => $asset->scope === 'nutzungseinlage'
-                    || (bool) $asset->is_nutzungseinlage
-                    || $asset->effectiveBusinessShare() <= 50,
+                'nutzungseinlage' => $asset->isNutzungseinlage(),
                 'business_share_percent' => $asset->effectiveBusinessShare(),
                 'switched' => $asset->switched_to_linear_at !== null
                     || $years->pluck('method')->filter(static fn (mixed $method): bool => in_array($method, [
@@ -1274,11 +1539,12 @@ class EaAssetController extends Controller
             'useful_life_years' => $asset->useful_life_years === null
                 ? null : (int) $asset->useful_life_years,
             'business_share' => (int) $asset->business_share,
-            'scope' => $asset->scope,
+            // D-131/#289: Altzeilen ohne Scope werden einmal normalisiert.
+            'scope' => $asset->resolvedScope(),
             'method' => $asset->method,
             'degressive_rate' => $asset->degressive_rate === null ? null : (int) $asset->degressive_rate,
             'category' => $asset->category,
-            'is_nutzungseinlage' => (bool) $asset->is_nutzungseinlage,
+            'is_nutzungseinlage' => $asset->isNutzungseinlage(),
             // DEG-006/007/008: Ausschlussmerkmale und die gespeicherte Ausnahme
             // werden angezeigt; die Prüfung selbst läuft nur beim Anlegen.
             'is_used' => (bool) $asset->is_used,

@@ -306,15 +306,15 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             ])->assertOk();
         }
 
-        // Betriebliche Güter: 55–100 % in 5-%-Schritten (D-130).
-        foreach ([50, 0] as $share) {
+        // Betriebliche Güter: 50–100 % in 5-%-Schritten (D-131/#289).
+        foreach ([0] as $share) {
             $this->withHeaders($headers)->postJson(self::URL, [
                 'year' => 2026,
                 'changes' => [['id' => $business->id, 'business_share' => $share]],
             ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.business_share');
         }
 
-        foreach ([55, 100] as $share) {
+        foreach ([50, 55, 100] as $share) {
             $this->withHeaders($headers)->postJson(self::URL, [
                 'year' => 2026,
                 'changes' => [['id' => $business->id, 'business_share' => $share]],

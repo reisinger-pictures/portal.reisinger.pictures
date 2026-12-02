@@ -367,6 +367,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/ea/assets/carry-over', [EaAssetController::class, 'carryOver'])->name('api.management.ea.assets.carry-over');
     Route::get('/management/ea/assets/{id}/plan', [EaAssetController::class, 'plan'])->name('api.management.ea.assets.plan');
     Route::post('/management/ea/assets/{id}/switch-to-linear', [EaAssetController::class, 'switchToLinear'])->name('api.management.ea.assets.switch');
+    // D-131/#289: ausdrücklicher Verzeichniswechsel mit Verzeichniswechsel-Beleg.
+    Route::post('/management/ea/assets/{id}/switch-directory', [EaAssetController::class, 'switchDirectory'])->name('api.management.ea.assets.switch-directory');
     Route::post('/management/ea/assets/{id}/book-depreciation', [EaAssetController::class, 'bookDepreciation'])->name('api.management.ea.assets.book-depreciation');
     Route::post('/management/ea/assets/{id}/documents', [EaAssetController::class, 'attachDocument'])->name('api.management.ea.assets.documents.attach');
     Route::delete('/management/ea/assets/{id}/documents/{documentId}', [EaAssetController::class, 'detachDocument'])->name('api.management.ea.assets.documents.detach');

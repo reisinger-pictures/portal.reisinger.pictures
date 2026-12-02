@@ -27,7 +27,8 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
         // Nutzungseinlage läuft zwölf Jahre bis die Eigenbelege die Kosten decken.
         $this->assertSame(12, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $privateId)->where('scope', 'nutzungseinlage')->count());
 
-        // Genau 50 % ist seit D-130 eine Nutzungseinlage; betrieblich ab 55 %.
+        // D-131/#289: unter 50 % nur privat, über 50 % nur betrieblich;
+        // genau 50 % darf in beiden Verzeichnissen liegen.
         $business = $this->storeAsset($token, 55);
         $business->assertCreated();
         $business->assertJsonPath('asset.scope', 'business');
@@ -39,16 +40,31 @@ class EaAssetDirectoryTest extends EaBookkeepingTestCase
         $this->assertSame(3, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $businessId)->where('scope', 'business')->count());
     }
 
-    public function test_a_client_cannot_set_the_scope(): void
+    public function test_a_client_can_only_choose_the_scope_at_exactly_50_percent(): void
     {
         $token = $this->tokenFor();
 
+        // D-131/#289: 50 % ist die einzige freie Wahl.
+        foreach (['business', 'nutzungseinlage'] as $scope) {
+            $this->withHeaders($this->bearer($token))->postJson(
+                '/api/management/ea/assets',
+                $this->payload(50) + ['scope' => $scope],
+            )->assertCreated()->assertJsonPath('asset.scope', $scope);
+        }
+
+        // Jeder andere Anteil leitet den Verzeichniswert aus dem Anteil ab;
+        // ein widersprüchlicher Wert ist eine deutsche 422.
         $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(80) + ['scope' => 'nutzungseinlage'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('scope');
+            ->assertJsonPath('error', 'Der angegebene Verzeichniswert passt nicht zum Betriebsanteil. Der Verzeichniswert wird aus dem Betriebsanteil abgeleitet.');
 
         $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(25) + ['scope' => 'business'])
             ->assertUnprocessable();
+
+        // Ungültige Werte bleiben bereits auf Validierungsebene abgelehnt.
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', $this->payload(50) + ['scope' => 'unknown'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('scope');
     }
 
     public function test_the_index_filters_by_scope_and_stays_brand_scoped(): void

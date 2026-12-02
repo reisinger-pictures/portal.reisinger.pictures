@@ -145,12 +145,15 @@ acht Kennzahlen und die Zahllast:
   Erinnerungswert 0,01 € (EUE-050) für Betriebsgüter und Gebäude; GWG-Hinweis
   unter 1.000 €, genau 1.000 € löst keinen Hinweis aus (EUE-051). Nach D-93
   erscheint der Hinweis nur im Erwerbsjahr, und Privatanlagen
-  (`scope === 'nutzungseinlage'` bzw. Flag `is_nutzungseinlage`) werden immer
-  linear abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv. Degressiv
-  wird bei genau 50 % ausdrücklich abgelehnt (D-130/D-93).
+  (`EaAsset::isNutzungseinlage()`, bei genau 50 % der gespeicherte Scope) werden
+  immer linear abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv.
+  Degressiv wird bei genau 50 % ausdrücklich abgelehnt (D-130/D-93/D-131).
 - **D-130 (#287/#286, Owner 2026-12-02) — kumulierter Eigenbeleg:** eine
-  Nutzungseinlage (`scope === 'nutzungseinlage'`, `is_nutzungseinlage` oder
-  effektiver Betriebsanteil **≤ 50 %**) hat keine feste Zeilenzahl. Die
+  Nutzungseinlage (`EaAsset::isNutzungseinlage()`: gespeicherter Scope
+  `nutzungseinlage`, bei `null` aus dem effektiven Anteil abgeleitet; bei genau
+  50 % ist der Scope maßgeblich, D-131) hat keine feste Zeilenzahl. Ein Gut mit
+  50 % im betrieblichen Verzeichnis erhält dagegen den betrieblichen Festplan
+  mit 1-ct-Erinnerungswert und keine Eigenbelege. Die
   Nutzungsdauer bestimmt **nur die Höhe der Jahresrate**
   `linearAnnualCents(cost, life, month, year === 1)` = `Kosten / Nutzungsdauer`
   (im Anschaffungsjahr ab Juli halbiert). Der Eigenbeleg des Jahres ist
@@ -197,11 +200,20 @@ acht Kennzahlen und die Zahllast:
   dem zweiten Jahr, Vergleich beider Methoden. Die DEG-Regeln sind eine
   Produkterweiterung außerhalb des 131er-Floors
   ([D-67](../owner-decisions.md#d-67-degressive-afa-is-an-in-scope-product-extension-outside-the-131-rule-floor)).
-- Der Betriebsanteil liegt in 5-%-Schritten zwischen 50 % und 100 % (P5.4,
-  EUE-054 unverändert); Nutzungseinlagen werden zusätzlich mit 0–50 % in
-  5-%-Schritten gespeichert (D-85/D-130). Die Jahresabschlussbuchung bucht ausschließlich die bereits im
-  AfA-Plan enthaltenen `business_use_cents` und ist über
-  `ea_asset_years.ea_entry_id` idempotent (P5.5).
+- Der Betriebsanteil liegt in 5-%-Schritten zwischen 0 % und 100 %. Die
+  Verzeichnisbänder sind `nutzungseinlage` 0–50 % und `business` 50–100 %
+  (D-131/#289; die frühere betriebliche Untergrenze 55 % ist überholt).
+  Genau 50 % darf in beiden Verzeichnissen liegen; der Server leitet den Scope
+  nur bei einem anderen Anteil aus dem Anteil ab. Ein Bearbeitungsversuch, der
+  das Verzeichnis wechseln würde, wird mit einer deutschen 422 abgewiesen. Der
+  Wechsel läuft ausschließlich über `POST /ea/assets/{id}/switch-directory`
+  mit Pflichtbegründung: der Verzeichniswechsel-Beleg dokumentiert nur, und die
+  Buchungswirkung folgt aus dem Zielverzeichnis. Gebuchte Jahreszeilen bleiben
+  byte-identisch, offene Jahre werden für das Ziel neu geplant. Eine Gruppe
+  bleibt bei 50 % eine Nutzungseinlage (D-89); degressiv ist bei genau 50 %
+  weiterhin unzulässig (D-93/D-130). Die Jahresabschlussbuchung bucht
+  ausschließlich die bereits im AfA-Plan enthaltenen `business_use_cents` und
+  ist über `ea_asset_years.ea_entry_id` idempotent (P5.5).
 
 ## Vorbehalt
 

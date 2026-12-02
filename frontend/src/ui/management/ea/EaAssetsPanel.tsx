@@ -12,6 +12,7 @@ import {
     deleteEaAsset,
     detachEaAssetDocument,
     simulateEaAssetShares,
+    switchEaAssetDirectory,
     switchEaAssetToLinear,
     updateEaAsset,
     useEaAssets,
@@ -130,6 +131,7 @@ interface AssetActionsProps {
     onStartSwitch: () => void;
     onReasonChange: (value: string) => void;
     onConfirmSwitch: () => void;
+    onStartDirectorySwitch: () => void;
 }
 
 /**
@@ -160,6 +162,7 @@ function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?
 function AssetActions({
     asset, plan, istNutzungseinlage, booked, busy, switching, reason, idPrefix,
     onBook, onCreateEigenbeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
+    onStartDirectorySwitch,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
     const reasonPlaceholder = t`Mindestens 5 Zeichen`;
@@ -207,6 +210,21 @@ function AssetActions({
                 onClick={onRemove}>
                 <Trans>Löschen</Trans>
             </button>
+            {/* D-131/#289: bei genau 50 % darf das Gut in beiden Verzeichnissen
+                liegen; der Wechsel ist bewusst eine eigene, begründete Aktion.
+                Gruppenmitglieder haben keinen eigenen Scope (D-89). Gebuchte
+                Jahre bleiben byte-identisch und sperren den Wechsel nicht —
+                nur offene Jahre werden für das Ziel neu geplant. */}
+            {asset.business_share === 50 && asset.ea_asset_group_id == null && (
+                <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                    disabled={busy}
+                    title={bookedTitle}
+                    aria-describedby={busy ? disabledReasonId : undefined}
+                    onClick={onStartDirectorySwitch}
+                    data-testid="ea-asset-directory-switch-open">
+                    <Trans>Verzeichnis wechseln</Trans>
+                </button>
+            )}
             {!istNutzungseinlage && asset.method === 'degressive' && !switched && (
                 switching ? (
                     <div className="flex flex-col gap-1">
@@ -530,12 +548,12 @@ function AssetDocuments({
 }
 
 /**
- * #113/D-130 — der Anteil bleibt im Verzeichnis des Guts. Nutzungseinlagen 0–50 %,
- * betrieblich 55–100 %, jeweils in 5-%-Schritten. Ein Wechsel zwischen den
- * Verzeichnissen ist eine Verzeichnisänderung und läuft über „Bearbeiten".
+ * D-131/#289 — der Anteil bleibt im Verzeichnis des Guts. Nutzungseinlagen
+ * 0–50 %, betrieblich 50–100 %, jeweils in 5-%-Schritten. Genau 50 % liegt in
+ * beiden Bändern; der Wechsel läuft über den eigenen Wechselpfad mit Beleg.
  */
 const shareBounds = (scope: EaAssetScope): {min: number; max: number} =>
-    scope === 'nutzungseinlage' ? {min: 0, max: 50} : {min: 55, max: 100};
+    scope === 'nutzungseinlage' ? {min: 0, max: 50} : {min: 50, max: 100};
 
 const isDirectoryShare = (share: number, scope: EaAssetScope): boolean => {
     const {min, max} = shareBounds(scope);
@@ -571,6 +589,11 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     const gwgLimitCents = reference.data?.assets?.gwg_limit_cents ?? GWG_LIMIT_FALLBACK_CENTS;
     const [busyId, setBusyId] = useState<number | null>(null);
     const [switchingId, setSwitchingId] = useState<number | null>(null);
+    // D-131/#289: der Verzeichniswechsel ist ein eigener, bewusst aufwendiger
+    // Pfad mit Pflichtbegründung — kein Nebenpfad der Anteilsänderung.
+    const [directorySwitchAsset, setDirectorySwitchAsset] = useState<EaAsset | null>(null);
+    const [directoryReason, setDirectoryReason] = useState('');
+    const [directorySwitchBusy, setDirectorySwitchBusy] = useState(false);
     const [editing, setEditing] = useState<EaAsset | null>(null);
     // A draft handed over from the other directory opens the create dialog
     // directly, so the entered values are not lost on the directory switch.
@@ -610,6 +633,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     // D-93: the GWG area and the GWG badge share one rule — only the
     // acquisition year, never Nutzungseinlage assets, strictly below the limit.
     const gwgAssets = shown.filter((asset) => gwgEligible(asset, year, gwgLimitCents));
+    const directoryReasonLength = directoryReason.trim().length;
+    const directoryReasonValid = directoryReasonLength >= 10 && directoryReasonLength <= 2000;
 
     // Batch-Änderung des Betriebsanteils (owner 2026-11-28): Mehrfachauswahl in
     // beiden Verzeichnissen; gebuchte Jahre bleiben unveränderlich und sind
@@ -931,6 +956,31 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         }
     };
 
+    const switchDirectory = async () => {
+        if (directorySwitchAsset === null || directorySwitchBusy || !directoryReasonValid) return;
+        const asset = directorySwitchAsset;
+        setDirectorySwitchBusy(true);
+        setMessage(null);
+        try {
+            const result = await switchEaAssetDirectory(asset.id, directoryReason.trim());
+            const name = asset.name;
+            const receipt = result.document.receipt_no ?? '';
+            const target = scopeOf(asset) === 'business' ? t`Nutzungseinlagen` : t`Anlagenverzeichnis`;
+            setMessage(t`${name} wurde in ${target} gewechselt. Der Verzeichniswechsel-Beleg ${receipt} dokumentiert nur; die Buchung folgt dem Zielverzeichnis.`);
+            setDirectorySwitchAsset(null);
+            setDirectoryReason('');
+            // Beide Verzeichnisse lesen denselben SWR-Schlüssel; ein Mutate
+            // aktualisiert die Zeilen links und rechts.
+            void assets.mutate();
+        } catch (error) {
+            setMessage(error instanceof Error && error.message !== ''
+                ? error.message
+                : t`Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert.`);
+        } finally {
+            setDirectorySwitchBusy(false);
+        }
+    };
+
     const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Nutzungseinlagen`;
     const gwgLimitText = cents(gwgLimitCents);
     // #171: der Ein-Klick-Button sagte nicht, was er kopiert. Der Hinweis nennt
@@ -1181,6 +1231,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
                                                 onReasonChange={setReason}
                                                 onConfirmSwitch={() => void switchToLinear(asset)}
+                                                onStartDirectorySwitch={() => {
+                                                    setDirectorySwitchAsset(asset);
+                                                    setDirectoryReason('');
+                                                }}
                                             />
                                             <AssetDocuments
                                                 asset={asset}
@@ -1242,7 +1296,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     {scope === 'business' && (
                                         <th className="hidden text-right xl:table-cell"><Trans>Privatanteil</Trans></th>
                                     )}
-                                    <th><Trans>Status</Trans></th>
+                                    {/* #101: wie Anteil — `px-1` statt der
+                                        8 px Standard-Padding spart 8 px Breite. */}
+                                    <th className="px-1"><Trans>Status</Trans></th>
                                     <th><Trans>Aktion</Trans></th>
                                     <th><Trans>Belege</Trans></th>
                                 </tr>
@@ -1336,7 +1392,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     </td>
                                                 </>
                                             )}
-                                            <td data-testid="ea-asset-status">
+                                            {/* #101: `px-1` wie im Header hält die Tabelle schmal genug. */}
+                                            <td className="px-1" data-testid="ea-asset-status">
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowEigenbeleg={() => {
                                                         if (plan) setEigenbelegDetail({asset, plan});
@@ -1360,6 +1417,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
                                                     onReasonChange={setReason}
                                                     onConfirmSwitch={() => void switchToLinear(asset)}
+                                                    onStartDirectorySwitch={() => {
+                                                        setDirectorySwitchAsset(asset);
+                                                        setDirectoryReason('');
+                                                    }}
                                                 />
                                             </td>
                                             <td>
@@ -1383,6 +1444,42 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                             </table>
                         </div>
                     </div>
+                )}
+
+                {directorySwitchAsset !== null && (
+                    <section className="mt-4 rounded-box border border-warning/40 bg-base-200 p-4"
+                        role="dialog" aria-modal="false" aria-labelledby="ea-directory-switch-title"
+                        data-testid="ea-directory-switch-dialog">
+                        <h3 id="ea-directory-switch-title" className="font-semibold">
+                            <Trans>Verzeichnis wechseln</Trans>
+                        </h3>
+                        <p className="text-sm opacity-70 mt-1" data-testid="ea-directory-switch-explanation">
+                            <Trans>Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant.</Trans>
+                        </p>
+                        <label className="form-control mt-3">
+                            <span className="label-text"><Trans>Begründung</Trans></span>
+                            <textarea className="textarea textarea-bordered" required minLength={10} maxLength={2000}
+                                aria-describedby="ea-directory-switch-reason-hint"
+                                data-testid="ea-directory-switch-reason"
+                                value={directoryReason}
+                                onChange={(event) => setDirectoryReason(event.target.value)} />
+                            <span id="ea-directory-switch-reason-hint" className="text-xs opacity-70 mt-1">
+                                <Trans>Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig.</Trans>
+                            </span>
+                        </label>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            <button type="button" className="btn btn-primary btn-sm"
+                                disabled={directorySwitchBusy || !directoryReasonValid}
+                                onClick={() => void switchDirectory()}
+                                data-testid="ea-directory-switch-confirm">
+                                <Trans>Wechsel bestätigen</Trans>
+                            </button>
+                            <button type="button" className="btn btn-ghost btn-sm" disabled={directorySwitchBusy}
+                                onClick={() => { setDirectorySwitchAsset(null); setDirectoryReason(''); }}>
+                                <Trans>Abbrechen</Trans>
+                            </button>
+                        </div>
+                    </section>
                 )}
 
                 {shareSimulation && (
