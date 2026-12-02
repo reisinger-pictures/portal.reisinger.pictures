@@ -9,6 +9,7 @@ use App\Exceptions\EaDocumentPositionException;
 use App\Http\Controllers\Controller;
 use App\Models\EaAssetGroup;
 use App\Models\EaDocument;
+use App\Models\EaEntry;
 use App\Services\Ea\EaAssetGroupSerializer;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Support\BrandRegistry;
@@ -57,6 +58,14 @@ class EaDocumentPositionController extends Controller
         ]);
 
         try {
+            // #261: dieselbe brand-scoped Belegnummer-Referenz wie in der
+            // Belegliste (`linked_entry_ids`). Ein gebuchter Beleg wird nicht
+            // in Anlagegüter zerlegt; die Antwort behält die 422-Form der
+            // übrigen fachlichen Ablehnungen.
+            if ($this->isLinkedToBooking($document)) {
+                throw new EaDocumentPositionException(EaDocumentPositionException::LINKED_DOCUMENT_MESSAGE);
+            }
+
             $this->service->createPositions(
                 $document,
                 $data['positions'],
@@ -67,6 +76,19 @@ class EaDocumentPositionController extends Controller
         }
 
         return response()->json(['document' => $this->service->serializeDocument($document->refresh())], 201);
+    }
+
+    /** #261: read-only look-up over `ea_entries.receipt_no`, like the list view. */
+    private function isLinkedToBooking(EaDocument $document): bool
+    {
+        $receiptNo = $document->receipt_no;
+        if (! is_string($receiptNo) || trim($receiptNo) === '') {
+            return false;
+        }
+
+        return EaEntry::forCurrentBrand()
+            ->where('receipt_no', trim($receiptNo))
+            ->exists();
     }
 
     public function destroy(int $positionId): JsonResponse

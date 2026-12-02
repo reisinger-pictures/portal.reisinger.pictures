@@ -27,7 +27,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * All locators are scoped to <main> and the document's own row (D-10).
  * Since #102 the split form is not rendered inline: the row shows only the
- * compact split state, and "Aufteilen"/"Positionen" opens the editor dialog.
+ * compact split state, and "Auf Anlagegüter aufteilen"/"Positionen" opens the editor dialog.
+ * Since #261 the action is disabled with a reason once a booking points at the
+ * receipt; the API answers the same case with a German 422.
  * Since #123/D-104 the same dialog refuses an over-allocation before the
  * request (live German message, disabled submit); the API's 422 remains the
  * fallback for caps the browser cannot see.
@@ -114,12 +116,12 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
     }
 
     function positionsDialog(main: Locator): Locator {
-        return main.getByRole('dialog', {name: /^Aufteilung:/});
+        return main.getByRole('dialog', {name: /^Auf Anlagegüter aufteilen:/});
     }
 
     /** #102: the editor is behind the row action, not part of the overview. */
     async function openPositions(main: Locator, id: number): Promise<Locator> {
-        await documentRow(main, id).getByRole('button', {name: /^(Aufteilen|Positionen)$/}).click();
+        await documentRow(main, id).getByRole('button', {name: /^(Auf Anlagegüter aufteilen|Positionen)$/}).click();
         const dialog = positionsDialog(main);
         await expect(dialog).toBeVisible();
         return dialog.getByTestId(`ea-document-positions-${id}`);
@@ -174,7 +176,7 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const submitted = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && new URL(response.url()).pathname === `/api/management/ea/documents/${documentId}/positions`, {timeout: 20_000});
-        await cell.getByRole('button', {name: 'Beleg aufteilen'}).click();
+        await cell.getByRole('button', {name: 'Auf Anlagegüter aufteilen'}).click();
         expect((await submitted).status()).toBe(201);
 
         // The confirmation is the row's live region — assert both its role (it
@@ -243,13 +245,16 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const objective = `Objektiv-${suffix}`;
         const accessory = `Zubehör-${suffix}`;
         const cellA = await openPositions(main, docA.id);
+        // #261: the wording says what a split does — one asset per position.
+        await expect(cellA.getByTestId('ea-document-asset-split-hint'))
+            .toContainText('Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer.');
         // #123/D-104: an over-allocation is named live and blocks the submit
         // before the API's 422 would be the only guard.
         await cellA.locator('input[name="totalCents"]').fill('1.000,00');
         await cellA.locator('input[name="positions.0.amountCents"]').fill('2.000,00');
         await expect(cellA.getByTestId('ea-document-positions-overallocation'))
             .toHaveText('Die Positionen überschreiten den Belegbetrag');
-        await expect(cellA.getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+        await expect(cellA.getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
         await splitDocument(page, cellA, docA.id, '3.000,00', [
             {name: objective, amountEuro: '2.000,00', businessShare: '100', usefulLifeYears: '3', label: 'Body'},
             {name: accessory, amountEuro: '1.000,00', businessShare: '75', usefulLifeYears: '3'},
@@ -331,6 +336,55 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         // (200000 + 100000 + 240000) / 3 years × 30 % group share = 54000 ct.
         expect(matched.years).toHaveLength(1);
         expect(matched.years[0]).toMatchObject({year: 2026, eigenbeleg_cents: 54000, usage_percent: 30});
+    });
+
+    /** #261: ein gebuchter Beleg ist kein Anlagegut-Kandidat — Panel und API. */
+    test('ein gebuchter Beleg zeigt die gesperrte Aufteilung mit dem Grund', {tag: ['@regression']}, async ({page}) => {
+        const headers = await login(page);
+        const suffix = Date.now();
+        const receipt = `Gebucht-${suffix}`;
+        const doc = await upload(page, headers, receipt, PNG_A);
+        const booked = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year: 2026,
+                month: 3,
+                day: 1,
+                direction: 'expense',
+                kind_type: 'Software',
+                category: 'Software',
+                business_share: 100,
+                amount_cents: 3885,
+                description: 'E2E gebuchter Beleg',
+                receipt_no: receipt,
+            },
+        });
+        expect(booked.status()).toBe(201);
+
+        const main = await openBelege(page);
+        const row = documentRow(main, doc.id);
+        await expect(row).toBeVisible();
+        const action = row.getByRole('button', {name: 'Auf Anlagegüter aufteilen'});
+        await expect(action).toBeDisabled();
+        await expect(row.getByTestId(`ea-document-split-reason-${doc.id}`))
+            .toHaveText('Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden.');
+        await expect(row.getByTestId('ea-document-receipt')).toHaveText(receipt);
+
+        // Der Server bleibt Rückfall für Clients, die die gesperrte Aktion umgehen.
+        const direct = await page.request.post(`/api/management/ea/documents/${doc.id}/positions`, {
+            headers,
+            data: {
+                positions: [{
+                    name: `Gesperrt-${suffix}`,
+                    amount_cents: 10000,
+                    business_share: 100,
+                    useful_life_years: 3,
+                    method: 'linear',
+                }],
+            },
+        });
+        expect(direct.status()).toBe(422);
+        expect((await direct.json() as {error: string}).error).toContain('Buchung zugeordnet');
     });
 
     /** #259: ohne Gruppe darf „Gruppe lösen“ weder aktiv noch wirksam sein. */

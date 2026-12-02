@@ -664,8 +664,8 @@ describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
         vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
         const row = screen.getByTestId('ea-document-row-42');
-        await userEvent.click(within(row).getByRole('button', {name: 'Aufteilen'}));
-        return within(screen.getByRole('dialog', {name: 'Aufteilung: korrektur-2026-01.pdf'}));
+        await userEvent.click(within(row).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
+        return within(screen.getByRole('dialog', {name: 'Auf Anlagegüter aufteilen: korrektur-2026-01.pdf'}));
     }
 
     beforeEach(() => {
@@ -721,8 +721,8 @@ describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
         setGroups([groupFixture()]);
         const {rerender} = renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
         const row = screen.getByTestId('ea-document-row-42');
-        await userEvent.click(within(row).getByRole('button', {name: 'Aufteilen'}));
-        const dialog = within(screen.getByRole('dialog', {name: 'Aufteilung: korrektur-2026-01.pdf'}));
+        await userEvent.click(within(row).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
+        const dialog = within(screen.getByRole('dialog', {name: 'Auf Anlagegüter aufteilen: korrektur-2026-01.pdf'}));
 
         await userEvent.selectOptions(
             dialog.getByRole('combobox', {name: 'Beleg einer Gruppe zuordnen'}), '1',

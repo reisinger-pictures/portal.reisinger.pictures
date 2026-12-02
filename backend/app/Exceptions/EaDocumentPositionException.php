@@ -18,4 +18,7 @@ class EaDocumentPositionException extends RuntimeException
     public const OVER_ALLOCATION_MESSAGE = 'Die Summe der Positionen darf den Belegbetrag nicht überschreiten.';
 
     public const BOOKED_MESSAGE = 'Ein Anlagegut mit gebuchtem Jahr kann keiner Gruppe zugeordnet werden.';
+
+    /** #261: ein bereits gebuchter Beleg ist kein Kandidat für Anlagegüter. */
+    public const LINKED_DOCUMENT_MESSAGE = 'Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden.';
 }

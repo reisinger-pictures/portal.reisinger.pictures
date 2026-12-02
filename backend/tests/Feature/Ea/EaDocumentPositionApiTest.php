@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Exceptions\EaDocumentPositionException;
 use App\Models\EaAsset;
 use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
@@ -89,6 +90,56 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('error', 'Dieser Beleg wurde bereits aufgeteilt. Eine zweite Aufteilung ist nicht zulässig.');
 
         $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+    }
+
+    public function test_a_document_linked_to_a_booking_refuses_a_split(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->document('R-LINKED', 100000);
+        $entry = $this->bookingFor('R-LINKED');
+
+        // Dieselbe Sicht wie im Panel: die Buchung ist über die Belegnummer verknüpft.
+        $listed = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/documents')
+            ->assertOk()
+            ->json('documents.0');
+        $this->assertSame([(int) $entry->id], $listed['linked_entry_ids']);
+
+        $assetsBefore = EaAsset::forCurrentBrand()->count();
+        $pivotsBefore = EaAssetDocument::forCurrentBrand()->count();
+
+        $this->split($token, $document, [$this->position('Kamera', 100000)])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', EaDocumentPositionException::LINKED_DOCUMENT_MESSAGE);
+
+        $this->assertSame($assetsBefore, EaAsset::forCurrentBrand()->count());
+        $this->assertSame($pivotsBefore, EaAssetDocument::forCurrentBrand()->count());
+        $this->assertSame(0, EaAsset::forCurrentBrand()->where('name', 'Kamera')->count());
+    }
+
+    public function test_a_document_without_receipt_number_can_still_be_split(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->document(null, 100000);
+
+        $this->split($token, $document, [$this->position('Kamera', 100000)])->assertCreated();
+
+        $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+        $this->assertSame(1, EaAssetDocument::forCurrentBrand()->count());
+    }
+
+    public function test_a_foreign_brand_booking_does_not_block_a_split(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->document('R-FOREIGN-LINKED', 100000);
+        $this->bookingFor('R-FOREIGN-LINKED', self::OTHER_BRAND);
+
+        $this->split($token, $document, [$this->position('Kamera', 100000)])->assertCreated();
+
+        $this->assertSame(1, EaAsset::forCurrentBrand()->count());
+        $this->assertSame(1, EaAssetDocument::forCurrentBrand()->count());
+        $this->assertSame(0, EaEntry::where('receipt_no', 'R-FOREIGN-LINKED')
+            ->where('brand', BrandRegistry::currentId())->count());
     }
 
     public function test_deleting_a_position_removes_only_the_link(): void
@@ -288,20 +339,40 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->count());
     }
 
-    private function document(string $receiptNo, int $totalCents, int $year = 2026, ?string $brand = null): EaDocument
+    private function document(?string $receiptNo, int $totalCents, int $year = 2026, ?string $brand = null): EaDocument
     {
+        $name = $receiptNo ?? 'ohne-belegnummer';
+
         return EaDocument::create([
             'brand' => $brand ?? BrandRegistry::currentId(),
             'year' => $year,
             'month' => 5,
             'receipt_no' => $receiptNo,
-            'original_name' => $receiptNo.'.pdf',
-            'storage_path' => 'ea/'.($brand ?? BrandRegistry::currentId()).'/'.$receiptNo.'.pdf',
+            'original_name' => $name.'.pdf',
+            'storage_path' => 'ea/'.($brand ?? BrandRegistry::currentId()).'/'.$name.'.pdf',
             'mime_type' => 'application/pdf',
             'size_bytes' => 10,
-            'sha256' => hash('sha256', $receiptNo),
+            'sha256' => hash('sha256', $name),
             'total_cents' => $totalCents,
             'status' => 'uploaded',
+        ]);
+    }
+
+    private function bookingFor(string $receiptNo, ?string $brand = null): EaEntry
+    {
+        return EaEntry::create([
+            'brand' => $brand ?? BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'day' => 15,
+            'direction' => 'expense',
+            'kind_type' => 'Software',
+            'category' => 'Software',
+            'business_share' => 100,
+            'amount_cents' => 3885,
+            'business_amount_cents' => 3885,
+            'description' => 'Belegnachweis',
+            'receipt_no' => $receiptNo,
         ]);
     }
 

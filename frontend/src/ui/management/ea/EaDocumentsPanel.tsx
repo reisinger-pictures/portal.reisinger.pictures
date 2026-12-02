@@ -443,6 +443,10 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                     <Trans>Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten.</Trans>
                 </p>
             )}
+            {/* #261: die Aufteilung erzeugt Anlagegüter — keine Position ohne AfA. */}
+            <p className="text-sm opacity-70" data-testid="ea-document-asset-split-hint">
+                <Trans>Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer.</Trans>
+            </p>
             {/*
              * `noValidate`: zod decides, and every rejection is rendered inline
              * below its field. The native bubbles would block the submit event
@@ -521,7 +525,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                             <Trans>Position hinzufügen</Trans>
                         </button>
                         <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || busy}>
-                            <Trans>Beleg aufteilen</Trans>
+                            <Trans>Auf Anlagegüter aufteilen</Trans>
                         </button>
                     </div>
                 </fieldset>
@@ -578,7 +582,7 @@ function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialog
                  className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 id={titleId} className="text-xl font-semibold">
-                        <Trans>Aufteilung: {name}</Trans>
+                        <Trans>Auf Anlagegüter aufteilen: {name}</Trans>
                     </h3>
                     <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
                         aria-label={t`Schließen`}>
@@ -1037,6 +1041,13 @@ export default function EaDocumentsPanel({
                                         const allocated = cents(allocation.allocatedCents);
                                         const remaining = allocation.remainingCents === null ? '—' : cents(allocation.remainingCents);
                                         const analysis = ocrAnalyses[document.id] ?? document.ocr;
+                                        // #261: eine Buchung mit derselben Belegnummer sperrt die
+                                        // Anlagegut-Aufteilung — im Panel wie in der API. Bereits
+                                        // aufgeteilte Belege behalten den Blick auf ihre Positionen.
+                                        const splitBlocked = document.linked_entry_ids.length > 0
+                                            && document.positions.length === 0;
+                                        const splitBlockReason = t`Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden.`;
+                                        const splitReasonId = `ea-document-split-reason-${document.id}`;
 
                                         return (
                                             <tr key={document.id} data-testid={`ea-document-row-${document.id}`}>
@@ -1112,11 +1123,20 @@ export default function EaDocumentsPanel({
                                                                 : <Trans>Beleg {totalLabel} · verteilt {allocated} · offen {remaining}</Trans>}
                                                         </span>
                                                         <button type="button" className="btn btn-ghost btn-xs"
+                                                            disabled={splitBlocked}
+                                                            title={splitBlocked ? splitBlockReason : undefined}
+                                                            aria-describedby={splitBlocked ? splitReasonId : undefined}
                                                             onClick={() => setPositionsTargetId(document.id)}>
                                                             {document.positions.length === 0
-                                                                ? <Trans>Aufteilen</Trans>
+                                                                ? <Trans>Auf Anlagegüter aufteilen</Trans>
                                                                 : <Trans>Positionen</Trans>}
                                                         </button>
+                                                        {splitBlocked && (
+                                                            <span id={splitReasonId} className="text-xs text-error-strong"
+                                                                data-testid={`ea-document-split-reason-${document.id}`}>
+                                                                {splitBlockReason}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>

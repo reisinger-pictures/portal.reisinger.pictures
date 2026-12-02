@@ -86,13 +86,13 @@ function documentRow() {
 }
 
 function positionsDialog() {
-    return screen.queryByRole('dialog', {name: 'Aufteilung: rechnung-42.pdf'});
+    return screen.queryByRole('dialog', {name: 'Auf Anlagegüter aufteilen: rechnung-42.pdf'});
 }
 
 /** #102: the split editor lives behind the row action, not in the overview. */
 async function openPositions() {
     const user = userEvent.setup();
-    await user.click(within(documentRow()).getByRole('button', {name: /^(Aufteilen|Positionen)$/}));
+    await user.click(within(documentRow()).getByRole('button', {name: /^(Auf Anlagegüter aufteilen|Positionen)$/}));
     const dialog = positionsDialog();
     if (dialog === null) throw new Error('Der Aufteilungsdialog ist nicht geöffnet.');
     return {user, dialog};
@@ -116,7 +116,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         expect(within(target).getByText(/Beleg 500,00.*verteilt 300,00.*offen 200,00/)).toBeVisible();
         expect(within(target).getByRole('button', {name: 'Positionen'})).toBeVisible();
         // The split form is not part of the row.
-        expect(within(target).queryByRole('button', {name: 'Beleg aufteilen'})).not.toBeInTheDocument();
+        expect(within(target).queryByRole('button', {name: 'Auf Anlagegüter aufteilen'})).not.toBeInTheDocument();
         expect(within(target).queryByTestId('ea-document-position-list-42')).not.toBeInTheDocument();
         expect(positionsDialog()).not.toBeInTheDocument();
     });
@@ -145,19 +145,50 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         await user.click(dismissals[0]);
 
         expect(positionsDialog()).not.toBeInTheDocument();
-        expect(within(documentRow()).queryByRole('button', {name: 'Beleg aufteilen'})).not.toBeInTheDocument();
+        expect(within(documentRow()).queryByRole('button', {name: 'Auf Anlagegüter aufteilen'})).not.toBeInTheDocument();
     });
 
-    it('öffnet das Formular für einen noch nicht aufgeteilten Beleg über „Aufteilen“', async () => {
+    it('öffnet das Formular für einen noch nicht aufgeteilten Beleg über „Auf Anlagegüter aufteilen“', async () => {
         setData([document({positions: []})]);
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
-        expect(within(documentRow()).getByRole('button', {name: 'Aufteilen'})).toBeVisible();
+        expect(within(documentRow()).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeVisible();
 
         const {dialog} = await openPositions();
-        // #123: the button only enables once the form is valid.
-        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+        // #261: name and hint say that every position becomes its own asset.
+        expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
+        expect(within(dialog).getByTestId('ea-document-asset-split-hint'))
+            .toHaveTextContent('Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer.');
+        expect(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'})).toBeRequired();
         expect(within(dialog).getByText('Noch keine Positionen erfasst.')).toBeVisible();
+    });
+
+    it('sperrt die Aufteilung eines gebuchten Belegs und nennt den Grund (#261)', async () => {
+        setData([document({positions: [], linked_entry_ids: [7]})]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const action = within(documentRow()).getByRole('button', {name: 'Auf Anlagegüter aufteilen'});
+        const reason = 'Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden.';
+
+        expect(action).toBeDisabled();
+        expect(action).toHaveAttribute('aria-describedby', 'ea-document-split-reason-42');
+        expect(within(documentRow()).getByTestId('ea-document-split-reason-42')).toHaveTextContent(reason);
+
+        await userEvent.click(action);
+        expect(positionsDialog()).not.toBeInTheDocument();
+        expect(createEaDocumentPositions).not.toHaveBeenCalled();
+    });
+
+    it('lässt einen Beleg ohne Buchungszuordnung weiterhin aufteilen (#261)', async () => {
+        setData([document({positions: [], linked_entry_ids: []})]);
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+        const action = within(documentRow()).getByRole('button', {name: 'Auf Anlagegüter aufteilen'});
+        expect(action).toBeEnabled();
+        expect(within(documentRow()).queryByTestId('ea-document-split-reason-42')).not.toBeInTheDocument();
+
+        await userEvent.click(action);
+        expect(positionsDialog()).toBeVisible();
     });
 
     it('splittet einen Beleg in zwei Positionen', async () => {
@@ -193,8 +224,8 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         await user.type(labels[0], 'Body');
         await user.type(labels[1], 'Optik');
         await user.type(within(dialog).getByRole('textbox', {name: 'Belegbetrag (€)'}), '300,00');
-        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeEnabled();
-        await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
+        expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeEnabled();
+        await user.click(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
 
         expect(createEaDocumentPositions).toHaveBeenCalledWith(42, {
             total_cents: 30000,
@@ -230,7 +261,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
         await user.type(within(dialog).getByRole('textbox', {name: 'Belegbetrag (€)'}), '1.495,60');
 
-        await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
+        await user.click(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
 
         expect(createEaDocumentPositions).toHaveBeenCalledWith(42, {
             total_cents: 149560,
@@ -253,7 +284,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
 
         expect(within(dialog).getByTestId('ea-document-positions-overallocation'))
             .toHaveTextContent('Die Positionen überschreiten den Belegbetrag');
-        const submit = within(dialog).getByRole('button', {name: 'Beleg aufteilen'});
+        const submit = within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'});
         expect(submit).toBeDisabled();
 
         // The stored receipt total (500,00 €) is the cap while no total is typed.
@@ -281,7 +312,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
 
         expect(within(dialog).getByTestId('ea-document-positions-overallocation'))
             .toHaveTextContent('Die Positionen überschreiten den Belegbetrag');
-        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+        expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
     });
 
     it('zeigt eine serverseitige Überbuchung als Fehler im Status an (D-90 Rückfall)', async () => {
@@ -299,7 +330,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Kamera');
         await user.type(within(dialog).getByRole('textbox', {name: 'Betrag (€)'}), '600,00');
         await user.type(within(dialog).getByRole('spinbutton', {name: 'Nutzungsdauer in Jahren'}), '10');
-        await user.click(within(dialog).getByRole('button', {name: 'Beleg aufteilen'}));
+        await user.click(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'}));
 
         expect(await within(dialog).findByRole('status'))
             .toHaveTextContent('Die Positionen übersteigen den Belegbetrag.');
@@ -342,7 +373,7 @@ describe('EaDocumentsPanel Positionen (#59/#102)', () => {
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
         const {dialog} = await openPositions();
 
-        expect(within(dialog).getByRole('button', {name: 'Beleg aufteilen'})).toBeDisabled();
+        expect(within(dialog).getByRole('button', {name: 'Auf Anlagegüter aufteilen'})).toBeDisabled();
     });
 });
 

@@ -1392,6 +1392,14 @@ msgstr "ATU..."
 msgid "Auf Anfrage"
 msgstr "Auf Anfrage"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Auf Anlagegüter aufteilen"
+msgstr "Auf Anlagegüter aufteilen"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Auf Anlagegüter aufteilen: {name}"
+msgstr "Auf Anlagegüter aufteilen: {name}"
+
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Auf Standard zurücksetzen"
 msgstr "Auf Standard zurücksetzen"
@@ -1417,8 +1425,8 @@ msgid "Aufschlag (%)"
 msgstr "Aufschlag (%)"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Aufteilen"
-msgstr "Aufteilen"
+#~ msgid "Aufteilen"
+#~ msgstr "Aufteilen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Aufteilung"
@@ -1429,8 +1437,8 @@ msgid "Aufteilung der Einkommensteuer"
 msgstr "Aufteilung der Einkommensteuer"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Aufteilung: {name}"
-msgstr "Aufteilung: {name}"
+#~ msgid "Aufteilung: {name}"
+#~ msgstr "Aufteilung: {name}"
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Auftrag aktualisiert"
@@ -1848,8 +1856,8 @@ msgid "Beleg anhängen"
 msgstr "Beleg anhängen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Beleg aufteilen"
-msgstr "Beleg aufteilen"
+#~ msgid "Beleg aufteilen"
+#~ msgstr "Beleg aufteilen"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
@@ -4327,6 +4335,10 @@ msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldet
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten."
 msgstr "Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden."
+msgstr "Dieser Beleg ist bereits einer Buchung zugeordnet und kann nicht auf Anlagegüter aufgeteilt werden."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Dieser Beleg ist mit {deleteLinkedCount, plural, one {# Buchung} other {# Buchungen}} verknüpft. Nach dem Löschen fehlt diesen Buchungen der Nachweis; Signatur und Monatsbericht des Monats können deshalb abgelehnt werden."
@@ -6873,6 +6885,10 @@ msgstr "Jahresübersicht als PDF"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Jede Buchungsart hat einen eigenen Dialog. Wählen Sie zuerst, was Sie erfassen möchten."
 msgstr "Jede Buchungsart hat einen eigenen Dialog. Wählen Sie zuerst, was Sie erfassen möchten."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer."
+msgstr "Jede Position wird ein eigenes Anlagegut mit eigener Nutzungsdauer."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Jede Zeile braucht eine Ausgaben-Art; sie bestimmt den Betriebsanteil. Die Kennzahl bleibt 9100."

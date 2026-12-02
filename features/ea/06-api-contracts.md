@@ -902,7 +902,12 @@ liefert zusätzlich `total_cents` (nullable), `allocated_cents` und
 Anlagegut mit eigener AfA und eigener Entnahme/Eigenbeleg an, solange es nicht
 gruppiert ist; ein gesetzter Belegbetrag darf nicht überschritten werden
 (sonst 422), ein Restbetrag bleibt erlaubt. Ein zweiter Split desselben Belegs
-wird mit 422 abgewiesen; das Löschen einer Position entfernt nur die
+wird mit 422 abgewiesen. Zusätzlich verweigert `POST /ea/documents/{id}/positions`
+mit 422 und deutscher Meldung, sobald eine Buchung desselben Brands über die
+(gekürzte) Belegnummer des Belegs auf diesen verweist — dieselbe brand-scoped
+Referenz, aus der `GET /ea/documents` `linked_entry_ids` ableitet; Belege ohne
+Belegnummer bleiben teilbar ([Issue #261](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/261)).
+Das Löschen einer Position entfernt nur die
 Verknüpfung, nicht das Gut und seine Buchung. Die Gruppenzuordnung fasst alle
 mit dem Beleg verknüpften Güter in einer bestehenden Gruppe zusammen (eine
 Abrechnungseinheit je D-89) und stellt beim Lösen die Einzelabrechnung wieder
