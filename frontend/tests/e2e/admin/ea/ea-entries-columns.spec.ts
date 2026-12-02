@@ -16,13 +16,15 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * (pinned/bookable/active/current). This spec reads those `<select>` options
  * after the page boots and picks the largest one — it never invents a year.
  * Bookings live in the shared brand, so rows created by other specs can land in
- * the same year: whole-table header counts are therefore NOT perfectly
- * isolated. Row-level assertions are scoped to the unique receipts created
- * here, and the header counts are meaningful only while the chosen year's
- * table is free of foreign rows with an own number or a failing check.
- *
- * Every booking is written through the real entries API; locators in the panel
- * are scoped to <main> (D-10), the year selector to <header>.
+ * the same year and a foreign `own_receipt_no` or failed check would toggle a
+ * conditional column for the whole table. To make the header counts
+ * deterministic, a read-only Playwright route fixture filters the entries LIST
+ * response down to this test's unique `receipt_no` prefix; this is a test-side
+ * view of shared data, not a claim that production isolates the columns per
+ * test. Only the GET list response is filtered — every booking is still created
+ * and edited through the real entries API (POST/PUT/DELETE are untouched).
+ * Locators in the panel are scoped to <main> (D-10), the year selector to
+ * <header>.
  */
 test.describe('EAR Buchungen Tabellenbreite (#263)', () => {
     let helper: E2ESessionHelper;
@@ -46,12 +48,60 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', () => {
     }
 
     /**
+     * Read-only fixture for the entries list: fetch the real GET response and
+     * fulfil it with only this test's rows. The response shape (including
+     * `totals`) and every field of the kept entries are passed through
+     * unchanged; only `entries` is narrowed. Writes (POST/PUT/DELETE) use
+     * different URLs and are never routed — they always reach the real API.
+     */
+    type FixtureEntry = Record<string, unknown> & {receipt_no?: string | null};
+
+    interface FixtureBody {
+        entries: FixtureEntry[];
+        [key: string]: unknown;
+    }
+
+    const isFixtureBody = (value: unknown): value is FixtureBody =>
+        typeof value === 'object' && value !== null && 'entries' in value && Array.isArray(value.entries);
+
+    async function installEntriesListFixture(page: Page, run: string): Promise<void> {
+        await page.route('**/api/management/ea/entries?year=*', async (route) => {
+            if (route.request().method() !== 'GET') {
+                await route.continue();
+                return;
+            }
+            const response = await route.fetch();
+            const body: unknown = await response.json();
+            if (!isFixtureBody(body)) {
+                await route.fulfill({response});
+                return;
+            }
+            const filtered: FixtureBody = {
+                ...body,
+                entries: body.entries.filter((entry) =>
+                    typeof entry.receipt_no === 'string' && entry.receipt_no.startsWith(run)),
+            };
+            // Drop transport headers that describe the *unfiltered* body; the
+            // status and every other header are forwarded from the real reply.
+            const headers: Record<string, string> = {};
+            const drop = new Set(['content-length', 'content-encoding', 'transfer-encoding']);
+            for (const [name, value] of Object.entries(response.headers())) {
+                if (!drop.has(name.toLowerCase())) headers[name] = value;
+            }
+            await route.fulfill({status: response.status(), headers, json: filtered});
+        });
+    }
+
+    /**
      * Boot the EA page, read the years the selector actually offers and choose
      * the largest one. The year is set before the API writes so every booking
-     * below lands in a year that exists in the DOM.
+     * below lands in a year that exists in the DOM. The list fixture is installed
+     * right after login, before navigation and any reload, so every list fetch
+     * sees the same filtered view.
      */
-    async function bootBuchungen(page: Page): Promise<Record<string, string>> {
+    async function bootBuchungen(page: Page, run: string): Promise<Record<string, string>> {
         const headers = await login(page);
+        await installEntriesListFixture(page, run);
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         const yearSelect = page.getByRole('banner').getByRole('combobox', {name: 'Jahr', exact: true});
         await expect(yearSelect).toBeVisible();
@@ -121,9 +171,10 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', () => {
 
     test('blendet beide leeren Spalten aus und hält die Aktionen in einer Zeile',
         {tag: ['@regression', '@feature:ea-entry-edit']}, async ({page}) => {
-            const headers = await bootBuchungen(page);
-            const expenseReceipt = `E2E-SPALTEN-A-${Date.now()}`;
-            const incomeReceipt = `E2E-SPALTEN-E-${Date.now()}`;
+            const run = `E2E-SPALTEN-LEER-${Date.now()}`;
+            const headers = await bootBuchungen(page, run);
+            const expenseReceipt = `${run}-A`;
+            const incomeReceipt = `${run}-E`;
             // „Software" und „Dienstleistung" erzeugen keine fehlgeschlagenen
             // Prüfungen; beide Zeilen haben keine eigene Belegnummer.
             await createEntry(page, headers, {receipt: expenseReceipt, direction: 'expense', kind: 'Software'});
@@ -157,8 +208,9 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', () => {
 
     test('zeigt die Spalten wieder, sobald Wert oder Check vorliegen',
         {tag: ['@regression', '@feature:ea-entry-edit']}, async ({page}) => {
-            const headers = await bootBuchungen(page);
-            const receipt = `E2E-SPALTEN-WEB-${Date.now()}`;
+            const run = `E2E-SPALTEN-WERT-${Date.now()}`;
+            const headers = await bootBuchungen(page, run);
+            const receipt = `${run}-WEB`;
             // Wareneinkäufe → KZ 9100 → offener WEB-Check. Der Check ist echt,
             // kein künstlich injizierter Prüfdatensatz.
             await createEntry(page, headers, {receipt, direction: 'expense', kind: 'Wareneinkäufe'});
@@ -177,7 +229,7 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', () => {
             await rowOf(table, receipt).getByRole('button', {name: 'Bearbeiten'}).click();
             const dialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
             await expect(dialog).toBeVisible();
-            const ownReceipt = `E2E-EIGEN-${Date.now()}`;
+            const ownReceipt = `${run}-EIGEN`;
             await dialog.getByLabel('Eigene Belegnummer', {exact: true}).fill(ownReceipt);
             await dialog.getByRole('button', {name: 'Buchung speichern'}).click();
             await expect(dialog).toHaveCount(0);
