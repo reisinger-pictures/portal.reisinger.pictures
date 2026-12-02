@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\GenerateManualInvoiceRequest;
 use App\Models\InvoiceSnapshot;
+use App\Services\Ea\EaInvoiceMarkerService;
 use App\Services\ManualInvoiceService;
 use App\Support\BrandRegistry;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use RuntimeException;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
 class InvoiceController extends Controller
@@ -16,6 +19,7 @@ class InvoiceController extends Controller
     public function __construct(
         private ManualInvoiceService $invoiceService,
         private HtmlSanitizer $sanitizer,
+        private EaInvoiceMarkerService $invoiceMarkerService,
     ) {}
 
     public function generateManualInvoice(GenerateManualInvoiceRequest $request)
@@ -23,6 +27,9 @@ class InvoiceController extends Controller
         $user = auth('api')->user();
         $validated = $request->validated();
         $validated['invoice_number'] = $this->normalizeInvoiceNumber($validated['invoice_number']);
+        // `required|date` akzeptiert auch 2026-4-14, 14.04.2026 oder
+        // Zeitangaben; der Rechnungsmarker verlangt kanonisches Y-m-d.
+        $date = Carbon::parse($validated['date'])->toDateString();
 
         try {
             $processed = $this->invoiceService->processItems($validated['items']);
@@ -50,7 +57,7 @@ class InvoiceController extends Controller
             'total_gross' => $total,
             'tax_rate' => 0,
         ]);
-        $snapshot->created_at = $validated['date'];
+        $snapshot->created_at = $date;
 
         $viewName = $isOffer ? 'pdf.manual_offer' : 'pdf.invoice';
         $bankDetails = $this->invoiceService->getBankDetails();
@@ -76,6 +83,27 @@ class InvoiceController extends Controller
             $offerData = $this->invoiceService->prepareOfferData($validated);
             $payloadData = $this->invoiceService->generateOfferPayload($offerData);
             $output .= "\n{$payloadData['marker']}\n";
+        } else {
+            // Der Gesamtbetrag ist bereits ganzzahliger Cent-Wert; eine
+            // Konvertierung über Float würde die Rechnungssumme verändern.
+            if (! is_int($total)) {
+                throw new RuntimeException('Der Rechnungsbetrag ist kein ganzzahliger Cent-Betrag.');
+            }
+            if ($total === 0) {
+                throw ValidationException::withMessages([
+                    'items' => 'Der Rechnungsbetrag muss mindestens 0,01 € betragen.',
+                ]);
+            }
+
+            $output = $this->invoiceMarkerService->append(
+                $output,
+                $this->invoiceMarkerService->issue(
+                    BrandRegistry::currentId(),
+                    $validated['invoice_number'],
+                    $date,
+                    $total,
+                ),
+            );
         }
 
         return response()->streamDownload(function () use ($output) {
