@@ -132,7 +132,7 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
             // Read-only: die Vorschau ist da, es gibt kein Eingabefeld.
             const preview = detail.getByTestId('ea-nutzungseinlage-beleg-detail-preview');
             await expect(preview).toHaveAttribute('src', /\/api\/management\/ea\/pdf\/nutzungseinlage_beleg\?/);
-            await expect(preview).toHaveAttribute('title', /Beleg der Nutzungseinlage-Vorschau/);
+            await expect(preview).toHaveAttribute('title', /Vorschau des Belegs der Nutzungseinlage/);
             await expect(preview).toBeVisible();
             await expect(detail.locator('input, select, textarea')).toHaveCount(0);
 
