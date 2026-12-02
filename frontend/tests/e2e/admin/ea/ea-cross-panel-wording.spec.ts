@@ -72,9 +72,15 @@ test.describe('EA cross-panel wording and consistency (#248/#250/#258)', () => {
 
             const vehicle = main.getByLabel('Fahrzeug');
             await expect(vehicle.locator('option').first()).toBeAttached();
-            const firstVehicle = (await vehicle.locator('option').first().getAttribute('value')) ?? '';
+            // #235 sorts the visible options alphabetically, so the first option
+            // is no longer the calculation default. Read the API-first vehicle
+            // from the same reference endpoint the panel uses; #248 requires the
+            // select value to match that default, not the display order.
+            const referenceResponse = await page.request.get('/api/management/ea/reference');
+            expect(referenceResponse.ok()).toBe(true);
+            const reference = await referenceResponse.json() as {vehicle_types?: {name: string}[]};
+            const firstVehicle = reference.vehicle_types?.[0]?.name ?? '';
             expect(firstVehicle, 'the reference must provide at least one vehicle').not.toBe('');
-            // The visible select and the value used by the calculation agree.
             await expect(vehicle).toHaveValue(firstVehicle);
 
             await main.getByLabel('Kilometer').fill('120');
