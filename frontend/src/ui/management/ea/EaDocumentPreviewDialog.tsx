@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { eaDocumentPreviewUrl } from '../../../logic/useEa';
 import { isImageDocument, type PreviewableDocument } from './eaDocumentPreview';
+import EaDialogHeader from './EaDialogHeader';
 
 interface EaDocumentPreviewDialogProps {
     document: PreviewableDocument;
@@ -28,15 +29,12 @@ export default function EaDocumentPreviewDialog({document, onClose}: EaDocumentP
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-document-preview-dialog"
                  className="flex max-h-dvh w-full max-w-4xl flex-col gap-3 overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h3 id={titleId} className="text-xl font-semibold">
-                        <Trans>Vorschau: {name}</Trans>
-                    </h3>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId={titleId}
+                    headingLevel="h3"
+                    title={<Trans>Vorschau: {name}</Trans>}
+                    onClose={onClose}
+                />
                 {image ? (
                     <img
                         src={previewUrl}

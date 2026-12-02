@@ -14,6 +14,7 @@ import {
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { sortGerman } from '../../../logic/sortGerman';
 import { suggestReceiptNo } from './receiptSuggestion';
+import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
     year: number;
@@ -247,20 +248,12 @@ export default function EaLeistungstauschDialog({
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-leistungstausch-dialog-title"
                  data-testid="ea-leistungstausch-dialog"
                  className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-leistungstausch-dialog-title" className="text-xl font-semibold">
-                            <Trans>Neuer Leistungstausch</Trans>
-                        </h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer.</Trans>
-                        </p>
-                    </div>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-leistungstausch-dialog-title"
+                    title={<Trans>Neuer Leistungstausch</Trans>}
+                    intro={<Trans>Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer.</Trans>}
+                    onClose={onClose}
+                />
 
                 {/* Error texts sit outside the <label> so the accessible name of
                     each field stays the short label, even while invalid. */}

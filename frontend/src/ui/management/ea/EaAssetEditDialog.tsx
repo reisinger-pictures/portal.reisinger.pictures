@@ -16,6 +16,7 @@ import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
+import EaDialogHeader from './EaDialogHeader';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
 /**
@@ -272,22 +273,12 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-asset-edit-title"
                  className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-asset-edit-dialog">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-asset-edit-title" className="text-xl font-semibold">
-                            <Trans>Anlagegut bearbeiten</Trans>
-                        </h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unverändert.</Trans>
-                        </p>
-                    </div>
-                    {/* #157: eine beschriftete Verwerfen-Aktion (Fußzeile) genügt;
-                        die Ecke bleibt als reines Icon mit Namen für Screenreader. */}
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={requestClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-asset-edit-title"
+                    title={<Trans>Anlagegut bearbeiten</Trans>}
+                    intro={<Trans>Korrigieren Sie die Stammdaten. Bereits gebuchte AfA-Jahre bleiben unverändert.</Trans>}
+                    onClose={requestClose}
+                />
 
                 <form onSubmit={handleSubmit((values) => void submit(values))} noValidate
                       data-testid="ea-asset-edit-form">

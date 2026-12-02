@@ -13,6 +13,7 @@ import {
     type EaPlanYear,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import EaDialogHeader from './EaDialogHeader';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -101,18 +102,12 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-nutzungseinlage-beleg-title"
                  className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-nutzungseinlage-beleg-dialog">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-nutzungseinlage-beleg-title" className="text-xl font-semibold"><Trans>Beleg der Nutzungseinlage erzeugen</Trans></h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>{assetName} · Jahr {planYear}</Trans>
-                        </p>
-                    </div>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-nutzungseinlage-beleg-title"
+                    title={<Trans>Beleg der Nutzungseinlage erzeugen</Trans>}
+                    intro={<Trans>{assetName} · Jahr {planYear}</Trans>}
+                    onClose={onClose}
+                />
 
                 <p className="text-sm mt-4">
                     <Trans>Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht.</Trans>

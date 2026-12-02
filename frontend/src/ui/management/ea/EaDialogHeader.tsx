@@ -1,0 +1,56 @@
+import { useId, type ReactNode } from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+
+interface EaDialogHeaderProps {
+    /** Heading content. Rendered inside the heading element. */
+    title: ReactNode;
+    /** Optional intro beneath the heading; it shares the narrow text column. */
+    intro?: ReactNode;
+    /** The single close action of the dialog. */
+    onClose: () => void;
+    /** Pass the id a dialog already references via `aria-labelledby`. */
+    titleId?: string;
+    /** Static heading classes, e.g. `card-title text-primary` in the month dialogs. */
+    titleClassName?: string;
+    headingLevel?: 'h2' | 'h3';
+    /** Keeps the close action in place but inert during a save (batch dialog). */
+    closeDisabled?: boolean;
+}
+
+/**
+ * #293: one header for every EA dialog. No `flex-wrap`: the text column may
+ * shrink (`min-w-0 flex-1`), while the labelled close action keeps its place
+ * next to the heading (`shrink-0`) at 1280, 768 and 390 px. Escape, the focus
+ * trap and the dialog's `aria-label` remain the responsibility of the dialog.
+ */
+export default function EaDialogHeader({
+    title,
+    intro,
+    onClose,
+    titleId,
+    titleClassName = 'text-xl font-semibold',
+    headingLevel = 'h2',
+    closeDisabled = false,
+}: EaDialogHeaderProps) {
+    const generatedTitleId = useId();
+    const headingId = titleId ?? generatedTitleId;
+    const Heading = headingLevel;
+
+    return (
+        <div className="flex items-start justify-between gap-3" data-testid="ea-dialog-header">
+            <div className="min-w-0 flex-1">
+                <Heading id={headingId} className={titleClassName}>{title}</Heading>
+                {intro !== undefined && <p className="text-sm opacity-70">{intro}</p>}
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={onClose}
+                disabled={closeDisabled} aria-label={t`Schließen`}>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
+                     className="h-4 w-4" aria-hidden="true">
+                    <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 0 0-1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/>
+                </svg>
+                <span><Trans>Schließen</Trans></span>
+            </button>
+        </div>
+    );
+}

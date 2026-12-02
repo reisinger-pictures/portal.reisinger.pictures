@@ -9,6 +9,7 @@ import {
 } from '../../../logic/useEaDocumentIntake';
 import {useFocusTrap} from '../../../logic/useFocusTrap';
 import type {EaEntryDraft} from './EaEntryDialog';
+import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
     payload: EaIntakePreviewPayload;
@@ -53,15 +54,19 @@ function draftFromIntakePreview(payload: EaIntakePreviewPayload): EaEntryDraft {
  */
 export default function EaDocumentIntakePreviewDialog({payload, onClose, onTarget, onSignature}: Props) {
     const titleId = useId();
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const {file, previewUrl, suggestions, reason, fingerprint, signedDocumentId} = payload;
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     const canUploadSignature = fingerprint !== null && signedDocumentId !== null;
 
+    // #296: Escape is a close path like X and Abbrechen, so it must revoke the
+    // object URL as well. `useFocusTrap` calls `onEscape` verbatim; wiring the
+    // raw `onClose` here leaked the blob URL on every keyboard dismissal.
     const close = () => {
         revokePreviewUrl(previewUrl);
         onClose();
     };
+
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: close});
 
     const chooseTarget = (direction: 'expense' | 'income') => {
         revokePreviewUrl(previewUrl);
@@ -79,18 +84,12 @@ export default function EaDocumentIntakePreviewDialog({payload, onClose, onTarge
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-intake-preview-dialog"
                  className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id={titleId} className="text-xl font-semibold"><Trans>Datei prüfen</Trans></h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas.</Trans>
-                        </p>
-                    </div>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={close}
-                            aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId={titleId}
+                    title={<Trans>Datei prüfen</Trans>}
+                    intro={<Trans>Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas.</Trans>}
+                    onClose={close}
+                />
 
                 <div className="mt-4 h-72 overflow-hidden rounded-box border border-base-300 bg-base-200">
                     {isPdf ? (

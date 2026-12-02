@@ -134,7 +134,7 @@ describe('EaNutzungseinlageBelegDialog (#89)', () => {
 });
 
 describe('EaNutzungseinlageBelegDialog · Schließen-Konvention (#176)', () => {
-    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+    it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={vi.fn()}/>);
@@ -142,8 +142,9 @@ describe('EaNutzungseinlageBelegDialog · Schließen-Konvention (#176)', () => {
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
-        expect(dismissals[0]).toHaveClass('btn-circle');
-        expect(dismissals[0]).toHaveTextContent('✕');
+        expect(dismissals[0]).toHaveClass('shrink-0');
+        expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
+        expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(within(dialog).getAllByRole('button', {name: 'Abbrechen'})).toHaveLength(1);
 
         await user.click(dismissals[0]);

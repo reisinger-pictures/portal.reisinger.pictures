@@ -960,9 +960,9 @@ describe('EaEntryDialog', () => {
 });
 
 describe('EaEntryDialog · Schließen-Konvention (#176)', () => {
-    // #176: die Ecke trägt in jedem EA-Dialog dasselbe reine Icon; der
-    // beschriftete Ausweg bleibt die Fußzeile („Abbrechen").
-    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+    // #176/#293: die Ecke trägt in jedem EA-Dialog dasselbe beschriftete Icon;
+    // die Fußzeile behält ihren eigenen Ausweg („Abbrechen").
+    it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(
@@ -973,8 +973,9 @@ describe('EaEntryDialog · Schließen-Konvention (#176)', () => {
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
-        expect(dismissals[0]).toHaveClass('btn-circle');
-        expect(dismissals[0]).toHaveTextContent('✕');
+        expect(dismissals[0]).toHaveClass('shrink-0');
+        expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
+        expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
         expect(within(dialog).getAllByRole('button', {name: 'Abbrechen'})).toHaveLength(1);
 
         await user.click(dismissals[0]);

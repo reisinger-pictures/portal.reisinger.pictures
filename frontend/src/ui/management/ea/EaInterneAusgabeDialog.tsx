@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { createEaInterneAusgabe, eaInterneAusgabePdfUrl } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
     year: number;
@@ -90,16 +91,12 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
             <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
                  aria-label={t`Interne Ausgabe erstellen`} ref={dialogRef}
                  data-testid="ea-month-interne-ausgabe-dialog">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h2 className="card-title text-primary"><Trans>Interne Ausgabe erstellen</Trans></h2>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
-                <p className="text-sm opacity-70 mt-1">
-                    <Trans>Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss.</Trans>
-                </p>
+                <EaDialogHeader
+                    title={<Trans>Interne Ausgabe erstellen</Trans>}
+                    titleClassName="card-title text-primary"
+                    intro={<Trans>Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss.</Trans>}
+                    onClose={onClose}
+                />
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
                     <div className="grid grid-cols-2 gap-3 items-end">
                         {/*

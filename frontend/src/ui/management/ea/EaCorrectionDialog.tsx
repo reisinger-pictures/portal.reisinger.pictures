@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { createEaInvoiceCorrection, EUR_MONTHS, type EaEntry } from '../../../logic/useEa';
+import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
     entry: EaEntry;
@@ -108,20 +109,12 @@ export default function EaCorrectionDialog({entry, onClose, onCreated}: Props) {
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-correction-dialog-title"
                  data-testid="ea-correction-dialog"
                  className="max-h-dvh w-full max-w-lg overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-correction-dialog-title" className="text-xl font-semibold">
-                            <Trans>Rechnungskorrektur</Trans>
-                        </h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund.</Trans>
-                        </p>
-                    </div>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-correction-dialog-title"
+                    title={<Trans>Rechnungskorrektur</Trans>}
+                    intro={<Trans>Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprungsbetrag und Datum sind vorbelegt. Erfasst werden nur Rückzahlungsbetrag und Grund.</Trans>}
+                    onClose={onClose}
+                />
 
                 <dl className="mt-4 grid grid-cols-1 gap-2 rounded-box bg-base-200 p-3 text-sm sm:grid-cols-2">
                     <div>

@@ -15,6 +15,7 @@ import {
     useEaNextInvoiceNumber,
     type EaInvoicePreparation,
 } from '../../../logic/useEa';
+import EaDialogHeader from './EaDialogHeader';
 
 /** #265: der Server meldet einen Doppelbeleg mit genau diesem Text. */
 const DUPLICATE_MESSAGE = 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.';
@@ -234,20 +235,12 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-invoice-dialog-title"
                  data-testid="ea-invoice-dialog"
                  className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-invoice-dialog-title" className="text-xl font-semibold">
-                            <Trans>Rechnung vorbereiten</Trans>
-                        </h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch.</Trans>
-                        </p>
-                    </div>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-invoice-dialog-title"
+                    title={<Trans>Rechnung vorbereiten</Trans>}
+                    intro={<Trans>Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch.</Trans>}
+                    onClose={onClose}
+                />
 
                 <p className="alert alert-info mt-4 text-sm" role="note">
                     <span>

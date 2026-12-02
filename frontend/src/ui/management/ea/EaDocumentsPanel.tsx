@@ -13,6 +13,7 @@ import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { emptyOcrAnalysis } from './ocrAnalysis';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import { isImageDocument } from './eaDocumentPreview';
+import EaDialogHeader from './EaDialogHeader';
 import {
     createEaCorrectionDocument,
     createEaDocumentPositions,
@@ -580,15 +581,12 @@ function DocumentPositionsDialog({doc, groups, onClose}: DocumentPositionsDialog
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-document-positions-dialog"
                  className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h3 id={titleId} className="text-xl font-semibold">
-                        <Trans>Auf Anlagegüter aufteilen: {name}</Trans>
-                    </h3>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId={titleId}
+                    headingLevel="h3"
+                    title={<Trans>Auf Anlagegüter aufteilen: {name}</Trans>}
+                    onClose={onClose}
+                />
                 <DocumentPositions doc={doc} groups={groups}/>
             </div>
         </div>
@@ -618,15 +616,12 @@ function OcrAnalysisDialog({document, analysis, busy, failure, onClose}: OcrAnal
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
                  data-testid="ea-document-ocr-dialog"
                  className="flex max-h-dvh w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h3 id={titleId} className="text-xl font-semibold">
-                        <Trans>OCR-Hinweise: {name}</Trans>
-                    </h3>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                            aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId={titleId}
+                    headingLevel="h3"
+                    title={<Trans>OCR-Hinweise: {name}</Trans>}
+                    onClose={onClose}
+                />
                 {busy && (
                     <p className="alert alert-info" role="status" data-testid="ea-document-ocr-loading">
                         <span className="loading loading-spinner loading-sm" aria-hidden="true"/>

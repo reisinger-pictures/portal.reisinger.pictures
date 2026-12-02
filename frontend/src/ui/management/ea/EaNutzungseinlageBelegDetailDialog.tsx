@@ -4,6 +4,7 @@ import { formatEuro } from '../../../logic/formatCurrency';
 import type { EaAsset, EaPlanYear } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { nutzungseinlageBelegPreviewUrl } from './nutzungseinlageBelegPreview';
+import EaDialogHeader from './EaDialogHeader';
 
 const cents = (value: number | null | undefined): string =>
     (value === null || value === undefined ? '—' : formatEuro(value / 100));
@@ -40,20 +41,12 @@ export default function EaNutzungseinlageBelegDetailDialog({
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-nutzungseinlage-beleg-detail-title"
                  className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl"
                  data-testid="ea-nutzungseinlage-beleg-detail-dialog">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-nutzungseinlage-beleg-detail-title" className="text-xl font-semibold">
-                            <Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>
-                        </h2>
-                        <p className="text-sm opacity-70">
-                            <Trans>{assetName} · Jahr {planYear}</Trans>
-                        </p>
-                    </div>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-nutzungseinlage-beleg-detail-title"
+                    title={<Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>}
+                    intro={<Trans>{assetName} · Jahr {planYear}</Trans>}
+                    onClose={onClose}
+                />
 
                 <p className="text-sm mt-4">
                     <Trans>Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht.</Trans>

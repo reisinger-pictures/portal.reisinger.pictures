@@ -62,15 +62,16 @@ describe('EaSignatureDialog (#91)', () => {
         expect(screen.getByTestId('ea-signature-confirm')).toHaveTextContent(/Vorhandene Signatur erfassen/);
     });
 
-    it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
+    it('bietet genau eine Schließen-Aktion mit sichtbarem Label im Kopf (#176, #293)', async () => {
         const user = userEvent.setup();
         const {onClose} = renderDialog();
         const dialog = screen.getByRole('dialog', {name: 'Signatur erfassen'});
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
-        expect(dismissals[0]).toHaveClass('btn-circle');
-        expect(dismissals[0]).toHaveTextContent('✕');
+        expect(dismissals[0]).toHaveClass('shrink-0');
+        expect(within(dismissals[0]).getByText('Schließen')).toBeVisible();
+        expect(dismissals[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
         await user.click(dismissals[0]);
         expect(onClose).toHaveBeenCalledTimes(1);

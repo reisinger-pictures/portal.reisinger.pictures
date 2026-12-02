@@ -20,6 +20,7 @@ import {
 } from '../../../logic/eaSignatureBatchApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaSignatureDialog from './EaSignatureDialog';
+import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
     year: number;
@@ -159,18 +160,13 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
             <div className="modal-box max-w-xl" role="dialog" aria-modal="true"
                  aria-label={t`Alle offenen Monate signieren`} ref={dialogRef}
                  data-testid="ea-signature-batch-dialog">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h2 className="card-title text-primary">
-                        <Trans>Alle offenen Monate signieren</Trans>
-                    </h2>
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
-                        disabled={isSaving} aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
-                <p className="text-sm opacity-70 mt-1">
-                    <Trans>Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert.</Trans>
-                </p>
+                <EaDialogHeader
+                    title={<Trans>Alle offenen Monate signieren</Trans>}
+                    titleClassName="card-title text-primary"
+                    intro={<Trans>Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert.</Trans>}
+                    onClose={onClose}
+                    closeDisabled={isSaving}
+                />
 
                 {/* #251: the plan is visible before the confirmation click. */}
                 <div className="mt-3" data-testid="ea-signature-batch-preview">

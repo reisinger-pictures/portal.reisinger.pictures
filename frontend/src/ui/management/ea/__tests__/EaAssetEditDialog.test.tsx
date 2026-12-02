@@ -437,21 +437,20 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled();
     });
 
-    // #157: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete
-    // Verwerfen-Aktionen mit demselben `onClose`. Jetzt trägt nur die Fußzeile
-    // eine Beschriftung; die Ecke ist ein reines Icon (Name für Screenreader).
-    it('bietet genau eine beschriftete Verwerfen-Aktion und schließt oben über ein reines Icon (#157)', async () => {
+    // #157/#293: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete
+    // Verwerfen-Aktionen mit demselben `onClose`. Jetzt trägt die Kopfzeile das
+    // sichtbar beschriftete Schließen-Icon, die Fußzeile „Abbrechen".
+    it('bietet genau eine beschriftete Schließen-Aktion oben rechts (#157, #293)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={onClose} onSaved={vi.fn()}/>);
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
-        const dismissals = within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/});
-        expect(dismissals).toHaveLength(2);
-        expect(dismissals
-            .filter((button) => button.textContent?.trim() !== '✕')
-            .map((button) => button.textContent?.trim()))
-            .toEqual(['Abbrechen']);
+        const close = within(dialog).getByRole('button', {name: 'Schließen'});
+        expect(within(dialog).getAllByRole('button', {name: /^(?:Abbrechen|Schließen)$/})).toHaveLength(2);
+        expect(close).toHaveClass('shrink-0');
+        expect(within(close).getByText('Schließen')).toBeVisible();
+        expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
         await user.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
         expect(onClose).toHaveBeenCalledTimes(1);

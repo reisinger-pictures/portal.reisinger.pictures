@@ -21,6 +21,7 @@ import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
 import { CIRCLE_SCHEME_FROM_YEAR, suggestReceiptNo } from './receiptSuggestion';
+import EaDialogHeader from './EaDialogHeader';
 
 interface Props {
     year: number;
@@ -397,25 +398,14 @@ export default function EaEntryDialog({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-entry-dialog-title"
                  className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h2 id="ea-entry-dialog-title" className="text-xl font-semibold">
-                            {direction === 'income' ? <Trans>Neue Einnahme</Trans> : <Trans>Neue Ausgabe</Trans>}
-                        </h2>
-                        <p className="text-sm opacity-70">
-                            {direction === 'income'
-                                ? <Trans>Erfassen Sie eine Einnahme mit Betriebsanteil und Belegnummer.</Trans>
-                                : <Trans>Erfassen Sie eine Ausgabe mit Betriebsanteil und Belegnummer.</Trans>}
-                        </p>
-                    </div>
-                    {/* #176: für alle EA-Dialoge gilt dieselbe Ecke — ein reines
-                        Icon mit Namen für Screenreader, die beschriftete
-                        Verwerfen-Aktion steht in der Fußzeile. */}
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={requestClose}
-                        aria-label={t`Schließen`}>
-                        <span aria-hidden="true">✕</span>
-                    </button>
-                </div>
+                <EaDialogHeader
+                    titleId="ea-entry-dialog-title"
+                    title={direction === 'income' ? <Trans>Neue Einnahme</Trans> : <Trans>Neue Ausgabe</Trans>}
+                    intro={direction === 'income'
+                        ? <Trans>Erfassen Sie eine Einnahme mit Betriebsanteil und Belegnummer.</Trans>
+                        : <Trans>Erfassen Sie eine Ausgabe mit Betriebsanteil und Belegnummer.</Trans>}
+                    onClose={requestClose}
+                />
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
                     <label className="form-control">
