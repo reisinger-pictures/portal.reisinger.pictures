@@ -8,6 +8,7 @@ import {
     calculateEditorManualInvoiceSubtotal,
     serializeManualInvoiceLines,
 } from './contractPricing';
+import {useEaNextInvoiceNumber} from './useEa';
 
 /**
  * Check if an InvoiceItem is an empty placeholder row (type=item, description+notes blank,
@@ -90,6 +91,25 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         customer_uid: '',
         terms_html: '',
     }));
+    const [invoiceNumberDirty, setInvoiceNumberDirty] = useState(false);
+
+    // #292: Der SWR-Key folgt dem Jahr des Rechnungsdatums. Die Anfrage ist ein
+    // reiner Lesevorgang: sie reserviert keine Nummer. Der Hook läuft auch für
+    // Angebote (unbedingte Hook-Reihenfolge), sein Ergebnis wird dort ignoriert.
+    const dateYear = Number(formData.date.slice(0, 4));
+    const invoiceYear = Number.isInteger(dateYear) && dateYear >= 1000 && dateYear <= 9999
+        ? dateYear
+        : new Date().getFullYear();
+    const {data: numberPreview, error: numberPreviewError} = useEaNextInvoiceNumber(invoiceYear);
+
+    const suggestedNumber = !isOffer && !invoiceNumberDirty && !numberPreviewError
+        ? numberPreview?.invoice_number
+        : undefined;
+    // Ableiten statt in den State zu schreiben: eine später eintreffende
+    // Vorschau darf eine vom Nutzer eingegebene Nummer nie überschreiben.
+    const effectiveFormData: DocumentFormData = suggestedNumber
+        ? {...formData, invoice_number: suggestedNumber}
+        : formData;
 
     const [items, setItems] = useState<InvoiceItem[]>([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
     const [discounts, setDiscounts] = useState<InvoiceDiscount[]>([]);
@@ -104,6 +124,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
 
     const handleUpdateField = (field: string, value: string) => {
         markDirty();
+        if (field === 'invoice_number') setInvoiceNumberDirty(true);
         setFormData(p => {
             const next = {...p, [field]: value};
             if (field === 'date' && !isOffer && !serviceDateDirty) {
@@ -198,6 +219,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
 
     const handleMultiUpdate = (updates: Record<string, string>) => {
         markDirty();
+        if ('invoice_number' in updates) setInvoiceNumberDirty(true);
         setFormData(prev => ({...prev, ...updates}));
     };
 
@@ -242,14 +264,14 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
                 body: JSON.stringify({
-                    ...formData,
+                    ...effectiveFormData,
                     items: serializeManualInvoiceLines(items, discounts),
                 }),
             });
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = (isOffer ? 'Angebot-' : 'Rechnung-') + formData.invoice_number + '.pdf';
+            a.download = (isOffer ? 'Angebot-' : 'Rechnung-') + effectiveFormData.invoice_number + '.pdf';
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -287,7 +309,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
 
     return {
         // State
-        formData,
+        formData: effectiveFormData,
         items,
         discounts,
         dueDateOption,

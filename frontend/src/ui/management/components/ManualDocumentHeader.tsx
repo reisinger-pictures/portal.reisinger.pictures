@@ -25,6 +25,11 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
                     <input required type="text" value={data.invoice_number}
                            onChange={e => onUpdate('invoice_number', e.target.value)}
                            className="input input-bordered font-mono"/>
+                    {!isOffer && (
+                        <span className="text-xs text-base-content/60">
+                            <Trans>Die Nummer ist ein Vorschlag des Servers und nicht reserviert.</Trans>
+                        </span>
+                    )}
                 </div>
                 <div className="form-control">
                     <label className="label"><span

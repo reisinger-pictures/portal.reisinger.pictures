@@ -4253,6 +4253,10 @@ msgstr "Die Nächte dürfen die Reisetage nicht überschreiten."
 msgid "Die Notiz darf höchstens 2000 Zeichen enthalten"
 msgstr "Die Notiz darf höchstens 2000 Zeichen enthalten"
 
+#: src/ui/management/components/ManualDocumentHeader.tsx
+msgid "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
+msgstr "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Die Nummer wird beim Speichern verbindlich."
 msgstr "Die Nummer wird beim Speichern verbindlich."

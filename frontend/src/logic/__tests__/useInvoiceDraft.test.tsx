@@ -1,14 +1,36 @@
-import {afterEach, describe, it, expect, vi} from 'vitest';
+import {afterEach, beforeEach, describe, it, expect, vi} from 'vitest';
 import {renderHook, act} from '@testing-library/react';
 import {useInvoiceDraft, isEmptyRow} from '../useInvoiceDraft';
 import {UIContext} from '../../ui/components/UIContext';
 import {StrictMode, type FormEvent, type ReactNode} from 'react';
 import type {UIContextType} from '../../ui/components/UIContext';
 import {apiDownload, type InvoiceItem, type InvoiceDiscount} from '../../api';
+import {useEaNextInvoiceNumber} from '../useEa';
 
 vi.mock('../../api', async importOriginal => {
     const actual = await importOriginal<typeof import('../../api')>();
     return {...actual, apiDownload: vi.fn()};
+});
+
+// #292: die Vorschau wird wie in den useEa-Dialogtests über den Hook gemockt;
+// der eigentliche SWR-Request ist hier nicht Gegenstand des Tests.
+vi.mock('../useEa', () => ({
+    useEaNextInvoiceNumber: vi.fn(),
+}));
+
+const previewMutate = vi.fn();
+
+function nextNumberResult(number?: string, error?: Error): ReturnType<typeof useEaNextInvoiceNumber> {
+    return {
+        data: number === undefined ? undefined : {invoice_number: number},
+        error,
+        isLoading: false,
+        mutate: previewMutate,
+    } as unknown as ReturnType<typeof useEaNextInvoiceNumber>;
+}
+
+beforeEach(() => {
+    vi.mocked(useEaNextInvoiceNumber).mockImplementation(year => nextNumberResult(`R-${year}-004`));
 });
 
 afterEach(() => {
@@ -273,5 +295,90 @@ describe('item move dirty state', () => {
         expect(result.current.isDirty).toBe(true);
         expect(setUnsavedChanges).toHaveBeenCalledTimes(1);
         expect(setUnsavedChanges).toHaveBeenCalledWith(true);
+    });
+});
+
+describe('invoice number preview (#292)', () => {
+    const currentYear = new Date().getFullYear();
+
+    it('shows the server-suggested number without reserving it', () => {
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(currentYear);
+        expect(result.current.formData.invoice_number).toBe(`R-${currentYear}-004`);
+        // Ein Öffnen des Formulars löst weder einen Download noch eine
+        // Revalidierung (und damit keine Reservierung) aus.
+        expect(apiDownload).not.toHaveBeenCalled();
+        expect(previewMutate).not.toHaveBeenCalled();
+    });
+
+    it('never overwrites a manually edited number when the preview refreshes', () => {
+        const {result, rerender} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        expect(result.current.formData.invoice_number).toBe(`R-${currentYear}-004`);
+
+        act(() => { result.current.handleUpdateField('invoice_number', 'MEINE-NR'); });
+        expect(result.current.formData.invoice_number).toBe('MEINE-NR');
+
+        vi.mocked(useEaNextInvoiceNumber).mockReturnValue(nextNumberResult(`R-${currentYear}-005`));
+        rerender();
+
+        expect(result.current.formData.invoice_number).toBe('MEINE-NR');
+    });
+
+    it('treats an invoice number passed to handleMultiUpdate as user input', () => {
+        const {result, rerender} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+
+        act(() => { result.current.handleMultiUpdate({customer_name: 'Kunde', invoice_number: 'EIGENE-001'}); });
+        expect(result.current.formData.invoice_number).toBe('EIGENE-001');
+
+        vi.mocked(useEaNextInvoiceNumber).mockReturnValue(nextNumberResult(`R-${currentYear}-005`));
+        rerender();
+
+        expect(result.current.formData.invoice_number).toBe('EIGENE-001');
+    });
+
+    it('refreshes the suggestion when the invoice date changes year', () => {
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(currentYear);
+        expect(result.current.formData.invoice_number).toBe(`R-${currentYear}-004`);
+
+        act(() => { result.current.handleUpdateField('date', '2027-03-04'); });
+
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(2027);
+        expect(result.current.formData.invoice_number).toBe('R-2027-004');
+        expect(previewMutate).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the current year for an empty or invalid date', () => {
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+
+        act(() => { result.current.handleMultiUpdate({date: ''}); });
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(currentYear);
+
+        act(() => { result.current.handleMultiUpdate({date: 'kein-datum'}); });
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(currentYear);
+    });
+
+    it('does not apply a preview that failed to load', () => {
+        vi.mocked(useEaNextInvoiceNumber).mockReturnValue(
+            nextNumberResult(`R-${currentYear}-004`, new Error('preview failed')),
+        );
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+
+        expect(result.current.formData.invoice_number).toMatch(/^R-\d{4}-\d{3}$/);
+        expect(result.current.formData.invoice_number).not.toBe(`R-${currentYear}-004`);
+    });
+
+    it('ignores the server preview for offers and keeps the A- suggestion', () => {
+        const {result, rerender} = renderHook(() => useInvoiceDraft('offer'), {wrapper: createWrapper()});
+        // Der Hook läuft unbedingt, sein Ergebnis wird für Angebote ignoriert.
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(currentYear);
+        const offerNumber = result.current.formData.invoice_number;
+        expect(offerNumber).toMatch(/^A-\d{4}-\d{3}$/);
+
+        vi.mocked(useEaNextInvoiceNumber).mockReturnValue(nextNumberResult(`R-${currentYear}-004`));
+        rerender();
+
+        expect(result.current.formData.invoice_number).toBe(offerNumber);
     });
 });
