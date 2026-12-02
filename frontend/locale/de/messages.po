@@ -279,6 +279,10 @@ msgstr "{shareMin}–{shareMax} % in 5-%-Schritten"
 msgid "{sharesEarned} Shares"
 msgstr "{sharesEarned} Shares"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "{splitDays} Geschäftstage · {splitNights} Geschäftsnächte"
+msgstr "{splitDays} Geschäftstage · {splitNights} Geschäftsnächte"
+
 #: src/ui/client/components/DaisyUIRatingBridge.tsx
 msgid "{star} Stern{starSuffix} (Shortcut: {star})"
 msgstr "{star} Stern{starSuffix} (Shortcut: {star})"
@@ -482,16 +486,16 @@ msgstr "4. Zahlungsabwicklung und Betrugsprävention"
 #~ msgstr "5 Szenarien / 19 Paritätsvektoren"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten."
-msgstr "5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten."
+#~ msgid "5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten."
+#~ msgstr "5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt."
-msgstr "5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt."
+#~ msgid "5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt."
+#~ msgstr "5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt."
-msgstr "5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt."
+#~ msgid "5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt."
+#~ msgstr "5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt."
 
 #: src/ui/Privacy.tsx
 msgid "5. Cloudflare Turnstile"
@@ -1429,6 +1433,7 @@ msgstr "Aufschlag (%)"
 #~ msgstr "Aufteilen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Aufteilung"
 msgstr "Aufteilung"
 
@@ -1765,8 +1770,8 @@ msgid "Beide Protokolle sind eingerichtet. SFTP ist der einfachere Weg: ein Port
 msgstr "Beide Protokolle sind eingerichtet. SFTP ist der einfachere Weg: ein Port, kein Zertifikat, keine passive Port-Range. FTPS ist der Rückweg für Kameras, die SFTP nicht sprechen — und der braucht „Vertrauenswürdige Zielserver\" und den Passiven Modus."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
-msgstr "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
+#~ msgid "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
+#~ msgstr "Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt."
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Beigetreten"
@@ -1895,8 +1900,8 @@ msgid "Beleg prüfen"
 msgstr "Beleg prüfen"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Beleg und Speichern"
-msgstr "Beleg und Speichern"
+#~ msgid "Beleg und Speichern"
+#~ msgstr "Beleg und Speichern"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Beleg wählen"
@@ -2205,6 +2210,7 @@ msgstr "Beteiligte Personen"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
+#: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaVatPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 #: src/ui/management/ManagementOrdersView.tsx
@@ -2322,8 +2328,8 @@ msgid "Betriebliche Nutzung"
 msgstr "Betriebliche Nutzung"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Betriebliche Zeit (Minuten)"
-msgstr "Betriebliche Zeit (Minuten)"
+#~ msgid "Betriebliche Zeit (Minuten)"
+#~ msgstr "Betriebliche Zeit (Minuten)"
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
@@ -2348,7 +2354,6 @@ msgstr "Betriebsanteil"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Betriebsanteil (%)"
 msgstr "Betriebsanteil (%)"
 
@@ -2361,8 +2366,8 @@ msgid "Betriebsanteil ändern"
 msgstr "Betriebsanteil ändern"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster)."
-msgstr "Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster)."
+#~ msgid "Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster)."
+#~ msgstr "Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster)."
 
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Betriebsanteil Ausgabe (%)"
@@ -2394,7 +2399,6 @@ msgstr "Betriebsanteil für {count} Anlagen setzen?"
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 msgstr "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 
@@ -2407,8 +2411,8 @@ msgid "Betriebsanteil setzen (%)"
 msgstr "Betriebsanteil setzen (%)"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Betriebsanteil und Zeiten"
-msgstr "Betriebsanteil und Zeiten"
+#~ msgid "Betriebsanteil und Zeiten"
+#~ msgstr "Betriebsanteil und Zeiten"
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Betriebsanteil-Hilfe: Geben Sie den betrieblichen Anteil in 5-%-Schritten von 0 % bis 100 % an. Der Privatanteil ergibt sich aus 100 % abzüglich des Betriebsanteils."
@@ -2592,6 +2596,18 @@ msgstr "Bis {allowanceLimit} Gewinn, {allowanceRate}, höchstens {allowanceMaxim
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte {label} prüfen."
 msgstr "Bitte {label} prüfen."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte 0 bis 366 Geschäftsnächte angeben"
+msgstr "Bitte 0 bis 366 Geschäftsnächte angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte 0 bis 366 Geschäftstage angeben"
+msgstr "Bitte 0 bis 366 Geschäftstage angeben"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte 0 bis 366 Nächte angeben"
+msgstr "Bitte 0 bis 366 Nächte angeben"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte 0 bis 6 Mitfahrer angeben"
@@ -2854,6 +2870,10 @@ msgstr "Bitte einen gültigen Betrag in Euro angeben"
 msgid "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
 msgstr "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben"
+msgstr "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben"
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Bitte einen gültigen Rechnungsbetrag über null angeben"
 msgstr "Bitte einen gültigen Rechnungsbetrag über null angeben"
@@ -2891,16 +2911,16 @@ msgid "Bitte fülle alle Pflichtfelder (*) aus, um den Rechnungs- und Bestellpro
 msgstr "Bitte fülle alle Pflichtfelder (*) aus, um den Rechnungs- und Bestellprozess zu aktivieren."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Bitte ganze Minuten für die betriebliche Reisezeit angeben"
-msgstr "Bitte ganze Minuten für die betriebliche Reisezeit angeben"
+#~ msgid "Bitte ganze Minuten für die betriebliche Reisezeit angeben"
+#~ msgstr "Bitte ganze Minuten für die betriebliche Reisezeit angeben"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte ganze Minuten für die Fahrtzeit angeben"
 msgstr "Bitte ganze Minuten für die Fahrtzeit angeben"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Bitte ganze Minuten für die private Reisezeit angeben"
-msgstr "Bitte ganze Minuten für die private Reisezeit angeben"
+#~ msgid "Bitte ganze Minuten für die private Reisezeit angeben"
+#~ msgstr "Bitte ganze Minuten für die private Reisezeit angeben"
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an."
@@ -3270,6 +3290,10 @@ msgstr "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung
 msgid "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
 msgstr "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Das Tagesgeld ist auf 5 Geschäftstage begrenzt."
+msgstr "Das Tagesgeld ist auf 5 Geschäftstage begrenzt."
+
 #: src/ui/ContractSignView.tsx
 msgid "Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet."
 msgstr "Das unterschriebene Vertragsdokument wird dir nach Vertragsschluss per E-Mail zugesendet."
@@ -3596,6 +3620,10 @@ msgstr "Der Beleg wurde in {count} Positionen aufgeteilt."
 msgid "Der Betrag gilt für Einnahme und Ausgabe."
 msgstr "Der Betrag gilt für Einnahme und Ausgabe."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar."
+msgstr "Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
@@ -3905,8 +3933,12 @@ msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung un
 msgstr "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Die Anzahl der Mahlzeiten kürzt das Tagesgeld."
-msgstr "Die Anzahl der Mahlzeiten kürzt das Tagesgeld."
+msgid "Die Anzahl der Mahlzeiten kürzt das Tagesgeld aller Geschäftstage."
+msgstr "Die Anzahl der Mahlzeiten kürzt das Tagesgeld aller Geschäftstage."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Die Anzahl der Mahlzeiten kürzt das Tagesgeld."
+#~ msgstr "Die Anzahl der Mahlzeiten kürzt das Tagesgeld."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Die Art-Listen gelten je Brand für Einnahmen und Ausgaben. Doppelte Arten sind nicht erlaubt."
@@ -4124,6 +4156,10 @@ msgstr "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dies
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Die nächste Rechnungsnummer konnte nicht geladen werden."
 msgstr "Die nächste Rechnungsnummer konnte nicht geladen werden."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Die Nächte dürfen die Reisetage nicht überschreiten."
+msgstr "Die Nächte dürfen die Reisetage nicht überschreiten."
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -5988,8 +6024,12 @@ msgid "Für Galerie:"
 msgstr "Für Galerie:"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Für Hin-/Rückfahrt entfällt das Tagesgeld."
-msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld."
+msgid "Für Hin-/Rückfahrt entfällt das Tagesgeld in jeder Zeile."
+msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld in jeder Zeile."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Für Hin-/Rückfahrt entfällt das Tagesgeld."
+#~ msgstr "Für Hin-/Rückfahrt entfällt das Tagesgeld."
 
 #: src/ui/Privacy.tsx
 msgid "Für jede Bestellung speichern wir außerdem eine Zuordnung aus einem Checkout-Fingerprint-Hash und einer zufälligen Checkout-Kennung Ihres Browsers. Der Checkout-Fingerprint-Hash wird serverseitig aus dem kanonisierten Checkout-Kontext berechnet; er ist kein Browser-Fingerprint und wird nicht für seitenübergreifendes Tracking verwendet. Diese Zuordnung dient allein dazu, einen wiederholten Absendevorgang von einer bewusst neuen Bestellung zu unterscheiden."
@@ -6219,6 +6259,10 @@ msgstr "Gesamt"
 msgid "Gesamt (Auszahlung)"
 msgstr "Gesamt (Auszahlung)"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Gesamt {grandTotal} · Davon betrieblich {businessTotal}"
+msgstr "Gesamt {grandTotal} · Davon betrieblich {businessTotal}"
+
 #: src/ui/ContractSignView.tsx
 msgid "Gesamtbetrag"
 msgstr "Gesamtbetrag"
@@ -6242,6 +6286,30 @@ msgstr "Gesamtsumme"
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Geschäftlich"
 msgstr "Geschäftlich"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Geschäftlich: {businessDays} von {days} {dayTotalUnit} · Privat: {privateDayCount} {privateDayUnit} · Tagesgeld {dayTotal}"
+msgstr "Geschäftlich: {businessDays} von {days} {dayTotalUnit} · Privat: {privateDayCount} {privateDayUnit} · Tagesgeld {dayTotal}"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Geschäftlich: {businessNights} von {nights} {nightTotalUnit} · Privat: {privateNightCount} {privateNightUnit} · Nächtigung {nightTotal}"
+msgstr "Geschäftlich: {businessNights} von {nights} {nightTotalUnit} · Privat: {privateNightCount} {privateNightUnit} · Nächtigung {nightTotal}"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Geschäftliche Nächte"
+msgstr "Geschäftliche Nächte"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Geschäftliche Nächte dürfen die Nächte nicht überschreiten."
+msgstr "Geschäftliche Nächte dürfen die Nächte nicht überschreiten."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Geschäftliche Tage"
+msgstr "Geschäftliche Tage"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Geschäftliche Tage dürfen die Reisetage nicht überschreiten."
+msgstr "Geschäftliche Tage dürfen die Reisetage nicht überschreiten."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Geschätzte Einkommensteuer"
@@ -6528,6 +6596,10 @@ msgstr "Hin-/Rückfahrt"
 msgid "Hin-/Rückfahrt: kein Tagesgeld."
 msgstr "Hin-/Rückfahrt: kein Tagesgeld."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Hinweis"
+msgstr "Hinweis"
+
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Hinweis (informativ): "
 msgstr "Hinweis (informativ): "
@@ -6802,6 +6874,10 @@ msgstr "Inklusive"
 msgid "Inland: {domesticDay} Tag und {domesticNight} Nächtigung."
 msgstr "Inland: {domesticDay} Tag und {domesticNight} Nächtigung."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Innerhalb der Grenzen von 5 Tagen und 15 Nächten."
+msgstr "Innerhalb der Grenzen von 5 Tagen und 15 Nächten."
+
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 msgid "Ins Anlagenverzeichnis wechseln"
 msgstr "Ins Anlagenverzeichnis wechseln"
@@ -6833,8 +6909,24 @@ msgid "Ist-Fahrtkosten: {actualDriveLabel}."
 msgstr "Ist-Fahrtkosten: {actualDriveLabel}."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
-msgstr "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
+msgid "Ist-Kosten"
+msgstr "Ist-Kosten"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
+#~ msgstr "Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Kosten ersetzen die Pauschale nur in der betreffenden Nacht; es gibt keine prozentuale Aufteilung."
+msgstr "Ist-Kosten ersetzen die Pauschale nur in der betreffenden Nacht; es gibt keine prozentuale Aufteilung."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Kosten je Nacht"
+msgstr "Ist-Kosten je Nacht"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Ist-Kosten Nacht {nightNumber} (€)"
+msgstr "Ist-Kosten Nacht {nightNumber} (€)"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Ist-Nächtigungskosten: {actualNightLabel} Cent."
@@ -7263,6 +7355,10 @@ msgstr "Keine spezifische Organisation"
 msgid "Keine Statements vorhanden."
 msgstr "Keine Statements vorhanden."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Keine Tages-/Nachtaufteilung gespeichert"
+msgstr "Keine Tages-/Nachtaufteilung gespeichert"
+
 #: src/ui/management/ManagementTextSnippetsView.tsx
 msgid "Keine Textbausteine vorhanden."
 msgstr "Keine Textbausteine vorhanden."
@@ -7374,8 +7470,8 @@ msgid "Kilometergeld"
 msgstr "Kilometergeld"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung."
-msgstr "Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung."
+#~ msgid "Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung."
+#~ msgstr "Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung."
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Kleinunternehmer"
@@ -8183,8 +8279,8 @@ msgid "Mindestens eine Preisstaffel erforderlich"
 msgstr "Mindestens eine Preisstaffel erforderlich"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
-msgstr "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
+#~ msgid "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
+#~ msgstr "Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab."
 
 #: src/ui/ContractSignView.tsx
 msgid "Mit deiner Unterschrift bestätigst du, den Vertrag gelesen zu haben und akzeptierst alle Bedingungen. Deine IP-Adresse und der Zeitpunkt werden im Audit-Trail protokolliert."
@@ -8510,8 +8606,24 @@ msgid "Nächste Rechnungsnummer wird geladen …"
 msgstr "Nächste Rechnungsnummer wird geladen …"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Nacht"
+msgstr "Nacht"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Nächte"
+msgstr "Nächte"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Nächten"
+msgstr "Nächten"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Nächtigung"
 msgstr "Nächtigung"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Nächtigung je Nacht"
+msgstr "Nächtigung je Nacht"
 
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Nachweis öffnen"
@@ -9141,6 +9253,10 @@ msgstr "Nutzer-Zugriff verwalten"
 msgid "Nutzerrechte gespeichert."
 msgstr "Nutzerrechte gespeichert."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Nutzung"
+msgstr "Nutzung"
+
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 msgid "Nutzungsdauer"
 msgstr "Nutzungsdauer"
@@ -9303,8 +9419,8 @@ msgid "Ohne aktivierte Konfiguration wird Turnstile nicht geladen. Die Aufbewahr
 msgstr "Ohne aktivierte Konfiguration wird Turnstile nicht geladen. Die Aufbewahrung von Turnstile-Signalen und technischen Protokolldaten richtet sich nach den beim Betreiber und bei Cloudflare geltenden Aufbewahrungsregeln; die konkreten Fristen teilt der Betreiber auf Anfrage mit."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster."
-msgstr "Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster."
+#~ msgid "Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster."
+#~ msgstr "Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale."
@@ -9824,8 +9940,8 @@ msgstr "Privat erzwingen (Nur mit Link / Passwort)"
 #~ msgstr "Privat- oder Mischnutzung"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
-msgstr "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
+#~ msgid "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
+#~ msgstr "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
@@ -9856,12 +9972,20 @@ msgstr "Privatanteil: {privateShare} %"
 #~ msgstr "Private Güter werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %."
-msgstr "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %."
+msgid "Private Nächte: {privateNights} (abgeleitet)"
+msgstr "Private Nächte: {privateNights} (abgeleitet)"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Private Zeit (Minuten)"
-msgstr "Private Zeit (Minuten)"
+#~ msgid "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %."
+#~ msgstr "Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Private Tage: {privateDays} (abgeleitet)"
+msgstr "Private Tage: {privateDays} (abgeleitet)"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+#~ msgid "Private Zeit (Minuten)"
+#~ msgstr "Private Zeit (Minuten)"
 
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "pro Bild"
@@ -10317,8 +10441,16 @@ msgid "Reisen des Brands für {monthLabel} {year}. Sie zählen im Monatsbericht 
 msgstr "Reisen des Brands für {monthLabel} {year}. Sie zählen im Monatsbericht als Ausgabe."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Reisetage"
+msgstr "Reisetage"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Reiseveranlassung"
 msgstr "Reiseveranlassung"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Reiseveranlassung und Speichern"
+msgstr "Reiseveranlassung und Speichern"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Reiseziel"
@@ -10988,6 +11120,10 @@ msgstr "Standard-Vertrag"
 msgid "Standard-Wert"
 msgstr "Standard-Wert"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat."
+msgstr "Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat."
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Standardrolle für neue Mitglieder"
 msgstr "Standardrolle für neue Mitglieder"
@@ -11265,6 +11401,7 @@ msgstr "Tabelle löschen"
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
+#: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Tag"
 msgstr "Tag"
@@ -11294,12 +11431,24 @@ msgid "Tage"
 msgstr "Tage"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tagen"
+msgstr "Tagen"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tagesgeld"
 msgstr "Tagesgeld"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Tagesgeld für 5 Tage, Nächtigung für 15 Nächte."
-msgstr "Tagesgeld für 5 Tage, Nächtigung für 15 Nächte."
+#~ msgid "Tagesgeld für 5 Tage, Nächtigung für 15 Nächte."
+#~ msgstr "Tagesgeld für 5 Tage, Nächtigung für 15 Nächte."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Private Einheiten erzeugen keinen Abzug."
+msgstr "Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Private Einheiten erzeugen keinen Abzug."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Tagesgeld je Tag"
+msgstr "Tagesgeld je Tag"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tatsächliche Fahrtkosten (€)"

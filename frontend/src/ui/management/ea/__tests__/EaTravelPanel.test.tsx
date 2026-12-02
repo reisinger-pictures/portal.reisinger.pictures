@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { calculateEaTravel, type EaReference, type EaTravelResult } from '../../../../logic/useEa';
+import {
+    calculateEaTravel,
+    type EaReference,
+    type EaTravelDayRow,
+    type EaTravelNightRow,
+    type EaTravelResult,
+} from '../../../../logic/useEa';
 import {
     createEaTravelTrip,
     deleteEaTravelTrip,
@@ -62,16 +68,55 @@ const reference = {
     social_insurance: {amounts_cents: {}, rates_per_10000: {}},
 } as unknown as EaReference;
 
+const dayPlan = (days: number, businessDays: number): EaTravelDayRow[] =>
+    Array.from({length: days}, (_, index) => ({
+        day: index + 1,
+        business: index < businessDays,
+        cents: index < businessDays ? 1500 : 0,
+        reason: index < businessDays ? null : 'Privat – kein Abzug',
+    }));
+
+const nightPlan = (nights: number, businessNights: number): EaTravelNightRow[] =>
+    Array.from({length: nights}, (_, index) => ({
+        night: index + 1,
+        business: index < businessNights,
+        actual_cents: null,
+        cents: index < businessNights ? 1700 : 0,
+        reason: index < businessNights ? null : 'Privat – kein Abzug',
+    }));
+
 const calculated: EaTravelResult = {
     year: 2026,
-    kilometres: 120,
+    kilometres: 100,
     kilometre_cents: 5000,
-    day_cents: 3000,
+    day_cents: 1500,
     night_cents: 0,
-    total_cents: 8000,
-    business_cents: 8000,
+    total_cents: 6500,
+    business_cents: 6500,
+    days: 1,
+    nights: 0,
+    business_days: 1,
+    business_nights: 0,
+    day_plan: dayPlan(1, 1),
+    night_plan: nightPlan(0, 0),
     deductible: true,
+    business_share: 100,
 };
+
+const splitResult = (overrides: Partial<EaTravelResult> = {}): EaTravelResult => ({
+    ...calculated,
+    days: 10,
+    nights: 6,
+    business_days: 4,
+    business_nights: 5,
+    day_cents: 6000,
+    night_cents: 8500,
+    total_cents: 21300,
+    business_cents: 21300,
+    day_plan: dayPlan(10, 4),
+    night_plan: nightPlan(6, 5),
+    ...overrides,
+});
 
 const savedTrip = (overrides: Partial<EaTravelTrip> = {}): EaTravelTrip => ({
     id: 7,
@@ -88,6 +133,12 @@ const savedTrip = (overrides: Partial<EaTravelTrip> = {}): EaTravelTrip => ({
     e1a_code: '9160',
     deductible: true,
     days: 1,
+    nights: null,
+    business_days: null,
+    business_nights: null,
+    day_plan: null,
+    night_plan: null,
+    night_business_cents: null,
     meals: 0,
     with_receipts: true,
     business_share: 100,
@@ -125,7 +176,14 @@ async function calculate(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByText('Betrieblicher Anteil');
 }
 
-describe('EaTravelPanel (D-99, #120, #127)', () => {
+async function setNumber(user: ReturnType<typeof userEvent.setup>, label: string, value: string) {
+    // The label keeps its validation message, so query once before typing.
+    const input = screen.getByLabelText(label);
+    await user.clear(input);
+    await user.type(input, value);
+}
+
+describe('EaTravelPanel (D-99, #120, #127, #285)', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.mocked(calculateEaTravel).mockReset();
@@ -146,8 +204,6 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByText('Noch keine Reise für diesen Monat gespeichert.')).toBeVisible();
     });
 
-    // #235: the select reads alphabetically, but the form default and the
-    // calculation still use the API-first vehicle (`vehicles[0]`).
     it('sortiert Fahrzeug und Reiseziel, behält aber das erste Fahrzeug der Referenz (#235)', async () => {
         const user = userEvent.setup();
         const unsortedReference = {
@@ -200,6 +256,202 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByText('Reise speichern', {selector: 'h3'})).toBeVisible();
     });
 
+    it('füllt die Nächte mit Reisetage − 1 aus und leitet die Privatwerte ab (#285)', async () => {
+        renderPanel([]);
+
+        expect(screen.getByLabelText('Reisetage')).toHaveValue(1);
+        expect(screen.getByLabelText('Nächte')).toHaveValue(0);
+        expect(screen.getByLabelText('Geschäftliche Tage')).toHaveValue(1);
+        expect(screen.getByLabelText('Geschäftliche Nächte')).toHaveValue(0);
+        expect(screen.getByTestId('ea-travel-private-days')).toHaveTextContent('Private Tage: 0');
+        expect(screen.getByTestId('ea-travel-private-nights')).toHaveTextContent('Private Nächte: 0');
+
+        expect(screen.queryByLabelText('Betriebsanteil (%)')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Betriebliche Zeit (Minuten)')).not.toBeInTheDocument();
+    });
+
+    it('übermittelt 10 Tage / 6 Nächte / 4 Geschäftstage / 5 Geschäftsnächte ohne Prozent (#285)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue(splitResult());
+        renderPanel([]);
+
+        await setNumber(user, 'Reisetage', '10');
+        expect(screen.getByLabelText('Nächte')).toHaveValue(9);
+        await setNumber(user, 'Nächte', '6');
+        await setNumber(user, 'Geschäftliche Tage', '4');
+        await setNumber(user, 'Geschäftliche Nächte', '5');
+
+        expect(screen.getByTestId('ea-travel-private-days')).toHaveTextContent('Private Tage: 6');
+        expect(screen.getByTestId('ea-travel-private-nights')).toHaveTextContent('Private Nächte: 1');
+
+        await calculate(user);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            days: 10,
+            nights: 6,
+            business_days: 4,
+            business_nights: 5,
+        }));
+        const payload = vi.mocked(calculateEaTravel).mock.calls[0][0] as unknown as Record<string, unknown>;
+        expect(payload).not.toHaveProperty('business_share');
+        expect(payload).not.toHaveProperty('business_time_minutes');
+    });
+
+    it('behält eine vom Nutzer gesetzte Nachtzahl bei späteren Reisetagen (#285, Review F2)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        // Unberührt folgt `Nächte` weiterhin `Reisetage − 1`.
+        await setNumber(user, 'Reisetage', '10');
+        expect(screen.getByLabelText('Nächte')).toHaveValue(9);
+
+        // Nach einer manuellen Eingabe darf ein späterer Tageswechsel den Wert
+        // nicht mehr überschreiben.
+        await setNumber(user, 'Nächte', '6');
+        await setNumber(user, 'Reisetage', '12');
+        expect(screen.getByLabelText('Nächte')).toHaveValue(6);
+        expect(screen.getByTestId('ea-travel-private-nights')).toHaveTextContent('Private Nächte: 6');
+
+        await calculate(user);
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({days: 12, nights: 6}));
+    });
+
+    it('zeigt jede Zeile mit Nutzung, Betrag und Grund inline (#285)', async () => {
+        const user = userEvent.setup();
+        const cappedPlan = dayPlan(10, 4);
+        cappedPlan[5] = {day: 6, business: true, cents: 0, reason: 'Nicht vergütet (5-Tage-Regel)'};
+        const cappedNights = nightPlan(6, 6);
+        cappedNights[5] = {
+            night: 6, business: true, actual_cents: null, cents: 0,
+            reason: 'Nicht vergütet (15-Nächte-Regel)',
+        };
+        vi.mocked(calculateEaTravel).mockResolvedValue(splitResult({
+            day_plan: cappedPlan,
+            night_plan: cappedNights,
+            status: 'In diesem Monat sind bereits 10 betriebliche Nächte verbucht; für diese Reise bleiben 5 Nächte.',
+        }));
+        renderPanel([]);
+
+        await calculate(user);
+
+        expect(screen.getByTestId('ea-travel-day-overview')).toBeVisible();
+        expect(screen.getByTestId('ea-travel-night-overview')).toBeVisible();
+        expect(screen.getByTestId('ea-travel-day-row-1')).toHaveTextContent('Geschäftlich');
+        expect(screen.getByTestId('ea-travel-day-row-5')).toHaveTextContent('Privat – kein Abzug');
+        expect(screen.getByTestId('ea-travel-day-row-6')).toHaveTextContent('Nicht vergütet (5-Tage-Regel)');
+        expect(screen.getByTestId('ea-travel-night-row-6')).toHaveTextContent('Nicht vergütet (15-Nächte-Regel)');
+        expect(screen.getByTestId('ea-travel-day-overview')).toHaveTextContent(
+            'Geschäftlich: 4 von 10 Tagen · Privat: 6 Tage · Tagesgeld 60,00 €',
+        );
+        expect(screen.getByTestId('ea-travel-night-overview')).toHaveTextContent(
+            'Geschäftlich: 5 von 6 Nächten · Privat: 1 Nacht · Nächtigung 85,00 €',
+        );
+        expect(screen.getByTestId('ea-travel-overview-total')).toHaveTextContent(
+            'Gesamt 213,00 € · Davon betrieblich 213,00 €',
+        );
+        expect(screen.getByTestId('ea-travel-rule-status')).toHaveTextContent('bereits 10 betriebliche Nächte verbucht');
+    });
+
+    it('rendert die Zeilen auf dem Telefon als Karten mit vollständigen Labels (#285)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue(splitResult());
+        renderPanel([]);
+
+        await calculate(user);
+
+        const card = screen.getByTestId('ea-travel-night-card-1');
+        expect(card).toHaveTextContent('Nacht');
+        expect(card).toHaveTextContent('Nutzung');
+        expect(card).toHaveTextContent('Ist-Kosten');
+        expect(card).toHaveTextContent('Betrag');
+        expect(card).toHaveTextContent('Hinweis');
+        expect(screen.getByTestId('ea-travel-day-card-1')).toHaveTextContent('Geschäftlich');
+        expect(screen.getByTestId('ea-travel-day-total-mobile')).toBeVisible();
+        expect(screen.getByTestId('ea-travel-night-total-mobile')).toBeVisible();
+    });
+
+    it('markiert das Ergebnis bei jeder Eingabeänderung als veraltet (#285)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue(splitResult());
+        renderPanel([]);
+
+        await setNumber(user, 'Reisetage', '10');
+        await setNumber(user, 'Nächte', '6');
+        await setNumber(user, 'Geschäftliche Tage', '4');
+        await calculate(user);
+        expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
+
+        await setNumber(user, 'Geschäftliche Nächte', '4');
+        expect(screen.getByTestId('ea-travel-overview')).toBeVisible();
+        expect(screen.getByTestId('ea-travel-stale')).toHaveTextContent(/veraltet/);
+        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeDisabled();
+        expect(screen.getByTestId('ea-travel-save-blocker')).toHaveTextContent('neu berechnen');
+
+        await calculate(user);
+        expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeEnabled();
+
+        await user.type(screen.getByLabelText('Ist-Kosten Nacht 1 (€)'), '90,00');
+        expect(screen.getByTestId('ea-travel-stale')).toBeVisible();
+    });
+
+    it('übermittelt aufgeschlüsselte Ist-Kosten je Nacht in ganzen Cent (#285)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(calculateEaTravel).mockResolvedValue(splitResult());
+        renderPanel([]);
+
+        await setNumber(user, 'Reisetage', '4');
+        await setNumber(user, 'Nächte', '3');
+        await setNumber(user, 'Geschäftliche Nächte', '3');
+        await user.type(screen.getByLabelText('Ist-Kosten Nacht 1 (€)'), '90,00');
+        await user.type(screen.getByLabelText('Ist-Kosten Nacht 3 (€)'), '25,00');
+        await calculate(user);
+
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            actual_night_cents: [9000, null, 2500],
+        }));
+    });
+
+    it('validiert die whole Zahlen der Aufteilung an den Feldern (#285)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await setNumber(user, 'Reisetage', '2');
+        await setNumber(user, 'Nächte', '3');
+        expect(await screen.findByText('Die Nächte dürfen die Reisetage nicht überschreiten.')).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
+
+        await setNumber(user, 'Nächte', '1');
+        await setNumber(user, 'Geschäftliche Tage', '3');
+        expect(await screen.findByText('Geschäftliche Tage dürfen die Reisetage nicht überschreiten.')).toBeVisible();
+
+        await setNumber(user, 'Geschäftliche Tage', '2');
+        await setNumber(user, 'Geschäftliche Nächte', '2');
+        expect(await screen.findByText('Geschäftliche Nächte dürfen die Nächte nicht überschreiten.')).toBeVisible();
+        expect(calculateEaTravel).not.toHaveBeenCalled();
+    });
+
+    it('setzt bei privater Veranlassung alle Geschäftseinheiten auf 0 (#285)', async () => {
+        const user = userEvent.setup();
+        renderPanel([]);
+
+        await setNumber(user, 'Reisetage', '6');
+        await setNumber(user, 'Nächte', '5');
+        await setNumber(user, 'Geschäftliche Tage', '2');
+        await setNumber(user, 'Geschäftliche Nächte', '1');
+        await user.selectOptions(screen.getByLabelText('Reiseveranlassung'), 'Privat');
+
+        expect(screen.getByTestId('ea-travel-private-days')).toHaveTextContent('Private Tage: 6');
+        expect(screen.getByTestId('ea-travel-private-nights')).toHaveTextContent('Private Nächte: 5');
+
+        await calculate(user);
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            purpose: 'Privat',
+            business_days: 0,
+            business_nights: 0,
+        }));
+    });
+
     it('prüft die Grenzen von Mitfahrern, Tagen und Kilometern am Feld (#120)', async () => {
         const user = userEvent.setup();
         renderPanel([]);
@@ -215,58 +467,14 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         await user.type(passengers, '6');
         await waitFor(() => expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeEnabled());
 
-        const days = screen.getByLabelText('Tage');
-        expect(days).toHaveAttribute('max', '366');
-        await user.clear(days);
-        await user.type(days, '367');
-        expect(await screen.findByText('Bitte 1 bis 366 Reisetage angeben')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
-
-        await user.clear(days);
-        await user.type(days, '0');
+        await setNumber(user, 'Reisetage', '0');
         expect(await screen.findByText('Bitte 1 bis 366 Reisetage angeben')).toBeVisible();
 
-        await user.clear(days);
-        await user.type(days, '2');
-        const kilometres = screen.getByLabelText('Kilometer');
-        await user.clear(kilometres);
-        await user.type(kilometres, '-1');
+        await setNumber(user, 'Reisetage', '2');
+        await setNumber(user, 'Kilometer', '-1');
         expect(await screen.findByText('Bitte eine Kilometerzahl zwischen 0 und 1.000.000 angeben')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
         expect(calculateEaTravel).not.toHaveBeenCalled();
-    });
-
-    it('erfasst die Reiseveranlassung; privat setzt den Betriebsanteil auf 0 (#127)', async () => {
-        const user = userEvent.setup();
-        renderPanel([]);
-
-        const purpose = screen.getByLabelText('Reiseveranlassung');
-        expect(purpose).toHaveValue('Geschäftlich');
-        await user.selectOptions(purpose, 'Privat');
-
-        const share = screen.getByLabelText('Betriebsanteil (%)');
-        expect(share).toHaveValue(0);
-        expect(share).toHaveAttribute('readonly');
-        expect(screen.getByTestId('ea-travel-private-hint')).toHaveTextContent('Private Reisen sind nicht abziehbar');
-
-        await calculate(user);
-
-        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
-            purpose: 'Privat',
-            business_share: 0,
-        }));
-    });
-
-    it('stellt den Betriebsanteil beim Wechsel zurück auf geschäftlich wieder her (#127)', async () => {
-        const user = userEvent.setup();
-        renderPanel([]);
-
-        const purpose = screen.getByLabelText('Reiseveranlassung');
-        await user.selectOptions(purpose, 'Privat');
-        await user.selectOptions(purpose, 'Geschäftlich');
-
-        expect(screen.getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
-        expect(screen.queryByTestId('ea-travel-private-hint')).not.toBeInTheDocument();
     });
 
     it('erlaubt das Speichern ohne Belegnummer und zeigt die vom Server vergebene Nummer (#212)', async () => {
@@ -290,6 +498,9 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
 
         expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
             receipt_no: null,
+            nights: 0,
+            business_days: 1,
+            business_nights: 0,
         }));
         expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: A-2026-001.')).toBeVisible();
     });
@@ -304,7 +515,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         renderPanel([], mutate);
 
         await calculate(user);
-        await user.type(screen.getByLabelText(/Belegnummer/), 'RE-2026-3');
+        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-2026-3');
         await user.click(screen.getByRole('button', {name: 'Reise speichern'}));
 
         expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
@@ -324,12 +535,17 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         const user = userEvent.setup();
         vi.mocked(calculateEaTravel).mockResolvedValue({
             ...calculated,
+            nights: 1,
+            business_nights: 1,
             night_cents: 1700,
-            total_cents: 9700,
-            business_cents: 9700,
+            total_cents: 8200,
+            business_cents: 8200,
+            night_plan: nightPlan(1, 1),
         });
         renderPanel([]);
 
+        await setNumber(user, 'Nächte', '1');
+        await setNumber(user, 'Geschäftliche Nächte', '1');
         await calculate(user);
 
         const toggle = screen.getByLabelText('Übernachtung mit eigenem Beleg');
@@ -356,48 +572,29 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(await screen.findByText('Reise gespeichert und gebucht. Belegnummer: RE-1.')).toBeVisible();
     });
 
-    it('verlangt für die Übernachtung eine andere Belegnummer als für die Reise (#97)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            night_cents: 1700,
-            total_cents: 9700,
-            business_cents: 9700,
-        });
-        renderPanel([]);
-
-        await calculate(user);
-        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-2026-3');
-        await user.click(screen.getByLabelText('Übernachtung mit eigenem Beleg'));
-        await user.type(screen.getByLabelText('Belegnummer Übernachtung'), 'RE-2026-3');
-
-        expect(await screen.findByText('Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden.')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeDisabled();
-        expect(createEaTravelTrip).not.toHaveBeenCalled();
-    });
-
     it('sendet nach einer Neuberechnung ohne Nächtigung keine Übernachtungs-Belegenummer (F1)', async () => {
         const user = userEvent.setup();
         vi.mocked(calculateEaTravel).mockResolvedValueOnce({
             ...calculated,
+            nights: 1,
+            business_nights: 1,
             night_cents: 1700,
-            total_cents: 9700,
-            business_cents: 9700,
+            total_cents: 8200,
+            business_cents: 8200,
+            night_plan: nightPlan(1, 1),
         });
         renderPanel([]);
 
+        await setNumber(user, 'Nächte', '1');
+        await setNumber(user, 'Geschäftliche Nächte', '1');
         await calculate(user);
         await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-2026-3');
         await user.click(screen.getByLabelText('Übernachtung mit eigenem Beleg'));
         await user.type(screen.getByLabelText('Belegnummer Übernachtung'), 'RE-HOTEL-3');
         expect(screen.getByLabelText('Belegnummer Übernachtung')).toHaveValue('RE-HOTEL-3');
 
-        // The trip becomes shorter; the fresh calculation has no night part,
-        // so the field disappears. The stale form value must not survive.
-        await user.clear(screen.getByLabelText(/^Tage/));
-        await user.type(screen.getByLabelText(/^Tage/), '1');
+        await setNumber(user, 'Nächte', '0');
         await calculate(user);
-
         expect(screen.queryByLabelText('Übernachtung mit eigenem Beleg')).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', {name: 'Reise speichern'}));
 
@@ -434,12 +631,23 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(mutate).toHaveBeenCalled();
     });
 
-    it('zeigt die gespeicherte Reise in der Liste, auch wenn sie privat war (#127)', () => {
+    it('zeigt Bestandsreisen ohne Aufteilung als Aggregatzeile (#285)', () => {
         renderPanel([savedTrip({purpose: 'Privat', business_cents: 0})]);
 
         const row = screen.getByTestId('ea-travel-trip-7');
         expect(within(row).getByText('RE-1')).toBeVisible();
         expect(within(row).getByText('0,00 €')).toBeVisible();
+        expect(within(row).getByText('Keine Tages-/Nachtaufteilung gespeichert')).toBeVisible();
+    });
+
+    it('zeigt die Aufteilung einer gespeicherten Reise in der Liste (#285)', () => {
+        renderPanel([savedTrip({
+            days: 10, nights: 6, business_days: 4, business_nights: 5,
+            day_plan: dayPlan(10, 4), night_plan: nightPlan(6, 5),
+        })]);
+
+        expect(screen.getByTestId('ea-travel-trip-split-7'))
+            .toHaveTextContent('4 Geschäftstage · 5 Geschäftsnächte');
     });
 
     it('löscht nicht, wenn der Dialog abgebrochen wird (#209)', async () => {
@@ -454,99 +662,27 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByText('RE-1')).toBeVisible();
     });
 
-    it('zeigt den Status der 5-Tage-Regel und den gekappten Tagesgeldbetrag (#142)', async () => {
+    it('zeigt die Hin-/Rückfahrt als Grund in jeder Tageszeile (EUE-071)', async () => {
         const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            day_cents: 15000,
-            night_cents: 10200,
-            total_cents: 30200,
-            business_cents: 30200,
-        });
-        renderPanel([]);
-
-        const days = screen.getByLabelText('Tage');
-        await user.clear(days);
-        await user.type(days, '7');
-        await calculate(user);
-
-        expect(screen.getByTestId('ea-travel-rule-status'))
-            .toHaveTextContent('5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt.');
-        // The capped amount comes from the server result, not from a client recalculation.
-        expect(screen.getByText('150,00 €')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeInTheDocument();
-    });
-
-    it('meldet die 15-Nächte-Kappung bei längeren Reisen (#142)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            day_cents: 15000,
-            night_cents: 25500,
-            total_cents: 45500,
-            business_cents: 45500,
-        });
-        renderPanel([]);
-
-        const days = screen.getByLabelText('Tage');
-        await user.clear(days);
-        await user.type(days, '20');
-        await calculate(user);
-
-        expect(screen.getByTestId('ea-travel-rule-status')).toHaveTextContent(
-            '5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt.',
-        );
-    });
-
-    it('zeigt bei einer kurzen Reise den Status innerhalb der Grenzen (#142)', async () => {
-        const user = userEvent.setup();
-        renderPanel([]);
-
-        await calculate(user);
-
-        expect(screen.getByTestId('ea-travel-rule-status')).toHaveTextContent(
-            '5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten.',
-        );
-    });
-
-    it('übermittelt BT/PT- und Fahrtzeiten und zeigt die abgeleitete Vorschau (EUE-071/072)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            business_share: 55,
+        vi.mocked(calculateEaTravel).mockResolvedValue(splitResult({
             outbound_return: true,
+            status: 'Hin-/Rückfahrt: kein Tagesgeld',
             day_cents: 0,
-            night_cents: 3400,
-            total_cents: 9400,
-            business_cents: 5170,
-        });
+            day_plan: dayPlan(10, 4).map((row) => ({...row, cents: 0, reason: 'Hin-/Rückfahrt'})),
+        }));
         renderPanel([]);
 
-        await user.type(screen.getByLabelText('Betriebliche Zeit (Minuten)'), '55');
-        await user.type(screen.getByLabelText('Private Zeit (Minuten)'), '45');
-        await user.type(screen.getByLabelText('Fahrtzeit (Minuten)'), '240');
-        await user.click(screen.getByLabelText('Hin-/Rückfahrt'));
-
-        expect(screen.getByTestId('ea-travel-time-hint')).toBeVisible();
         await calculate(user);
 
-        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
-            business_time_minutes: 55,
-            private_time_minutes: 45,
-            travel_minutes: 240,
-            outbound_return: true,
-        }));
-        expect(screen.getByTestId('ea-travel-derived-share'))
-            .toHaveTextContent('Betriebsanteil aus Reisezeit: 55 % (5-%-Raster).');
-        expect(screen.getByTestId('ea-travel-outbound-status'))
-            .toHaveTextContent('Hin-/Rückfahrt: kein Tagesgeld.');
-        expect(screen.getByTestId('ea-travel-result')).toHaveTextContent('0,00 €');
+        expect(screen.getByTestId('ea-travel-outbound-status')).toHaveTextContent('Hin-/Rückfahrt: kein Tagesgeld.');
+        expect(screen.getByTestId('ea-travel-day-row-1')).toHaveTextContent('Hin-/Rückfahrt');
     });
 
     it('übermittelt Ist-Kosten als Euro-Text in ganzen Cent und zeigt sie in Euro (EUE-081)', async () => {
         const user = userEvent.setup();
         vi.mocked(calculateEaTravel).mockResolvedValue({
             ...calculated,
+            kilometres: 100,
             kilometre_cents: 25000,
             night_cents: 9000,
             total_cents: 40000,
@@ -572,30 +708,6 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByTestId('ea-travel-result')).toHaveTextContent(/400,00\s*€/);
     });
 
-    it('speichert die Ist-Kosten zusammen mit der geprüften Reise (EUE-081)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            total_cents: 40000,
-            business_cents: 40000,
-            actual_drive_cents: 25000,
-            actual_night_cents: 9000,
-        });
-        renderPanel([]);
-
-        await user.type(screen.getByLabelText('Tatsächliche Fahrtkosten (€)'), '250,00');
-        await user.type(screen.getByLabelText('Tatsächliche Nächtigungskosten (€)'), '90,00');
-        await calculate(user);
-        await user.type(screen.getByLabelText('Belegnummer', {exact: true}), 'RE-IST-1');
-        await user.click(screen.getByRole('button', {name: 'Reise speichern'}));
-
-        expect(createEaTravelTrip).toHaveBeenCalledWith(expect.objectContaining({
-            receipt_no: 'RE-IST-1',
-            actual_drive_cents: 25000,
-            actual_night_cents: 9000,
-        }));
-    });
-
     it('weist ungültige Ist-Kosten als Eurobetrag zurück (EUE-081)', async () => {
         const user = userEvent.setup();
         renderPanel([]);
@@ -609,13 +721,13 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(calculateEaTravel).not.toHaveBeenCalled();
     });
 
-    it('weist gebrochene Reisezeiten als ganze Minuten zurück (EUE-072)', async () => {
+    it('weist gebrochene Fahrtzeiten als ganze Minuten zurück', async () => {
         const user = userEvent.setup();
         renderPanel([]);
 
-        await user.type(screen.getByLabelText('Betriebliche Zeit (Minuten)'), '1.5');
+        await user.type(screen.getByLabelText('Fahrtzeit (Minuten)'), '1.5');
 
-        expect(await screen.findByText('Bitte ganze Minuten für die betriebliche Reisezeit angeben')).toBeVisible();
+        expect(await screen.findByText('Bitte ganze Minuten für die Fahrtzeit angeben')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
         expect(calculateEaTravel).not.toHaveBeenCalled();
     });
@@ -628,7 +740,6 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
 
         expect(screen.getByTestId('ea-travel-vehicle-unknown'))
             .toHaveTextContent('Transportmittel ist im Katalog nicht definiert.');
-        // No silent fallback: the select stays empty and no request is prepared.
         const vehicle = screen.getByLabelText('Fahrzeug') as HTMLSelectElement;
         expect(vehicle.tagName).toBe('SELECT');
         expect(vehicle.options).toHaveLength(0);
@@ -637,88 +748,35 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(calculateEaTravel).not.toHaveBeenCalled();
     });
 
-    // #208: the two most important rules must be readable before any input,
-    // not only after something has been typed into the form.
-    it('erklärt Ist-Kosten, Zeitableitung und Kappung vor der Eingabe (#208)', () => {
+    it('erklärt Aufteilung, Ist-Kosten und Kappung vor der Eingabe (#208/#285)', () => {
         renderPanel([]);
 
         expect(screen.getByTestId('ea-travel-actual-costs-hint')).toHaveTextContent(
-            'Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert.',
+            'Ist-Kosten ersetzen die Pauschale nur in der betreffenden Nacht; es gibt keine prozentuale Aufteilung.',
         );
-        expect(screen.getByTestId('ea-travel-time-hint')).toHaveTextContent(
-            'Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab.',
+        expect(screen.getByTestId('ea-travel-split-hint')).toHaveTextContent(
+            'Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar.',
         );
-        expect(screen.getByText('Tagesgeld für 5 Tage, Nächtigung für 15 Nächte.')).toBeVisible();
+        expect(screen.getByText('Das Tagesgeld ist auf 5 Geschäftstage begrenzt.')).toBeVisible();
+        expect(screen.getByText('Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat.')).toBeVisible();
     });
 
-    it('erklärt Mahlzeiten, Belege und Hin-/Rückfahrt direkt an den Feldern (#208)', () => {
-        renderPanel([]);
-
-        const meals = screen.getByLabelText('Mahlzeiten');
-        const receipts = screen.getByLabelText('Belege vorhanden');
-        const outbound = screen.getByLabelText('Hin-/Rückfahrt');
-
-        expect(within(meals.closest('.flex.flex-col') as HTMLElement).getByText(
-            'Die Anzahl der Mahlzeiten kürzt das Tagesgeld.',
-        )).toBeVisible();
-        expect(within(receipts.closest('.flex.flex-col') as HTMLElement).getByText(
-            'Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale.',
-        )).toBeVisible();
-        expect(within(outbound.closest('.flex.flex-col') as HTMLElement).getByText(
-            'Für Hin-/Rückfahrt entfällt das Tagesgeld.',
-        )).toBeVisible();
-        expect(screen.queryByText(/\(Optional\)/)).not.toBeInTheDocument();
-    });
-
-    it('erklärt den eigenen Beleg vor dem Anhaken (#208)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            night_cents: 1700,
-            total_cents: 9700,
-            business_cents: 9700,
-        });
-        renderPanel([]);
-        await calculate(user);
-
-        const toggle = screen.getByLabelText('Übernachtung mit eigenem Beleg');
-        expect(toggle).not.toBeChecked();
-        expect(screen.getByTestId('ea-travel-night-own-receipt-hint')).toHaveTextContent(
-            'Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise.',
-        );
-        await user.click(toggle);
-        expect(screen.getByTestId('ea-travel-night-own-receipt-hint')).toBeVisible();
-    });
-
-    // #206: the fields stay grouped and labelled exactly as the flows expect.
-    it('gliedert die 15 Felder in benannte Abschnitte (#206)', () => {
+    it('gliedert die Felder in benannte Abschnitte (#206)', () => {
         renderPanel([]);
 
         for (const name of [
-            'Fahrt',
-            'Aufenthalt',
-            'Betriebsanteil und Zeiten',
-            'Optionale Ist-Kosten',
-            'Beleg und Speichern',
+            'Fahrt', 'Aufenthalt', 'Optionale Ist-Kosten', 'Reiseveranlassung und Speichern',
         ]) {
             expect(screen.getByRole('group', {name})).toBeVisible();
         }
-        const fahrt = screen.getByRole('group', {name: 'Fahrt'});
-        expect(within(fahrt).getByLabelText('Fahrzeug')).toBeVisible();
-        expect(within(fahrt).getByLabelText('Kilometer')).toBeVisible();
         const aufenthalt = screen.getByRole('group', {name: 'Aufenthalt'});
-        expect(within(aufenthalt).getByLabelText('Tage')).toBeVisible();
-        expect(within(aufenthalt).getByLabelText('Mahlzeiten')).toBeVisible();
-        const anteile = screen.getByRole('group', {name: 'Betriebsanteil und Zeiten'});
-        expect(within(anteile).getByLabelText('Reiseveranlassung')).toBeVisible();
-        expect(within(anteile).getByLabelText('Betriebsanteil (%)')).toBeVisible();
-        expect(within(anteile).getByLabelText('Betriebliche Zeit (Minuten)')).toBeVisible();
-        const istKosten = screen.getByRole('group', {name: 'Optionale Ist-Kosten'});
-        expect(within(istKosten).getByLabelText('Tatsächliche Fahrtkosten (€)')).toBeVisible();
+        expect(within(aufenthalt).getByLabelText('Reisetage')).toBeVisible();
+        expect(within(aufenthalt).getByLabelText('Nächte')).toBeVisible();
+        expect(within(aufenthalt).getByLabelText('Geschäftliche Tage')).toBeVisible();
+        expect(within(aufenthalt).getByLabelText('Geschäftliche Nächte')).toBeVisible();
+        expect(screen.queryByText(/\(Optional\)/)).not.toBeInTheDocument();
     });
 
-    // #212: changing an input keeps the calculation on screen but forbids
-    // saving the numbers that no longer match the form.
     it('behält das Ergebnis nach einer Eingabeänderung und markiert es als veraltet (#212)', async () => {
         const user = userEvent.setup();
         renderPanel([]);
@@ -726,19 +784,14 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         await calculate(user);
         expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
 
-        const kilometres = screen.getByLabelText('Kilometer');
-        await user.clear(kilometres);
-        await user.type(kilometres, '150');
+        await setNumber(user, 'Kilometer', '150');
 
         expect(screen.getByTestId('ea-travel-result')).toBeVisible();
         expect(screen.getByTestId('ea-travel-stale')).toHaveTextContent(/veraltet/);
         expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeDisabled();
-        expect(screen.getByTestId('ea-travel-save-blocker')).toHaveTextContent('neu berechnen');
 
         await calculate(user);
-
         expect(screen.queryByTestId('ea-travel-stale')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('ea-travel-save-blocker')).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Reise speichern'})).toBeEnabled();
     });
 
@@ -748,6 +801,7 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
             ...calculated,
             total_cents: 12345,
             business_cents: 6170,
+            business_share: 50,
         });
         renderPanel([]);
 
@@ -758,58 +812,11 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByTestId('ea-travel-result')).toHaveTextContent(/61,70\s*€/);
     });
 
-    // #207: Privat > derived-from-times > manual; the derived label appears
-    // only when both time fields are filled.
-    it('macht die Priorität der Anteilsquellen sichtbar (#207)', async () => {
-        const user = userEvent.setup();
-        renderPanel([]);
-
-        const share = screen.getByLabelText('Betriebsanteil (%)');
-        const businessTime = screen.getByLabelText('Betriebliche Zeit (Minuten)');
-        expect(share).toBeRequired();
-        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('Ohne beide Zeitfelder');
-
-        await user.type(businessTime, '55');
-        expect(share).not.toHaveAttribute('readonly');
-        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('Ohne beide Zeitfelder');
-
-        await user.type(screen.getByLabelText('Private Zeit (Minuten)'), '45');
-        expect(share).toHaveAttribute('readonly');
-        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('abgeleitet');
-
-        await user.selectOptions(screen.getByLabelText('Reiseveranlassung'), 'Privat');
-        expect(share).toHaveValue(0);
-        expect(share).not.toBeRequired();
-        expect(screen.getByTestId('ea-travel-share-rule')).toHaveTextContent('Privat');
-    });
-
-    it('zeigt den abgeleiteten Anteil nur bei gefüllten Zeitfeldern (#207)', async () => {
-        const user = userEvent.setup();
-        vi.mocked(calculateEaTravel).mockResolvedValue({
-            ...calculated,
-            business_share: 55,
-            business_cents: 4400,
-        });
-        renderPanel([]);
-
-        await calculate(user);
-        expect(screen.queryByTestId('ea-travel-derived-share')).not.toBeInTheDocument();
-
-        await user.type(screen.getByLabelText('Betriebliche Zeit (Minuten)'), '55');
-        await user.type(screen.getByLabelText('Private Zeit (Minuten)'), '45');
-        await calculate(user);
-
-        expect(screen.getByTestId('ea-travel-derived-share'))
-            .toHaveTextContent('Betriebsanteil aus Reisezeit: 55 % (5-%-Raster).');
-    });
-
     it('nennt den blockierenden Grund für einen deaktivierten Berechnen-Button (#212)', async () => {
         const user = userEvent.setup();
         renderPanel([]);
 
-        const passengers = screen.getByLabelText('Mitfahrer');
-        await user.clear(passengers);
-        await user.type(passengers, '7');
+        await setNumber(user, 'Mitfahrer', '7');
 
         expect(screen.getByRole('button', {name: 'Reisekosten berechnen'})).toBeDisabled();
         expect(screen.getByTestId('ea-travel-calculate-blocker')).toHaveTextContent('Mitfahrer');

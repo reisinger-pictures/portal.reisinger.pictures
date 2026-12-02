@@ -92,6 +92,12 @@ class EaTravelController extends Controller
             return $invalidCosts;
         }
 
+        $invalidSplit = $this->invalidTravelSplit($request);
+
+        if ($invalidSplit !== null) {
+            return $invalidSplit;
+        }
+
         $data = $request->validate($this->travelRules(), $this->validationMessages());
         $gate = $this->countryTableGate((int) $data['year']);
 
@@ -149,6 +155,12 @@ class EaTravelController extends Controller
             return $invalidCosts;
         }
 
+        $invalidSplit = $this->invalidTravelSplit($request);
+
+        if ($invalidSplit !== null) {
+            return $invalidSplit;
+        }
+
         $data = $request->validate(array_merge($this->travelRules(), [
             'month' => 'required|integer|min:1|max:12',
             'purpose' => ['required', 'string', Rule::in([
@@ -173,20 +185,11 @@ class EaTravelController extends Controller
             'purpose.in' => 'Die Veranlassung der Reise muss Geschäftlich oder Privat sein.',
         ]));
 
-        // EUE-073: die interne Kurzform `private` sagt ausdrücklich „kein
-        // betrieblicher Anteil" — ein solcher Anteil daneben ist ein
-        // Widerspruch. Die ODS-Bezeichnung `Privat` setzt den Anteil
-        // serverseitig auf 0 (bestehender Vertrag, siehe `compute()`).
-        if (mb_strtolower(trim((string) $data['purpose']), 'UTF-8') === self::PURPOSE_PRIVATE_TOKEN
-            && (int) $data['business_share'] > 0) {
-            $message = 'Bei privater Veranlassung muss der betriebliche Anteil 0 % betragen.';
-
-            return response()->json([
-                'message' => $message,
-                'error' => $message,
-            ], 422);
-        }
-
+        // Issue #285: der Anteil ist kein Eingabewert mehr. Die interne
+        // Kurzform `private` wird wie zuvor zur ODS-Bezeichnung normalisiert;
+        // `compute()` setzt alle Geschäftsbeträge bei privater Veranlassung
+        // serverseitig auf 0. Das alte EUE-072-Feld bleibt nur als
+        // Kompatibilitätsausgabe bestehen (siehe `business_share`).
         $data['purpose'] = self::normalizePurpose((string) $data['purpose']);
 
         $gate = $this->countryTableGate((int) $data['year']);
@@ -268,6 +271,12 @@ class EaTravelController extends Controller
                     'passengers' => (int) ($data['passengers'] ?? 0),
                     'country' => (string) $data['country'],
                     'days' => (int) $data['days'],
+                    'nights' => $result['nights'],
+                    'business_days' => $result['business_days'],
+                    'business_nights' => $result['business_nights'],
+                    'day_plan' => $result['day_plan'],
+                    'night_plan' => $result['night_plan'],
+                    'night_business_cents' => $result['night_business_cents'],
                     'meals' => (int) $data['meals'],
                     'with_receipts' => (bool) $data['with_receipts'],
                     'business_share' => (int) $result['business_share'],
@@ -420,30 +429,109 @@ class EaTravelController extends Controller
      */
     private function invalidActualCosts(Request $request): ?JsonResponse
     {
-        $labels = [
-            'actual_drive_cents' => 'Tatsächliche Fahrtkosten',
-            'actual_night_cents' => 'Tatsächliche Nächtigungskosten',
-        ];
+        $drive = $this->invalidWholeCents($request->input('actual_drive_cents'), 'Tatsächliche Fahrtkosten');
 
-        foreach ($labels as $field => $label) {
-            $value = $request->input($field);
+        if ($drive !== null) {
+            return $drive;
+        }
 
-            if ($value === null || $value === '') {
-                continue;
+        $night = $request->input('actual_night_cents');
+
+        if (is_array($night)) {
+            // Issue #285: aufgeschlüsselte Ist-Kosten je Nacht. Jeder Eintrag
+            // ist eine ganze Cent-Zahl; `null` bedeutet Pauschale in dieser
+            // Nacht. Es dürfen höchstens so viele Einträge wie Nächte kommen.
+            foreach ($night as $value) {
+                $invalid = $this->invalidWholeCents($value, 'Tatsächliche Nächtigungskosten je Nacht');
+
+                if ($invalid !== null) {
+                    return $invalid;
+                }
             }
 
-            $wholeCents = is_int($value) || (is_string($value) && preg_match('/^\d+$/', $value) === 1);
+            $nights = $request->input('nights');
 
-            if (! $wholeCents || (int) $value < 0 || (int) $value > self::MAX_ACTUAL_COST_CENTS) {
+            if (! is_numeric($nights)) {
+                // Ohne Nachtfeld gilt `days` als Nächte (Bestandsvertrag); die
+                // Einträge-Grenze muss denselben Fallback prüfen, sonst wird
+                // ein überschüssiger Eintrag still verworfen.
+                $days = $request->input('days');
+                $nights = is_numeric($days) ? (int) $days : null;
+            }
+
+            if ($nights !== null && count($night) > (int) $nights) {
                 $message = sprintf(
-                    '%s müssen zwischen %s und %s liegen.',
-                    $label,
-                    PersistedMoney::formatEuroCents(0),
-                    PersistedMoney::formatEuroCents(self::MAX_ACTUAL_COST_CENTS),
+                    'Es dürfen höchstens %d Ist-Kosten je Nacht angegeben werden.',
+                    (int) $nights,
                 );
 
                 return response()->json(['message' => $message, 'error' => $message], 422);
             }
+
+            return null;
+        }
+
+        return $this->invalidWholeCents($night, 'Tatsächliche Nächtigungskosten');
+    }
+
+    private function invalidWholeCents(mixed $value, string $label): ?JsonResponse
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $wholeCents = is_int($value) || (is_string($value) && preg_match('/^\d+$/', $value) === 1);
+
+        if (! $wholeCents || (int) $value < 0 || (int) $value > self::MAX_ACTUAL_COST_CENTS) {
+            $message = sprintf(
+                '%s müssen zwischen %s und %s liegen.',
+                $label,
+                PersistedMoney::formatEuroCents(0),
+                PersistedMoney::formatEuroCents(self::MAX_ACTUAL_COST_CENTS),
+            );
+
+            return response()->json(['message' => $message, 'error' => $message], 422);
+        }
+
+        return null;
+    }
+
+    /**
+     * Issue #285: die Aufteilung wird vor der generischen Validierung geprüft,
+     * damit die fachlichen Grenzen deutsch begründet zurückgewiesen werden.
+     */
+    private function invalidTravelSplit(Request $request): ?JsonResponse
+    {
+        $days = $request->input('days');
+
+        if (! is_numeric($days)) {
+            return null;
+        }
+
+        $days = (int) $days;
+        $nightsInput = $request->input('nights');
+        $nights = is_numeric($nightsInput) ? (int) $nightsInput : $days;
+
+        if ($nights < 0 || $nights > $days) {
+            $message = 'Die Anzahl der Nächte muss zwischen 0 und den Reisetagen liegen.';
+
+            return response()->json(['message' => $message, 'error' => $message], 422);
+        }
+
+        $businessDays = $request->input('business_days');
+
+        if (is_numeric($businessDays) && (int) $businessDays > $days) {
+            $message = 'Geschäftliche Tage dürfen die Reisetage nicht überschreiten.';
+
+            return response()->json(['message' => $message, 'error' => $message], 422);
+        }
+
+        $businessNights = $request->input('business_nights');
+
+        if (is_numeric($businessNights) && (int) $businessNights > $nights) {
+            $message = 'Geschäftliche Nächte dürfen die Nächte nicht überschreiten.';
+
+            return response()->json(['message' => $message, 'error' => $message], 422);
         }
 
         return null;
@@ -481,11 +569,17 @@ class EaTravelController extends Controller
             'purpose' => ['nullable', 'string', Rule::in([self::PURPOSE_BUSINESS, self::PURPOSE_PRIVATE])],
             'receipt_no' => 'nullable|string|max:64',
             'days' => 'required|integer|min:1|max:366',
+            'nights' => ['nullable', 'integer', 'min:0', 'max:366'],
+            'business_days' => ['nullable', 'integer', 'min:0', 'max:366'],
+            'business_nights' => ['nullable', 'integer', 'min:0', 'max:366'],
             'meals' => 'required|integer|min:0|max:2',
             'with_receipts' => 'required|boolean',
-            'business_share' => 'required|integer|min:0|max:100|multiple_of:5',
-            // EUE-072: BT/PT-Zeiten in ganzen Minuten. Werden beide gesendet,
-            // leitet der Server den Betriebsanteil daraus ab (#30: 5-%-Raster).
+            // Issue #285 / EUE-072 (superseded): der Prozentanteil ist kein
+            // Eingabewert mehr. Das Feld bleibt nur für alte Clients
+            // akzeptiert, wird aber bei der Berechnung nie verwendet.
+            'business_share' => ['nullable', 'integer', 'min:0', 'max:100'],
+            // Die Minuten bleiben beschreibende Angaben; aus BT/PT wird kein
+            // Anteil und damit kein Betrag mehr abgeleitet.
             'business_time_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000', 'required_with:private_time_minutes'],
             'private_time_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000', 'required_with:business_time_minutes'],
             // EUE-071/080: Fahrtzeit, Verkettung und Belegstunden entscheiden
@@ -494,9 +588,12 @@ class EaTravelController extends Controller
             'ledger_minutes' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'chained_leg' => ['nullable', 'boolean'],
             'outbound_return' => ['nullable', 'boolean'],
-            // EUE-081: optionale Ist-Kosten, ausschließlich ganze Cent.
+            // EUE-081 / Issue #285: optionale Ist-Kosten, ausschließlich ganze
+            // Cent. `actual_night_cents` ist entweder ein Sammelbetrag oder
+            // eine Liste mit einem Betrag je Nacht; die Prüfung übernimmt
+            // `invalidActualCosts()` mit deutschem Text.
             'actual_drive_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_ACTUAL_COST_CENTS],
-            'actual_night_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_ACTUAL_COST_CENTS],
+            'actual_night_cents' => ['nullable'],
         ];
     }
 
@@ -539,22 +636,37 @@ class EaTravelController extends Controller
     }
 
     /**
-     * EUE-072: mit BT/PT-Zeiten ist der Anteil serverseitig abgeleitet und
-     * liegt im 5-%-Raster; ohne Zeiten bleibt das übermittelte Feld maßgeblich
-     * (es ist bereits als Vielfaches von 5 validiert).
+     * Issue #285: bereits gespeicherte Geschäftsnächte desselben Brands,
+     * Jahres und Monats. Bestandsreisen ohne eigene Nachtfelder zählen mit
+     * `days` (Fallback, kein Backfill). `month = null` gehört zu keinem
+     * Monatsbudget. Die Reihenfolge ist über die id deterministisch.
      *
      * @param  array<string, mixed>  $data
      */
-    private function resolveBusinessShare(array $data, TravelCalculator $calculator): int
+    private function bookedNights(array $data): int
     {
-        if (isset($data['business_time_minutes'], $data['private_time_minutes'])) {
-            return $calculator->businessSharePercent(
-                (int) $data['business_time_minutes'],
-                (int) $data['business_time_minutes'] + (int) $data['private_time_minutes'],
-            );
+        $month = isset($data['month']) ? (int) $data['month'] : null;
+
+        if ($month === null) {
+            return 0;
         }
 
-        return (int) $data['business_share'];
+        $query = EaTravelTrip::forCurrentBrand()
+            ->where('year', (int) $data['year'])
+            ->where('month', $month);
+
+        // calc und store liefern denselben Wert, auch wenn die Reise bereits
+        // gespeichert ist: die eigene Reise zählt nie in ihr eigenes Budget.
+        $receiptNo = trim((string) ($data['receipt_no'] ?? ''));
+
+        if ($receiptNo !== '') {
+            $query->where('receipt_no', '!=', $receiptNo);
+        }
+
+        return $query
+            ->orderBy('id')
+            ->get(['business_nights', 'days'])
+            ->sum(fn (EaTravelTrip $trip): int => max(0, (int) ($trip->business_nights ?? $trip->days)));
     }
 
     /**
@@ -582,8 +694,12 @@ class EaTravelController extends Controller
     }
 
     /**
+     * Issue #285: server-authoritative Aufteilung in Tage und Nächte. `calc`
+     * und `store` rufen genau diese Methode, damit beide denselben gekappten
+     * Wert liefern.
+     *
      * @param  array<string, mixed>  $data
-     * @return array<string, int|bool|string|null>
+     * @return array<string, mixed>
      */
     private function compute(array $data): array
     {
@@ -596,13 +712,23 @@ class EaTravelController extends Controller
         $purpose = isset($data['purpose']) ? (string) $data['purpose'] : null;
         $isPrivate = self::isPrivatePurpose($purpose);
         $days = (int) $data['days'];
+        // Bestandsreisen ohne Nachtfeld zählen mit `days` (Owner-Entscheidung
+        // 2026-12-02); das neue Formular schickt immer eine eigene Zahl.
+        $nights = isset($data['nights']) ? (int) $data['nights'] : $days;
+        $businessDays = $isPrivate ? 0 : (isset($data['business_days']) ? (int) $data['business_days'] : $days);
+        $businessNights = $isPrivate ? 0 : (isset($data['business_nights']) ? (int) $data['business_nights'] : $nights);
         $meals = (int) $data['meals'];
         $withReceipts = (bool) $data['with_receipts'];
-        // EUE-073: private Veranlassung setzt den Anteil serverseitig auf 0.
-        $share = $isPrivate ? 0 : $this->resolveBusinessShare($data, $calculator);
         $outboundReturn = $this->isOutboundReturn($data, $calculator, $kilometres);
         $actualDrive = isset($data['actual_drive_cents']) ? (int) $data['actual_drive_cents'] : null;
-        $actualNight = isset($data['actual_night_cents']) ? (int) $data['actual_night_cents'] : null;
+        $nightCosts = $data['actual_night_cents'] ?? null;
+        $actualNight = is_array($nightCosts) ? null : ($nightCosts === null ? null : (int) $nightCosts);
+        $perNight = is_array($nightCosts)
+            ? array_values(array_map(
+                static fn (mixed $value): ?int => $value === null || $value === '' ? null : (int) $value,
+                $nightCosts,
+            ))
+            : [];
         $year = (int) $data['year'];
         $month = isset($data['month']) ? (int) $data['month'] : null;
         $vehicle = (string) $data['vehicle'];
@@ -611,59 +737,76 @@ class EaTravelController extends Controller
             ? null
             : self::UNKNOWN_VEHICLE_MESSAGE;
 
-        $flatDrive = $calculator->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
-        $daily = $calculator->dailyAllowancesCents(
-            $data['country'],
+        $booked = $this->bookedNights($data);
+        $split = $calculator->travelSplitCents(
+            (string) $data['country'],
             $days,
+            $nights,
+            $businessDays,
+            $businessNights,
             $meals,
             $withReceipts,
             $year,
-            0,
+            $booked,
             $outboundReturn,
+            $perNight,
+            $actualNight,
         );
-        // EUE-081: Ist-Kosten ersetzen die jeweilige Pauschale, laut Artefakt
-        // insbesondere die Nächtigungspauschale bei tatsächlichen Kosten.
-        $drive = $actualDrive ?? $flatDrive;
-        $night = $actualNight ?? $daily['night_cents'];
-        $total = $drive + $daily['day_cents'] + $night;
 
-        // EUE-073: bei privater Veranlassung bleibt die Reise in der Liste
-        // sichtbar, der betriebliche (abziehbare) Anteil wird aber auf 0
-        // gesetzt — genau wie FR!BA3/AT3 der ODS.
+        $flatDrive = $calculator->kilometreAllowanceCents($vehicle, $kilometres, $passengers, $year, $month);
+        $drive = $actualDrive ?? $flatDrive;
+        $total = $drive + $split['day_cents'] + $split['night_cents'];
+
+        // EUE-073: eine private Reise bleibt in der Liste sichtbar, ihrer
+        // betriebliche Anteil ist aber 0. Sonst zählt die Fahrt voll und Tag
+        // sowie Nacht genau in den als geschäftlich markierten Einheiten.
         $businessCents = $isPrivate
             ? 0
-            : $calculator->businessTravelCostsCents(
-                $vehicle,
-                $kilometres,
-                $passengers,
-                $data['country'],
-                $days,
-                $meals,
-                $withReceipts,
-                $share,
-                $year,
-                $month,
-                $outboundReturn,
-                $actualDrive,
-                $actualNight,
+            : $drive + $split['business_day_cents'] + $split['business_night_cents'];
+        $share = $calculator->businessShareFromCents($businessCents, $total);
+
+        $status = [];
+
+        if ($split['day_capped_days'] > 0) {
+            $status[] = '5/15-TAGE-REGEL erreicht';
+        }
+
+        if ($split['night_capped_nights'] > 0) {
+            $status[] = sprintf(
+                'In diesem Monat sind bereits %d betriebliche Nächte verbucht; für diese Reise bleiben %d Nächte.',
+                $booked,
+                $split['remaining_nights'],
             );
+        }
+
+        if ($outboundReturn) {
+            $status[] = 'Hin-/Rückfahrt: kein Tagesgeld';
+        }
 
         return [
             'year' => $year,
             'kilometres' => $kilometres,
             'kilometre_cents' => $drive,
-            'day_cents' => $daily['day_cents'],
-            'night_cents' => $night,
+            'day_cents' => $split['day_cents'],
+            'night_cents' => $split['night_cents'],
             'total_cents' => $total,
+            'days' => $days,
+            'nights' => $nights,
+            'business_days' => $businessDays,
+            'business_nights' => $businessNights,
+            'day_plan' => $split['day_plan'],
+            'night_plan' => $split['night_plan'],
+            'business_day_cents' => $split['business_day_cents'],
+            'night_business_cents' => $split['business_night_cents'],
             'actual_drive_cents' => $actualDrive,
             'actual_night_cents' => $actualNight,
+            // Kompatibilitätsfeld: aus den betrieblichen Cent abgeleitet,
+            // niemals mehr Eingabe oder Berechnungsgrundlage.
             'business_share' => $share,
             'outbound_return' => $outboundReturn,
             'business_cents' => $businessCents,
             'deductible' => ! $isPrivate,
-            // EUE-070/FR!AH3: Kappung deutsch ausgewiesen; EUE-011b: Hinweis,
-            // wenn das Transportmittel nicht im Katalog definiert ist.
-            'status' => $daily['status'],
+            'status' => $status === [] ? null : implode('; ', $status),
             'message' => $vehicleMessage,
         ];
     }
@@ -688,6 +831,14 @@ class EaTravelController extends Controller
             'e1a_code' => $trip->e1a_code,
             'deductible' => ! self::isPrivatePurpose($trip->purpose),
             'days' => (int) $trip->days,
+            'nights' => $trip->nights === null ? null : (int) $trip->nights,
+            'business_days' => $trip->business_days === null ? null : (int) $trip->business_days,
+            'business_nights' => $trip->business_nights === null ? null : (int) $trip->business_nights,
+            'day_plan' => $trip->day_plan,
+            'night_plan' => $trip->night_plan,
+            'night_business_cents' => $trip->night_business_cents === null
+                ? null
+                : (int) $trip->night_business_cents,
             'meals' => (int) $trip->meals,
             'with_receipts' => (bool) $trip->with_receipts,
             'business_share' => (int) $trip->business_share,

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
-use App\Ea\Support\Share;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
@@ -73,19 +72,31 @@ final class EaTravelBookingService
 
         $brand = BrandRegistry::currentId();
         $share = (int) $trip->business_share;
-        // EUE-081: eine eigene Übernachtungsbuchung trägt die tatsächlichen
-        // Nächtigungskosten, wenn sie erfasst wurden, sonst die Pauschale.
-        // Beide sind bereits Teil der gespeicherten Reisesumme.
-        $nightCents = $trip->actual_night_cents !== null
-            ? (int) $trip->actual_night_cents
-            : (int) $trip->night_cents;
+        // Issue #285 (Review F1): eine Reise MIT gespeicherter Aufteilung bucht
+        // immer die summierten Nacht-Cent aus `night_cents`. Das Sammelfeld
+        // `actual_night_cents` bleibt zwar als Eingabe-Rückmeldung erhalten,
+        // gilt aber nur als Legacy-Fallback für Aggregatzeilen ohne Aufteilung:
+        // ein Sammelbetrag je Nacht wäre sonst nur einmal gebucht und der Rest
+        // fälschlich der Hauptbuchung zugeschlagen (Doppelbuchung/Lücke).
+        $hasNightSplit = $trip->night_plan !== null || $trip->night_business_cents !== null;
+        $nightCents = $hasNightSplit
+            ? (int) $trip->night_cents
+            : ($trip->actual_night_cents !== null
+                ? (int) $trip->actual_night_cents
+                : (int) $trip->night_cents);
         $nightReceiptNo = $nightReceiptNo !== null ? trim($nightReceiptNo) : null;
         $ownNightReceipt = $nightReceiptNo !== null && $nightReceiptNo !== '' && $nightCents > 0;
 
         $parts = [];
 
         if ($ownNightReceipt) {
-            $nightBusiness = Share::apply($nightCents, $share);
+            // Issue #285: die betrieblichen Nacht-Cent liegen explizit in der
+            // Reisezeile. Es wird kein Anteil mehr auf die Pauschale angewendet;
+            // Bestandszeilen ohne Aufteilung fallen auf ihren gespeicherten
+            // Gesamtbetrag zurück.
+            $nightBusiness = $trip->night_business_cents !== null
+                ? max(0, min($nightCents, (int) $trip->night_business_cents))
+                : max(0, min($nightCents, (int) $trip->business_cents));
             $mainCents = (int) $trip->total_cents - $nightCents;
             $mainBusiness = max(0, (int) $trip->business_cents - $nightBusiness);
 

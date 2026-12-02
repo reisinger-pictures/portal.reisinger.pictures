@@ -511,6 +511,11 @@ Endpunkts. Siehe
   entries, documents}` beim Anlegen, `{trips, total_cents, business_cents}`
   beim Lesen.
   Die FR-Zeile bleibt sichtbar, zählt aber nicht doppelt.
+  **SUPERSEDED durch Issue #285:** der folgende Absatz über BT/PT-Zeiten und
+  den Prozent-Input beschreibt den früheren Vertrag. `business_share` wird
+  nicht mehr als Berechnungsgrundlage verwendet, sondern vom Server aus
+  `business_cents / total_cents` als ganze Prozentzahl abgeleitet (0 bei
+  Gesamtbetrag 0). BT/PT-Minuten dürfen keine Beträge mehr beeinflussen.
   EUE-072/071: mit `business_time_minutes` und `private_time_minutes` (ganze
   Minuten, paarweise erforderlich, zusammen > 0) leitet der Server den
   Betriebsanteil aus BT/PT ab und rundet ihn kaufmännisch in 5-%-Schritten;
@@ -534,6 +539,25 @@ Endpunkts. Siehe
   und `business_cents`. Eine eigene Übernachtungsbuchung trägt den Ist-Wert.
   Gebrochene, negative oder zu große Werte werden mit deutschem
   `{message, error}` als 422 abgelehnt.
+  **Issue #285 (gültiger Vertrag):** `nights` (0 … `days`, Default bei
+  Bestandsaufrufen `days`), `business_days` (0 … `days`) und `business_nights`
+  (0 … `nights`) ersetzen den Prozent-Input. `calc` und `POST` antworten mit
+  denselben Werten, `day_plan` und `night_plan` (je Zeile Nutzung, Cent,
+  deutscher Grund; Nächte zusätzlich `actual_cents`) sowie
+  `night_business_cents`. Tagesgeld zählt nur Geschäftstage (5-Tage-Kappe),
+  Nächtigung nur Geschäftsnächte (15-Nächte-Kappe abzüglich bereits gespeicherter
+  Geschäftsnächte desselben Brands/Jahres/Monats, sortiert nach `id`, eigene
+  Reise ausgenommen). `month = null` zählt in kein Monatsbudget. Private
+  Einheiten erzeugen 0 und verbrauchen kein Kontingent. `actual_night_cents`
+  darf alternativ eine Liste mit einem ganzzahligen Cent-Wert je Nacht sein
+  (`null` = Pauschale); ein Sammelbetrag bleibt als Kurzform zulässig. Die
+  Antwort `business_cents` ist summiert aus Fahrt + Geschäftstage +
+  Geschäftsnächte; `business_share` ist nur ein abgeleitetes
+  Kompatibilitätsfeld. Verletzungen der Grenzen (`nights > days`,
+  `business_days > days`, `business_nights > nights`, zu viele oder gebrochene
+  Ist-Cent je Nacht) liefern 422 mit deutschem `{message, error}`.
+  Bestandsreisen ohne `day_plan` werden als Aggregatzeile ausgeliefert; kein
+  Backfill.
 - `GET/POST /ea/hours` — POST-Body `{date, time, minutes, project?,
   description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
   ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],

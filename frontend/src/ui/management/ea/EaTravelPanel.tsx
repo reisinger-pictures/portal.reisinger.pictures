@@ -11,6 +11,8 @@ import {
     calculateEaTravel,
     EUR_MONTHS,
     type EaReference,
+    type EaTravelDayRow,
+    type EaTravelNightRow,
     type EaTravelResult,
 } from '../../../logic/useEa';
 import {
@@ -33,6 +35,15 @@ const optionalActualCentsValid = (value: string): boolean => {
     return amount === null ? value.trim() === '' : amount >= 0 && amount <= 1000000000;
 };
 
+const wholeNumber = (value: string, fallback: number): number =>
+    /^\d+$/.test(value.trim()) ? Number(value.trim()) : fallback;
+
+/** Aufgeschlüsselte Ist-Kosten je Nacht (Index 0 = Nacht 1); null = Pauschale. */
+const itemisedNightCosts = (values: TravelFormValues, nights: number): Array<number | null> | undefined => {
+    const entries = values.nightCosts.slice(0, nights).map(parseGermanEuroCents);
+    return entries.every((value) => value === null) ? undefined : entries;
+};
+
 interface Props {
     reference?: EaReference;
     /** Business year from the cockpit; 2026 is the first bookable year. */
@@ -45,7 +56,6 @@ interface Props {
 // evaluated before i18n.activate() (see main.tsx). The bounds mirror the API
 // rules (#120/D-104), so an invalid entry is rejected before the request.
 const createTravelSchema = () => z.object({
-    // Empty means "first vehicle of the reference"; the derive step fills it.
     vehicle: z.string(),
     kilometres: z.string().refine((value) => {
         const kilometres = Number(value);
@@ -62,22 +72,24 @@ const createTravelSchema = () => z.object({
         const days = Number(value);
         return value.trim() !== '' && Number.isInteger(days) && days >= 1 && days <= 366;
     }, t`Bitte 1 bis 366 Reisetage angeben`),
+    // Issue #285: ganze Einheiten, keine Prozentangabe und keine Zeitableitung.
+    nights: z.string().refine((value) => {
+        const nights = Number(value);
+        return value.trim() !== '' && Number.isInteger(nights) && nights >= 0 && nights <= 366;
+    }, t`Bitte 0 bis 366 Nächte angeben`),
+    businessDays: z.string().refine((value) => {
+        const days = Number(value);
+        return value.trim() !== '' && Number.isInteger(days) && days >= 0 && days <= 366;
+    }, t`Bitte 0 bis 366 Geschäftstage angeben`),
+    businessNights: z.string().refine((value) => {
+        const nights = Number(value);
+        return value.trim() !== '' && Number.isInteger(nights) && nights >= 0 && nights <= 366;
+    }, t`Bitte 0 bis 366 Geschäftsnächte angeben`),
     meals: z.string().refine((value) => ['0', '1', '2'].includes(value),
         t`Bitte null bis zwei Mahlzeiten wählen`),
     withReceipts: z.boolean(),
-    businessShare: z.string().refine((value) => {
-        const share = Number(value);
-        return value.trim() !== '' && Number.isInteger(share)
-            && share >= 0 && share <= 100 && share % 5 === 0;
-    }, t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
-    // EUE-072/071: leere Felder bedeuten "nicht angegeben"; der Server leitet
-    // dann keinen Anteil ab und prüft die Hin-/Rückfahrt nicht aus Zeiten.
-    businessTimeMinutes: z.string().refine((value) => value.trim() === ''
-        || (Number.isInteger(Number(value)) && Number(value) >= 0),
-    t`Bitte ganze Minuten für die betriebliche Reisezeit angeben`),
-    privateTimeMinutes: z.string().refine((value) => value.trim() === ''
-        || (Number.isInteger(Number(value)) && Number(value) >= 0),
-    t`Bitte ganze Minuten für die private Reisezeit angeben`),
+    // EUE-071/080: Fahrtzeit ist beschreibend und entscheidet über die
+    // Hin-/Rückfahrt; sie leitet keinen Betriebsanteil ab.
     travelMinutes: z.string().refine((value) => value.trim() === ''
         || (Number.isInteger(Number(value)) && Number(value) >= 0),
     t`Bitte ganze Minuten für die Fahrtzeit angeben`),
@@ -87,16 +99,49 @@ const createTravelSchema = () => z.object({
         t`Tatsächliche Fahrtkosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben`),
     actualNightCents: z.string().refine(optionalActualCentsValid,
         t`Tatsächliche Nächtigungskosten bitte als gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € angeben`),
-    // #127: private trips are persisted with purpose = Privat and 0 % share.
+    nightCosts: z.array(z.string()),
     purpose: z.enum(['Geschäftlich', 'Privat']),
-    // EUE-077: optional at save time — an empty number is assigned by the
-    // server. Only the maximum is validated here.
     receiptNo: z.string().max(64, t`Die Belegnummer darf höchstens 64 Zeichen lang sein`),
-    // D-126: the overnight part may carry its own receipt and then becomes its
-    // own booking/eigenbeleg. Without the toggle it stays part of the trip.
     nightOwnReceipt: z.boolean(),
     nightReceiptNo: z.string().max(64, t`Die Belegnummer darf höchstens 64 Zeichen lang sein`),
 }).superRefine((values, ctx) => {
+    const days = Number(values.days);
+    const nights = Number(values.nights);
+
+    if (Number.isInteger(nights) && nights > days) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['nights'],
+            message: t`Die Nächte dürfen die Reisetage nicht überschreiten.`,
+        });
+    }
+
+    if (Number.isInteger(Number(values.businessDays)) && Number(values.businessDays) > days) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['businessDays'],
+            message: t`Geschäftliche Tage dürfen die Reisetage nicht überschreiten.`,
+        });
+    }
+
+    if (Number.isInteger(Number(values.businessNights)) && Number(values.businessNights) > nights) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['businessNights'],
+            message: t`Geschäftliche Nächte dürfen die Nächte nicht überschreiten.`,
+        });
+    }
+
+    for (let index = 0; index < Math.max(0, nights); index++) {
+        if (!optionalActualCentsValid(values.nightCosts[index] ?? '')) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['nightCosts', index],
+                message: t`Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben`,
+            });
+        }
+    }
+
     if (!values.nightOwnReceipt) return;
 
     if (values.nightReceiptNo.trim() === '') {
@@ -122,15 +167,16 @@ const INITIAL: TravelFormValues = {
     passengers: '0',
     country: 'Österreich',
     days: '1',
+    nights: '0',
+    businessDays: '1',
+    businessNights: '0',
     meals: '0',
     withReceipts: true,
-    businessShare: '100',
-    businessTimeMinutes: '',
-    privateTimeMinutes: '',
     travelMinutes: '',
     outboundReturn: false,
     actualDriveCents: '',
     actualNightCents: '',
+    nightCosts: [],
     purpose: 'Geschäftlich',
     receiptNo: '',
     nightOwnReceipt: false,
@@ -140,13 +186,147 @@ const INITIAL: TravelFormValues = {
 // The receipt number belongs to the save step: editing it must not invalidate
 // the calculation that is being saved, so it is registered separately.
 type TravelField = 'vehicle' | 'kilometres' | 'passengers' | 'country' | 'days'
-    | 'meals' | 'withReceipts' | 'businessShare' | 'businessTimeMinutes'
-    | 'privateTimeMinutes' | 'travelMinutes' | 'outboundReturn'
-    | 'actualDriveCents' | 'actualNightCents';
+    | 'nights' | 'businessDays' | 'businessNights' | 'meals' | 'withReceipts'
+    | 'travelMinutes' | 'outboundReturn' | 'actualDriveCents' | 'actualNightCents';
 
 const optionalInteger = (value: string): number | undefined => value.trim() === ''
     ? undefined
     : Number(value);
+
+interface OverviewProps {
+    result: EaTravelResult;
+    dayPlan: EaTravelDayRow[];
+    nightPlan: EaTravelNightRow[];
+    days: number;
+    nights: number;
+    businessDays: number;
+    businessNights: number;
+}
+
+/** Issue #285: inline Übersicht — Tabelle auf Desktop, Karten auf dem Telefon. */
+function TravelOverview({result, dayPlan, nightPlan, days, nights, businessDays, businessNights}: OverviewProps) {
+    if (dayPlan.length === 0 && nightPlan.length === 0) {
+        return <p className="text-sm opacity-70 mt-4"><Trans>Keine Tages-/Nachtaufteilung gespeichert</Trans></p>;
+    }
+
+    const usage = (business: boolean) => business ? t`Geschäftlich` : t`Privat`;
+    const hint = (reason: string | null) => reason ?? '—';
+    const privateDayCount = days - businessDays;
+    const privateNightCount = nights - businessNights;
+    const privateDayUnit = privateDayCount === 1 ? t`Tag` : t`Tage`;
+    const dayTotalUnit = days === 1 ? t`Tag` : t`Tagen`;
+    const nightTotalUnit = nights === 1 ? t`Nacht` : t`Nächten`;
+    const privateNightUnit = privateNightCount === 1 ? t`Nacht` : t`Nächte`;
+    const dayTotal = cents(result.day_cents);
+    const nightTotal = cents(result.night_cents);
+    const grandTotal = cents(result.total_cents);
+    const businessTotal = cents(result.business_cents);
+
+    return (
+        <div className="mt-5 space-y-5" data-testid="ea-travel-overview">
+            <section data-testid="ea-travel-day-overview">
+                <h4 className="font-semibold"><Trans>Tagesgeld je Tag</Trans></h4>
+                <div className="hidden sm:block">
+                    <table className="table table-sm">
+                        <thead>
+                            <tr>
+                                <th><Trans>Tag</Trans></th>
+                                <th><Trans>Nutzung</Trans></th>
+                                <th className="text-right"><Trans>Betrag</Trans></th>
+                                <th><Trans>Hinweis</Trans></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {dayPlan.map((row) => (
+                                <tr key={row.day} data-testid={`ea-travel-day-row-${row.day}`}>
+                                    <td>{row.day}</td>
+                                    <td>{usage(row.business)}</td>
+                                    <td className="text-right">{cents(row.cents)}</td>
+                                    <td>{hint(row.reason)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot>
+                            <tr className="font-semibold">
+                                <th colSpan={4}>
+                                    {t`Geschäftlich: ${businessDays} von ${days} ${dayTotalUnit} · Privat: ${privateDayCount} ${privateDayUnit} · Tagesgeld ${dayTotal}`}
+                                </th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div className="sm:hidden space-y-2 mt-2">
+                    {dayPlan.map((row) => (
+                        <div key={row.day} className="rounded-box border border-base-300 p-3"
+                            data-testid={`ea-travel-day-card-${row.day}`}>
+                            <p><strong><Trans>Tag</Trans></strong> {row.day}</p>
+                            <p><strong><Trans>Nutzung</Trans></strong> {usage(row.business)}</p>
+                            <p><strong><Trans>Betrag</Trans></strong> {cents(row.cents)}</p>
+                            <p><strong><Trans>Hinweis</Trans></strong> {hint(row.reason)}</p>
+                        </div>
+                    ))}
+                    <p className="text-sm font-semibold" data-testid="ea-travel-day-total-mobile">
+                        {t`Geschäftlich: ${businessDays} von ${days} ${dayTotalUnit} · Privat: ${privateDayCount} ${privateDayUnit} · Tagesgeld ${dayTotal}`}
+                    </p>
+                </div>
+            </section>
+
+            <section data-testid="ea-travel-night-overview">
+                <h4 className="font-semibold"><Trans>Nächtigung je Nacht</Trans></h4>
+                <div className="hidden sm:block">
+                    <table className="table table-sm">
+                        <thead>
+                            <tr>
+                                <th><Trans>Nacht</Trans></th>
+                                <th><Trans>Nutzung</Trans></th>
+                                <th className="text-right"><Trans>Ist-Kosten</Trans></th>
+                                <th className="text-right"><Trans>Betrag</Trans></th>
+                                <th><Trans>Hinweis</Trans></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {nightPlan.map((row) => (
+                                <tr key={row.night} data-testid={`ea-travel-night-row-${row.night}`}>
+                                    <td>{row.night}</td>
+                                    <td>{usage(row.business)}</td>
+                                    <td className="text-right">{row.actual_cents === null ? '—' : cents(row.actual_cents)}</td>
+                                    <td className="text-right">{cents(row.cents)}</td>
+                                    <td>{hint(row.reason)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot>
+                            <tr className="font-semibold">
+                                <th colSpan={5}>
+                                    {t`Geschäftlich: ${businessNights} von ${nights} ${nightTotalUnit} · Privat: ${privateNightCount} ${privateNightUnit} · Nächtigung ${nightTotal}`}
+                                </th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div className="sm:hidden space-y-2 mt-2">
+                    {nightPlan.map((row) => (
+                        <div key={row.night} className="rounded-box border border-base-300 p-3"
+                            data-testid={`ea-travel-night-card-${row.night}`}>
+                            <p><strong><Trans>Nacht</Trans></strong> {row.night}</p>
+                            <p><strong><Trans>Nutzung</Trans></strong> {usage(row.business)}</p>
+                            <p><strong><Trans>Ist-Kosten</Trans></strong> {row.actual_cents === null ? '—' : cents(row.actual_cents)}</p>
+                            <p><strong><Trans>Betrag</Trans></strong> {cents(row.cents)}</p>
+                            <p><strong><Trans>Hinweis</Trans></strong> {hint(row.reason)}</p>
+                        </div>
+                    ))}
+                    <p className="text-sm font-semibold" data-testid="ea-travel-night-total-mobile">
+                        {t`Geschäftlich: ${businessNights} von ${nights} ${nightTotalUnit} · Privat: ${privateNightCount} ${privateNightUnit} · Nächtigung ${nightTotal}`}
+                    </p>
+                </div>
+            </section>
+
+            <p className="text-sm font-semibold" data-testid="ea-travel-overview-total">
+                {t`Gesamt ${grandTotal} · Davon betrieblich ${businessTotal}`}
+            </p>
+        </div>
+    );
+}
 
 export default function EaTravelPanel({reference, year = 2026, month = 1}: Props) {
     const trips = useEaTravelTrips(year, month);
@@ -161,6 +341,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     // #212: the last calculation stays visible after an edit but is marked
     // stale; saving a stale result is blocked until it is recalculated.
     const [isStale, setIsStale] = useState(false);
+    // Review F2: `Nächte` folgt nur solange `Tage − 1`, wie das Feld nicht vom
+    // Nutzer angefasst wurde. Das ist Interaktionszustand, kein aus dem Render
+    // ableitbarer Wert (React-Compiler-Regel).
+    const [nightsTouched, setNightsTouched] = useState(false);
     const {confirm} = useUI();
     // #248: the visible select and the vehicle used by the calculation must be
     // the same value. The reference can arrive after mount (tab switch, reload),
@@ -172,6 +356,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         control,
         handleSubmit,
         setValue,
+        getValues,
         resetField,
         formState: {errors, isValid},
     } = useForm<TravelFormValues>({
@@ -209,8 +394,9 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const nightOwnReceipt = useWatch({control, name: 'nightOwnReceipt'});
     const nightReceiptNo = useWatch({control, name: 'nightReceiptNo'});
     const daysInput = useWatch({control, name: 'days'});
-    const businessTimeMinutes = useWatch({control, name: 'businessTimeMinutes'});
-    const privateTimeMinutes = useWatch({control, name: 'privateTimeMinutes'});
+    const nightsInput = useWatch({control, name: 'nights'});
+    const businessDaysInput = useWatch({control, name: 'businessDays'});
+    const businessNightsInput = useWatch({control, name: 'businessNights'});
     const vehicle = vehicleInput === '' ? (vehicles[0]?.name ?? '') : vehicleInput;
     // #144: a vehicle that is not in `reference.vehicle_types` has no rate in
     // the catalogue. There is no silent fallback: the panel says so and blocks
@@ -218,33 +404,18 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const vehicleUnknown = reference !== undefined
         && (vehicles.length === 0 || (vehicleInput !== '' && !vehicles.some((entry) => entry.name === vehicleInput)));
     const isPrivate = purpose === 'Privat';
-    // #207: ONE documented priority for the business share, mirroring
-    // EaTravelController::compute / ::resolveBusinessShare on the server:
-    // 1. `Privat` always forces 0 % (EUE-073) — the field is not a required
-    //    input then, it only documents the value sent in the request.
-    // 2. With BOTH time fields filled the server derives the share from BT/PT
-    //    in the 5-% grid and overrides the posted value; the manual field is
-    //    locked and the result labels the value as derived.
-    // 3. Otherwise the manual field is the source. Purpose only supplies its
-    //    default (100/0); a single or empty time field never derives a share.
-    const hasBothTimes = businessTimeMinutes.trim() !== '' && privateTimeMinutes.trim() !== '';
-    const shareLocked = isPrivate || hasBothTimes;
-    const shareRuleText = isPrivate
-        ? t`Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt.`
-        : hasBothTimes
-            ? t`Beide Zeitfelder gefüllt: Der Anteil wird aus der Reisezeit abgeleitet, das Feld ist gesperrt.`
-            : t`Ohne beide Zeitfelder gilt der hier eingestellte Anteil im 5-%-Raster.`;
+
+    // Issue #285: die Privatwerte sind abgeleitet und nirgends eingebbar.
+    const daysCount = wholeNumber(daysInput, 1);
+    const nightsCount = wholeNumber(nightsInput, Math.max(0, daysCount - 1));
+    const businessDaysCount = isPrivate ? 0 : wholeNumber(businessDaysInput, daysCount);
+    const businessNightsCount = isPrivate ? 0 : wholeNumber(businessNightsInput, nightsCount);
+    const privateDays = Math.max(0, daysCount - businessDaysCount);
+    const privateNights = Math.max(0, nightsCount - businessNightsCount);
+
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const nightReceiptValid = !nightOwnReceipt
         || (nightReceiptNo.trim() !== '' && nightReceiptNo.trim() !== receiptNo.trim());
-    // #142: EUE-070 caps the day allowance at five days and the night
-    // allowance at 15 nights; the amounts shown are the capped server values.
-    const daysCount = Number(daysInput);
-    const ruleStatus = daysCount > 15
-        ? t`5-Tage-/15-Nächte-Regel: Tagesgeld für 5 Tage und Nächtigung für 15 Nächte gekappt.`
-        : daysCount > 5
-            ? t`5-Tage-Regel: Das Tagesgeld ist auf die ersten 5 Tage begrenzt.`
-            : t`5-Tage-/15-Nächte-Regel: innerhalb der Grenzen von 5 Tagen und 15 Nächten.`;
     // The calculate button needs the trip facts; the save button additionally
     // a calculation that still matches the inputs (#212). A missing receipt
     // number is no blocker — the server assigns one when saving.
@@ -259,12 +430,13 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         passengers: t`Mitfahrer`,
         country: t`Reiseziel`,
         purpose: t`Reiseveranlassung`,
-        days: t`Tage`,
+        days: t`Reisetage`,
+        nights: t`Nächte`,
+        businessDays: t`Geschäftliche Tage`,
+        businessNights: t`Geschäftliche Nächte`,
+        nightCosts: t`Ist-Kosten je Nacht`,
         meals: t`Mahlzeiten`,
         withReceipts: t`Belege vorhanden`,
-        businessShare: t`Betriebsanteil (%)`,
-        businessTimeMinutes: t`Betriebliche Zeit (Minuten)`,
-        privateTimeMinutes: t`Private Zeit (Minuten)`,
         travelMinutes: t`Fahrtzeit (Minuten)`,
         outboundReturn: t`Hin-/Rückfahrt`,
         actualDriveCents: t`Tatsächliche Fahrtkosten (€)`,
@@ -301,21 +473,53 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
 
     const field = (name: TravelField) => register(name, {onChange: markStale});
 
-    // #127/#207: a private trip is never deductible; purpose supplies the
-    // manual default (0 or 100) when no two time fields are filled.
-    const purposeField = register('purpose', {
+    // Issue #285: die Reisetage füllen die Nächte mit `Tage − 1` aus, solange
+    // das Nachtfeld unberührt ist; beide Geschäftszahlen werden dabei in die
+    // neuen Grenzen geklemmt.
+    const daysField = register('days', {
         onChange: (event) => {
-            const privateTrip = event.target.value === 'Privat';
-            setValue('businessShare', privateTrip ? '0' : '100', {shouldValidate: true});
+            const value = Number(event.target.value);
+
+            if (Number.isInteger(value) && value >= 1 && value <= 366) {
+                const defaultNights = Math.max(0, value - 1);
+
+                if (!nightsTouched) {
+                    setValue('nights', String(defaultNights), {shouldValidate: true});
+                }
+
+                if (wholeNumber(getValues('businessDays'), 0) > value) {
+                    setValue('businessDays', String(value), {shouldValidate: true});
+                }
+
+                if (wholeNumber(getValues('businessNights'), 0) > defaultNights) {
+                    setValue('businessNights', String(defaultNights), {shouldValidate: true});
+                }
+            }
+
             markStale();
         },
     });
+    const nightsField = register('nights', {
+        onChange: (event) => {
+            setNightsTouched(true);
+            const value = Number(event.target.value);
+
+            if (Number.isInteger(value) && value >= 0
+                && wholeNumber(getValues('businessNights'), 0) > value) {
+                setValue('businessNights', String(value), {shouldValidate: true});
+            }
+
+            markStale();
+        },
+    });
+    const purposeField = register('purpose', {onChange: markStale});
 
     const travelInput = (values: TravelFormValues) => {
         // EUE-081: der Euro-Text wird erst hier in die Whole-Cent-Payload
         // übersetzt; ein leeres Feld bleibt undefiniert und damit der Pauschale.
         const actualDriveCents = parseGermanEuroCents(values.actualDriveCents);
-        const actualNightCents = parseGermanEuroCents(values.actualNightCents);
+        const bulkNightCents = parseGermanEuroCents(values.actualNightCents);
+        const itemised = itemisedNightCosts(values, nightsCount);
         return {
             year,
             month,
@@ -325,21 +529,19 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
             country: values.country,
             purpose: values.purpose,
             days: Number(values.days),
+            nights: nightsCount,
+            business_days: isPrivate ? 0 : businessDaysCount,
+            business_nights: isPrivate ? 0 : businessNightsCount,
             meals: Number(values.meals),
             with_receipts: values.withReceipts,
-            business_share: Number(values.businessShare),
-            ...(optionalInteger(values.businessTimeMinutes) === undefined ? {} : {
-                business_time_minutes: optionalInteger(values.businessTimeMinutes),
-            }),
-            ...(optionalInteger(values.privateTimeMinutes) === undefined ? {} : {
-                private_time_minutes: optionalInteger(values.privateTimeMinutes),
-            }),
+            outbound_return: values.outboundReturn,
             ...(optionalInteger(values.travelMinutes) === undefined ? {} : {
                 travel_minutes: optionalInteger(values.travelMinutes),
             }),
-            outbound_return: values.outboundReturn,
             ...(actualDriveCents === null ? {} : {actual_drive_cents: actualDriveCents}),
-            ...(actualNightCents === null ? {} : {actual_night_cents: actualNightCents}),
+            ...(itemised !== undefined
+                ? {actual_night_cents: itemised}
+                : bulkNightCents === null ? {} : {actual_night_cents: bulkNightCents}),
         };
     };
 
@@ -406,17 +608,15 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         }
     };
 
-    // #207: the server returns a share for every calculation, but it is a
-    // *derived* share only when both time fields were sent. Showing it for a
-    // manual value would make the manual input look like a derived one.
-    const showDerivedShare = hasBothTimes && result?.business_share !== undefined;
-    const derivedShare = result?.business_share === undefined ? null : String(result.business_share);
     const actualDriveLabel = result?.actual_drive_cents == null
         ? null
         : cents(result.actual_drive_cents);
     const actualNightLabel = result?.actual_night_cents == null
         ? null
         : cents(result.actual_night_cents);
+    const ruleStatus = result?.status?.trim()
+        ? result.status
+        : t`Innerhalb der Grenzen von 5 Tagen und 15 Nächten.`;
 
     const remove = async (trip: EaTravelTrip) => {
         if (deletingId !== null) return;
@@ -455,10 +655,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                 <div className="card-body p-6">
                     <h2 className="card-title text-primary"><Trans>Reisekosten</Trans></h2>
                     <p className="text-sm opacity-70">
-                        <Trans>Kilometergeld, Tagesgeld und Nächtigung mit Betriebsanteil. Ab dem 5. Tag entfällt das Tagesgeld, ab dem 15. Tag die Nächtigung.</Trans>
+                        <Trans>Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Private Einheiten erzeugen keinen Abzug.</Trans>
                     </p>
 
-                    {/* #206: the 15 controls are grouped by what the user is
+                    {/* #206: the fields are grouped by what the user is
                         describing. Each section keeps a four-column grid on
                         desktop and one short column on mobile. */}
                     <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-fahrt">
@@ -466,7 +666,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Fahrzeug</Trans></span>
-                                <select className="select select-bordered" {...field('vehicle')} required>
+                                <select className="select select-bordered min-h-11" {...field('vehicle')} required>
                                     {sortedVehicleOptions.map((entry) => (
                                         <option key={entry.name} value={entry.name}>{entry.name}</option>
                                     ))}
@@ -478,7 +678,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <input
                                     type="number"
                                     min={0}
-                                    className="input input-bordered"
+                                    className="input input-bordered min-h-11"
+                                    aria-label={t`Kilometer`}
                                     {...field('kilometres')}
                                     required
                                 />
@@ -490,14 +691,15 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     type="number"
                                     min={0}
                                     max={6}
-                                    className="input input-bordered"
+                                    className="input input-bordered min-h-11"
+                                    aria-label={t`Mitfahrer`}
                                     {...field('passengers')}
                                 />
                                 {errors.passengers && <span className="text-error-strong text-xs mt-1">{errors.passengers.message}</span>}
                             </label>
                             <label className="form-control">
                                 <span className="label-text"><Trans>Reiseziel</Trans></span>
-                                <select className="select select-bordered" {...field('country')} required>
+                                <select className="select select-bordered min-h-11" {...field('country')} required>
                                     {sortedCountryOptions.map((entry) => (
                                         <option key={entry.country} value={entry.country}>{entry.country}</option>
                                     ))}
@@ -512,35 +714,88 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
                             <div className="flex flex-col">
                                 <label className="form-control">
-                                    <span className="label-text"><Trans>Tage</Trans></span>
+                                    <span className="label-text"><Trans>Reisetage</Trans></span>
                                     <input
                                         type="number"
                                         min={1}
                                         max={366}
-                                        className="input input-bordered"
-                                        {...field('days')}
+                                        className="input input-bordered min-h-11"
+                                        aria-label={t`Reisetage`}
+                                        {...daysField}
                                         required
                                     />
                                     {errors.days && <span className="text-error-strong text-xs mt-1">{errors.days.message}</span>}
                                 </label>
-                                {/* #208: the cap belongs to the field that causes
-                                    it, not only to the card header or the result. */}
                                 <span className="text-xs opacity-70 mt-1">
-                                    <Trans>Tagesgeld für 5 Tage, Nächtigung für 15 Nächte.</Trans>
+                                    <Trans>Das Tagesgeld ist auf 5 Geschäftstage begrenzt.</Trans>
+                                </span>
+                            </div>
+                            <div className="flex flex-col">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Nächte</Trans></span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={366}
+                                        className="input input-bordered min-h-11"
+                                        aria-label={t`Nächte`}
+                                        {...nightsField}
+                                        required
+                                    />
+                                    {errors.nights && <span className="text-error-strong text-xs mt-1">{errors.nights.message}</span>}
+                                </label>
+                                <span className="text-xs opacity-70 mt-1">
+                                    <Trans>Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat.</Trans>
+                                </span>
+                            </div>
+                            <div className="flex flex-col">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Geschäftliche Tage</Trans></span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={daysCount}
+                                        className="input input-bordered min-h-11"
+                                        aria-label={t`Geschäftliche Tage`}
+                                        {...field('businessDays')}
+                                        required
+                                    />
+                                    {errors.businessDays && <span className="text-error-strong text-xs mt-1">{errors.businessDays.message}</span>}
+                                </label>
+                                <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-private-days">
+                                    {t`Private Tage: ${privateDays} (abgeleitet)`}
+                                </span>
+                            </div>
+                            <div className="flex flex-col">
+                                <label className="form-control">
+                                    <span className="label-text"><Trans>Geschäftliche Nächte</Trans></span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={nightsCount}
+                                        className="input input-bordered min-h-11"
+                                        aria-label={t`Geschäftliche Nächte`}
+                                        {...field('businessNights')}
+                                        required
+                                    />
+                                    {errors.businessNights && <span className="text-error-strong text-xs mt-1">{errors.businessNights.message}</span>}
+                                </label>
+                                <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-private-nights">
+                                    {t`Private Nächte: ${privateNights} (abgeleitet)`}
                                 </span>
                             </div>
                             <div className="flex flex-col">
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Mahlzeiten</Trans></span>
                                     {/* #235: numeric count order (0/1/2) is factual. */}
-                                    <select className="select select-bordered" {...field('meals')}>
+                                    <select className="select select-bordered min-h-11" {...field('meals')}>
                                         <option value="0"><Trans>keine</Trans></option>
                                         <option value="1"><Trans>eine</Trans></option>
                                         <option value="2"><Trans>zwei</Trans></option>
                                     </select>
                                 </label>
                                 <span className="text-xs opacity-70 mt-1">
-                                    <Trans>Die Anzahl der Mahlzeiten kürzt das Tagesgeld.</Trans>
+                                    <Trans>Die Anzahl der Mahlzeiten kürzt das Tagesgeld aller Geschäftstage.</Trans>
                                 </span>
                             </div>
                             <div className="flex flex-col">
@@ -548,7 +803,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     <span className="label-text"><Trans>Belege vorhanden</Trans></span>
                                     <input
                                         type="checkbox"
-                                        className="toggle toggle-primary mt-2"
+                                        className="toggle toggle-primary mt-2 min-h-11"
                                         {...field('withReceipts')}
                                     />
                                 </label>
@@ -556,8 +811,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     <Trans>Ohne Beleg gilt die reduzierte Nächtigungspauschale; Ist-Kosten ersetzen die Pauschale.</Trans>
                                 </span>
                             </div>
-                            <div className="self-end flex flex-col">
-                                <label className="label cursor-pointer justify-start gap-3 p-0">
+                            <div className="self-end flex flex-col md:col-span-2">
+                                <label className="label cursor-pointer justify-start gap-3 p-0 min-h-11">
                                     <input
                                         type="checkbox"
                                         className="checkbox checkbox-primary"
@@ -566,87 +821,9 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                     <span className="label-text"><Trans>Hin-/Rückfahrt</Trans></span>
                                 </label>
                                 <span className="text-xs opacity-70 mt-1">
-                                    <Trans>Für Hin-/Rückfahrt entfällt das Tagesgeld.</Trans>
+                                    <Trans>Für Hin-/Rückfahrt entfällt das Tagesgeld in jeder Zeile.</Trans>
                                 </span>
                             </div>
-                        </div>
-                    </fieldset>
-
-                    <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-share">
-                        <legend className="text-sm font-semibold text-primary"><Trans>Betriebsanteil und Zeiten</Trans></legend>
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-                            <label className="form-control">
-                                <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
-                                {/* #235: Geschäftlich/Privat is already alphabetical. */}
-                                <select className="select select-bordered" {...purposeField} required>
-                                    <option value="Geschäftlich"><Trans>Geschäftlich</Trans></option>
-                                    <option value="Privat"><Trans>Privat</Trans></option>
-                                </select>
-                            </label>
-                            <div className="flex flex-col">
-                                <label className="form-control">
-                                    <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        max={100}
-                                        step={5}
-                                        className={shareLocked ? 'input input-bordered bg-base-200' : 'input input-bordered'}
-                                        {...field('businessShare')}
-                                        readOnly={shareLocked}
-                                        required={!isPrivate}
-                                        aria-describedby="ea-travel-share-rule"
-                                    />
-                                    {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
-                                </label>
-                                <span id="ea-travel-share-rule" className="text-xs opacity-70 mt-1" data-testid="ea-travel-share-rule">
-                                    {shareRuleText}
-                                </span>
-                            </div>
-                            <label className="form-control">
-                                <span className="label-text"><Trans>Betriebliche Zeit (Minuten)</Trans></span>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    className="input input-bordered"
-                                    {...field('businessTimeMinutes')}
-                                />
-                                {errors.businessTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.businessTimeMinutes.message}</span>}
-                            </label>
-                            <label className="form-control">
-                                <span className="label-text"><Trans>Private Zeit (Minuten)</Trans></span>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    className="input input-bordered"
-                                    {...field('privateTimeMinutes')}
-                                />
-                                {errors.privateTimeMinutes && <span className="text-error-strong text-xs mt-1">{errors.privateTimeMinutes.message}</span>}
-                            </label>
-                            <label className="form-control">
-                                <span className="label-text"><Trans>Fahrtzeit (Minuten)</Trans></span>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    className="input input-bordered"
-                                    {...field('travelMinutes')}
-                                />
-                                {errors.travelMinutes && <span className="text-error-strong text-xs mt-1">{errors.travelMinutes.message}</span>}
-                            </label>
-                            {/* #208: both derivations are explained next to the
-                                fields that trigger them, before any input. */}
-                            <div className="md:col-span-4">
-                                <p className="text-xs opacity-70" data-testid="ea-travel-time-hint">
-                                    <Trans>Mit betrieblicher und privater Zeit leitet der Server den Betriebsanteil im 5-%-Raster ab.</Trans>
-                                </p>
-                            </div>
-                            {isPrivate && (
-                                <div className="md:col-span-4">
-                                    <div className="alert alert-info" role="status" data-testid="ea-travel-private-hint">
-                                        <span><Trans>Private Reisen sind nicht abziehbar. Der Betriebsanteil ist deshalb 0 %.</Trans></span>
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     </fieldset>
 
@@ -658,7 +835,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <input
                                     type="text"
                                     inputMode="decimal"
-                                    className="input input-bordered"
+                                    className="input input-bordered min-h-11"
                                     {...field('actualDriveCents')}
                                 />
                                 {errors.actualDriveCents && <span className="text-error-strong text-xs mt-1">{errors.actualDriveCents.message}</span>}
@@ -668,23 +845,67 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <input
                                     type="text"
                                     inputMode="decimal"
-                                    className="input input-bordered"
+                                    className="input input-bordered min-h-11"
                                     {...field('actualNightCents')}
                                 />
                                 {errors.actualNightCents && <span className="text-error-strong text-xs mt-1">{errors.actualNightCents.message}</span>}
                             </label>
                             <div className="md:col-span-4">
                                 <p className="text-xs opacity-70 mt-3" data-testid="ea-travel-actual-costs-hint">
-                                    <Trans>Ist-Kosten ersetzen die jeweilige Pauschale; das Tagesgeld bleibt unverändert.</Trans>
+                                    <Trans>Ist-Kosten ersetzen die Pauschale nur in der betreffenden Nacht; es gibt keine prozentuale Aufteilung.</Trans>
                                 </p>
                             </div>
+                            {Array.from({length: nightsCount}, (_, index) => {
+                                const nightNumber = index + 1;
+                                const nightLabel = t`Ist-Kosten Nacht ${nightNumber} (€)`;
+                                return (
+                                    <label className="form-control" key={index}>
+                                        <span className="label-text">{nightLabel}</span>
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            className="input input-bordered min-h-11"
+                                            aria-label={nightLabel}
+                                            {...register(`nightCosts.${index}`, {onChange: markStale})}
+                                        />
+                                        {errors.nightCosts?.[index] && (
+                                            <span className="text-error-strong text-xs mt-1">{errors.nightCosts[index]?.message}</span>
+                                        )}
+                                    </label>
+                                );
+                            })}
                         </div>
                     </fieldset>
 
                     {/* #206: Berechnung, Ergebnis und Speichern gehören
                         zusammen und stehen am Ende der kompakten Abschnitte. */}
                     <fieldset className="min-w-0 border-0 p-0 m-0 mt-4" data-testid="ea-travel-section-beleg">
-                        <legend className="text-sm font-semibold text-primary"><Trans>Beleg und Speichern</Trans></legend>
+                        <legend className="text-sm font-semibold text-primary"><Trans>Reiseveranlassung und Speichern</Trans></legend>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
+                                <select className="select select-bordered min-h-11" {...purposeField} required>
+                                    <option value="Geschäftlich"><Trans>Geschäftlich</Trans></option>
+                                    <option value="Privat"><Trans>Privat</Trans></option>
+                                </select>
+                            </label>
+                            <label className="form-control">
+                                <span className="label-text"><Trans>Fahrtzeit (Minuten)</Trans></span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    className="input input-bordered min-h-11"
+                                    aria-label={t`Fahrtzeit (Minuten)`}
+                                    {...field('travelMinutes')}
+                                />
+                                {errors.travelMinutes && <span className="text-error-strong text-xs mt-1">{errors.travelMinutes.message}</span>}
+                            </label>
+                            <div className="md:col-span-2">
+                                <p className="text-xs opacity-70 mt-3" data-testid="ea-travel-split-hint">
+                                    <Trans>Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar.</Trans>
+                                </p>
+                            </div>
+                        </div>
                         {vehicleUnknown && (
                             <div className="alert alert-warning mt-2" role="status" data-testid="ea-travel-vehicle-unknown">
                                 <span><Trans>Transportmittel ist im Katalog nicht definiert.</Trans></span>
@@ -692,7 +913,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         )}
 
                         <div className="mt-2">
-                            <button type="button" className="btn btn-primary btn-sm"
+                            <button type="button" className="btn btn-primary min-h-11"
                                 onClick={() => void handleSubmit(calculate)()}
                                 disabled={!canCalculate || isLoading}
                                 aria-describedby={calculateBlockers.length > 0 ? 'ea-travel-calculate-blocker' : undefined}>
@@ -758,11 +979,6 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <div className="mt-4 rounded-box border border-base-300 bg-base-200 px-4 py-3"
                                     role="status" data-testid="ea-travel-rule-status">
                                     <p className="text-sm">{ruleStatus}</p>
-                                    {showDerivedShare && (
-                                        <p className="text-sm" data-testid="ea-travel-derived-share">
-                                            <Trans>Betriebsanteil aus Reisezeit: {derivedShare} % (5-%-Raster).</Trans>
-                                        </p>
-                                    )}
                                     {result.outbound_return === true && (
                                         <p className="text-sm" data-testid="ea-travel-outbound-status">
                                             <Trans>Hin-/Rückfahrt: kein Tagesgeld.</Trans>
@@ -779,96 +995,104 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                         </p>
                                     )}
                                 </div>
-                            </div>
-                        )}
 
-                        {result && (
-                            <div className="mt-6 border-t border-base-300 pt-4">
-                                <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
-                                <p className="text-sm opacity-70 mt-1">
-                                    <Trans>Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben.</Trans>
-                                </p>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
-                                    <div className="flex flex-col">
-                                        <label className="form-control">
-                                            <span className="label-text"><Trans>Belegnummer</Trans></span>
-                                            <input
-                                                type="text"
-                                                className="input input-bordered"
-                                                maxLength={64}
-                                                aria-label={t`Belegnummer`}
-                                                {...register('receiptNo')}
-                                            />
-                                        </label>
-                                        {/* #212: no pre-touched red error. An
-                                            empty number is allowed; the hint
-                                            explains the server assignment. */}
-                                        <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
-                                            <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
-                                        </span>
-                                        {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                                <TravelOverview
+                                    result={result}
+                                    dayPlan={result.day_plan ?? []}
+                                    nightPlan={result.night_plan ?? []}
+                                    days={result.days ?? daysCount}
+                                    nights={result.nights ?? nightsCount}
+                                    businessDays={result.business_days ?? businessDaysCount}
+                                    businessNights={result.business_nights ?? businessNightsCount}
+                                />
+
+                                <div className="mt-6 border-t border-base-300 pt-4">
+                                    <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
+                                    <p className="text-sm opacity-70 mt-1">
+                                        <Trans>Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben.</Trans>
+                                    </p>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                                        <div className="flex flex-col">
+                                            <label className="form-control">
+                                                <span className="label-text"><Trans>Belegnummer</Trans></span>
+                                                <input
+                                                    type="text"
+                                                    className="input input-bordered min-h-11"
+                                                    maxLength={64}
+                                                    aria-label={t`Belegnummer`}
+                                                    {...register('receiptNo')}
+                                                />
+                                            </label>
+                                            {/* #212: no pre-touched red error. An
+                                                empty number is allowed; the hint
+                                                explains the server assignment. */}
+                                            <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
+                                                <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
+                                            </span>
+                                            {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                                        </div>
+
+                                        {result.night_cents > 0 && (
+                                            <div className="rounded-box border border-base-300 bg-base-200 p-3 md:col-span-2">
+                                                <label className="label cursor-pointer justify-start gap-3 p-0 min-h-11">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="checkbox checkbox-primary"
+                                                        {...register('nightOwnReceipt', {
+                                                            onChange: (event) => {
+                                                                if (!event.target.checked) setValue('nightReceiptNo', '');
+                                                            },
+                                                        })}
+                                                    />
+                                                    <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
+                                                </label>
+                                                <p className="text-xs opacity-70 mt-1" data-testid="ea-travel-night-own-receipt-hint">
+                                                    <Trans>Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer.</Trans>
+                                                </p>
+                                                {nightOwnReceipt && (
+                                                    <label className="form-control mt-3">
+                                                        <span className="label-text"><Trans>Belegnummer Übernachtung</Trans></span>
+                                                        <input
+                                                            type="text"
+                                                            className="input input-bordered min-h-11"
+                                                            maxLength={64}
+                                                            aria-label={t`Belegnummer Übernachtung`}
+                                                            {...register('nightReceiptNo')}
+                                                            required
+                                                        />
+                                                        {!nightReceiptValid && (
+                                                            <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-night-receipt-error">
+                                                                <Trans>Bitte eine eigene Belegnummer für die Übernachtung angeben.</Trans>
+                                                            </span>
+                                                        )}
+                                                        {errors.nightReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.nightReceiptNo.message}</span>}
+                                                    </label>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
 
-                                    {result.night_cents > 0 && (
-                                        <div className="rounded-box border border-base-300 bg-base-200 p-3 md:col-span-2">
-                                            <label className="label cursor-pointer justify-start gap-3 p-0">
-                                                <input
-                                                    type="checkbox"
-                                                    className="checkbox checkbox-primary"
-                                                    {...register('nightOwnReceipt', {
-                                                        onChange: (event) => {
-                                                            if (!event.target.checked) setValue('nightReceiptNo', '');
-                                                        },
-                                                    })}
-                                                />
-                                                <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
-                                            </label>
-                                            <p className="text-xs opacity-70 mt-1" data-testid="ea-travel-night-own-receipt-hint">
-                                                <Trans>Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer.</Trans>
-                                            </p>
-                                            {nightOwnReceipt && (
-                                                <label className="form-control mt-3">
-                                                    <span className="label-text"><Trans>Belegnummer Übernachtung</Trans></span>
-                                                    <input
-                                                        type="text"
-                                                        className="input input-bordered"
-                                                        maxLength={64}
-                                                        aria-label={t`Belegnummer Übernachtung`}
-                                                        {...register('nightReceiptNo')}
-                                                        required
-                                                    />
-                                                    {!nightReceiptValid && (
-                                                        <span className="text-error-strong text-xs mt-1" data-testid="ea-travel-night-receipt-error">
-                                                            <Trans>Bitte eine eigene Belegnummer für die Übernachtung angeben.</Trans>
-                                                        </span>
-                                                    )}
-                                                    {errors.nightReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.nightReceiptNo.message}</span>}
-                                                </label>
-                                            )}
+                                    {saveError && (
+                                        <div className="alert alert-error mt-4" role="alert">
+                                            <span>{saveError}</span>
                                         </div>
                                     )}
-                                </div>
 
-                                {saveError && (
-                                    <div className="alert alert-error mt-4" role="alert">
-                                        <span>{saveError}</span>
+                                    <div className="mt-4 flex items-center gap-3">
+                                        <button type="button" className="btn btn-primary min-h-11"
+                                            onClick={() => void handleSubmit(save)()}
+                                            disabled={!canSave || isSaving}
+                                            aria-describedby={saveBlockers.length > 0 ? 'ea-travel-save-blocker' : undefined}>
+                                            <Trans>Reise speichern</Trans>
+                                        </button>
+                                        {saveBlockers.length > 0 && (
+                                            <p className="text-xs text-error-strong" id="ea-travel-save-blocker"
+                                                role="status" data-testid="ea-travel-save-blocker">
+                                                {saveBlockers.join(' ')}
+                                            </p>
+                                        )}
+                                        {isSaving && <span className="loading loading-spinner loading-sm" role="status"/>}
                                     </div>
-                                )}
-
-                                <div className="mt-4 flex items-center gap-3">
-                                    <button type="button" className="btn btn-primary btn-sm"
-                                        onClick={() => void handleSubmit(save)()}
-                                        disabled={!canSave || isSaving}
-                                        aria-describedby={saveBlockers.length > 0 ? 'ea-travel-save-blocker' : undefined}>
-                                        <Trans>Reise speichern</Trans>
-                                    </button>
-                                    {saveBlockers.length > 0 && (
-                                        <p className="text-xs text-error-strong" id="ea-travel-save-blocker"
-                                            role="status" data-testid="ea-travel-save-blocker">
-                                            {saveBlockers.join(' ')}
-                                        </p>
-                                    )}
-                                    {isSaving && <span className="loading loading-spinner loading-sm" role="status"/>}
                                 </div>
                             </div>
                         )}
@@ -896,7 +1120,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                     {trips.error && (
                         <div className="alert alert-error mt-4" role="alert">
                             <span><Trans>Die gespeicherten Reisen konnten nicht geladen werden.</Trans></span>
-                            <button type="button" className="btn btn-sm" onClick={() => void trips.mutate()}>
+                            <button type="button" className="btn btn-sm min-h-11" onClick={() => void trips.mutate()}>
                                 <Trans>Erneut laden</Trans>
                             </button>
                         </div>
@@ -922,6 +1146,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                         <th><Trans>Reiseziel</Trans></th>
                                         <th className="text-right"><Trans>Tage</Trans></th>
                                         <th className="text-right"><Trans>Kilometer</Trans></th>
+                                        <th><Trans>Aufteilung</Trans></th>
                                         <th className="text-right"><Trans>Gesamt</Trans></th>
                                         <th className="text-right"><Trans>Betrieblich</Trans></th>
                                         <th><span className="sr-only"><Trans>Aktion</Trans></span></th>
@@ -930,6 +1155,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <tbody>
                                     {trips.data.trips.map((trip) => {
                                         const tripLabel = trip.receipt_no ?? String(trip.id);
+                                        const noSplit = trip.day_plan === null || trip.day_plan.length === 0;
+                                        const splitDays = trip.business_days ?? 0;
+                                        const splitNights = trip.business_nights ?? 0;
+                                        const splitLabel = t`${splitDays} Geschäftstage · ${splitNights} Geschäftsnächte`;
                                         return (
                                         <tr key={trip.id} data-testid={`ea-travel-trip-${trip.id}`}>
                                             <td>{trip.receipt_no ?? '—'}</td>
@@ -937,12 +1166,17 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                             <td>{trip.country}</td>
                                             <td className="text-right">{trip.days}</td>
                                             <td className="text-right">{trip.kilometres.toLocaleString('de-AT')}</td>
+                                            <td data-testid={`ea-travel-trip-split-${trip.id}`}>
+                                                {noSplit
+                                                    ? <Trans>Keine Tages-/Nachtaufteilung gespeichert</Trans>
+                                                    : splitLabel}
+                                            </td>
                                             <td className="text-right">{cents(trip.total_cents)}</td>
                                             <td className="text-right">{cents(trip.business_cents)}</td>
                                             <td className="text-right">
                                                 <button
                                                     type="button"
-                                                    className="btn btn-ghost btn-xs text-error-strong"
+                                                    className="btn btn-ghost btn-xs text-error-strong min-h-11"
                                                     onClick={() => void remove(trip)}
                                                     disabled={deletingId !== null}
                                                     aria-label={t`Reise ${tripLabel} löschen`}
@@ -956,7 +1190,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <th colSpan={5}><Trans>Summe</Trans></th>
+                                        <th colSpan={6}><Trans>Summe</Trans></th>
                                         <th className="text-right">{cents(trips.data.total_cents)}</th>
                                         <th className="text-right">{cents(trips.data.business_cents)}</th>
                                         <th></th>

@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import {apiMutate, fetcher} from '../api';
-import {revalidateEa} from './useEa';
+import {revalidateEa, type EaTravelDayRow, type EaTravelNightRow} from './useEa';
 
 /**
  * EAR · Reisekosten-Persistenz (D-83a/D-99).
@@ -29,8 +29,16 @@ export interface EaTravelTrip {
     e1a_code: string | null;
     deductible: boolean;
     days: number;
+    /** Issue #285: null bei Bestandsreisen ohne Aufteilung (kein Backfill). */
+    nights: number | null;
+    business_days: number | null;
+    business_nights: number | null;
+    day_plan: EaTravelDayRow[] | null;
+    night_plan: EaTravelNightRow[] | null;
+    night_business_cents: number | null;
     meals: number;
     with_receipts: boolean;
+    /** Kompatibilitätsfeld, serverseitig aus business_cents abgeleitet. */
     business_share: number;
     kilometre_cents: number;
     day_cents: number;
@@ -78,20 +86,21 @@ export interface EaTravelTripPayload {
     country: string;
     purpose?: 'Geschäftlich' | 'Privat';
     days: number;
+    /** Issue #285: ganze Nächte und Geschäftseinheiten statt Prozent. */
+    nights?: number;
+    business_days?: number;
+    business_nights?: number;
     meals: number;
     with_receipts: boolean;
-    business_share: number;
-    /** EUE-072: aus BT/PT-Zeiten abgeleiteter Anteil im 5-%-Raster. */
-    business_time_minutes?: number;
-    private_time_minutes?: number;
-    /** EUE-071: Hin-/Rückfahrt und Fahrtzeit in ganzen Minuten. */
+    /** EUE-071: Hin-/Rückfahrt und Fahrtzeit in ganzen Minuten (beschreibend). */
     travel_minutes?: number;
     ledger_minutes?: number;
     chained_leg?: boolean;
     outbound_return?: boolean;
     /** EUE-081: optionale Ist-Kosten, ausschließlich ganze Cent. */
     actual_drive_cents?: number;
-    actual_night_cents?: number;
+    /** Sammelbetrag oder Cent je Nacht (null = Pauschale in der Nacht). */
+    actual_night_cents?: number | Array<number | null>;
     receipt_no: string | null | undefined;
     /** D-126: own receipt for the overnight part; omitted/`null` keeps it in the trip booking. */
     night_receipt_no?: string | null;

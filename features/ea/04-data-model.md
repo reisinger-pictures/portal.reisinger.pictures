@@ -26,7 +26,7 @@
 | `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil ≥ 50 %, AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
 | `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
-| `ea_travel_trips` | gespeicherte Reisezeilen (D-83a) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
+| `ea_travel_trips` | gespeicherte Reisezeilen (D-83a, #285) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Nächte, Geschäftstage/-nächte, Tag-/Nachtplan als JSON, abgeleiteter Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
 | `ea_warehouse_entries` | Wareneingangsbuch WEB (D-83b) | Jahr 2026, Monat, Tag, Lieferant, Warenbezeichnung, Belegnummer, Ausgaben-Art, Betriebsanteil aus dem Katalog |
 
 Die Migrationen sind überwiegend additiv; Backfill-Ausnahmen sind in den
@@ -167,6 +167,33 @@ und verändert keine bestehende Tabelle; ein Entfernen würde nur gespeicherte
 Reisen und ihre Audit-Hinweise verlieren, nicht Buchungen, AfA-Pläne oder
 Belege. Der schreibende Pfad (`POST travel`) ist die einzige Quelle neuer
 Zeilen und fällt mit der Tabelle weg.
+
+**Stand seit #285 (superseded):** `business_share` in `ea_travel_trips` ist
+kein Eingabewert mehr, sondern ein vom Server aus `business_cents / total_cents`
+abgeleitetes Kompatibilitätsfeld. Die Aufteilung liegt in den neuen Spalten;
+Bestandszeilen ohne Aufteilung bleiben Aggregatzeilen (siehe V088).
+
+### Schema-Entscheidung V088 (Tages-/Nachtaufteilung, Issue #285)
+
+**Schema.** Additive nullable Spalten an `ea_travel_trips`: `nights`,
+`business_days`, `business_nights` (ganze Einheiten), `day_plan` und
+`night_plan` (JSON: je Zeile `day`/`night`, `business`, `cents`, `reason`, bei
+Nächten zusätzlich `actual_cents`) sowie `night_business_cents` (ganze Cent für
+die Buchung mit eigenem Übernachtungsbeleg). Kein Index: die Werte werden
+angezeigt und gebucht, nicht als Suchschlüssel verwendet. Der einmalige
+Rundungsrest liegt in der letzten bezahlten Zeile, deshalb summieren sich die
+Zeilen zum gespeicherten Gesamtbetrag.
+
+**Backfill.** Keiner. Bestandszeilen behalten `null` und werden in der API als
+`null` ausgeliefert; die UI zeigt `Keine Tages-/Nachtaufteilung gespeichert`.
+Für die 15-Nächte-Kappe zählt bei ihnen weiterhin `days` als Geschäftsnächte;
+`month = null` gehört zu keinem Monatsbudget. Der Buchungsdienst liest
+`night_business_cents` direkt und rechnet keinen Anteil mehr auf die Pauschale
+an; nur Bestandszeilen ohne diese Spalte fallen auf ihren gespeicherten
+Gesamtbetrag zurück.
+
+**Rollback.** `down()` bleibt nach Repository-Policy leer; älterer Code liest
+die bisherigen Spalten und ignoriert die neuen.
 
 ### Schema-Entscheidung V068 (WEB-Datenmodell, D-83b)
 

@@ -638,7 +638,7 @@ class EaApiTest extends TestCase
         }
     }
 
-    public function test_travel_calculation_uses_pinned_rates_and_the_business_share(): void
+    public function test_travel_calculation_uses_pinned_rates_and_the_business_units(): void
     {
         $token = $this->tokenFor(UserRole::ADMIN->value);
 
@@ -654,12 +654,15 @@ class EaApiTest extends TestCase
             'business_share' => 50,
         ]);
 
+        // Issue #285: der übermittelte Prozentanteil ist superseded; nur die
+        // Geschäftseinheiten bestimmen den betrieblichen Betrag.
         $response->assertOk();
         $response->assertJsonPath('kilometre_cents', 5000);
         $response->assertJsonPath('day_cents', 6000);
         $response->assertJsonPath('night_cents', 3400);
         $response->assertJsonPath('total_cents', 14400);
-        $response->assertJsonPath('business_cents', 7200);
+        $response->assertJsonPath('business_cents', 14400);
+        $response->assertJsonPath('business_share', 100);
     }
 
     public function test_travel_calculation_rejects_a_rule_only_year_without_a_server_error(): void

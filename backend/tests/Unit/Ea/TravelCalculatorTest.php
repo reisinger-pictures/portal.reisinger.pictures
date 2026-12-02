@@ -163,6 +163,123 @@ class TravelCalculatorTest extends TestCase
         $this->assertSame('5/15-TAGE-REGEL erreicht', $exhausted['status']);
     }
 
+    public function test_split_uses_business_units_only_and_keeps_every_day_and_night(): void
+    {
+        // Issue #285: 10 Tage, 6 Nächte, 4 Geschäftstage und 5 Geschäftsnächte.
+        $split = $this->calculator->travelSplitCents('Österreich', 10, 6, 4, 5, 0, true);
+
+        $this->assertCount(10, $split['day_plan']);
+        $this->assertCount(6, $split['night_plan']);
+        $this->assertSame(12000, $split['day_cents']);
+        $this->assertSame(8500, $split['night_cents']);
+        $this->assertSame(12000, $split['business_day_cents']);
+        $this->assertSame(8500, $split['business_night_cents']);
+
+        $this->assertTrue($split['day_plan'][3]['business']);
+        $this->assertSame(3000, $split['day_plan'][3]['cents']);
+        $this->assertFalse($split['day_plan'][4]['business']);
+        $this->assertSame(0, $split['day_plan'][4]['cents']);
+        $this->assertSame('Privat – kein Abzug', $split['day_plan'][4]['reason']);
+        $this->assertTrue($split['night_plan'][4]['business']);
+        $this->assertFalse($split['night_plan'][5]['business']);
+        $this->assertSame('Privat – kein Abzug', $split['night_plan'][5]['reason']);
+    }
+
+    public function test_split_cap_counts_business_nights_with_ten_already_booked(): void
+    {
+        // Der geparkte Test aus #241: zehn verbuchte Nächte lassen fünf frei;
+        // private Nächte verbrauchen kein Budget.
+        $split = $this->calculator->travelSplitCents('Österreich', 10, 6, 6, 6, 0, true, 2026, 10);
+
+        $this->assertSame(5, $split['remaining_nights']);
+        $this->assertSame(1, $split['night_capped_nights']);
+        $this->assertSame(8500, $split['night_cents']);
+        $this->assertSame(0, $split['night_plan'][5]['cents']);
+        $this->assertSame('Nicht vergütet (15-Nächte-Regel)', $split['night_plan'][5]['reason']);
+
+        $private = $this->calculator->travelSplitCents('Österreich', 10, 10, 6, 6, 0, true, 2026, 10);
+
+        $this->assertSame(8500, $private['night_cents']);
+        $this->assertSame(8500, array_sum(array_column(
+            array_filter($private['night_plan'], static fn (array $row): bool => $row['business']),
+            'cents',
+        )));
+    }
+
+    public function test_split_caps_the_five_day_allowance_at_business_days_only(): void
+    {
+        $split = $this->calculator->travelSplitCents('Österreich', 7, 6, 6, 6, 1, true);
+
+        $this->assertSame(7500, $split['day_cents']);
+        $this->assertSame(7500, array_sum(array_column($split['day_plan'], 'cents')));
+        $this->assertSame('Nicht vergütet (5-Tage-Regel)', $split['day_plan'][5]['reason']);
+        $this->assertSame('Privat – kein Abzug', $split['day_plan'][6]['reason']);
+    }
+
+    public function test_split_applies_itemised_actual_costs_only_in_the_entered_night(): void
+    {
+        $split = $this->calculator->travelSplitCents('Österreich', 4, 3, 3, 3, 0, true, 2026, 0, false, [5000, null, 2500]);
+
+        $this->assertSame(5000, $split['night_plan'][0]['actual_cents']);
+        $this->assertNull($split['night_plan'][1]['actual_cents']);
+        $this->assertSame(2500, $split['night_plan'][2]['actual_cents']);
+        $this->assertSame(5000, $split['night_plan'][0]['cents']);
+        $this->assertSame(1700, $split['night_plan'][1]['cents']);
+        $this->assertSame(2500, $split['night_plan'][2]['cents']);
+        $this->assertSame(9200, $split['night_cents']);
+        $this->assertSame(9200, $split['business_night_cents']);
+    }
+
+    public function test_split_private_units_and_actual_costs_are_cent_exact(): void
+    {
+        $split = $this->calculator->travelSplitCents('Österreich', 5, 4, 0, 0, 0, true, 2026, 0, false, [999, 888, 777, 666]);
+
+        $this->assertSame(0, $split['day_cents']);
+        $this->assertSame(0, $split['night_cents']);
+        $this->assertSame(0, $split['business_day_cents']);
+        $this->assertSame(0, $split['business_night_cents']);
+
+        foreach ($split['day_plan'] as $row) {
+            $this->assertSame('Privat – kein Abzug', $row['reason']);
+        }
+
+        foreach ($split['night_plan'] as $row) {
+            $this->assertNull($row['actual_cents']);
+            $this->assertSame('Privat – kein Abzug', $row['reason']);
+        }
+
+        $this->assertSame(0, $this->calculator->businessShareFromCents(0, 0));
+        $this->assertSame(100, $this->calculator->businessShareFromCents(5000, 5000));
+        $this->assertSame(50, $this->calculator->businessShareFromCents(2500, 5000));
+    }
+
+    public function test_split_day_rows_sum_to_the_total_after_a_rounding_remainder(): void
+    {
+        foreach (['Österreich', 'Deutschland'] as $country) {
+            foreach ([0, 1, 2] as $meals) {
+                $split = $this->calculator->travelSplitCents($country, 6, 5, 6, 5, $meals, true);
+                $this->assertSame(
+                    $split['day_cents'],
+                    array_sum(array_column($split['day_plan'], 'cents')),
+                    $country.' with '.$meals.' meals',
+                );
+            }
+        }
+    }
+
+    public function test_split_rejects_plausible_but_invalid_unit_counts(): void
+    {
+        try {
+            $this->calculator->travelSplitCents('Österreich', 2, 3, 1, 1, 0, true);
+            $this->fail('Expected the nights to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Nächte', $exception->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->calculator->travelSplitCents('Österreich', 2, 1, 1, 2, 0, true);
+    }
+
     public function test_negative_booked_nights_are_rejected(): void
     {
         $this->expectException(InvalidArgumentException::class);

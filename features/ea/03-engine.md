@@ -104,9 +104,25 @@ acht Kennzahlen und die Zahllast:
   streicht bei zwei Mahlzeiten; Ausland streicht eine Mahlzeit und lässt bei
   zwei Mahlzeiten ein Drittel.
 - Nächtigung ohne Beleg nutzt die Pauschale, sonst den Ländersatz (EUE-069).
-- 5-/15-Tage-Regel (EUE-070): ab Tag 5 entfällt das Tagesgeld, ab Tag 15 die
-  Nächtigung.
-- Betriebsanteil aus der Reisezeit (EUE-072): unter 10 % → 0 %, ab 90 % → 100 %.
+- 5-/15-Tage-Regel (EUE-070): ab dem 5. **Geschäftstag** entfällt das Tagesgeld;
+  die 15 Nächte zählen je Kalendermonat und Brand und nur in Geschäftsnächten
+  (Issue #285). `month = null` gehört zu keinem Monatsbudget.
+- **SUPERSEDED durch Issue #285** — Betriebsanteil aus der Reisezeit (EUE-072):
+  unter 10 % → 0 %, ab 90 % → 100 %. `TravelCalculator::businessSharePercent()`
+  bleibt als historische, getestete Methode erhalten, wird aber vom Reisepfad
+  nicht mehr aufgerufen. Der Anteil ist jetzt ein abgeleitetes
+  Kompatibilitätsfeld: `business_share = runde(business_cents / total_cents ×
+  100)`, 0 bei Gesamtbetrag 0.
+- Tages-/Nachtaufteilung (Issue #285): `TravelCalculator::travelSplitCents()`
+  erzeugt eine Zeile je Tag und Nacht mit Nutzung, Cent und deutschem Grund.
+  Tagesgeld gilt nur für Geschäftstage (5-Tage-Kappe, Mahlzeitenkürzung wie
+  bisher), Nächtigung nur für Geschäftsnächte (15-Nächte-Kappe abzüglich der
+  bereits gespeicherten Geschäftsnächte desselben Monats). Ist-Cent je Nacht
+  ersetzen die Pauschale nur in dieser Nacht; der Rundungsrest wird einmal am
+  Ende auf die letzte bezahlte Zeile allokiert, damit die Zeilen summiert den
+  Gesamtbetrag ergeben. Der Betrag wird aus den Geschäftseinheiten
+  (`Fahrt + business_day_cents + business_night_cents`) gebucht, nie über einen
+  Prozentanteil.
 - Hin-/Rückfahrt (EUE-071): Zeitgrenze 3 Stunden, Mindestentfernung 50 km
   (Einzelzeile) bzw. 25 km (verkettet), kein Tagesgeld.
 - Eine Engine-Methode für EUE-075 … EUE-079 gibt es nicht: die frühere

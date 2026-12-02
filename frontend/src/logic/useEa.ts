@@ -1435,6 +1435,22 @@ export async function calculateEaVat(payload: EaVatPayload): Promise<EaVatResult
     return apiMutate<EaVatResult>('/api/management/ea/vat/calc', 'POST', payload);
 }
 
+/** Issue #285: eine Zeile der Tages- bzw. Nachtübersicht. */
+export interface EaTravelDayRow {
+    day: number;
+    business: boolean;
+    cents: number;
+    reason: string | null;
+}
+
+export interface EaTravelNightRow {
+    night: number;
+    business: boolean;
+    actual_cents: number | null;
+    cents: number;
+    reason: string | null;
+}
+
 export interface EaTravelResult {
     year: number;
     kilometres: number;
@@ -1443,12 +1459,21 @@ export interface EaTravelResult {
     night_cents: number;
     total_cents: number;
     business_cents: number;
+    /** Issue #285: ganze Einheiten und die Aufteilung je Tag/Nacht. */
+    days?: number;
+    nights?: number;
+    business_days?: number;
+    business_nights?: number;
+    day_plan?: EaTravelDayRow[] | null;
+    night_plan?: EaTravelNightRow[] | null;
+    business_day_cents?: number;
+    night_business_cents?: number;
     /** EUE-081: gespeicherte Ist-Kosten in ganzen Cent. */
     actual_drive_cents?: number | null;
     actual_night_cents?: number | null;
     /** EUE-073: false bei privater Veranlassung (betrieblicher Anteil 0). */
     deductible?: boolean;
-    /** EUE-072: serverseitig aus BT/PT abgeleitet, im 5-%-Raster. */
+    /** Kompatibilitätsfeld, aus den betrieblichen Cent abgeleitet. */
     business_share?: number;
     /** EUE-071: Hin-/Rückfahrt ohne Tagesgeld. */
     outbound_return?: boolean;
@@ -1470,20 +1495,21 @@ export interface EaTravelPayload {
     /** EUE-077: Pflicht beim Speichern, optional bei der reinen Berechnung. */
     receipt_no?: string;
     days: number;
+    /** Issue #285: Nächte und Geschäftseinheiten; kein Prozentanteil. */
+    nights?: number;
+    business_days?: number;
+    business_nights?: number;
     meals: number;
     with_receipts: boolean;
-    business_share: number;
-    /** EUE-072: BT/PT-Zeiten in ganzen Minuten; der Server leitet den Anteil ab. */
-    business_time_minutes?: number;
-    private_time_minutes?: number;
-    /** EUE-071/080: Fahrtzeit, Belegstunden und Verkettung. */
+    /** EUE-071/080: Fahrtzeit, Belegstunden und Verkettung (beschreibend). */
     travel_minutes?: number;
     ledger_minutes?: number;
     chained_leg?: boolean;
     outbound_return?: boolean;
     /** EUE-081: optionale Ist-Kosten in ganzen Cent. */
     actual_drive_cents?: number;
-    actual_night_cents?: number;
+    /** Sammelbetrag oder aufgeschlüsselte Cent je Nacht (null = Pauschale). */
+    actual_night_cents?: number | Array<number | null>;
 }
 
 export async function calculateEaTravel(payload: EaTravelPayload): Promise<EaTravelResult> {

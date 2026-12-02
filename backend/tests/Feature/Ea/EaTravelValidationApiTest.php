@@ -85,21 +85,31 @@ class EaTravelValidationApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_travel_trips', 0);
     }
 
-    public function test_an_internal_private_purpose_conflicts_with_a_business_share(): void
+    public function test_a_private_purpose_ignores_business_units_and_the_legacy_share(): void
     {
-        $token = $this->tokenFor();
-
-        $response = $this->withHeaders($this->bearer($token))
+        // Issue #285: der Prozentanteil ist kein Eingabewert mehr (EUE-072
+        // superseded). Private Veranlassung setzt alle Geschäftsbeträge auf 0,
+        // selbst wenn Geschäftstage/-nächte übermittelt werden.
+        $created = $this->withHeaders($this->bearer($this->tokenFor()))
             ->postJson('/api/management/ea/travel', $this->payload([
                 'purpose' => 'private',
                 'business_share' => 50,
-            ]));
+                'nights' => 2,
+                'business_days' => 2,
+                'business_nights' => 2,
+            ]))
+            ->assertCreated()
+            ->json('trip');
 
-        $response->assertUnprocessable()
-            ->assertJsonPath('message', 'Bei privater Veranlassung muss der betriebliche Anteil 0 % betragen.')
-            ->assertJsonPath('error', 'Bei privater Veranlassung muss der betriebliche Anteil 0 % betragen.');
-
-        $this->assertDatabaseCount('ea_travel_trips', 0);
+        $this->assertSame('Privat', $created['purpose']);
+        $this->assertSame(0, $created['business_cents']);
+        $this->assertSame(0, $created['business_share']);
+        $this->assertSame(0, $created['business_days']);
+        $this->assertSame(0, $created['business_nights']);
+        foreach ($created['day_plan'] as $row) {
+            $this->assertFalse($row['business']);
+            $this->assertSame('Privat – kein Abzug', $row['reason']);
+        }
     }
 
     public function test_an_internal_private_purpose_without_a_business_share_is_stored_as_privat(): void
@@ -181,6 +191,57 @@ class EaTravelValidationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('night_cents', 10200)
             ->assertJsonPath('status', '5/15-TAGE-REGEL erreicht')
             ->assertJsonPath('message', null);
+    }
+
+    public function test_split_limits_are_rejected_with_german_messages(): void
+    {
+        // Issue #285: fachliche Grenzen vor der generischen Validierung, in
+        // `calc` und `store` mit demselben deutschen `{message, error}`.
+        $cases = [
+            [['nights' => 3], 'Die Anzahl der Nächte muss zwischen 0 und den Reisetagen liegen.'],
+            [['business_days' => 3], 'Geschäftliche Tage dürfen die Reisetage nicht überschreiten.'],
+            [['nights' => 1, 'business_nights' => 2], 'Geschäftliche Nächte dürfen die Nächte nicht überschreiten.'],
+        ];
+        $token = $this->tokenFor();
+
+        foreach ($cases as [$override, $message]) {
+            foreach (['/api/management/ea/travel/calc', '/api/management/ea/travel'] as $path) {
+                $this->withHeaders($this->bearer($token))
+                    ->postJson($path, $this->payload($override))
+                    ->assertUnprocessable()
+                    ->assertJsonPath('message', $message)
+                    ->assertJsonPath('error', $message);
+            }
+        }
+
+        $this->assertDatabaseCount('ea_travel_trips', 0);
+    }
+
+    public function test_malformed_itemised_night_costs_are_rejected_with_a_german_message(): void
+    {
+        $token = $this->tokenFor();
+        $message = 'Tatsächliche Nächtigungskosten je Nacht müssen zwischen 0,00 € und 10.000.000,00 € liegen.';
+        $tooMany = 'Es dürfen höchstens 1 Ist-Kosten je Nacht angegeben werden.';
+
+        foreach ([
+            [['nights' => 2, 'actual_night_cents' => [100, 12.5]], $message],
+            [['nights' => 2, 'actual_night_cents' => [100, -1]], $message],
+            [['nights' => 2, 'actual_night_cents' => ['100', 'oops']], $message],
+            [['nights' => 1, 'actual_night_cents' => [100, 200]], $tooMany],
+            // Review F4: ohne `nights` gilt `days` als Nächte; die Grenze darf
+            // nicht umgangen werden, indem das Nachtfeld weggelassen wird.
+            [['days' => 1, 'actual_night_cents' => [100, 200]], $tooMany],
+        ] as [$override, $expected]) {
+            foreach (['/api/management/ea/travel/calc', '/api/management/ea/travel'] as $path) {
+                $this->withHeaders($this->bearer($token))
+                    ->postJson($path, $this->payload($override))
+                    ->assertUnprocessable()
+                    ->assertJsonPath('message', $expected)
+                    ->assertJsonPath('error', $expected);
+            }
+        }
+
+        $this->assertDatabaseCount('ea_travel_trips', 0);
     }
 
     public function test_invalid_actual_costs_are_rejected_with_a_german_error(): void

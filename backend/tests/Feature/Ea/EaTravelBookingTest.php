@@ -39,6 +39,9 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
             'country' => 'Österreich',
             'purpose' => 'Geschäftlich',
             'days' => 2,
+            'nights' => 1,
+            'business_days' => 2,
+            'business_nights' => 1,
             'meals' => 0,
             'with_receipts' => true,
             'business_share' => 80,
@@ -374,6 +377,139 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         ));
         $this->assertDatabaseCount('ea_entries', 1);
         $this->assertDatabaseCount('ea_documents', 1);
+    }
+
+    public function test_two_trips_in_one_month_cap_nights_at_the_remaining_allowance(): void
+    {
+        // Geparkter Test aus #241 (P2-5): zehn Geschäftsnächte der ersten
+        // Reise lassen für die zweite Reise genau fünf frei. Private Nächte
+        // verbrauchen kein Budget; `calc` und `POST` stimmen überein.
+        $token = $this->tokenFor();
+        $base = [
+            'year' => 2026, 'month' => 5, 'vehicle' => 'Privatauto',
+            'kilometres' => 0, 'passengers' => 0, 'country' => 'Österreich',
+            'purpose' => 'Geschäftlich', 'meals' => 0, 'with_receipts' => true,
+            'days' => 10, 'nights' => 10,
+            'business_days' => 10, 'business_nights' => 10,
+        ];
+
+        $first = $this->store($token, $base + ['receipt_no' => 'R-REISE-MONAT-1']);
+        $this->assertSame(17000, $first['trip']['night_cents']);
+        $this->assertSame(10, count($first['trip']['night_plan']));
+
+        $secondPayload = array_merge($base, [
+            'receipt_no' => 'R-REISE-MONAT-2',
+            'days' => 6, 'nights' => 6,
+            'business_days' => 6, 'business_nights' => 6,
+        ]);
+        $calc = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel/calc', $secondPayload)
+            ->assertOk()
+            ->json();
+        $second = $this->store($token, $secondPayload);
+
+        $this->assertSame(8500, $calc['night_cents']);
+        $this->assertSame($calc['night_cents'], $second['trip']['night_cents']);
+        $this->assertSame('Nicht vergütet (15-Nächte-Regel)', $second['trip']['night_plan'][5]['reason']);
+        $this->assertStringContainsString('bereits 10 betriebliche Nächte verbucht', (string) $calc['status']);
+        $this->assertDatabaseHas('ea_travel_trips', [
+            'id' => (int) $second['trip']['id'],
+            'night_cents' => 8500,
+            'business_nights' => 6,
+        ]);
+
+        // Ein Monat ohne Zuordnung zählt in kein Monatsbudget (direkt
+        // gespeicherte Bestandszeile; die Store-API verlangt einen Monat).
+        EaTravelTrip::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026, 'month' => null, 'receipt_no' => 'R-REISE-OHNE-MONAT',
+            'vehicle' => 'Privatauto', 'kilometres' => 0, 'passengers' => 0,
+            'country' => 'Österreich', 'purpose' => 'Geschäftlich',
+            'days' => 15, 'nights' => 15, 'business_days' => 15, 'business_nights' => 15,
+            'meals' => 0, 'with_receipts' => true, 'business_share' => 100,
+            'kilometre_cents' => 0, 'day_cents' => 15000, 'night_cents' => 25500,
+            'total_cents' => 40500, 'business_cents' => 40500,
+        ]);
+        $again = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel/calc', $secondPayload)
+            ->assertOk()
+            ->json();
+        $this->assertSame(8500, $again['night_cents']);
+    }
+
+    public function test_itemised_night_costs_and_private_rows_book_only_business_amounts(): void
+    {
+        $response = $this->store($this->tokenFor(), $this->payload([
+            'receipt_no' => 'R-REISE-SPLIT-BUCHUNG',
+            'night_receipt_no' => 'R-SPLIT-HOTEL',
+            'days' => 4, 'nights' => 3,
+            'business_days' => 2, 'business_nights' => 1,
+            'actual_night_cents' => [9000, 8000, 7000],
+        ]));
+
+        $trip = $response['trip'];
+        $this->assertSame(9000, $trip['night_cents']);
+        $this->assertSame(9000, $trip['night_business_cents']);
+        // Aufgeschlüsselte Ist-Kosten liegen in den Nachtzeilen, nicht im
+        // Sammelfeld; das bleibt null.
+        $this->assertNull($trip['actual_night_cents']);
+        $this->assertSame('Privat – kein Abzug', $trip['night_plan'][1]['reason']);
+        $this->assertNull($trip['night_plan'][1]['actual_cents']);
+
+        $this->assertCount(2, $response['entries']);
+        $main = $response['entries'][0];
+        $night = $response['entries'][1];
+        $this->assertSame(12000, $main['amount_cents']);
+        $this->assertSame(12000, $main['business_amount_cents']);
+        $this->assertSame(9000, $night['amount_cents']);
+        $this->assertSame(9000, $night['business_amount_cents']);
+        $this->assertSame(
+            (int) $trip['total_cents'],
+            (int) $main['amount_cents'] + (int) $night['amount_cents'],
+        );
+    }
+
+    public function test_bulk_night_costs_book_the_summed_split_not_the_scalar(): void
+    {
+        // Review F1: der Sammelbetrag gilt je bezahlter Geschäftsnacht und bleibt
+        // als Skalar in der Reisezeile; gebucht werden muss die Summe des
+        // Nachtplans, sonst landet der Rest fälschlich in der Hauptbuchung.
+        $payload = $this->payload([
+            'receipt_no' => 'R-REISE-SAMMEL-NACHT',
+            'night_receipt_no' => 'R-SAMMEL-HOTEL',
+            'days' => 4, 'nights' => 3,
+            'business_days' => 3, 'business_nights' => 3,
+            'actual_night_cents' => 9000,
+        ]);
+
+        $calc = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson('/api/management/ea/travel/calc', $payload)
+            ->assertOk()
+            ->json();
+        $this->assertSame(27000, $calc['night_cents']);
+        $this->assertSame(27000, $calc['night_business_cents']);
+
+        $response = $this->store($this->tokenFor(), $payload);
+        $trip = $response['trip'];
+        $this->assertSame($calc['night_cents'], $trip['night_cents']);
+        $this->assertSame($calc['night_business_cents'], $trip['night_business_cents']);
+        $this->assertSame(27000, $trip['night_cents']);
+        $this->assertSame(27000, $trip['night_business_cents']);
+        // Die Eingabe bleibt als Rückmeldung erhalten, ist aber nicht die
+        // Buchungsgrundlage.
+        $this->assertSame(9000, $trip['actual_night_cents']);
+        $this->assertCount(3, $trip['night_plan']);
+
+        $this->assertCount(2, $response['entries']);
+        $main = $response['entries'][0];
+        $night = $response['entries'][1];
+        $this->assertSame(27000, $night['amount_cents']);
+        $this->assertSame(27000, $night['business_amount_cents']);
+        $this->assertSame((int) $trip['total_cents'] - 27000, $main['amount_cents']);
+        $this->assertSame(
+            (int) $trip['total_cents'],
+            (int) $main['amount_cents'] + (int) $night['amount_cents'],
+        );
     }
 
     public function test_the_night_receipt_must_differ_from_the_trip_receipt(): void

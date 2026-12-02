@@ -240,6 +240,155 @@ final class TravelCalculator
         ];
     }
 
+    /**
+     * Issue #285: centgenaue Tages-/Nachtaufteilung einer mehrtägigen Reise.
+     *
+     * Tagesgeld zählt nur Geschäftstage (5-Tage-Grenze), Nächtigung nur
+     * Geschäftsnächte (15-Nächte-Grenze je Kalendermonat, bereits verbuchte
+     * Geschäftsnächte werden abgezogen). Ist-Kosten ersetzen die Pauschale
+     * genau in der Nacht, in der sie eingegeben wurden; eine Aufteilung nach
+     * Prozent gibt es nicht. Der Rundungsrest des Tagesgelds wird einmal am
+     * Ende der bezahlten Geschäftstage allokiert, damit die Zeilen summiert
+     * den Gesamtbetrag ergeben.
+     *
+     * @param  list<int|null>  $actualNightCents  Ist-Cent je Nacht (Index 0 = Nacht 1)
+     * @return array{
+     *     day_plan: list<array{day: int, business: bool, cents: int, reason: string|null}>,
+     *     night_plan: list<array{night: int, business: bool, actual_cents: int|null, cents: int, reason: string|null}>,
+     *     day_cents: int, night_cents: int, business_day_cents: int,
+     *     business_night_cents: int, day_capped_days: int, night_capped_nights: int,
+     *     remaining_nights: int
+     * }
+     */
+    public function travelSplitCents(
+        string $country,
+        int $days,
+        int $nights,
+        int $businessDays,
+        int $businessNights,
+        int $meals,
+        bool $withReceipts,
+        int $year = 2026,
+        int $bookedNights = 0,
+        bool $outboundReturn = false,
+        array $actualNightCents = [],
+        ?int $bulkActualNightCents = null,
+    ): array {
+        if ($days < 1 || $nights < 0 || $nights > $days) {
+            throw new InvalidArgumentException('Nächte müssen zwischen 0 und den Reisetagen liegen.');
+        }
+
+        if ($businessDays < 0 || $businessDays > $days || $businessNights < 0 || $businessNights > $nights) {
+            throw new InvalidArgumentException('Geschäftliche Tage und Nächte liegen außerhalb der Reisezeiten.');
+        }
+
+        if ($bookedNights < 0) {
+            throw new InvalidArgumentException('Bereits verbuchte Nächte dürfen nicht negativ sein.');
+        }
+
+        $rates = $this->allowances->for($country, $year);
+        $domestic = $this->isDomestic($country);
+        $dayLimit = $this->rules->parameterFor('EUE-070', 'Tagesgeld-Grenze', $year, 'count');
+        $nightLimit = $this->rules->parameterFor('EUE-070', 'Nächtigungsgeld-Grenze', $year, 'count');
+        $paidDays = $outboundReturn ? 0 : min($businessDays, $dayLimit);
+        $remainingNights = max(0, $nightLimit - $bookedNights);
+        $paidNights = min($businessNights, $remainingNights);
+
+        // Ein Satz für alle Geschäftstage (EUE-068); der Rundungsrest wird
+        // genau einmal dem letzten bezahlten Tag zugeschlagen.
+        $dayRate = $this->perDiemCents($rates['day_cents'], $meals, $domestic);
+        $dayTotal = $dayRate * $paidDays;
+        $dayBase = $paidDays > 0 ? intdiv($dayTotal, $paidDays) : 0;
+        $dayRemainder = $paidDays > 0 ? $dayTotal % $paidDays : 0;
+
+        $dayPlan = [];
+        $businessDayCents = 0;
+
+        for ($day = 1; $day <= $days; $day++) {
+            $business = $day <= $businessDays;
+            $cents = 0;
+            $reason = null;
+
+            if (! $business) {
+                $reason = 'Privat – kein Abzug';
+            } elseif ($outboundReturn) {
+                $reason = 'Hin-/Rückfahrt';
+            } elseif ($day > $dayLimit) {
+                $reason = 'Nicht vergütet (5-Tage-Regel)';
+            } else {
+                $paidIndex = $day - 1;
+                $cents = $dayBase + ($paidIndex === $paidDays - 1 ? $dayRemainder : 0);
+            }
+
+            $businessDayCents += $business ? $cents : 0;
+            $dayPlan[] = ['day' => $day, 'business' => $business, 'cents' => $cents, 'reason' => $reason];
+        }
+
+        $nightRate = $withReceipts
+            ? $rates['night_cents']
+            : $this->nightWithoutReceiptCents($domestic, $year);
+
+        $nightPlan = [];
+        $businessNightCents = 0;
+
+        for ($night = 1; $night <= $nights; $night++) {
+            $business = $night <= $businessNights;
+            $actual = null;
+
+            if ($business && $night <= $paidNights) {
+                $actual = array_key_exists($night - 1, $actualNightCents)
+                    ? $actualNightCents[$night - 1]
+                    : $bulkActualNightCents;
+            }
+            $cents = 0;
+            $reason = null;
+
+            if (! $business) {
+                $reason = 'Privat – kein Abzug';
+            } elseif ($night > $paidNights) {
+                $reason = 'Nicht vergütet (15-Nächte-Regel)';
+            } else {
+                $cents = $actual ?? $nightRate;
+            }
+
+            $businessNightCents += $business ? $cents : 0;
+            $nightPlan[] = [
+                'night' => $night,
+                'business' => $business,
+                'actual_cents' => $actual,
+                'cents' => $cents,
+                'reason' => $reason,
+            ];
+        }
+
+        return [
+            'day_plan' => $dayPlan,
+            'night_plan' => $nightPlan,
+            'day_cents' => $dayTotal,
+            'night_cents' => array_sum(array_column($nightPlan, 'cents')),
+            'business_day_cents' => $businessDayCents,
+            'business_night_cents' => $businessNightCents,
+            'day_capped_days' => $outboundReturn ? 0 : max(0, $businessDays - $dayLimit),
+            'night_capped_nights' => max(0, $businessNights - $paidNights),
+            'remaining_nights' => $remainingNights,
+        ];
+    }
+
+    /**
+     * Issue #285: der gespeicherte Betriebsanteil ist nur noch ein
+     * Kompatibilitätsfeld und wird aus den betrieblichen Cent abgeleitet.
+     */
+    public function businessShareFromCents(int $businessCents, int $totalCents): int
+    {
+        if ($totalCents <= 0) {
+            return 0;
+        }
+
+        $share = Money::roundCents(bcdiv((string) ($businessCents * 100), (string) $totalCents, 8));
+
+        return max(0, min(100, $share));
+    }
+
     /** EUE-069: Nächtigungspauschale ohne Beleg. */
     public function nightWithoutReceiptCents(bool $domestic, int $year = 2026): int
     {
