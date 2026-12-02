@@ -70,7 +70,9 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
                 response.request().method() === 'POST'
                 && response.url().endsWith('/api/management/ea/documents/intake/manual-invoice'));
 
-            await main.getByLabel('Datei hochladen').setInputFiles({
+            // Der versteckte Input trägt bewusst „Datei auswählen", damit der
+            // sichtbare Button der einzige „Datei hochladen" bleibt (F4).
+            await main.getByLabel('Datei auswählen').setInputFiles({
                 name: `${invoiceNumber}.pdf`,
                 mimeType: 'application/pdf',
                 buffer: pdf,

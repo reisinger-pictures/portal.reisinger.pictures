@@ -496,12 +496,15 @@ export default function EaEntriesPanel({
                         <button type="button" className="btn btn-info btn-sm" onClick={onCreateLeistungstausch}>
                             <Trans>+ Leistungstausch</Trans>
                         </button>
+                        {/* #290: der versteckte Input braucht einen eigenen
+                            Namen, sonst teilt er mit dem sichtbaren Button
+                            „Datei hochladen" denselben zugänglichen Namen. */}
                         <input
                             ref={intakeInputRef}
                             type="file"
                             accept={EA_INTAKE_ACCEPT}
                             className="peer sr-only"
-                            aria-label={t`Datei hochladen`}
+                            aria-label={t`Datei auswählen`}
                             onChange={(event) => {
                                 pickIntakeFile(event.target.files?.[0]);
                                 event.target.value = '';

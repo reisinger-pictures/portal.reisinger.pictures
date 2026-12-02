@@ -54,7 +54,10 @@ test.describe('EA Buchungen nach Ausgaben und Einnahmen getrennt (#181)', () => 
         await expect(expenses.getByRole('button', { name: '+ Ausgabe' })).toBeVisible();
         await expect(incomes.getByRole('button', { name: '+ Einnahme' })).toBeVisible();
         await expect(main.getByRole('button', { name: '+ Leistungstausch' })).toBeVisible();
-        await expect(main.getByRole('button', { name: 'Rechnung vorbereiten' })).toBeVisible();
+        // D-132/#290: der Einstieg für Rechnungen ist der Dateipicker mit
+        // Drop-Zone; alle Buchungsaktionen bleiben zusätzlich erreichbar.
+        await expect(main.getByRole('button', { name: 'Datei hochladen' })).toBeVisible();
+        await expect(main.getByTestId('ea-upload-dropzone')).toBeVisible();
 
         const receiptNo = `E2E-SPLIT-${Date.now()}`;
         await main.getByRole('button', { name: '+ Leistungstausch' }).click();

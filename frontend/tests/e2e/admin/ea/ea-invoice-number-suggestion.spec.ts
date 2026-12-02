@@ -72,7 +72,14 @@ test.describe('EA Belegnummer-Vorschlag (#292)', () => {
             expect(preview.invoice_number).toBe(before);
 
             // 3) Das Angebot behält seine clientseitige Nummer und zeigt keinen Hinweis.
+            // Die Rechnungsdatum-Eingabe hat den Entwurf „dirty" gesetzt; der
+            // globale Schutz (UIProvider) hält den Sidebar-Link zurück, bis
+            // „Trotzdem fortfahren" bestätigt ist. Ohne diese Bestätigung
+            // bleibt die URL auf /admin-manual-invoice (CI-Run 46977341455).
             await sidebar.navigateTo('Manuelles Angebot');
+            const unsaved = page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' });
+            await expect(unsaved).toBeVisible();
+            await unsaved.getByRole('button', { name: 'Trotzdem fortfahren' }).click();
             await expect(page).toHaveURL(/.*\/admin-manual-offer/);
             await expect(main.getByRole('heading', { name: 'Angebotsdetails' })).toBeVisible();
             await expect(belegnummer()).toHaveValue(/^A-\d{4}-\d{3}$/, { timeout: 20_000 });

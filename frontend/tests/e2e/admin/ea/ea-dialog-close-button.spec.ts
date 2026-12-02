@@ -7,8 +7,10 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * #293: the close action of every EA dialog stays next to the heading instead
  * of wrapping underneath the intro at narrow widths. jsdom applies no CSS, so
  * the Vitest spec can only pin the class list; this spec measures the rendered
- * boxes. Both the fixed reference (asset create) and the repaired invoice
- * dialog are measured at 1280, 768 and 390 px.
+ * boxes. Both the fixed reference (asset create) and the expense dialog are
+ * measured at 1280, 768 and 390 px. D-132/#290 removed the launcher of the
+ * prepared-invoice dialog, so it can no longer serve as the second measured
+ * dialog here.
  *
  * All checked elements live inside <main>. The tab strip is a sibling of
  * <main> and is the only page-wide locator, as in ea-invoice-wording.spec.ts.
@@ -57,19 +59,22 @@ test.describe('EA-Dialoge: Schließen-Aktion oben rechts (#293)', () => {
         test.describe(`${width} px`, () => {
             test.use({ viewport: { width, height: 900 } });
 
-            test('Rechnungs- und Anlagegut-Dialog halten die Schließen-Aktion oben rechts',
+            test('Ausgabe- und Anlagegut-Dialog halten die Schließen-Aktion oben rechts',
                 { tag: ['@feature:ea-dialog-close-button', '@regression', '@mobile'] }, async ({ page }) => {
                     await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
                     await new SidebarHelper(page).navigateTo('EA Rechnung');
                     const main = page.getByRole('main');
 
                     await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
-                    await main.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
-                    const invoice = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
-                    await expect(invoice).toBeVisible();
-                    await expectCloseBesideHeading(invoice, width);
-                    await invoice.getByRole('button', { name: 'Schließen' }).click();
-                    await expect(invoice).toHaveCount(0);
+                    // Der vorbereitete Rechnungsdialog hat seit D-132/#290
+                    // keinen Einstieg mehr; die Geometrie wird daher an zwei
+                    // weiterhin launchbaren EA-Dialogen gemessen.
+                    await main.getByRole('button', { name: '+ Ausgabe' }).click();
+                    const expense = main.getByRole('dialog', { name: 'Neue Ausgabe' });
+                    await expect(expense).toBeVisible();
+                    await expectCloseBesideHeading(expense, width);
+                    await expense.getByRole('button', { name: 'Schließen' }).click();
+                    await expect(expense).toHaveCount(0);
 
                     await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
                     const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');

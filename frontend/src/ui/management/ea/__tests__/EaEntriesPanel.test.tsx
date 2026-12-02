@@ -740,7 +740,7 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         await user.click(within(entrySection('income')).getByRole('button', {name: '+ Einnahme'}));
         await user.click(screen.getByRole('button', {name: '+ Leistungstausch'}));
         expect(screen.getByRole('button', {name: 'Datei hochladen'})).toBeVisible();
-        await user.upload(screen.getByLabelText('Datei hochladen'), new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'}));
+        await user.upload(screen.getByLabelText('Datei auswählen'), new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'}));
 
         expect(onCreateExpense).toHaveBeenCalledTimes(1);
         expect(onCreateIncome).toHaveBeenCalledTimes(1);
