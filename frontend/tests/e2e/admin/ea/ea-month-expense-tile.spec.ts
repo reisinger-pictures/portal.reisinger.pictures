@@ -47,6 +47,11 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { name: 'Monatsabschluss', exact: true }))
             .toBeVisible({ timeout: 30_000 });
+        // The cockpit heading names the effective month/year. Without it a
+        // silent year fallback would leave the assertions below on an empty
+        // month and only fail on the amount.
+        await expect(main.getByRole('heading', { name: `Oktober ${uniqueYear}`, exact: true }))
+            .toBeVisible();
         return main;
     }
 
@@ -72,23 +77,26 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
         expect(entry.status(), await entry.text()).toBe(201);
 
         const main = await openMonth(page);
-        const tile = (await main.getByTestId('ea-month-total-expense').textContent())?.trim() ?? '';
         // The unique year/month carries exactly this booking, so the tile must
         // show its journal amount — not "0,00 €" and not the AfA-reduced sum.
-        expect(tile).toMatch(/19,90\s?€/);
+        // `toHaveText` polls: the panel first renders its zero defaults while
+        // the month request is in flight.
+        const tile = main.getByTestId('ea-month-total-expense');
+        await expect(tile).toHaveText(/19,90\s?€/);
 
         // The check list item carries the reconciliation message; the euro
         // amount in it is the journal total the check compares against.
-        const checkItem = main.locator('li', {hasText: 'Betriebsausgaben gegen E1A'});
+        const checkItem = main.locator('li', { hasText: 'Betriebsausgaben gegen E1A' });
         await expect(checkItem).toHaveCount(1);
-        const checkText = (await checkItem.textContent()) ?? '';
         // In the fresh year/month the check reconciles; a failing check names
         // the delta first, so only the passing form has one unambiguous amount.
-        expect(checkText).toContain('stimmt überein');
+        await expect(checkItem).toContainText('stimmt überein');
+        const checkText = (await checkItem.textContent()) ?? '';
         const amount = checkText.match(/\d[\d.]*,\d{2}\s?€/);
         expect(amount, `Kein Betrag in „${checkText}" gefunden`).not.toBeNull();
         // Der Server trennt mit einem normalen Leerzeichen, die Kachel mit
         // U+00A0 — nur die Interpunktion wird verglichen, nicht der Spaces.
-        expect(tile.replace(/\s/g, '')).toBe(amount?.[0].replace(/\s/g, ''));
+        const tileText = (await tile.textContent()) ?? '';
+        expect(tileText.replace(/\s/g, '')).toBe(amount?.[0].replace(/\s/g, ''));
     });
 });
