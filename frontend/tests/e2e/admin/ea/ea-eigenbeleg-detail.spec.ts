@@ -65,8 +65,10 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
         assetId: number,
     ): Promise<string> {
         // Eine Einzelabfrage gibt es nur für PUT/DELETE; die Liste liefert die
-        // Jahreszeilen mit der vergebenen Nummer.
-        const response = await page.request.get('/api/management/ea/assets?nutzungseinlage=1', {headers});
+        // Jahreszeilen mit der vergebenen Nummer. Ohne Filter, weil der
+        // Private-Status je nach Anlageweg an `scope` oder `is_nutzungseinlage`
+        // hängt und der Filter sonst das eben angelegte Gut ausblendet.
+        const response = await page.request.get('/api/management/ea/assets', {headers});
         expect(response.status(), await response.text()).toBe(200);
         const {assets} = await response.json() as {
             assets: Array<{id: number; years: Array<{year: number; eigenbeleg_no: string | null}>}>;

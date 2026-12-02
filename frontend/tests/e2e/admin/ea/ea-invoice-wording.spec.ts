@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -64,11 +65,23 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199)', () => {
         await dialog.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
         await expect(dialog).toHaveCount(0);
 
+        // Der Server vergibt die nächste Nummer erst nach dem Speichern; der
+        // Dialog muss sie beim erneuten Öffnen frisch holen und darf nicht die
+        // eben vergebene Nummer aus dem SWR-Cache zeigen.
+        const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+        const preview = await page.request.get(
+            '/api/management/ea/invoice-preparations/next-number?year=2026',
+            {headers},
+        );
+        expect(preview.status(), await preview.text()).toBe(200);
+        const next = (await preview.json() as {invoice_number: string}).invoice_number;
+        expect(next).not.toBe(number);
+
         // Die Vorbereitung steht in der Liste desselben Dialogs; nach dem
         // Speichern erneut öffnen und dieselbe Nummer dort nachweisen.
         await main.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
         dialog = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
         await expect(dialog.locator('li').filter({ hasText: number })).toBeVisible();
-        await expect(dialog.getByTestId('ea-invoice-number')).not.toHaveText(number);
+        await expect(dialog.getByTestId('ea-invoice-number')).toHaveText(next);
     });
 });
