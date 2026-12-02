@@ -2092,6 +2092,10 @@ msgstr "Bereitschafts-Übersicht"
 msgid "Bereitschaftsstufe"
 msgstr "Bereitschaftsstufe"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Berichtigung"
+msgstr "Berichtigung"
+
 #: src/ui/client/components/CartItemList.tsx
 msgid "Beschreibe deine speziellen Nutzungsanforderungen (z.B. Weltweite Rechte, Exklusivität)..."
 msgstr "Beschreibe deine speziellen Nutzungsanforderungen (z.B. Weltweite Rechte, Exklusivität)..."
@@ -3955,6 +3959,10 @@ msgstr "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Numme
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
 msgstr "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Berichtigung listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus."
+msgstr "Die Berichtigung listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."

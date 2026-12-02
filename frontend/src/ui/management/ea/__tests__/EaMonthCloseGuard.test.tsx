@@ -24,7 +24,7 @@ function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
-const SIGNED_PDF_MISSING = 'Der Monat 05/2026 kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.';
+const SIGNED_PDF_MISSING = 'Der Monat 05/2026 kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.';
 
 const base: EaMonthData = {
     year: 2026,

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -197,5 +198,128 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         await expect(alert).toContainText(String(body.error));
         await expect(alert).toContainText(String(body.action));
         await expect(row.getByRole('link', { name: 'Signiertes PDF herunterladen' })).toHaveCount(0);
+    });
+
+    /**
+     * #268: die Berichtigung ist ein eigenes Dokument, das erst nach der
+     * Signatur des Monatsberichts und nur bei danach geänderten Buchungen
+     * entsteht. Sie ist signierbar, ersetzt aber nicht den Monatsbericht als
+     * Nachweis des Abschlusses (D-124).
+     */
+    test('Berichtigung nach der Signatur erzeugen, signieren und Monatsabschluss-Prüfung', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
+        // Eigener Monat: der Abschluss ist in anderen Läufen nicht erreichbar.
+        const year = 2100 + (Math.floor(Date.now() / 1000) % 800);
+        const month = 11;
+        const main = await openBelege(page);
+        const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+
+        const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
+        const toggle = page.getByTestId('ea-months-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await page.getByTestId(`ea-month-option-${month}`).click();
+
+        async function book(receiptNo: string, description: string) {
+            const entry = await page.request.post('/api/management/ea/entries', {
+                headers,
+                data: {
+                    year,
+                    month,
+                    day: 15,
+                    direction: 'expense',
+                    kind_type: 'Software',
+                    category: 'Software',
+                    description,
+                    business_share: 100,
+                    amount_cents: 1990,
+                    receipt_no: receiptNo,
+                },
+            });
+            expect(entry.status()).toBe(201);
+        }
+
+        await book(`E2E-BERICHTIGUNG-VOR-${Date.now()}`, 'E2E Berichtigung — Ausgangsbuchung');
+
+        const monthPayload = async () => {
+            const response = await page.request.get(`/api/management/ea/month?year=${year}&month=${month}`, { headers });
+            expect(response.ok()).toBeTruthy();
+            return await response.json() as {
+                signature: { signed_pdf: boolean };
+                close: { blockers: Array<{ code: string; message: string }> };
+            };
+        };
+
+        // Vor der signierten Monatsbericht-PDF bleibt der Abschluss gesperrt.
+        const before = await monthPayload();
+        expect(before.signature.signed_pdf).toBe(false);
+        expect(before.close.blockers.map((blocker) => blocker.code)).toContain('SIGNED_PDF');
+        expect(before.close.blockers.find((blocker) => blocker.code === 'SIGNED_PDF')?.message)
+            .toContain('Monatsbericht als PDF');
+
+        // Monatsbericht über die UI erzeugen und extern signieren.
+        await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Monatsbericht' });
+        const monthlyCreated = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().includes('/api/management/ea/documents/corrections'));
+        await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
+        const monthlyResponse = await monthlyCreated;
+        expect(monthlyResponse.status()).toBe(201);
+        const monthlyId = (await monthlyResponse.json() as { document: { id: number } }).document.id;
+        expect(await main.getByText(`Monatsbericht-${year}-11.pdf`).count()).toBeGreaterThan(0);
+
+        async function sign(documentId: number) {
+            const signedResponse = await page.request.post(`/api/test/ea/sign-document/${documentId}`, { headers });
+            expect(signedResponse.status()).toBe(200);
+            const row = correctionRow(main, documentId);
+            await row.getByLabel('Signiertes PDF hochladen').setInputFiles({
+                name: 'signiert.pdf',
+                mimeType: 'application/pdf',
+                buffer: await signedResponse.body(),
+            });
+            await expect(row.getByRole('link', { name: 'Signiertes PDF herunterladen' })).toBeVisible();
+        }
+
+        await sign(monthlyId);
+
+        // Ohne nachträgliche Änderung gibt es keine Berichtigung (422).
+        const empty = await page.request.post('/api/management/ea/documents/corrections', {
+            headers,
+            data: { kind: 'berichtigung', year, month },
+        });
+        expect(empty.status()).toBe(422);
+        expect(((await empty.json()) as { message: string }).message).toContain('Seit der Signatur');
+
+        // Nach der Signatur wird eine weitere Buchung erfasst.
+        await book(`E2E-BERICHTIGUNG-NACH-${Date.now()}`, 'E2E Berichtigung — nach Signatur');
+
+        // Berichtigung über die UI erzeugen: Monat ist Pflicht, Hinweis sichtbar.
+        await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Berichtigung' });
+        await expect(main.getByTestId('ea-berichtigung-hint')).toContainText('nach der Signatur');
+        const monthSelect = main.getByLabel('Monat des Korrektur-PDF');
+        await expect(monthSelect).toBeEnabled();
+        expect(await monthSelect.getAttribute('required')).not.toBeNull();
+        await expect(monthSelect).toHaveValue(String(month));
+
+        const correctionCreated = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().includes('/api/management/ea/documents/corrections'));
+        await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
+        const correctionResponse = await correctionCreated;
+        expect(correctionResponse.status()).toBe(201);
+        const correctionBody = await correctionResponse.json() as { document: { id: number; original_name: string } };
+        expect(correctionBody.document.original_name).toBe(`Berichtigung-${year}-11.pdf`);
+        await expect(main.getByText(`Berichtigung-${year}-11.pdf`).first()).toBeVisible();
+
+        await sign(correctionBody.document.id);
+
+        // Die signierte Berichtigung ist zusätzlich signierbar, ändert aber
+        // nicht den Nachweis des Abschlusses: der bleibt die Monatsbericht-PDF.
+        const after = await monthPayload();
+        expect(after.signature.signed_pdf).toBe(true);
+        expect(after.close.blockers.map((blocker) => blocker.code)).not.toContain('SIGNED_PDF');
+        const otherMonth = await page.request.get(`/api/management/ea/month?year=${year}&month=${month - 1}`, { headers });
+        expect(otherMonth.ok()).toBeTruthy();
+        expect(((await otherMonth.json()) as { signature: { signed_pdf: boolean } }).signature.signed_pdf).toBe(false);
     });
 });

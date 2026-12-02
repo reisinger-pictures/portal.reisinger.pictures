@@ -64,6 +64,13 @@ class EaPdfFingerprintTest extends TestCase
         $this->assertTrue($this->fingerprints->verify($marked, BrandRegistry::currentId(), 2026, 5));
     }
 
+    public function test_verify_accepts_a_berichtigung_marker(): void
+    {
+        $marked = $this->markedFor('rp', 'berichtigung', 2026, 5, self::PDF);
+
+        $this->assertTrue($this->fingerprints->verify($marked, 'rp', 2026, 5));
+    }
+
     public function test_verify_rejects_foreign_brand_year_month_and_kind(): void
     {
         $marked = $this->markedFor('rp', 'monthly', 2026, 5, self::PDF);

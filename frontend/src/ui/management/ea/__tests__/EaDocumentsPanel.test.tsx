@@ -180,6 +180,42 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/9/download');
     });
 
+    it('bietet die Berichtigung als fünfte Art mit deutschem Label an (#268)', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        const select = screen.getByLabelText('Art des Korrektur-PDF');
+        expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'Anlagenverzeichnis', 'Berichtigung', 'Eigenbeleg', 'Jahresbericht', 'Monatsbericht',
+        ]);
+    });
+
+    it('sendet den Monat für die Berichtigung und erklärt die Voraussetzung (#268)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        vi.mocked(createEaCorrectionDocument).mockResolvedValue({
+            document: {...unsignedDocument, id: 10},
+        });
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={3}/>);
+
+        const select = screen.getByLabelText('Art des Korrektur-PDF');
+        await userEvent.selectOptions(select, 'berichtigung');
+
+        expect(screen.getByTestId('ea-berichtigung-hint')).toHaveTextContent(
+            'listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus');
+        const month = screen.getByLabelText('Monat des Korrektur-PDF');
+        expect(month).toBeEnabled();
+        expect(month).toBeRequired();
+        expect(month).toHaveValue('3');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Korrektur-PDF erstellen'}));
+
+        expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'berichtigung', year: 2026, month: 3});
+        expect(await screen.findByRole('link', {name: 'Unsigniertes Korrektur-PDF herunterladen'}))
+            .toHaveAttribute('href', '/api/management/ea/documents/10/download');
+    });
+
     it('begründet das deaktivierte Monatsfeld bei Jahresdokumenten (#223)', async () => {
         vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
 

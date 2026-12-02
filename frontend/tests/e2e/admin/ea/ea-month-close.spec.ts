@@ -11,7 +11,7 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
  * Die Spezifikation setzt ihren Monat selbst auf: ein eigenes, pro Lauf
  * eindeutiges Buchungsjahr, damit ein früherer Lauf (der den Monat
  * abgeschlossen hat) den Test nicht sperrt. Der Ablauf ist der dokumentierte
- * Weg: Buchung mit Beleg → Monatsbericht als Berichtigungs-PDF → extern
+ * Weg: Buchung mit Beleg → Monatsbericht als Korrektur-PDF → extern
  * signieren (Testroute, echte PAdES-Signatur) → signierte Fassung hochladen →
  * abschließen.
  *

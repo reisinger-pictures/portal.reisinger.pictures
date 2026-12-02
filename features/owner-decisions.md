@@ -510,7 +510,7 @@ Die SHA-basierte Unterdrückung entfällt ganz: dasselbe PDF darf mehrfach impor
 
 ### D-124: Echter Monatsabschluss nach dem signierten PDF
 
-Der **echte** Abschluss tritt nach dem Upload des signierten PDFs ein: die Schreibpfade des Monats sind serverseitig gesperrt, das Schließen verlangt eine Bestätigung, und das Wiederöffnen ist ein definierter, auditierter Weg — das präzisiert D-97. Issue [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94).
+Der **echte** Abschluss tritt nach dem Upload des signierten PDFs ein: die Schreibpfade des Monats sind serverseitig gesperrt, das Schließen verlangt eine Bestätigung, und das Wiederöffnen ist ein definierter, auditierter Weg — das präzisiert D-97. Nachweis ist die signierte Monatsbericht-PDF (`Monatsbericht-<Jahr>-<MM>.pdf`) oder der Altname `Berichtigung-monthly-<Jahr>-<MM>.pdf`; die gesonderte Berichtigung (`Berichtigung-<Jahr>-<MM>.pdf`) dokumentiert Änderungen nach der Signatur, wird nicht umgeschrieben/backgefillt und ist selbst kein Abschlussnachweis. Issue [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94), [#268](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/268).
 
 ### D-125: `accounting` erhält Navigation und `/steuern`
 

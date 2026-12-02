@@ -196,8 +196,11 @@ message, hint}], count, year, month}`. Nur `ok === false` blockiert —
 Info-Checks mit `ok: true` (`CODE`, `RENTAL`, `VAT`) bleiben hinweisend. Die
 Prüfungen stehen vor dem idempotenten Replay, damit ein Altbestand mit offenen
 Checks nicht als abgeschlossen bestätigt wird. Als Nachweis der signierten
-Fassung gilt das bestehende Berichtigungs-PDF des Monats
-(`Berichtigung-monthly-<Jahr>-<MM>.pdf`) mit gespeicherter signierter Fassung —
+Fassung gilt die signierte Monatsbericht-PDF des Monats
+(`Monatsbericht-<Jahr>-<MM>.pdf`) oder — für Altbestände ohne Umschreiben und
+ohne Backfill — der frühere Name (`Berichtigung-monthly-<Jahr>-<MM>.pdf`),
+jeweils mit gespeicherter signierter Fassung. Die eigene Berichtigung
+(`Berichtigung-<Jahr>-<MM>.pdf`) ist kein Nachweis und sperrt den Monat nicht;
 es gibt keinen zweiten Upload-Weg. `GET /ea/month` liefert dazu
 `signature.signed_pdf` (bool) und `close: {allowed, blockers: [{code,
 message}]}`; `allowed` ist false, solange die signierte Fassung fehlt oder ein
@@ -583,10 +586,14 @@ Endpunkts. Siehe
   Belegbildes (Issue #104). Wie der Download brand-scoped; fremde IDs → 404.
   Die UI zeigt die Vorschau in der Read-Only-Detailansicht des Eigenbelegs und
   in der Belegzeile, ohne die Datei zu speichern.
-- `POST /ea/documents/corrections` — unsigniertes Berichtigungs-PDF mit
-  Inhaltsmarker (`{kind, year, month?}`). `kind` ∈
-  `monthly|eigenbeleg|assets|annual`; `month` ist Pflicht für
-  `monthly`/`eigenbeleg` und entfällt für `assets` und `annual`. `annual`
+- `POST /ea/documents/corrections` — unsigniertes PDF mit Inhaltsmarker
+  (`{kind, year, month?}`). `kind` ∈
+  `monthly|eigenbeleg|assets|annual|berichtigung`; `month` ist Pflicht für
+  `monthly`/`eigenbeleg`/`berichtigung` und entfällt für `assets` und `annual`.
+  Die Dateinamen sind `Monatsbericht-<Jahr>-<MM>.pdf` (`monthly`),
+  `Jahresbericht-<Jahr>.pdf` (`annual`), `Anlagenverzeichnis-<Jahr>.pdf`
+  (`assets`), `Eigenbeleg-<Jahr>-<MM>.pdf` (`eigenbeleg`) und
+  `Berichtigung-<Jahr>-<MM>.pdf` (`berichtigung`). `annual`
   (Jahresbericht, #205) speichert das Dokument mit `month = null`, auch wenn
   ein Monat mitgeschickt wird. Der Inhalt ist das ganze Jahr, aggregiert aus
   denselben zwölf Monats-Statements wie der Monatsbericht (Summen,
@@ -595,8 +602,23 @@ Endpunkts. Siehe
   Jahresbericht ist kein Monatsabschluss, D-105/D-124 bleiben unberührt; das
   `monthly`-Gate bleibt unverändert. Der `%EURDOC:`-Marker trägt Brand, `kind`,
   Jahr, Monat (`null` bei `annual`) und den SHA-256 der Bytes vor dem Marker;
-  die dreistufige Upload-Prüfung ist unverändert. Die extern signierte Fassung
-  wird über `GET /ea/documents/{id}/signed/download` ausgeliefert.
+  die dreistufige Upload-Prüfung ist unverändert (auch für `berichtigung`). Die
+  extern signierte Fassung wird über `GET /ea/documents/{id}/signed/download`
+  ausgeliefert.
+
+  `berichtigung` (#268) erzeugt ein PDF ausschließlich aus den brand-scoped
+  Audit-Zeilen mit `subject_type = ea_entry`, `action ∈ {created, updated,
+  deleted}`, Payload `year`/`month` des Zielmonats und `created_at` nach
+  `signed_at` der signierten Monatsbericht-PDF. Jede Zeile nennt Zeitpunkt,
+  deutsche Aktion, `payload.receipt_no`, Richtung, Betrag (ganze Cent →
+  deutscher Euro-Text), Betriebsanteil und — falls vorhanden — Beschreibung;
+  eine Einleitung nennt das Datum der signierten Fassung, ein Schlusshinweis
+  die Änderungen nach der Signatur. Zwei 422-Bedingungen: ohne signierte
+  Monatsbericht-PDF (nennt Signatur und Bericht) und ohne Änderungen seit der
+  Signatur („Seit der Signatur … keine Änderungen"). Ein vorhandenes
+  Berichtigungs-PDF entsteht nie leer. Die Signierung der Berichtigung nutzt
+  denselben Marker-/Upload-Weg, ändert aber `signature.signed_pdf` und die
+  Sperre des Monats nicht — nur die Monatsbericht-PDF ist der Nachweis (D-124).
 - `POST /ea/month/close` ist idempotent und auditiert einen Abschluss nur einmal;
   bei unvollständiger Beleglage liefert er **vor** dem Statuswechsel 422 mit
   `{message, error, missing_receipts, count}`

@@ -107,7 +107,7 @@ class EaPdfController extends Controller
 
         return $this->response(
             $this->pdf->monthly($statement),
-            'Monatsbericht-'.$year.'-'.$month.'.pdf',
+            sprintf('Monatsbericht-%d-%02d.pdf', $year, $month),
             'attachment',
         );
     }
@@ -142,7 +142,7 @@ class EaPdfController extends Controller
 
         return $this->response(
             $this->pdf->eigenbeleg($year, $month, (string) $data['description'], (int) $data['amount_cents']),
-            'Eigenbeleg-'.$year.'-'.$month.'.pdf',
+            sprintf('Eigenbeleg-%d-%02d.pdf', $year, $month),
         );
     }
 

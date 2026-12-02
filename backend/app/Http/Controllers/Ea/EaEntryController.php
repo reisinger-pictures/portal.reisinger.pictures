@@ -765,10 +765,13 @@ class EaEntryController extends Controller
             'payload' => [
                 'year' => $entry->year,
                 'month' => $entry->month,
+                'day' => $entry->day,
                 'direction' => $entry->direction,
                 'amount_cents' => $entry->amount_cents,
                 'business_share' => $entry->business_share,
                 'business_amount_cents' => $entry->business_amount_cents,
+                'receipt_no' => $entry->receipt_no,
+                'description' => $entry->description,
             ],
         ]);
     }

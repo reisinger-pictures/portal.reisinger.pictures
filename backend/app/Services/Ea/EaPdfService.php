@@ -214,6 +214,52 @@ final class EaPdfService
     }
 
     /**
+     * Berichtigung: eine Zeile je Audit-Änderung nach der Signatur des
+     * Monatsberichts. Die Zeilen kommen gefiltert aus der brand-scoped
+     * Audit-Auswertung; hier passiert nur die deutsche Darstellung.
+     *
+     * @param  array{year: int, month: int, signed_at: string, changes: list<array<string, mixed>>}  $data
+     */
+    public function berichtigung(array $data): string
+    {
+        $year = (int) ($data['year'] ?? 0);
+        $month = (int) ($data['month'] ?? 0);
+        $rows = '';
+
+        foreach ($data['changes'] ?? [] as $change) {
+            if (! is_array($change)) {
+                continue;
+            }
+
+            $share = $change['business_share'] ?? null;
+            $shareText = $share === null ? '' : $this->text($share).' %';
+
+            $rows .= '<tr>'
+                .'<td>'.$this->text($change['created_at'] ?? '').'</td>'
+                .'<td>'.$this->text($change['action_label'] ?? '').'</td>'
+                .'<td>'.$this->text($change['receipt_no'] ?? '').'</td>'
+                .'<td>'.$this->text($change['direction_label'] ?? '').'</td>'
+                .'<td>'.$this->euro((int) ($change['amount_cents'] ?? 0)).'</td>'
+                .'<td>'.$shareText.'</td>'
+                .'<td>'.$this->text($change['description'] ?? '').'</td>'
+                .'</tr>';
+        }
+
+        $html = $this->document('Berichtigung '.$month.'/'.$year,
+            '<h1>Berichtigung</h1>'
+            .'<p>Monat: '.$this->text($month).'/'.$this->text($year).'</p>'
+            .'<p>Signierter Monatsbericht vom '.$this->text($data['signed_at'] ?? '').'.</p>'
+            .$this->table(
+                ['Zeitpunkt', 'Änderung', 'Belegnummer', 'Richtung', 'Betrag', 'Betriebsanteil', 'Beschreibung'],
+                $rows,
+            )
+            .'<p>Dieses Dokument listet die Änderungen an Buchungen des Monats, die nach der Signatur des Monatsberichts erfolgt sind.</p>'
+        );
+
+        return $this->render($html);
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $assets
      */
     public function assets(int $year, array $assets): string

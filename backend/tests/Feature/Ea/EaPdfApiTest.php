@@ -356,10 +356,14 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $headers = $this->bearer($this->tokenFor());
 
         $monthly = $this->withHeaders($headers)->get('/api/management/ea/pdf/month?year=2026&month=1')->assertOk();
-        $this->assertStringStartsWith('attachment; filename="Monatsbericht-2026-1.pdf"', (string) $monthly->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('attachment; filename="Monatsbericht-2026-01.pdf"', (string) $monthly->headers->get('Content-Disposition'));
+
+        $eigenbeleg = $this->withHeaders($headers)
+            ->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=1&description=x&amount_cents=1')
+            ->assertOk();
+        $this->assertStringStartsWith('inline; filename="Eigenbeleg-2026-01.pdf"', (string) $eigenbeleg->headers->get('Content-Disposition'));
 
         foreach ([
-            '/api/management/ea/pdf/eigenbeleg?year=2026&month=1&description=x&amount_cents=1',
             '/api/management/ea/pdf/assets?year=2026',
             '/api/management/ea/pdf/ausfuellhilfe?year=2026',
         ] as $url) {

@@ -16,6 +16,7 @@ use App\Models\EaHour;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
+use App\Services\Ea\EaCorrectionAuditService;
 use App\Services\Ea\EaDocumentOcrService;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaMonthCompletenessService;
@@ -66,7 +67,7 @@ class EaDocumentController extends Controller
     ];
 
     /** @var list<string> */
-    private const CORRECTION_KINDS = ['monthly', 'eigenbeleg', 'assets', 'annual'];
+    private const CORRECTION_KINDS = ['monthly', 'eigenbeleg', 'assets', 'annual', 'berichtigung'];
 
     private const SIGNED_MAX_KILOBYTES = 10240;
 
@@ -80,6 +81,7 @@ class EaDocumentController extends Controller
         private readonly EaDocumentOcrService $documentOcr,
         private readonly EaReceiptDirectoryService $receiptDirectory,
         private readonly EaYearStatementService $yearStatement,
+        private readonly EaCorrectionAuditService $correctionAudit = new EaCorrectionAuditService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
         private readonly SettingResolver $settings = new SettingResolver,
     ) {}
@@ -336,7 +338,8 @@ class EaDocumentController extends Controller
     }
 
     /**
-     * Berichtigungs-PDF erzeugen und mit Inhaltsmarker als `unsigned` ablegen.
+     * Regeldokument oder Berichtigung erzeugen und mit Inhaltsmarker als
+     * `unsigned` ablegen.
      *
      * Der jwt-Hash bindet die PDF-Bytes VOR dem Marker; die Zeile speichert
      * weiterhin den Hash der kompletten (markierten) Datei.
@@ -353,7 +356,7 @@ class EaDocumentController extends Controller
         $year = (int) $data['year'];
         $month = isset($data['month']) ? (int) $data['month'] : null;
 
-        if (in_array($kind, ['monthly', 'eigenbeleg'], true) && $month === null) {
+        if (in_array($kind, ['monthly', 'eigenbeleg', 'berichtigung'], true) && $month === null) {
             abort(422, 'Für diesen Beleg ist ein Monat erforderlich.');
         }
 
@@ -388,7 +391,44 @@ class EaDocumentController extends Controller
             }
         }
 
-        $pdfBytes = $this->correctionPdf($kind, $year, $month);
+        // Die Berichtigung ist kein Regeldokument: sie existiert nur, wenn eine
+        // signierte Monatsfassung vorliegt und danach Buchungen geändert wurden.
+        $report = null;
+        $changes = [];
+
+        if ($kind === 'berichtigung') {
+            $report = $this->monthLock->signedMonthlyPdf($year, (int) $month);
+
+            if ($report === null || $report->signed_at === null) {
+                return response()->json([
+                    'message' => sprintf(
+                        'Für %02d/%d fehlt die signierte Fassung des Monatsberichts (%s). Erzeugen und signieren Sie zuerst den Monatsbericht.',
+                        (int) $month,
+                        $year,
+                        sprintf('Monatsbericht-%d-%02d.pdf', $year, (int) $month),
+                    ),
+                    'error' => sprintf('Keine signierte Monatsbericht-PDF für %02d/%d.', (int) $month, $year),
+                    'action' => 'Erzeugen Sie den Monatsbericht und laden Sie seine signierte Fassung hoch.',
+                ], 422);
+            }
+
+            $changes = $this->correctionAudit->changesAfterSignature($year, (int) $month, $report->signed_at);
+
+            if ($changes === []) {
+                return response()->json([
+                    'message' => sprintf(
+                        'Seit der Signatur des Monatsberichts am %s gibt es keine Änderungen an Buchungen des Monats %02d/%d. Es wird kein Berichtigungs-PDF erzeugt.',
+                        $report->signed_at->format('d.m.Y H:i'),
+                        (int) $month,
+                        $year,
+                    ),
+                    'error' => 'Keine Änderungen seit der Signatur.',
+                    'action' => 'Erstellen Sie die Berichtigung erst, wenn Buchungen nach der Signatur geändert wurden.',
+                ], 422);
+            }
+        }
+
+        $pdfBytes = $this->correctionPdf($kind, $year, $month, $report, $changes);
         $brand = BrandRegistry::currentId();
         $marker = $this->fingerprints->issueMarker($brand, $kind, $year, $month, hash('sha256', $pdfBytes));
         $markedBytes = $this->fingerprints->appendMarker($pdfBytes, $marker);
@@ -681,8 +721,16 @@ class EaDocumentController extends Controller
         return response()->json(['success' => true]);
     }
 
-    private function correctionPdf(string $kind, int $year, ?int $month): string
-    {
+    /**
+     * @param  list<array<string, mixed>>  $changes
+     */
+    private function correctionPdf(
+        string $kind,
+        int $year,
+        ?int $month,
+        ?EaDocument $report = null,
+        array $changes = [],
+    ): string {
         return match ($kind) {
             'monthly' => $this->pdf->monthly($this->monthStatement($year, (int) $month)),
             'eigenbeleg' => $this->pdf->eigenbeleg(
@@ -693,6 +741,12 @@ class EaDocumentController extends Controller
             ),
             'assets' => $this->pdf->assets($year, $this->assetRows()),
             'annual' => $this->pdf->annual($year, $this->yearStatement->build($year)),
+            'berichtigung' => $this->pdf->berichtigung([
+                'year' => $year,
+                'month' => (int) $month,
+                'signed_at' => $report?->signed_at?->format('d.m.Y H:i') ?? '',
+                'changes' => $changes,
+            ]),
         };
     }
 
@@ -744,14 +798,22 @@ class EaDocumentController extends Controller
             })->all();
     }
 
+    /**
+     * Die Dateinamen beschreiben das Dokument, nicht den Signaturweg. Der
+     * Eigenbeleg behält einen monatsbezogenen Namen, der sich vom Monatsbericht
+     * unterscheidet; die Alt-Namen bleiben nur in der Erkennung (D-124).
+     */
     private function correctionFilename(string $kind, int $year, ?int $month): string
     {
-        return sprintf(
-            'Berichtigung-%s-%d-%s.pdf',
-            $kind,
-            $year,
-            $month === null ? '00' : str_pad((string) $month, 2, '0', STR_PAD_LEFT),
-        );
+        $mm = $month === null ? '00' : str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+
+        return match ($kind) {
+            'monthly' => sprintf('Monatsbericht-%d-%s.pdf', $year, $mm),
+            'annual' => sprintf('Jahresbericht-%d.pdf', $year),
+            'assets' => sprintf('Anlagenverzeichnis-%d.pdf', $year),
+            'eigenbeleg' => sprintf('Eigenbeleg-%d-%s.pdf', $year, $mm),
+            'berichtigung' => sprintf('Berichtigung-%d-%s.pdf', $year, $mm),
+        };
     }
 
     private function rejection(string $error, string $action, ?string $reason = null, int $status = 422): JsonResponse

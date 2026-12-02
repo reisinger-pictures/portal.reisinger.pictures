@@ -55,21 +55,32 @@ final class EaMonthLockService
 
     /**
      * D-124: der echte Abschluss tritt nach dem Upload der signierten
-     * Monatsfassung ein. Als Nachweis gilt das bestehende Berichtigungs-PDF des
-     * Monats (`Berichtigung-monthly-<Jahr>-<MM>.pdf`) mit gespeicherter
-     * signierter Fassung; es gibt keinen zweiten Upload-Weg. Eine bloße
-     * Signatur-Erfassung ohne hochgeladene PDF-Fassung genügt nicht.
+     * Monatsfassung ein. Als Nachweis gilt die signierte Monatsbericht-PDF
+     * (`Monatsbericht-<Jahr>-<MM>.pdf`) oder — für Altbestände ohne
+     * Umbenennung — der frühere Name (`Berichtigung-monthly-<Jahr>-<MM>.pdf`).
+     * Das eigenständige Berichtigungs-PDF (`Berichtigung-<Jahr>-<MM>.pdf`)
+     * zählt nicht. Eine bloße Signatur-Erfassung ohne hochgeladene
+     * PDF-Fassung genügt nicht.
      *
      * Brand-scoped wie die übrigen Prüfungen; ein Beleg aus einem anderen Monat
-     * deckt den Monat nicht.
+     * deckt den Monat nicht. Es wird nichts umgeschrieben oder backgefüllt.
      */
-    public function hasSignedMonthPdf(int $year, int $month): bool
+    public function signedMonthlyPdf(int $year, int $month): ?EaDocument
     {
         return EaDocument::forCurrentBrand()
             ->where('year', $year)
             ->where('month', $month)
-            ->where('original_name', sprintf('Berichtigung-monthly-%d-%02d.pdf', $year, $month))
+            ->whereIn('original_name', [
+                sprintf('Monatsbericht-%d-%02d.pdf', $year, $month),
+                sprintf('Berichtigung-monthly-%d-%02d.pdf', $year, $month),
+            ])
             ->whereNotNull('signed_storage_path')
-            ->exists();
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    public function hasSignedMonthPdf(int $year, int $month): bool
+    {
+        return $this->signedMonthlyPdf($year, $month) !== null;
     }
 }

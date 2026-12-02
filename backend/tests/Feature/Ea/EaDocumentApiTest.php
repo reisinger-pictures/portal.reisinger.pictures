@@ -27,7 +27,7 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Portal #91: Der Monatsbericht als Berichtigungs-PDF läuft durch dieselbe
+     * Portal #91: Der Monatsbericht als Korrektur-PDF läuft durch dieselbe
      * Vollständigkeitsprüfung wie `GET /ea/pdf/month`. Sonst entstünde aus
      * einem unvollständigen Monat über den Signatur-Upload eine signierte
      * Monatsfassung, die der PDF-Endpunkt verweigert. Andere Kinds bleiben

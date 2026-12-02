@@ -50,7 +50,7 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         $this->assertNull($document['signed_storage_path']);
         $this->assertNull($document['signed_sha256']);
         $this->assertNull($document['signed_at']);
-        $this->assertSame('Berichtigung-monthly-2026-05.pdf', $document['original_name']);
+        $this->assertSame('Monatsbericht-2026-05.pdf', $document['original_name']);
 
         $row = EaDocument::forCurrentBrand()->findOrFail($document['id']);
         $marked = $this->storedBytes($row);
@@ -90,7 +90,7 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         $this->assertSame('unsigned', $document['status']);
         $this->assertSame(2026, $document['year']);
         $this->assertNull($document['month']);
-        $this->assertSame('Berichtigung-annual-2026-00.pdf', $document['original_name']);
+        $this->assertSame('Jahresbericht-2026.pdf', $document['original_name']);
 
         $row = EaDocument::forCurrentBrand()->findOrFail($document['id']);
         $marked = $this->storedBytes($row);
@@ -112,7 +112,7 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
 
         $this->assertNull($document['month']);
         $this->assertNull(EaDocument::findOrFail($document['id'])->month);
-        $this->assertSame('Berichtigung-annual-2026-00.pdf', $document['original_name']);
+        $this->assertSame('Jahresbericht-2026.pdf', $document['original_name']);
     }
 
     public function test_signed_annual_correction_is_accepted_and_downloadable(): void

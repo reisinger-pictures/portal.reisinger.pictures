@@ -148,7 +148,7 @@ class EaMonthController extends Controller
             $blockers[] = [
                 'code' => 'SIGNED_PDF',
                 'message' => sprintf(
-                    'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
+                    'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
                     $month,
                     $year,
                 ),
@@ -286,7 +286,7 @@ class EaMonthController extends Controller
         // als abgeschlossen bestätigt wird.
         if (! $this->monthLock->hasSignedMonthPdf($year, $month)) {
             $message = sprintf(
-                'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als Berichtigungs-PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
+                'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
                 $month,
                 $year,
             );

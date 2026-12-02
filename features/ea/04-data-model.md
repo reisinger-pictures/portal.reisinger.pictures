@@ -111,7 +111,13 @@ signierte Fassung: `signed_storage_path` (255), `signed_sha256` (64),
 (timestamp). Die Additionsreihenfolge steht in der AD-2-Frontier.
 Der private Pfad der signierten Datei wird verschlüsselt auf dem `local`-Disk
 gehalten; die Antwort des Uploads enthält ihn als Metadatum, niemals eine
-öffentliche URL. Die ursprünglichen Spalten
+öffentliche URL. `signed_at` ist zugleich die zeitliche Grenze des
+Berichtigungs-PDFs (#268): Audit-Zeilen mit `created_at` nach diesem Zeitpunkt
+gelten als Änderungen nach der Signatur. Ein Berichtigungs-PDF bleibt ein
+eigener `ea_documents`-Eintrag mit eigenem Signaturzustand; es verändert weder
+die signierte Monatsbericht-PDF noch deren `signed_at`.
+
+Die ursprünglichen Spalten
 (`storage_path`, `sha256`, `size_bytes`, `mime_type`, `original_name`) bleiben
 beim Signatur-Upload unverändert. Der Status wechselt von `unsigned` nach
 `signed`.

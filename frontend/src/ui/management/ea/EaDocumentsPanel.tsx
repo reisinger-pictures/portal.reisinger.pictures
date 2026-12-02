@@ -712,6 +712,7 @@ export default function EaDocumentsPanel({
         {value: 'eigenbeleg', label: t`Eigenbeleg`},
         {value: 'assets', label: t`Anlagenverzeichnis`},
         {value: 'annual', label: t`Jahresbericht`},
+        {value: 'berichtigung', label: t`Berichtigung`},
     ], (option) => option.label);
     const [correctionMonth, setCorrectionMonth] = useState(month);
     // #223: Jahresdokumente have no month; the disabled field says why.
@@ -1301,7 +1302,8 @@ export default function EaDocumentsPanel({
                         {/* #235: chronological order is factual — months stay in calendar order. */}
                         <select className="select select-bordered" value={correctionMonth}
                             disabled={correctionMonthUnavailable}
-                            required={correctionKind === 'monthly' || correctionKind === 'eigenbeleg'}
+                            required={correctionKind === 'monthly' || correctionKind === 'eigenbeleg'
+                                || correctionKind === 'berichtigung'}
                             aria-describedby={correctionMonthUnavailable ? correctionMonthReasonId : undefined}
                             onChange={(event) => setCorrectionMonth(Number(event.target.value))}>
                             {EUR_MONTHS.map((name, index) => (
@@ -1322,6 +1324,11 @@ export default function EaDocumentsPanel({
                         </button>
                     </div>
                 </div>
+                {correctionKind === 'berichtigung' && (
+                    <p className="text-sm opacity-70 mt-1" data-testid="ea-berichtigung-hint">
+                        <Trans>Die Berichtigung listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus.</Trans>
+                    </p>
+                )}
 
                 {correctionDocId !== null && (
                     <p className="alert alert-success mt-3" role="status">
