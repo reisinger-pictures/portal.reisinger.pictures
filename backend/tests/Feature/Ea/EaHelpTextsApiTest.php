@@ -37,7 +37,7 @@ class EaHelpTextsApiTest extends EaBookkeepingTestCase
 
         $workplace = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/help-texts?kz=9215');
         $workplace->assertOk();
-        $workplace->assertJsonPath('help.bezeichnung', 'Arbeitsplatzpauschale');
+        $workplace->assertJsonPath('help.bezeichnung', 'Arbeitsplatzpauschale (klein)');
 
         $insurance = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/help-texts?kz=9225');
         $insurance->assertOk();

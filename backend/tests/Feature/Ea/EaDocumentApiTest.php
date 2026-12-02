@@ -341,6 +341,52 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 1);
     }
 
+    /**
+     * #260: the receipt list shows the amount of the bookings that point at the
+     * receipt when the receipt itself carries no total. Only the business
+     * share counts, and a foreign brand's booking never leaks into the sum.
+     */
+    public function test_document_list_reports_the_linked_booking_amount_as_total(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        EaEntry::create([
+            'brand' => $brand,
+            'year' => 2026, 'month' => 11, 'day' => 20,
+            'direction' => 'expense', 'kind_type' => 'Versicherung', 'category' => 'Versicherung',
+            'business_share' => 100,
+            'amount_cents' => 3885, 'business_amount_cents' => 3885,
+            'receipt_no' => 'SVS-Q4-2026',
+        ]);
+        EaEntry::create([
+            'brand' => $brand,
+            'year' => 2026, 'month' => 11, 'day' => 21,
+            'direction' => 'expense', 'kind_type' => 'Reise', 'category' => 'Reise',
+            'business_share' => 50,
+            'amount_cents' => 4000, 'business_amount_cents' => 2000,
+            'receipt_no' => 'SVS-Q4-2026',
+        ]);
+        $this->createEntry(self::OTHER_BRAND, 'SVS-Q4-2026', 2026, 11);
+
+        $this->uploadedDocumentId($token, 2026, 11, 'SVS-Q4-2026');
+        $this->uploadedDocumentId($token, 2026, 11, 'OHNE-BUCHUNG');
+
+        $documents = collect($this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/documents?year=2026')
+            ->assertOk()
+            ->json('documents'));
+
+        $linked = $documents->firstWhere('receipt_no', 'SVS-Q4-2026');
+        $this->assertIsArray($linked);
+        $this->assertNull($linked['total_cents']);
+        $this->assertSame(5885, $linked['linked_total_cents']);
+
+        $alone = $documents->firstWhere('receipt_no', 'OHNE-BUCHUNG');
+        $this->assertIsArray($alone);
+        $this->assertSame(0, $alone['linked_total_cents']);
+    }
+
     private function uploadedDocumentId(string $token, int $year, int $month, string $receiptNo): int
     {
         $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [

@@ -36,6 +36,33 @@ function renderPanel(
     );
 }
 
+/**
+ * #240/#235: Die Filterwerte entstehen aus einer Menge von Namen. Der
+ * Standard-`.sort()` wäre Codepoint-Reihenfolge und stellte `Ä` hinter `Z`;
+ * geprüft wird die deutsche, case-insensitive Reihenfolge.
+ */
+describe('EaOverviewPanel Filter-Reihenfolge (#240)', () => {
+    it('sortiert Kunden und Projekte deutsch statt nach Codepoint', () => {
+        renderPanel(settings(), {
+            by_customer: [
+                {customer: 'Zimmerei', project: 'Zubau', revenue_cents: 100, cost_cents: 0, margin_cents: 100},
+                {customer: 'Ärztebund', project: 'Ordination', revenue_cents: 100, cost_cents: 0, margin_cents: 100},
+                {customer: 'Ordination', project: 'Ärztehaus', revenue_cents: 100, cost_cents: 0, margin_cents: 100},
+            ],
+        });
+
+        const customerOptions = Array.from(
+            (screen.getByLabelText('Kunde') as HTMLSelectElement).options,
+        ).map((option) => option.value).filter((value) => value !== '');
+        expect(customerOptions).toEqual(['Ärztebund', 'Ordination', 'Zimmerei']);
+
+        const projectOptions = Array.from(
+            (screen.getByLabelText('Projekt') as HTMLSelectElement).options,
+        ).map((option) => option.value).filter((value) => value !== '');
+        expect(projectOptions).toEqual(['Ärztehaus', 'Ordination', 'Zubau']);
+    });
+});
+
 describe('EaOverviewPanel settings labels', () => {
     it('shows the catalogued German Ja/Nein label for Kleinunternehmer', () => {
         renderPanel(settings({kleinunternehmer: true}));

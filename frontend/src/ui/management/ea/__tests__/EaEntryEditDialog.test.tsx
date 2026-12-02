@@ -188,6 +188,21 @@ describe('EaEntryEditDialog · Kategorie und Anteil (D-107/D-110)', () => {
         expect(updateEaEntry).toHaveBeenCalledWith(5, expect.objectContaining({amount_cents: -7000}));
     });
 
+    // #240: gleiche Grenze wie im Anlegen-Dialog (sichere ganze Cent).
+    it('lehnt einen Betrag außerhalb sicherer ganzer Cent ab (#240)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit();
+        const amount = within(dialog).getByLabelText('Betrag (€)');
+
+        await user.clear(amount);
+        await user.type(amount, '10000000000000000');
+        await user.tab();
+
+        expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Buchung speichern'})).toBeDisabled();
+        expect(updateEaEntry).not.toHaveBeenCalled();
+    });
+
     it('blockiert den Save bei leerer Kategorie und bei leerer Belegnummer', async () => {
         const user = userEvent.setup();
         const dialog = renderEdit();
@@ -365,7 +380,7 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         expect(frame.tagName).toBe('IFRAME');
         expect(frame).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
         expect(within(section).getByText('Beleg auswählen')).toBeVisible();
-        expect(within(section).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'})).not.toBeChecked();
+        expect(within(section).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'})).not.toBeChecked();
     });
 
     it('zeigt Bildbelege als Bild statt als iframe', () => {
@@ -385,7 +400,7 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         renderDocuments([receiptDocument()]);
         const dialog = renderEdit();
 
-        const remove = within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'});
+        const remove = within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'});
         await user.click(remove);
         expect(remove).toBeChecked();
         // Die Auswahl ersetzt eine zuvor markierte Entfernung.
@@ -437,9 +452,9 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         renderDocuments([receiptDocument()]);
         const dialog = renderEdit();
 
-        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'}));
+        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'}));
         expect(within(dialog).getByTestId('ea-entry-receipt-section'))
-            .toHaveTextContent('Der aktuelle Beleg wird beim Speichern entfernt.');
+            .toHaveTextContent('Der aktuelle Beleg wird beim Speichern gelöscht.');
         expect(uploadEaDocument).not.toHaveBeenCalled();
 
         await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
@@ -474,13 +489,13 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
     });
 });
 
-/** #231: „Beleg entfernen“ löscht eine Datei und braucht eine Bestätigung. */
-describe('EaEntryEditDialog · Beleg entfernen bestätigen (#231)', () => {
+/** #231/#230: „Beleg löschen“ löscht eine Datei und braucht eine Bestätigung. */
+describe('EaEntryEditDialog · Beleg löschen bestätigen (#231)', () => {
     async function markForRemoval() {
         const user = userEvent.setup();
         renderDocuments([receiptDocument()]);
         const dialog = renderEdit();
-        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'}));
+        await user.click(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'}));
         return {user, dialog};
     }
 
@@ -490,9 +505,9 @@ describe('EaEntryEditDialog · Beleg entfernen bestätigen (#231)', () => {
         await user.click(within(dialog).getByRole('button', {name: 'Buchung speichern'}));
 
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
-            title: 'Beleg entfernen?',
+            title: 'Beleg löschen?',
             message: expect.stringContaining('alter-beleg.pdf'),
-            confirmText: 'Beleg entfernen',
+            confirmText: 'Beleg löschen',
             confirmColor: 'error',
         }));
         await waitFor(() => expect(deleteEaDocument).toHaveBeenCalledWith(42));
@@ -511,7 +526,7 @@ describe('EaEntryEditDialog · Beleg entfernen bestätigen (#231)', () => {
         expect(updateEaEntry).not.toHaveBeenCalled();
         expect(uploadEaDocument).not.toHaveBeenCalled();
         expect(revalidateEa).not.toHaveBeenCalled();
-        expect(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'})).toBeChecked();
+        expect(within(dialog).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'})).toBeChecked();
     });
 });
 

@@ -331,6 +331,20 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
+    // #240: 2026-04-31 ist kein Kalendertag, nur ein formal passendes Muster.
+    it('lehnt ein unmögliches Kalenderdatum ab (#240)', async () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const date = within(dialog).getByLabelText('Anschaffungsdatum');
+        fireEvent.change(date, {target: {value: '2026-04-31'}});
+        fireEvent.blur(date);
+
+        expect(await within(dialog).findByText('Bitte ein gültiges Anschaffungsdatum wählen')).toBeVisible();
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
     // #157: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete
     // Verwerfen-Aktionen mit demselben `onClose`. Jetzt trägt nur die Fußzeile
     // eine Beschriftung; die Ecke ist ein reines Icon (Name für Screenreader).

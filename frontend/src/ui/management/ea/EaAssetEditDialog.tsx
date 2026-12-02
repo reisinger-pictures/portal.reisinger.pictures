@@ -14,6 +14,7 @@ import {
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
 /**
@@ -26,8 +27,6 @@ const centsOrNull = (value: string): number | null => {
     const cents = parseGermanEuroCents(value);
     return cents !== null && cents > 0 ? cents : null;
 };
-
-const isIsoDate = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 /** Local calendar date as `YYYY-MM-DD`; a purchase date must not be after it. */
 const todayIso = (): string => {
@@ -49,10 +48,10 @@ const createSchema = () => {
         invoiceNo: z.string().min(1, t`Bitte die Rechnungsnummer angeben`),
         supplier: z.string().min(1, t`Bitte den Lieferanten angeben`),
         purchaseDate: z.string()
-            .refine(isIsoDate, t`Bitte ein gültiges Anschaffungsdatum wählen`)
+            .refine(isCalendarIsoDate, t`Bitte ein gültiges Anschaffungsdatum wählen`)
             // #121: EUE-058 answers a future acquisition date only after the
             // save; the form rejects it interactively.
-            .refine((value) => !isIsoDate(value) || value <= today,
+            .refine((value) => !isCalendarIsoDate(value) || value <= today,
                 t`Das Anschaffungsdatum darf nicht in der Zukunft liegen`),
         costEuro: z.string().refine((value) => centsOrNull(value) !== null,
             t`Bitte einen Betrag größer als null angeben`),

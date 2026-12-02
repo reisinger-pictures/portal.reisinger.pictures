@@ -283,7 +283,7 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             expect(updated?.amount_cents).toBe(10000);
         });
 
-    test('entfernt den Beleg im selben Speichervorgang wie die Buchung (#233)',
+    test('löscht den Beleg im selben Speichervorgang wie die Buchung (#233)',
         {tag: ['@feature:ea-entry-edit', '@regression']}, async ({page}) => {
             const headers = await login(page);
             const suffix = Date.now();
@@ -295,9 +295,9 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             await visibleEntry(main, receipt).getByRole('button', {name: 'Bearbeiten'}).click();
             const editDialog = main.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
             await expect(editDialog).toBeVisible();
-            await editDialog.getByRole('checkbox', {name: 'Aktuellen Beleg entfernen'}).check();
-            await expect(editDialog).toContainText('Der aktuelle Beleg wird beim Speichern entfernt.');
-            await editDialog.getByLabel('Beschreibung').fill('E2E Beleg entfernt');
+            await editDialog.getByRole('checkbox', {name: 'Aktuellen Beleg löschen'}).check();
+            await expect(editDialog).toContainText('Der aktuelle Beleg wird beim Speichern gelöscht.');
+            await editDialog.getByLabel('Beschreibung').fill('E2E Beleg gelöscht');
             await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
 
             // #231: removing a receipt deletes a stored file, so the save asks
@@ -306,7 +306,7 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             // `.modal-global` is the dialog box itself (role="dialog").
             const confirm = page.locator('.modal-global');
             await expect(confirm).toBeVisible();
-            await expect(confirm).toHaveAccessibleName('Beleg entfernen?');
+            await expect(confirm).toHaveAccessibleName('Beleg löschen?');
             await confirm.getByRole('button', {name: 'Abbrechen', exact: true}).click();
             await expect(confirm).toHaveCount(0);
             await expect(editDialog).toBeVisible();
@@ -314,8 +314,8 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
 
             await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
             await expect(confirm).toBeVisible();
-            await expect(confirm).toHaveAccessibleName('Beleg entfernen?');
-            await confirm.getByRole('button', {name: 'Beleg entfernen', exact: true}).click();
+            await expect(confirm).toHaveAccessibleName('Beleg löschen?');
+            await confirm.getByRole('button', {name: 'Beleg löschen', exact: true}).click();
             await expect(editDialog).toHaveCount(0);
 
             expect((await documents(page, headers)).some((document) => document.id === oldId)).toBe(false);
@@ -324,7 +324,7 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
                 entries: Array<{receipt_no: string | null; description: string | null}>;
             }).entries;
             expect(entries.some((entry) => entry.receipt_no === receipt
-                && entry.description === 'E2E Beleg entfernt')).toBe(true);
+                && entry.description === 'E2E Beleg gelöscht')).toBe(true);
         });
 
     /**

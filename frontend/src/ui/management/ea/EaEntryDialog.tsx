@@ -14,6 +14,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
@@ -58,18 +59,6 @@ export interface EaEntryDraft {
     draftKind?: 'sv';
 }
 
-/**
- * Mirrors the previous `Math.round(Number(value.replace(',', '.')) * 100)` plus
- * its guards. Negative cents are corrections (R-2026-005, A1-GUT) and pass
- * through unchanged; the backend stores the sign as part of the booking.
- */
-const amountCentsOrNull = (value: string): number | null => {
-    if (value.trim() === '') return null;
-    const amount = Number(value.replace(',', '.'));
-    if (!Number.isFinite(amount)) return null;
-    const cents = Math.round(amount * 100);
-    return Number.isFinite(cents) ? cents : null;
-};
 
 const isBusinessShare = (value: string): boolean => {
     if (value.trim() === '') return false;
@@ -78,18 +67,6 @@ const isBusinessShare = (value: string): boolean => {
 };
 
 /** #80: `YYYY-MM-DD` on a real calendar day — `2026-02-31` is rejected. */
-const isIsoDate = (value: string): boolean => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-    if (!match) return false;
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
-    const date = new Date(Date.UTC(year, month - 1, day));
-    return date.getUTCFullYear() === year
-        && date.getUTCMonth() === month - 1
-        && date.getUTCDate() === day;
-};
 
 /** Keeps the chosen day when the month changes; falls back to the 1st. */
 const dayFromDate = (value: string): string => {
@@ -112,11 +89,11 @@ const createEaEntrySchema = () => z.object({
         return value.trim() !== '' && Number.isInteger(month) && month >= 1 && month <= 12;
     }, t`Monat zwischen 1 und 12 wählen`),
     // #80: the exact booking day, validated as an ISO date.
-    date: z.string().refine(isIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
+    date: z.string().refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
     // D-107: die Kategorie ist der Pflicht-Name der Einnahmen-/Ausgabenart aus
     // dem Katalog; es gibt kein Freitext-Feld mehr.
     kindType: z.string().min(1, t`Bitte eine Kategorie auswählen`),
-    amountEuro: z.string().refine((value) => amountCentsOrNull(value) !== null,
+    amountEuro: z.string().refine((value) => euroTextToCents(value) !== null,
         t`Bitte einen gültigen Betrag in Euro angeben`),
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
@@ -271,7 +248,7 @@ export default function EaEntryDialog({
     };
 
     const changeDate = (value: string) => {
-        if (!isIsoDate(value)) return;
+        if (!isCalendarIsoDate(value)) return;
         setValue('month', String(Number(value.slice(5, 7))), {shouldValidate: true});
     };
 

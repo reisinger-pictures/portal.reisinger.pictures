@@ -168,7 +168,7 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
         const preview = row.getByRole('button', {name: 'Vorschau'});
         const open = row.getByRole('link', {name: 'Dokument öffnen'});
         const ocr = row.getByRole('button', {name: 'OCR-Hinweise'});
-        const remove = row.getByRole('button', {name: 'Entfernen'});
+        const remove = row.getByRole('button', {name: 'Löschen'});
         for (const action of [preview, open, ocr, remove]) {
             await action.scrollIntoViewIfNeeded();
             await expect(action).toBeVisible();

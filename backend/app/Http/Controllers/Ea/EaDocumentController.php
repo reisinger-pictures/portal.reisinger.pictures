@@ -823,7 +823,7 @@ class EaDocumentController extends Controller
         $entries = EaEntry::forCurrentBrand()
             ->whereIn('receipt_no', array_keys($wanted))
             ->orderBy('id')
-            ->get(['id', 'receipt_no', 'year', 'month', 'own_receipt_no']);
+            ->get(['id', 'receipt_no', 'year', 'month', 'own_receipt_no', 'business_amount_cents']);
 
         foreach ($entries as $entry) {
             $linked[(string) $entry->receipt_no][] = [
@@ -833,6 +833,9 @@ class EaDocumentController extends Controller
                 // #172: the linked booking's own reference, shown as its own
                 // column in the receipt list.
                 'own_receipt_no' => $entry->own_receipt_no,
+                // #260: the booking amount is the only known receipt amount
+                // when the receipt itself carries no total.
+                'business_amount_cents' => (int) $entry->business_amount_cents,
             ];
         }
 
@@ -908,6 +911,13 @@ class EaDocumentController extends Controller
             'total_cents' => $allocation['total_cents'],
             'allocated_cents' => $allocation['allocated_cents'],
             'remaining_cents' => $allocation['remaining_cents'],
+            // #260: the receipt's amount from the bookings that point at it
+            // (receipt_no match). Read-only fallback for the allocation column;
+            // the persisted total stays null so the split cap is unchanged.
+            'linked_total_cents' => array_sum(array_map(
+                static fn (array $entry): int => $entry['business_amount_cents'],
+                $linkedEntries,
+            )),
             'positions' => $allocation['positions'],
             'mime_type' => $document->mime_type,
             'size_bytes' => (int) $document->size_bytes,

@@ -282,6 +282,21 @@ describe('EaEntryDialog', () => {
         expect(createEaEntry).not.toHaveBeenCalled();
     });
 
+    // #240: der Anlegen-Dialog akzeptierte zu große (unsichere) Cent-Werte,
+    // der Bearbeiten-Dialog nicht. Beide nutzen jetzt dieselbe Grenze.
+    it('rejects an amount outside safe whole cents', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '10000000000000000');
+        await user.tab();
+
+        expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
+        expect(saveButton()).toBeDisabled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+    });
+
     it('rejects an unparseable amount and a fractional-share value', async () => {
         const user = userEvent.setup();
         renderDialog();

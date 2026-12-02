@@ -529,6 +529,23 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(createEaAsset).not.toHaveBeenCalled();
     });
 
+    // #240: die reine Formprüfung ließ 2026-02-31 durch; der Kalendertag wird
+    // jetzt geprüft, damit kein unmögliches Anschaffungsdatum den AfA-Monat steuert.
+    it('lehnt ein unmögliches Kalenderdatum ab (#240)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const date = within(dialog).getByLabelText('Anschaffungsdatum');
+        await fillIdentity(user);
+        fireEvent.change(date, {target: {value: '2026-02-31'}});
+        fireEvent.blur(date);
+
+        expect(await within(dialog).findByText('Bitte ein gültiges Anschaffungsdatum wählen')).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeDisabled();
+        expect(createEaAsset).not.toHaveBeenCalled();
+    });
+
     // D-128 (#151): Grund und Boden ist ein ausdrücklicher Sonderfall — keine
     // Nutzungsdauer, keine AfA-Kategorie, keine Projektion und kein Plan.
     it('legt Grund und Boden ohne Nutzungsdauer und ohne AfA-Kategorie an', async () => {

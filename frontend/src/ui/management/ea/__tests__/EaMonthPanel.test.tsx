@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiMutate } from '../../../../api';
 import { closeEaMonth, useEaMonth, type EaMonthData } from '../../../../logic/useEa';
@@ -135,6 +135,24 @@ describe('EaMonthPanel check pills', () => {
         const warn = screen.getByText('Prüfen');
         expect(warn).toHaveClass('badge', 'badge-warning');
         expect(warn).not.toHaveClass('badge-outline');
+    });
+
+    it('kennzeichnet den Hinweis zu einem OK als informativ (#255)', () => {
+        renderPanel({
+            ...monthData,
+            checks: [
+                {code: 'CHECK-OK', ok: true, message: 'E1A/E1B aufgeteilt', hint: 'Bitte E1B-Kennzahlen prüfen.'},
+                {code: 'CHECK-WARN', ok: false, message: 'Beleg fehlt', hint: 'Beleg ergänzen.'},
+            ],
+        });
+
+        const okItem = screen.getByText('E1A/E1B aufgeteilt').closest('li');
+        expect(okItem).not.toBeNull();
+        expect(within(okItem as HTMLElement).getByText('Hinweis (informativ):')).toBeVisible();
+
+        const warnItem = screen.getByText('Beleg fehlt').closest('li');
+        expect(warnItem).not.toBeNull();
+        expect(within(warnItem as HTMLElement).queryByText('Hinweis (informativ):')).not.toBeInTheDocument();
     });
 });
 

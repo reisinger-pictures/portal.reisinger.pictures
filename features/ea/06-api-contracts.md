@@ -165,8 +165,12 @@ Ausfüllhilfe je Kennzahl aus dem gepinnten Artefakt
 `artifacts/verification/e1a-ausfuellhilfe.md`, Abschnitt 3. Jede Zeile hat
 `kz`, `bezeichnung`, `hilfetext` und `portal_note` (`null` oder ein
 Portalseitiger Hinweis). Die Spalte „Zelle" aus der Quelle wird nicht
-ausgeliefert; die Texte sind reine Hilfe, keine zweite Regelquelle und werden
-nicht verändert. Für `kz=9225` ergänzt `portal_note` den Doppelzählungs-Hinweis
+ausgeliefert; die Texte sind reine Hilfe, keine zweite Regelquelle. Sie stammen
+unverändert aus dem gepinnten Artefakt (Cleanroom-Parität); nur die
+redaktionellen Korrekturen in `E1aHelpTexts::CORRECTIONS` ersetzen den
+angezeigten Text bei Tippfehlern und unbrauchbaren Doppeltexten — das Artefakt
+selbst bleibt unberührt (Issue #256: getrennte Texte für 9215/9217,
+„Vermöglich" → „Verpachtung", Hilfetexte für 9134/9135). Für `kz=9225` ergänzt `portal_note` den Doppelzählungs-Hinweis
 aus EUE-023/EUE-115. Ein ungültiges `kz` ist ein 422.
 
 `GET /ea/reference` ergänzt `kz_catalogue` mit `expense_codes` (27 diverse

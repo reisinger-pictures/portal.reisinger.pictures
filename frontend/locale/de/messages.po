@@ -819,8 +819,12 @@ msgid "Aktuelle Ziel-Galerie"
 msgstr "Aktuelle Ziel-Galerie"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Aktuellen Beleg entfernen"
-msgstr "Aktuellen Beleg entfernen"
+#~ msgid "Aktuellen Beleg entfernen"
+#~ msgstr "Aktuellen Beleg entfernen"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Aktuellen Beleg löschen"
+msgstr "Aktuellen Beleg löschen"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Aktueller Brand-Kontext: {portalName}"
@@ -1794,6 +1798,10 @@ msgstr "Beitreten & Fortfahren"
 msgid "Beleg"
 msgstr "Beleg"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Beleg — · nicht zugeordnet"
+msgstr "Beleg — · nicht zugeordnet"
+
 #. placeholder {0}: receiptNo !== null && receiptNo !== '' ? receiptNo : current.original_name
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Beleg {0}"
@@ -1824,8 +1832,12 @@ msgid "Beleg {receiptNo} ist auf {receiptCount} Buchungen verwendet."
 msgstr "Beleg {receiptNo} ist auf {receiptCount} Buchungen verwendet."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Beleg {total} · verteilt {allocated} · offen {remaining}"
-msgstr "Beleg {total} · verteilt {allocated} · offen {remaining}"
+#~ msgid "Beleg {total} · verteilt {allocated} · offen {remaining}"
+#~ msgstr "Beleg {total} · verteilt {allocated} · offen {remaining}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Beleg {totalLabel} · verteilt {allocated} · offen {remaining}"
+msgstr "Beleg {totalLabel} · verteilt {allocated} · offen {remaining}"
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Beleg / Typ"
@@ -1849,22 +1861,24 @@ msgid "Beleg einer Gruppe zuordnen"
 msgstr "Beleg einer Gruppe zuordnen"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Beleg entfernen"
-msgstr "Beleg entfernen"
+#~ msgid "Beleg entfernen"
+#~ msgstr "Beleg entfernen"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Beleg entfernen?"
-msgstr "Beleg entfernen?"
+#~ msgid "Beleg entfernen?"
+#~ msgstr "Beleg entfernen?"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg hochladen"
 msgstr "Beleg hochladen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Beleg löschen"
 msgstr "Beleg löschen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Beleg löschen?"
 msgstr "Beleg löschen?"
 
@@ -1901,8 +1915,12 @@ msgstr "Belegbetrag bitte als gültigen Eurobetrag angeben"
 #~ msgstr "Belegbetrag in Cent"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}"
-msgstr "Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}"
+#~ msgid "Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}"
+#~ msgstr "Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Belegbetrag: {totalLabel} · verteilt: {allocated} · offen: {remaining}"
+msgstr "Belegbetrag: {totalLabel} · verteilt: {allocated} · offen: {remaining}"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
@@ -3482,8 +3500,12 @@ msgid "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 msgstr "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Der aktuelle Beleg wird beim Speichern entfernt."
-msgstr "Der aktuelle Beleg wird beim Speichern entfernt."
+#~ msgid "Der aktuelle Beleg wird beim Speichern entfernt."
+#~ msgstr "Der aktuelle Beleg wird beim Speichern entfernt."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Der aktuelle Beleg wird beim Speichern gelöscht."
+msgstr "Der aktuelle Beleg wird beim Speichern gelöscht."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
@@ -4598,8 +4620,12 @@ msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die
 msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
-msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
+#~ msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
+#~ msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Löschen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
+msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Löschen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
@@ -4914,7 +4940,6 @@ msgstr "Endsteuer"
 #: src/ui/management/components/GalleryAccessModal.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-#: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/ModelRegistrationView.tsx
 msgid "Entfernen"
 msgstr "Entfernen"
@@ -6445,6 +6470,10 @@ msgid "Hin-/Rückfahrt: kein Tagesgeld."
 msgstr "Hin-/Rückfahrt: kein Tagesgeld."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
+msgid "Hinweis (informativ): "
+msgstr "Hinweis (informativ): "
+
+#: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Hinweis nicht verfügbar"
 msgstr "Hinweis nicht verfügbar"
 
@@ -7739,6 +7768,7 @@ msgstr "Lokal:"
 #: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
@@ -10641,8 +10671,12 @@ msgid "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre 
 msgstr "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
-msgstr "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
+msgid "Soll der Beleg {name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen."
+msgstr "Soll der Beleg {name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#~ msgid "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
+#~ msgstr "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."

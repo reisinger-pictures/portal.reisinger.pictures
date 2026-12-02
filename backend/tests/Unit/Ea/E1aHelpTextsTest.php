@@ -27,16 +27,40 @@ class E1aHelpTextsTest extends TestCase
     public function test_d39_and_d40_codes_and_verbatim_text_are_available(): void
     {
         $ergonomics = E1aHelpTexts::forCode('9216');
-        $workplace = E1aHelpTexts::forCode('9215');
 
         $this->assertNotNull($ergonomics);
         $this->assertSame('Ergonomisches Mobiliar', $ergonomics['bezeichnung']);
         $this->assertStringContainsString('höchstens 300 Euro', $ergonomics['hilfetext']);
+    }
 
-        $this->assertNotNull($workplace);
-        $this->assertSame('Arbeitsplatzpauschale', $workplace['bezeichnung']);
-        $this->assertStringContainsString('12.816 Euro (ändert sich jedes Jahr)', $workplace['hilfetext']);
-        $this->assertNotNull(E1aHelpTexts::forCode('9217'));
+    public function test_the_two_workplace_flat_rates_are_distinguishable_and_typo_free(): void
+    {
+        $small = E1aHelpTexts::forCode('9215');
+        $large = E1aHelpTexts::forCode('9217');
+
+        $this->assertNotNull($small);
+        $this->assertNotNull($large);
+        $this->assertNotSame($small['bezeichnung'], $large['bezeichnung']);
+        $this->assertNotSame($small['hilfetext'], $large['hilfetext']);
+        $this->assertStringContainsString('25 € pro Monat', $small['hilfetext']);
+        $this->assertStringContainsString('300 € im Jahr', $small['hilfetext']);
+        $this->assertStringContainsString('100 € pro Monat', $large['hilfetext']);
+        $this->assertStringContainsString('1.200 € im Jahr', $large['hilfetext']);
+        $this->assertStringContainsString('12.816 € betragen (ändert sich jedes Jahr', $large['hilfetext']);
+        $this->assertStringContainsString('Vermietung und Verpachtung', $large['hilfetext']);
+
+        foreach (E1aHelpTexts::all() as $row) {
+            $this->assertStringNotContainsString('Vermöglich', $row['hilfetext']);
+        }
+    }
+
+    public function test_the_depreciation_codes_have_help_texts(): void
+    {
+        foreach (['9134', '9135'] as $code) {
+            $row = E1aHelpTexts::forCode($code);
+            $this->assertNotNull($row);
+            $this->assertNotSame('', $row['hilfetext']);
+        }
     }
 
     public function test_unknown_code_has_no_help_text(): void

@@ -374,7 +374,18 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                                     <span className="font-medium">{check.message}</span>
                                 </div>
                                 {check.hint !== '' && (
-                                    <p className="text-sm opacity-80 mt-1">{withLamp(check.hint)}</p>
+                                    <p className="text-sm opacity-80 mt-1">
+                                        {/*
+                                         * #255: a green "OK" with a hint looked
+                                         * like an open check. The label makes
+                                         * the hint informational without
+                                         * weakening the status.
+                                         */}
+                                        {check.ok && (
+                                            <span className="font-medium"><Trans>Hinweis (informativ): </Trans></span>
+                                        )}
+                                        {withLamp(check.hint)}
+                                    </p>
                                 )}
                             </li>
                         ))}

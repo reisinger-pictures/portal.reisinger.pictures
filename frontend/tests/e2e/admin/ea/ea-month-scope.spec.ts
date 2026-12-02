@@ -148,4 +148,62 @@ test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', () => {
             await expect(rows.filter({hasText: inMonth})).toHaveCount(1);
             await expect(rows.filter({hasText: otherMonth})).toHaveCount(1);
         });
+
+    test('Prüfungen: ein OK mit Hinweis kennzeichnet den Hinweis als informativ (#255)',
+        {tag: ['@regression']}, async ({page}) => {
+            await login(page);
+            await new SidebarHelper(page).navigateTo('EA Rechnung');
+            await page.getByRole('tab', {name: 'Monat', exact: true}).click();
+
+            const main = page.getByRole('main');
+            await expect(main.getByRole('heading', {name: 'Monatsabschluss'}))
+                .toBeVisible({timeout: 30_000});
+            // Der leere, isolierte Monat besteht die E1A/E1B-Prüfung; der
+            // fachliche Hinweis darunter ist deshalb als informativ markiert
+            // und widerspricht dem grünen Status nicht.
+            const splitCheck = main.locator('li').filter({hasText: 'E1A/E1B aufgeteilt'}).first();
+            await expect(splitCheck.getByText('OK', {exact: true})).toBeVisible();
+            await expect(splitCheck.getByText('Hinweis (informativ):')).toBeVisible();
+        });
+
+    test('Aufteilung: Beleg ohne eigenen Betrag zeigt den Betrag der Buchung (#260)',
+        {tag: ['@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const run = `E2E-SCOPE-A-${Date.now()}`;
+            const linked = `${run}-B`;
+            const alone = `${run}-O`;
+            const created = await page.request.post('/api/management/ea/entries', {
+                headers,
+                data: {
+                    year: YEAR,
+                    month: SCOPE_MONTH,
+                    day: 2,
+                    direction: 'expense',
+                    kind_type: 'Software',
+                    category: 'Software',
+                    business_share: 50,
+                    amount_cents: 10000,
+                    receipt_no: linked,
+                    description: 'E2E Aufteilung',
+                },
+            });
+            expect(created.status(), await created.text()).toBe(201);
+            await uploadReceipt(page, headers, SCOPE_MONTH, linked);
+            await uploadReceipt(page, headers, SCOPE_MONTH, alone);
+
+            await new SidebarHelper(page).navigateTo('EA Rechnung');
+            await page.getByRole('tab', {name: 'Belege', exact: true}).click();
+            await selectMonth(page, SCOPE_MONTH);
+
+            const main = page.getByRole('main');
+            const rows = main.getByTestId('ea-documents-table').getByRole('row');
+            // Der Beleg trägt keinen eigenen Betrag; die verknüpfte Buchung
+            // liefert 50 % von 100,00 € = 50,00 €, der Rest bleibt offen.
+            await expect(rows.filter({hasText: linked}))
+                .toContainText('Beleg 50,00 € (aus Buchung) · verteilt 0,00 € · offen 50,00 €');
+            // Ohne Buchung und ohne Betrag ist der Beleg ausdrücklich nicht
+            // zugeordnet statt "verteilt 0,00 € · offen —".
+            await expect(rows.filter({hasText: alone}))
+                .toContainText('Beleg — · nicht zugeordnet');
+        });
 });

@@ -480,7 +480,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
     it('names the linked booking count and the consequence, and does not delete on the first click', async () => {
         const row = renderLinkedDocument();
 
-        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
 
         const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
         expect(dialog).toHaveTextContent('Dieser Beleg ist mit 2 Buchungen verknüpft.');
@@ -490,7 +490,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
 
     it('cancelling the dialog does not delete the document', async () => {
         const row = renderLinkedDocument();
-        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
 
         const dialog = screen.getByRole('dialog', {name: 'Beleg löschen?'});
         await userEvent.click(within(dialog).getByRole('button', {name: 'Abbrechen'}));
@@ -503,7 +503,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
     it('deletes only after confirmation and then revalidates the bookkeeping', async () => {
         vi.mocked(deleteEaDocument).mockResolvedValue(undefined);
         const row = renderLinkedDocument();
-        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
 
         await userEvent.click(within(screen.getByRole('dialog', {name: 'Beleg löschen?'}))
             .getByRole('button', {name: 'Beleg löschen'}));
@@ -523,7 +523,7 @@ describe('EaDocumentsPanel delete confirmation', () => {
             },
         }));
         const row = renderLinkedDocument();
-        await userEvent.click(within(row).getByRole('button', {name: 'Entfernen'}));
+        await userEvent.click(within(row).getByRole('button', {name: 'Löschen'}));
 
         await userEvent.click(within(screen.getByRole('dialog', {name: 'Beleg löschen?'}))
             .getByRole('button', {name: 'Beleg löschen'}));
@@ -582,6 +582,65 @@ describe('EaDocumentsPanel eigene Belegnummer (#172)', () => {
 
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
         expect(within(row).getByTestId('ea-document-own-receipt')).toHaveTextContent('—');
+    });
+});
+
+/**
+ * #260: the allocation column falls back to the booking amount when the
+ * receipt itself carries no total, and says "nicht zugeordnet" instead of
+ * "verteilt 0,00 € · offen —" when neither source knows an amount.
+ */
+describe('EaDocumentsPanel Aufteilung (#260)', () => {
+    it('zeigt den Betrag der verknüpften Buchung als Belegbetrag', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{
+                    ...linkedDocument,
+                    total_cents: null,
+                    linked_total_cents: 3885,
+                }],
+            }),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByTestId('ea-document-row-42');
+        expect(row).toHaveTextContent('Beleg 38,85 € (aus Buchung) · verteilt 0,00 € · offen 38,85 €');
+        expect(row).not.toHaveTextContent('nicht zugeordnet');
+    });
+
+    it('übernimmt den gespeicherten Belegbetrag ohne Buchungszusatz', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{
+                    ...linkedDocument,
+                    total_cents: 50000,
+                    allocated_cents: 30000,
+                    remaining_cents: 20000,
+                    linked_total_cents: 3885,
+                }],
+            }),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByTestId('ea-document-row-42');
+        expect(row).toHaveTextContent('Beleg 500,00 € · verteilt 300,00 € · offen 200,00 €');
+        expect(row).not.toHaveTextContent('aus Buchung');
+    });
+
+    it('kennzeichnet einen Beleg ohne Betrag als "nicht zugeordnet"', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{...unsignedDocument, linked_total_cents: 0}],
+            }),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByTestId('ea-document-row-42');
+        expect(row).toHaveTextContent('Beleg — · nicht zugeordnet');
+        expect(row).not.toHaveTextContent('verteilt 0,00 €');
     });
 });
 

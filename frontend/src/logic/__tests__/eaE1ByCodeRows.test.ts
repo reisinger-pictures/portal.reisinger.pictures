@@ -50,4 +50,23 @@ describe('e1ByCodeRows', () => {
     it('returns no rows without a payload', () => {
         expect(e1ByCodeRows(undefined)).toEqual([]);
     });
+
+    // #240: ein fehlerhafter Nachbar (String, null, fehlendes Objekt) darf die
+    // gültigen Kennzahlen derselben Gruppe nicht mitreißen und kein NaN erzeugen.
+    it('skips malformed entries without dropping the valid codes of the group', () => {
+        const rows = e1ByCodeRows({
+            E1A: {
+                '9040': {income_cents: 100},
+                '9050': '5000',
+                '9060': null,
+            },
+            E1B: {'9460': 700},
+        } as unknown as EaE1ByCode);
+
+        expect(rows).toEqual([
+            {code: '9040', group: 'E1A', income_cents: 100, expense_cents: 0, saldo_cents: 100},
+            {code: '9460', group: 'E1B', income_cents: null, expense_cents: null, saldo_cents: 700},
+        ]);
+        expect(rows.some((row) => Number.isNaN(row.saldo_cents))).toBe(false);
+    });
 });

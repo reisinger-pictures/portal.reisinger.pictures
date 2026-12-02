@@ -187,6 +187,31 @@ const positionSumCents = (positions: {amountCents: string}[]): number =>
         return amount !== null && amount > 0 ? sum + amount : sum;
     }, 0);
 
+/**
+ * #260: a receipt without its own total often still has a known amount — the
+ * booking that points at it (`linked_total_cents`). Without either, the row
+ * says "nicht zugeordnet" instead of the misleading "verteilt 0,00 € · offen —".
+ * The split cap stays the persisted total, so this is display only.
+ */
+const allocationView = (document: EaDocument): {
+    totalCents: number | null;
+    fromBooking: boolean;
+    allocatedCents: number;
+    remainingCents: number | null;
+} => {
+    const linked = document.linked_total_cents ?? 0;
+    const totalCents = document.total_cents !== null
+        ? document.total_cents
+        : linked > 0 ? linked : null;
+
+    return {
+        totalCents,
+        fromBooking: document.total_cents === null && totalCents !== null,
+        allocatedCents: document.allocated_cents,
+        remainingCents: totalCents === null ? null : totalCents - document.allocated_cents,
+    };
+};
+
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
 const createSplitSchema = (storedTotalCents: number | null) => z.object({
@@ -305,9 +330,11 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
     // #235: sorted render copy; the group list elsewhere keeps its API order.
     const sortedGroups = sortGerman(groups, (group) => group.name);
     const alreadySplit = doc.positions.length > 0;
-    const total = doc.total_cents === null ? '—' : cents(doc.total_cents);
-    const allocated = cents(doc.allocated_cents);
-    const remaining = doc.remaining_cents === null ? '—' : cents(doc.remaining_cents);
+    const allocation = allocationView(doc);
+    const total = allocation.totalCents === null ? '—' : cents(allocation.totalCents);
+    const totalLabel = allocation.fromBooking ? `${total} (aus Buchung)` : total;
+    const allocated = cents(allocation.allocatedCents);
+    const remaining = allocation.remainingCents === null ? '—' : cents(allocation.remainingCents);
 
     const onSplit = async (values: SplitFormValues) => {
         if (busy) return;
@@ -390,7 +417,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         <div className="space-y-2" data-testid={`ea-document-positions-${doc.id}`}>
             <h4 className="font-medium"><Trans>Positionen</Trans></h4>
             <p className="text-sm opacity-70">
-                <Trans>Belegbetrag: {total} · verteilt: {allocated} · offen: {remaining}</Trans>
+                <Trans>Belegbetrag: {totalLabel} · verteilt: {allocated} · offen: {remaining}</Trans>
             </p>
             {doc.positions.length === 0 ? (
                 <p className="text-sm opacity-70"><Trans>Noch keine Positionen erfasst.</Trans></p>
@@ -1004,9 +1031,11 @@ export default function EaDocumentsPanel({
                                 <tbody>
                                     {items.map((document) => {
                                         const name = document.original_name;
-                                        const total = document.total_cents === null ? '—' : cents(document.total_cents);
-                                        const allocated = cents(document.allocated_cents);
-                                        const remaining = document.remaining_cents === null ? '—' : cents(document.remaining_cents);
+                                        const allocation = allocationView(document);
+                                        const total = allocation.totalCents === null ? '—' : cents(allocation.totalCents);
+                                        const totalLabel = allocation.fromBooking ? `${total} (aus Buchung)` : total;
+                                        const allocated = cents(allocation.allocatedCents);
+                                        const remaining = allocation.remainingCents === null ? '—' : cents(allocation.remainingCents);
                                         const analysis = ocrAnalyses[document.id] ?? document.ocr;
 
                                         return (
@@ -1069,14 +1098,18 @@ export default function EaDocumentsPanel({
                                                         </button>
                                                         <button type="button" className="btn btn-ghost btn-xs"
                                                             onClick={() => requestDelete(document)}>
-                                                            <Trans>Entfernen</Trans>
+                                                            {/* #230: deleting the file is "Löschen", in
+                                                                the row and in the dialog. */}
+                                                            <Trans>Löschen</Trans>
                                                         </button>
                                                     </div>
                                                 </td>
                                                 <td>
                                                     <div className="flex flex-col items-start gap-1">
                                                         <span className="text-xs whitespace-nowrap opacity-70">
-                                                            <Trans>Beleg {total} · verteilt {allocated} · offen {remaining}</Trans>
+                                                            {allocation.totalCents === null
+                                                                ? <Trans>Beleg — · nicht zugeordnet</Trans>
+                                                                : <Trans>Beleg {totalLabel} · verteilt {allocated} · offen {remaining}</Trans>}
                                                         </span>
                                                         <button type="button" className="btn btn-ghost btn-xs"
                                                             onClick={() => setPositionsTargetId(document.id)}>

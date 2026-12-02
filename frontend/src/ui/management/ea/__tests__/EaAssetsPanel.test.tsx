@@ -1637,6 +1637,39 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(row).queryByText(/Restkosten/)).not.toBeInTheDocument();
     });
 
+    it('übernimmt ein Legacy-Gut ohne scope über is_nutzungseinlage ins private Verzeichnis (#240)', () => {
+        const legacy = {
+            ...asset({id: 1, name: 'Legacy-Kamera', scope: 'nutzungseinlage', is_nutzungseinlage: true}),
+            scope: undefined,
+        } as unknown as EaAsset;
+        setAssets(legacy);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        expect(screen.getByTestId('ea-assets-title')).toHaveTextContent('Nutzungseinlagen');
+        expect(desktopTable().getByText('Legacy-Kamera')).toBeVisible();
+    });
+
+    it('verwirft einen Anteilsentwurf beim Cockpit-Jahreswechsel (#240)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        const {rerender} = renderWithProviders(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const row = desktopTable().getByText('Kamera').closest('tr') as HTMLElement;
+        const input = within(row).getByTestId('ea-asset-share-input');
+        await user.clear(input);
+        await user.type(input, '60');
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('1 geändert');
+
+        // Ein Entwurf gehört zum sichtbaren Jahr; im neuen Jahr wäre er eine
+        // Änderung an einer nicht mehr gezeigten AfA-Zeile.
+        rerender(<EaAssetsPanel year={2027} scope="business"/>);
+
+        expect(screen.getByTestId('ea-share-changed-count')).toHaveTextContent('0 geändert');
+        expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
+    });
+
     it('nennt bei privaten Gruppenmitgliedern den Gruppenanteil statt eines offenen Eigenbelegs (#217)', () => {
         setAssets(asset({
             id: 1,

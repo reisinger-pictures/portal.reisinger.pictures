@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { sortGerman } from '../../../logic/sortGerman';
+import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { useUI } from '../../components/UIContext';
 import {
     deleteEaDocument, eaDocumentPreviewUrl, revalidateEa, updateEaEntry, uploadEaDocument,
@@ -19,18 +20,6 @@ interface Props {
     onClose: () => void;
 }
 
-/**
- * Euro-Text (deutsches Komma erlaubt) → ganze Cent; null ist ein Feldfehler.
- * Negative Cent sind Korrekturen (#105/#117) und bleiben gültig.
- */
-const amountCentsOrNull = (value: string): number | null => {
-    if (value.trim() === '') return null;
-    const amount = Number(value.replace(',', '.'));
-    if (!Number.isFinite(amount)) return null;
-    const centsValue = Math.round(amount * 100);
-    return Number.isSafeInteger(centsValue) ? centsValue : null;
-};
-
 const isBusinessShare = (value: string): boolean => {
     if (value.trim() === '') return false;
     const share = Number(value);
@@ -38,19 +27,6 @@ const isBusinessShare = (value: string): boolean => {
 };
 
 /** #80: `YYYY-MM-DD` on a real calendar day — `2026-02-31` is rejected. */
-const isIsoDate = (value: string): boolean => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-    if (!match) return false;
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
-    const date = new Date(Date.UTC(year, month - 1, day));
-    return date.getUTCFullYear() === year
-        && date.getUTCMonth() === month - 1
-        && date.getUTCDate() === day;
-};
-
 const pad = (value: number): string => String(value).padStart(2, '0');
 
 /** The entry's stored day as a valid date in its own month; a missing day is the 1st. */
@@ -64,7 +40,7 @@ const euroText = (centsValue: number): string => (centsValue / 100).toFixed(2).r
 // Factory called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
 const createEditSchema = () => z.object({
-    date: z.string().refine(isIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
+    date: z.string().refine(isCalendarIsoDate, t`Bitte ein gültiges Datum (JJJJ-MM-TT) angeben`),
     // D-107: die Kategorie ist der Pflicht-Name der Art aus dem Katalog.
     kindType: z.string().trim().min(1, t`Bitte eine Kategorie auswählen`),
     // EUE-036: the journal checks flag a missing category/description, so a
@@ -74,7 +50,7 @@ const createEditSchema = () => z.object({
         .max(190, t`Kategorie darf höchstens 190 Zeichen lang sein`),
     description: z.string().trim().min(1, t`Bitte eine Beschreibung angeben`)
         .max(190, t`Beschreibung darf höchstens 190 Zeichen lang sein`),
-    amountEuro: z.string().refine((value) => amountCentsOrNull(value) !== null,
+    amountEuro: z.string().refine((value) => euroTextToCents(value) !== null,
         t`Bitte einen gültigen Betrag angeben`),
     businessShare: z.string().refine(isBusinessShare,
         t`Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben`),
@@ -151,7 +127,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     // #233: Die Belegänderung gehört zum selben Speichern wie die Buchung.
-    // Erst beim Speichern werden Datei und/oder Entfernen wirksam.
+    // Erst beim Speichern werden Datei und/oder Löschen wirksam.
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
     const [removeReceipt, setRemoveReceipt] = useState(false);
     const receiptInputId = useId();
@@ -245,7 +221,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
 
     const submit = async (values: EditFormValues) => {
         if (isSaving) return;
-        const amountCents = amountCentsOrNull(values.amountEuro);
+        const amountCents = euroTextToCents(values.amountEuro);
         if (amountCents === null) return;
 
         // #231: removing a receipt deletes a stored file, not just a form value.
@@ -253,9 +229,9 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         if (removeReceipt && currentDocument !== null) {
             const name = currentDocument.original_name || currentDocument.receipt_no || t`Beleg`;
             const confirmed = await confirm({
-                title: t`Beleg entfernen?`,
-                message: t`Soll der Beleg ${name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht.`,
-                confirmText: t`Beleg entfernen`,
+                title: t`Beleg löschen?`,
+                message: t`Soll der Beleg ${name} dauerhaft gelöscht werden? Die Datei wird gelöscht und lässt sich nicht wiederherstellen.`,
+                confirmText: t`Beleg löschen`,
                 confirmColor: 'error',
             });
             if (!confirmed) return;
@@ -476,7 +452,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                     </p>
                                 ) : removeReceipt ? (
                                     <p className="text-sm mt-1" role="status">
-                                        <Trans>Der aktuelle Beleg wird beim Speichern entfernt.</Trans>
+                                        <Trans>Der aktuelle Beleg wird beim Speichern gelöscht.</Trans>
                                     </p>
                                 ) : (
                                     <div className="mt-2">
@@ -513,7 +489,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                             <input type="checkbox" className="checkbox checkbox-sm"
                                                    checked={removeReceipt}
                                                    onChange={(event) => toggleRemoveReceipt(event.target.checked)}/>
-                                            <span className="text-sm"><Trans>Aktuellen Beleg entfernen</Trans></span>
+                                            <span className="text-sm"><Trans>Aktuellen Beleg löschen</Trans></span>
                                         </label>
                                     )}
                                 </div>
@@ -523,7 +499,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                     </p>
                                 )}
                                 <p className="text-xs opacity-70 mt-2">
-                                    <Trans>Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern" wirksam.</Trans>
+                                    <Trans>Ein ausgewählter Beleg ersetzt den aktuellen; Löschen und Ersetzen werden erst mit „Buchung speichern" wirksam.</Trans>
                                 </p>
                             </section>
                         </div>

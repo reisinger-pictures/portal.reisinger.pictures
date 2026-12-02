@@ -540,12 +540,13 @@ export function e1ByCodeRows(source: EaE1ByCode | undefined): EaE1DisplayRow[] {
         }
 
         const group: 'E1A' | 'E1B' = key.trim().toUpperCase() === 'E1B' ? 'E1B' : 'E1A';
-        const additive = Object.values(value).every((entry) => isCodeAmounts(entry));
 
         for (const [rawCode, entry] of Object.entries(value)) {
             const {code} = groupAndCode(rawCode);
 
-            if (additive && isCodeAmounts(entry)) {
+            // #240: decided per entry. A malformed neighbour (string, null) is
+            // skipped without dropping the valid codes of the same group.
+            if (isCodeAmounts(entry)) {
                 const income = typeof entry.income_cents === 'number' ? entry.income_cents : 0;
                 const expense = typeof entry.expense_cents === 'number' ? entry.expense_cents : 0;
                 rows.push({code, group, income_cents: income, expense_cents: expense, saldo_cents: income - expense});
@@ -624,6 +625,12 @@ export interface EaDocument {
     total_cents: number | null;
     allocated_cents: number;
     remaining_cents: number | null;
+    /**
+     * #260: sum of the booking amounts that point at this receipt
+     * (`receipt_no` match). Read-only display fallback while `total_cents` is
+     * null; the persisted total and therefore the split cap stay unchanged.
+     */
+    linked_total_cents?: number;
     /** #59: one row per independently billed asset split from this receipt. */
     positions: EaDocumentPosition[];
     /** #183: the stored, brand-scoped OCR analysis; null until one ran. */
