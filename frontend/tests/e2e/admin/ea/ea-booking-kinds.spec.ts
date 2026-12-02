@@ -141,6 +141,10 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
 
             await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('7');
             await dialog.getByRole('button', { name: 'Schließen' }).click();
+            // Getippte Werte machen den Dialog „dirty": der gemeinsame Schutz
+            // aus #221/#239 fragt vor dem Verwerfen nach.
+            await page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' })
+                .getByRole('button', { name: 'Verwerfen' }).click();
             await expect(dialog).toHaveCount(0);
         });
 

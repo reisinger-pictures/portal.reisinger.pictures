@@ -126,6 +126,10 @@ test.describe('EAR sub-application', () => {
         await expect(projection.getByRole('cell', { name: '6.000,00 €' }).first()).toBeVisible();
         await expect(projection.getByTestId('ea-projection-completed')).toContainText('2035');
         await assetDialog.getByRole('button', { name: 'Schließen' }).click();
+        // Getippte Werte machen den Dialog „dirty": der gemeinsame Schutz aus
+        // #221/#239 fragt vor dem Verwerfen nach.
+        await page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' })
+            .getByRole('button', { name: 'Verwerfen' }).click();
         await expect(assetDialog).toHaveCount(0);
 
         await page.getByRole('banner').getByRole('link', { name: 'Zurück zum Portal' }).click();

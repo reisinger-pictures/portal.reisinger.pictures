@@ -90,6 +90,10 @@ test.describe('EA booking dialogs', () => {
         await expense.getByLabel('Belegnummer').fill('EIGENE-2026-01');
         await expect(expense.getByLabel('Belegnummer')).toHaveValue('EIGENE-2026-01');
         await expense.getByRole('button', { name: 'Schließen' }).click();
+        // Getippte Werte machen den Dialog „dirty": der gemeinsame Schutz aus
+        // #221/#239 fragt vor dem Verwerfen nach.
+        await page.getByRole('dialog', { name: 'Ungespeicherte Änderungen' })
+            .getByRole('button', { name: 'Verwerfen' }).click();
         await expect(expense).toHaveCount(0);
 
         await main.getByRole('button', { name: '+ Einnahme' }).click();
