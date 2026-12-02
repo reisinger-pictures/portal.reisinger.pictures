@@ -904,8 +904,17 @@ export default function EaDocumentsPanel({
                         </span>
                         <label className="flex items-center gap-2 text-sm cursor-pointer"
                             data-testid="ea-documents-scope-switch">
+                            {/*
+                             * Uncontrolled on purpose: the router commits the
+                             * URL in a transition, so a controlled toggle
+                             * would render the old `checked` value for one
+                             * frame and visually snap back. The key remounts
+                             * the input with the URL's value once the new
+                             * location lands.
+                             */}
                             <input type="checkbox" className="toggle toggle-sm toggle-primary"
-                                checked={isYearScope ?? false}
+                                key={isYearScope === true ? 'jahr' : 'monat'}
+                                defaultChecked={isYearScope ?? false}
                                 onChange={(event) => onScopeChange(event.target.checked)}/>
                             <span><Trans>Ganzes Jahr</Trans></span>
                         </label>

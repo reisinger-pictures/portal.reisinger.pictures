@@ -7,6 +7,7 @@ import { formatEuro } from '../../logic/formatCurrency';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
 import { usePermissions } from '../../logic/usePermissions';
+import { useUI } from '../components/UIContext';
 import {
     EUR_MONTHS as MONTHS,
     eaPdfAssetsUrl,
@@ -258,6 +259,9 @@ function EaSettingsForm({settings, lastPinnedYear, onSaved}: {
 /** A 422 of the month PDF names the missing receipts; anything else degrades to a fallback. */
 interface MonthPdfFailure {
     message: string;
+    /** #274: every receipt number delivered by the server, in server order. */
+    missingReceipts: string[];
+    /** Only used when the server sent a count without receipt numbers. */
     missingCount: number | null;
 }
 
@@ -266,8 +270,9 @@ const isRecordValue = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Reads the delivered JSON body (`message`/`error` plus `missing_receipts`
- * or `count`) through a narrow check. A 422 shows the missing receipts, any
- * other error keeps a German fallback instead of a raw server body.
+ * or `count`) through a narrow check. A 422 shows every missing receipt
+ * number (the count remains a fallback), any other error keeps a German
+ * fallback instead of a raw server body.
  */
 const monthPdfFailure = (cause: unknown, fallback: string): MonthPdfFailure => {
     if (cause instanceof Error) {
@@ -276,22 +281,29 @@ const monthPdfFailure = (cause: unknown, fallback: string): MonthPdfFailure => {
             const message = typeof info.message === 'string' && info.message.trim() !== ''
                 ? info.message
                 : (typeof info.error === 'string' && info.error.trim() !== '' ? info.error : null);
-            const missingCount = Array.isArray(info.missing_receipts)
-                ? info.missing_receipts.length
+            const missingReceipts = Array.isArray(info.missing_receipts)
+                ? info.missing_receipts.filter((value): value is string =>
+                    typeof value === 'string' && value.trim() !== '')
+                : [];
+            const missingCount = missingReceipts.length > 0
+                ? missingReceipts.length
                 : (typeof info.count === 'number' ? info.count : null);
-            if (message !== null) return {message, missingCount};
+            if (message !== null) return {message, missingReceipts, missingCount};
         }
-        if (cause.message.trim() !== '') return {message: cause.message, missingCount: null};
+        if (cause.message.trim() !== '') {
+            return {message: cause.message, missingReceipts: [], missingCount: null};
+        }
     }
-    return {message: fallback, missingCount: null};
+    return {message: fallback, missingReceipts: [], missingCount: null};
 };
 
 /**
  * Portal #91: the month report needs a complete receipt situation. The PDF is
- * fetched as a blob so a 422 becomes a visible German message with the number
- * of missing receipts instead of the browser showing a raw JSON page.
+ * fetched as a blob so a 422 becomes a visible German message naming the
+ * missing receipts instead of the browser showing a raw JSON page.
  */
-function EaMonthPdfButton({year, month}: {year: number; month: number}) {
+export function EaMonthPdfButton({year, month}: {year: number; month: number}) {
+    const {showToast} = useUI();
     const [isDownloading, setIsDownloading] = useState(false);
     const [failure, setFailure] = useState<MonthPdfFailure | null>(null);
 
@@ -312,6 +324,7 @@ function EaMonthPdfButton({year, month}: {year: number; month: number}) {
             } finally {
                 URL.revokeObjectURL(objectUrl);
             }
+            showToast('success', t`Monatsbericht heruntergeladen.`);
         } catch (cause) {
             setFailure(monthPdfFailure(
                 cause,
@@ -322,20 +335,29 @@ function EaMonthPdfButton({year, month}: {year: number; month: number}) {
         }
     };
 
+    const missingReceiptsText = failure?.missingReceipts.join(', ') ?? '';
     const missingCount = failure?.missingCount ?? null;
 
     return (
         <div className="flex flex-col items-end gap-2">
             <button type="button" className="btn btn-outline btn-sm" onClick={() => void download()}
+                title={t`Der Monatsbericht benötigt eine vollständige Beleglage.`}
                 disabled={isDownloading}>
                 <Trans>PDF herunterladen</Trans>
             </button>
+            <p className="text-right text-xs opacity-70">
+                <Trans>Der Monatsbericht benötigt eine vollständige Beleglage.</Trans>
+            </p>
             {failure && (
                 <div className="alert alert-warning text-sm" role="alert">
                     <span>{failure.message}</span>
-                    {missingCount !== null && missingCount > 0 && (
+                    {missingReceiptsText !== '' ? (
+                        <span className="break-words">
+                            <Trans>Fehlende Belege: {missingReceiptsText}</Trans>
+                        </span>
+                    ) : missingCount !== null && missingCount > 0 ? (
                         <span><Trans>Fehlende Belege: {missingCount}</Trans></span>
-                    )}
+                    ) : null}
                 </div>
             )}
         </div>
@@ -491,10 +513,15 @@ export default function ManagementEaView() {
         // `bereich` bleibt dadurch erhalten. Unter MemoryRouter ist sie leer
         // und `previous` aus dem Router bleibt maßgeblich.
         setSearchParams((previous) => {
-            const liveBereich = typeof window === 'undefined'
+            const liveSearch = typeof window === 'undefined' ? '' : window.location.search;
+            const liveBereich = liveSearch === ''
                 ? null
-                : new URLSearchParams(window.location.search).get('bereich');
-            return normalizedEaSearch(previous, year, month, liveBereich);
+                : new URLSearchParams(liveSearch).get('bereich');
+            // Write onto the live address, not the render snapshot: a scope
+            // toggle (`zeitraum=jahr`) may have landed after this render and
+            // must survive the normalisation.
+            const base = liveSearch === '' ? previous : new URLSearchParams(liveSearch);
+            return normalizedEaSearch(base, year, month, liveBereich);
         }, {replace: true});
     }, [isUrlStateReady, searchParams, tab, year, month, setSearchParams]);
 
@@ -559,7 +586,12 @@ export default function ManagementEaView() {
     const scopeLabel = isYearScope ? t`Jahr ${year}` : `${MONTHS[month - 1]} ${year}`;
     const toggleYearScope = (isYear: boolean) => {
         setSearchParams((previous) => {
-            const next = new URLSearchParams(previous);
+            // The live address is the base: React Router hands the updater the
+            // snapshot of the render that created the setter, and a tab or
+            // month change may have landed in between. Reading the address
+            // keeps `bereich`/`monat` and never drops a sibling parameter.
+            const live = typeof window === 'undefined' ? '' : window.location.search;
+            const next = new URLSearchParams(live === '' ? previous : live);
             if (isYear) next.set('zeitraum', 'jahr');
             else next.delete('zeitraum');
             return next;

@@ -6,6 +6,7 @@ namespace App\Services\Ea;
 
 use App\Ea\Domain\E1Statement;
 use App\Ea\Domain\JournalRules;
+use App\Ea\Reference\EaYear;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
@@ -20,7 +21,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 final class EaPdfService
 {
     /**
-     * @param  array<string, mixed>  $statement  Ergebnis von MonthStatement::build()
+     * @param  array<string, mixed>  $statement  Ergebnis von MonthStatement::build(), ergänzt um `receipt_documents`
      */
     public function monthly(array $statement): string
     {
@@ -31,6 +32,7 @@ final class EaPdfService
         $e1 = is_array($statement['e1_by_code'] ?? null) ? $statement['e1_by_code'] : [];
         $vat = is_array($statement['vat'] ?? null) ? $statement['vat'] : [];
         $incomeTax = is_array($statement['income_tax'] ?? null) ? $statement['income_tax'] : [];
+        $documents = is_array($statement['receipt_documents'] ?? null) ? $statement['receipt_documents'] : [];
         // #137: derselbe Gewinn wie in der Domäne; ein Teil-Statement ohne
         // `income_tax` fällt auf die Summenfelder zurück.
         $profitCents = (int) ($incomeTax['profit_cents'] ?? (
@@ -54,9 +56,11 @@ final class EaPdfService
                 .'<td>'.$this->text($line['day'] ?? '').'</td>'
                 .'<td>'.$this->text($line['description'] ?? '').'</td>'
                 .'<td>'.$this->euro((int) ($line['amount_cents'] ?? 0)).'</td>'
+                .'<td>'.$this->text(trim((string) ($line['receipt_no'] ?? ''))).'</td>'
                 .'</tr>';
         }
 
+        $documentRows = $this->receiptDirectoryRows($documents);
         $codes = '';
 
         foreach (['E1A', 'E1B'] as $group) {
@@ -66,9 +70,15 @@ final class EaPdfService
             }
         }
 
+        $ruleNotice = EaYear::effective($year) === $year
+            ? ''
+            : '<p>Regelbasis: '.$this->text(EaYear::effective($year))
+                .' (für '.$this->text($year).' ist keine eigene Regelbasis gepflegt).</p>';
+
         $html = $this->document('Monatsbericht '.$month.'/'.$year,
             '<h1>Monatsbericht</h1>'
             .'<p>Zeitraum: '.$this->text($month).'/'.$this->text($year).'</p>'
+            .$ruleNotice
             .$this->table(['Kennzahl', 'Wert'], [
                 '<tr><td>Betriebliche Einnahmen</td><td>'.$this->euro((int) ($totals['income_cents'] ?? 0)).'</td></tr>'
                 .'<tr><td>Betriebliche Ausgaben</td><td>'.$this->euro((int) ($totals['expense_cents'] ?? 0)).'</td></tr>'
@@ -81,7 +91,12 @@ final class EaPdfService
                 .'<tr><td>Stunden</td><td>'.$this->text($totals['hours_minutes'] ?? 0).'</td></tr>',
             ])
             .'<h2>Buchungen</h2>'
-            .$this->table(['Art', 'Tag', 'Beschreibung', 'Betrag'], $rows)
+            .($rows === '' ? '<p>Keine Buchungen im Zeitraum.</p>' : '')
+            .$this->table(['Art', 'Tag', 'Beschreibung', 'Betrag', 'Beleg'], $rows)
+            .'<h2>Belege</h2>'
+            .($documentRows === [] ? '<p>Keine Belege im Zeitraum.</p>' : '')
+            .$this->table(['Belegnummer', 'Dateiname'], $documentRows)
+            .'<p>Das Verzeichnis ersetzt nicht die Aufbewahrung der Belege (§ 11 Abs. 2 UStG / § 132 BAO).</p>'
             .'<h2>Kennzahlen</h2>'
             .$this->table(['Gruppe', 'Kennzahl', 'Betrag'], $codes)
             .$this->vatSection($vat)
@@ -94,7 +109,7 @@ final class EaPdfService
      * Jahresbericht: dieselben Kennzahlen wie im Monatsbericht, ergänzt um
      * Monatsübersicht, alle Buchungszeilen des Jahres, E1- und USt-Kennzahlen.
      *
-     * @param  array<string, mixed>  $statement  Ergebnis von EaDocumentController::yearStatement()
+     * @param  array<string, mixed>  $statement  Ergebnis von EaYearStatementService::build()
      */
     public function annual(int $year, array $statement): string
     {
@@ -148,9 +163,15 @@ final class EaPdfService
             }
         }
 
+        $ruleNotice = EaYear::effective($year) === $year
+            ? ''
+            : '<p>Regelbasis: '.$this->text(EaYear::effective($year))
+                .' (für '.$this->text($year).' ist keine eigene Regelbasis gepflegt).</p>';
+
         $html = $this->document('Jahresbericht '.$year,
             '<h1>Jahresbericht</h1>'
             .'<p>Jahr: '.$this->text($year).'</p>'
+            .$ruleNotice
             .$this->table(['Kennzahl', 'Wert'], [
                 '<tr><td>Betriebliche Einnahmen</td><td>'.$this->euro((int) ($totals['income_cents'] ?? 0)).'</td></tr>'
                 .'<tr><td>Betriebliche Ausgaben</td><td>'.$this->euro((int) ($totals['expense_cents'] ?? 0)).'</td></tr>'
@@ -166,6 +187,7 @@ final class EaPdfService
             .'<h2>Monatsübersicht</h2>'
             .$this->table(['Monat', 'Einnahmen', 'Ausgaben', 'Gewinn', 'Buchungen'], $monthRows)
             .'<h2>Buchungen</h2>'
+            .($rows === '' ? '<p>Keine Buchungen im Zeitraum.</p>' : '')
             .$this->table(['Monat', 'Art', 'Tag', 'Beschreibung', 'Betrag'], $rows)
             .'<h2>Kennzahlen</h2>'
             .$this->table(['Gruppe', 'Kennzahl', 'Betrag'], $codes)
@@ -248,6 +270,45 @@ final class EaPdfService
         );
 
         return $this->render($html);
+    }
+
+    /**
+     * #269: Belegverzeichnis des Monats. Die Reihenfolge wird auch hier
+     * erzwungen, damit die PDF-Ausgabe unabhängig von der Reihenfolge des
+     * übergebenen Arrays nach Belegnummer und dann Dateiname sortiert ist.
+     *
+     * @param  array<mixed>  $documents
+     * @return list<string>
+     */
+    private function receiptDirectoryRows(array $documents): array
+    {
+        $rows = [];
+
+        foreach ($documents as $document) {
+            if (! is_array($document)) {
+                continue;
+            }
+
+            $number = trim((string) ($document['receipt_no'] ?? ''));
+            if ($number === '') {
+                continue;
+            }
+
+            $rows[] = ['receipt_no' => $number, 'original_name' => (string) ($document['original_name'] ?? '')];
+        }
+
+        usort($rows, static function (array $left, array $right): int {
+            $byNumber = strcmp($left['receipt_no'], $right['receipt_no']);
+
+            return $byNumber !== 0
+                ? $byNumber
+                : strcmp($left['original_name'], $right['original_name']);
+        });
+
+        return array_map(fn (array $row): string => '<tr>'
+            .'<td>'.$this->text($row['receipt_no']).'</td>'
+            .'<td>'.$this->text($row['original_name']).'</td>'
+            .'</tr>', $rows);
     }
 
     /**

@@ -39,6 +39,16 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 
+    it('links the annual overview PDF with the selected year (#270)', () => {
+        vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+
+        renderWithProviders(<EaAnalyticsPanel year={2027}/>);
+
+        const link = screen.getByRole('link', {name: 'Jahresübersicht als PDF'});
+        expect(link).toHaveAttribute('href', '/api/management/ea/pdf/annual?year=2027');
+        expect(link).toHaveClass('btn', 'btn-outline', 'btn-sm');
+    });
+
     it('renders the months table once at least one month has a non-zero value', () => {
         const monthWithValues = zeroMonths.map((month, index) =>
             index === 4 ? {...month, income_cents: 12500, profit_cents: 10000} : month,

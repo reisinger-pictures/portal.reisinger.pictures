@@ -568,15 +568,28 @@ Endpunkts. Siehe
   `POST /ea/month/reopen` öffnet den Monat mit `month_reopened`-Audit wieder
   ([D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)).
   Beide Endpunkte liegen außerhalb des Schreib-Guards.
-- `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF. `#91`: dieselbe
+- `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF, ausgeliefert als
+  `attachment`. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;
-  unvollständige Monate → 422. `eigenbeleg`, `assets` und `ausfuellhilfe` sind
-  nicht betroffen. Dieselbe Prüfung gilt für `POST /ea/documents/corrections`
+  unvollständige Monate → 422 mit `missing_receipts` (alle Nummern) und
+  `count`. `eigenbeleg`, `assets` und `ausfuellhilfe` sind
+  nicht betroffen und bleiben `inline`. Dieselbe Prüfung gilt für `POST /ea/documents/corrections`
   mit `kind = "monthly"`: ein unvollständiger Monat erzeugt kein (und damit
   kein später signierbares) Monats-PDF. **Validierungsfehler antworten immer
   mit `422 application/json`** (`{message, errors}`), unabhängig vom
   `Accept`-Header — nie mit einem 302 zum SPA ([Issue #272](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/272)).
   Der Client lehnt außerdem eine 2xx-Antwort ab, die kein PDF ist.
+  Das PDF trägt je Buchungszeile die Belegnummer und ein Verzeichnis
+  `Belegnummer | Dateiname` aller Monatsbelege mit Belegnummer (ohne deren
+  Einzeldateien einzubetten), ergänzt um den Aufbewahrungshinweis (§ 11 Abs. 2
+  UStG / § 132 BAO) ([Issue #269](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/269)).
+  Für Buchungsjahre ohne eigene gepinnte Regelbasis (2027 und später) nennt
+  das PDF sichtbar `Regelbasis: <Jahr>`; ein leeres PDF sagt zusätzlich
+  `Keine Buchungen im Zeitraum.` ([Issue #273](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/273)).
+- `GET /ea/pdf/annual?year=` — Jahresübersicht als PDF (`attachment`), erzeugt
+  aus demselben `EaYearStatementService` wie das Berichtigungs-PDF. Es entsteht
+  **keine** Dokumentzeile und keine Signatur; der Download ist der reguläre,
+  von der Berichtigung getrennte Weg ([Issue #270](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/270)).
 - `POST /ea/documents/{id}/signed` — die signierte Fassung ist unveränderlich.
   Ist bereits eine Fassung vorhanden (`signed_at`, `signed_storage_path` oder
   `signed_sha256` gesetzt), antwortet der Endpunkt mit `409` und den deutschen

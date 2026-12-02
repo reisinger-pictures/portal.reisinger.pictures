@@ -949,7 +949,7 @@ describe('EaEntriesPanel Monats- und Jahresumfang (#264)', () => {
         expect(within(sectionTable('income')).getByText('Juni')).toBeVisible();
     });
 
-    it('bietet je Liste einen beschrifteten „Ganzes Jahr“-Schalter und meldet den Wechsel', async () => {
+    it('bietet einen beschrifteten „Ganzes Jahr“-Schalter und meldet den Wechsel', async () => {
         const onScopeChange = vi.fn();
         renderScoped(scopedData, 'September 2026', false, onScopeChange);
 
@@ -957,5 +957,18 @@ describe('EaEntriesPanel Monats- und Jahresumfang (#264)', () => {
         expect(toggle).not.toBeChecked();
         await userEvent.click(toggle);
         expect(onScopeChange).toHaveBeenCalledWith(true);
+    });
+
+    it('springt nicht zurück, während der Router die neue Adresse noch nicht geliefert hat (#264)', async () => {
+        const onScopeChange = vi.fn();
+        renderScoped(scopedData, 'September 2026', false, onScopeChange);
+
+        const toggle = screen.getByRole('checkbox', {name: 'Ganzes Jahr'});
+        await userEvent.click(toggle);
+
+        // The router commits `zeitraum=jahr` in a transition; until it lands the
+        // prop is still `false`. A controlled input would undo the click here.
+        expect(onScopeChange).toHaveBeenCalledWith(true);
+        expect(toggle).toBeChecked();
     });
 });

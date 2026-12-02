@@ -3675,6 +3675,10 @@ msgid "Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise 
 msgstr "Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut."
 
 #: src/ui/management/ManagementEaView.tsx
+msgid "Der Monatsbericht benötigt eine vollständige Beleglage."
+msgstr "Der Monatsbericht benötigt eine vollständige Beleglage."
+
+#: src/ui/management/ManagementEaView.tsx
 msgid "Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen."
 msgstr "Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen."
 
@@ -5235,6 +5239,10 @@ msgstr "Fehlende Belege: {missingCount}"
 msgid "Fehlende Belege: {missingList}"
 msgstr "Fehlende Belege: {missingList}"
 
+#: src/ui/management/ManagementEaView.tsx
+msgid "Fehlende Belege: {missingReceiptsText}"
+msgstr "Fehlende Belege: {missingReceiptsText}"
+
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Fehler"
 msgstr "Fehler"
@@ -6726,6 +6734,10 @@ msgstr "Jahresbericht"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Jahresdokumente haben keinen Monat."
 msgstr "Jahresdokumente haben keinen Monat."
+
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Jahresübersicht als PDF"
+msgstr "Jahresübersicht als PDF"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Jede Buchung wird in 5-%-Schritten zwischen privat und betrieblich aufgeteilt."
@@ -8224,6 +8236,10 @@ msgstr "Monatsabschluss öffnen"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Monatsbericht"
 msgstr "Monatsbericht"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Monatsbericht heruntergeladen."
+msgstr "Monatsbericht heruntergeladen."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Monatsdaten nicht verfügbar"

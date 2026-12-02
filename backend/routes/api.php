@@ -420,6 +420,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/payment-reconciliation', [EaAnalyticsController::class, 'paymentReconciliation'])->name('api.management.ea.payment-reconciliation');
     Route::get('/management/ea/pdf/ausfuellhilfe', [EaPdfController::class, 'ausfuellhilfe'])->name('api.management.ea.pdf.ausfuellhilfe');
     Route::get('/management/ea/pdf/month', [EaPdfController::class, 'monthly'])->name('api.management.ea.pdf.month');
+    Route::get('/management/ea/pdf/annual', [EaPdfController::class, 'annual'])->name('api.management.ea.pdf.annual');
     Route::get('/management/ea/pdf/eigenbeleg', [EaPdfController::class, 'eigenbeleg'])->name('api.management.ea.pdf.eigenbeleg');
     Route::get('/management/ea/pdf/assets', [EaPdfController::class, 'assets'])->name('api.management.ea.pdf.assets');
     // R-01: Billing-/Impressum-Konfiguration ist ein Super-Admin-Anliegen (s. isImpressumMissing-

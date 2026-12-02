@@ -1243,6 +1243,11 @@ export function eaPdfMonthUrl(year: number, month: number): string {
     return `/api/management/ea/pdf/month?year=${year}&month=${month}`;
 }
 
+/** #270: the annual overview is a plain authenticated link, not a correction document. */
+export function eaPdfAnnualUrl(year: number): string {
+    return `/api/management/ea/pdf/annual?year=${year}`;
+}
+
 export function eaPdfEigenbelegUrl(
     year: number,
     month: number,

@@ -10,6 +10,7 @@ use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaTravelTrip;
+use App\Services\Ea\EaYearStatementService;
 use App\Support\BrandRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
@@ -102,6 +103,14 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringNotContainsString('FOREIGN_TRAVEL_XYZ', $text);
         $this->assertStringNotContainsString('FOREIGN_MONTHLY_XYZ', $text);
 
+        // #269: Buchungstabelle mit Belegspalte und Belegverzeichnis.
+        $this->assertStringContainsString('Beleg', $text);
+        $this->assertStringContainsString('Belegnummer', $text);
+        $this->assertStringContainsString('Dateiname', $text);
+        $this->assertStringContainsString('R-MONTHLY', $text);
+        $this->assertStringContainsString('monatlich.pdf', $text);
+        $this->assertStringContainsString('reise.pdf', $text);
+
         // Monatsansicht und PDF teilen MonthStatement als Quelle: die Reise
         // erscheint auch im JSON-Vertrag, und zwar betrieblich in Cent.
         $month = $this->withHeaders($this->bearer($token))
@@ -145,11 +154,10 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         ]);
 
         $controller = app(EaDocumentController::class);
-        $yearStatement = new ReflectionMethod(EaDocumentController::class, 'yearStatement');
         $monthStatement = new ReflectionMethod(EaDocumentController::class, 'monthStatement');
 
         /** @var array<string, mixed> $annual */
-        $annual = $yearStatement->invoke($controller, 2026);
+        $annual = app(EaYearStatementService::class)->build(2026);
         $annualTravelCents = (int) ($annual['totals']['travel_cents'] ?? 0);
 
         $monthlySumCents = 0;
@@ -217,6 +225,99 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('Anlagenverzeichnis', $text);
         $this->assertStringContainsString('OWN_ASSET_XYZ', $text);
         $this->assertStringNotContainsString('FOREIGN_ASSET_XYZ', $text);
+    }
+
+    /** #269: Belegverzeichnis ist sortiert und bleibt auf die eigene Marke beschränkt. */
+    public function test_monthly_receipt_directory_is_sorted_and_brand_scoped(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        foreach ([
+            ['R-2', 'zweiter.pdf'],
+            ['R-1', 'z.pdf'],
+            ['R-1', 'a.pdf'],
+            [null, 'ohne-nummer.pdf'],
+        ] as [$number, $name]) {
+            EaDocument::create([
+                'brand' => $brand, 'year' => 2026, 'month' => 5, 'receipt_no' => $number,
+                'original_name' => $name, 'storage_path' => 'ea/'.$brand.'/'.$name,
+                'mime_type' => 'application/pdf', 'size_bytes' => 10, 'sha256' => hash('sha256', $name),
+                'status' => 'uploaded',
+            ]);
+        }
+
+        EaDocument::create([
+            'brand' => self::OTHER_BRAND, 'year' => 2026, 'month' => 5, 'receipt_no' => 'R-0',
+            'original_name' => 'fremd.pdf', 'storage_path' => 'ea/srp/fremd.pdf',
+            'mime_type' => 'application/pdf', 'size_bytes' => 10, 'sha256' => str_repeat('d', 64),
+            'status' => 'uploaded',
+        ]);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->get('/api/management/ea/pdf/month?year=2026&month=5')
+            ->assertOk();
+        $text = $this->pdfText((string) $response->getContent());
+
+        $this->assertStringContainsString('a.pdf', $text);
+        $this->assertStringContainsString('z.pdf', $text);
+        $this->assertStringContainsString('zweiter.pdf', $text);
+        $this->assertLessThan(strpos($text, 'z.pdf'), strpos($text, 'a.pdf'));
+        $this->assertLessThan(strpos($text, 'zweiter.pdf'), strpos($text, 'z.pdf'));
+        $this->assertStringNotContainsString('fremd.pdf', $text);
+        $this->assertStringNotContainsString('ohne-nummer.pdf', $text);
+        $this->assertStringContainsString('Aufbewahrung der Belege', $text);
+    }
+
+    /** #269: ein leeres Verzeichnis wird nicht als Belegnachweis ausgegeben. */
+    public function test_monthly_pdf_without_bookings_or_documents_says_so(): void
+    {
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->get('/api/management/ea/pdf/month?year=2026&month=1')
+            ->assertOk();
+        $text = $this->pdfText((string) $response->getContent());
+
+        $this->assertStringContainsString('Keine Buchungen im Zeitraum.', $text);
+        $this->assertStringContainsString('Keine Belege im Zeitraum.', $text);
+    }
+
+    /** #273: spätere Buchungsjahre rechnen auf der Regelbasis 2026, ohne 422. */
+    public static function ruleYears(): array
+    {
+        return [
+            'next year' => [2027, true],
+            'far future' => [2999, true],
+            'pinned year' => [2026, false],
+        ];
+    }
+
+    #[DataProvider('ruleYears')]
+    public function test_monthly_pdf_names_the_fallback_rule_year(int $year, bool $expectNotice): void
+    {
+        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+            ->get('/api/management/ea/pdf/month?year='.$year.'&month=1')
+            ->assertOk();
+        $text = $this->pdfText((string) $response->getContent());
+
+        $this->assertSame($expectNotice, str_contains($text, 'Regelbasis: 2026'));
+    }
+
+    /** #271: nur der Monatsbericht ist ein Download. */
+    public function test_monthly_pdf_is_an_attachment_and_other_pdfs_stay_inline(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+
+        $monthly = $this->withHeaders($headers)->get('/api/management/ea/pdf/month?year=2026&month=1')->assertOk();
+        $this->assertStringStartsWith('attachment; filename="Monatsbericht-2026-1.pdf"', (string) $monthly->headers->get('Content-Disposition'));
+
+        foreach ([
+            '/api/management/ea/pdf/eigenbeleg?year=2026&month=1&description=x&amount_cents=1',
+            '/api/management/ea/pdf/assets?year=2026',
+            '/api/management/ea/pdf/ausfuellhilfe?year=2026',
+        ] as $url) {
+            $response = $this->withHeaders($headers)->get($url)->assertOk();
+            $this->assertStringStartsWith('inline;', (string) $response->headers->get('Content-Disposition'));
+        }
     }
 
     /**

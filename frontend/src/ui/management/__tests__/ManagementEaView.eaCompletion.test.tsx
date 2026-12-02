@@ -268,7 +268,7 @@ describe('ManagementEaView EAR completion UI', () => {
             const message = await screen.findByText(/Der Monat 05\/2026 ist unvollständig: 2 Beleg\(e\) fehlen/);
             const alert = message.closest('[role="alert"]');
             expect(alert).not.toBeNull();
-            expect(alert).toHaveTextContent('Fehlende Belege: 2');
+            expect(alert).toHaveTextContent('Fehlende Belege: R-1, R-2');
             expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
             expect(createObjectURL).not.toHaveBeenCalled();
             expect(click).not.toHaveBeenCalled();

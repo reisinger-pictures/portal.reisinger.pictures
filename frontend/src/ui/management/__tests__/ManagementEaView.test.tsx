@@ -991,6 +991,18 @@ describe('normalizedEaSearch (#76)', () => {
 
         expect(next.get('bereich')).toBe('nutzungseinlagen');
     });
+
+    it('keeps the list scope parameter when normalizing (#264)', () => {
+        const next = normalizedEaSearch(
+            new URLSearchParams('bereich=belege&jahr=2026&monat=5&zeitraum=jahr'),
+            2026,
+            5,
+            'belege',
+        );
+
+        expect(next.get('bereich')).toBe('belege');
+        expect(next.get('zeitraum')).toBe('jahr');
+    });
 });
 
 /** #182: every month card carries the month's balance, income and expenses. */

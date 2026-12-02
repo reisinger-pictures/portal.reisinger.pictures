@@ -16,6 +16,8 @@ use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaAusfuellhilfeService;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaPdfService;
+use App\Services\Ea\EaReceiptDirectoryService;
+use App\Services\Ea\EaYearStatementService;
 use App\Services\SettingResolver;
 use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -27,7 +29,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * EAR · PDF-Ausgaben (Monatsbericht, Eigenbeleg, Anlagenverzeichnis).
+ * EAR · PDF-Ausgaben (Monatsbericht, Jahresbericht, Eigenbeleg, Anlagenverzeichnis).
  *
  * Alle Abfragen laufen über die brand-scoped Scopes; ein fremder Datensatz
  * erscheint nie im PDF. Der Controller liefert ausschließlich PDF-Bytes mit
@@ -39,6 +41,8 @@ class EaPdfController extends Controller
         private readonly EaPdfService $pdf,
         private readonly EaMonthCompletenessService $completeness,
         private readonly SettingResolver $settings,
+        private readonly EaReceiptDirectoryService $receiptDirectory,
+        private readonly EaYearStatementService $yearStatement,
     ) {}
 
     public function monthly(Request $request): Response|JsonResponse
@@ -97,9 +101,30 @@ class EaPdfController extends Controller
             ],
         );
 
+        // #269: nur die PDF-Vorlage bekommt das Belegverzeichnis; der
+        // JSON-Vertrag von MonthStatement bleibt unverändert.
+        $statement['receipt_documents'] = $this->receiptDirectory->forMonth($year, $month);
+
         return $this->response(
             $this->pdf->monthly($statement),
             'Monatsbericht-'.$year.'-'.$month.'.pdf',
+            'attachment',
+        );
+    }
+
+    /** #270: Jahresbericht als Download, ohne Dokumentzeile und ohne Signatur. */
+    public function annual(Request $request): Response
+    {
+        $data = $this->validatePdfRequest($request, [
+            'year' => ['required', 'integer', ...$this->yearRule()],
+        ]);
+
+        $year = (int) $data['year'];
+
+        return $this->response(
+            $this->pdf->annual($year, $this->yearStatement->build($year)),
+            'Jahresbericht-'.$year.'.pdf',
+            'attachment',
         );
     }
 
@@ -188,11 +213,11 @@ class EaPdfController extends Controller
         }
     }
 
-    private function response(string $bytes, string $filename): Response
+    private function response(string $bytes, string $filename, string $disposition = 'inline'): Response
     {
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
         ]);
     }
 

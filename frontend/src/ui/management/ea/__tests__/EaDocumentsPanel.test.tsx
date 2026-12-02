@@ -657,4 +657,17 @@ describe('EaDocumentsPanel Monats- und Jahresumfang (#264)', () => {
         await userEvent.click(toggle);
         expect(onScopeChange).toHaveBeenCalledWith(true);
     });
+
+    it('springt nicht zurück, während der Router die neue Adresse noch nicht geliefert hat (#264)', async () => {
+        const onScopeChange = vi.fn();
+        renderScoped([september], 'September 2026', false, onScopeChange);
+
+        const toggle = screen.getByRole('checkbox', {name: 'Ganzes Jahr'});
+        await userEvent.click(toggle);
+
+        // The router commits `zeitraum=jahr` in a transition; until it lands the
+        // prop is still `false`. A controlled input would undo the click here.
+        expect(onScopeChange).toHaveBeenCalledWith(true);
+        expect(toggle).toBeChecked();
+    });
 });
