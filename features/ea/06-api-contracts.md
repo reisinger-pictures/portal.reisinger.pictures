@@ -343,7 +343,11 @@ Nummer. Der Startwert ist das Maximum der numerischen Suffixe aller
 Bestandsnummern `R-<Jahr>-<Ziffern>` desselben Brands und Jahres (nur einmal,
 solange die Sequenzzeile fehlt); nicht numerische Suffixe werden ignoriert.
 Über 999 wächst die Nummer vierstellig (`R-2026-1000`), ohne den Kreis zu
-wechseln.
+wechseln. Derselbe nicht reservierende Vorschlag wird im manuellen
+Rechnungsformular (`useInvoiceDraft.ts`) angezeigt: er ist ein Leseergebnis mit
+deutschem Hinweis, und auch dort vergibt allein der Schreibpfad
+`POST /ea/invoice-preparations` mit `invoice_number` die Nummer verbindlich und
+hebt den Zähler an. Ein Abbruch des Formulars verbraucht keine Nummer.
 
 `POST` legt eine vorbereitete Rechnung an (201). `invoice_number` ist dabei
 **optional**: fehlt oder ist sie leer, vergibt der Server im selben
@@ -708,6 +712,57 @@ Endpunkts. Siehe
   gelesene `/ByteRange` der Signatur (`coversWholeDocument`, `byteRangeSound`,
   `coverageEnd`), kein Texttreffer in der Datei
   ([Issue #278](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/278)).
+
+### Dokumenten-Intake und Rechnungsübernahme (D-132)
+
+Beide Endpunkte sind authentifiziert, brand-scoped und nehmen
+`multipart/form-data` mit dem Pflichtfeld `file` entgegen (`pdf|png|jpeg`,
+max. 10 MB); sie sind in `ProtectApiMutations` als Multipart-Pfade allowlisted
+(`api/management/ea/documents/intake/*`). Ein anderer Dateityp ist eine
+deutsche 422. Die Einstufung trifft ausschließlich der Server anhand der
+Markerart, nie der Client.
+
+`POST /api/management/ea/documents/intake/classify` ist strikt
+**nebenwirkungsfrei**: kein Beleg, keine Buchung, keine OCR-Zeile, kein Zähler
+und kein Audit-Eintrag; die OCR-Vorschläge werden nur im Speicher berechnet und
+nicht persistiert. Antwort 200 mit `kind` ∈ `manual_invoice | signed_document |
+preview`:
+
+- `manual_invoice` —
+  `{kind, invoice_number, date, amount_cents, brand}` aus einem gültigen
+  `%EAINVOICE:`-Marker (`EaInvoiceMarkerService`); `date` ist kanonisches
+  `Y-m-d`, `amount_cents` eine ganze Cent-Zahl.
+- `signed_document` — `{kind, reason, fingerprint}` mit
+  `{kind, year, month, sha256, pre_marker_sha256}` aus einem `%EURDOC:`-Marker;
+  die Datei gehört in den Signaturpfad und wird nie gebucht.
+- `preview` — `{kind, filename, mime, size, booking_source: null}` und optional
+  `suggestions`, `reason` und `reason_code`. `suggestions` trägt
+  `is_suggestion: true` und ist ausschließlich ein Vorschlag, nie Buchungsquelle.
+
+Ist ein `%EAINVOICE:`-Marker vorhanden, aber nicht übernehmbar, trägt die
+Vorschau einen konkreten deutschen `reason` und ein `reason_code` aus
+`EaInvoiceMarkerService::diagnose()`: `marker_missing` („Signatur fehlt …"),
+`marker_modified` („Signatur verändert …"), `marker_foreign` („fremder Beleg …
+— Angebot oder andere Marke") oder `payload_invalid` (ungültige Rechnungsdaten
+im Marker; `A-`/`L-`-Nummern sind ausdrücklich keine Rechnungsnummern). Im
+Vorschaufall ist `booking_source` immer `null`.
+
+`POST /api/management/ea/documents/intake/manual-invoice` führt dieselbe
+Klassifikation **serverseitig erneut** aus und vertraut keinem
+Client-Ergebnis. Bei `kind !== manual_invoice`, ungültigem oder fremdem Marker,
+`A-`/`L-`-Nummern oder ungültigen Rechnungsdaten antwortet der Endpunkt mit 422
+und deutschem `error`. Vor dem ersten Schreibzugriff prüft
+`EaDocumentIntakeService` über `EaMonthLockService::lockReason()` den
+Monatsschutz (D-97): ein abgeschlossener oder signierter Zielmonat wird mit
+deutscher 422 abgewiesen, ohne Beleg und ohne Buchung. Erfolgsantwort 200:
+`{status: "booked" | "replay", entry_id, document_id, invoice_number,
+amount_cents, year, month, day}`. `status` ist `replay`, wenn die Buchung über
+`(brand, external_id = invoice:<Nummer>)` bereits existiert; ein abweichender
+Payload wird als `invoice_takeover_conflict` auditiert und mit deutscher 422
+abgewiesen, ohne die bestehende Buchung zu überschreiben. Die Buchung entsteht
+über `EaInvoiceTakeoverService` mit Quelle `SOURCE_MANUAL_INVOICE` und
+`receipt_no = <Rechnungsnummer>`; Beträge bleiben ganze Cent. Siehe
+[`08-invoice-takeover.md`](08-invoice-takeover.md#manuell-erzeugte-rechnungs-pdfs-mit-marker-d-132).
 
 ## Auswertungen und Steuer
 

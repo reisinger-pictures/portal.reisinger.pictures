@@ -35,27 +35,78 @@ Nicht übernommen werden:
   Fotografen-Auszahlungen ist nicht festgelegt; ohne Entscheidung wird keine
   Kategorie erfunden. D-58 regelt nur negative Korrekturen nach
   Monatsabschluss, nicht die Zuordnung der Auszahlung selbst.
-- **Der manuelle Rechnungsdialog** (`InvoiceController::generateManualInvoice`).
-  Er erzeugt einen PDF-Download, auch für Angebote; ein Download ist kein
-  automatischer Versand.
+- **Der manuelle Rechnungsdialog** (`InvoiceController::generateManualInvoice`)
+  versendet nicht und löst damit keine automatische Übernahme aus; er liefert
+  einen PDF-Download. Die Übernahme erfolgt ausschließlich über den separaten
+  Upload eines gültig markierten Rechnungs-PDFs (siehe
+  [Manuell erzeugte Rechnungs-PDFs mit Marker](#manuell-erzeugte-rechnungs-pdfs-mit-marker-d-132)).
+  Angebote behalten nur den `%OFFER_JWT:`-Marker und buchen nie.
 - Weitere automatisch erzeugte Dokumente ohne definierten Sendepfad in der
   Buchhaltung.
 
 ### Manuell vorbereitete Rechnungen (#87, D-95)
 
-Der Rechnungsdialog der Buchhaltung ist ein **eigener Einstieg** mit eigenem
-Button; dort kann die erstellte Rechnung als PDF/Beleg hochgeladen werden. Die
-vorbereitete Rechnung ist **unbezahlt**: sie erscheint in der Buchhaltung, ist
-aber noch nicht buchhalterisch wirksam und erzeugt noch keine `ea_entries`-Zeile.
+Der Dialog für vorbereitete Rechnungen bleibt für bestehende Datensätze
+lesbar und bezahlbar, hat aber **keinen eigenen Einstieg mehr**: der Einstieg
+in der Buchhaltung ist der Datei-Upload (siehe
+[Manuell erzeugte Rechnungs-PDFs mit Marker](#manuell-erzeugte-rechnungs-pdfs-mit-marker-d-132)).
+Die vorbereitete Rechnung ist **unbezahlt**: sie erscheint in der Buchhaltung,
+ist aber noch nicht buchhalterisch wirksam und erzeugt noch keine
+`ea_entries`-Zeile.
 
 Erst `PUT /ea/invoice-preparations/{id}/mark-paid` mit dem Zahlungsdatum
 schaltet hart auf bezahlt: genau eine Einnahme-Buchung entsteht mit
 `external_id = invoice:<Rechnungsnummer>` und `receipt_no =
 <Rechnungsnummer>`, also **demselben Identitätsschlüssel** wie die automatische
 Übernahme. Ein zweiter Aufruf ist idempotent und erzeugt keine zweite Buchung;
-eine bezahlte Vorbereitung darf nicht gelöscht werden. Das unterscheidet diesen
-Pfad von `InvoiceController::generateManualInvoice`: dort entsteht nur ein
-PDF-Download und gerade keine Buchung.
+eine bezahlte Vorbereitung darf nicht gelöscht werden. Dieselbe Identität
+`invoice:<Rechnungsnummer>` und derselbe eindeutige Schlüssel `(brand,
+external_id)` gelten für die Übernahme eines markierten, manuell erzeugten
+Rechnungs-PDFs; beide Pfade erzeugen zusammen höchstens eine Buchung (siehe
+[Manuell erzeugte Rechnungs-PDFs mit Marker](#manuell-erzeugte-rechnungs-pdfs-mit-marker-d-132)).
+
+### Manuell erzeugte Rechnungs-PDFs mit Marker (D-132)
+
+`InvoiceController::generateManualInvoice()` hängt für Rechnungen — nicht für
+Angebote — einen signierten Datenmarker `%EAINVOICE:<JWT>%` hinter die
+unveränderten PDF-Bytes; Angebote behalten ausschließlich `%OFFER_JWT:`. Der
+Download bleibt ein Download; die Buchung entsteht erst, wenn das PDF über
+`POST /api/management/ea/documents/intake/manual-invoice` hochgeladen und dort
+serverseitig erneut eingestuft wird. `EaInvoiceMarkerService` stellt den JWT mit
+`doc_type = manual_invoice`, Brand, Rechnungsnummer, Datum im kanonischen Format
+`Y-m-d`, `amount_cents` als ganzer Cent-Zahl und einer `jti` aus und verifiziert
+ihn bei der Einstufung. Bei mehreren Markern gilt der letzte, am Ende angehängte;
+ein kopierter Marker im frei gestalteten PDF-Text darf ihn nicht verdecken. Ein
+nicht kanonisches Eingabedatum wird an der Grenze auf `Y-m-d` normalisiert, eine
+Rechnung mit 0 Cent mit einer deutschen 422 abgewiesen. Der Marker ist eine
+Inhaltsbindung, keine qualifizierte elektronische Signatur; vgl.
+[D-132](../owner-decisions.md#d-132-ea-upload-klassifiziert-nach-markerart-ohne-doppelten-buchungspfad).
+
+`EaDocumentIntakeService::takeover()` bucht genau **eine** Einnahme über
+`EaInvoiceTakeoverService` mit `external_id = invoice:<Rechnungsnummer>`,
+`receipt_no = <Rechnungsnummer>` und Quelle `SOURCE_MANUAL_INVOICE`; Datum und
+Betrag stammen aus dem verifizierten Marker, alle Beträge bleiben ganze Cent.
+Identität und Replay-Verhalten entsprechen den obigen Regeln: ein erneuter
+Upload desselben Payloads ist ein No-op ohne zweite Buchung und ohne zweiten
+Anlage-Audit, ein abweichender Payload überschreibt nichts und wird als
+`invoice_takeover_conflict` auditiert. Der eindeutige Schlüssel `(brand,
+external_id)` ist die letzte Instanz. `A-`- und `L-`-Nummern werden ausdrücklich
+abgelehnt, weil `SOURCE_MANUAL_INVOICE` die fiskalische Nummernprüfung umgeht;
+Angebote buchen nie. Signierte Portal-Dokumente mit `%EURDOC:`-Marker
+(`monthly`, `berichtigung` und die weiteren Dokumentarten) laufen in den
+Signaturpfad und werden nicht gebucht; alle übrigen Dateien öffnen die Vorschau
+mit Zielaktionen und bearbeitbarer Vorlage in den bestehenden Dialogen, ohne
+direkte Buchung aus OCR-Werten.
+
+Der Monatsschutz nach
+[D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)
+gilt auch für diesen Upload: `EaDocumentIntakeService` prüft
+`EaMonthLockService::lockReason()` vor dem ersten Schreibzugriff und lehnt einen
+abgeschlossenen oder signierten Zielmonat mit deutscher 422 ab — auch bei einem
+Replay in einen zwischenzeitlich gesperrten Monat. Es entsteht dabei weder ein
+Beleg noch eine Buchung. Nachweise: `ManualInvoiceMarkerTest.php`,
+`EaInvoiceMarkerServiceTest.php`, `EaDocumentIntakeServiceTest.php` und
+`EaManualInvoiceIntakeApiTest.php`.
 
 ## Identität und Wiedergabe
 
