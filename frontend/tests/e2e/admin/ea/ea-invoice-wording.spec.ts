@@ -73,7 +73,10 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             // Das getrennte Formular trägt die Rechnungswortwahl: kein
             // vorbereiteter Dialog mit Zahlungsdatum, sondern Rechnungsdetails
             // mit deutschem Zahlungsziel/Fälligkeitstext.
-            await sidebar.navigateTo('Manuelle Rechnung');
+            // Deep-Link statt SidebarHelper: /steuern mountet mit „Monate" ein
+            // zweites complementary-Landmark, das den generischen
+            // Sidebar-Locator mehrdeutig macht (wie in ea-booking-dialogs).
+            await page.goto('/admin-manual-invoice');
             await expect(page).toHaveURL(/.*\/admin-manual-invoice/);
             await expect(main.getByRole('heading', { name: 'Rechnungsdetails' })).toBeVisible({ timeout: 20_000 });
             const belegnummer = main.locator('.form-control').filter({ hasText: 'Belegnummer' }).locator('input');

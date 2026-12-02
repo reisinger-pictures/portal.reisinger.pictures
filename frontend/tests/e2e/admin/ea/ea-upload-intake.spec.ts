@@ -59,7 +59,7 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
                     date,
                     due_date: date,
                     customer_name: 'Upload E2E',
-                    items: [{ type: 'item', description: 'Rechnungsupload', price: 14900, qty: 100 }],
+                    items: [{ type: 'item', description: 'Rechnungsupload', price: 14900, qty: 1 }],
                 },
                 headers: { 'Accept': 'application/pdf', ...await browserAuthHeadersFromPage(page) },
             });

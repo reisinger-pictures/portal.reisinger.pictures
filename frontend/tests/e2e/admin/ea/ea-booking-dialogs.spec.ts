@@ -67,10 +67,12 @@ test.describe('EA booking dialogs', () => {
         const income = main.getByRole('dialog', { name: 'Neue Einnahme' });
         await expect(income).toBeVisible();
         await expect(income.getByLabel('Betriebsanteil')).toBeVisible();
-        // #176: genau eine Schließen-Aktion, als Icon in der Ecke.
+        // #176/#293: genau eine Schließen-Aktion — jetzt die gemeinsame
+        // Header-Aktion mit sichtbarem deutschen Label statt eines Eck-Icons.
         const dismissals = income.getByRole('button', { name: 'Schließen' });
         await expect(dismissals).toHaveCount(1);
-        await expect(dismissals).toHaveClass(/btn-circle/);
+        await expect(dismissals).toHaveText(/Schließen/);
+        await expect(dismissals).toHaveClass(/shrink-0/);
         await dismissals.click();
         await expect(income).toHaveCount(0);
     });
