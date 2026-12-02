@@ -198,6 +198,17 @@ final class EaPdfService
         return $this->render($html);
     }
 
+    /**
+     * D-131: der Beleg der Nutzungseinlage (Art A) teilte sich früher den
+     * Endpunkt mit der internen Ausgabe. Der eigene Dienstname bildet die
+     * eindeutige Vertragsgrenze, rendert aber weiterhin byte-identisch denselben
+     * Beleg — Bestandsschutz für abgelegte und verlinkte PDFs.
+     */
+    public function nutzungseinlageBeleg(int $year, int $month, string $description, int $amountCents): string
+    {
+        return $this->interneAusgabe($year, $month, $description, $amountCents);
+    }
+
     public function interneAusgabe(int $year, int $month, string $description, int $amountCents): string
     {
         $html = $this->document('Interne Ausgabe '.$month.'/'.$year,

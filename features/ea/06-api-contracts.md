@@ -681,6 +681,15 @@ Endpunkts. Siehe
   aus demselben `EaYearStatementService` wie das Berichtigungs-PDF. Es entsteht
   **keine** Dokumentzeile und keine Signatur; der Download ist der reguläre,
   von der Berichtigung getrennte Weg ([Issue #270](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/270)).
+- `GET /ea/pdf/nutzungseinlage_beleg?year=&month=&description=&amount_cents=`
+  — PDF des Belegs der Nutzungseinlage (D-131, Art A) als `inline`-Vorschau.
+  Seit der Namensbereinigung hat jede Belegart ihren eigenen Pfad: Art B bleibt
+  unter `GET /ea/pdf/interne-ausgabe?...` (monatliche Interne Ausgabe)
+  erreichbar. Beide rendern denselben Beleg; der Download-Name ist historisch
+  `Eigenbeleg-<Jahr>-<MM>.pdf` (Bestandsschutz, kein Modifier). `year` ist ein
+  Buchungsjahr ab 2026, `month` 1–12, `description` ein Text bis 255 Zeichen und
+  `amount_cents` eine ganze Zahl ≥ 0; ungültige Werte antworten mit 422
+  `application/json`, unabhängig vom `Accept`-Header (Issue #272).
 - `POST /ea/documents/{id}/signed` — die signierte Fassung ist unveränderlich.
   Ist bereits eine Fassung vorhanden (`signed_at`, `signed_storage_path` oder
   `signed_sha256` gesetzt), antwortet der Endpunkt mit `409` und den deutschen

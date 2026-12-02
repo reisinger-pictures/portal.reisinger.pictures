@@ -25,6 +25,7 @@ class EaPdfApiTest extends EaBookkeepingTestCase
     {
         $this->get('/api/management/ea/pdf/month?year=2026&month=5')->assertUnauthorized();
         $this->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=5&description=x&amount_cents=100')->assertUnauthorized();
+        $this->get('/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=5&description=x&amount_cents=100')->assertUnauthorized();
         $this->get('/api/management/ea/pdf/assets?year=2026')->assertUnauthorized();
     }
 
@@ -188,6 +189,33 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('Beschreibung', $text);
         $this->assertStringContainsString('INTERNE_AUSGABE_MARKER_XYZ', $text);
         $this->assertStringContainsString('123,45', $text);
+    }
+
+    /**
+     * D-131: der Beleg der Nutzungseinlage (Art A) hat einen eigenen Pfad,
+     * rendert aber denselben Beleg wie die interne Ausgabe (Art B). Der
+     * Download-Name bleibt historisch `Eigenbeleg-<Jahr>-<MM>.pdf`.
+     */
+    public function test_nutzungseinlage_beleg_pdf_shows_description_euro_amount_and_historic_filename(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))->get(
+            '/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=5&description=BELEG_NUTZUNGSEINLAGE_MARKER_XYZ&amount_cents=4273',
+        );
+
+        $response->assertOk();
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertStringStartsWith(
+            'inline; filename="Eigenbeleg-2026-05.pdf"',
+            (string) $response->headers->get('Content-Disposition'),
+        );
+        $bytes = (string) $response->getContent();
+        $this->assertStringStartsWith('%PDF', $bytes);
+        $text = $this->pdfText($bytes);
+        $this->assertStringContainsString('Beschreibung', $text);
+        $this->assertStringContainsString('BELEG_NUTZUNGSEINLAGE_MARKER_XYZ', $text);
+        $this->assertStringContainsString('42,73', $text);
     }
 
     public function test_assets_pdf_contains_own_asset_and_no_foreign_asset(): void
@@ -404,6 +432,16 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             ->assertUnprocessable()->assertJsonValidationErrors('month');
         $this->withHeaders($headers)->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=5&amount_cents=1')
             ->assertUnprocessable()->assertJsonValidationErrors('description');
+        // D-131: der eigene Beleg der Nutzungseinlage validiert dieselben Felder
+        // wie die interne Ausgabe — mit denselben 422-Feldfehlern.
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/nutzungseinlage_beleg?year=2025&month=5&description=x&amount_cents=1')
+            ->assertUnprocessable()->assertJsonValidationErrors('year');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=13&description=x&amount_cents=1')
+            ->assertUnprocessable()->assertJsonValidationErrors('month');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=5&amount_cents=1')
+            ->assertUnprocessable()->assertJsonValidationErrors('description');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=5&description=x')
+            ->assertUnprocessable()->assertJsonValidationErrors('amount_cents');
     }
 
     /**
@@ -421,6 +459,10 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             'ausfuellhilfe' => ['/api/management/ea/pdf/ausfuellhilfe?year=2023'],
             'assets' => ['/api/management/ea/pdf/assets?year=2023'],
             'interne_ausgabe' => ['/api/management/ea/pdf/interne-ausgabe?year=2026&month=13&description=x&amount_cents=1'],
+            'nutzungseinlage_beleg_year' => ['/api/management/ea/pdf/nutzungseinlage_beleg?year=2025&month=5&description=x&amount_cents=1'],
+            'nutzungseinlage_beleg_month' => ['/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=13&description=x&amount_cents=1'],
+            'nutzungseinlage_beleg_description' => ['/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=5&amount_cents=1'],
+            'nutzungseinlage_beleg_amount' => ['/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=5&description=x&amount_cents=-1'],
         ];
     }
 

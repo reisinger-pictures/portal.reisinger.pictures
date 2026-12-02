@@ -319,7 +319,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // Read-only: kein Eingabefeld ohne den expliziten Bearbeiten-Schritt.
         expect(within(detail).queryByLabelText('Betriebsanteil (%)')).not.toBeInTheDocument();
         expect(within(detail).getByTestId('ea-nutzungseinlage-beleg-detail-preview'))
-            .toHaveAttribute('src', expect.stringContaining('/api/management/ea/pdf/interne-ausgabe?'));
+            .toHaveAttribute('src', expect.stringContaining('/api/management/ea/pdf/nutzungseinlage_beleg?'));
 
         await user.click(within(detail).getByTestId('ea-nutzungseinlage-beleg-detail-edit'));
 

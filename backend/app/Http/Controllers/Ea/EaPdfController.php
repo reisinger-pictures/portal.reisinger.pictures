@@ -128,6 +128,30 @@ class EaPdfController extends Controller
         );
     }
 
+    /**
+     * D-131: eigener Endpunkt für den Beleg der Nutzungseinlage (Art A). Er
+     * rendert denselben Beleg wie die interne Ausgabe — nur Pfad und Name des
+     * Vertrags sind eindeutig. Der historische Download-Name bleibt erhalten.
+     */
+    public function nutzungseinlageBeleg(Request $request): Response
+    {
+        $data = $this->validatePdfRequest($request, [
+            'year' => ['required', 'integer', ...$this->yearRule()],
+            'month' => 'required|integer|min:1|max:12',
+            'description' => 'required|string|max:255',
+            'amount_cents' => 'required|integer|min:0',
+        ]);
+
+        $year = (int) $data['year'];
+        $month = (int) $data['month'];
+
+        return $this->response(
+            $this->pdf->nutzungseinlageBeleg($year, $month, (string) $data['description'], (int) $data['amount_cents']),
+            // Historischer Download-Name (D-131), unverändert für Bestandsbelege.
+            sprintf('Eigenbeleg-%d-%02d.pdf', $year, $month),
+        );
+    }
+
     public function interneAusgabe(Request $request): Response
     {
         $data = $this->validatePdfRequest($request, [

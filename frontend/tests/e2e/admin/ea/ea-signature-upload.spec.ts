@@ -29,6 +29,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   signed-download link and the row was derived from that input.
  *   Attempt 3: the row is derived from the stable Öffnen download anchor,
  *   which survives the re-render and still carries the document id.
+ * Flaky history (CI 46953688943) — file:
+ * frontend/tests/e2e/admin/ea/ea-signature-upload.spec.ts
+ * - "Berichtigung nach der Signatur erzeugen, signieren und Monatsabschluss-Prüfung"
+ *   Cause: the audit change was booked in the same second as the signature;
+ *   `signed_at` and `created_at` are second-precision, so the strict
+ *   `created_at > signed_at` check saw no change and returned 422. The
+ *   post-signature booking now waits for the next second.
  */
 test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
     let helper: E2ESessionHelper;
@@ -379,6 +386,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         expect(empty.status()).toBe(422);
         expect(((await empty.json()) as { message: string }).message).toContain('Seit der Signatur');
 
+        // Die Berichtigung vergleicht `created_at > signed_at`; beide Spalten
+        // werden nur sekundengenau gespeichert. Eine Buchung im selben
+        // Sekundenbruchteil wie der Signatur-Upload zählt deshalb nicht als
+        // Änderung danach (422 „Seit der Signatur …“). Erst die nächste
+        // Sekunde abwarten, damit die Vorbedingung der API erfüllt ist.
+        await page.waitForTimeout(1050 - (Date.now() % 1000));
+
         // Nach der Signatur wird eine weitere Buchung erfasst.
         await book(`E2E-BERICHTIGUNG-NACH-${Date.now()}`, 'E2E Berichtigung — nach Signatur');
 
@@ -395,8 +409,11 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             && response.url().includes('/api/management/ea/documents/corrections'));
         await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
         const correctionResponse = await correctionCreated;
-        expect(correctionResponse.status()).toBe(201);
-        const correctionBody = await correctionResponse.json() as { document: { id: number; original_name: string } };
+        // Die Antwort trägt bei 422 die konkrete Ablehnung; als Assertions-
+        // Nachricht landet sie in künftigen CI-Logs.
+        const correctionText = await correctionResponse.text();
+        expect(correctionResponse.status(), correctionText).toBe(201);
+        const correctionBody = JSON.parse(correctionText) as { document: { id: number; original_name: string } };
         expect(correctionBody.document.original_name).toBe(`Berichtigung-${year}-${mm}.pdf`);
         await expect(main.getByText(`Berichtigung-${year}-${mm}.pdf`).first()).toBeVisible();
 

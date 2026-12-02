@@ -154,8 +154,12 @@ function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?
  * #153: the action cell must never clip its labels. A two-column grid squeezed
  * both buttons into a 90 px cell while daisyUI's `btn` keeps its text on one
  * line (`flex-wrap: nowrap`), so the label drew outside the button. A single
- * column lets the widest one-line label define the cell's min-content instead
- * of summing two columns, which keeps its width below the former grid.
+ * column lets the widest label define the cell's min-content instead of
+ * summing two columns, which keeps its width below the former grid.
+ * `hyphens-auto` on the stack is inherited by every label: with `html lang="de"`
+ * Chromium hyphenates long compounds such as "Nutzungseinlage", so the button's
+ * min-content drops from ~106 px to ~53 px instead of forcing the table past
+ * its container. All words stay visible, and no touch target changes.
  * `min-h-11` gives phones a 44 px tap target; `md` resets it to the compact
  * table height.
  */
@@ -178,7 +182,7 @@ function AssetActions({
     const disabledDescription = booked || busy ? disabledReasonId : undefined;
 
     return (
-        <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
+        <div className="flex flex-col items-stretch gap-1 hyphens-auto" data-testid="ea-asset-actions">
             <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
             {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"

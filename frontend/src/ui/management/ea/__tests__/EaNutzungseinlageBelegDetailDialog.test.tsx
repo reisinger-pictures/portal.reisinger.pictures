@@ -56,7 +56,7 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
     it('fällt ohne verknüpften Beleg auf die erzeugte Beleg der Nutzungseinlage-PDF zurück', () => {
         const url = nutzungseinlageBelegPreviewUrl(asset(), plan());
 
-        expect(url).toContain('/api/management/ea/pdf/interne-ausgabe?');
+        expect(url).toContain('/api/management/ea/pdf/nutzungseinlage_beleg?');
         expect(url).toContain('year=2026');
         expect(url).toContain('month=3');
         expect(url).toContain('amount_cents=4273');

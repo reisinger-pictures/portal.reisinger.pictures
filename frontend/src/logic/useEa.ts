@@ -1298,6 +1298,26 @@ export function eaInterneAusgabePdfUrl(
     return `/api/management/ea/pdf/interne-ausgabe?${query.toString()}`;
 }
 
+/**
+ * D-131: eigener PDF-Pfad für den Beleg der Nutzungseinlage (Art A). Der
+ * Download heißt weiterhin historisch `Eigenbeleg-<Jahr>-<Monat>.pdf`; nur der
+ * Endpunkt ist von der monatlichen internen Ausgabe getrennt.
+ */
+export function eaNutzungseinlageBelegPdfUrl(
+    year: number,
+    month: number,
+    description: string,
+    amountCents: number,
+): string {
+    const query = new URLSearchParams({
+        year: String(year),
+        month: String(month),
+        description,
+        amount_cents: String(amountCents),
+    });
+    return `/api/management/ea/pdf/nutzungseinlage_beleg?${query.toString()}`;
+}
+
 export function eaPdfAssetsUrl(year: number): string {
     return `/api/management/ea/pdf/assets?year=${year}`;
 }

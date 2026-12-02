@@ -425,6 +425,9 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/pdf/ausfuellhilfe', [EaPdfController::class, 'ausfuellhilfe'])->name('api.management.ea.pdf.ausfuellhilfe');
     Route::get('/management/ea/pdf/month', [EaPdfController::class, 'monthly'])->name('api.management.ea.pdf.month');
     Route::get('/management/ea/pdf/annual', [EaPdfController::class, 'annual'])->name('api.management.ea.pdf.annual');
+    // D-131: eigene Endpunkte je Belegart — `nutzungseinlage_beleg` (Art A) und
+    // `interne-ausgabe` (Art B) teilen den Download-Namen, aber nicht den Pfad.
+    Route::get('/management/ea/pdf/nutzungseinlage_beleg', [EaPdfController::class, 'nutzungseinlageBeleg'])->name('api.management.ea.pdf.nutzungseinlage_beleg');
     Route::get('/management/ea/pdf/interne-ausgabe', [EaPdfController::class, 'interneAusgabe'])->name('api.management.ea.pdf.interne_ausgabe');
     Route::get('/management/ea/pdf/assets', [EaPdfController::class, 'assets'])->name('api.management.ea.pdf.assets');
     // R-01: Billing-/Impressum-Konfiguration ist ein Super-Admin-Anliegen (s. isImpressumMissing-

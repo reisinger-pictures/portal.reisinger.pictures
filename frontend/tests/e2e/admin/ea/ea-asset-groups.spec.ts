@@ -108,14 +108,18 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         }
 
         await expect(card.getByText('2 Anlagegüter', { exact: true })).toBeVisible();
-        await expect(card.getByText(/Beleg der Nutzungseinlage EBG-/).first()).toBeVisible();
 
         const after = await page.request.get('/api/management/ea/asset-groups', { headers });
         const afterBody = await after.json() as {
             groups: Array<{
                 id: number;
                 asset_ids: number[];
-                years: Array<{ year: number; nutzungseinlage_beleg_cents: number; usage_percent: number }>;
+                years: Array<{
+                    year: number;
+                    nutzungseinlage_beleg_no: string;
+                    nutzungseinlage_beleg_cents: number;
+                    usage_percent: number;
+                }>;
             }>;
         };
         const updated = afterBody.groups.find((entry) => entry.id === group?.id);
@@ -124,6 +128,17 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         expect(updated?.years).toHaveLength(3);
         expect(updated?.years.every((row) => row.nutzungseinlage_beleg_cents === 30000)).toBe(true);
         expect(updated?.years.every((row) => row.usage_percent === 30)).toBe(true);
+
+        // D-129/D-131: die Karte zeigt je Jahr die Zeile
+        // „Jahr …: Beleg der Nutzungseinlage <Nummer> · <Euro> bei <Anteil> Nutzung".
+        // Neue Nummern kommen aus Kreis `ne` (`NE-…`); vergebene `EBG-…`-Nummern
+        // bleiben byte-identisch und ebenfalls sichtbar.
+        for (const voucher of updated?.years ?? []) {
+            expect(voucher.nutzungseinlage_beleg_no).toMatch(/^(?:NE-\d{4}-\d{3,}|EBG-\d+-\d{4})$/);
+            await expect(card.getByText(new RegExp(
+                `Jahr ${voucher.year}: Beleg der Nutzungseinlage ${voucher.nutzungseinlage_beleg_no} · 300,00\\s€ bei 30 % Nutzung`,
+            ))).toBeVisible();
+        }
     });
 
     /**

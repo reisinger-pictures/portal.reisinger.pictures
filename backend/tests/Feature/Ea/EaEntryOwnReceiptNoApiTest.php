@@ -157,7 +157,9 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
 
         $receiptNo = $response->json('entry.receipt_no');
         $this->assertIsString($receiptNo);
-        $this->assertSame('EB-2026-001', $receiptNo);
+        // D-131: neue interne Ausgaben kommen aus dem Kreis `ia` (`IA-<Jahr>-<NNN>`).
+        // Bereits vergebene `EB-…`-Nummern bleiben unverändert und werden nicht umgenummert.
+        $this->assertSame('IA-2026-001', $receiptNo);
         $this->assertNotSame('PAP-2026-17', $receiptNo);
         $this->assertDatabaseHas('ea_documents', ['receipt_no' => $receiptNo]);
     }
