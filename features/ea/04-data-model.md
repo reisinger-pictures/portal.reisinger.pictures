@@ -826,6 +826,36 @@ EUE-Texte bleiben unverändert; alte Audit-Zeilen werden nicht umgeschrieben.
 **Backfill.** Keiner. **Rollback.** `down()` benennt die sechs Spalten zurück;
 Werte, vergebene Nummern und Zählerstände bleiben unberührt.
 
+### Schema-Entscheidung V090 (Zeitpräzision für Signatur und Audit, #295)
+
+**Entscheidung.** Die Berichtigung ordnet Buchungen weiterhin strikt nach
+`created_at > signed_at`. Beide Spalten waren `timestamp(0)`; eine Buchung in
+derselben Sekunde wie der Signatur-Upload war damit nicht von einer Buchung vor
+der Signatur zu unterscheiden. Die Auflösung steigt auf Mikrosekunden; die
+Sortierregel selbst bleibt unverändert.
+
+**Schema.** `ea_documents.signed_at` und `ea_audit_logs.created_at` werden per
+`->change()` von `timestamp(0)` auf `timestamp(6)` gestellt (PostgreSQL
+`timestamp(6) without time zone`, MariaDB `timestamp(6) NULL`; SQLite führt die
+Spalte als `datetime`). Nullability, Defaults, Indizes und alle anderen Spalten
+— insbesondere `updated_at` — bleiben unverändert. Weil der Query-Builder
+`DateTimeInterface`-Bindings auf ganze Sekunden formatiert, bindet
+`EaCorrectionAuditService` die Vergleichsgrenze als `Y-m-d H:i:s.u`-String; der
+Vergleich bleibt `>`.
+
+**Backfill.** Keiner. Vorhandene Werte sind ganze Sekunden und bleiben
+byte-identisch; keine Zeile wird umgeschrieben. Die beiden Modelle, die die
+verglichenen Zeitpunkte schreiben und lesen — `EaDocument` (`signed_at`) und
+`EaAuditLog` (`created_at`) — nutzen `$dateFormat = 'Y-m-d H:i:s.u'`; ohne diese
+Einstellung würde Eloquent trotz `timestamp(6)` weiterhin sekundengenau
+schreiben und #295 bliebe bestehen. Die JSON-Serialisierung bleibt unverändert:
+`serializeDate()` gibt weiterhin ISO-8601 mit `.000000Z` zurück.
+
+**Rollback.** `down()` setzt beide Spalten ausdrücklich auf Präzision 0 zurück.
+Nachkommastellen, die seit der Migration gespeichert wurden, gehen dabei
+verloren (gekürzt); dieser Datenverlust ist der Preis des Rollbacks und wird
+nicht gepuffert.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.

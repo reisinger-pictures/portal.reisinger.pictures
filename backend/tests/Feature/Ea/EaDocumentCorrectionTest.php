@@ -11,6 +11,7 @@ use App\Services\OfferTokenService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
 use Illuminate\Http\UploadedFile;
@@ -34,6 +35,12 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         config(['file-encryption.key' => 'base64:'.base64_encode(str_repeat('X', 32))]);
         app()->forgetInstance('file.encrypter');
         FileEncrypter::clearResolvedInstances();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function createCorrection(string $token, string $kind, int $year, ?int $month = null): TestResponse
@@ -99,6 +106,34 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         $log->forceFill(['created_at' => $createdAt, 'updated_at' => $createdAt])->save();
 
         return $log;
+    }
+
+    /**
+     * Echter Signierweg: Monatsbericht erzeugen, extern signieren und über
+     * `/documents/{id}/signed` einliefern. Die Uhrzeit steht auf `signedAt`,
+     * damit `signed_at` mit Mikrosekunden aus dem Request kommt.
+     */
+    private function signMonthlyViaEndpoint(string $token, CarbonInterface $signedAt): EaDocument
+    {
+        Carbon::setTestNow($signedAt);
+
+        $document = $this->createCorrection($token, 'monthly', 2026, 5)
+            ->assertCreated()
+            ->json('document');
+        $this->assertIsArray($document);
+        $id = (int) $document['id'];
+
+        $signed = $this->postJson("/api/test/ea/sign-document/{$id}")->assertOk()->getContent();
+        $this->assertIsString($signed);
+
+        $this->withHeaders(array_merge($this->bearer($token), ['Content-Type' => 'multipart/form-data; boundary=eurboundary']))
+            ->post("/api/management/ea/documents/{$id}/signed", [
+                'file' => UploadedFile::fake()->createWithContent('signiert.pdf', $signed),
+            ])
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed');
+
+        return EaDocument::findOrFail($id);
     }
 
     public function test_correction_filenames_name_the_document_not_the_signature_flow(): void
@@ -237,6 +272,60 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
         $this->assertIsArray($payload);
         $this->assertSame('berichtigung', $payload['kind']);
         $this->assertSame(5, $payload['month']);
+    }
+
+    public function test_berichtigung_detects_booking_microseconds_after_signature(): void
+    {
+        $token = $this->tokenFor();
+        $signedAt = now()->addSecond()->startOfSecond()->addMicroseconds(400);
+        $report = $this->signMonthlyViaEndpoint($token, $signedAt);
+        $this->assertSame(400, $report->signed_at?->micro);
+
+        $afterAt = $signedAt->copy()->addMicroseconds(300);
+        Carbon::setTestNow($afterAt);
+        $after = $this->auditChange('NACH-SIGNATUR-MIKRO', ['amount_cents' => 123456], $afterAt);
+        $this->assertSame(700, $after->fresh()?->created_at?->micro);
+
+        $capturedHtml = null;
+        $domPdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdf->shouldReceive('setPaper')->andReturnSelf();
+        $domPdf->shouldReceive('setWarnings')->andReturnSelf();
+        $domPdf->shouldReceive('setOption')->andReturnSelf();
+        $domPdf->shouldReceive('output')->andReturn('%PDF-1.4 berichtigung');
+        Pdf::shouldReceive('loadHTML')
+            ->once()
+            ->with(Mockery::on(static function (mixed $html) use (&$capturedHtml): bool {
+                $capturedHtml = $html;
+
+                return is_string($html);
+            }))
+            ->andReturn($domPdf);
+
+        $this->createCorrection($token, 'berichtigung', 2026, 5)
+            ->assertCreated()
+            ->assertJsonPath('document.original_name', 'Berichtigung-2026-05.pdf');
+
+        $html = $capturedHtml;
+        $this->assertIsString($html);
+        $this->assertStringContainsString('NACH-SIGNATUR-MIKRO', $html);
+        $this->assertStringContainsString('1.234,56 €', $html);
+    }
+
+    public function test_berichtigung_excludes_booking_microseconds_before_signature(): void
+    {
+        $token = $this->tokenFor();
+        $signedAt = now()->addSecond()->startOfSecond()->addMicroseconds(500);
+        $report = $this->signMonthlyViaEndpoint($token, $signedAt);
+        $this->assertSame(500, $report->signed_at?->micro);
+
+        $before = $this->auditChange('VOR-SIGNATUR-MIKRO', ['amount_cents' => 999], $signedAt->copy()->subMicroseconds(300));
+        $this->assertSame(200, $before->fresh()?->created_at?->micro);
+
+        $this->createCorrection($token, 'berichtigung', 2026, 5)
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Keine Änderungen seit der Signatur.');
+
+        $this->assertSame(1, EaDocument::forCurrentBrand()->count());
     }
 
     public function test_berichtigung_ignores_changes_from_another_brand(): void

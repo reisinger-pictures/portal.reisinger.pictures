@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Casts\AsBrand;
 use App\Support\BrandRegistry;
+use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -22,6 +24,17 @@ class EaAuditLog extends Model
         'payload' => 'array',
         'subject_id' => 'integer',
     ];
+
+    // V090: `created_at` ist die Vergleichsgröße der Berichtigung. Ohne
+    // Mikrosekunden im Schreibformat kürzt Eloquent jeden Audit-Zeitstempel
+    // auf ganze Sekunden, auch wenn die Spalte `timestamp(6)` zulässt.
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
+    /** Die API liefert Audit-Zeiten weiterhin sekundengenau als ISO-8601. */
+    protected function serializeDate(DateTimeInterface $date): string
+    {
+        return parent::serializeDate(Carbon::instance($date)->startOfSecond());
+    }
 
     public function scopeForCurrentBrand(Builder $query): Builder
     {

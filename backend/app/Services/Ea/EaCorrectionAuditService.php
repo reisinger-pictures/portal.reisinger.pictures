@@ -12,8 +12,9 @@ use Carbon\CarbonInterface;
  *
  * Die Berichtigung liest ausschließlich das Auditlog: jede Zeile mit
  * `subject_type = ea_entry`, einer der drei Schreibaktionen und einem Payload
- * für den betroffenen Monat zählt, sofern sie nach `signed_at` der signierten
- * Monatsbericht-PDF liegt. Alle Abfragen sind brand-scoped; Beträge bleiben
+ * für den betroffenen Monat zählt, sofern sie strikt nach `signed_at` der
+ * signierten Monatsbericht-PDF liegt (Mikrosekunden-Präzision, V090). Alle
+ * Abfragen sind brand-scoped; Beträge bleiben
  * ganze Cent und werden erst im PDF in deutsches Euro-Text umgewandelt.
  */
 final class EaCorrectionAuditService
@@ -26,10 +27,13 @@ final class EaCorrectionAuditService
      */
     public function changesAfterSignature(int $year, int $month, CarbonInterface $signedAt): array
     {
+        // `created_at` und `signed_at` speichern Mikrosekunden (V090). Der
+        // Query-Builder formatiert DateTime-Bindings nur sekundengenau, darum
+        // wird die Grenze als `Y-m-d H:i:s.u`-String gebunden; `>` bleibt strikt.
         $rows = EaAuditLog::forCurrentBrand()
             ->where('subject_type', 'ea_entry')
             ->whereIn('action', self::ACTIONS)
-            ->where('created_at', '>', $signedAt)
+            ->where('created_at', '>', $signedAt->format('Y-m-d H:i:s.u'))
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();

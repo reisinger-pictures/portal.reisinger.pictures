@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Casts\AsBrand;
 use App\Support\BrandRegistry;
+use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -39,6 +41,16 @@ class EaDocument extends Model
         'signed_size_bytes' => 'integer',
         'signed_at' => 'datetime',
     ];
+
+    // V090: `signed_at` ist die Grenze der Berichtigung; das Schreibformat
+    // bewahrt die Mikrosekunden der signierten Fassung. Die JSON-Ausgabe bleibt
+    // sekundengenau, damit bestehende API-Verbraucher den Wert nicht neu lesen.
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
+    protected function serializeDate(DateTimeInterface $date): string
+    {
+        return parent::serializeDate(Carbon::instance($date)->startOfSecond());
+    }
 
     /**
      * Die Pivot-Zeilen selbst: eine Position ist genau eine dieser Zeilen.

@@ -637,7 +637,9 @@ Endpunkts. Siehe
   `berichtigung` (#268) erzeugt ein PDF ausschließlich aus den brand-scoped
   Audit-Zeilen mit `subject_type = ea_entry`, `action ∈ {created, updated,
   deleted}`, Payload `year`/`month` des Zielmonats und `created_at` nach
-  `signed_at` der signierten Monatsbericht-PDF. Jede Zeile nennt Zeitpunkt,
+  `signed_at` der signierten Monatsbericht-PDF. Der Vergleich bleibt strikt;
+  beide Zeiten werden mit Mikrosekunden gespeichert, damit auch eine Buchung in
+  derselben Sekunde nach der Signatur erfasst wird. Jede Zeile nennt Zeitpunkt,
   deutsche Aktion, `payload.receipt_no`, Richtung, Betrag (ganze Cent →
   deutscher Euro-Text), Betriebsanteil und — falls vorhanden — Beschreibung;
   eine Einleitung nennt das Datum der signierten Fassung, ein Schlusshinweis
