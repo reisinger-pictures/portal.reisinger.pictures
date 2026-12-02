@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
-use App\Ea\Domain\DepreciationCalculator;
-use App\Ea\Parity\RuleValues;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
@@ -34,14 +32,15 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $first->assertCreated();
         $first->assertJsonPath('created', 1);
 
-        $expected = (new DepreciationCalculator(new RuleValues))->linearPlan(240000, 3, 1)[2];
+        // 240000 ct / 3 = 80000 ct je Jahr; das dritte Jahr schreibt bis auf
+        // 1 ct Erinnerungswert ab (EUE-049/EUE-050): 119999 ct, Rest 1 ct.
         $created = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
         $this->assertSame(2025, (int) $created->carry_over_from_year);
         $this->assertSame('business', $created->scope);
         $this->assertSame('planned', $created->status);
         $this->assertNull($created->ea_entry_id);
-        $this->assertSame((int) $expected['depreciation_cents'], (int) $created->depreciation_cents);
-        $this->assertSame((int) $expected['book_value_cents'], (int) $created->book_value_cents);
+        $this->assertSame(79999, (int) $created->depreciation_cents);
+        $this->assertSame(1, (int) $created->book_value_cents);
         $this->assertIsInt(DB::table('ea_asset_years')->where('id', $created->id)->value('depreciation_cents'));
         $this->assertIsInt(DB::table('ea_asset_years')->where('id', $created->id)->value('carry_over_from_year'));
         $this->assertNull(DB::table('ea_asset_years')->where('id', $created->id)->value('eigenbeleg_cents'));
@@ -73,6 +72,108 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $this->assertSame(75, (int) DB::table('ea_asset_years')->where('id', $row->id)->value('private_use_percent'));
     }
 
+    public function test_carry_over_after_a_switch_uses_the_last_saved_book_value(): void
+    {
+        $token = $this->tokenFor();
+        $asset = EaAsset::create([
+            'brand' => 'rp',
+            'name' => 'Umgestellt',
+            'invoice_no' => 'R-Umgestellt',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+            'degressive_rate' => 3000,
+            'switched_to_linear_at' => now(),
+        ]);
+
+        // Gebuchtes Jahr: 30 % degressiv von 240000 = 72000, Restbuchwert 168000.
+        // Nach dem Wechsel ist genau dieser gespeicherte Rest die Basis — nicht
+        // der ursprüngliche Plan und nicht der degressive Folgesatz.
+        EaAssetYear::create([
+            'brand' => 'rp',
+            'ea_asset_id' => $asset->id,
+            'year' => 2026,
+            'scope' => 'business',
+            'method' => 'degressive',
+            'depreciation_cents' => 72000,
+            'book_value_cents' => 168000,
+            'private_use_percent' => 0,
+            'private_use_cents' => 0,
+            'business_use_cents' => 72000,
+            'status' => 'booked',
+        ]);
+
+        $first = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027]);
+        $first->assertCreated()->assertJsonPath('created', 1);
+
+        $row2027 = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)->where('year', 2027)->firstOrFail();
+        $this->assertSame(2026, (int) $row2027->carry_over_from_year);
+        $this->assertSame('linear', $row2027->method);
+        // 168000 ct auf zwei Restjahre: 84000 ct AfA, Rest 84000 ct.
+        $this->assertSame(84000, (int) $row2027->depreciation_cents);
+        $this->assertSame(84000, (int) $row2027->book_value_cents);
+
+        // Der Jahreswechsel bleibt idempotent und überschreibt die Zeile nicht.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
+            ->assertOk()
+            ->assertJsonPath('created', 0);
+        $this->assertSame(84000, (int) $row2027->fresh()->depreciation_cents);
+
+        $second = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2028]);
+        $second->assertCreated()->assertJsonPath('created', 1);
+
+        $row2028 = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)->where('year', 2028)->firstOrFail();
+        $this->assertSame('linear', $row2028->method);
+        $this->assertSame(2027, (int) $row2028->carry_over_from_year);
+        // Letztes Nutzungsjahr: EUE-050 schreibt vom Vorjahresrest 84000 ct
+        // bis auf den Erinnerungswert von 1 ct ab — 84000 - 1 = 83999 ct.
+        // Nicht 167999 ct: das wäre der 2026er Rest von 168000 ct.
+        $this->assertSame(83999, (int) $row2028->depreciation_cents);
+        $this->assertSame(1, (int) $row2028->book_value_cents);
+    }
+
+    public function test_carry_over_after_a_switch_stops_at_a_gap_in_the_previous_year(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->switchedAssetWithYear(2026, 168000);
+
+        // 2027 fehlt: die Reihe hat keine Fortsetzung, auch wenn ein älterer
+        // Restbuchwert in 2026 gespeichert ist.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2028])
+            ->assertOk()
+            ->assertJsonPath('created', 0);
+
+        $this->assertSame(1, EaAssetYear::where('ea_asset_id', $asset->id)->count());
+        $this->assertSame(0, EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2028)->count());
+    }
+
+    public function test_carry_over_after_a_switch_stops_at_the_end_of_the_useful_life(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->switchedAssetWithYear(2028, 1);
+
+        // Anschaffung 2026, Nutzungsdauer 3 Jahre → für 2029 bleiben 0 Jahre.
+        // Die Vorgängerzeile 2028 existiert; die Restnutzungsdauer ist der
+        // Prüfstein und darf weder eine Zeile noch eine Exception erzeugen.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/carry-over', ['year' => 2029])
+            ->assertOk()
+            ->assertJsonPath('created', 0);
+
+        $this->assertSame(1, EaAssetYear::where('ea_asset_id', $asset->id)->count());
+        $this->assertSame(0, EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2029)->count());
+    }
+
     public function test_carry_over_accepts_a_booking_year_without_a_pinned_basis(): void
     {
         $token = $this->tokenFor();
@@ -100,6 +201,40 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2023])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('year');
+    }
+
+    private function switchedAssetWithYear(int $year, int $bookValueCents): EaAsset
+    {
+        $asset = EaAsset::create([
+            'brand' => 'rp',
+            'name' => 'Umgestellt '.$year,
+            'invoice_no' => 'R-Umgestellt-'.$year,
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 100,
+            'scope' => 'business',
+            'method' => 'linear',
+            'degressive_rate' => 3000,
+            'switched_to_linear_at' => now(),
+        ]);
+
+        EaAssetYear::create([
+            'brand' => 'rp',
+            'ea_asset_id' => $asset->id,
+            'year' => $year,
+            'scope' => 'business',
+            'method' => 'degressive',
+            'depreciation_cents' => 72000,
+            'book_value_cents' => $bookValueCents,
+            'private_use_percent' => 0,
+            'private_use_cents' => 0,
+            'business_use_cents' => 72000,
+            'status' => 'booked',
+        ]);
+
+        return $asset;
     }
 
     private function asset(string $name, int $share, string $brand = 'rp', int $usefulLife = 3): EaAsset

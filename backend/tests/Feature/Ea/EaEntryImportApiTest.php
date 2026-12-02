@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
 use Illuminate\Http\UploadedFile;
 
@@ -94,6 +95,36 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
             'file' => UploadedFile::fake()->create('script.pdf', 1, 'application/pdf'),
             'year' => 2026,
         ])->assertUnprocessable()->assertJsonValidationErrors('file');
+
+        $this->assertDatabaseCount('ea_entries', 0);
+    }
+
+    public function test_import_into_a_closed_month_is_rejected(): void
+    {
+        $token = $this->tokenFor();
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+
+        $csv = implode("\n", [
+            'Datum;Art;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer',
+            '05.05.2026;Einnahme;Dienstleistung;Honorar;10,00;100;R-LOCK',
+        ]);
+
+        $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/entries/import', [
+            'file' => UploadedFile::fake()->createWithContent('buchungen.csv', $csv),
+            'year' => 2026,
+            'month' => 5,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Der Monat 05/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.')
+            ->assertJsonPath('locked', 'closed')
+            ->assertJsonPath('year', 2026)
+            ->assertJsonPath('month', 5);
 
         $this->assertDatabaseCount('ea_entries', 0);
     }

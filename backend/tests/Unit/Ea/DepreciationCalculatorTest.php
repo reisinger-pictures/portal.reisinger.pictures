@@ -56,6 +56,23 @@ class DepreciationCalculatorTest extends TestCase
         $this->assertSame(0, $this->calculator->linearAnnualCents(2000000, 0, 3));
     }
 
+    /**
+     * EUE-049/EUE-050: 240.000 ct auf drei Jahre, Anschaffung im Juli. Die
+     * Halbjahresregel halbiert die erste Jahresrate (80.000 → 40.000 ct), das
+     * zweite Jahr trägt die volle Rate, das letzte schreibt bis auf den
+     * Erinnerungswert von 1 ct ab (120.000 - 119.999).
+     */
+    public function test_linear_plan_pins_half_year_and_residual(): void
+    {
+        $plan = $this->calculator->linearPlan(240000, 3, 7);
+
+        $this->assertSame([
+            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 40000, 'book_value_cents' => 200000],
+            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 120000],
+            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 119999, 'book_value_cents' => 1],
+        ], $plan);
+    }
+
     public function test_residual_keeps_one_cent_memory_value(): void
     {
         $this->assertSame(1, $this->calculator->residualCents(2000000, 2000000));

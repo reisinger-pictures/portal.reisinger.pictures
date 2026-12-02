@@ -344,10 +344,14 @@ class EaPdfApiTest extends EaBookkeepingTestCase
     {
         $headers = $this->bearer($this->tokenFor());
 
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/month?year=2025&month=5')->assertUnprocessable();
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2023')->assertUnprocessable();
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=13&description=x&amount_cents=1')->assertUnprocessable();
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=5&amount_cents=1')->assertUnprocessable();
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/month?year=2025&month=5')
+            ->assertUnprocessable()->assertJsonValidationErrors('year');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2023')
+            ->assertUnprocessable()->assertJsonValidationErrors('year');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=13&description=x&amount_cents=1')
+            ->assertUnprocessable()->assertJsonValidationErrors('month');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=5&amount_cents=1')
+            ->assertUnprocessable()->assertJsonValidationErrors('description');
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
+use App\Models\EaAssetDocument;
 use App\Models\EaAssetGroup;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
@@ -335,6 +336,74 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseHas('ea_asset_groups', ['id' => $groupId, 'name' => 'Gesperrte Gruppe']);
         $this->assertSame(1, EaAssetGroup::forCurrentBrand()->count());
+    }
+
+    public function test_a_closed_december_blocks_afa_booking(): void
+    {
+        $token = $this->tokenFor();
+        $year = (int) now()->format('Y');
+
+        // 100 % Betriebsanteil: das Anlegen bucht keine Entnahme, der
+        // `ea_entries`-Zähler misst also nur die AfA-Buchung.
+        $assetId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets', $this->assetPayload([
+                'purchase_date' => $year.'-05-04',
+                'business_share' => 100,
+            ]))
+            ->assertCreated()
+            ->json('asset.id');
+
+        $this->closeMonth($token, $year, 12);
+
+        // Die AfA landet am 31.12. — die Sperre gilt trotz offenen Mai.
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/assets/'.$assetId.'/book-depreciation', ['year' => $year]),
+            $year,
+            12,
+            'closed',
+        );
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+    }
+
+    public function test_a_closed_month_blocks_document_positions(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $document = EaDocument::create([
+            'brand' => $brand,
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'LOCK-SPLIT',
+            'original_name' => 'LOCK-SPLIT.pdf',
+            'storage_path' => 'ea/'.$brand.'/LOCK-SPLIT.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 10,
+            'sha256' => hash('sha256', 'LOCK-SPLIT'),
+            'total_cents' => 100000,
+            'status' => 'uploaded',
+        ]);
+
+        $this->closeMonth($token, 2026, 5);
+
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/documents/'.$document->id.'/positions', [
+                    'total_cents' => 100000,
+                    'positions' => [[
+                        'name' => 'Gut',
+                        'label' => 'Gut Position',
+                        'amount_cents' => 100000,
+                        'business_share' => 100,
+                        'useful_life_years' => 3,
+                        'method' => 'linear',
+                    ]],
+                ]),
+            2026,
+            5,
+            'closed',
+        );
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->count());
     }
 
     public function test_a_group_assignment_is_blocked_by_the_locked_month_of_the_member(): void

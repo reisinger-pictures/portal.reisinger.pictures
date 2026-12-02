@@ -15,6 +15,7 @@ import {
     type EaDocument, type EaEntry, type EaEntryPayload,
 } from '../../../logic/useEa';
 import { isImageDocument } from './eaDocumentPreview';
+import { kzFromE1a } from './kindCode';
 
 interface Props {
     entry: EaEntry;
@@ -65,24 +66,6 @@ const createEditSchema = () => z.object({
 });
 
 type EditFormValues = z.infer<ReturnType<typeof createEditSchema>>;
-
-// The reference table stores labels such as "9190 - Provisionen", but
-// `e1a_code` only accepts up to 8 characters. Keep the leading KZ digits,
-// mirroring EaEntryDialog and EaAssetController.
-/**
- * EUE-034: `9100 - Waren` → `9100`, aber `E1B 9460 - Mieteinnahmen` → `E1B 9460`.
- * Das E1B-Präfix ist fachlich relevant (E1Statement::codeFor gruppiert danach);
- * führende Ziffern allein würden Mieteinnahmen fälschlich als 9040/E1A buchen.
- */
-const kzFromE1a = (e1a: string | null | undefined): string | null => {
-    const value = e1a?.trim() ?? '';
-    const e1b = /^E1B\s*(\d+)/i.exec(value);
-    if (e1b) return `E1B ${e1b[1]}`;
-    const e1aPrefix = /^E1A\s*(\d+)/i.exec(value);
-    if (e1aPrefix) return e1aPrefix[1];
-    const match = /^\d+/.exec(value);
-    return match ? match[0] : null;
-};
 
 /** D-107: `9100 - Waren` → `Waren`; `E1B 9460 – Mieteinnahmen` → `Mieteinnahmen`. */
 const catalogName = (e1a: string | null | undefined): string =>

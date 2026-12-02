@@ -85,7 +85,8 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',
             ['year' => 2028, 'reason' => 'Noch einmal wechseln.'],
         );
-        $second->assertUnprocessable();
+        $second->assertUnprocessable()
+            ->assertJsonPath('error', 'Nur ein degressives Anlagegut kann zur linearen AfA wechseln.');
 
         // DEG-014: seit #84 gibt es einen Update-Endpunkt. Er darf den
         // vollzogenen Wechsel ebenso wenig zurücknehmen wie dieser Endpunkt.
@@ -99,7 +100,8 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             'business_share' => 100,
             'method' => 'degressive',
             'degressive_rate' => 3000,
-        ])->assertUnprocessable();
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', 'Der Wechsel zur linearen AfA wurde bereits vollzogen. Ein Rückwechsel ist nicht möglich.');
 
         $this->assertSame('linear', $asset->refresh()->method);
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'switched_to_linear', 'subject_id' => $asset->id]);
@@ -150,7 +152,8 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',
             ['year' => 2026, 'reason' => 'Wechsel im gebuchten Jahr.'],
         );
-        $tooEarly->assertUnprocessable();
+        $tooEarly->assertUnprocessable()
+            ->assertJsonPath('error', 'Das Wechseljahr liegt außerhalb der Nutzungsdauer.');
 
         $switch = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/switch-to-linear',
@@ -186,7 +189,8 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
             ['year' => 2025],
-        )->assertUnprocessable();
+        )->assertUnprocessable()
+            ->assertJsonPath('error', 'Buchungsjahre ab 2026; 2025 wird nicht als Buchungsjahr akzeptiert.');
     }
 
     /**

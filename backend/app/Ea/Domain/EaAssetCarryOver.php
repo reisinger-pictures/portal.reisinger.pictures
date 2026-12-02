@@ -109,16 +109,24 @@ final class EaAssetCarryOver
         $life = (int) $asset->useful_life_years;
 
         // Ein vollzogener Wechsel liegt nicht mehr als vollständiger Plan vor;
-        // hier ist der letzte gespeicherte Restbuchwert die einzige gültige
-        // Basis. Es wird nichts aus gebuchten Jahren umgeschrieben.
+        // hier ist der im Vorjahr gespeicherte Restbuchwert die einzige gültige
+        // Basis. `years()` sortiert bereits aufsteigend, deshalb wird die
+        // Vorgängerzeile ausdrücklich über das Zieljahr gesucht — eine Lücke
+        // bedeutet, dass die Reihe nicht fortgeführt wird. Es wird nichts aus
+        // gebuchten Jahren umgeschrieben.
         if ($asset->switched_to_linear_at !== null) {
-            $last = $asset->years()->where('year', '<', $targetYear)->orderByDesc('year')->first();
+            $previous = $asset->years()->where('year', $targetYear - 1)->first();
 
-            if ($last === null) {
+            if ($previous === null) {
                 return null;
             }
 
-            $remaining = $this->calculator->linearPlan((int) $last->book_value_cents, $life - ($targetYear - $purchaseYear), 1);
+            $remainingYears = $life - ($targetYear - $purchaseYear);
+            if ($remainingYears <= 0) {
+                return null;
+            }
+
+            $remaining = $this->calculator->linearPlan((int) $previous->book_value_cents, $remainingYears, 1);
             $row = $remaining[0] ?? null;
 
             return $row === null ? null : [

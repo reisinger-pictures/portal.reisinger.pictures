@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Enums\Brand;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Services\Ea\EaInvoicePreparationService;
+use App\Support\BrandRegistry;
+use App\Values\BrandConfig;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -322,6 +325,62 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             'paid_at' => null,
         ]);
         $this->assertSame(0, EaEntry::query()->count());
+    }
+
+    /** #265: der Altbestand einer fremden Marke darf den `rp`-Zähler nicht verschieben. */
+    public function test_next_number_floor_is_isolated_per_brand(): void
+    {
+        $token = $this->tokenFor();
+        $foreignContext = new BrandConfig(
+            id: self::OTHER_BRAND,
+            name: 'SRP',
+            theme: 'rp',
+            portalName: 'SRP',
+            impressumUrl: null,
+            logoPath: null,
+        );
+
+        BrandRegistry::set($foreignContext);
+        EaInvoicePreparation::create([
+            'brand' => self::OTHER_BRAND,
+            'invoice_number' => 'R-2026-999',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'amount_cents' => 5000,
+        ]);
+        BrandRegistry::set(Brand::B2B);
+
+        try {
+            // Ohne die Markenfilter im Floor würde `rp` bei 999 ansetzen.
+            $this->withHeaders($this->bearer($token))
+                ->getJson(self::URL.'/next-number?year=2026')
+                ->assertOk()
+                ->assertJsonPath('invoice_number', 'R-2026-001');
+
+            $saved = $this->withHeaders($this->bearer($token))
+                ->postJson(self::URL, $this->payload(['invoice_number' => null]))
+                ->assertCreated();
+            $this->assertSame('R-2026-001', $saved->json('preparation.invoice_number'));
+            $this->assertDatabaseHas('ea_number_sequences', [
+                'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 1,
+            ]);
+            $this->assertDatabaseMissing('ea_number_sequences', [
+                'brand' => self::OTHER_BRAND, 'circle' => 'r', 'year' => 2026,
+            ]);
+
+            // Der Altbestand von `srp` bleibt 999 → die Vorschau steht auf 1000.
+            // Der Host-Middleware-Marker wäre immer `rp`; die Marken-Vorschau
+            // wird deshalb im `srp`-Kontext direkt am Dienst geprüft (gleiche
+            // Logik wie der GET-Endpunkt).
+            BrandRegistry::set($foreignContext);
+            $this->assertSame(
+                'R-2026-1000',
+                app(EaInvoicePreparationService::class)->nextInvoiceNumber(2026),
+            );
+        } finally {
+            BrandRegistry::set(Brand::B2B);
+        }
     }
 
     /** #265: die Vorschau liest nur und setzt beim Altbestand am Maximum an. */

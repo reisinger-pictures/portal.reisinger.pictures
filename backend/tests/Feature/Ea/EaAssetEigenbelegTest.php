@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
-use App\Ea\Domain\DepreciationCalculator;
-use App\Ea\Parity\RuleValues;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
@@ -20,7 +18,8 @@ class EaAssetEigenbelegTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
         $asset = $this->asset('Privates Gut', 25);
-        $expected = (new DepreciationCalculator(new RuleValues))->linearPlan(240000, 3, 1)[0]['depreciation_cents'];
+        // 240000 ct / 3 = 80000 ct im ersten Jahr (Januar, keine Halbjahresregel).
+        $expected = 80000;
 
         $first = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
@@ -95,7 +94,12 @@ class EaAssetEigenbelegTest extends EaBookkeepingTestCase
             'method' => 'linear',
         ]);
 
-        $plan = (new DepreciationCalculator(new RuleValues))->linearPlan(240000, 3, 1);
+        // 240000 ct / 3 = 80000 ct je Jahr; letztes Jahr 79999 ct auf 1 ct Rest.
+        $plan = [
+            ['depreciation_cents' => 80000, 'book_value_cents' => 160000],
+            ['depreciation_cents' => 80000, 'book_value_cents' => 80000],
+            ['depreciation_cents' => 79999, 'book_value_cents' => 1],
+        ];
         $privatePercent = 100 - $share;
 
         foreach ([0, 1, 2] as $index) {
