@@ -13,6 +13,7 @@ use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
 use App\Models\EaAssetGroupYear;
 use App\Models\EaEntry;
+use App\Support\BrandRegistry;
 use Carbon\Carbon;
 
 /**
@@ -21,7 +22,7 @@ use Carbon\Carbon;
  * Der Betriebsanteil liegt am Gruppenstamm und überschreibt den Anteil der
  * Mitglieder. Betriebliche Gruppen erzeugen genau EINE Entnahme-Einnahme
  * (KZ 9040, EUE-055) über die Summe der Anschaffungskosten; private Gruppen
- * erzeugen genau EINEN Eigenbeleg je Jahr über die summierten AfA-Beträge der
+ * erzeugen genau EINEN Beleg der Nutzungseinlage je Jahr über die summierten AfA-Beträge der
  * abschreibbaren Mitglieder (D-128: ohne Grund und Boden), kumuliert begrenzt
  * auf deren Anschaffungskosten.
  *
@@ -36,7 +37,8 @@ final class EaAssetGroupService
 
     public function __construct(
         private readonly EaEntnahmeService $entnahmeService = new EaEntnahmeService,
-        private readonly EaAssetEigenbelegService $eigenbelegService = new EaAssetEigenbelegService,
+        private readonly EaNutzungseinlageBelegService $nutzungseinlageBelegService = new EaNutzungseinlageBelegService,
+        private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
     ) {}
 
     /**
@@ -68,12 +70,12 @@ final class EaAssetGroupService
         $privatePercent = 100 - $businessPercent;
 
         $this->syncEntnahme($group, $totalCost, $businessPercent, $privatePercent);
-        $this->syncEigenbelege($group, $members, $businessPercent, $horizon);
+        $this->syncNutzungseinlageBelege($group, $members, $businessPercent, $horizon);
     }
 
     /**
      * Ein grouped asset wird aus der Einzelabrechnung genommen: eine bereits
-     * automatisch erzeugte Entnahme und einzelne Eigenbelege werden entfernt.
+     * automatisch erzeugte Entnahme und einzelne Belege der Nutzungseinlage werden entfernt.
      * Gebuchte Jahre machen eine Zuordnung unzulässig (fail closed).
      */
     public function assertAssignable(EaAsset $asset): void
@@ -111,11 +113,11 @@ final class EaAssetGroupService
     }
 
     /**
-     * @param  bool  $preserveEigenbelege  #226: bei einer Nutzungseinlage sind
-     *                                     bereits dokumentierte Jahre final;
-     *                                     ihre Eigenbelegfelder bleiben stehen.
+     * @param  bool  $preserveNutzungseinlageBelege  #226: bei einer Nutzungseinlage sind
+     *                                               bereits dokumentierte Jahre final;
+     *                                               ihre Felder des Belegs der Nutzungseinlage bleiben stehen.
      */
-    public function removeIndividualBookkeeping(EaAsset $asset, bool $preserveEigenbelege = false): void
+    public function removeIndividualBookkeeping(EaAsset $asset, bool $preserveNutzungseinlageBelege = false): void
     {
         $query = EaEntry::forCurrentBrand()
             ->where('receipt_no', $asset->invoice_no)
@@ -131,13 +133,13 @@ final class EaAssetGroupService
 
         $query->delete();
 
-        if (! $preserveEigenbelege) {
+        if (! $preserveNutzungseinlageBelege) {
             $asset->years()->update([
-                'eigenbeleg_no' => null,
+                'nutzungseinlage_beleg_no' => null,
                 'theoretical_depreciation_cents' => null,
                 'usage_percent' => null,
-                'eigenbeleg_cents' => null,
-                'eigenbeleg_created_at' => null,
+                'nutzungseinlage_beleg_cents' => null,
+                'nutzungseinlage_beleg_created_at' => null,
             ]);
         }
     }
@@ -145,7 +147,7 @@ final class EaAssetGroupService
     /**
      * Nach dem Trennen gilt wieder die Einzelabrechnung (D-89, Portal #59).
      * Die Dienste sind idempotent: es entsteht keine zweite Entnahme und kein
-     * zweiter Eigenbeleg für dasselbe Gut.
+     * zweiter Beleg der Nutzungseinlage für dasselbe Gut.
      */
     public function restoreIndividualBookkeeping(EaAsset $asset): void
     {
@@ -157,7 +159,7 @@ final class EaAssetGroupService
 
         if ($asset->isNutzungseinlage()) {
             foreach ($asset->years as $year) {
-                $this->eigenbelegService->createForYear($asset, $year);
+                $this->nutzungseinlageBelegService->createForYear($asset, $year);
             }
         }
     }
@@ -170,7 +172,7 @@ final class EaAssetGroupService
             ->where('kind_type', 'Entnahme');
 
         // Nur betriebliche Gruppen buchen die EUE-055-Entnahme. Private
-        // Gruppen (≤ 50 % betrieblich, D-130) dokumentieren mit dem Eigenbeleg.
+        // Gruppen (≤ 50 % betrieblich, D-130) dokumentieren mit dem Beleg der Nutzungseinlage.
         if ($businessPercent <= 50 || $privatePercent <= 0) {
             $query->delete();
 
@@ -212,7 +214,7 @@ final class EaAssetGroupService
      *
      * @param  list<EaAsset>  $members
      */
-    private function syncEigenbelege(
+    private function syncNutzungseinlageBelege(
         EaAssetGroup $group,
         array $members,
         int $businessPercent,
@@ -223,7 +225,7 @@ final class EaAssetGroupService
             static fn (EaAsset $member): bool => ($member->asset_kind ?? EaAsset::KIND_MOVABLE) !== EaAsset::KIND_LAND,
         ));
 
-        // Ohne abschreibbares Mitglied gibt es keinen Eigenbeleg-Träger. Alte
+        // Ohne abschreibbares Mitglied gibt es keinen Träger des Belegs der Nutzungseinlage. Alte
         // Zeilen werden entfernt, statt sie stillschweigend stehen zu lassen
         // (z. B. wenn das einzige Mitglied zu Grund und Boden wird). D-130:
         // 50 % ist eine Nutzungseinlage; erst > 50 % ist die Gruppe betrieblich.
@@ -236,7 +238,7 @@ final class EaAssetGroupService
         $calculator = new DepreciationCalculator(new RuleValues);
         $depreciableCost = array_sum(array_map(static fn (EaAsset $a): int => (int) $a->cost_cents, $depreciable));
         $firstYear = min(array_map(static fn (EaAsset $a): int => (int) $a->purchase_date->format('Y'), $depreciable));
-        // Der Eigenbeleg-Träger reicht mindestens bis zum laufenden
+        // Der Träger des Belegs der Nutzungseinlage reicht mindestens bis zum laufenden
         // Buchungsjahr (und bis zum letzten Regeljahr), wird durch das Zieljahr
         // eines späteren Jahreswechsels nach oben erweitert und kürzt nie eine
         // bereits vorhandene Zeile: `sync()` läuft auch ohne Zieljahr (z. B. aus
@@ -280,14 +282,14 @@ final class EaAssetGroupService
             if ($uncapped > $remaining) {
                 // Nur bei Überschuss kappen; eine exakt passende Rate bleibt
                 // die Summe der Mitglieds-AfA (theoretische AfA).
-                $eigenbeleg = $remaining;
-                $theoretical = $calculator->depreciationForEigenbelegCents($eigenbeleg, $businessPercent);
+                $nutzungseinlageBeleg = $remaining;
+                $theoretical = $calculator->depreciationForNutzungseinlageBelegCents($nutzungseinlageBeleg, $businessPercent);
                 if ($theoretical <= 0) {
                     // Fail closed: kein ganzzahliger Betrag reproduziert den Rest.
                     continue;
                 }
             } else {
-                $eigenbeleg = $uncapped;
+                $nutzungseinlageBeleg = $uncapped;
                 $theoretical = $annual;
             }
 
@@ -298,7 +300,7 @@ final class EaAssetGroupService
                     [
                         'brand' => $group->brand,
                         'depreciation_cents' => $theoretical,
-                        'book_value_cents' => max($depreciableCost - $cumulative - $eigenbeleg, 0),
+                        'book_value_cents' => max($depreciableCost - $cumulative - $nutzungseinlageBeleg, 0),
                     ],
                 );
             }
@@ -306,15 +308,22 @@ final class EaAssetGroupService
             // Die Beträge werden bei jeder Änderung der Mitgliedschaft oder
             // des Anteils neu berechnet; Belegnummer und Erstellungszeitpunkt
             // bleiben stabil. Der Buchwert läuft auf 0 statt auf 1 ct.
-            $cumulative += $eigenbeleg;
+            $cumulative += $nutzungseinlageBeleg;
             $row->forceFill([
                 'depreciation_cents' => $theoretical,
                 'book_value_cents' => max($depreciableCost - $cumulative, 0),
-                'eigenbeleg_no' => sprintf('EBG-%d-%d', $group->id, $year),
+                // Bestandsnummern (u. a. `EBG-<groupId>-<Jahr>`) bleiben byte-identisch.
+                // Nur neue Zeilen erhalten eine Nummer aus dem Kreis `ne`.
+                'nutzungseinlage_beleg_no' => $row->nutzungseinlage_beleg_no !== null
+                    && $row->nutzungseinlage_beleg_no !== ''
+                        ? $row->nutzungseinlage_beleg_no
+                        : sprintf('NE-%d-%s', $year, EaNumberSequenceService::format(
+                            $this->sequences->next(BrandRegistry::normalizeId($group->brand) ?? BrandRegistry::currentId(), 'ne', $year),
+                        )),
                 'theoretical_depreciation_cents' => $theoretical,
                 'usage_percent' => $businessPercent,
-                'eigenbeleg_cents' => $eigenbeleg,
-                'eigenbeleg_created_at' => $row->eigenbeleg_created_at ?? now(),
+                'nutzungseinlage_beleg_cents' => $nutzungseinlageBeleg,
+                'nutzungseinlage_beleg_created_at' => $row->nutzungseinlage_beleg_created_at ?? now(),
             ])->save();
 
             $keptIds[] = $row->id;

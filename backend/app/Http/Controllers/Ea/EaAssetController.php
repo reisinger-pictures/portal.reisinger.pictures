@@ -21,12 +21,12 @@ use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Services\Ea\EaAssetCreationService;
-use App\Services\Ea\EaAssetEigenbelegService;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaNumberSequenceService;
+use App\Services\Ea\EaNutzungseinlageBelegService;
 use App\Services\Ea\EaPdfService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
@@ -82,7 +82,7 @@ class EaAssetController extends Controller
     ];
 
     public function __construct(
-        private readonly EaAssetEigenbelegService $eigenbelegService,
+        private readonly EaNutzungseinlageBelegService $nutzungseinlageBelegService,
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
         private readonly EaAssetCreationService $creationService,
@@ -155,7 +155,7 @@ class EaAssetController extends Controller
         }
 
         // Portal #59: derselbe Anlagepfad wie beim Beleg-Split (AfA-Plan,
-        // Entnahme, Eigenbelege, Gruppenbuchung) — nur eine Regelquelle.
+        // Entnahme, Belege der Nutzungseinlage, Gruppenbuchung) — nur eine Regelquelle.
         $asset = $this->creationService->create($data, $group);
 
         $this->audit('created', $asset);
@@ -170,7 +170,7 @@ class EaAssetController extends Controller
      * Portal #57). Gebuchte Jahre sind final: der Endpunkt lehnt die Änderung
      * fail closed ab, bevor irgendetwas geschrieben wird. Der offene Plan wird
      * aus den korrigierten Attributen neu geschrieben; seine Jahreszeilen und
-     * die daran hängenden Eigenbelege werden nur erzeugt, nie stillschweigend
+     * die daran hängenden Belege der Nutzungseinlage werden nur erzeugt, nie stillschweigend
      * verdoppelt (die alten Zeilen werden vorher entfernt).
      */
     public function update(Request $request, int $id): JsonResponse
@@ -321,7 +321,7 @@ class EaAssetController extends Controller
 
     /**
      * Portal #57/#59/#91: die Gruppenbuchung folgt der Mitgliedschaft und der
-     * Kostensumme; die Gruppen-Eigenbelege folgen zusätzlich Nutzungsdauer
+     * Kostensumme; die Belege der Nutzungseinlage der Gruppe folgen zusätzlich Nutzungsdauer
      * (Jahresbetrag) und Kaufdatum (erstes Jahr) jedes Mitglieds. Eine geänderte
      * Mitgliedschaft betrifft die alte und die neue Gruppe; ein reiner Namens-
      * oder Lieferanten-Edit lässt beide unberührt.
@@ -346,7 +346,7 @@ class EaAssetController extends Controller
             || $previousUsefulLife !== (int) $asset->useful_life_years
             || $previousPurchaseDate !== $asset->purchase_date?->toDateString()
             // D-128: Wirtschaftsgutart und Gebäudesatz bestimmen den
-            // Gruppen-Eigenbeleg ebenso wie Nutzungsdauer und Kaufdatum.
+            // Beleg der Nutzungseinlage der Gruppe ebenso wie Nutzungsdauer und Kaufdatum.
             || $previousKind !== $currentKind
             || $previousBuildingRate !== $currentBuildingRate;
 
@@ -676,7 +676,9 @@ class EaAssetController extends Controller
                 // gelesen. Zwei parallele Wechsel dürfen denselben Stamm nicht
                 // zweimal umstellen und zwei Belege erzeugen.
                 $locked = EaAsset::forCurrentBrand()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
-                if ($locked->resolvedScope() !== $oldScope) {
+                if ($locked->resolvedScope() !== $oldScope
+                    || $locked->effectiveBusinessShare() !== 50
+                    || $locked->ea_asset_group_id !== null) {
                     return ['conflict' => true];
                 }
                 $asset = $locked;
@@ -684,7 +686,7 @@ class EaAssetController extends Controller
                 // Der Stamm ist hier bereits auf das Ziel umgestellt; die alte
                 // Verzeichnisangabe bleibt für den Beleg erhalten.
                 // Beim Verlassen des betrieblichen Verzeichnisses wird nur die
-                // Entnahme entfernt; Eigenbelegfelder gebuchter Jahre bleiben.
+                // Entnahme entfernt; Felder des Belegs der Nutzungseinlage gebuchter Jahre bleiben.
                 if ($oldScope === 'business') {
                     $this->groupService->removeIndividualBookkeeping($asset, true);
                 }
@@ -695,14 +697,14 @@ class EaAssetController extends Controller
                 ])->save();
 
                 // Gebuchte Zeilen werden nie angefasst. Ebenso bleiben Zeilen
-                // mit vergebenem Eigenbeleg byte-identisch: keine Umnummerung
+                // mit vergebenem Beleg der Nutzungseinlage byte-identisch: keine Umnummerung
                 // und kein Löschen vorhandener Belege. Bei einer Nutzungseinlage
                 // bleibt außerdem die offene Vergangenheit stehen.
                 $openYears = $asset->years()
                     ->whereNull('ea_entry_id')
                     ->where('status', '!=', 'booked')
-                    ->whereNull('eigenbeleg_no')
-                    ->whereNull('eigenbeleg_created_at');
+                    ->whereNull('nutzungseinlage_beleg_no')
+                    ->whereNull('nutzungseinlage_beleg_created_at');
                 if ($newScope === 'nutzungseinlage') {
                     $openYears->where('year', '>=', EaYear::currentOrLast());
                 }
@@ -844,10 +846,10 @@ class EaAssetController extends Controller
         $plan = $asset->years()->where('year', $year)->firstOrFail();
 
         // D-85: das private Verzeichnis dokumentiert die fiktive AfA in einem
-        // Eigenbeleg. Es entsteht keine Buchung und kein Aufwand, der den
+        // Beleg der Nutzungseinlage. Es entsteht keine Buchung und kein Aufwand, der den
         // Gewinn mindert.
         if ($asset->isNutzungseinlage()) {
-            return $this->bookPrivateEigenbeleg($asset, $plan, $year);
+            return $this->bookPrivateNutzungseinlageBeleg($asset, $plan, $year);
         }
 
         if ($plan->ea_entry_id !== null) {
@@ -920,23 +922,23 @@ class EaAssetController extends Controller
     /**
      * D-85: Dokumentation der fiktiven AfA im privaten Verzeichnis. Es wird
      * ausschließlich die Jahreszeile ergänzt — keine EaEntry, kein Aufwand,
-     * keine Auswirkung auf den Gewinn. Idempotent über `eigenbeleg_created_at`.
+     * keine Auswirkung auf den Gewinn. Idempotent über `nutzungseinlage_beleg_created_at`.
      */
-    private function bookPrivateEigenbeleg(EaAsset $asset, EaAssetYear $plan, int $year): JsonResponse
+    private function bookPrivateNutzungseinlageBeleg(EaAsset $asset, EaAssetYear $plan, int $year): JsonResponse
     {
-        // Portal #57: in einer Gruppe entsteht der Eigenbeleg nur einmal für
+        // Portal #57: in einer Gruppe entsteht der Beleg der Nutzungseinlage nur einmal für
         // die gesamte Gruppe, nicht je Mitglied.
         if ($asset->ea_asset_group_id !== null) {
-            return response()->json(['error' => 'Der Eigenbeleg wird für die Anlagegruppe erstellt.'], 422);
+            return response()->json(['error' => 'Der Beleg der Nutzungseinlage wird für die Anlagegruppe erstellt.'], 422);
         }
 
-        $result = $this->eigenbelegService->createForYear($asset, $plan);
+        $result = $this->nutzungseinlageBelegService->createForYear($asset, $plan);
 
         if (! $result['already_created']) {
-            $this->audit('eigenbeleg_created', $asset, [
+            $this->audit('nutzungseinlage_beleg_created', $asset, [
                 'year' => $year,
-                'eigenbeleg_no' => $plan->eigenbeleg_no,
-                'eigenbeleg_cents' => $plan->eigenbeleg_cents,
+                'nutzungseinlage_beleg_no' => $plan->nutzungseinlage_beleg_no,
+                'nutzungseinlage_beleg_cents' => $plan->nutzungseinlage_beleg_cents,
             ]);
         }
 
@@ -1015,7 +1017,7 @@ class EaAssetController extends Controller
         $year = (int) $data['year'];
         $created = (new EaAssetCarryOver)->carryOver($year, BrandRegistry::currentId());
 
-        // Portal #57: private Gruppen bekommen genau EINEN Eigenbeleg je Jahr,
+        // Portal #57: private Gruppen bekommen genau EINEN Beleg der Nutzungseinlage je Jahr,
         // unabhängig von der Zahl ihrer Mitglieder. Der Horizont ist das
         // Zieljahr, damit die Gruppe ihre Zieljahres-Zeile erhält.
         foreach (EaAssetGroup::forCurrentBrand()->get() as $group) {
@@ -1137,7 +1139,7 @@ class EaAssetController extends Controller
         if ($isLand) {
             // D-128: der ausdrückliche Sonderfall. Keine Kennzahl, keine
             // Nutzungsdauer, kein AfA-Satz und kein degressiver Plan; die
-            // Entnahme-/Eigenbelegpfade bleiben unverändert.
+            // Entnahme-/Pfade der Belege der Nutzungseinlage bleiben unverändert.
             $data['useful_life_years'] = null;
             $data['building_rate_per_10000'] = null;
             $data['category'] = null;
@@ -1403,7 +1405,7 @@ class EaAssetController extends Controller
         // keinen Entnahme-Hinweis, ein reines Betriebsgut (100 %) nichts
         // zu entnehmen. Der Hinweis verlangt dort keine Buchung, die es nicht gibt.
         if ($asset->ea_asset_group_id === null
-            && $asset->scope === 'business'
+            && $asset->resolvedScope() === 'business'
             && (int) $asset->business_share < 100
             && ! $this->entnahmeService->status($asset)['done']) {
             $warnings[] = [
@@ -1437,7 +1439,7 @@ class EaAssetController extends Controller
                 'method' => (string) $asset->method,
                 // DEG-009/014: ein vollzogener oder in den Jahreszeilen sichtbarer
                 // Wechsel entzieht dem rekonstruierten Plan die Gültigkeit.
-                // D-130: der Vergleich richtet sich nach dem Eigenbeleg-Plan
+                // D-130: der Vergleich richtet sich nach dem Plan des Belegs der Nutzungseinlage
                 // der Einlage, nicht nach dem linearen Festplan.
                 'nutzungseinlage' => $asset->isNutzungseinlage(),
                 'business_share_percent' => $asset->effectiveBusinessShare(),
@@ -1577,12 +1579,12 @@ class EaAssetController extends Controller
                 'status' => $year->status,
                 'ea_entry_id' => $year->ea_entry_id === null ? null : (int) $year->ea_entry_id,
                 'booked_at' => $year->booked_at?->toIso8601String(),
-                'eigenbeleg_no' => $year->eigenbeleg_no,
+                'nutzungseinlage_beleg_no' => $year->nutzungseinlage_beleg_no,
                 'theoretical_depreciation_cents' => $year->theoretical_depreciation_cents === null
                     ? null : (int) $year->theoretical_depreciation_cents,
                 'usage_percent' => $year->usage_percent === null ? null : (int) $year->usage_percent,
-                'eigenbeleg_cents' => $year->eigenbeleg_cents === null ? null : (int) $year->eigenbeleg_cents,
-                'eigenbeleg_created_at' => $year->eigenbeleg_created_at?->toIso8601String(),
+                'nutzungseinlage_beleg_cents' => $year->nutzungseinlage_beleg_cents === null ? null : (int) $year->nutzungseinlage_beleg_cents,
+                'nutzungseinlage_beleg_created_at' => $year->nutzungseinlage_beleg_created_at?->toIso8601String(),
             ])->values(),
             'documents' => $asset->assetDocuments
                 ->map(fn (EaDocument $document): array => $this->serializeDocument($document))

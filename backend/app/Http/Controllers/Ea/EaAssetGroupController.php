@@ -22,7 +22,7 @@ use Illuminate\Validation\Rule;
  *
  * Eine Gruppe bündelt mehrere Anlagegüter zu einer Abrechnungseinheit. Belege
  * bleiben an den einzelnen Gütern; die Gruppe trägt nur den Betriebsanteil und
- * erzeugt eine Entnahme bzw. einen Eigenbeleg je Jahr.
+ * erzeugt eine Entnahme bzw. einen Beleg der Nutzungseinlage je Jahr.
  */
 class EaAssetGroupController extends Controller
 {
@@ -139,7 +139,7 @@ class EaAssetGroupController extends Controller
                 'scope' => (int) $group->business_share <= 50 ? 'nutzungseinlage' : 'business',
             ]);
             // D-89: der Plan eines später zugeordneten Guts muss denselben
-            // Anteil verwenden wie die Gruppenbuchung (Entnahme/Eigenbeleg).
+            // Anteil verwenden wie die Gruppenbuchung (Entnahme/Beleg der Nutzungseinlage).
             $this->creationService->recalculateUnbookedPlanShares($asset);
             $this->service->sync($group->refresh());
             $this->audit('group_asset_assigned', $group, ['asset_id' => $asset->id]);

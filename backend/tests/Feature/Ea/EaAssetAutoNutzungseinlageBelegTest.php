@@ -8,10 +8,10 @@ use App\Ea\Support\Share;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 
-/** EUE-055/D-85: der private Eigenbeleg entsteht ohne Benutzeraktion. */
-class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
+/** EUE-055/D-85: der private Beleg der Nutzungseinlage entsteht ohne Benutzeraktion. */
+class EaAssetAutoNutzungseinlageBelegTest extends EaBookkeepingTestCase
 {
-    public function test_a_private_asset_gets_all_planned_eigenbelege_at_creation(): void
+    public function test_a_private_asset_gets_all_planned_nutzungseinlage_belege_at_creation(): void
     {
         $token = $this->tokenFor();
         $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
@@ -29,28 +29,28 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
 
         $years = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->orderBy('year')->get();
         // D-130: 240000 ct / 3 Jahre = 80000 ct Jahres-AfA, davon 30 % =
-        // 24000 ct Eigenbeleg — zehn Jahre bis die Eigenbelege die Kosten decken.
+        // 24000 ct Beleg der Nutzungseinlage — zehn Jahre bis die Belege der Nutzungseinlage die Kosten decken.
         $this->assertCount(10, $years);
-        $this->assertSame(240000, (int) $years->sum('eigenbeleg_cents'));
+        $this->assertSame(240000, (int) $years->sum('nutzungseinlage_beleg_cents'));
 
         foreach ($years as $year) {
-            $this->assertNotNull($year->eigenbeleg_created_at);
-            $this->assertSame(sprintf('EB-%d-001', $year->year), $year->eigenbeleg_no);
+            $this->assertNotNull($year->nutzungseinlage_beleg_created_at);
+            $this->assertSame(sprintf('NE-%d-001', $year->year), $year->nutzungseinlage_beleg_no);
             $this->assertSame(70, (int) $year->private_use_percent);
             $this->assertSame(30, (int) $year->usage_percent);
             $this->assertSame(
                 Share::apply((int) $year->depreciation_cents, 30),
-                (int) $year->eigenbeleg_cents,
+                (int) $year->nutzungseinlage_beleg_cents,
             );
         }
 
-        // #82: ein privates Gut erzeugt keine Entnahme-Buchung — der Eigenbeleg
+        // #82: ein privates Gut erzeugt keine Entnahme-Buchung — der Beleg der Nutzungseinlage
         // bleibt reine Dokumentation im privaten Anlageverzeichnis ("Private Güter").
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
         $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('status', 'booked')->count());
     }
 
-    public function test_a_business_asset_gets_no_eigenbeleg(): void
+    public function test_a_business_asset_gets_no_nutzungseinlage_beleg(): void
     {
         $token = $this->tokenFor();
         $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
@@ -66,10 +66,10 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
         $response->assertCreated();
 
         $this->assertSame(0, EaAssetYear::forCurrentBrand()
-            ->whereNotNull('eigenbeleg_created_at')->count());
+            ->whereNotNull('nutzungseinlage_beleg_created_at')->count());
     }
 
-    public function test_the_explicit_endpoint_reports_an_auto_created_eigenbeleg_as_already_created(): void
+    public function test_the_explicit_endpoint_reports_an_auto_created_nutzungseinlage_beleg_as_already_created(): void
     {
         $token = $this->tokenFor();
         $created = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
@@ -86,7 +86,7 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
         $id = (int) $created->json('asset.id');
 
         $row = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->where('year', 2026)->firstOrFail();
-        $createdAt = $row->eigenbeleg_created_at?->toIso8601String();
+        $createdAt = $row->nutzungseinlage_beleg_created_at?->toIso8601String();
 
         $response = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$id.'/book-depreciation',
@@ -94,12 +94,12 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
         );
         $response->assertOk();
         $response->assertJsonPath('already_created', true);
-        $response->assertJsonPath('eigenbeleg.eigenbeleg_cents', (int) $row->eigenbeleg_cents);
-        $this->assertSame($createdAt, $row->refresh()->eigenbeleg_created_at?->toIso8601String());
+        $response->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', (int) $row->nutzungseinlage_beleg_cents);
+        $this->assertSame($createdAt, $row->refresh()->nutzungseinlage_beleg_created_at?->toIso8601String());
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
     }
 
-    public function test_carry_over_creates_a_private_eigenbeleg_without_user_action(): void
+    public function test_carry_over_creates_a_private_nutzungseinlage_beleg_without_user_action(): void
     {
         $token = $this->tokenFor();
         $created = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
@@ -122,10 +122,10 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
             ->assertCreated();
 
         $row = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->where('year', 2026)->firstOrFail();
-        $this->assertSame('EB-2026-002', $row->eigenbeleg_no);
-        $this->assertNotNull($row->eigenbeleg_created_at);
+        $this->assertSame('NE-2026-002', $row->nutzungseinlage_beleg_no);
+        $this->assertNotNull($row->nutzungseinlage_beleg_created_at);
         $this->assertSame(30, (int) $row->usage_percent);
-        $this->assertSame(Share::apply((int) $row->depreciation_cents, 30), (int) $row->eigenbeleg_cents);
+        $this->assertSame(Share::apply((int) $row->depreciation_cents, 30), (int) $row->nutzungseinlage_beleg_cents);
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
     }
 }

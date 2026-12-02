@@ -455,7 +455,7 @@ class EaAnalyticsController extends Controller
             $travelMonths = array_fill(1, 12, 0);
 
             foreach ($trips as $trip) {
-                // D-126 / #189: eine über den Eigenbeleg-Pfad gebuchte Reise
+                // D-126 / #189: eine über den Pfad der internen Ausgabe gebuchte Reise
                 // steckt bereits als KZ-9160-Zeile im Journal (siehe
                 // MonthStatement::travelLines) und darf nicht zusätzlich als
                 // FR-Zeile gezählt werden.

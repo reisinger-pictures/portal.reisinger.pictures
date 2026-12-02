@@ -156,7 +156,7 @@ describe('EaSignatureDialog (#91)', () => {
 
     it('zeigt bei unvollständiger Beleglage die inhaltliche 422-Meldung statt eines generischen Fehlers', async () => {
         const user = userEvent.setup();
-        const message = 'Der Monat 05/2026 ist unvollständig: 1 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.';
+        const message = 'Der Monat 05/2026 ist unvollständig: 1 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor der Signatur.';
         vi.mocked(createEaSignature).mockRejectedValue(Object.assign(new Error('Unvollständige Beleglage: 1 Beleg(e) ohne Dokument.'), {
             status: 422,
             info: {
@@ -176,7 +176,7 @@ describe('EaSignatureDialog (#91)', () => {
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(message);
         expect(alert).toHaveTextContent(/Fehlende Belege: R-7/);
-        expect(alert).toHaveTextContent(/Eigenbeleg/);
+        expect(alert).toHaveTextContent(/interne Ausgabe/i);
         expect(alert).not.toHaveTextContent(/Die Signatur konnte nicht erfasst werden/);
 
         await user.click(screen.getByTestId('ea-signature-open-receipts'));
@@ -193,21 +193,21 @@ describe('EaSignatureDialog (#91)', () => {
 
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(
-            'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.',
+            'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor der Signatur.',
         );
         expect(alert).toHaveTextContent(/Fehlende Belege: R-1, R-2/);
         expect(createEaSignature).not.toHaveBeenCalled();
     });
 });
 
-/** #249: vier gleich benannte Eigenbelege müssen im Dropdown unterscheidbar sein. */
+/** #249: vier gleich benannte Interne Ausgaben müssen im Dropdown unterscheidbar sein. */
 describe('EaSignatureDialog Belegauswahl (#249)', () => {
     const document = (id: number, receiptNo: string | null, month: number | null = 4): EaDocument => ({
         id,
         year: 2026,
         month,
         receipt_no: receiptNo,
-        original_name: 'Eigenbeleg-04-2026.pdf',
+        original_name: 'Interne Ausgabe-04-2026.pdf',
         mime_type: 'application/pdf',
         size_bytes: 1024,
         status: 'uploaded',

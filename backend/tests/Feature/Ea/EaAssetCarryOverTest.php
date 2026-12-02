@@ -43,7 +43,7 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $this->assertSame(1, (int) $created->book_value_cents);
         $this->assertIsInt(DB::table('ea_asset_years')->where('id', $created->id)->value('depreciation_cents'));
         $this->assertIsInt(DB::table('ea_asset_years')->where('id', $created->id)->value('carry_over_from_year'));
-        $this->assertNull(DB::table('ea_asset_years')->where('id', $created->id)->value('eigenbeleg_cents'));
+        $this->assertNull(DB::table('ea_asset_years')->where('id', $created->id)->value('nutzungseinlage_beleg_cents'));
 
         $this->assertSame(12345, (int) DB::table('ea_asset_years')
             ->where('ea_asset_id', $asset->id)->where('year', 2025)->value('depreciation_cents'));
@@ -73,7 +73,7 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
     }
 
     /**
-     * D-130: ohne Betriebsanteil gibt es keinen Eigenbeleg-Verbrauch. Der
+     * D-130: ohne Betriebsanteil gibt es keinen Beleg der Nutzungseinlage-Verbrauch. Der
      * Jahreswechsel folgt dem endlichen, ab Anschaffungsjahr indexierten
      * Festplan und legt jenseits der Nutzungsdauer keine Zeile an.
      */
@@ -91,8 +91,8 @@ class EaAssetCarryOverTest extends EaBookkeepingTestCase
         $row = EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
         $this->assertSame(79999, (int) $row->depreciation_cents);
         $this->assertSame(1, (int) $row->book_value_cents);
-        $this->assertSame(0, (int) $row->eigenbeleg_cents);
-        $this->assertNotNull($row->eigenbeleg_no);
+        $this->assertSame(0, (int) $row->nutzungseinlage_beleg_cents);
+        $this->assertNotNull($row->nutzungseinlage_beleg_no);
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])

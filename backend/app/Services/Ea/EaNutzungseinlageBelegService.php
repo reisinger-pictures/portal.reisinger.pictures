@@ -10,40 +10,41 @@ use App\Models\EaAssetYear;
 use App\Support\BrandRegistry;
 
 /**
- * EAR · automatischer Eigenbeleg im privaten Anlagenverzeichnis (D-85, EUE-055).
+ * EAR · automatischer Beleg der Nutzungseinlage im privaten Anlagenverzeichnis (D-85, EUE-055).
  *
- * Der Eigenbeleg dokumentiert die fiktive AfA des Jahres nur für den
+ * Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA des Jahres nur für den
  * betrieblichen Nutzungsanteil (`100 - private_use_percent`). Es entsteht
  * keine Journalbuchung, kein Aufwand und keine Gewinnminderung. Der Eigentümer
  * hat die Formel am 2026-11-24 ausdrücklich bestätigt: sein Beispiel
  * „5 Jahre, 30 % beruflich" ergibt 20 % × 30 % = 6 % des Anschaffungswerts.
  *
  * Der Service wird beim Anlegen des AfA-Plans und beim Jahreswechsel
- * aufgerufen, also ohne Benutzeraktion. Er ist über `eigenbeleg_created_at`
- * idempotent; ein bereits erstellter Eigenbeleg wird nie überschrieben.
+ * aufgerufen, also ohne Benutzeraktion. Er ist über `nutzungseinlage_beleg_created_at`
+ * idempotent; ein bereits erstellter Beleg der Nutzungseinlage wird nie überschrieben.
  * Alle Beträge bleiben ganze Cent.
  *
- * Die Nummer kommt seit #267 aus dem gemeinsamen Kreis `eb` (eine Serie je
- * Brand und Jahr, `EB-<Jahr>-<NNN>`). Bestehende Nummern werden übernommen,
- * ohne einen neuen Zählerstand zu verbrauchen.
+ * Neue Nummern kommen aus dem eigenen Kreis `ne` (eine Serie je Brand und
+ * Jahr, `NE-<Jahr>-<NNN>`, D-131). Bestehende Nummern — auch die alten
+ * `EB-…`-Formen — werden byte-identisch übernommen, ohne einen neuen
+ * Zählerstand zu verbrauchen.
  */
-final class EaAssetEigenbelegService
+final class EaNutzungseinlageBelegService
 {
     public function __construct(
         private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
     ) {}
 
     /**
-     * @return array{eigenbeleg: array<string, mixed>, already_created: bool}
+     * @return array{nutzungseinlage_beleg: array<string, mixed>, already_created: bool}
      */
     public function createForYear(EaAsset $asset, EaAssetYear $year): array
     {
-        if ($year->eigenbeleg_created_at !== null) {
-            return ['eigenbeleg' => $this->serialize($year), 'already_created' => true];
+        if ($year->nutzungseinlage_beleg_created_at !== null) {
+            return ['nutzungseinlage_beleg' => $this->serialize($year), 'already_created' => true];
         }
 
         // D-130: die geplante Schlusszeile trägt bereits die gekappte AfA und
-        // ihren Eigenbeleg. Gespeicherte Werte sind final; nur fehlende Werte
+        // ihren Beleg der Nutzungseinlage. Gespeicherte Werte sind final; nur fehlende Werte
         // werden aus dem Jahresbetrag und dem Anteil neu berechnet.
         $theoreticalCents = $year->theoretical_depreciation_cents !== null
             ? (int) $year->theoretical_depreciation_cents
@@ -51,28 +52,28 @@ final class EaAssetEigenbelegService
         $usagePercent = $year->usage_percent !== null
             ? (int) $year->usage_percent
             : 100 - (int) $year->private_use_percent;
-        $eigenbelegCents = $year->eigenbeleg_cents !== null
-            ? (int) $year->eigenbeleg_cents
+        $nutzungseinlageBelegCents = $year->nutzungseinlage_beleg_cents !== null
+            ? (int) $year->nutzungseinlage_beleg_cents
             : Share::apply($theoreticalCents, $usagePercent);
 
         // Bestandsnummer behalten: kein zweiter Zähler und keine Umschreibung
         // eines alten Formats (`EB-<assetId>-<Jahr>`).
-        $eigenbelegNo = $year->eigenbeleg_no;
-        if ($eigenbelegNo === null || $eigenbelegNo === '') {
+        $nutzungseinlageBelegNo = $year->nutzungseinlage_beleg_no;
+        if ($nutzungseinlageBelegNo === null || $nutzungseinlageBelegNo === '') {
             $brand = BrandRegistry::normalizeId($asset->brand) ?? BrandRegistry::currentId();
-            $number = $this->sequences->next($brand, 'eb', (int) $year->year);
-            $eigenbelegNo = sprintf('EB-%d-%s', (int) $year->year, EaNumberSequenceService::format($number));
+            $number = $this->sequences->next($brand, 'ne', (int) $year->year);
+            $nutzungseinlageBelegNo = sprintf('NE-%d-%s', (int) $year->year, EaNumberSequenceService::format($number));
         }
 
         $year->forceFill([
-            'eigenbeleg_no' => $eigenbelegNo,
+            'nutzungseinlage_beleg_no' => $nutzungseinlageBelegNo,
             'theoretical_depreciation_cents' => $theoreticalCents,
             'usage_percent' => $usagePercent,
-            'eigenbeleg_cents' => $eigenbelegCents,
-            'eigenbeleg_created_at' => now(),
+            'nutzungseinlage_beleg_cents' => $nutzungseinlageBelegCents,
+            'nutzungseinlage_beleg_created_at' => now(),
         ])->save();
 
-        return ['eigenbeleg' => $this->serialize($year->refresh()), 'already_created' => false];
+        return ['nutzungseinlage_beleg' => $this->serialize($year->refresh()), 'already_created' => false];
     }
 
     /**
@@ -82,12 +83,12 @@ final class EaAssetEigenbelegService
     {
         return [
             'year' => (int) $year->year,
-            'eigenbeleg_no' => $year->eigenbeleg_no,
+            'nutzungseinlage_beleg_no' => $year->nutzungseinlage_beleg_no,
             'theoretical_depreciation_cents' => $year->theoretical_depreciation_cents === null
                 ? null : (int) $year->theoretical_depreciation_cents,
             'usage_percent' => $year->usage_percent === null ? null : (int) $year->usage_percent,
-            'eigenbeleg_cents' => $year->eigenbeleg_cents === null ? null : (int) $year->eigenbeleg_cents,
-            'eigenbeleg_created_at' => $year->eigenbeleg_created_at?->toIso8601String(),
+            'nutzungseinlage_beleg_cents' => $year->nutzungseinlage_beleg_cents === null ? null : (int) $year->nutzungseinlage_beleg_cents,
+            'nutzungseinlage_beleg_created_at' => $year->nutzungseinlage_beleg_created_at?->toIso8601String(),
         ];
     }
 }

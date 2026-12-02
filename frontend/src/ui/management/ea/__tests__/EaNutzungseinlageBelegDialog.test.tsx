@@ -8,7 +8,7 @@ import {
     type EaPlanYear,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
-import EaEigenbelegDialog from '../EaEigenbelegDialog';
+import EaNutzungseinlageBelegDialog from '../EaNutzungseinlageBelegDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -48,36 +48,36 @@ const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
     ...overrides,
 });
 
-const eigenbeleg = {
+const nutzungseinlage_beleg = {
     year: 2026,
-    eigenbeleg_no: 'EB-2026-003',
+    nutzungseinlage_beleg_no: 'EB-2026-003',
     theoretical_depreciation_cents: 20000,
     usage_percent: 40,
-    eigenbeleg_cents: 8000,
-    eigenbeleg_created_at: '2026-11-23T00:00:00Z',
+    nutzungseinlage_beleg_cents: 8000,
+    nutzungseinlage_beleg_created_at: '2026-11-23T00:00:00Z',
 };
 
-describe('EaEigenbelegDialog (#89)', () => {
+describe('EaNutzungseinlageBelegDialog (#89)', () => {
     beforeEach(() => {
         vi.mocked(updateEaAsset).mockReset();
         vi.mocked(bookEaAssetDepreciation).mockReset();
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
-            eigenbeleg,
+            nutzungseinlage_beleg,
             already_created: false,
         });
     });
 
     it('ist mit Anlagegut, Jahr, theoretischer AfA und Anteil vorbelegt', () => {
-        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+        renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
 
-        const dialog = screen.getByTestId('ea-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-dialog');
         expect(dialog).toHaveTextContent(/Privat-Kamera/);
         expect(dialog).toHaveTextContent(/2026/);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-theoretical')).toHaveTextContent(/200,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-theoretical')).toHaveTextContent(/200,00/);
         expect(within(dialog).getByLabelText(/Betriebsanteil/)).toHaveValue(30);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/60,00/);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/140,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-business')).toHaveTextContent(/60,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-private')).toHaveTextContent(/140,00/);
         // Reine Dokumentation: kein Aufwand, keine Gewinnwirkung.
         expect(dialog).toHaveTextContent(/keine Ausgabe und verändert den Gewinn nicht/);
     });
@@ -86,17 +86,17 @@ describe('EaEigenbelegDialog (#89)', () => {
         const user = userEvent.setup();
         const onCreated = vi.fn();
         const onClose = vi.fn();
-        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={onCreated}/>);
+        renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={onCreated}/>);
 
-        const dialog = screen.getByTestId('ea-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-dialog');
         const share = within(dialog).getByLabelText(/Betriebsanteil/);
         await user.clear(share);
         await user.type(share, '40');
 
-        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/80,00/);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/120,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-business')).toHaveTextContent(/80,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-private')).toHaveTextContent(/120,00/);
 
-        await user.click(within(dialog).getByTestId('ea-eigenbeleg-confirm'));
+        await user.click(within(dialog).getByTestId('ea-nutzungseinlage-beleg-confirm'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(3, expect.objectContaining({
             business_share: 40,
@@ -104,15 +104,15 @@ describe('EaEigenbelegDialog (#89)', () => {
             method: 'linear',
         })));
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(3, 2026);
-        expect(onCreated).toHaveBeenCalledWith(eigenbeleg);
+        expect(onCreated).toHaveBeenCalledWith(nutzungseinlage_beleg);
         expect(onClose).toHaveBeenCalled();
     });
 
     it('speichert den Anteil nicht erneut, wenn er unverändert bleibt', async () => {
         const user = userEvent.setup();
-        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+        renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
 
-        await user.click(screen.getByTestId('ea-eigenbeleg-confirm'));
+        await user.click(screen.getByTestId('ea-nutzungseinlage-beleg-confirm'));
 
         await waitFor(() => expect(bookEaAssetDepreciation).toHaveBeenCalledWith(3, 2026));
         expect(updateEaAsset).not.toHaveBeenCalled();
@@ -120,7 +120,7 @@ describe('EaEigenbelegDialog (#89)', () => {
 
     it('weist mehr als 50 % im privaten Verzeichnis zurück (D-130)', async () => {
         const user = userEvent.setup();
-        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+        renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
 
         const share = screen.getByLabelText(/Betriebsanteil/);
         await user.clear(share);
@@ -128,17 +128,17 @@ describe('EaEigenbelegDialog (#89)', () => {
         await user.tab();
 
         expect(screen.getByText(/muss der Betriebsanteil höchstens 50 % liegen/)).toBeVisible();
-        expect(screen.getByTestId('ea-eigenbeleg-confirm')).toBeDisabled();
+        expect(screen.getByTestId('ea-nutzungseinlage-beleg-confirm')).toBeDisabled();
         expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });
 });
 
-describe('EaEigenbelegDialog · Schließen-Konvention (#176)', () => {
+describe('EaNutzungseinlageBelegDialog · Schließen-Konvention (#176)', () => {
     it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
-        renderWithProviders(<EaEigenbelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={vi.fn()}/>);
-        const dialog = screen.getByTestId('ea-eigenbeleg-dialog');
+        renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={onClose} onCreated={vi.fn()}/>);
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-dialog');
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);

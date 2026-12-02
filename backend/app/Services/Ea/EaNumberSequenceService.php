@@ -12,10 +12,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * EA · gemeinsame, race-sichere Nummernkreise (#267, #265).
  *
- * Ein Zähler ist eindeutig je `(brand, circle, year)`. Der Kreis `eb` wird von
- * beiden Eigenbeleg-Arten geteilt, `r` zählt die manuell vorbereiteten
- * Rechnungen. Die Nummer wird beim Anlegen vergeben (`next`), nie aus einer
- * Bestandsnummer neu berechnet. `peek()` liest nur, ohne eine Lücke zu erzeugen.
+ * Ein Zähler ist eindeutig je `(brand, circle, year)`. Den historischen Kreis `eb`
+ * teilten sich Belege der Nutzungseinlage und interne Ausgaben; neue Belege
+ * nutzen `ne` und `ia`. `r` zählt die manuell vorbereiteten Rechnungen. Die
+ * Nummer wird beim Anlegen vergeben (`next`), nie aus einer Bestandsnummer neu
+ * berechnet. `peek()` liest nur, ohne eine Lücke zu erzeugen.
  *
  * Der optionale Floor gilt nur für eine noch nicht vorhandene Zeile: er setzt
  * den Startwert aus dem Altbestand (z. B. `R-2026-347`), ohne alte Nummern

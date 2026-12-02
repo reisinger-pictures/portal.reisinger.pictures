@@ -65,10 +65,10 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseCount('ea_documents', 0);
 
-        // Nur der Monatsbericht ist gegated: der Eigenbeleg bleibt möglich.
+        // Nur der Monatsbericht ist gegated: der Interne Ausgabe bleibt möglich.
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/documents/corrections', [
-                'kind' => 'eigenbeleg',
+                'kind' => 'interne_ausgabe',
                 'year' => 2026,
                 'month' => 5,
             ])

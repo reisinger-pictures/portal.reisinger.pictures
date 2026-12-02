@@ -285,7 +285,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         }
     });
 
-    it('hält die Statuszelle kurz und öffnet die Eigenbeleg-Details nur lesend (#101, Owner 2026-11-28)', async () => {
+    it('hält die Statuszelle kurz und öffnet die Beleg der Nutzungseinlage-Details nur lesend (#101, Owner 2026-11-28)', async () => {
         const user = userEvent.setup();
         setAssets(asset({
             id: 1,
@@ -298,9 +298,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
                 business_use_cents: 0,
                 usage_percent: 30,
                 theoretical_depreciation_cents: 14243,
-                eigenbeleg_no: 'EB-2026-002',
-                eigenbeleg_cents: 4273,
-                eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+                nutzungseinlage_beleg_no: 'EB-2026-002',
+                nutzungseinlage_beleg_cents: 4273,
+                nutzungseinlage_beleg_created_at: '2026-11-28T10:00:00+01:00',
             })],
         }));
 
@@ -308,23 +308,23 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const status = desktopTable().getByTestId('ea-asset-status');
         const badge = within(status).getByTestId('ea-asset-status-badge');
-        expect(badge).toHaveTextContent(/^Eigenbeleg EB-2026-002$/);
+        expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-002$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Theoretische AfA'));
         expect(badge.getAttribute('title')).toContain('Nutzung 30 %');
 
         await user.click(badge);
 
-        const detail = await screen.findByTestId('ea-eigenbeleg-detail-dialog');
-        expect(within(detail).getByTestId('ea-eigenbeleg-detail-values')).toHaveTextContent(/Theoretische AfA/);
+        const detail = await screen.findByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+        expect(within(detail).getByTestId('ea-nutzungseinlage-beleg-detail-values')).toHaveTextContent(/Theoretische AfA/);
         // Read-only: kein Eingabefeld ohne den expliziten Bearbeiten-Schritt.
         expect(within(detail).queryByLabelText('Betriebsanteil (%)')).not.toBeInTheDocument();
-        expect(within(detail).getByTestId('ea-eigenbeleg-detail-preview'))
-            .toHaveAttribute('src', expect.stringContaining('/api/management/ea/pdf/eigenbeleg?'));
+        expect(within(detail).getByTestId('ea-nutzungseinlage-beleg-detail-preview'))
+            .toHaveAttribute('src', expect.stringContaining('/api/management/ea/pdf/interne-ausgabe?'));
 
-        await user.click(within(detail).getByTestId('ea-eigenbeleg-detail-edit'));
+        await user.click(within(detail).getByTestId('ea-nutzungseinlage-beleg-detail-edit'));
 
-        expect(screen.queryByTestId('ea-eigenbeleg-detail-dialog')).not.toBeInTheDocument();
-        expect(await screen.findByTestId('ea-eigenbeleg-dialog')).toBeInTheDocument();
+        expect(screen.queryByTestId('ea-nutzungseinlage-beleg-detail-dialog')).not.toBeInTheDocument();
+        expect(await screen.findByTestId('ea-nutzungseinlage-beleg-dialog')).toBeInTheDocument();
     });
 
     // F12 (#201): der Hinweis bleibt an der AfA-Spalte sichtbar, während
@@ -341,9 +341,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
                 business_use_cents: 0,
                 usage_percent: 0,
                 theoretical_depreciation_cents: 4273,
-                eigenbeleg_no: 'EB-2026-003',
-                eigenbeleg_cents: 0,
-                eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+                nutzungseinlage_beleg_no: 'EB-2026-003',
+                nutzungseinlage_beleg_cents: 0,
+                nutzungseinlage_beleg_created_at: '2026-11-28T10:00:00+01:00',
             })],
         }));
 
@@ -354,13 +354,13 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toBeVisible();
         expect(badge).toHaveTextContent('Nur Dokumentation');
         expect(badge).toHaveAttribute('title',
-            'Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht.');
+            'Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht.');
 
         // Der Tooltip des Status-Badges bleibt unverändert.
         const status = desktopTable().getByTestId('ea-asset-status-badge');
         // `formatEuro` trennt Betrag und Währung mit einem geschützten Leerzeichen.
         expect(status).toHaveAttribute('title', expect.stringMatching(
-            /Eigenbeleg EB-2026-003 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Eigenbeleg 0,00\s€/,
+            /Beleg der Nutzungseinlage EB-2026-003 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Beleg der Nutzungseinlage 0,00\s€/,
         ));
         // Der Kleinsatz über der Tabelle bleibt erhalten.
         expect(screen.getByText(/er ist reine Dokumentation und verändert den Gewinn nicht/))
@@ -623,7 +623,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByTestId('ea-gwg-section')).not.toBeInTheDocument();
     });
 
-    it('erzeugt den Eigenbeleg im geführten Dialog mit Vorschau und Bestätigung (#89)', async () => {
+    it('erzeugt den Beleg der Nutzungseinlage im geführten Dialog mit Vorschau und Bestätigung (#89)', async () => {
         const user = userEvent.setup();
         setAssets(asset({
             id: 1,
@@ -641,13 +641,13 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             })],
         }));
         vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
-            eigenbeleg: {
+            nutzungseinlage_beleg: {
                 year: 2026,
-                eigenbeleg_no: 'EB-2026-001',
+                nutzungseinlage_beleg_no: 'EB-2026-001',
                 theoretical_depreciation_cents: 20000,
                 usage_percent: 40,
-                eigenbeleg_cents: 8000,
-                eigenbeleg_created_at: '2026-11-23T00:00:00Z',
+                nutzungseinlage_beleg_cents: 8000,
+                nutzungseinlage_beleg_created_at: '2026-11-23T00:00:00Z',
             },
             already_created: false,
         });
@@ -655,21 +655,21 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
         const panel = screen.getByTestId('ea-assets-panel');
 
-        await user.click(desktopTable().getByRole('button', {name: 'Eigenbeleg erzeugen'}));
+        await user.click(desktopTable().getByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'}));
 
-        const dialog = await screen.findByTestId('ea-eigenbeleg-dialog');
-        expect(within(dialog).getByTestId('ea-eigenbeleg-theoretical')).toHaveTextContent(/200,00/);
+        const dialog = await screen.findByTestId('ea-nutzungseinlage-beleg-dialog');
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-theoretical')).toHaveTextContent(/200,00/);
         const share = within(dialog).getByLabelText(/Betriebsanteil/);
         expect(share).toHaveValue(30);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/60,00/);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/140,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-business')).toHaveTextContent(/60,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-private')).toHaveTextContent(/140,00/);
 
         await user.clear(share);
         await user.type(share, '40');
-        expect(within(dialog).getByTestId('ea-eigenbeleg-business')).toHaveTextContent(/80,00/);
-        expect(within(dialog).getByTestId('ea-eigenbeleg-private')).toHaveTextContent(/120,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-business')).toHaveTextContent(/80,00/);
+        expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-private')).toHaveTextContent(/120,00/);
 
-        await user.click(within(dialog).getByTestId('ea-eigenbeleg-confirm'));
+        await user.click(within(dialog).getByTestId('ea-nutzungseinlage-beleg-confirm'));
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             business_share: 40,
@@ -1096,16 +1096,16 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
 
-    it('zeigt die volle Eigenbeleg-Nummer ohne Hover-Zwang und ohne die Breitenkappe zu sprengen (#242)', () => {
+    it('zeigt die volle Nummer des Belegs der Nutzungseinlage ohne Hover-Zwang und ohne die Breitenkappe zu sprengen (#242)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
             scope: 'nutzungseinlage',
             years: [plan({
                 scope: 'nutzungseinlage',
-                eigenbeleg_no: 'EB-2026-123456',
-                eigenbeleg_cents: 4273,
-                eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+                nutzungseinlage_beleg_no: 'EB-2026-123456',
+                nutzungseinlage_beleg_cents: 4273,
+                nutzungseinlage_beleg_created_at: '2026-11-28T10:00:00+01:00',
             })],
         }));
 
@@ -1113,8 +1113,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const badge = desktopTable().getByTestId('ea-asset-status-badge');
         // Die ganze Nummer steht sichtbar im Badge, nicht nur im Tooltip.
-        expect(badge).toHaveTextContent(/^Eigenbeleg EB-2026-123456$/);
-        expect(badge).toHaveAttribute('title', expect.stringContaining('Eigenbeleg EB-2026-123456'));
+        expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-123456$/);
+        expect(badge).toHaveAttribute('title', expect.stringContaining('Beleg der Nutzungseinlage EB-2026-123456'));
         // Umbruch darf die fixed-height Pill nicht verlassen: h-auto lässt sie wachsen.
         // Die Kappe schützt die 864-px-Tabelle (#101); die Nummer bleibt bei
         // umbrechend sichtbar, nicht einzeilig abgeschnitten.
@@ -1545,7 +1545,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
      * sind noch nicht aufgebraucht, die Jahresanzahl steuert nur die Höhe der
      * möglichen Privateinlage.
      */
-    it('deutet eine fehlende AfA-Zeile nicht als offenen Eigenbeleg oder Eingabeaufgabe (#217)', () => {
+    it('deutet eine fehlende AfA-Zeile nicht als offenen Beleg der Nutzungseinlage oder Eingabeaufgabe (#217)', () => {
         setAssets(asset({
             id: 1,
             name: 'Canon 16mm',
@@ -1565,7 +1565,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const row = desktopTable().getByText('Canon 16mm').closest('tr') as HTMLElement;
-        expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
+        expect(within(row).queryByText('Beleg der Nutzungseinlage offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
         const statusHint = within(row).getByTestId('ea-asset-status-hint');
         expect(statusHint).toHaveTextContent('keine AfA-Zeile für 2026');
@@ -1588,7 +1588,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('keine AfA-Zeile für 2026');
     });
 
-    it('macht „Eigenbeleg offen" per Klick erreichbar und nennt den offenen Schritt ohne Automatik-Behauptung (#217, #245)', async () => {
+    it('macht „Beleg der Nutzungseinlage offen" per Klick erreichbar und nennt den offenen Schritt ohne Automatik-Behauptung (#217, #245)', async () => {
         const user = userEvent.setup();
         setAssets(
             asset({
@@ -1606,13 +1606,13 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const withRow = desktopTable().getByText('Mit Zeile').closest('tr') as HTMLElement;
         const withoutRow = desktopTable().getByText('Ohne Zeile').closest('tr') as HTMLElement;
         const badge = within(withRow).getByTestId('ea-asset-status-badge');
-        expect(badge).toHaveTextContent('Eigenbeleg offen');
+        expect(badge).toHaveTextContent('Beleg der Nutzungseinlage offen');
         expect(badge).toHaveAttribute('type', 'button');
-        expect(badge).toHaveAttribute('title', 'Eigenbeleg für 2026 erzeugen');
+        expect(badge).toHaveAttribute('title', 'Beleg der Nutzungseinlage für 2026 erzeugen');
 
-        // Das Badge selbst startet denselben geführten Eigenbeleg-Dialog wie die Aktionsspalte.
+        // Das Badge selbst startet denselben geführten Beleg der Nutzungseinlage-Dialog wie die Aktionsspalte.
         await user.click(badge);
-        expect(await screen.findByTestId('ea-eigenbeleg-dialog')).toBeVisible();
+        expect(await screen.findByTestId('ea-nutzungseinlage-beleg-dialog')).toBeVisible();
 
         expect(within(withoutRow).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
         expect(within(withoutRow).getByTestId('ea-asset-status-hint'))
@@ -1621,7 +1621,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // Kein Widerspruch mehr zur fehlenden Automatik im Einleitungstext.
         const panel = screen.getByTestId('ea-assets-panel');
         expect(panel).not.toHaveTextContent('erzeugt das System automatisch');
-        expect(panel).toHaveTextContent(/Eigenbeleg erzeugen/);
+        expect(panel).toHaveTextContent(/Beleg der Nutzungseinlage erzeugen/);
     });
 
     it('nennt bei Grund und Boden den sachlichen Grund statt einer offenen Aufgabe (#217)', () => {
@@ -1641,7 +1641,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('kein AfA-Plan – Grund und Boden');
         expect(within(row).getByTestId('ea-asset-share-unavailable'))
             .toHaveTextContent('kein AfA-Plan – Grund und Boden');
-        expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
+        expect(within(row).queryByText('Beleg der Nutzungseinlage offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
         expect(within(row).queryByText(/Restkosten/)).not.toBeInTheDocument();
     });
@@ -1679,7 +1679,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
     });
 
-    it('nennt bei privaten Gruppenmitgliedern den Gruppenanteil statt eines offenen Eigenbelegs (#217)', () => {
+    it('nennt bei privaten Gruppenmitgliedern den Gruppenanteil statt eines offenen Belegs der Nutzungseinlage (#217)', () => {
         setAssets(asset({
             id: 1,
             name: 'Gruppen-Gut',
@@ -1696,7 +1696,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('Anteil folgt der Anlagegruppe');
         expect(within(row).getByTestId('ea-asset-share-unavailable'))
             .toHaveTextContent('Anteil folgt der Anlagegruppe');
-        expect(within(row).queryByText('Eigenbeleg offen')).not.toBeInTheDocument();
+        expect(within(row).queryByText('Beleg der Nutzungseinlage offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
     });
 

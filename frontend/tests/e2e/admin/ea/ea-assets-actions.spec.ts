@@ -8,12 +8,12 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * #245/#246: two reachable-state regressions of the asset directory.
  *
  * #245 — the status badge of a private asset is an action, not dead text. The
- * backend writes the Eigenbeleg together with every private plan row (D-85),
+ * backend writes the Beleg der Nutzungseinlage together with every private plan row (D-85),
  * so an ungrouped private asset in the real API always has one; the fixture
  * below checks that condition instead of pretending the badge says „offen".
  * The E2E therefore proves the status cell is the entry point to the guided
- * Eigenbeleg dialog and that a row without a plan year shows only the factual
- * reason. The exact „Eigenbeleg offen" branch needs a legacy/inconsistent row
+ * Beleg der Nutzungseinlage dialog and that a row without a plan year shows only the factual
+ * reason. The exact „Beleg der Nutzungseinlage offen" branch needs a legacy/inconsistent row
  * and is covered by the EaAssetsPanel unit test.
  *
  * #246 — „Jahr übernehmen" is disabled in an empty directory and says why.
@@ -87,7 +87,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             .first();
     }
 
-    test('macht die Eigenbeleg-Aktion aus der Statuszelle erreichbar (#245)',
+    test('macht die Beleg der Nutzungseinlage-Aktion aus der Statuszelle erreichbar (#245)',
         {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
             const stamp = Date.now();
@@ -96,23 +96,23 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             const asset = await createPrivateAsset(page, headers, name, '2026-01-15', 3);
             expect(asset.scope).toBe('nutzungseinlage');
             // D-130: die Nutzungsdauer bestimmt nur die Jahresrate (240000 / 2 =
-            // 120000 ct); der Eigenbeleg ist 30 % davon = 36000 ct je Jahr. Der
-            // Plan endet, sobald die Eigenbelege die Kosten erreicht haben —
+            // 120000 ct); der Beleg der Nutzungseinlage ist 30 % davon = 36000 ct je Jahr. Der
+            // Plan endet, sobald die Belege der Nutzungseinlage die Kosten erreicht haben —
             // nach sieben Jahren 2018–2024. 2026 hat deshalb keine Zeile und
             // bleibt der sachliche Hinweis ohne Badge (Akzeptanz #245/#217).
             const shortLived = await createPrivateAsset(page, headers, missingYearName, '2018-01-15', 2);
             expect(shortLived.scope).toBe('nutzungseinlage');
 
-            // Realer Datenstand: der Eigenbeleg entsteht mit dem Plan (D-85).
+            // Realer Datenstand: der Beleg der Nutzungseinlage entsteht mit dem Plan (D-85).
             // Die Prüfung beschreibt die Fixture, statt eine leere Zelle zu
             // behaupten, die die API gar nicht erzeugt.
             const planResponse = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, {headers});
             expect(planResponse.ok(), await planResponse.text()).toBe(true);
             const planBody = await planResponse.json() as {
-                asset: {years: Array<{year: number; eigenbeleg_no: string | null}>};
+                asset: {years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>};
             };
             const currentYear = planBody.asset.years.find((row) => row.year === 2026);
-            expect(currentYear?.eigenbeleg_no).toMatch(/^EB-/);
+            expect(currentYear?.nutzungseinlage_beleg_no).toMatch(/^NE-/);
 
             const main = await openPrivateAssets(page);
             const row = visibleAsset(main, name);
@@ -124,19 +124,19 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             // erreichbar; die Einzelheiten stehen weiter im title.
             const badge = row.getByTestId('ea-asset-status-badge');
             await expect(badge).toHaveAttribute('type', 'button');
-            await expect(badge).toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Eigenbeleg/);
-            await expect(badge).toHaveText(`Eigenbeleg ${currentYear?.eigenbeleg_no ?? ''}`);
+            await expect(badge).toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Beleg der Nutzungseinlage/);
+            await expect(badge).toHaveText(`Beleg der Nutzungseinlage ${currentYear?.nutzungseinlage_beleg_no ?? ''}`);
             await badge.click();
 
-            // Der Klick in der Statuszelle führt in den geführten Eigenbeleg-
+            // Der Klick in der Statuszelle führt in den geführten Beleg der Nutzungseinlage-
             // Dialog: zuerst die lesende Ansicht, dann „Bearbeiten" das
             // Formular mit dem bekannten testid.
-            const detail = main.getByTestId('ea-eigenbeleg-detail-dialog');
+            const detail = main.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
             await expect(detail).toBeVisible();
-            await detail.getByTestId('ea-eigenbeleg-detail-edit').click();
-            const dialog = main.getByTestId('ea-eigenbeleg-dialog');
+            await detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit').click();
+            const dialog = main.getByTestId('ea-nutzungseinlage-beleg-dialog');
             await expect(dialog).toBeVisible();
-            await expect(dialog.getByRole('heading', {name: 'Eigenbeleg erzeugen'})).toBeVisible();
+            await expect(dialog.getByRole('heading', {name: 'Beleg der Nutzungseinlage erzeugen'})).toBeVisible();
 
             // Ohne AfA-Zeile im Jahr bleibt es beim sachlichen Hinweis: kein
             // Badge, keine Handlungsaufforderung (Akzeptanz #245/#217).
@@ -146,7 +146,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
 
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             await expect(panel).not.toHaveText(/erzeugt das System automatisch/);
-            await expect(panel).toHaveText(/Eigenbeleg erzeugen/);
+            await expect(panel).toHaveText(/Beleg der Nutzungseinlage erzeugen/);
         });
 
     test('deaktiviert „Jahr übernehmen" im leeren Verzeichnis und aktiviert es mit Gütern (#246)',

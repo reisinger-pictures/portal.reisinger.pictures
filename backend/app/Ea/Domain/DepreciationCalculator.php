@@ -163,27 +163,27 @@ final class DepreciationCalculator
      *
      * Die Nutzungsdauer bestimmt NUR die Höhe der Jahresrate
      * (`Kosten / Nutzungsdauer`, im ersten Jahr bei Julikauf halbiert). Der
-     * Eigenbeleg einer Zeile ist `Share::apply(Jahresrate, Betriebsanteil)`;
-     * gelaufen wird, bis die kumulierten Eigenbelege die Kosten erreicht haben
+     * Beleg der Nutzungseinlage einer Zeile ist `Share::apply(Jahresrate, Betriebsanteil)`;
+     * gelaufen wird, bis die kumulierten Belege der Nutzungseinlage die Kosten erreicht haben
      * — dynamisch `useful_life_years / business_share_percent` Jahre, ohne
      * Erinnerungscent. Bei 50 % verdoppelt sich die angegebene Nutzungsdauer,
-     * bei 25 % vervierfacht sie sich. Der letzte Eigenbeleg wird auf den noch
+     * bei 25 % vervierfacht sie sich. Der letzte Beleg der Nutzungseinlage wird auf den noch
      * offenen Rest gekappt und die dazugehörige theoretische AfA über
-     * `depreciationForEigenbelegCents()` bestimmt. Buchwert ist Kosten minus
-     * kumulierter Eigenbeleg, mindestens 0 ct.
+     * `depreciationForNutzungseinlageBelegCents()` bestimmt. Buchwert ist Kosten minus
+     * kumulierter Beleg der Nutzungseinlage, mindestens 0 ct.
      *
      * Für einen offenen Plan nach gebuchten Jahren sind `$firstYear` (1-basiert
-     * ab Anschaffung; nur Jahr 1 wird halbiert) und `$openingEigenbelegCents`
-     * (Summe der schon dokumentierten Eigenbelege) übergebbar.
+     * ab Anschaffung; nur Jahr 1 wird halbiert) und `$openingNutzungseinlageBelegCents`
+     * (Summe der schon dokumentierten Belege der Nutzungseinlage) übergebbar.
      *
-     * Fail closed: bei einem Anteil ≤ 0 % gibt es keinen Eigenbeleg; der
+     * Fail closed: bei einem Anteil ≤ 0 % gibt es keinen Beleg der Nutzungseinlage; der
      * feste, endliche Plan aus `linearPlan()` wird zurückgegeben (ohne
-     * Eigenbeleg-Felder), damit die Schleife nicht endless läuft. Eine harte
+     * Felder des Belegs der Nutzungseinlage), damit die Schleife nicht endless läuft. Eine harte
      * Obergrenze aus `usefulLifeYears / Anteil` plus Reserve verhindert auch
      * sonst eine Endlosschleife und schneidet keinen gültigen Plan ab.
      * `residualCents()` wird hier bewusst nicht verwendet: sie hält 1 ct.
      *
-     * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int, eigenbeleg_cents?: int}>
+     * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int, nutzungseinlage_beleg_cents?: int}>
      */
     public function linearPlanUntilConsumed(
         int $costCents,
@@ -191,67 +191,67 @@ final class DepreciationCalculator
         int $acquisitionMonth,
         int $businessSharePercent,
         int $firstYear = 1,
-        ?int $openingEigenbelegCents = null,
+        ?int $openingNutzungseinlageBelegCents = null,
     ): array {
         if ($usefulLifeYears <= 0 || $firstYear < 1) {
             return [];
         }
 
-        // Kein betrieblicher Anteil: kein Eigenbeleg, endlicher Festplan.
+        // Kein betrieblicher Anteil: kein Beleg der Nutzungseinlage, endlicher Festplan.
         if ($businessSharePercent <= 0) {
             return $this->linearPlan($costCents, $usefulLifeYears, $acquisitionMonth);
         }
 
-        $remaining = $costCents - ($openingEigenbelegCents ?? 0);
-        $cumulative = $openingEigenbelegCents ?? 0;
+        $remaining = $costCents - ($openingNutzungseinlageBelegCents ?? 0);
+        $cumulative = $openingNutzungseinlageBelegCents ?? 0;
         $plan = [];
         $iterations = 0;
-        // Fail-closed Obergrenze aus dem *gerundeten* vollen Jahres-Eigenbeleg:
-        // kaufmännische Rundung und die halbe erste Rate können den Eigenbeleg
+        // Fail-closed Obergrenze aus dem *gerundeten* vollen Jahres-Beleg der Nutzungseinlage:
+        // kaufmännische Rundung und die halbe erste Rate können den Beleg der Nutzungseinlage
         // unter `Anteil × Kosten / Nutzungsdauer` drücken. Die naive Grenze
         // `Nutzungsdauer / Anteil` würde sonst gültige Pläne abschneiden.
         $fullAnnual = $this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, false);
-        $fullEigenbeleg = Share::apply($fullAnnual, $businessSharePercent);
-        if ($fullEigenbeleg <= 0) {
+        $fullNutzungseinlageBeleg = Share::apply($fullAnnual, $businessSharePercent);
+        if ($fullNutzungseinlageBeleg <= 0) {
             return [];
         }
-        $maxYears = (int) ceil($costCents / $fullEigenbeleg) + 3;
+        $maxYears = (int) ceil($costCents / $fullNutzungseinlageBeleg) + 3;
 
         while ($remaining > 0 && $iterations < $maxYears) {
             $year = $firstYear + $iterations;
             $iterations++;
 
             $annual = $this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, $year === 1);
-            $eigenbeleg = Share::apply($annual, $businessSharePercent);
-            if ($eigenbeleg <= 0) {
+            $nutzungseinlageBeleg = Share::apply($annual, $businessSharePercent);
+            if ($nutzungseinlageBeleg <= 0) {
                 // Halbe erste Rate kann auf 0 ct runden, während die vollen
                 // Folgejahre positiv sind: Jahr überspringen, nicht den Plan
                 // beenden. `$maxYears` hält die Schleife trotzdem endlich.
                 continue;
             }
 
-            if ($eigenbeleg > $remaining) {
+            if ($nutzungseinlageBeleg > $remaining) {
                 // Rate würde überschießen: kleinste ganze Cent-AfA suchen,
                 // deren Anteil genau den Rest ergibt.
-                $depreciation = $this->depreciationForEigenbelegCents($remaining, $businessSharePercent);
+                $depreciation = $this->depreciationForNutzungseinlageBelegCents($remaining, $businessSharePercent);
                 if ($depreciation <= 0) {
                     // Fail closed: kein ganzzahliger Betrag reproduziert den Rest.
                     break;
                 }
-                $eigenbeleg = $remaining;
+                $nutzungseinlageBeleg = $remaining;
             } else {
                 // Exakt passende Rate bleibt ungekappt.
                 $depreciation = $annual;
             }
 
-            $cumulative += $eigenbeleg;
-            $remaining -= $eigenbeleg;
+            $cumulative += $nutzungseinlageBeleg;
+            $remaining -= $nutzungseinlageBeleg;
             $plan[] = [
                 'year' => $year,
                 'method' => self::METHOD_LINEAR,
                 'depreciation_cents' => $depreciation,
                 'book_value_cents' => max($costCents - $cumulative, 0),
-                'eigenbeleg_cents' => $eigenbeleg,
+                'nutzungseinlage_beleg_cents' => $nutzungseinlageBeleg,
             ];
         }
 
@@ -259,24 +259,24 @@ final class DepreciationCalculator
     }
 
     /**
-     * D-130: kleinste ganze Cent-AfA, deren Eigenbeleg zum Betrag passt.
+     * D-130: kleinste ganze Cent-AfA, deren Beleg der Nutzungseinlage zum Betrag passt.
      *
      * `Share::apply($d, $share)` rundet kaufmännisch; gesucht wird das
-     * kleinste `$d`, das exakt `$eigenbelegCents` ergibt. Der Startwert
-     * `$eigenbelegCents * 100 / $share` liegt höchstens 50 Cent daneben; ein
+     * kleinste `$d`, das exakt `$nutzungseinlageBelegCents` ergibt. Der Startwert
+     * `$nutzungseinlageBelegCents * 100 / $share` liegt höchstens 50 Cent daneben; ein
      * Fenster bis 100 Cent nach unten deckt jeden Rundungsfall ab. Ohne Lösung
      * liefert die Methode 0 (fail closed: kein überbuchiger Betrag wird erfunden).
      */
-    public function depreciationForEigenbelegCents(int $eigenbelegCents, int $share): int
+    public function depreciationForNutzungseinlageBelegCents(int $nutzungseinlageBelegCents, int $share): int
     {
-        if ($eigenbelegCents <= 0 || $share <= 0 || $share > 100) {
+        if ($nutzungseinlageBelegCents <= 0 || $share <= 0 || $share > 100) {
             return 0;
         }
 
-        $start = Money::divideCents($eigenbelegCents * 100, $share);
+        $start = Money::divideCents($nutzungseinlageBelegCents * 100, $share);
 
         for ($d = max(0, $start - 100); $d <= $start + 4; $d++) {
-            if (Share::apply($d, $share) === $eigenbelegCents) {
+            if (Share::apply($d, $share) === $nutzungseinlageBelegCents) {
                 return $d;
             }
         }

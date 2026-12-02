@@ -6,7 +6,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
  * D-85: two asset directories (business/private) plus the combined view, the
- * private Eigenbeleg instead of a journal booking, the idempotent carry-over
+ * private Beleg der Nutzungseinlage instead of a journal booking, the idempotent carry-over
  * and receipts attached to the asset master. All assets and the receipt are
  * created through the API — the SPA has no asset dialog.
  *
@@ -15,8 +15,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * run on the development host (RAM policy), so CI is the gate for this spec.
  */
 test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
-    // Der Test „Verzeichnisse, Eigenbeleg und Jahrübernahme" legt über
-    // „Jahr übernehmen" Eigenbelege für alle aktiven Güter des geteilten Brands
+    // Der Test „Verzeichnisse, Beleg der Nutzungseinlage und Jahrübernahme" legt über
+    // „Jahr übernehmen" Belege der Nutzungseinlage für alle aktiven Güter des geteilten Brands
     // an — also auch für die Güter, die die übrigen Tests dieser Datei parallel
     // gerade erst erstellen. Im seriellen Modus sieht jeder Test den Zustand,
     // den der vorige hinterlassen hat, statt eines halb übernommenen Brands.
@@ -121,7 +121,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         return (await response.json() as { asset: { id: number; scope: string } }).asset;
     }
 
-    test('Verzeichnisse, Eigenbeleg und Jahrübernahme', { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
+    test('Verzeichnisse, Beleg der Nutzungseinlage und Jahrübernahme', { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
         // Ohne Accept: application/json rendert Laravel 422/401 als HTML; die
         // Mutationen brauchen zusätzlich Origin + XSRF wie die SPA selbst.
         const headers = await login(page);
@@ -150,10 +150,10 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
         await expect(privatePanel.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
 
-        // EUE-055: der Eigenbeleg entsteht automatisch ohne Benutzeraktion.
-        // Der Button „Eigenbeleg erstellen" ist deshalb nicht mehr gerendert.
-        await expect(privateRow.getByText(/Eigenbeleg EB-/)).toBeVisible();
-        await expect(privateRow.getByRole('button', { name: 'Eigenbeleg erstellen' })).toHaveCount(0);
+        // EUE-055: der Beleg der Nutzungseinlage entsteht automatisch ohne Benutzeraktion.
+        // Der Button „Beleg der Nutzungseinlage erstellen" ist deshalb nicht mehr gerendert.
+        await expect(privateRow.getByText(/Beleg der Nutzungseinlage NE-/)).toBeVisible();
+        await expect(privateRow.getByRole('button', { name: 'Beleg der Nutzungseinlage erstellen' })).toHaveCount(0);
 
         const planResponse = await page.request.get(`/api/management/ea/assets/${privateAsset.id}/plan`, { headers });
         expect(planResponse.ok(), `asset plan failed: ${await planResponse.text()}`).toBe(true);
@@ -161,21 +161,21 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             asset: { years: Array<{
                 year: number;
                 book_value_cents: number;
-                eigenbeleg_no: string | null;
-                eigenbeleg_cents: number | null;
+                nutzungseinlage_beleg_no: string | null;
+                nutzungseinlage_beleg_cents: number | null;
             }> };
         };
         // D-130: die Nutzungsdauer bestimmt nur die Jahresrate (240000 / 3 =
-        // 80000 ct). Der Eigenbeleg ist 30 % davon = 24000 ct je Jahr, und der
-        // Plan läuft bis die kumulierten Eigenbelege die 240000 ct Kosten
+        // 80000 ct). Der Beleg der Nutzungseinlage ist 30 % davon = 24000 ct je Jahr, und der
+        // Plan läuft bis die kumulierten Belege der Nutzungseinlage die 240000 ct Kosten
         // erreicht haben — zehn Jahre ab 2026, Schlussbuchwert 0 ct.
         expect(planBody.asset.years.map((row) => row.year))
             .toEqual([2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]);
-        expect(planBody.asset.years.every((row) => row.eigenbeleg_no?.startsWith('EB-') === true)).toBe(true);
-        expect(planBody.asset.years.every((row) => row.eigenbeleg_cents === 24000)).toBe(true);
+        expect(planBody.asset.years.every((row) => row.nutzungseinlage_beleg_no?.startsWith('NE-') === true)).toBe(true);
+        expect(planBody.asset.years.every((row) => row.nutzungseinlage_beleg_cents === 24000)).toBe(true);
         expect(planBody.asset.years[9]?.book_value_cents).toBe(0);
 
-        // D-85: der Eigenbeleg erzeugt keine Buchung für dieses Anlagegut.
+        // D-85: der Beleg der Nutzungseinlage erzeugt keine Buchung für dieses Anlagegut.
         // Der E2E-Brand enthält weitere Buchungen aus der automatischen
         // Rechnungsübernahme, daher wird nur die eigene Belegnummer geprüft.
         const entriesResponse = await page.request.get(`/api/management/ea/entries?year=${year}`, { headers });
@@ -224,8 +224,8 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(asset.scope).toBe('nutzungseinlage');
 
         // D-130: die Nutzungsdauer bestimmt nur die Jahresrate (100000 / 2 =
-        // 50000 ct). Der Eigenbeleg ist 25 % davon = 12500 ct je Jahr, und der
-        // Plan läuft, bis die kumulierten Eigenbelege die 100000 ct Kosten
+        // 50000 ct). Der Beleg der Nutzungseinlage ist 25 % davon = 12500 ct je Jahr, und der
+        // Plan läuft, bis die kumulierten Belege der Nutzungseinlage die 100000 ct Kosten
         // erreicht haben — 8 Jahre ab 2024. 2026 ist damit bereits beim Anlegen
         // vorhanden; ein „Jahr übernehmen" wäre obsolete.
         const plan = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
@@ -235,22 +235,22 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                 year: number;
                 depreciation_cents: number;
                 book_value_cents: number;
-                eigenbeleg_cents: number | null;
-                eigenbeleg_no: string | null;
+                nutzungseinlage_beleg_cents: number | null;
+                nutzungseinlage_beleg_no: string | null;
             }> };
         };
         expect(body.asset.years.map((yearRow) => yearRow.year))
             .toEqual([2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031]);
         expect(body.asset.years.every((yearRow) => yearRow.depreciation_cents === 50000)).toBe(true);
-        expect(body.asset.years.every((yearRow) => yearRow.eigenbeleg_cents === 12500)).toBe(true);
+        expect(body.asset.years.every((yearRow) => yearRow.nutzungseinlage_beleg_cents === 12500)).toBe(true);
         expect(body.asset.years[7]?.book_value_cents).toBe(0);
-        expect(body.asset.years.find((yearRow) => yearRow.year === 2026)?.eigenbeleg_no).toMatch(/^EB-/);
+        expect(body.asset.years.find((yearRow) => yearRow.year === 2026)?.nutzungseinlage_beleg_no).toMatch(/^NE-/);
 
         const main = await openPrivateAssets(page);
         const privatePanel = scopePanel(main, 'nutzungseinlage');
         const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
-        await expect(row.getByText(/Eigenbeleg EB-/)).toBeVisible();
+        await expect(row.getByText(/Beleg der Nutzungseinlage NE-/)).toBeVisible();
     });
 
     /**

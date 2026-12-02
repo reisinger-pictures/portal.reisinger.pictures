@@ -14,9 +14,9 @@ use Illuminate\Testing\TestResponse;
 /**
  * Portal #91 — Signatur und Monatsbericht verlangen zu jeder Buchung einen
  * Beleg. Ein Beleg ist eine `EaDocument`-Zeile mit derselben `receipt_no` im
- * selben Brand, demselben Jahr und demselben Monat; ein selbst erstellter
- * Eigenbeleg zählt genauso wie ein Upload, und der Signaturstatus des Belegs
- * ist unerheblich. Eine gleiche Belegnummer aus einem anderen Monat deckt die
+ * selben Brand, demselben Jahr und demselben Monat; eine selbst erstellte
+ * interne Ausgabe zählt genauso wie ein Upload, und der Signaturstatus des
+ * Belegs ist unerheblich. Eine gleiche Belegnummer aus einem anderen Monat deckt die
  * Buchung nicht.
  */
 class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
@@ -100,7 +100,7 @@ class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('count', 1)
             ->assertJsonPath('missing_receipts', ['R-1']);
 
-        $this->assertStringContainsString('Eigenbeleg', (string) $response->json('message'));
+        $this->assertStringContainsString('interne Ausgabe', (string) $response->json('message'));
         $this->assertSame(1, $response->json('count'));
         $this->assertNotEmpty($response->json('error'));
         $this->assertDatabaseCount('ea_signatures', 0);
@@ -136,7 +136,7 @@ class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
         $this->sign($this->tokenFor())->assertOk();
     }
 
-    public function test_a_document_with_the_eigenbeleg_receipt_no_counts(): void
+    public function test_a_document_with_the_interne_ausgabe_receipt_no_counts(): void
     {
         $this->entry('EB-1');
         $this->document('EB-1')->update(['original_name' => 'Eigenbeleg.pdf']);
@@ -153,12 +153,12 @@ class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
      * generierte Belegnummer deckt genau ihren Monat. Dieselbe Nummer in einem
      * anderen Monat bleibt unbelegt.
      */
-    public function test_the_generated_eigenbeleg_covers_only_its_own_month(): void
+    public function test_the_generated_interne_ausgabe_covers_only_its_own_month(): void
     {
         $token = $this->tokenFor();
 
         $created = $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', [
+            ->postJson('/api/management/ea/interne-ausgaben', [
                 'year' => 2026,
                 'month' => 5,
                 'day' => 17,

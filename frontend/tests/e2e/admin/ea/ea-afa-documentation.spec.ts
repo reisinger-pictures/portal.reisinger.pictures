@@ -5,7 +5,7 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * F12 (#201): the Eigenbeleg badge carries its numbers only in a tooltip, while
+ * F12 (#201): the Beleg der Nutzungseinlage badge carries its numbers only in a tooltip, while
  * the „reine Dokumentation" sentence above the table scrolls out of view. The
  * AfA column must therefore carry a permanently visible, compact hint in the
  * private directory. The tooltip and the sentence stay; business books AfA and
@@ -85,7 +85,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Dokumentationshinweis (#201)', () 
                 .filter({hasText: privateName}).first();
             await expect(row).toBeVisible({timeout: 20_000});
             await expect(row.getByTestId('ea-asset-status-badge'))
-                .toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Eigenbeleg/);
+                .toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Beleg der Nutzungseinlage/);
             await expect(panel.getByText(/er ist reine Dokumentation und verändert den Gewinn nicht/))
                 .toBeVisible();
 

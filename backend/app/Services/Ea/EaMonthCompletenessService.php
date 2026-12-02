@@ -15,7 +15,7 @@ use App\Models\EaWarehouseEntry;
  * Eine Buchung gilt als belegt, wenn im selben Brand ein `EaDocument` mit
  * derselben `receipt_no`, demselben `year` und demselben `month` existiert.
  * Der Status des Belegs ist unerheblich: auch ein noch unsignierter Upload
- * oder ein selbst erstellter Eigenbeleg belegt die Buchung. Die Zuordnung
+ * oder eine selbst erstellte interne Ausgabe belegt die Buchung. Die Zuordnung
  * läuft über die Belegnummer (es gibt keine Fremdschlüsselspalte in
  * `ea_entries`) und ist brand- sowie monats-scoped: Belegnummern sind freier
  * Text und nicht eindeutig, ein Beleg aus einem anderen Monat darf die

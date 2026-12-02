@@ -58,7 +58,7 @@ final class JournalRules
     public const SYSTEM_NAMES = [
         'AfA',
         'Entnahme',
-        'Eigenbeleg',
+        'Interne Ausgabe',
         'Rechnung',
         'Rechnungskorrektur',
     ];

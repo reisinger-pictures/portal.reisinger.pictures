@@ -196,7 +196,7 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
 
     /**
      * D-93: die Abschreibungsmethode ist der einzige Unterschied. Ein
-     * privates Gut bleibt linear (inklusive Eigenbeleg), ein Betriebsgut
+     * privates Gut bleibt linear (inklusive Beleg der Nutzungseinlage), ein Betriebsgut
      * gleicher Daten behält den degressiven Plan.
      */
     public function test_a_private_asset_is_always_linear_even_with_a_degressive_request(): void
@@ -232,12 +232,12 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->assertSame('business', $business->scope);
 
         // 240000 ct / 3 Jahre / 30 %, Julikauf: die Jahresrate bleibt 80000 ct
-        // (im ersten Jahr 40000 ct), der Eigenbeleg ist 30 % davon. Die
-        // kumulierten Eigenbelege brauchen 11 Jahre bis 240000 ct; das letzte
+        // (im ersten Jahr 40000 ct), der Beleg der Nutzungseinlage ist 30 % davon. Die
+        // kumulierten Belege der Nutzungseinlage brauchen 11 Jahre bis 240000 ct; das letzte
         // Jahr ist gekappt und endet bei 0 ct. Das Betriebsgut behält seinen
         // festen 3-Jahres-Plan mit dem 1-ct-Rest.
         $linear = [40000, ...array_fill(0, 9, 80000), 39999];
-        $eigenbelege = [12000, ...array_fill(0, 9, 24000), 12000];
+        $nutzungseinlageBelege = [12000, ...array_fill(0, 9, 24000), 12000];
         $degressive = [36000, 61200, 142799];
 
         foreach ($linear as $index => $expected) {
@@ -251,8 +251,8 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             $this->assertSame($expected, (int) $privateYear->depreciation_cents);
             $this->assertSame($expected, (int) $privateYear->theoretical_depreciation_cents);
             $this->assertSame(30, (int) $privateYear->usage_percent);
-            $this->assertSame($eigenbelege[$index], (int) $privateYear->eigenbeleg_cents);
-            $this->assertSame(sprintf('EB-%d-001', $year), $privateYear->eigenbeleg_no);
+            $this->assertSame($nutzungseinlageBelege[$index], (int) $privateYear->nutzungseinlage_beleg_cents);
+            $this->assertSame(sprintf('NE-%d-001', $year), $privateYear->nutzungseinlage_beleg_no);
         }
         $this->assertSame(11, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $private->id)->count());
         $this->assertSame(0, (int) EaAssetYear::forCurrentBrand()
@@ -269,13 +269,13 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
                 ->firstOrFail();
             $this->assertSame('degressive', $businessYear->method);
             $this->assertSame($expected, (int) $businessYear->depreciation_cents);
-            $this->assertNull($businessYear->eigenbeleg_no);
+            $this->assertNull($businessYear->nutzungseinlage_beleg_no);
         }
     }
 
     /**
      * D-130: dasselbe Gut mit Julikauf — die Nutzungseinlage läuft über die
-     * Nutzungsdauer hinaus bis zum kumulierten Eigenbeleg, das Betriebsgut
+     * Nutzungsdauer hinaus bis zum kumulierten Beleg der Nutzungseinlage, das Betriebsgut
      * behält genau `usefulLifeYears` Zeilen mit dem Rest im letzten Jahr.
      */
     public function test_only_the_nutzungseinlage_runs_past_the_useful_life(): void
@@ -295,12 +295,12 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->assertSame([40000, ...array_fill(0, 9, 80000), 39999], $privateYears);
         $this->assertSame(range(2026, 2036), $private->years()->orderBy('year')->get()
             ->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
-        $this->assertSame(240000, (int) $private->years()->sum('eigenbeleg_cents'));
+        $this->assertSame(240000, (int) $private->years()->sum('nutzungseinlage_beleg_cents'));
         $this->assertSame(0, (int) $private->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
     /** D-130: ohne Betriebsanteil bleibt der alte endliche Festplan erhalten. */
-    public function test_a_zero_share_keeps_the_finite_plan_without_eigenbeleg(): void
+    public function test_a_zero_share_keeps_the_finite_plan_without_nutzungseinlage_beleg(): void
     {
         $this->tokenFor();
         $asset = $this->createAsset('Null-Anteil', 'linear', true, 0, '2026-07-15');
@@ -310,7 +310,7 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
         $this->assertSame([200000, 120000, 1], $years->pluck('book_value_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
-        $this->assertSame([0, 0, 0], $years->pluck('eigenbeleg_cents')
+        $this->assertSame([0, 0, 0], $years->pluck('nutzungseinlage_beleg_cents')
             ->map(static fn (mixed $cents): int => (int) $cents)->all());
     }
 

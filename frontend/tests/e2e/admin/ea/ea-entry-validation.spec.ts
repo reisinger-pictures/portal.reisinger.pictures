@@ -8,7 +8,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * D-107/D-110/D-117 und EUE-034: die interaktive Validierung im Buchungsdialog
  * verhindert unvollständige Daten; eine 9100-Buchung ohne Wareneingang speichert
  * direkt, und der offene WEB-Posten blockiert den Monatsabschluss (D-118).
- * #175 prüft dieselbe Grenze für den Monats-Eigenbeleg.
+ * #175 prüft dieselbe Grenze für die interne Ausgabe.
  * Alle Dialog- und Tabellenlocators sind auf <main> gescoped
  * (D-10); die Buchung selbst wird über die echte API geprüft.
  *
@@ -226,18 +226,18 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             expect(stored.minutes).toBe(90);
         });
 
-    // #175: der Monats-Eigenbeleg speicherte trotz leerer Pflichtfelder; erst
+    // #175: die interne Ausgabe speicherte trotz leerer Pflichtfelder; erst
     // der Server hat mit 422 abgewiesen. Der Knopf spiegelt jetzt dieselben
     // Regeln wie Betrag und Beschreibung im Buchungsdialog.
-    test('Eigenbeleg verlangt Betrag und Beschreibung, bevor er gespeichert wird (#175)',
+    test('Interne Ausgabe verlangt Betrag und Beschreibung, bevor sie gespeichert wird (#175)',
         {tag: ['@feature:ea-validation']}, async ({page}) => {
             const headers = await login(page);
             const main = await openBuchungen(page);
-            const description = `E2E-EB-${Date.now()}`;
+            const description = `E2E-IA-${Date.now()}`;
 
-            await main.getByRole('button', {name: '+ Eigenbeleg'}).click();
-            const dialog = main.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
-            const save = dialog.getByRole('button', {name: 'Eigenbeleg speichern'});
+            await main.getByRole('button', {name: '+ Interne Ausgabe'}).click();
+            const dialog = main.getByRole('dialog', {name: 'Interne Ausgabe erstellen'});
+            const save = dialog.getByRole('button', {name: 'Interne Ausgabe speichern'});
             await expect(dialog).toBeVisible();
             await expect(save).toBeDisabled();
 
@@ -250,7 +250,7 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             await save.click();
 
             // Nach dem Speichern bleibt der Dialog mit dem PDF-Nachweis offen.
-            await expect(dialog.getByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
+            await expect(dialog.getByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
             await dialog.getByRole('button', {name: 'Schließen'}).click();
             await expect(dialog).toHaveCount(0);
 
@@ -260,10 +260,10 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
                 entries: Array<{description: string | null; amount_cents: number; receipt_no: string | null}>;
             };
             const stored = body.entries.find((entry) => entry.description === description);
-            if (!stored) throw new Error(`eigenbeleg ${description} is missing from GET /api/management/ea/entries`);
+            if (!stored) throw new Error(`interne ausgabe ${description} is missing from GET /api/management/ea/entries`);
             expect(stored.amount_cents).toBe(4250);
-            // Der Monats-Eigenbeleg ist selbst der Belegnachweis (Portal #91).
-            // #267: eine Reihe je Jahr, EB-<Jahr>-<NNN> (wächst über drei Stellen).
-            expect(stored.receipt_no).toMatch(/^EB-\d{4}-\d{3,}$/);
+            // Die interne Ausgabe ist selbst der Belegnachweis (Portal #91).
+            // #267: eine Reihe je Jahr, IA-<Jahr>-<NNN> (wächst über drei Stellen).
+            expect(stored.receipt_no).toMatch(/^IA-\d{4}-\d{3,}$/);
         });
 });

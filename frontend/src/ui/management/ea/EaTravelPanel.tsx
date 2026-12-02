@@ -1009,7 +1009,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <div className="mt-6 border-t border-base-300 pt-4">
                                     <h3 className="font-semibold"><Trans>Reise speichern</Trans></h3>
                                     <p className="text-sm opacity-70 mt-1">
-                                        <Trans>Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben.</Trans>
+                                        <Trans>Beim Speichern entstehen die Ausgabe und die interne Ausgabe für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben.</Trans>
                                     </p>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
                                         <div className="flex flex-col">
@@ -1027,7 +1027,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                                 empty number is allowed; the hint
                                                 explains the server assignment. */}
                                             <span className="text-xs opacity-70 mt-1" data-testid="ea-travel-receipt-hint">
-                                                <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
+                                                <Trans>Die Belegnummer kennzeichnet die gespeicherte Reise und ihre interne Ausgabe. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer.</Trans>
                                             </span>
                                             {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                                         </div>
@@ -1047,7 +1047,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                                     <span className="label-text"><Trans>Übernachtung mit eigenem Beleg</Trans></span>
                                                 </label>
                                                 <p className="text-xs opacity-70 mt-1" data-testid="ea-travel-night-own-receipt-hint">
-                                                    <Trans>Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer.</Trans>
+                                                    <Trans>Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer.</Trans>
                                                 </p>
                                                 {nightOwnReceipt && (
                                                     <label className="form-control mt-3">

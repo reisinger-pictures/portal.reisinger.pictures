@@ -228,7 +228,7 @@ final class EnsureEaMonthWritable
         }
 
         // Jahr/Monat aus dem Body bzw. Query: Buchungen, Belege, Stunden,
-        // Wareneingang, Reisen, Eigenbelege und die Rechnungsvorbereitung.
+        // Wareneingang, Reisen, Interne Ausgaben und die Rechnungsvorbereitung.
         $this->add($targets, $request->input('year'), $request->input('month'));
 
         return $this->unique($targets);

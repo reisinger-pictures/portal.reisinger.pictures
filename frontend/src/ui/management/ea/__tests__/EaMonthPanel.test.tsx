@@ -308,7 +308,7 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
     it('nennt bei unvollständiger Beleglage die fehlenden Belegnummern (#129)', async () => {
         const user = userEvent.setup();
         confirmMock.mockResolvedValue(true);
-        const message = 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsabschluss.';
+        const message = 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Monatsabschluss.';
         vi.mocked(closeEaMonth).mockRejectedValue(Object.assign(
             new Error('Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.'),
             {

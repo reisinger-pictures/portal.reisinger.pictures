@@ -13,7 +13,7 @@ use InvalidArgumentException;
  * Die erwarteten Werte kommen ausschließlich aus dem gepinnten
  * Abschreibungsplan der `DepreciationCalculator` — bei degressiver AfA aus
  * dem gewählten Plan (DEG-015), bei einer Nutzungseinlage aus dem D-130-Plan
- * bis zum Eigenbeleg-Verbrauch, sonst aus dem linearen Plan (EUE-049). Es gibt
+ * bis zum Beleg der Nutzungseinlage-Verbrauch, sonst aus dem linearen Plan (EUE-049). Es gibt
  * keine zweite Formel und keine Nachrechnung mit Float-Geldwerten.
  *
  * EUE-056 vergleicht die Vorjahres-AfA mit der Toleranz aus dem gepinnten
@@ -184,8 +184,8 @@ final class AssetPlausibility
         $switchYear = $asset['switch_year'] ?? null;
 
         if (($asset['nutzungseinlage'] ?? false) === true) {
-            // D-130: eine Nutzungseinlage wird bis zum Verbrauch der Eigenbelege
-            // geplant; ihr Buchwert ist `Kosten - kumulierter Eigenbeleg`. Der
+            // D-130: eine Nutzungseinlage wird bis zum Verbrauch der Belege der Nutzungseinlage
+            // geplant; ihr Buchwert ist `Kosten - kumulierter Beleg der Nutzungseinlage`. Der
             // Vergleich gegen den linearen Festplan ergäbe sonst Fehlalarme.
             $share = (int) ($asset['business_share_percent'] ?? 0);
 

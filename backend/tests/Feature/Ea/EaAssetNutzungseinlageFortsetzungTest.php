@@ -12,7 +12,7 @@ use App\Support\BrandRegistry;
 
 /**
  * D-130 (#287/#286): die Nutzungseinlage wird bis zum Verbrauch der
- * kumulierten Eigenbelege (0 ct Restbuchwert) fortgeschrieben; die
+ * kumulierten Belege der Nutzungseinlage (0 ct Restbuchwert) fortgeschrieben; die
  * Nutzungsdauer bestimmt nur die Höhe der Jahres-AfA. Betriebliche Güter
  * behalten den festen Plan.
  */
@@ -21,8 +21,8 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
     public function test_private_asset_continues_beyond_useful_life_until_initial_cost_is_reached(): void
     {
         // 100000 ct / 2 Jahre / 30 %, Julikauf: 25000 (halbes Jahr) und 50000
-        // sind gebucht; die kumulierten Eigenbelege betragen 22500 ct. Die
-        // Jahresrate bleibt 50000 ct, der Eigenbeleg 15000 ct — es braucht
+        // sind gebucht; die kumulierten Belege der Nutzungseinlage betragen 22500 ct. Die
+        // Jahresrate bleibt 50000 ct, der Beleg der Nutzungseinlage 15000 ct — es braucht
         // weitere fünf Jahre plus eine gekappte Schlusszeile (2500 ct).
         $asset = $this->asset('Privat-Fortlauf', 30, 2020, 2, '2020-07-15');
         $this->year($asset, 2020, 25000, 7500, 75000);
@@ -36,21 +36,21 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
 
         $rows = $asset->years()->orderBy('year')->get();
         $this->assertSame(range(2020, 2027), $rows->pluck('year')->all());
-        $this->assertSame(100000, (int) $rows->sum('eigenbeleg_cents'));
+        $this->assertSame(100000, (int) $rows->sum('nutzungseinlage_beleg_cents'));
 
         $row = $rows->where('year', 2022)->first();
         $this->assertSame(50000, (int) $row->depreciation_cents);
-        $this->assertSame(15000, (int) $row->eigenbeleg_cents);
+        $this->assertSame(15000, (int) $row->nutzungseinlage_beleg_cents);
         $this->assertSame(30, (int) $row->usage_percent);
         $this->assertSame(15000, (int) $row->business_use_cents);
         $this->assertSame(62500, (int) $row->book_value_cents);
         $this->assertSame('nutzungseinlage', $row->scope);
         $this->assertSame('linear', $row->method);
-        $this->assertSame(sprintf('EB-%d-001', $row->year), $row->eigenbeleg_no);
+        $this->assertSame(sprintf('NE-%d-001', $row->year), $row->nutzungseinlage_beleg_no);
 
         $last = $rows->last();
         $this->assertSame(8332, (int) $last->depreciation_cents);
-        $this->assertSame(2500, (int) $last->eigenbeleg_cents);
+        $this->assertSame(2500, (int) $last->nutzungseinlage_beleg_cents);
         $this->assertSame(0, (int) $last->book_value_cents);
     }
 
@@ -69,9 +69,9 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
     public function test_continuation_keeps_the_residual_book_value_for_a_long_life_asset(): void
     {
         // 100000 ct / 5 Jahre / 30 %, Julikauf: 10000, 20000 × 4 gebucht
-        // (kumulierter Eigenbeleg 27000 ct). Die Jahresrate bleibt 20000 ct
-        // und der Eigenbeleg 6000 ct — die Reihe läuft über die Nutzungsdauer
-        // hinaus weiter, bis die Eigenbelege die Kosten erreicht haben.
+        // (kumulierter Beleg der Nutzungseinlage 27000 ct). Die Jahresrate bleibt 20000 ct
+        // und der Beleg der Nutzungseinlage 6000 ct — die Reihe läuft über die Nutzungsdauer
+        // hinaus weiter, bis die Belege der Nutzungseinlage die Kosten erreicht haben.
         $asset = $this->asset('Langzeit', 30, 2020, 5, '2020-07-15');
         foreach ([
             [10000, 90000], [20000, 70000], [20000, 50000], [20000, 30000], [20000, 10000],
@@ -84,13 +84,13 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
         $row = $asset->years()->where('year', 2025)->firstOrFail();
         $this->assertSame(20000, (int) $row->depreciation_cents);
         $this->assertSame(67000, (int) $row->book_value_cents);
-        $this->assertSame(6000, (int) $row->eigenbeleg_cents);
+        $this->assertSame(6000, (int) $row->nutzungseinlage_beleg_cents);
 
         foreach (range(2026, 2037) as $targetYear) {
             $this->assertSame(1, $carryOver->carryOver($targetYear, BrandRegistry::currentId()));
         }
         $this->assertSame(0, $carryOver->carryOver(2038, BrandRegistry::currentId()));
-        $this->assertSame(100000, (int) $asset->years()->sum('eigenbeleg_cents'));
+        $this->assertSame(100000, (int) $asset->years()->sum('nutzungseinlage_beleg_cents'));
         $this->assertSame(0, (int) $asset->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
@@ -108,8 +108,8 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
     public function test_continuation_uses_the_business_share_even_for_a_very_small_share(): void
     {
         // Julikauf 2024, Nutzungsdauer 2, Anteil 5 %: 25000 und 50000 ct
-        // gebucht (kumulierter Eigenbeleg 3750 ct). Die Jahresrate bleibt
-        // 50000 ct, der Eigenbeleg 2500 ct — die Laufzeit ist dynamisch
+        // gebucht (kumulierter Beleg der Nutzungseinlage 3750 ct). Die Jahresrate bleibt
+        // 50000 ct, der Beleg der Nutzungseinlage 2500 ct — die Laufzeit ist dynamisch
         // `2 / 0,05` Jahre, also deutlich länger als die Nutzungsdauer.
         $asset = $this->asset('Kleinanteil', 5, 2024, 2, '2024-07-15');
         $this->year($asset, 2024, 25000, 1250, 75000);
@@ -119,7 +119,7 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
         $this->assertSame(1, $carryOver->carryOver(2026, BrandRegistry::currentId()));
         $row = $asset->years()->where('year', 2026)->firstOrFail();
         $this->assertSame(50000, (int) $row->depreciation_cents);
-        $this->assertSame(2500, (int) $row->eigenbeleg_cents);
+        $this->assertSame(2500, (int) $row->nutzungseinlage_beleg_cents);
         $this->assertSame(5, (int) $row->usage_percent);
         $this->assertSame(93750, (int) $row->book_value_cents);
 
@@ -128,7 +128,7 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
             $this->assertSame(1, $carryOver->carryOver($targetYear, BrandRegistry::currentId()));
         }
         $this->assertSame(0, $carryOver->carryOver(2065, BrandRegistry::currentId()));
-        $this->assertSame(100000, (int) $asset->years()->sum('eigenbeleg_cents'));
+        $this->assertSame(100000, (int) $asset->years()->sum('nutzungseinlage_beleg_cents'));
         $this->assertSame(0, (int) $asset->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
@@ -157,7 +157,7 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
         EaAsset $asset,
         int $year,
         int $depreciation,
-        ?int $eigenbeleg,
+        ?int $nutzungseinlageBeleg,
         ?int $bookValueCents = null,
     ): EaAssetYear {
         $privatePercent = 100 - (int) $asset->business_share;
@@ -177,14 +177,14 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
             'status' => 'planned',
         ]);
 
-        if ($eigenbeleg !== null) {
+        if ($nutzungseinlageBeleg !== null) {
             // Bestandszeile im Alformat: #267 schreibt alte Nummern nicht um.
             $row->forceFill([
-                'eigenbeleg_no' => sprintf('EB-%d-%d', $asset->id, $year),
+                'nutzungseinlage_beleg_no' => sprintf('EB-%d-%d', $asset->id, $year),
                 'theoretical_depreciation_cents' => $depreciation,
                 'usage_percent' => (int) $asset->business_share,
-                'eigenbeleg_cents' => $eigenbeleg,
-                'eigenbeleg_created_at' => now(),
+                'nutzungseinlage_beleg_cents' => $nutzungseinlageBeleg,
+                'nutzungseinlage_beleg_created_at' => now(),
             ])->save();
         }
 

@@ -187,7 +187,7 @@ describe('EaDocumentsPanel Korrektur-PDF', () => {
 
         const select = screen.getByLabelText('Art des Korrektur-PDF');
         expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
-            'Anlagenverzeichnis', 'Berichtigung', 'Eigenbeleg', 'Jahresbericht', 'Monatsbericht',
+            'Anlagenverzeichnis', 'Berichtigung', 'Interne Ausgabe', 'Jahresbericht', 'Monatsbericht',
         ]);
     });
 

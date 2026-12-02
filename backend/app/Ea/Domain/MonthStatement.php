@@ -309,7 +309,7 @@ final class MonthStatement
      * betriebliche Betrag kommt ausschließlich aus `business_cents`; eine
      * private Reise trägt 0, auch wenn ein Altwert etwas anderes behauptet.
      *
-     * D-126: Wurde die Reise bereits über den Eigenbeleg-Pfad gebucht
+     * D-126: Wurde die Reise bereits über den Pfad der internen Ausgabe gebucht
      * (`external_id = travel:<id>`), trägt die FR-Zeile nur noch den Hinweis.
      * Der Betrag steckt dann in der A-Buchung mit KZ 9160 und darf nicht ein
      * zweites Mal über `travel_cents` den Gewinn mindern.

@@ -71,11 +71,11 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'correction_created', 'subject_type' => 'ea_document']);
     }
 
-    public function test_eigenbeleg_and_assets_corrections_are_generated(): void
+    public function test_interne_ausgabe_and_assets_corrections_are_generated(): void
     {
         $token = $this->tokenFor();
 
-        foreach (['eigenbeleg', 'assets'] as $kind) {
+        foreach (['interne_ausgabe', 'assets'] as $kind) {
             $document = $this->createCorrection($token, $kind, 2026, 7);
             $this->assertSame('unsigned', $document['status']);
             $this->assertStringStartsWith('%PDF-', $this->storedBytes(EaDocument::findOrFail($document['id'])));

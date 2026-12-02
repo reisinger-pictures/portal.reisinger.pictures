@@ -46,7 +46,7 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
     }
 
     /**
-     * A private asset is the reported worst case: it carries the Eigenbeleg
+     * A private asset is the reported worst case: it carries the Beleg der Nutzungseinlage
      * status badge plus the full action column at the narrow end of the
      * desktop layout.
      */

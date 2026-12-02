@@ -85,9 +85,9 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             && response.url().includes('/api/management/ea/documents/corrections'));
         // Der Monatsbericht verlangt inzwischen eine vollständige Beleglage
         // (422); der OCR-/Signatur-Flow braucht nur irgendein echtes
-        // unsigniertes PDF. „Eigenbeleg" nutzt denselben Endpunkt ohne das
+        // unsigniertes PDF. „Interne Ausgabe" nutzt denselben Endpunkt ohne das
         // Monats-Gate und ist unabhängig vom Belegstand des geteilten Brands.
-        await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Eigenbeleg' });
+        await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Interne Ausgabe' });
         await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
         const response = await created;
         expect(response.status()).toBe(201);
@@ -304,8 +304,11 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         expect(before.close.blockers.find((blocker) => blocker.code === 'SIGNED_PDF')?.message)
             .toContain('Monatsbericht als PDF');
 
-        // Monatsbericht über die UI erzeugen und extern signieren.
+        // Monatsbericht über die UI erzeugen und extern signieren. Der
+        // Korrektur-Monat ist ein eigenes Feld: die Monatsleiste allein setzt
+        // ihn nicht, sonst nimmt der Cockpit-Monat (Dezember) den PDF-Namen.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Monatsbericht' });
+        await main.getByLabel('Monat des Korrektur-PDF').selectOption('6');
         // `createCorrection` ruft nach dem POST `documents.mutate()` auf. Der
         // Refresh-GET muss vor dem Klick registriert werden, sonst ist er schon
         // vorbei, wenn die 201-Antwort gelesen ist.

@@ -24,30 +24,35 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * EA Rechnung · Eigenbeleg (Portal #31).
+ * EA Rechnung · Interne Ausgabe (Portal #31).
  *
- * Ein Eigenbeleg ist immer eine Ausgabe. Wie in `EaEntryController` bleibt
+ * Eine interne Ausgabe ist immer eine Ausgabe. Wie in `EaEntryController` bleibt
  * Geld ganzzahlig in Cent, der Betriebsanteil ein 5-%-Schritt und der
  * betriebliche Betrag wird einmal an der Schreibgrenze berechnet. Ohne
  * zugeordnete Kennzahl gilt der Journal-Fallback 9230; bei 0 % Betriebsanteil
  * vergibt die Journalregel bewusst keine Kennzahl.
  *
- * Reise-Eigenbelege tragen die Reise-Kennzahl 9160 statt 9230: die Art des
- * Eigenbelegs wird explizit abgebildet (kein Raten aus dem Freitext), alle
- * anderen Arten behalten den bisherigen Fallback 9230.
+ * Interne Ausgaben der Reise tragen die Reise-Kennzahl 9160 statt 9230: die Art
+ * der internen Ausgabe wird explizit abgebildet (kein Raten aus dem Freitext),
+ * alle anderen Arten behalten den bisherigen Fallback 9230.
  *
- * Portal #91: der Monats-Eigenbeleg ist zugleich der Belegnachweis der
- * Buchung. Er wird als verschlüsseltes `EaDocument` gespeichert und die
+ * Portal #91: die interne Ausgabe ist zugleich der Belegnachweis der
+ * Buchung. Sie wird als verschlüsseltes `EaDocument` gespeichert und die
  * Buchung trägt eine daraus abgeleitete, deterministische Belegnummer. Ohne
- * diese Persistenz wäre der Monat trotz erzeugtem Eigenbeleg unsignierbar.
+ * diese Persistenz wäre der Monat trotz erzeugter interner Ausgabe unsignierbar.
+ *
+ * D-131: vergebene `EB-…`-Nummern und die abgelegten PDF-Namen/-Pfade bleiben
+ * historisch unverändert (Bestandsschutz); neue Nummern kommen aus dem Kreis
+ * `ia`. Die alten Dateinamen sind Teil der Vollständigkeits-, Sperr- und
+ * Fingerabdruck-Verträge und werden deshalb nicht umbenannt.
  */
-class EaEigenbelegController extends Controller
+class EaInterneAusgabeController extends Controller
 {
     /** D-107: fester Systemname, nie leer und kein Freitext aus dem Request. */
-    private const CATEGORY = 'Eigenbeleg';
+    private const CATEGORY = 'Interne Ausgabe';
 
     /**
-     * Arten, deren Eigenbeleg die Reise-Kennzahl 9160 trägt.
+     * Arten, deren Interne Ausgabe die Reise-Kennzahl 9160 trägt.
      *
      * Die Namen sind die gepinnten Vorgaben aus `EaKindService` (Ausgaben);
      * der Vergleich normalisiert nur Groß-/Kleinschreibung und Leerraum.
@@ -55,7 +60,7 @@ class EaEigenbelegController extends Controller
      *
      * @var list<string>
      */
-    private const TRAVEL_EIGENBELEG_KINDS = ['reisen/diäten', 'nächtigung'];
+    private const TRAVEL_INTERNE_AUSGABE_KINDS = ['reisen/diäten', 'nächtigung'];
 
     public function __construct(
         private readonly BoundFileEncryption $encryption,
@@ -84,7 +89,7 @@ class EaEigenbelegController extends Controller
         ]);
 
         $share = isset($data['business_share']) ? (int) $data['business_share'] : 100;
-        $kind = $data['kind_type'] ?? 'Eigenbeleg';
+        $kind = $data['kind_type'] ?? 'Interne Ausgabe';
         $mapped = isset($data['e1a_code']) && $data['e1a_code'] !== '' ? $data['e1a_code'] : null;
         $code = $this->expenseCode($kind, $share, $mapped);
         $brand = BrandRegistry::currentId();
@@ -122,13 +127,13 @@ class EaEigenbelegController extends Controller
                     'note' => $data['note'] ?? null,
                 ]);
 
-                // Die Nummer kommt aus dem gemeinsamen Kreis `eb` und wird
+                // Die Nummer kommt aus dem eigenen Kreis `ia` und wird
                 // direkt nach dem Anlegen gesetzt. Eine bereits vorhandene
                 // Nummer wird übernommen, ohne einen Zähler zu verbrauchen.
                 $receiptNo = $this->receiptNumber($entry);
                 $entry->update(['receipt_no' => $receiptNo]);
 
-                $pdfBytes = $this->pdf->eigenbeleg(
+                $pdfBytes = $this->pdf->interneAusgabe(
                     (int) $entry->year,
                     (int) $entry->month,
                     (string) $entry->description,
@@ -138,6 +143,9 @@ class EaEigenbelegController extends Controller
                 // Der Pfad enthält die Belegnummer: zwei inhaltsgleiche PDFs
                 // (gleicher Text und Betrag) dürfen sich nicht denselben
                 // Chiffre-Envelope mit unterschiedlicher Dokument-ID teilen.
+                // Historischer Dateiname/-pfad (D-131): Bestandsbelege und die
+                // Monatsvollständigkeit hängen an diesem Pfad, deshalb bleibt er
+                // trotz der Umbenennung der Belegart unverändert.
                 $storagePath = sprintf('ea/%s/eigenbeleg/%s.pdf', $brand, $receiptNo);
 
                 $document = EaDocument::create([
@@ -182,14 +190,14 @@ class EaEigenbelegController extends Controller
                 'business_amount_cents' => $entry->business_amount_cents,
                 'receipt_no' => $entry->receipt_no,
                 'document_id' => $document->id,
-                'eigenbeleg' => true,
+                'interne_ausgabe' => true,
             ],
         ]);
 
         EaAuditLog::create([
             'brand' => $brand,
             'user_id' => auth('api')->id(),
-            'action' => 'eigenbeleg_created',
+            'action' => 'interne_ausgabe_created',
             'subject_type' => 'ea_document',
             'subject_id' => $document->id,
             'payload' => [
@@ -209,7 +217,7 @@ class EaEigenbelegController extends Controller
     }
 
     /**
-     * Belegnummer des Monats-Eigenbelegs aus dem gemeinsamen Kreis `eb`.
+     * Belegnummer der internen Ausgabe aus dem eigenen Kreis `ia`.
      *
      * Eine Bestandsnummer wird nie überschrieben und verbraucht auch keinen
      * neuen Zählerstand; nur eine neue Buchung erhält eine Nummer der Serie.
@@ -221,13 +229,13 @@ class EaEigenbelegController extends Controller
         }
 
         $brand = BrandRegistry::normalizeId($entry->brand) ?? BrandRegistry::currentId();
-        $number = $this->sequences->next($brand, 'eb', (int) $entry->year);
+        $number = $this->sequences->next($brand, 'ia', (int) $entry->year);
 
-        return sprintf('EB-%d-%s', (int) $entry->year, EaNumberSequenceService::format($number));
+        return sprintf('IA-%d-%s', (int) $entry->year, EaNumberSequenceService::format($number));
     }
 
     /**
-     * Kennzahl des Eigenbelegs: eine ausdrücklich zugeordnete Kennzahl und der
+     * Kennzahl der internen Ausgabe: eine ausdrücklich zugeordnete Kennzahl und der
      * Privatanteil (0 %) behalten die Journalregel. Ohne Zuordnung tragen
      * Reise-Arten 9160, alle anderen Arten den unveränderten Fallback 9230.
      */
@@ -235,7 +243,7 @@ class EaEigenbelegController extends Controller
     {
         $normalized = mb_strtolower(trim($kind));
 
-        if ($share > 0 && $mapped === null && in_array($normalized, self::TRAVEL_EIGENBELEG_KINDS, true)) {
+        if ($share > 0 && $mapped === null && in_array($normalized, self::TRAVEL_INTERNE_AUSGABE_KINDS, true)) {
             return '9160';
         }
 

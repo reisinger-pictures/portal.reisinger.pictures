@@ -14,16 +14,16 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * EAR · Reisen werden zu Eigenbelegen und Buchungen (D-126, Issue #97).
+ * EAR · Reisen werden zu internen Ausgaben und Buchungen (D-126, Issue #97).
  *
  * Der Reisen-Tab ist kein reiner Rechner mehr: Speichern erzeugt aus der
  * serverseitig berechneten Reisezeile genau die Journalbuchung(en) samt
- * verschlüsseltem Eigenbeleg. Die Reise bleibt als FR-Zeile sichtbar; ihre
+ * verschlüsselter interner Ausgabe. Die Reise bleibt als FR-Zeile sichtbar; ihre
  * betriebliche Wirkung zählt aber nur einmal, weil `MonthStatement` die
  * verknüpften Buchungen erkennt (`external_id = travel:<id>`).
  *
  * Eine Übernachtung mit eigenem Beleg wird zu einer eigenen Buchung und einem
- * eigenen Eigenbeleg; ohne eigenen Beleg bleibt sie Teil der Reisebuchung.
+ * eigener internen Ausgabe; ohne eigenen Beleg bleibt sie Teil der Reisebuchung.
  * Alle Beträge sind ganze Cent und kommen aus `EaTravelTrip`; der Service
  * rechnet keine Pauschalen nach. Die Belegnummer der Buchung entspricht der
  * Reise (EUE-077/D-126), damit die Vollständigkeitsprüfung nicht doppelt
@@ -31,7 +31,7 @@ use Throwable;
  *
  * Idempotenz: je Reise und Position existiert höchstens eine Buchung
  * (`external_id` ist pro Brand eindeutig). Ein erneuter Aufruf liefert die
- * vorhandenen Zeilen, statt einen zweiten Eigenbeleg anzulegen.
+ * vorhandenen Zeilen, statt eine zweite interne Ausgabe anzulegen.
  */
 final class EaTravelBookingService
 {
@@ -52,7 +52,7 @@ final class EaTravelBookingService
     ) {}
 
     /**
-     * Legt die Buchungen und Eigenbelege einer Reise an oder liefert die
+     * Legt die Buchungen und Interne Ausgaben einer Reise an oder liefert die
      * vorhandenen. `$storagePaths` sammelt die geschriebenen Dateien, damit
      * der Aufrufer sie bei einem späteren Fehler best-effort entfernen kann.
      *
@@ -171,7 +171,7 @@ final class EaTravelBookingService
     }
 
     /**
-     * Entfernt Buchungen und Eigenbelege einer Reise. Dateien werden
+     * Entfernt Buchungen und Interne Ausgaben einer Reise. Dateien werden
      * best-effort gelöscht; ein Storage-Fehler darf das Löschen der
      * Datenbankzeilen nicht verhindern.
      *
@@ -247,7 +247,7 @@ final class EaTravelBookingService
     {
         $brand = BrandRegistry::currentId();
         $receiptNo = (string) $entry->receipt_no;
-        $pdfBytes = $this->pdf->eigenbeleg(
+        $pdfBytes = $this->pdf->interneAusgabe(
             (int) $entry->year,
             (int) $entry->month,
             $part['description'].' · Beleg '.$receiptNo,
@@ -308,7 +308,7 @@ final class EaTravelBookingService
     }
 
     /**
-     * Datei eines Eigenbelegs best-effort entfernen.
+     * Datei der internen Ausgabe best-effort entfernen.
      */
     private function discardDocumentFile(EaDocument $document): void
     {

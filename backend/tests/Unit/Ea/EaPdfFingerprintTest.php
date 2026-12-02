@@ -43,13 +43,13 @@ class EaPdfFingerprintTest extends TestCase
     public function test_extract_returns_the_bound_claims(): void
     {
         $sha256 = hash('sha256', self::PDF);
-        $marker = $this->fingerprints->issueMarker('rp', 'eigenbeleg', 2026, 5, $sha256);
+        $marker = $this->fingerprints->issueMarker('rp', 'interne_ausgabe', 2026, 5, $sha256);
         $payload = $this->fingerprints->extract($this->fingerprints->appendMarker(self::PDF, $marker));
 
         $this->assertIsArray($payload);
         $this->assertSame('ea_correction', $payload['type']);
         $this->assertSame('rp', $payload['brand']);
-        $this->assertSame('eigenbeleg', $payload['kind']);
+        $this->assertSame('interne_ausgabe', $payload['kind']);
         $this->assertSame(2026, $payload['year']);
         $this->assertSame(5, $payload['month']);
         $this->assertSame($sha256, $payload['sha256']);

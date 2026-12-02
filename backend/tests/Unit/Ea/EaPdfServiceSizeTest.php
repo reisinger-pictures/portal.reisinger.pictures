@@ -9,9 +9,9 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Tests\TestCase;
 
 /**
- * Owner-Forderung 2026-11-28: Das zu signierende PDF (Eigenbeleg und die
+ * Owner-Forderung 2026-11-28: Das zu signierende PDF (Interne Ausgabe und die
  * Korrektur-PDFs) soll möglichst klein sein — schlankes HTML ohne
- * dekoratives CSS. Der Eigenbeleg steht dabei für die gemeinsame Vorlage,
+ * dekoratives CSS. Die interne Ausgabe steht dabei für die gemeinsame Vorlage,
  * die auch monthly() und assets() verwenden.
  */
 class EaPdfServiceSizeTest extends TestCase
@@ -19,9 +19,9 @@ class EaPdfServiceSizeTest extends TestCase
     /** Feste, realistische Obergrenze für ein kurzes Dokument. */
     private const MAX_BYTES = 12288;
 
-    public function test_eigenbeleg_is_a_small_pdf(): void
+    public function test_interne_ausgabe_is_a_small_pdf(): void
     {
-        $pdf = app(EaPdfService::class)->eigenbeleg(2026, 5, 'Bahnfahrt zum Kunden', 12345);
+        $pdf = app(EaPdfService::class)->interneAusgabe(2026, 5, 'Bahnfahrt zum Kunden', 12345);
 
         $this->assertStringStartsWith('%PDF', $pdf);
         $this->assertLessThan(self::MAX_BYTES, strlen($pdf));
@@ -140,8 +140,8 @@ class EaPdfServiceSizeTest extends TestCase
 
     public function test_slim_template_is_smaller_than_the_legacy_css_template(): void
     {
-        $slim = app(EaPdfService::class)->eigenbeleg(2026, 5, 'Bahnfahrt zum Kunden', 12345);
-        $legacy = $this->legacyEigenbelegPdf();
+        $slim = app(EaPdfService::class)->interneAusgabe(2026, 5, 'Bahnfahrt zum Kunden', 12345);
+        $legacy = $this->legacyInterneAusgabePdf();
 
         $this->assertStringStartsWith('%PDF', $legacy);
         $this->assertLessThan(strlen($legacy), strlen($slim));
@@ -151,7 +151,7 @@ class EaPdfServiceSizeTest extends TestCase
      * Die Vorlage vor der Umstellung: gleicher fachlicher Inhalt, aber mit
      * dem dekorativen CSS-Block (Rahmen, Zebra-Hintergrund, Hilfsklassen).
      */
-    private function legacyEigenbelegPdf(): string
+    private function legacyInterneAusgabePdf(): string
     {
         $body = '<h1>Eigenbeleg</h1>'
             .'<table><thead><tr><th>Feld</th><th>Wert</th></tr></thead><tbody>'

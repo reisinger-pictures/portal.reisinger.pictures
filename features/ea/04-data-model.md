@@ -24,13 +24,13 @@
 | `ea_projects` | Projekte | Name, Brand, aktiv/archiviert |
 | `ea_entries` | Buchungen (Einnahme/Ausgabe) | Jahr 2026, Monat 1–12, Richtung, Art, Betrag in Cent, Betriebsanteil in 5-%-Schritten, Belegnummer, optionale externe ID der Rechnungsübernahme |
 | `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil 0–100 % in 5-%-Schritten (bei genau 50 % wählbarer Scope, D-131), AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
-| `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status |
+| `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status; Nummer/Cent/Zeitpunkt des Belegs der Nutzungseinlage (`nutzungseinlage_beleg_*`, V089) |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
 | `ea_travel_trips` | gespeicherte Reisezeilen (D-83a, #285) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Nächte, Geschäftstage/-nächte, Tag-/Nachtplan als JSON, abgeleiteter Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
 | `ea_warehouse_entries` | Wareneingangsbuch WEB (D-83b) | Jahr 2026, Monat, Tag, Lieferant, Warenbezeichnung, Belegnummer, Ausgaben-Art, Betriebsanteil aus dem Katalog |
 
 Die Migrationen sind überwiegend additiv; Backfill-Ausnahmen sind in den
-einzelnen Schema-Entscheidungen dokumentiert (V079, V084). Der aktuelle Stand
+einzelnen Schema-Entscheidungen dokumentiert (V079, V084; reine Umbenennungen V075, V089). Der aktuelle Stand
 steht ausschließlich in
 [`features/tech/07-architectural-decisions.md`](../tech/07-architectural-decisions.md#ad-2).
 
@@ -301,9 +301,9 @@ widersprüchlichen Wert mit einer deutschen 422 ab. Eine Anteilsänderung im
 Bearbeitungspfad, die das Verzeichnis wechseln würde, wird ebenfalls
 abgewiesen. `EaAsset::resolvedScope()` normalisiert Altzeilen ohne Scope einmal
 aus dem Anteil; `isNutzungseinlage()` ist die einzige Entscheidungsquelle für
-Planart, Eigenbeleg und Entnahme eines Einzelguts. Bei genau 50 % ist der
+Planart, Beleg der Nutzungseinlage und Entnahme eines Einzelguts. Bei genau 50 % ist der
 gespeicherte Scope maßgeblich: nur `nutzungseinlage` läuft nach D-130 bis zum
-Verbrauch der Eigenbelege, `business` erhält den betrieblichen Festplan mit
+Verbrauch der Belege der Nutzungseinlage, `business` erhält den betrieblichen Festplan mit
 1-ct-Erinnerungswert. Gruppenregeln (D-89, 50 % → privat) bleiben unverändert.
 
 `POST /ea/assets/{id}/switch-directory` schreibt nur Stamm (`scope`,
@@ -322,23 +322,23 @@ Betriebsanteil, Begründung und Dokument-ID. Der Beleg erzeugt keine
 umgenummert.
 
 Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt, ersetzt
-die steuerlich absetzbare AfA-Buchung aber durch einen **Eigenbeleg**: Er
+die steuerlich absetzbare AfA-Buchung aber durch einen **Beleg der Nutzungseinlage**: Er
 dokumentiert die theoretische AfA des Jahres nur für den betrieblichen
 Nutzungsanteil dieses Jahres. Es entsteht dabei **keine Journalbuchung, kein
 Aufwand und keine Gewinnminderung**. Dafür trägt `ea_asset_years` die nullable
-Felder `eigenbeleg_no` (seit V085 `EB-<Jahr>-<NNN>` aus dem gemeinsamen
-Kreis `eb`; Altzeilen behalten `EB-{assetId}-{year}`),
+Felder `nutzungseinlage_beleg_no` (vergebene `EB-…`-Nummern aus dem historischen
+Kreis `eb`; neue Nummern `NE-<Jahr>-<NNN>` aus dem Kreis `ne`),
 `theoretical_depreciation_cents` (geplante AfA des Jahres), `usage_percent`
 (betrieblicher Nutzungsanteil des Jahres, ganzzahlige Prozent),
-`eigenbeleg_cents` (theoretische AfA × Nutzungsanteil, kaufmännisch auf ganze
+`nutzungseinlage_beleg_cents` (theoretische AfA × Nutzungsanteil, kaufmännisch auf ganze
 Cent gerundet; in der gekappten Schlusszeile der auf den offenen Rest begrenzte
-Betrag, D-130) und `eigenbeleg_created_at`. Gespeicherte Eigenbeleg-Werte
-bleiben beim automatischen Eigenbeleg erhalten und werden nicht neu berechnet.
-Der Eigenbeleg wird **automatisch ohne
+Betrag, D-130) und `nutzungseinlage_beleg_created_at`. Gespeicherte Werte des Belegs
+bleiben beim automatischen Beleg der Nutzungseinlage erhalten und werden nicht neu berechnet.
+Der Beleg wird **automatisch ohne
 Benutzeraktion** erzeugt — beim Anlegen des AfA-Plans und beim Jahreswechsel
-über `EaAssetEigenbelegService` — und ist über `eigenbeleg_created_at`
+über `EaNutzungseinlageBelegService` — und ist über `nutzungseinlage_beleg_created_at`
 idempotent. Die bestehende Buchungsaktion des Jahres bleibt als Endpunkt
-erhalten, meldet bei einem bereits automatisch erzeugten Eigenbeleg aber
+erhalten, meldet bei einem bereits automatisch erzeugten Beleg der Nutzungseinlage aber
 `already_created` und schreibt kein zweites Mal. Der Eigentümer hat die Formel
 am 2026-11-24 bestätigt: maßgeblich ist der **betriebliche** Anteil
 (`100 - private_use_percent`), nicht der Privatanteil. Bei `scope = business`
@@ -365,9 +365,9 @@ Zieljahr erhält jedes aktive Anlagegut, das noch keine Zeile hat, eine neue
 `ea_asset_years`-Zeile mit dem Restbuchwert und dem ganzzahligen AfA-Betrag
 des nächsten Planjahrs; `carry_over_from_year` hält die Herkunft. Bei AV
 folgt die Zeile dem festen Nutzungsdauer-Plan, bei einer Nutzungseinlage
-(D-130) dem Plan bis zum Verbrauch der kumulierten Eigenbelege, im Zieljahr
+(D-130) dem Plan bis zum Verbrauch der kumulierten Belege der Nutzungseinlage, im Zieljahr
 (`firstYear = Zieljahr − Anschaffungsjahr`) mit der Summe der vorhandenen
-Eigenbelege als Opening und Ende bei **0 ct**. Die alte #226-Fassung mit 1 ct
+Belege der Nutzungseinlage als Opening und Ende bei **0 ct**. Die alte #226-Fassung mit 1 ct
 Rest ist überholt. Bereits vorhandene Zeilen und gebuchte Jahre werden nie
 verändert, veräußerte Güter übersprungen.
 Alle Beträge bleiben ganze Cent.
@@ -375,13 +375,13 @@ Alle Beträge bleiben ganze Cent.
 **Backfill.** Bestehende Anlagegüter haben ausnahmslos `business_share >= 50`
 (alte Validierung) und erhalten `scope = business`; ihre vorhandenen
 `ea_asset_years`-Zeilen erhalten denselben Wert und `carry_over_from_year =
-null`. Die Eigenbeleg-Felder und die neue Verknüpfungstabelle bleiben leer; es
-werden keine neuen Zeilen, Belege, Eigenbelege oder AfA-Werte erfunden. Weil es
+null`. Die Belegfelder der Nutzungseinlage und die neue Verknüpfungstabelle bleiben leer; es
+werden keine neuen Zeilen, Belege, Belege der Nutzungseinlage oder AfA-Werte erfunden. Weil es
 vorher keine Anlage↔Beleg-Verknüpfung gab, bleibt die neue Tabelle leer.
 
 **Rollback.** `down()` ist nach Repository-Policy leer. Alle Änderungen sind
 additiv bzw. mit Defaultwerten versehen; ein Entfernen verliert nur die
-Verzeichniszuordnung, die Carry-over-Herkunft, die Eigenbeleg-Dokumentation und
+Verzeichniszuordnung, die Carry-over-Herkunft, die Dokumentation des Belegs der Nutzungseinlage und
 die Belegverknüpfung, nicht die Anlagegüter, ihre AfA-Pläne, Buchungen oder
 Belege selbst.
 
@@ -433,21 +433,21 @@ Unique-Index `(brand, name)`. `ea_assets` erhält das nullable
 `ea_asset_group_id` mit FK (`nullOnDelete`) und den Index
 `(brand, ea_asset_group_id)`. Neue Tabelle `ea_asset_group_years` mit `id`,
 `brand`, `ea_asset_group_id` (`cascadeOnDelete`), `year`, Beträgen in ganzen
-Cent, den Eigenbeleg-Feldern (wie in V071) und Unique-Index
+Cent, den Belegfeldern der Nutzungseinlage (wie in V071, seit V089 `nutzungseinlage_beleg_*`) und Unique-Index
 `(ea_asset_group_id, year)`.
 
 **Abrechnung.** Der Gruppenanteil überschreibt den Anteil der Mitglieder für
 `scope` und alle Berechnungen. Betriebliche Gruppen erzeugen **eine** Entnahme
 (KZ 9040, `receipt_no = GR-<id>`, Betrag `Σ cost × Privatanteil`); private
-Gruppen erzeugen **einen** Eigenbeleg je Jahr über die summierten linearen
+Gruppen erzeugen **einen** Beleg der Nutzungseinlage je Jahr über die summierten linearen
 AfA-Beträge der Mitglieder (`Kosten / Nutzungsdauer`, halbiert im jeweiligen
 Anschaffungsjahr; Gebäude nach ihrem festen `buildingPlan()` mit 1-ct-Rest) mal
 Gruppenanteil; der Plan endet bei beweglichen Mitgliedern, wenn die kumulierten
-Eigenbelege gleich der Summe der Anschaffungskosten sind, mit Buchwert 0 ct
+Belege der Nutzungseinlage gleich der Summe der Anschaffungskosten sind, mit Buchwert 0 ct
 (D-130; der alte Restbuchwert von 1 ct ist überholt). Eine Gruppe mit Gebäuden
 kann vor der Belegsumme enden und behält einen positiven Buchwert. Vorhandene
 Jahreszeilen werden wegen der Kappung nicht gelöscht. Mitglieder erzeugen während der Zugehörigkeit keine
-einzelnen Entnahmen oder Eigenbelege. Eine Zuordnung mit gebuchtem Jahr wird
+einzelnen Entnahmen oder Belege der Nutzungseinlage. Eine Zuordnung mit gebuchtem Jahr wird
 abgewiesen; das Trennen stellt die Einzelabrechnung wieder her.
 
 **Backfill.** Keiner. Bestehende Güter bleiben einzeln abgerechnet, bis sie
@@ -470,7 +470,7 @@ Spalten sind nullable.
 
 **Abrechnung.** Der Split erzeugt je Position ein eigenes `EaAsset` mit
 eigenem Betrag, Anteil, Nutzungsdauer und eigener AfA; solange es nicht in einer
-Gruppe ist, bucht es unabhängig Entnahme bzw. Eigenbeleg. Ist `total_cents`
+Gruppe ist, bucht es unabhängig Entnahme bzw. Beleg der Nutzungseinlage. Ist `total_cents`
 gesetzt, darf die Summe der Positionsbeträge den Belegbetrag nicht überschreiten
 (422); ein Restbetrag ist erlaubt und wird in der API ausgewiesen. Der Merge
 ordnet die mit den Belegen verknüpften Güter einer bestehenden Gruppe zu; die
@@ -509,7 +509,7 @@ zurück, ohne Zeilen zu verändern.
 **Entscheidung (2026-11-28):** Eine im Rechnungsdialog erstellte Rechnung ist
 zunächst **unbezahlt**. Sie ist in der Buchhaltung sichtbar, aber noch nicht
 buchhalterisch wirksam; erst die Eingabe eines Zahlungsdatums schaltet sie hart
-auf **bezahlt** und erzeugt genau eine Einnahme-Buchung. Ein Eigenbeleg oder ein
+auf **bezahlt** und erzeugt genau eine Einnahme-Buchung. Ein Beleg der Nutzungseinlage oder ein
 hochgeladenes PDF wird als Beleg verknüpft, niemals als öffentliche URL.
 
 **Schema.** Neue Tabelle `ea_invoice_preparations` mit `id`, `brand` (Index),
@@ -572,9 +572,9 @@ nullable; ein älterer Leser ignoriert sie.
 ### Schema-Entscheidung V080 (eigene Belegnummer an Buchungen, #172)
 
 **Entscheidung (2026-11-29):** Eine Buchung trägt ihre systemseitig vergebene
-Belegnummer (`receipt_no`, bei einem Monats-Eigenbeleg seit V085
-`EB-<Jahr>-<NNN>`; Altzeilen behalten `EB-<Jahr>-<Monat>-<ID>`)
-unverändert weiter. Zusätzlich darf der Eigentümer eine **eigene** Referenz
+Belegnummer (`receipt_no`, bei einer internen Ausgabe heute `IA-<Jahr>-<NNN>`
+aus Kreis `ia`; historisch seit V085 `EB-<Jahr>-<NNN>`, Altzeilen behalten
+`EB-<Jahr>-<Monat>-<ID>`) unverändert weiter. Zusätzlich darf der Eigentümer eine **eigene** Referenz
 erfassen — etwa die Nummer des Papierbelegs. Beide Felder sind getrennt; keines
 überschreibt das andere, und die Systemnummer bleibt stabil.
 
@@ -632,13 +632,13 @@ Nutzungsdauer als Stammdatum (2–99), aber der Jahresplan folgt dem Satz.
 
 **Backfill.** Keiner. Bestehende Güter, Jahreszeilen und Pläne bleiben
 unverändert; der Spalten-Default `movable` erhält ihr bisheriges Verhalten.
-Für Grund und Boden entstehen weder Jahreszeilen noch Eigenbelege noch
+Für Grund und Boden entstehen weder Jahreszeilen noch Belege der Nutzungseinlage noch
 AfA-Buchungen; die Entnahme bei Anschaffung bleibt wie bei den anderen Arten.
 In einer privaten Anlagegruppe tragen nur abschreibbare Mitglieder Basis und
-Startjahr des Gruppen-Eigenbelegs; Gebäude enden mit ihrem Satzplan, Grund und
+Startjahr des Gruppen-Belegs der Nutzungseinlage; Gebäude enden mit ihrem Satzplan, Grund und
 Boden zählt dort nicht mit. Jedes Mitglied trägt erst ab seinem eigenen
 Anschaffungsjahr bei — ein später angeschafftes Mitglied erhöht den
-Gruppen-Eigenbeleg nicht rückwirkend.
+Gruppen-Beleg der Nutzungseinlage nicht rückwirkend.
 
 **Rollback.** `down()` ist nach Repository-Policy leer. Die Spalten sind
 additiv bzw. nullable; ein älterer Leser ignoriert sie.
@@ -698,6 +698,13 @@ dabei werden keine Zeilen erfunden und keine Beträge verändert; eine
 UI-/API-Kompatibilität für die alten Bezeichner gibt es in keiner Richtung.
 
 ### Schema-Entscheidung V085 (gemeinsame Eigenbeleg-Nummernkreise, #267)
+
+**Stand seit V089/D-131 (#289):** Der gemeinsame Kreis `eb` und das Format
+`EB-<Jahr>-<NNN>` gelten nur noch für bereits vergebene Nummern. Neue Belege
+laufen in den getrennten Kreisen `ne` (Beleg der Nutzungseinlage, `NE-…`) und
+`ia` (interne Ausgabe, `IA-…`); vorhandene `ea_number_sequences.eb`-Zeilen
+bleiben byte-identisch. Die folgenden Absätze beschreiben die historische
+Entscheidung.
 
 **Entscheidung (Owner, 2026-12-02):** Beide Eigenbeleg-Arten — der automatische
 Anlagegut-Eigenbeleg und der monatliche Eigenbeleg — erhalten dasselbe Format
@@ -785,6 +792,40 @@ Die neue Serie beginnt je Marke und Jahr bei `0001`.
 `supplier_invoice_no`; `invoice_no` und alle Bestandsnummern bleiben
 unverändert.
 
+### Schema-Entscheidung V089 (Bezeichner der internen Belege, D-131/#289)
+
+**Entscheidung (Owner, 2026-12-02):** „Eigenbeleg" war nur ein Sammelbegriff
+für drei interne Belegarten; die technischen Namen folgen jetzt der
+Fachlichkeit. Der Beleg der Nutzungseinlage heißt `nutzungseinlage_beleg_*`
+(UI „Beleg der Nutzungseinlage"), die monatliche Eigenausgabe heißt
+`interne_ausgabe` (UI „Interne Ausgabe") und der Verzeichniswechsel-Beleg
+behält `verzeichniswechsel_beleg` (D-131). Endpunkte, Klassen, Payload-Felder,
+Audit-Aktionen (`nutzungseinlage_beleg_created`, `interne_ausgabe_created`,
+`verzeichniswechsel_beleg_created`) und TypeScript-Typen tragen diese Namen.
+
+**Schema.** `ea_asset_years` und `ea_asset_group_years` erhalten je drei echte
+`renameColumn`-Umbenennungen: `eigenbeleg_no` → `nutzungseinlage_beleg_no`,
+`eigenbeleg_cents` → `nutzungseinlage_beleg_cents` und
+`eigenbeleg_created_at` → `nutzungseinlage_beleg_created_at`. Typ,
+Nullability, Indizes und alle gespeicherten Werte bleiben unverändert; es
+entsteht keine zweite Spalte und keine Kopie. Die Umbenennungen sind über
+`Schema::hasColumn` abgesichert; `down()` kehrt sie in umgekehrter Reihenfolge
+zurück.
+
+**Nummernkreise.** Vergebene Nummern (`EB-<Jahr>-<NNN>`, `EB-<assetId>-<Jahr>`,
+`EB-<Jahr>-<Monat>-<ID>`, `EBG-<groupId>-<Jahr>`) und vorhandene
+`ea_number_sequences.eb`-Zeilen bleiben byte-identisch; es gibt keinen
+Backfill, keine Umnumerierung und keine Kompatibilitätsschicht. Neue Belege
+erhalten eigene Kreise: `ne` / `NE-<Jahr>-<NNN>` für den Beleg der
+Nutzungseinlage — auch für neue Gruppenzeilen, während bestehende `EBG-…`
+unverändert bleiben —, `ia` / `IA-<Jahr>-<NNN>` für die interne Ausgabe und
+`wechsel` / `WECHSEL-<Jahr>-<NNN>` für den Verzeichniswechsel-Beleg.
+Abgelegte PDF-Namen/-Pfade (etwa `Eigenbeleg-<Jahr>-<MM>.pdf`) und gepinnte
+EUE-Texte bleiben unverändert; alte Audit-Zeilen werden nicht umgeschrieben.
+
+**Backfill.** Keiner. **Rollback.** `down()` benennt die sechs Spalten zurück;
+Werte, vergebene Nummern und Zählerstände bleiben unberührt.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.
@@ -794,13 +835,13 @@ unverändert.
   Begründung; gebuchte Jahre bleiben unverändert (DEG-009 … DEG-014).
 - Privatanteil > 50 % und < 100 % verlangt eine Entnahme-Buchung unter
   derselben Belegnummer (EUE-055).
-- Reise → Buchung(en) und Eigenbeleg(e): die Verknüpfung läuft über
+- Reise → Buchung(en) und interne Ausgabe(n): die Verknüpfung läuft über
   `ea_entries.external_id = travel:<id>` bzw. `travel:<id>:night` (D-126);
   eine eigene Fremdschlüsselspalte braucht es dafür nicht. Dieselbe
   Belegnummer verbindet Reise, Buchung und Beleg für die
   Vollständigkeitsprüfung, ohne sie doppelt zu zählen.
 - Ein Reiseteil mit `0` Cent (etwa eine Reise ohne Kilometer, Tage und
-  Nächtigung) erzeugt weder Buchung noch Eigenbeleg; die Reise bleibt mit
+  Nächtigung) erzeugt weder Buchung noch interne Ausgabe; die Reise bleibt mit
   ihren 0-Cent-Summen gespeichert und löschbar.
 
 ## API-Vertrag
@@ -818,11 +859,11 @@ brand-scoped; ein fremder Datensatz liefert 404, eine ungültige Eingabe 422.
   `{year}` aus `EaYear::SUPPORTED`), `POST/DELETE assets/{id}/documents`
   (Beleg am Stamm, markenbegrenzt). Die Buchungsaktion `POST
   assets/{id}/book-depreciation` erzeugt bei `scope = nutzungseinlage` einen
-  Eigenbeleg ohne Journalbuchung.
+  Beleg der Nutzungseinlage ohne Journalbuchung.
 - `POST vat/calc`, `POST travel/calc`, `POST est/calc`
 - `GET/POST travel`, `DELETE travel/{id}` (D-83a, brand-scoped, Cent-Beträge
   serverseitig berechnet und gespeichert); der Reisen-Tab erzeugt daraus
-  Eigenbelege und die zugehörigen Buchungen
+  interne Ausgaben und die zugehörigen Buchungen
   ([D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen))
 - `GET/POST warehouse` (D-83b, Pflichtfelder validiert, `expense_kind` seit
   D-121 für jede Zeile Pflicht, Betriebsanteil aus dem Katalog abgeleitet)

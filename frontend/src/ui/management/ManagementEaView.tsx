@@ -43,7 +43,7 @@ import EaIncomeTaxPanel from './ea/EaIncomeTaxPanel';
 import EaKindsSettingsPanel from './ea/EaKindsSettingsPanel';
 import EaLeistungstauschDialog from './ea/EaLeistungstauschDialog';
 import EaInvoiceDialog from './ea/EaInvoiceDialog';
-import EaMonthEigenbelegDialog from './ea/EaMonthEigenbelegDialog';
+import EaInterneAusgabeDialog from './ea/EaInterneAusgabeDialog';
 import EaMonthPanel from './ea/EaMonthPanel';
 import EaOverviewPanel from './ea/EaOverviewPanel';
 import EaProjectAnalyticsPanel from './ea/EaProjectAnalyticsPanel';
@@ -395,7 +395,7 @@ export default function ManagementEaView() {
     const [isLeistungstauschOpen, setIsLeistungstauschOpen] = useState(false);
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
-    const [isMonthEigenbelegOpen, setIsMonthEigenbelegOpen] = useState(false);
+    const [isMonthInterneAusgabeOpen, setIsMonthInterneAusgabeOpen] = useState(false);
     /**
      * A wrong-share entry in one directory hands its draft to the other one.
      * The version forces a remount so the target form picks up the prefill.
@@ -969,8 +969,8 @@ export default function ManagementEaView() {
                                 </span>
                                 <span className="text-sm opacity-70"><Trans>Stunden: {hoursText}</Trans></span>
                                 <button type="button" className="btn btn-outline btn-sm"
-                                    onClick={() => setIsMonthEigenbelegOpen(true)}>
-                                    <Trans>+ Eigenbeleg</Trans>
+                                    onClick={() => setIsMonthInterneAusgabeOpen(true)}>
+                                    <Trans>+ Interne Ausgabe</Trans>
                                 </button>
                                 <EaMonthPdfButton key={`${year}-${month}`} year={year} month={month}/>
                             </div>
@@ -1190,11 +1190,11 @@ export default function ManagementEaView() {
                             onCreated={reloadAll}
                         />
                     )}
-                    {isMonthEigenbelegOpen && (
-                        <EaMonthEigenbelegDialog
+                    {isMonthInterneAusgabeOpen && (
+                        <EaInterneAusgabeDialog
                             year={year}
                             month={month}
-                            onClose={() => setIsMonthEigenbelegOpen(false)}
+                            onClose={() => setIsMonthInterneAusgabeOpen(false)}
                             onCreated={reloadAll}
                         />
                     )}

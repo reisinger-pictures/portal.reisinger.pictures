@@ -6,12 +6,12 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
  * D-126 (#97): der Reisen-Tab ist kein reiner Rechner mehr. Speichern erzeugt
- * die Journalbuchung(en) mit KZ 9160 und die Eigenbelege; eine Übernachtung
+ * die Journalbuchung(en) mit KZ 9160 und die Interne Ausgaben; eine Übernachtung
  * mit eigenem Beleg wird eine eigene Buchung. Löschen der Reise entfernt die
  * Buchungen wieder. Die Monatswirkung zählt genau einmal (FR-Zeile plus
  * A-Buchung, nicht doppelt).
  */
-test.describe('Reise speichern erzeugt Buchungen und Eigenbelege (D-126)', () => {
+test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', () => {
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Speicher-Flow wird einmal geprüft');
 
     let helper: E2ESessionHelper;

@@ -205,24 +205,24 @@ export interface EaPlanYear {
     /** D-85: set when this row was created by the idempotent year carry-over. */
     carry_over_from_year?: number | null;
     /** D-85: documentation-only voucher of a Nutzungseinlage's theoretical AfA. */
-    eigenbeleg_no?: string | null;
+    nutzungseinlage_beleg_no?: string | null;
     /** Whole cents of the theoretical depreciation before the usage share. */
     theoretical_depreciation_cents?: number | null;
     /** Whole percent (not basis points) of business usage for that year. */
     usage_percent?: number | null;
-    /** Whole cents documented by the Eigenbeleg. */
-    eigenbeleg_cents?: number | null;
-    eigenbeleg_created_at?: string | null;
+    /** Whole cents documented by the Nutzungseinlage voucher. */
+    nutzungseinlage_beleg_cents?: number | null;
+    nutzungseinlage_beleg_created_at?: string | null;
 }
 
-/** D-85: a Nutzungseinlage's Eigenbeleg; never a journal entry. */
-export interface EaEigenbeleg {
+/** D-85: a Nutzungseinlage's documentation voucher; never a journal entry. */
+export interface EaNutzungseinlageBeleg {
     year: number;
-    eigenbeleg_no: string | null;
+    nutzungseinlage_beleg_no: string | null;
     theoretical_depreciation_cents: number | null;
     usage_percent: number | null;
-    eigenbeleg_cents: number | null;
-    eigenbeleg_created_at: string | null;
+    nutzungseinlage_beleg_cents: number | null;
+    nutzungseinlage_beleg_created_at: string | null;
 }
 
 /** D-85: receipt metadata attached to an asset master. No storage path is ever sent. */
@@ -291,7 +291,7 @@ export interface EaAsset {
 
 /**
  * #57/D-130: one group is one billing unit. Business groups (> 50 %) produce a
- * single Entnahme, Nutzungseinlage groups a single Eigenbeleg per year. Receipts stay
+ * single Entnahme, Nutzungseinlage groups a single documentation voucher per year. Receipts stay
  * on the individual assets.
  */
 export interface EaAssetGroup {
@@ -303,8 +303,8 @@ export interface EaAssetGroup {
     assets: Array<{id: number; name: string; invoice_no: string; cost_cents: number}>;
     years: Array<{
         year: number;
-        eigenbeleg_no: string | null;
-        eigenbeleg_cents: number | null;
+        nutzungseinlage_beleg_no: string | null;
+        nutzungseinlage_beleg_cents: number | null;
         usage_percent: number | null;
     }>;
     /** #59: receipts merged into this single billing unit. Optional for older payloads. */
@@ -1253,8 +1253,8 @@ export async function importEaEntries(payload: {file: File; year: number; month:
     return apiUpload<EaImportResult>('/api/management/ea/entries/import', body);
 }
 
-/** `POST /ea/eigenbelege` — creates a business receipt entry directly. */
-export interface EaEigenbelegPayload {
+/** `POST /ea/interne-ausgaben` — creates a business internal expense entry directly. */
+export interface EaInterneAusgabePayload {
     year: number;
     month: number;
     day: number;
@@ -1265,12 +1265,12 @@ export interface EaEigenbelegPayload {
     own_receipt_no?: string | null;
 }
 
-export interface EaEigenbelegResponse {
+export interface EaInterneAusgabeResponse {
     entry: EaEntry;
 }
 
-export async function createEaEigenbeleg(payload: EaEigenbelegPayload): Promise<EaEigenbelegResponse> {
-    return apiMutate<EaEigenbelegResponse>('/api/management/ea/eigenbelege', 'POST', payload);
+export async function createEaInterneAusgabe(payload: EaInterneAusgabePayload): Promise<EaInterneAusgabeResponse> {
+    return apiMutate<EaInterneAusgabeResponse>('/api/management/ea/interne-ausgaben', 'POST', payload);
 }
 
 /** PDF endpoints are plain authenticated links; no fetch+blob detour needed. */
@@ -1283,7 +1283,7 @@ export function eaPdfAnnualUrl(year: number): string {
     return `/api/management/ea/pdf/annual?year=${year}`;
 }
 
-export function eaPdfEigenbelegUrl(
+export function eaInterneAusgabePdfUrl(
     year: number,
     month: number,
     description: string,
@@ -1295,7 +1295,7 @@ export function eaPdfEigenbelegUrl(
         description,
         amount_cents: String(amountCents),
     });
-    return `/api/management/ea/pdf/eigenbeleg?${query.toString()}`;
+    return `/api/management/ea/pdf/interne-ausgabe?${query.toString()}`;
 }
 
 export function eaPdfAssetsUrl(year: number): string {
@@ -1331,14 +1331,14 @@ export async function fetchEaComparison(params: {
 
 /**
  * #34 P5.5 / D-85: idempotent year-end action for an asset. A business asset
- * returns a journal `entry`; a Nutzungseinlage only returns an `eigenbeleg` and
+ * returns a journal `entry`; a Nutzungseinlage only returns a `nutzungseinlage_beleg` and
  * never affects profit. Both result shapes are optional so callers must branch
  * on the directory rather than assume an entry exists.
  */
 export interface EaBookAssetResult {
     entry?: {id: number; receipt_no: string | null; business_amount_cents: number};
     already_booked?: boolean;
-    eigenbeleg?: EaEigenbeleg;
+    nutzungseinlage_beleg?: EaNutzungseinlageBeleg;
     already_created?: boolean;
 }
 
@@ -1693,12 +1693,12 @@ export function eaDocumentPreviewUrl(id: number): string {
 }
 
 /** Kinds of unsigned correction PDF the accounting engine can produce. */
-export type EaCorrectionKind = 'monthly' | 'eigenbeleg' | 'assets' | 'annual' | 'berichtigung';
+export type EaCorrectionKind = 'monthly' | 'interne_ausgabe' | 'assets' | 'annual' | 'berichtigung';
 
 export interface EaCorrectionPayload {
     kind: EaCorrectionKind;
     year: number;
-    /** Required for `monthly`, `eigenbeleg` and `berichtigung`; omitted for `assets` and `annual`. */
+    /** Required for `monthly`, `interne_ausgabe` and `berichtigung`; omitted for `assets` and `annual`. */
     month?: number;
 }
 

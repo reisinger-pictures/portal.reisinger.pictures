@@ -3,8 +3,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EaAsset, EaPlanYear } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
-import EaEigenbelegDetailDialog from '../EaEigenbelegDetailDialog';
-import { eigenbelegPreviewUrl } from '../eigenbelegPreview';
+import EaNutzungseinlageBelegDetailDialog from '../EaNutzungseinlageBelegDetailDialog';
+import { nutzungseinlageBelegPreviewUrl } from '../nutzungseinlageBelegPreview';
 
 const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
     year: 2026,
@@ -17,11 +17,11 @@ const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
     status: 'open',
     ea_entry_id: null,
     scope: 'nutzungseinlage',
-    eigenbeleg_no: 'EB-2026-002',
+    nutzungseinlage_beleg_no: 'EB-2026-002',
     theoretical_depreciation_cents: 14243,
     usage_percent: 30,
-    eigenbeleg_cents: 4273,
-    eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
+    nutzungseinlage_beleg_cents: 4273,
+    nutzungseinlage_beleg_created_at: '2026-11-28T10:00:00+01:00',
     ...overrides,
 });
 
@@ -43,9 +43,9 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     ...overrides,
 });
 
-describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
+describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
     it('bevorzugt die authentifizierte Dokumentvorschau, wenn ein Beleg verknüpft ist', () => {
-        const url = eigenbelegPreviewUrl(
+        const url = nutzungseinlageBelegPreviewUrl(
             asset({documents: [{id: 7, receipt_no: 'EB-2026-002', original_name: 'eigenbeleg.pdf', sha256: 'abc'}]}),
             plan(),
         );
@@ -53,10 +53,10 @@ describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
         expect(url).toBe('/api/management/ea/documents/7/preview');
     });
 
-    it('fällt ohne verknüpften Beleg auf die erzeugte Eigenbeleg-PDF zurück', () => {
-        const url = eigenbelegPreviewUrl(asset(), plan());
+    it('fällt ohne verknüpften Beleg auf die erzeugte Beleg der Nutzungseinlage-PDF zurück', () => {
+        const url = nutzungseinlageBelegPreviewUrl(asset(), plan());
 
-        expect(url).toContain('/api/management/ea/pdf/eigenbeleg?');
+        expect(url).toContain('/api/management/ea/pdf/interne-ausgabe?');
         expect(url).toContain('year=2026');
         expect(url).toContain('month=3');
         expect(url).toContain('amount_cents=4273');
@@ -66,7 +66,7 @@ describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
         const user = userEvent.setup();
         const onEdit = vi.fn();
         renderWithProviders(
-            <EaEigenbelegDetailDialog
+            <EaNutzungseinlageBelegDetailDialog
                 asset={asset()}
                 plan={plan()}
                 onClose={vi.fn()}
@@ -74,30 +74,30 @@ describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
             />,
         );
 
-        const dialog = screen.getByTestId('ea-eigenbeleg-detail-dialog');
-        expect(dialog).toHaveTextContent(/Eigenbeleg EB-2026-002/);
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+        expect(dialog).toHaveTextContent(/Beleg der Nutzungseinlage EB-2026-002/);
         expect(dialog).toHaveTextContent(/142,43/);
         expect(dialog).toHaveTextContent(/30 %/);
         expect(dialog).toHaveTextContent(/42,73/);
         expect(dialog).toHaveTextContent('2026-11-28');
         expect(screen.queryAllByRole('textbox')).toHaveLength(0);
         expect(screen.queryAllByRole('spinbutton')).toHaveLength(0);
-        expect(screen.getByTestId('ea-eigenbeleg-detail-preview')).toBeInTheDocument();
+        expect(screen.getByTestId('ea-nutzungseinlage-beleg-detail-preview')).toBeInTheDocument();
         expect(onEdit).not.toHaveBeenCalled();
 
-        await user.click(screen.getByTestId('ea-eigenbeleg-detail-edit'));
+        await user.click(screen.getByTestId('ea-nutzungseinlage-beleg-detail-edit'));
         expect(onEdit).toHaveBeenCalledTimes(1);
     });
 });
 
-describe('EaEigenbelegDetailDialog · Schließen-Konvention (#176)', () => {
+describe('EaNutzungseinlageBelegDetailDialog · Schließen-Konvention (#176)', () => {
     // #176: der Detaildialog trug „Schließen" doppelt (Kopf und Fuß). Jetzt
     // schließt nur noch das Icon im Kopf; der Fuß trägt allein „Bearbeiten".
     it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
-        renderWithProviders(<EaEigenbelegDetailDialog asset={asset()} plan={plan()} onClose={onClose} onEdit={vi.fn()}/>);
-        const dialog = screen.getByTestId('ea-eigenbeleg-detail-dialog');
+        renderWithProviders(<EaNutzungseinlageBelegDetailDialog asset={asset()} plan={plan()} onClose={onClose} onEdit={vi.fn()}/>);
+        const dialog = screen.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);

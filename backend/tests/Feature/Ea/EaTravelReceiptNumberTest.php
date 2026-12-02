@@ -114,7 +114,7 @@ class EaTravelReceiptNumberTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
 
-        // Kollisionen in allen drei Quellen: Buchung, Reise und Eigenbeleg.
+        // Kollisionen in allen drei Quellen: Buchung, Reise und interne Ausgabe.
         EaEntry::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,

@@ -6,10 +6,10 @@ namespace Tests\Unit\Ea;
 
 use App\Exceptions\EaDocumentPositionException;
 use App\Services\Ea\EaAssetCreationService;
-use App\Services\Ea\EaAssetEigenbelegService;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaEntnahmeService;
+use App\Services\Ea\EaNutzungseinlageBelegService;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
@@ -78,7 +78,7 @@ class EaDocumentPositionServiceTest extends TestCase
     {
         return new EaDocumentPositionService(
             new EaAssetCreationService(
-                new EaAssetEigenbelegService,
+                new EaNutzungseinlageBelegService,
                 new EaEntnahmeService,
                 new EaAssetGroupService,
             ),

@@ -39,7 +39,7 @@ const createSchema = () => z.object({
 type FormValues = z.infer<ReturnType<typeof createSchema>>;
 
 /**
- * #249: `original_name` alone is not an identifier — four Eigenbelege with the
+ * #249: `original_name` alone is not an identifier — four internal expense vouchers with the
  * same filename are indistinguishable. The receipt number is the first
  * disambiguator; equal labels then get the month/year and, only if that is
  * still equal, the document id. The option `value` always stays the document id.
@@ -82,7 +82,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * Reads the substantive 422 body of the completeness gate out of
  * `ApiError.info`. `handleApiError` prefers the short `error` field, which
- * would hide the actionable `message` (count plus Eigenbeleg guidance), so the
+ * would hide the actionable `message` (count plus internal-expense guidance), so the
  * dialog reads the body itself and only falls back to the generic text for
  * everything else.
  */
@@ -111,7 +111,7 @@ const readCompletenessFailure = (cause: unknown): CompletenessFailure | null => 
 const buildPrecheckFailure = (year: number, month: number, missing: string[], count: number): CompletenessFailure => {
     const monthKey = `${String(month).padStart(2, '0')}/${year}`;
     return {
-        message: t`Der Monat ${monthKey} ist unvollständig: ${count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.`,
+        message: t`Der Monat ${monthKey} ist unvollständig: ${count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor der Signatur.`,
         missing,
     };
 };
@@ -253,7 +253,7 @@ export default function EaSignatureDialog({
                                     </p>
                                 )}
                                 <p className="text-sm mt-1">
-                                    <Trans>Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss einen Eigenbeleg für Ausgaben ohne externe Rechnung.</Trans>
+                                    <Trans>Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss eine interne Ausgabe für Ausgaben ohne externe Rechnung.</Trans>
                                 </p>
                                 {(onOpenReceipts || onOpenMonth) && (
                                     <div className="flex flex-wrap gap-2 mt-2">

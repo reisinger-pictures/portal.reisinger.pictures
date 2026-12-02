@@ -40,12 +40,12 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             $this->assertSame('R-SPLIT-1', $asset->supplier_invoice_no);
             $this->assertNull($asset->ea_asset_group_id);
             $this->assertCount(3, $asset->years);
-            // Jedes Gut hat seinen eigenen privaten Eigenbeleg.
-            $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
+            // Jedes Gut hat seinen eigenen privaten Beleg der Nutzungseinlage.
+            $this->assertSame(3, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         }
 
         // #82: beide Positionen sind privat (0 % betrieblich). Sie werden im
-        // privaten Verzeichnis ausschließlich per Eigenbeleg dokumentiert und
+        // privaten Verzeichnis ausschließlich per Beleg der Nutzungseinlage dokumentiert und
         // erzeugen keine Entnahme-Buchung.
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->whereIn('receipt_no', $assets->pluck('invoice_no')->all())
@@ -161,7 +161,7 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assertNull(EaAssetDocument::find($pivot->id));
         $asset = EaAsset::forCurrentBrand()->findOrFail($assetId);
         $this->assertSame(240000, (int) $asset->cost_cents);
-        $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
+        $this->assertSame(3, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->whereIn('receipt_no', EaAsset::forCurrentBrand()->pluck('invoice_no')->all())
             ->where('kind_type', 'Entnahme')->count());
@@ -203,7 +203,7 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             ->where('kind_type', 'Entnahme')->count());
     }
 
-    public function test_two_documents_merge_into_one_private_group_with_one_eigenbeleg_per_year(): void
+    public function test_two_documents_merge_into_one_private_group_with_one_nutzungseinlage_beleg_per_year(): void
     {
         $this->travelTo('2026-03-01 09:00:00');
         $token = $this->tokenFor();
@@ -220,12 +220,12 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $group = EaAssetGroup::findOrFail($groupId);
         $this->assertCount(3, $group->years);
         foreach ($group->years as $year) {
-            $this->assertStringStartsWith('EBG-', (string) $year->eigenbeleg_no);
-            $this->assertSame(30000, (int) $year->eigenbeleg_cents);
+            $this->assertStringStartsWith('NE-', (string) $year->nutzungseinlage_beleg_no);
+            $this->assertSame(30000, (int) $year->nutzungseinlage_beleg_cents);
         }
 
         foreach (EaAsset::forCurrentBrand()->get() as $asset) {
-            $this->assertSame(0, $asset->years()->whereNotNull('eigenbeleg_no')->count());
+            $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         }
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
     }
@@ -322,7 +322,7 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assignGroup($token, $document, $groupId)->assertOk();
 
         foreach (EaAsset::forCurrentBrand()->get() as $asset) {
-            $this->assertSame(0, $asset->years()->whereNotNull('eigenbeleg_no')->count());
+            $this->assertSame(0, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         }
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->count());
@@ -331,9 +331,9 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
 
         foreach (EaAsset::forCurrentBrand()->get() as $asset) {
             $this->assertNull($asset->fresh()->ea_asset_group_id);
-            $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
+            $this->assertSame(3, $asset->years()->whereNotNull('nutzungseinlage_beleg_no')->count());
         }
-        // #82: nach dem Detach liegen wieder private Güter vor — Eigenbelege
+        // #82: nach dem Detach liegen wieder private Güter vor — Belege der Nutzungseinlage
         // ohne Entnahme-Buchung.
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('receipt_no', 'R-DETACH')->where('kind_type', 'Entnahme')->count());

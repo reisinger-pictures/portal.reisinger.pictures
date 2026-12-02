@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
-use App\Http\Controllers\Ea\EaEigenbelegController;
+use App\Http\Controllers\Ea\EaInterneAusgabeController;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
-use App\Services\Ea\EaAssetEigenbelegService;
+use App\Services\Ea\EaNutzungseinlageBelegService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Storage;
 use ReflectionMethod;
 
 /**
- * Portal #31 — Eigenbeleg als Ausgabe mit Journal-Fallback 9230.
+ * Portal #31 — Interne Ausgabe als Ausgabe mit Journal-Fallback 9230.
  *
- * Portal #91: der Monats-Eigenbeleg ist zugleich der Belegnachweis. Er wird
+ * Portal #91: der Interne Ausgabe ist zugleich der Belegnachweis. Er wird
  * als verschlüsseltes `EaDocument` gespeichert und bekommt eine generierte
  * Belegnummer, damit die Vollständigkeitsprüfung den Monat freigibt.
  */
-class EaEigenbelegApiTest extends EaBookkeepingTestCase
+class EaInterneAusgabeApiTest extends EaBookkeepingTestCase
 {
     protected function setUp(): void
     {
@@ -48,7 +48,7 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
 
         $response = $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', [
+            ->postJson('/api/management/ea/interne-ausgaben', [
                 'year' => 2026,
                 'month' => 5,
                 'day' => 17,
@@ -87,7 +87,7 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
 
         $response = $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', [
+            ->postJson('/api/management/ea/interne-ausgaben', [
                 'year' => 2026,
                 'month' => 11,
                 'day' => 3,
@@ -103,11 +103,11 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Reise-Eigenbelege tragen die Reise-Kennzahl 9160, alle anderen Arten
+     * Interne Ausgaben der Reise tragen die Reise-Kennzahl 9160, alle anderen Arten
      * behalten den Journal-Fallback 9230. Die Ableitung kommt aus der Art des
-     * Eigenbelegs, nicht aus einer Zuordnung im Freitext.
+     * Interne Ausgabes, nicht aus einer Zuordnung im Freitext.
      */
-    public function test_store_derives_the_e1a_code_from_the_eigenbeleg_kind(): void
+    public function test_store_derives_the_e1a_code_from_the_interne_ausgabe_kind(): void
     {
         $token = $this->tokenFor();
 
@@ -117,8 +117,8 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
             'Büromaterialien' => '9230',
         ] as $kind => $expectedCode) {
             $response = $this->withHeaders($this->bearer($token))
-                ->postJson('/api/management/ea/eigenbelege', array_merge($this->monthPayload(), [
-                    'description' => 'Eigenbeleg '.$kind,
+                ->postJson('/api/management/ea/interne-ausgaben', array_merge($this->monthPayload(), [
+                    'description' => 'Interne Ausgabe '.$kind,
                     'kind_type' => $kind,
                 ]));
 
@@ -134,15 +134,15 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $payload = ['year' => 2026, 'month' => 5, 'day' => 5, 'description' => 'Porto', 'amount_cents' => 100];
 
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['year' => 2025]))
+            ->postJson('/api/management/ea/interne-ausgaben', array_merge($payload, ['year' => 2025]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('year');
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['amount_cents' => 0]))
+            ->postJson('/api/management/ea/interne-ausgaben', array_merge($payload, ['amount_cents' => 0]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('amount_cents');
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['business_share' => 33]))
+            ->postJson('/api/management/ea/interne-ausgaben', array_merge($payload, ['business_share' => 33]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('business_share');
 
@@ -156,27 +156,27 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $payload = ['year' => 2026, 'month' => 5, 'day' => 5, 'description' => 'Porto', 'amount_cents' => 100];
 
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['description' => '']))
+            ->postJson('/api/management/ea/interne-ausgaben', array_merge($payload, ['description' => '']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('description');
         $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', array_merge($payload, ['day' => 32]))
+            ->postJson('/api/management/ea/interne-ausgaben', array_merge($payload, ['day' => 32]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('day');
 
         $this->assertDatabaseCount('ea_entries', 0);
     }
 
-    public function test_eigenbeleg_requires_authentication(): void
+    public function test_interne_ausgabe_requires_authentication(): void
     {
-        $this->postJson('/api/management/ea/eigenbelege', [
+        $this->postJson('/api/management/ea/interne-ausgaben', [
             'year' => 2026, 'month' => 5, 'day' => 5,
             'description' => 'Porto', 'amount_cents' => 100,
         ])->assertUnauthorized();
     }
 
     /**
-     * F10: der Monats-Eigenbeleg ist ein echter, verschlüsselter Beleg. Die
+     * F10: der Interne Ausgabe ist ein echter, verschlüsselter Beleg. Die
      * Buchung trägt die generierte Belegnummer, der Beleg dieselbe Nummer im
      * selben Brand/Jahr/Monat — und der #91-Gate gibt Signatur und PDF frei.
      */
@@ -185,14 +185,14 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
 
         $response = $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', $this->monthPayload());
+            ->postJson('/api/management/ea/interne-ausgaben', $this->monthPayload());
 
         $response->assertCreated();
 
         $entryId = (int) $response->json('entry.id');
         $receiptNo = $response->json('entry.receipt_no');
         $this->assertIsString($receiptNo);
-        $this->assertSame('EB-2026-001', $receiptNo);
+        $this->assertSame('IA-2026-001', $receiptNo);
 
         $document = $response->json('document');
         $this->assertIsArray($document);
@@ -235,7 +235,7 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
             'action' => 'created', 'subject_type' => 'ea_entry', 'subject_id' => $entryId,
         ]);
         $this->assertDatabaseHas('ea_audit_logs', [
-            'action' => 'eigenbeleg_created',
+            'action' => 'interne_ausgabe_created',
             'subject_type' => 'ea_document',
             'subject_id' => $document['id'],
         ]);
@@ -265,7 +265,7 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         Storage::disk('local')->put('ea/'.$brand.'/eigenbeleg', 'blocked');
 
         $this->withHeaders($this->bearer($this->tokenFor()))
-            ->postJson('/api/management/ea/eigenbelege', $this->monthPayload())
+            ->postJson('/api/management/ea/interne-ausgaben', $this->monthPayload())
             ->assertStatus(500);
 
         $this->assertDatabaseCount('ea_entries', 0);
@@ -274,10 +274,10 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
     }
 
     /**
-     * #267: Anlagegut- und Monats-Eigenbeleg teilen eine Serie je Brand/Jahr.
-     * Der Anlagegut-Eigenbeleg erhält 001, der Monats-Eigenbeleg 002.
+     * D-131/#289: Beleg der Nutzungseinlage und interne Ausgabe haben getrennte
+     * Kreise je Brand/Jahr: `ne`/`NE-2026-001` und `ia`/`IA-2026-001`.
      */
-    public function test_asset_and_month_eigenbelege_draw_from_one_series(): void
+    public function test_asset_and_month_vouchers_use_separate_series(): void
     {
         $token = $this->tokenFor();
 
@@ -292,18 +292,18 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
             'method' => 'linear',
         ])->assertCreated();
 
-        $assetNumber = EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->eigenbeleg_no;
-        $this->assertSame('EB-2026-001', $assetNumber);
+        $assetNumber = EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->nutzungseinlage_beleg_no;
+        $this->assertSame('NE-2026-001', $assetNumber);
 
         $month = $this->withHeaders($this->bearer($token))
-            ->postJson('/api/management/ea/eigenbelege', $this->monthPayload())
+            ->postJson('/api/management/ea/interne-ausgaben', $this->monthPayload())
             ->assertCreated()
             ->json('entry.receipt_no');
 
-        $this->assertSame('EB-2026-002', $month);
+        $this->assertSame('IA-2026-001', $month);
         $this->assertSame($month, EaDocument::forCurrentBrand()->where('year', 2026)->firstOrFail()->receipt_no);
         $this->assertDatabaseHas('ea_number_sequences', [
-            'brand' => BrandRegistry::currentId(), 'circle' => 'eb', 'year' => 2026, 'current_value' => 2,
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026, 'current_value' => 1,
         ]);
     }
 
@@ -312,23 +312,23 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
 
-        foreach ([2026 => 'EB-2026-001', 2027 => 'EB-2027-001'] as $year => $expected) {
+        foreach ([2026 => 'IA-2026-001', 2027 => 'IA-2027-001'] as $year => $expected) {
             $this->withHeaders($this->bearer($token))
-                ->postJson('/api/management/ea/eigenbelege', array_merge($this->monthPayload(), ['year' => $year]))
+                ->postJson('/api/management/ea/interne-ausgaben', array_merge($this->monthPayload(), ['year' => $year]))
                 ->assertCreated()
                 ->assertJsonPath('entry.receipt_no', $expected);
 
             $this->assertDatabaseHas('ea_number_sequences', [
-                'brand' => BrandRegistry::currentId(), 'circle' => 'eb', 'year' => $year, 'current_value' => 1,
+                'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => $year, 'current_value' => 1,
             ]);
         }
     }
 
-    /** #267: jede Marke hat ihren eigenen `eb`-Zähler — auch am Anlagegut-Pfad. */
+    /** D-131/#289: jede Marke hat ihren eigenen `ne`-Zähler — auch am Anlagegut-Pfad. */
     public function test_the_series_is_isolated_per_brand(): void
     {
         $this->tokenFor();
-        $service = app(EaAssetEigenbelegService::class);
+        $service = app(EaNutzungseinlageBelegService::class);
 
         foreach (['rp', 'srp'] as $brand) {
             $asset = EaAsset::create([
@@ -354,9 +354,9 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
                 'private_use_percent' => 70,
             ]);
 
-            $this->assertSame('EB-2026-001', $service->createForYear($asset, $year)['eigenbeleg']['eigenbeleg_no']);
+            $this->assertSame('NE-2026-001', $service->createForYear($asset, $year)['nutzungseinlage_beleg']['nutzungseinlage_beleg_no']);
             $this->assertDatabaseHas('ea_number_sequences', [
-                'brand' => $brand, 'circle' => 'eb', 'year' => 2026, 'current_value' => 1,
+                'brand' => $brand, 'circle' => 'ne', 'year' => 2026, 'current_value' => 1,
             ]);
         }
     }
@@ -380,11 +380,11 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
             'receipt_no' => 'EB-2026-05-17',
         ]);
 
-        $receiptNumber = new ReflectionMethod(EaEigenbelegController::class, 'receiptNumber');
+        $receiptNumber = new ReflectionMethod(EaInterneAusgabeController::class, 'receiptNumber');
 
-        $this->assertSame('EB-2026-05-17', $receiptNumber->invoke(app(EaEigenbelegController::class), $entry));
+        $this->assertSame('EB-2026-05-17', $receiptNumber->invoke(app(EaInterneAusgabeController::class), $entry));
         $this->assertDatabaseMissing('ea_number_sequences', [
-            'brand' => BrandRegistry::currentId(), 'circle' => 'eb', 'year' => 2026,
+            'brand' => BrandRegistry::currentId(), 'circle' => 'ia', 'year' => 2026,
         ]);
     }
 }

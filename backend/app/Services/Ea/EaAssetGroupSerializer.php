@@ -42,8 +42,8 @@ final class EaAssetGroupSerializer
             ])->values()->all(),
             'years' => $group->years->map(fn ($year): array => [
                 'year' => (int) $year->year,
-                'eigenbeleg_no' => $year->eigenbeleg_no,
-                'eigenbeleg_cents' => $year->eigenbeleg_cents === null ? null : (int) $year->eigenbeleg_cents,
+                'nutzungseinlage_beleg_no' => $year->nutzungseinlage_beleg_no,
+                'nutzungseinlage_beleg_cents' => $year->nutzungseinlage_beleg_cents === null ? null : (int) $year->nutzungseinlage_beleg_cents,
                 'usage_percent' => $year->usage_percent === null ? null : (int) $year->usage_percent,
             ])->values()->all(),
         ];

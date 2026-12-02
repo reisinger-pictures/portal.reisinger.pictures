@@ -4,7 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createEaEigenbeleg, eaPdfEigenbelegUrl } from '../../../logic/useEa';
+import { createEaInterneAusgabe, eaInterneAusgabePdfUrl } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 
 interface Props {
@@ -36,7 +36,7 @@ const createSchema = () => z.object({
 
 type FormValues = z.infer<ReturnType<typeof createSchema>>;
 
-export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated}: Props) {
+export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}: Props) {
     const schema = createSchema();
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -65,7 +65,7 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
         setError(null);
         try {
             const amountCents = Math.round(Number(values.amountEuro.replace(',', '.')) * 100);
-            await createEaEigenbeleg({
+            await createEaInterneAusgabe({
                 year,
                 month,
                 day: Number(values.day),
@@ -79,7 +79,7 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
             setCreated({description: values.description.trim(), amountCents});
             onCreated();
         } catch {
-            setError(t`Der Eigenbeleg konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.`);
+            setError(t`Die interne Ausgabe konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.`);
         } finally {
             setIsSaving(false);
         }
@@ -88,17 +88,17 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
     return (
         <div className="modal modal-open" role="presentation">
             <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
-                 aria-label={t`Eigenbeleg erstellen`} ref={dialogRef}
-                 data-testid="ea-month-eigenbeleg-dialog">
+                 aria-label={t`Interne Ausgabe erstellen`} ref={dialogRef}
+                 data-testid="ea-month-interne-ausgabe-dialog">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h2 className="card-title text-primary"><Trans>Eigenbeleg erstellen</Trans></h2>
+                    <h2 className="card-title text-primary"><Trans>Interne Ausgabe erstellen</Trans></h2>
                     <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
                         aria-label={t`Schließen`}>
                         <span aria-hidden="true">✕</span>
                     </button>
                 </div>
                 <p className="text-sm opacity-70 mt-1">
-                    <Trans>Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss.</Trans>
+                    <Trans>Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss.</Trans>
                 </p>
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
                     <div className="grid grid-cols-2 gap-3 items-end">
@@ -158,14 +158,14 @@ export default function EaMonthEigenbelegDialog({year, month, onClose, onCreated
                     <div className="modal-action">
                         {created && (
                             <a className="btn btn-ghost btn-sm"
-                               href={eaPdfEigenbelegUrl(year, month, created.description, created.amountCents)}
+                               href={eaInterneAusgabePdfUrl(year, month, created.description, created.amountCents)}
                                download>
-                                <Trans>Eigenbeleg-PDF herunterladen</Trans>
+                                <Trans>PDF der internen Ausgabe herunterladen</Trans>
                             </a>
                         )}
                         <button type="submit" className="btn btn-primary btn-sm"
-                            disabled={!isValid || isSaving} data-testid="ea-month-eigenbeleg-save">
-                            <Trans>Eigenbeleg speichern</Trans>
+                            disabled={!isValid || isSaving} data-testid="ea-month-interne-ausgabe-save">
+                            <Trans>Interne Ausgabe speichern</Trans>
                         </button>
                     </div>
                     {error && <p className="alert alert-error mt-3" role="alert">{error}</p>}

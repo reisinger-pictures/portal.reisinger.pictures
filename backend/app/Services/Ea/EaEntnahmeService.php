@@ -45,7 +45,7 @@ final class EaEntnahmeService
     public function createForAsset(EaAsset $asset, ?string $positionKey = null): ?EaEntry
     {
         // #82/#83: das private Verzeichnis bucht keine Entnahme. Dort
-        // dokumentiert ausschließlich der Eigenbeleg die Anschaffung (D-85);
+        // dokumentiert ausschließlich der Beleg der Nutzungseinlage die Anschaffung (D-85);
         // ein 0-%-Anteil bedeutet denselben Fall. Gemischte Güter (50–95 %)
         // behalten das EUE-055-Verhalten unverändert.
         if ($asset->isNutzungseinlage() || (int) $asset->business_share === 0) {

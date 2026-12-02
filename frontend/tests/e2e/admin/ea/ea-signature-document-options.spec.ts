@@ -43,7 +43,7 @@ test.describe('EAR Signatur — eindeutige Belegoptionen (#249)', () => {
         return dialog;
     }
 
-    test('vier gleich benannte Eigenbelege haben vier verschiedene Labels', {tag: ['@regression']}, async ({page}) => {
+    test('vier gleich benannte interne Ausgaben haben vier verschiedene Labels', {tag: ['@regression']}, async ({page}) => {
         const headers = await login(page);
         const suffix = Date.now();
         const receiptNos = [1, 2, 3, 4].map((index) => `EB-E2E-${suffix}-${index}`);
@@ -57,7 +57,7 @@ test.describe('EAR Signatur — eindeutige Belegoptionen (#249)', () => {
             const response = await page.request.post('/api/management/ea/documents', {
                 headers,
                 multipart: {
-                    file: {name: 'Eigenbeleg-04-2026.png', mimeType: 'image/png', buffer: bytes},
+                    file: {name: 'Interne Ausgabe-04-2026.png', mimeType: 'image/png', buffer: bytes},
                     year: '2026',
                     month: '4',
                     receipt_no: receiptNo,

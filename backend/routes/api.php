@@ -17,10 +17,10 @@ use App\Http\Controllers\Ea\EaAssetShareSimulationController;
 use App\Http\Controllers\Ea\EaAusfuellhilfeController;
 use App\Http\Controllers\Ea\EaDocumentController;
 use App\Http\Controllers\Ea\EaDocumentPositionController;
-use App\Http\Controllers\Ea\EaEigenbelegController;
 use App\Http\Controllers\Ea\EaEntryController;
 use App\Http\Controllers\Ea\EaHourController;
 use App\Http\Controllers\Ea\EaIncomeTaxController;
+use App\Http\Controllers\Ea\EaInterneAusgabeController;
 use App\Http\Controllers\Ea\EaInvoiceCorrectionController;
 use App\Http\Controllers\Ea\EaInvoicePreparationController;
 use App\Http\Controllers\Ea\EaKindController;
@@ -343,7 +343,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // D-115: ein Vorgang bucht Einnahme und Ausgabe gemeinsam; die Monatssperre
     // (D-97) greift über `year`/`month` für beide Zeilen.
     Route::post('/management/ea/leistungstausch', [EaLeistungstauschController::class, 'store'])->name('api.management.ea.leistungstausch.store');
-    Route::post('/management/ea/eigenbelege', [EaEigenbelegController::class, 'store'])->name('api.management.ea.eigenbelege.store');
+    Route::post('/management/ea/interne-ausgaben', [EaInterneAusgabeController::class, 'store'])->name('api.management.ea.interne_ausgaben.store');
     Route::put('/management/ea/entries/{id}', [EaEntryController::class, 'update'])->name('api.management.ea.entries.update');
     Route::delete('/management/ea/entries/{id}', [EaEntryController::class, 'destroy'])->name('api.management.ea.entries.destroy');
     Route::get('/management/ea/asset-groups', [EaAssetGroupController::class, 'index'])->name('api.management.ea.asset-groups.index');
@@ -425,7 +425,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/pdf/ausfuellhilfe', [EaPdfController::class, 'ausfuellhilfe'])->name('api.management.ea.pdf.ausfuellhilfe');
     Route::get('/management/ea/pdf/month', [EaPdfController::class, 'monthly'])->name('api.management.ea.pdf.month');
     Route::get('/management/ea/pdf/annual', [EaPdfController::class, 'annual'])->name('api.management.ea.pdf.annual');
-    Route::get('/management/ea/pdf/eigenbeleg', [EaPdfController::class, 'eigenbeleg'])->name('api.management.ea.pdf.eigenbeleg');
+    Route::get('/management/ea/pdf/interne-ausgabe', [EaPdfController::class, 'interneAusgabe'])->name('api.management.ea.pdf.interne_ausgabe');
     Route::get('/management/ea/pdf/assets', [EaPdfController::class, 'assets'])->name('api.management.ea.pdf.assets');
     // R-01: Billing-/Impressum-Konfiguration ist ein Super-Admin-Anliegen (s. isImpressumMissing-
     // Gate im Frontend) → zusätzlich super_admin-gesichert. Lesen (GET /settings/billing-details)

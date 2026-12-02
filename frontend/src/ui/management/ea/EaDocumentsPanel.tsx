@@ -709,7 +709,7 @@ export default function EaDocumentsPanel({
     // #235: correction PDFs are ordered by their rendered German label, not by kind code.
     const correctionKinds = sortGerman([
         {value: 'monthly', label: t`Monatsbericht`},
-        {value: 'eigenbeleg', label: t`Eigenbeleg`},
+        {value: 'interne_ausgabe', label: t`Interne Ausgabe`},
         {value: 'assets', label: t`Anlagenverzeichnis`},
         {value: 'annual', label: t`Jahresbericht`},
         {value: 'berichtigung', label: t`Berichtigung`},
@@ -1274,7 +1274,7 @@ export default function EaDocumentsPanel({
 
                 <h3 className="font-semibold"><Trans>Korrektur-PDF</Trans></h3>
                 <p className="text-sm opacity-70">
-                    <Trans>Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur.</Trans>
+                    <Trans>Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, eine interne Ausgabe, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Die Inhaltsprüfung belegt genau drei Dinge:</Trans>
@@ -1302,7 +1302,7 @@ export default function EaDocumentsPanel({
                         {/* #235: chronological order is factual — months stay in calendar order. */}
                         <select className="select select-bordered" value={correctionMonth}
                             disabled={correctionMonthUnavailable}
-                            required={correctionKind === 'monthly' || correctionKind === 'eigenbeleg'
+                            required={correctionKind === 'monthly' || correctionKind === 'interne_ausgabe'
                                 || correctionKind === 'berichtigung'}
                             aria-describedby={correctionMonthUnavailable ? correctionMonthReasonId : undefined}
                             onChange={(event) => setCorrectionMonth(Number(event.target.value))}>

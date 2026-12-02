@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * EAR · PDF-Ausgaben (Monatsbericht, Jahresbericht, Eigenbeleg, Anlagenverzeichnis).
+ * EAR · PDF-Ausgaben (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis).
  *
  * Alle Abfragen laufen über die brand-scoped Scopes; ein fremder Datensatz
  * erscheint nie im PDF. Der Controller liefert ausschließlich PDF-Bytes mit
@@ -63,7 +63,7 @@ class EaPdfController extends Controller
 
             return response()->json([
                 'message' => sprintf(
-                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Monatsbericht.',
                     $month,
                     $year,
                     $count,
@@ -128,7 +128,7 @@ class EaPdfController extends Controller
         );
     }
 
-    public function eigenbeleg(Request $request): Response
+    public function interneAusgabe(Request $request): Response
     {
         $data = $this->validatePdfRequest($request, [
             'year' => ['required', 'integer', ...$this->yearRule()],
@@ -141,7 +141,8 @@ class EaPdfController extends Controller
         $month = (int) $data['month'];
 
         return $this->response(
-            $this->pdf->eigenbeleg($year, $month, (string) $data['description'], (int) $data['amount_cents']),
+            $this->pdf->interneAusgabe($year, $month, (string) $data['description'], (int) $data['amount_cents']),
+            // Historischer Download-Name (D-131), unverändert für Bestandsbelege.
             sprintf('Eigenbeleg-%d-%02d.pdf', $year, $month),
         );
     }

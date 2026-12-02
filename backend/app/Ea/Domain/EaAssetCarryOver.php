@@ -8,7 +8,7 @@ use App\Ea\Parity\RuleValues;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
-use App\Services\Ea\EaAssetEigenbelegService;
+use App\Services\Ea\EaNutzungseinlageBelegService;
 
 /**
  * EAR · idempotenter Jahreswechsel der Anlagenverzeichnisse (D-85).
@@ -23,7 +23,7 @@ final class EaAssetCarryOver
 {
     public function __construct(
         private readonly DepreciationCalculator $calculator = new DepreciationCalculator(new RuleValues),
-        private readonly EaAssetEigenbelegService $eigenbelegService = new EaAssetEigenbelegService,
+        private readonly EaNutzungseinlageBelegService $nutzungseinlageBelegService = new EaNutzungseinlageBelegService,
     ) {}
 
     /**
@@ -77,12 +77,12 @@ final class EaAssetCarryOver
             'status' => 'planned',
         ];
 
-        // D-130: die gekappte Eigenbeleg-Zeile wird mit ihrem Eigenbeleg
+        // D-130: die gekappte Zeile des Belegs der Nutzungseinlage wird mit ihrem Beleg der Nutzungseinlage
         // gespeichert; `createForYear()` übernimmt gespeicherte Werte.
-        if (array_key_exists('eigenbeleg_cents', $planRow)) {
+        if (array_key_exists('nutzungseinlage_beleg_cents', $planRow)) {
             $fields['usage_percent'] = $effectiveShare;
             $fields['theoretical_depreciation_cents'] = $depreciationCents;
-            $fields['eigenbeleg_cents'] = $planRow['eigenbeleg_cents'];
+            $fields['nutzungseinlage_beleg_cents'] = $planRow['nutzungseinlage_beleg_cents'];
         }
 
         $row = EaAssetYear::firstOrCreate(
@@ -90,19 +90,19 @@ final class EaAssetCarryOver
             $fields,
         );
 
-        // D-85/EUE-055: der Eigenbeleg des privaten Verzeichnisses entsteht
+        // D-85/EUE-055: der Beleg der Nutzungseinlage des privaten Verzeichnisses entsteht
         // automatisch mit der neuen Jahreszeile, ohne Benutzeraktion.
         if ($row->wasRecentlyCreated
             && ($row->scope ?? $asset->resolvedScope()) === 'nutzungseinlage'
             && $asset->ea_asset_group_id === null) {
-            $this->eigenbelegService->createForYear($asset, $row);
+            $this->nutzungseinlageBelegService->createForYear($asset, $row);
         }
 
         return $row->wasRecentlyCreated;
     }
 
     /**
-     * @return array{method: string, depreciation_cents: int, book_value_cents: int, eigenbeleg_cents?: int}|null
+     * @return array{method: string, depreciation_cents: int, book_value_cents: int, nutzungseinlage_beleg_cents?: int}|null
      */
     private function planRow(EaAsset $asset, int $targetYear): ?array
     {
@@ -149,12 +149,12 @@ final class EaAssetCarryOver
         }
 
         // D-130: Nutzungseinlagen werden bis zum Verbrauch der kumulierten
-        // Eigenbelege fortgeschrieben. Der Plan beginnt direkt im Zieljahr;
+        // Belege der Nutzungseinlage fortgeschrieben. Der Plan beginnt direkt im Zieljahr;
         // ohne weitere Zeile ist die Reihe beendet.
         $effectiveShare = $asset->effectiveBusinessShare();
         $istNutzungseinlage = $asset->isNutzungseinlage();
 
-        // D-130: nur mit einem Anteil > 0 % gibt es Eigenbelege, die der Plan
+        // D-130: nur mit einem Anteil > 0 % gibt es Belege der Nutzungseinlage, die der Plan
         // verbraucht. Bei 0 % bleibt der endliche Festplan wie beim Betriebsgut
         // ab Anschaffungsjahr indexiert.
         $usesConsumptionPlan = $istNutzungseinlage && $effectiveShare > 0 && $kind !== EaAsset::KIND_BUILDING;
@@ -162,13 +162,13 @@ final class EaAssetCarryOver
         if ($kind === EaAsset::KIND_BUILDING) {
             $plan = $this->calculator->buildingPlan($cost, (int) $asset->building_rate_per_10000, $month);
         } elseif ($usesConsumptionPlan) {
-            $openingEigenbeleg = 0;
+            $openingNutzungseinlageBeleg = 0;
             foreach ($asset->years()->get() as $priorYear) {
                 if ((int) $priorYear->year >= $targetYear) {
                     continue;
                 }
-                $openingEigenbeleg += $priorYear->eigenbeleg_cents !== null
-                    ? (int) $priorYear->eigenbeleg_cents
+                $openingNutzungseinlageBeleg += $priorYear->nutzungseinlage_beleg_cents !== null
+                    ? (int) $priorYear->nutzungseinlage_beleg_cents
                     : Share::apply((int) $priorYear->depreciation_cents, $effectiveShare);
             }
             $plan = $this->calculator->linearPlanUntilConsumed(
@@ -177,7 +177,7 @@ final class EaAssetCarryOver
                 $month,
                 $effectiveShare,
                 $targetYear - $purchaseYear,
-                $openingEigenbeleg,
+                $openingNutzungseinlageBeleg,
             );
         } else {
             $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
@@ -198,8 +198,8 @@ final class EaAssetCarryOver
             'depreciation_cents' => (int) $row['depreciation_cents'],
             'book_value_cents' => (int) $row['book_value_cents'],
         ];
-        if (array_key_exists('eigenbeleg_cents', $row)) {
-            $result['eigenbeleg_cents'] = (int) $row['eigenbeleg_cents'];
+        if (array_key_exists('nutzungseinlage_beleg_cents', $row)) {
+            $result['nutzungseinlage_beleg_cents'] = (int) $row['nutzungseinlage_beleg_cents'];
         }
 
         return $result;

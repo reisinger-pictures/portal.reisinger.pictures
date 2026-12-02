@@ -72,8 +72,8 @@ schreibt Jahreszeilen und akzeptiert deshalb sowohl die Regeljahre 2024/2025
 (bestehende Pläne, Vorjahresvergleiche EUE-056/057) als auch jedes Buchungsjahr
 ab 2026 — 2027 eingeschlossen. Die Jahreszeile entsteht zieljahresunabhängig
 aus dem Plan (Planindex `Zieljahr − Kaufjahr`, degressiver Satz am Anlagegut);
-eine private Gruppe erhält ihre Zieljahres-Zeile samt Eigenbeleg
-(`EBG-<id>-<jahr>`). Jahre vor 2024 lehnt der Endpunkt mit 422 und der Meldung
+eine private Gruppe erhält ihre Zieljahres-Zeile samt Beleg der Nutzungseinlage
+(`EBG-<id>-<jahr>` historisch, `NE-<jahr>-<nnn>` für neue Zeilen). Jahre vor 2024 lehnt der Endpunkt mit 422 und der Meldung
 aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
 
 ## Journal und Monat
@@ -323,7 +323,7 @@ mit KZ `9130`, ohne Betriebsanteil und mit je 5 Jahren
 Vorgabe-Nutzungsdauer hinzu; `GET /ea/reference` liefert sie über dieselben
 verwalteten Listen.
 Eine gespeicherte Brand-Liste ersetzt die Defaults weiterhin vollständig
-(Issue #109). Reise-Eigenbelege erhalten `9160`, alle anderen `9230`. Der
+(Issue #109). Interne Ausgaben der Reisen erhalten `9160`, alle anderen `9230`. Der
 SV-Hinweis ist auf Q2 mit 3885 ct gepinnt (Issue #110).
 
 ### Vorbereitete Rechnungen (#87, D-95)
@@ -477,13 +477,13 @@ Endpunkts. Siehe
   lange Kante) gerastert und an Tesseract-deu gegeben, damit Belegnummer und
   Betrag nicht aus verschiedenen Seiten stammen. Ein anderer Dateityp ergibt
   `unsupported`/`mime`. D-82 steuert die Deployment-Abhängigkeiten.
-- `POST /ea/eigenbelege` — Monats-Eigenbeleg (`year`, `month`, `day`,
+- `POST /ea/interne-ausgaben` — interne Ausgabe (`year`, `month`, `day`,
   `description`, `amount_cents`, `business_share?`, …). Er erzeugt die Ausgabe
-  **und** persistiert den generierten Eigenbeleg als verschlüsseltes
+  **und** persistiert die generierte interne Ausgabe als verschlüsseltes
   `EaDocument` (`application/pdf`, privater Disk, `sha256`) mit derselben
-  Belegnummer wie die Buchung; die Nummer vergibt der Server seit #267 aus dem
-  gemeinsamen Kreis `eb` als `EB-<Jahr>-<NNN>` (eine Serie je Brand und Jahr,
-  race-sicher, bei der Erzeugung vergeben). Bestehende Nummern im Alformat
+  Belegnummer wie die Buchung; die Nummer vergibt der Server aus dem
+  eigenen Kreis `ia` als `IA-<Jahr>-<NNN>` (eine Serie je Brand und Jahr,
+  race-sicher, bei der Erzeugung vergeben); vergebene `EB-…`-Nummern aus dem historischen Kreis `eb` bleiben unverändert. Bestehende Nummern im Alformat
   `EB-<Jahr>-<Monat>-<Entry-ID>` bleiben unverändert und verbrauchen keinen
   Zähler. `own_receipt_no?` (#172) ist
   die optionale eigene Referenz und wird getrennt von dieser Systemnummer
@@ -498,15 +498,15 @@ Endpunkts. Siehe
   (`A-<YYYY>-<NNN>`, auch für 2026: die Owner-Ausnahme betrifft nur den nicht
   verbindlichen Vorschlag im Dialog). Sie wird als `receipt_no` und als
   `trip.receipt_no` der `POST`-Antwort zurückgegeben und von Buchung und
-  Eigenbeleg übernommen; ein explizit übermittelter Wert bleibt unverändert
+  interner Ausgabe übernommen; ein explizit übermittelter Wert bleibt unverändert
   (Doppelbeleg weiterhin 422). `POST` berechnet serverseitig in ganzen Cent und legt
   nach [D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen)
   in derselben Transaktion die Ausgabenbuchung(en) mit KZ `9160` und den/die
-  verschlüsselten Eigenbeleg(e) an: ohne eigenen Beleg eine Zeile für die
-  ganze Reise, mit `night_receipt_no` eine eigene Zeile und ein eigener Beleg
+  verschlüsselten Beleg(e) der internen Ausgaben an: ohne eigenen Beleg eine Zeile für die
+  ganze Reise, mit `night_receipt_no` eine eigene Zeile und eine eigene interne Ausgabe
   für die Übernachtung. Die Belegnummer der Buchung entspricht der Reise
   (EUE-077), `external_id = travel:<id>` bzw. `travel:<id>:night` macht den
-  Vorgang idempotent. `DELETE` entfernt Reise, Buchungen und Eigenbelege; der
+  Vorgang idempotent. `DELETE` entfernt Reise, Buchungen und interne Ausgaben; der
   Monats-Guard (D-97) gilt für beide Schreibwege. Antwort `{receipt_no, trip,
   entries, documents}` beim Anlegen, `{trips, total_cents, business_cents}`
   beim Lesen.
@@ -580,7 +580,7 @@ Endpunkts. Siehe
   Server `signed_at` (bei erneutem Signieren bleibt der erste Zeitpunkt
   erhalten). Andere Statuswerte lassen `signed_at` leer. `#91`: ein Monat darf
   nur signiert werden, wenn **jede** Buchung einen Beleg hat (hochgeladenes
-  `EaDocument` oder automatisch erzeugter Eigenbeleg, abgeglichen über
+  `EaDocument` oder automatisch erzeugter Beleg, abgeglichen über
   `receipt_no` **und** `year`/`month`). Eine gleiche Belegnummer aus einem
   anderen Monat deckt die Buchung nicht. Andernfalls 422 mit
   `{message, error, missing_receipts, count}`.
@@ -608,15 +608,15 @@ Endpunkts. Siehe
   dem Klick; es entstehen weder Signaturzeilen noch Audit-Einträge.
 - `GET /ea/documents/{id}/preview` — inline-Vorschau eines Beleg-PDFs bzw.
   Belegbildes (Issue #104). Wie der Download brand-scoped; fremde IDs → 404.
-  Die UI zeigt die Vorschau in der Read-Only-Detailansicht des Eigenbelegs und
+  Die UI zeigt die Vorschau in der Read-Only-Detailansicht des Belegs der Nutzungseinlage und
   in der Belegzeile, ohne die Datei zu speichern.
 - `POST /ea/documents/corrections` — unsigniertes PDF mit Inhaltsmarker
   (`{kind, year, month?}`). `kind` ∈
-  `monthly|eigenbeleg|assets|annual|berichtigung`; `month` ist Pflicht für
-  `monthly`/`eigenbeleg`/`berichtigung` und entfällt für `assets` und `annual`.
+  `monthly|interne_ausgabe|assets|annual|berichtigung`; `month` ist Pflicht für
+  `monthly`/`interne_ausgabe`/`berichtigung` und entfällt für `assets` und `annual`.
   Die Dateinamen sind `Monatsbericht-<Jahr>-<MM>.pdf` (`monthly`),
   `Jahresbericht-<Jahr>.pdf` (`annual`), `Anlagenverzeichnis-<Jahr>.pdf`
-  (`assets`), `Eigenbeleg-<Jahr>-<MM>.pdf` (`eigenbeleg`) und
+  (`assets`), `Eigenbeleg-<Jahr>-<MM>.pdf` (`interne_ausgabe`; historischer Dateiname) und
   `Berichtigung-<Jahr>-<MM>.pdf` (`berichtigung`). `annual`
   (Jahresbericht, #205) speichert das Dokument mit `month = null`, auch wenn
   ein Monat mitgeschickt wird. Der Inhalt ist das ganze Jahr, aggregiert aus
@@ -663,7 +663,7 @@ Endpunkts. Siehe
   `attachment`. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;
   unvollständige Monate → 422 mit `missing_receipts` (alle Nummern) und
-  `count`. `eigenbeleg`, `assets` und `ausfuellhilfe` sind
+  `count`. `interne_ausgabe`, `assets` und `ausfuellhilfe` sind
   nicht betroffen und bleiben `inline`. Dieselbe Prüfung gilt für `POST /ea/documents/corrections`
   mit `kind = "monthly"`: ein unvollständiger Monat erzeugt kein (und damit
   kein später signierbares) Monats-PDF. **Validierungsfehler antworten immer
@@ -858,7 +858,7 @@ alte und die neue Gruppenbuchung sowie den Monat des übermittelten
 Kaufdatums — ein Anteil-Wechsel von 0 auf 70 % oder ein verschobenes Kaufdatum
 kann dadurch keine Einnahme in einem signierten Monat erzeugen. Dasselbe gilt
 bereits für `POST /ea/assets`. Eine Änderung an einem Gruppenmitglied schreibt
-die Gruppenentnahme neu und rechnet die **Gruppen-Eigenbelege** neu, wenn
+die Gruppenentnahme neu und rechnet die **Belege der Nutzungseinlage** neu, wenn
 Mitgliedschaft, Kosten, Anteil, Nutzungsdauer oder Kaufdatum des Mitglieds
 geändert wurde; die Jahresbeträge hängen an Nutzungsdauer und Kaufdatum.
 
@@ -908,7 +908,7 @@ prüft heute auch die Gruppen-Endpunkte (`POST /ea/asset-groups`,
 Zuordnung/Mitgliedschaft, Gruppenanteil) einschließlich der `GR-`-Entnahme und
 der betroffenen Mitgliedsmonate. Eine Änderung in einem abgeschlossenen oder
 signierten Monat wird mit 422 und `{error, locked, year, month}` abgewiesen.
-Die anderen Schreibpfade (Buchungen, Eigenbelege, Belege/Positionen, Stunden,
+Die anderen Schreibpfade (Buchungen, interne Ausgaben, Belege/Positionen, Stunden,
 Wareneingang, Reisen, Anlagen, Rechnungsvorbereitung) laufen über denselben
 Guard; Rechnungskorrekturen behalten ihre eigene, idempotente Sperre im
 `EaInvoiceCorrectionService`. Bewusst frei bleiben Monatsverwaltung,
@@ -918,25 +918,25 @@ Berechnungen und Einstellungen. Nicht vollständig abgedeckt sind `POST
 (Zielmonat in `purchase_date`), `POST /assets/carry-over` und Pfade ohne
 Monatsbezug; hier greifen die jeweils bestehenden fachlichen Prüfungen.
 
-Bei `scope = nutzungseinlage` erzeugt das Portal den Eigenbeleg **automatisch** mit dem
-AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaAssetEigenbelegService`);
-die Jahreszeile trägt `eigenbeleg_no`, `theoretical_depreciation_cents`,
-`usage_percent` (`100 - private_use_percent`), `eigenbeleg_cents` und
-`eigenbeleg_created_at`. `POST /assets/{id}/book-depreciation` bleibt erhalten,
-meldet bei einem automatisch erzeugten Eigenbeleg aber `already_created: true`
+Bei `scope = nutzungseinlage` erzeugt das Portal den Beleg der Nutzungseinlage **automatisch** mit dem
+AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaNutzungseinlageBelegService`);
+die Jahreszeile trägt `nutzungseinlage_beleg_no` (V089), `theoretical_depreciation_cents`,
+`usage_percent` (`100 - private_use_percent`), `nutzungseinlage_beleg_cents` und
+`nutzungseinlage_beleg_created_at`. `POST /assets/{id}/book-depreciation` bleibt erhalten,
+meldet bei einem automatisch erzeugten Beleg aber `already_created: true`
 und schreibt kein zweites Mal. Es entsteht keine Journalbuchung und keine
 Gewinnminderung.
 
 Die lineare Fortführung im privaten Verzeichnis ist nicht an die
 `useful_life_years` gebunden: die Jahresrate bleibt
 `Anschaffungswert / Nutzungsdauer` (im Anschaffungsjahr ab Juli halbiert), der
-Eigenbeleg ist diese Rate mal Betriebsanteil, und die Zeilen laufen, bis die
-kumulierten Eigenbelege den Anschaffungswert erreicht haben — dynamisch
+Beleg der Nutzungseinlage ist diese Rate mal Betriebsanteil, und die Zeilen laufen, bis die
+kumulierten Belege der Nutzungseinlage den Anschaffungswert erreicht haben — dynamisch
 `Nutzungsdauer / Betriebsanteil` Jahre (D-130; bei 50 % verdoppelt sich die
-Nutzungsdauer). Die letzte Zeile kappt den Eigenbeleg auf den offenen Rest und
+Nutzungsdauer). Die letzte Zeile kappt den Beleg auf den offenen Rest und
 trägt die dazugehörige theoretische AfA; der Buchwert endet bei 0 Cent statt
 beim EUE-050-Mindestwert von 1 Cent. Anlegen, Nutzungsdauer-Korrektur,
-Jahreswechsel (`EaAssetCarryOver`, mit der Summe der vorhandenen Eigenbelege
+Jahreswechsel (`EaAssetCarryOver`, mit der Summe der vorhandenen Belege der Nutzungseinlage
 als Opening) und Konvertierung nutzen denselben Plan; bereits vorhandene und
 gebuchte Zeilen bleiben unverändert. Betriebliche Güter, Gebäude und Grund und
 Boden behalten ihre festen Pläne. `EaAssetsPanel.tsx` zeigt die privaten Güter
@@ -944,8 +944,8 @@ in der eigenen Ansicht `Nutzungseinlagen`.
 
 Für private Gruppen ist die theoretische AfA eines Jahres die Summe der
 Mitgliederbeiträge `Kosten / Nutzungsdauer` (halbiert im jeweiligen
-Anschaffungsjahr); der Eigenbeleg ist diese Summe mal Gruppenanteil, und der
-Plan endet bei kumulierten Eigenbelegen gleich der Summe der Mitgliederkosten
+Anschaffungsjahr); der Beleg der Nutzungseinlage ist diese Summe mal Gruppenanteil, und der
+Plan endet bei kumulierten Belegen der Nutzungseinlage gleich der Summe der Mitgliederkosten
 mit Buchwert 0 Cent, sofern alle Mitglieder bewegliche Güter sind. Gebäude
 laufen nach ihrem festen Satzplan und tragen nur in diesen Jahren bei; eine
 Gruppe mit Gebäuden kann daher vor der Belegsumme enden und behält einen
@@ -964,8 +964,8 @@ Der Gruppenanteil überschreibt den Anteil der Mitglieder; ein gruppiertes Gut
 trägt `ea_asset_group_id` und wird nicht mehr einzeln abgerechnet. Belege
 bleiben an den einzelnen Gütern. Eine Zuordnung mit gebuchtem Jahr wird mit
 422 abgewiesen. Betriebliche Gruppen buchen **eine** Entnahme unter
-`GR-<group id>`; private Gruppen erzeugen **einen** Eigenbeleg je Jahr
-(`EBG-<group id>-<year>`). Alle Beträge sind ganze Cent.
+`GR-<group id>`; private Gruppen erzeugen **einen** Beleg der Nutzungseinlage je Jahr
+(`EBG-<group id>-<year>` historisch, `NE-<year>-<nnn>` für neue Zeilen). Alle Beträge sind ganze Cent.
 
 ### Beleg-Positionen (Portal #59, D-90)
 
@@ -977,7 +977,7 @@ der bestehenden Pivot `ea_asset_documents` mit `id`, `asset_id`,
 `asset_name`, `label`, `amount_cents` und `ordinal`. Der Dokumenteintrag
 liefert zusätzlich `total_cents` (nullable), `allocated_cents` und
 `remaining_cents` (nullable). Das Splitten legt je Position ein eigenes
-Anlagegut mit eigener AfA und eigener Entnahme/Eigenbeleg an, solange es nicht
+Anlagegut mit eigener AfA und eigener Entnahme/Beleg der Nutzungseinlage an, solange es nicht
 gruppiert ist; ein gesetzter Belegbetrag darf nicht überschritten werden
 (sonst 422), ein Restbetrag bleibt erlaubt. Ein zweiter Split desselben Belegs
 wird mit 422 abgewiesen. Zusätzlich verweigert `POST /ea/documents/{id}/positions`
@@ -1026,7 +1026,7 @@ durch eine parallele Anfrage bricht mit 409 ab. Er antwortet mit
 `verzeichniswechsel_beleg_created` enthält altes und neues Verzeichnis,
 Betriebsanteil, Begründung und Dokument-ID. Der Beleg bucht selbst nichts: es
 entsteht keine `ea_entries`-Zeile unter seiner Belegnummer. Gebuchte
-`ea_asset_years` und offene Zeilen mit vergebener Eigenbelegnummer bleiben
+`ea_asset_years` und offene Zeilen mit vergebener Nummer des Belegs der Nutzungseinlage bleiben
 byte-identisch; nur die übrigen offenen Zeilen werden für das Zielverzeichnis
 neu geplant, und die Entnahme folgt dem Zielverzeichnis (EUE-055). Vorhandene
 Belege und vergebene Nummern werden nicht umgenummert.

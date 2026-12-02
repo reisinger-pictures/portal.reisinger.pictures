@@ -140,10 +140,10 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('entry.own_receipt_no', null);
     }
 
-    public function test_the_monthly_eigenbeleg_keeps_its_system_number_and_stores_the_own_number(): void
+    public function test_the_monthly_interne_ausgabe_keeps_its_system_number_and_stores_the_own_number(): void
     {
         $response = $this->withHeaders($this->bearer($this->tokenFor()))
-            ->postJson('/api/management/ea/eigenbelege', [
+            ->postJson('/api/management/ea/interne-ausgaben', [
                 'year' => 2026,
                 'month' => 5,
                 'day' => 17,

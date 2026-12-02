@@ -11,7 +11,7 @@ use App\Ea\Support\EaReceiptNumberGuard;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
- * EAR · PDF-Erzeugung (Monatsbericht, Jahresbericht, Eigenbeleg, Anlagenverzeichnis).
+ * EAR · PDF-Erzeugung (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis).
  *
  * Die Daten liegen bereits als ganze Cent vor; die Umrechnung in eine
  * Euro-Anzeige passiert ausschließlich hier an der Lesegrenze. Der Dienst
@@ -198,10 +198,10 @@ final class EaPdfService
         return $this->render($html);
     }
 
-    public function eigenbeleg(int $year, int $month, string $description, int $amountCents): string
+    public function interneAusgabe(int $year, int $month, string $description, int $amountCents): string
     {
-        $html = $this->document('Eigenbeleg '.$month.'/'.$year,
-            '<h1>Eigenbeleg</h1>'
+        $html = $this->document('Interne Ausgabe '.$month.'/'.$year,
+            '<h1>Interne Ausgabe</h1>'
             .$this->table(['Feld', 'Wert'], [
                 '<tr><td>Jahr</td><td>'.$this->text($year).'</td></tr>'
                 .'<tr><td>Monat</td><td>'.$this->text($month).'</td></tr>'

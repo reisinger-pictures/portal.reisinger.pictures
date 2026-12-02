@@ -118,8 +118,8 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 msgid "{age} Jahre (geb. {birthDateLabel})"
 msgstr "{age} Jahre (geb. {birthDateLabel})"
 
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "{assetName} · Jahr {planYear}"
 msgstr "{assetName} · Jahr {planYear}"
 
@@ -348,12 +348,16 @@ msgid "+ das einmal angezeigte Passwort"
 msgstr "+ das einmal angezeigte Passwort"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "+ Eigenbeleg"
-msgstr "+ Eigenbeleg"
+#~ msgid "+ Eigenbeleg"
+#~ msgstr "+ Eigenbeleg"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "+ Einnahme"
 msgstr "+ Einnahme"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "+ Interne Ausgabe"
+msgstr "+ Interne Ausgabe"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "+ Leistungstausch"
@@ -562,11 +566,11 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementFtpInbox.tsx
@@ -1719,8 +1723,8 @@ msgstr "Baustein gelöscht"
 #: src/ui/management/components/UserTable.tsx
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -1799,8 +1803,12 @@ msgstr "Beim nächsten Speichern wird dein Profil auf den aktuellen Fragenkatalo
 #~ msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer ist Pflicht; die Übernachtung kann einen eigenen Beleg haben."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
-msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
+#~ msgid "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
+#~ msgstr "Beim Speichern entstehen die Ausgabe und der Eigenbeleg für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beim Speichern entstehen die Ausgabe und die interne Ausgabe für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
+msgstr "Beim Speichern entstehen die Ausgabe und die interne Ausgabe für {monthLabel} {year}. Die Belegnummer kennzeichnet die Reise; die Übernachtung kann einen eigenen Beleg haben."
 
 #: src/ui/OrgInviteView.tsx
 msgid "Beitreten & Fortfahren"
@@ -1873,6 +1881,32 @@ msgstr "Beleg anhängen"
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Beleg auswählen"
 msgstr "Beleg auswählen"
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+msgid "Beleg der Nutzungseinlage"
+msgstr "Beleg der Nutzungseinlage"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
+msgstr "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+msgid "Beleg der Nutzungseinlage {nutzungseinlageBelegNo}"
+msgstr "Beleg der Nutzungseinlage {nutzungseinlageBelegNo}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Beleg der Nutzungseinlage erzeugen"
+msgstr "Beleg der Nutzungseinlage erzeugen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg der Nutzungseinlage für {year} erzeugen"
+msgstr "Beleg der Nutzungseinlage für {year} erzeugen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg der Nutzungseinlage offen"
+msgstr "Beleg der Nutzungseinlage offen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg einer Gruppe zuordnen"
@@ -1954,6 +1988,10 @@ msgstr "Belege · {scopeLabel}"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein."
 msgstr "Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Belege der Nutzungseinlage der Gruppe"
+msgstr "Belege der Nutzungseinlage der Gruppe"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belege nicht verfügbar"
@@ -2121,8 +2159,8 @@ msgstr "Beschreibe die Galerie — die KI generiert Vorschläge für Titel, Besc
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaHoursPanel.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Beschreibung"
@@ -2225,9 +2263,9 @@ msgstr "Betrag"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Betrag (€)"
 msgstr "Betrag (€)"
@@ -2332,7 +2370,7 @@ msgstr "Betriebliche Einnahmen"
 msgid "Betriebliche Einnahmen {monthIncomeLabel} und Ausgaben {monthExpenseLabel} · Privatanteil {monthPrivateLabel}."
 msgstr "Betriebliche Einnahmen {monthIncomeLabel} und Ausgaben {monthExpenseLabel} · Privatanteil {monthPrivateLabel}."
 
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 msgid "Betriebliche Nutzung"
 msgstr "Betriebliche Nutzung"
 
@@ -2340,7 +2378,7 @@ msgstr "Betriebliche Nutzung"
 #~ msgid "Betriebliche Zeit (Minuten)"
 #~ msgstr "Betriebliche Zeit (Minuten)"
 
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Betrieblicher Anteil"
 msgstr "Betrieblicher Anteil"
@@ -2359,10 +2397,10 @@ msgstr "Betriebsanteil"
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Betriebsanteil (%)"
 msgstr "Betriebsanteil (%)"
 
@@ -2402,12 +2440,12 @@ msgstr "Betriebsanteil für {count} Anlagen setzen?"
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 msgstr "Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben"
 
@@ -2746,8 +2784,8 @@ msgstr "Bitte eine Belegnummer für die Übernachtung angeben."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
 msgid "Bitte eine Beschreibung angeben"
 msgstr "Bitte eine Beschreibung angeben"
 
@@ -2858,7 +2896,7 @@ msgid "Bitte einen Gruppennamen angeben"
 msgstr "Bitte einen Gruppennamen angeben"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Bitte einen gültigen Betrag angeben"
 msgstr "Bitte einen gültigen Betrag angeben"
 
@@ -3223,8 +3261,12 @@ msgid "Das Anlagegut wurde angelegt."
 msgstr "Das Anlagegut wurde angelegt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch."
-msgstr "Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch."
+msgid "Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das System im Hintergrund automatisch."
+msgstr "Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das System im Hintergrund automatisch."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch."
+#~ msgstr "Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Das Anlagegut wurde aus der Gruppe gelöst und wird einzeln abgerechnet."
@@ -3295,7 +3337,7 @@ msgstr "Das Preset \"{name}\" wirklich löschen? Galerien mit diesem Preset fall
 msgid "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
 msgstr "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
 
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
 msgstr "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
 
@@ -3563,6 +3605,18 @@ msgstr "Der aktuelle Beleg wird beim Speichern gelöscht."
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
+msgstr "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #~ msgid "Der Beleg ist optional. Ohne passenden Beleg lässt sich die Signatur später trotzdem zuordnen."
 #~ msgstr "Der Beleg ist optional. Ohne passenden Beleg lässt sich die Signatur später trotzdem zuordnen."
@@ -3678,24 +3732,24 @@ msgid "Der Download steht bei den FTPS-Einstellungen."
 msgstr "Der Download steht bei den FTPS-Einstellungen."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht."
-msgstr "Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgid "Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgstr "Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Der Eigenbeleg konnte nicht erfasst werden. Prüfen Sie die Angaben und versuchen Sie es erneut."
 #~ msgstr "Der Eigenbeleg konnte nicht erfasst werden. Prüfen Sie die Angaben und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-msgid "Der Eigenbeleg konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut."
-msgstr "Der Eigenbeleg konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut."
+#~ msgid "Der Eigenbeleg konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut."
+#~ msgstr "Der Eigenbeleg konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
-msgid "Der Eigenbeleg konnte nicht erzeugt werden. Bitte erneut versuchen."
-msgstr "Der Eigenbeleg konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgid "Der Eigenbeleg konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgstr "Der Eigenbeleg konnte nicht erzeugt werden. Bitte erneut versuchen."
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
-msgid "Der Eigenbeleg konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
-msgstr "Der Eigenbeleg konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgid "Der Eigenbeleg konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgstr "Der Eigenbeleg konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Der Eigenbeleg wurde erfasst."
@@ -3767,8 +3821,12 @@ msgstr "Der Medieninhaber übernimmt keine Haftung für die Richtigkeit, Vollst�
 #~ msgstr "Der Monat {month}/{year} wurde angelegt."
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
-msgid "Der Monat {monthKey} ist unvollständig: {count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur."
-msgstr "Der Monat {monthKey} ist unvollständig: {count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur."
+#~ msgid "Der Monat {monthKey} ist unvollständig: {count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur."
+#~ msgstr "Der Monat {monthKey} ist unvollständig: {count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur."
+
+#: src/ui/management/ea/EaSignatureDialog.tsx
+msgid "Der Monat {monthKey} ist unvollständig: {count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor der Signatur."
+msgstr "Der Monat {monthKey} ist unvollständig: {count} Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor der Signatur."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Der Monat ist abgeschlossen. Der Vorgang ist im Prüfprotokoll dokumentiert."
@@ -4006,12 +4064,16 @@ msgid "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
 msgstr "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihre interne Ausgabe. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
+msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihre interne Ausgabe. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
 #~ msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
-msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
+#~ msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
+#~ msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 msgid "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer)."
@@ -4125,6 +4187,10 @@ msgstr "Die Inhaltsprüfung des signierten PDFs ist fehlgeschlagen."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur."
 #~ msgstr "Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur."
+
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+msgid "Die interne Ausgabe konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut."
+msgstr "Die interne Ausgabe konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut."
 
 #: src/ui/Privacy.tsx
 msgid "Die IP-Risikoschlüssel werden als schlüsselabhängiger, nicht umkehrbarer Hash berechnet. In den Limitierungs- und Risikozählern wird ausschließlich der so abgeleitete Schlüssel geführt, nie die rohe IP-Adresse; der Schlüssel lässt sich nicht in eine IP-Adresse zurückrechnen."
@@ -4324,7 +4390,7 @@ msgstr "Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteil
 msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
 msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
 
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 msgid "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert."
 msgstr "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert."
 
@@ -4405,6 +4471,10 @@ msgstr "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt k
 msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
+msgstr "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten."
 msgstr "Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten."
@@ -4426,8 +4496,8 @@ msgid "Dieser Bereich ist aktuell für <0>alle Fotografen</0> freigegeben. Du mu
 msgstr "Dieser Bereich ist aktuell für <0>alle Fotografen</0> freigegeben. Du musst keine expliziten Zuweisungen vornehmen."
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
-msgid "Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
-msgstr "Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgid "Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgstr "Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
 
 #: src/ui/InviteView.tsx
 #: src/ui/OrgInviteView.tsx
@@ -4645,8 +4715,8 @@ msgstr "Eher nicht"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-msgid "Eigenbeleg"
-msgstr "Eigenbeleg"
+#~ msgid "Eigenbeleg"
+#~ msgstr "Eigenbeleg"
 
 #. placeholder {0}: plan.eigenbeleg_no ?? ''
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
@@ -4655,41 +4725,41 @@ msgstr "Eigenbeleg"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-msgid "Eigenbeleg {eigenbelegNo}"
-msgstr "Eigenbeleg {eigenbelegNo}"
+#~ msgid "Eigenbeleg {eigenbelegNo}"
+#~ msgstr "Eigenbeleg {eigenbelegNo}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Eigenbeleg {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
-msgstr "Eigenbeleg {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
+#~ msgid "Eigenbeleg {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
+#~ msgstr "Eigenbeleg {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Eigenbeleg erfassen"
 #~ msgstr "Eigenbeleg erfassen"
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-msgid "Eigenbeleg erstellen"
-msgstr "Eigenbeleg erstellen"
+#~ msgid "Eigenbeleg erstellen"
+#~ msgstr "Eigenbeleg erstellen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
-msgid "Eigenbeleg erzeugen"
-msgstr "Eigenbeleg erzeugen"
+#~ msgid "Eigenbeleg erzeugen"
+#~ msgstr "Eigenbeleg erzeugen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Eigenbeleg für {year} erzeugen"
-msgstr "Eigenbeleg für {year} erzeugen"
+#~ msgid "Eigenbeleg für {year} erzeugen"
+#~ msgstr "Eigenbeleg für {year} erzeugen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Eigenbeleg offen"
-msgstr "Eigenbeleg offen"
+#~ msgid "Eigenbeleg offen"
+#~ msgstr "Eigenbeleg offen"
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-msgid "Eigenbeleg speichern"
-msgstr "Eigenbeleg speichern"
+#~ msgid "Eigenbeleg speichern"
+#~ msgstr "Eigenbeleg speichern"
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-msgid "Eigenbeleg-PDF herunterladen"
-msgstr "Eigenbeleg-PDF herunterladen"
+#~ msgid "Eigenbeleg-PDF herunterladen"
+#~ msgstr "Eigenbeleg-PDF herunterladen"
 
 #. placeholder {0}: plan.eigenbeleg_no ?? assetName
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
@@ -4697,20 +4767,20 @@ msgstr "Eigenbeleg-PDF herunterladen"
 #~ msgstr "Eigenbeleg-Vorschau {0}"
 
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-msgid "Eigenbeleg-Vorschau {previewLabel}"
-msgstr "Eigenbeleg-Vorschau {previewLabel}"
+#~ msgid "Eigenbeleg-Vorschau {previewLabel}"
+#~ msgstr "Eigenbeleg-Vorschau {previewLabel}"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Eigenbelege der Gruppe"
-msgstr "Eigenbelege der Gruppe"
+#~ msgid "Eigenbelege der Gruppe"
+#~ msgstr "Eigenbelege der Gruppe"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Eigene Belegnummer"
 msgstr "Eigene Belegnummer"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Eigene Belegnummer darf höchstens 64 Zeichen lang sein"
 msgstr "Eigene Belegnummer darf höchstens 64 Zeichen lang sein"
 
@@ -4724,8 +4794,12 @@ msgstr "Eigene Nr."
 #~ msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
-msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
-msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
+#~ msgid "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
+#~ msgstr "Eigener Beleg: eigene Buchung und eigener Eigenbeleg; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
+msgstr "Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn bleibt die Übernachtung Teil der Reise. Die Nummer muss sich von der Reisebelegnummer unterscheiden; der Server prüft auch die automatisch vergebene Nummer."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
@@ -4793,8 +4867,12 @@ msgid "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verkn
 msgstr "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verknüpften Belege sind Mitglieder dieser Gruppe."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
-msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
+msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
+msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+#~ msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
+#~ msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Eine kryptografisch gültige Signatur deckt genau diese Bytes ab."
@@ -5162,8 +5240,12 @@ msgid "Erfolgreich registriert"
 msgstr "Erfolgreich registriert"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
-msgid "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss einen Eigenbeleg für Ausgaben ohne externe Rechnung."
-msgstr "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss einen Eigenbeleg für Ausgaben ohne externe Rechnung."
+msgid "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss eine interne Ausgabe für Ausgaben ohne externe Rechnung."
+msgstr "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss eine interne Ausgabe für Ausgaben ohne externe Rechnung."
+
+#: src/ui/management/ea/EaSignatureDialog.tsx
+#~ msgid "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss einen Eigenbeleg für Ausgaben ohne externe Rechnung."
+#~ msgstr "Ergänzen Sie die fehlenden Belege unter „Belege“ oder erstellen Sie im Monatsabschluss einen Eigenbeleg für Ausgaben ohne externe Rechnung."
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
@@ -5310,15 +5392,19 @@ msgstr "Erstellen"
 #~ msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
-msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
+#~ msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
+#~ msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, eine interne Ausgabe, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
+msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, eine interne Ausgabe, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
 
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
 msgid "Erstellt"
 msgstr "Erstellt"
 
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
 msgid "Erstellt am"
 msgstr "Erstellt am"
@@ -6732,7 +6818,7 @@ msgstr "Im Frontend verstecken"
 msgid "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vollständigen Zahlungsdatensatz des Anbieters. Kartendaten werden ausschließlich auf der Seite von Mollie eingegeben und erreichen das Portal nicht. Die genannten Daten werden für die Zahlungsabwicklung, die Erkennung und Begrenzung automatisierter Kartentests und die Nachvollziehbarkeit von Transaktionen verarbeitet. Die jeweils zutreffende Rechtsgrundlage und die Aufbewahrung ergeben sich je nach Datenkategorie aus der geltenden Datenschutz- und Aufbewahrungsrichtlinie sowie den einschlägigen rechtlichen, steuerlichen und abrechnungsbezogenen Pflichten."
 msgstr "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vollständigen Zahlungsdatensatz des Anbieters. Kartendaten werden ausschließlich auf der Seite von Mollie eingegeben und erreichen das Portal nicht. Die genannten Daten werden für die Zahlungsabwicklung, die Erkennung und Begrenzung automatisierter Kartentests und die Nachvollziehbarkeit von Transaktionen verarbeitet. Die jeweils zutreffende Rechtsgrundlage und die Aufbewahrung ergeben sich je nach Datenkategorie aus der geltenden Datenschutz- und Aufbewahrungsrichtlinie sowie den einschlägigen rechtlichen, steuerlichen und abrechnungsbezogenen Pflichten."
 
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
 msgstr "Im Verzeichnis „Nutzungseinlagen\" muss der Betriebsanteil höchstens 50 % liegen"
 
@@ -6913,6 +6999,18 @@ msgstr "Instanzen"
 msgid "Intern"
 msgstr "Intern"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Interne Ausgabe"
+msgstr "Interne Ausgabe"
+
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+msgid "Interne Ausgabe erstellen"
+msgstr "Interne Ausgabe erstellen"
+
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+msgid "Interne Ausgabe speichern"
+msgstr "Interne Ausgabe speichern"
+
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "IPTC Metadaten"
 msgstr "IPTC Metadaten"
@@ -6984,8 +7082,12 @@ msgid "Jahr {year} übernommen: {created} {assetWord} ergänzt."
 msgstr "Jahr {year} übernommen: {created} {assetWord} ergänzt."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung"
-msgstr "Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung"
+msgid "Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung"
+msgstr "Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+#~ msgid "Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung"
+#~ msgstr "Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Jahr übernehmen"
@@ -6996,7 +7098,7 @@ msgstr "Jahr übernehmen"
 #~ msgstr "Jahr zwischen 2024 und 2026 wählen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ManagementModelsView.tsx
 #: src/ui/ModelProfileAccessView.tsx
 #: src/ui/ModelRegistrationView.tsx
@@ -8352,8 +8454,12 @@ msgstr "Mit einem Betriebsanteil unter 50 % wechselt das Gut in das Verzeichnis 
 #~ msgstr "Mit einem Betriebsanteil von höchstens 50 % wechselt das Gut in das Verzeichnis „Nutzungseinlagen\"."
 
 #: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
-msgid "Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss."
-msgstr "Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss."
+#~ msgid "Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss."
+#~ msgstr "Mit einem Eigenbeleg dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Der Eigenbeleg gilt als Beleg und zählt für den Monatsabschluss."
+
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+msgid "Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss."
+msgstr "Mit einer internen Ausgabe dokumentieren Sie eine Ausgabe, für die keine externe Rechnung vorliegt. Die interne Ausgabe gilt als Beleg und zählt für den Monatsabschluss."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Mitfahrer"
@@ -9021,6 +9127,10 @@ msgstr "Noch keine Arten in dieser Richtung."
 msgid "Noch keine Ausgaben erfasst."
 msgstr "Noch keine Ausgaben erfasst."
 
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Noch keine Belege der Nutzungseinlage erfasst."
+msgstr "Noch keine Belege der Nutzungseinlage erfasst."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch."
 msgstr "Noch keine Belege hinterlegt. Laden Sie unten die erste Datei hoch."
@@ -9077,8 +9187,8 @@ msgid "Noch keine Downloads aufgezeichnet."
 msgstr "Noch keine Downloads aufgezeichnet."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Noch keine Eigenbelege erfasst."
-msgstr "Noch keine Eigenbelege erfasst."
+#~ msgid "Noch keine Eigenbelege erfasst."
+#~ msgstr "Noch keine Eigenbelege erfasst."
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Noch keine Einladungen"
@@ -9182,9 +9292,13 @@ msgstr "Nummerierte Liste"
 msgid "Nur andere Gewinne"
 msgstr "Nur andere Gewinne"
 
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
+msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
+
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-msgid "Nur Ansicht. Der Eigenbeleg dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
-msgstr "Nur Ansicht. Der Eigenbeleg dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgid "Nur Ansicht. Der Eigenbeleg dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgstr "Nur Ansicht. Der Eigenbeleg dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Nur Betrieb"
@@ -9282,7 +9396,7 @@ msgstr "Nutzerrechte gespeichert."
 msgid "Nutzung"
 msgstr "Nutzung"
 
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Nutzungsdauer"
 msgstr "Nutzungsdauer"
 
@@ -9322,16 +9436,24 @@ msgid "Nutzungseinlagen"
 msgstr "Nutzungseinlagen"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
-msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
-msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzungseinlage für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzungseinlage für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#~ msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
+#~ msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
 #~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
-msgstr "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+msgstr "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Nutzungsrechte"
@@ -9497,7 +9619,7 @@ msgstr "Optional"
 msgid "Optional: Ihre eigene Referenz neben der Belegnummer."
 msgstr "Optional: Ihre eigene Referenz neben der Belegnummer."
 
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 msgstr "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 
@@ -9751,6 +9873,10 @@ msgstr "PayPal"
 msgid "PDF auswählen"
 msgstr "PDF auswählen"
 
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+msgid "PDF der internen Ausgabe herunterladen"
+msgstr "PDF der internen Ausgabe herunterladen"
+
 #: src/ui/management/ManagementManualInvoiceView.tsx
 msgid "PDF Generieren"
 msgstr "PDF Generieren"
@@ -9969,14 +10095,14 @@ msgstr "Privat erzwingen (Nur mit Link / Passwort)"
 #~ msgstr "Privat: Der Anteil ist fest 0 %; ein Pflichtfeld entfällt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Privatanteil"
 msgstr "Privatanteil"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Privatanteil: {privateShare} %"
 msgstr "Privatanteil: {privateShare} %"
 
@@ -10614,13 +10740,13 @@ msgstr "Schliessen"
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -11424,14 +11550,14 @@ msgstr "Tabelle horizontal scrollen, um alle Aktionen zu sehen."
 msgid "Tabelle löschen"
 msgstr "Tabelle löschen"
 
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Tag"
 msgstr "Tag"
 
-#: src/ui/management/ea/EaMonthEigenbelegDialog.tsx
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Tag zwischen 1 und 31 angeben"
 msgstr "Tag zwischen 1 und 31 angeben"
 
@@ -11582,14 +11708,18 @@ msgstr "Textbaustein löschen?"
 msgid "Textbausteine"
 msgstr "Textbausteine"
 
-#: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
-#: src/ui/management/ea/EaEigenbelegDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Theoretische AfA"
 msgstr "Theoretische AfA"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Eigenbeleg {eigenbelegAmountText}"
-msgstr "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Eigenbeleg {eigenbelegAmountText}"
+msgid "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Beleg der Nutzungseinlage {nutzungseinlageBelegAmountText}"
+msgstr "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Beleg der Nutzungseinlage {nutzungseinlageBelegAmountText}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Eigenbeleg {eigenbelegAmountText}"
+#~ msgstr "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Eigenbeleg {eigenbelegAmountText}"
 
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Thumb"
@@ -12380,6 +12510,10 @@ msgstr "Vorschau berechnen"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Vorschau der Anteilsänderung — noch nicht gespeichert"
 msgstr "Vorschau der Anteilsänderung — noch nicht gespeichert"
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+msgid "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
+msgstr "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
 
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Vorschau: {name}"

@@ -7,13 +7,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 /**
  * Portal #57 / D-89: eine Anlagegruppe ist eine Abrechnungseinheit. Der Test
  * legt zwei getrennt gekaufte Güter per API an, erstellt eine private Gruppe
- * über die UI, ordnet beide Güter zu und prüft den einen Eigenbeleg je Jahr.
+ * über die UI, ordnet beide Güter zu und prüft den einen Beleg der Nutzungseinlage je Jahr.
  * Alle Locators sind auf <main> und den Panel-testid gescopt (D-10). E2E läuft
  * hostbedingt ausschließlich in CI (RAM-Policy).
  *
  * Flaky-Dokumentation (AGENTS.md, E2E workflow 4):
  * `frontend/tests/e2e/admin/ea/ea-asset-groups.spec.ts` — "private Gruppe
- * bündelt zwei Güter zu einem Eigenbeleg je Jahr": Der create-Handler in
+ * bündelt zwei Güter zu einem Beleg der Nutzungseinlage je Jahr": Der create-Handler in
  * `EaAssetGroupsPanel.tsx` ist asynchron (POST + `revalidateEa()`), `click()`
  * wartet jedoch nicht auf den DB-Commit. Der direkte API-GET konnte die Gruppe
  * daher noch nicht sehen und `expect(group).toBeDefined()` schlug fehl.
@@ -66,7 +66,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         return (await response.json() as { asset: { id: number } }).asset;
     }
 
-    test('private Gruppe bündelt zwei Güter zu einem Eigenbeleg je Jahr', { tag: ['@feature:ea-asset-groups'] }, async ({ page }) => {
+    test('private Gruppe bündelt zwei Güter zu einem Beleg der Nutzungseinlage je Jahr', { tag: ['@feature:ea-asset-groups'] }, async ({ page }) => {
         const headers = await login(page);
         const suffix = Date.now();
         const lens = await createAsset(page, headers, `Objektiv-${suffix}`, 240000);
@@ -108,21 +108,21 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         }
 
         await expect(card.getByText('2 Anlagegüter', { exact: true })).toBeVisible();
-        await expect(card.getByText(/Eigenbeleg EBG-/).first()).toBeVisible();
+        await expect(card.getByText(/Beleg der Nutzungseinlage EBG-/).first()).toBeVisible();
 
         const after = await page.request.get('/api/management/ea/asset-groups', { headers });
         const afterBody = await after.json() as {
             groups: Array<{
                 id: number;
                 asset_ids: number[];
-                years: Array<{ year: number; eigenbeleg_cents: number; usage_percent: number }>;
+                years: Array<{ year: number; nutzungseinlage_beleg_cents: number; usage_percent: number }>;
             }>;
         };
         const updated = afterBody.groups.find((entry) => entry.id === group?.id);
         expect(updated?.asset_ids.sort()).toEqual([lens.id, hood.id].sort());
         // (240000/3 + 60000/3) × 30 % = 30000 ct je Jahr, drei Jahre (2024–2026).
         expect(updated?.years).toHaveLength(3);
-        expect(updated?.years.every((row) => row.eigenbeleg_cents === 30000)).toBe(true);
+        expect(updated?.years.every((row) => row.nutzungseinlage_beleg_cents === 30000)).toBe(true);
         expect(updated?.years.every((row) => row.usage_percent === 30)).toBe(true);
     });
 

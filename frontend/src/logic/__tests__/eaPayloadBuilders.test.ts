@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiMutate, apiUpload, fetcher } from '../../api';
 import {
     calculateEaIncomeTax,
-    eaPdfEigenbelegUrl,
+    eaInterneAusgabePdfUrl,
     fetchEaComparison,
     importEaEntries,
     uploadEaDocument,
@@ -102,11 +102,11 @@ describe('fetchEaComparison (#240)', () => {
     });
 });
 
-describe('eaPdfEigenbelegUrl (#240)', () => {
+describe('eaInterneAusgabePdfUrl (#240)', () => {
     it('encodes umlauts and ampersands via URLSearchParams', () => {
-        const url = eaPdfEigenbelegUrl(2026, 5, 'Büromaterial & Porto für Ärzte', -1234);
+        const url = eaInterneAusgabePdfUrl(2026, 5, 'Büromaterial & Porto für Ärzte', -1234);
 
-        expect(url.startsWith('/api/management/ea/pdf/eigenbeleg?')).toBe(true);
+        expect(url.startsWith('/api/management/ea/pdf/interne-ausgabe?')).toBe(true);
         const query = new URLSearchParams(url.slice(url.indexOf('?') + 1));
         expect(query.get('year')).toBe('2026');
         expect(query.get('month')).toBe('5');

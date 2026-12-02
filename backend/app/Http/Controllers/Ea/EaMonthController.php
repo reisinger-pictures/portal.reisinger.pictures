@@ -353,7 +353,7 @@ class EaMonthController extends Controller
 
             return response()->json([
                 'message' => sprintf(
-                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Abschluss.',
+                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Abschluss.',
                     $month,
                     $year,
                     $count,

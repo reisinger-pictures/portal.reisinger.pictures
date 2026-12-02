@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Eine Gruppe bündelt mehrere wirtschaftlich zusammengehörige Anlagegüter.
  * Der Betriebsanteil liegt am Gruppenstamm und gilt für alle Mitglieder; die
- * Gruppe erzeugt EINE Entnahme (betrieblich) bzw. EINEN Eigenbeleg je Jahr
+ * Gruppe erzeugt EINE Entnahme (betrieblich) bzw. EINEN Beleg der Nutzungseinlage je Jahr
  * (privat) über die Summe der Anschaffungskosten. Belege bleiben an den
  * einzelnen Gütern — die Gruppe ist keine Belegeinheit.
  */

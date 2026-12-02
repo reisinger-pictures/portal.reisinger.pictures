@@ -17,14 +17,14 @@ use ReflectionMethod;
 
 /**
  * EAR · PDF-Endpunkte: PDF-Magic-Bytes, deutsche Beschriftungen und
- * Brand-Trennung (Monatsbericht, Eigenbeleg, Anlagenverzeichnis).
+ * Brand-Trennung (Monatsbericht, Interne Ausgabe, Anlagenverzeichnis).
  */
 class EaPdfApiTest extends EaBookkeepingTestCase
 {
     public function test_pdf_endpoints_require_authentication(): void
     {
         $this->get('/api/management/ea/pdf/month?year=2026&month=5')->assertUnauthorized();
-        $this->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=5&description=x&amount_cents=100')->assertUnauthorized();
+        $this->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=5&description=x&amount_cents=100')->assertUnauthorized();
         $this->get('/api/management/ea/pdf/assets?year=2026')->assertUnauthorized();
     }
 
@@ -171,12 +171,12 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertSame(900, $annualTravelCents);
     }
 
-    public function test_eigenbeleg_pdf_shows_description_and_euro_amount(): void
+    public function test_interne_ausgabe_pdf_shows_description_and_euro_amount(): void
     {
         $token = $this->tokenFor();
 
         $response = $this->withHeaders($this->bearer($token))->get(
-            '/api/management/ea/pdf/eigenbeleg?year=2026&month=5&description=EIGENBELEG_MARKER_XYZ&amount_cents=12345',
+            '/api/management/ea/pdf/interne-ausgabe?year=2026&month=5&description=INTERNE_AUSGABE_MARKER_XYZ&amount_cents=12345',
         );
 
         $response->assertOk();
@@ -184,9 +184,9 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $bytes = (string) $response->getContent();
         $this->assertStringStartsWith('%PDF', $bytes);
         $text = $this->pdfText($bytes);
-        $this->assertStringContainsString('Eigenbeleg', $text);
+        $this->assertStringContainsString('Interne Ausgabe', $text);
         $this->assertStringContainsString('Beschreibung', $text);
-        $this->assertStringContainsString('EIGENBELEG_MARKER_XYZ', $text);
+        $this->assertStringContainsString('INTERNE_AUSGABE_MARKER_XYZ', $text);
         $this->assertStringContainsString('123,45', $text);
     }
 
@@ -358,10 +358,10 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $monthly = $this->withHeaders($headers)->get('/api/management/ea/pdf/month?year=2026&month=1')->assertOk();
         $this->assertStringStartsWith('attachment; filename="Monatsbericht-2026-01.pdf"', (string) $monthly->headers->get('Content-Disposition'));
 
-        $eigenbeleg = $this->withHeaders($headers)
-            ->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=1&description=x&amount_cents=1')
+        $interne_ausgabe = $this->withHeaders($headers)
+            ->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=1&description=x&amount_cents=1')
             ->assertOk();
-        $this->assertStringStartsWith('inline; filename="Eigenbeleg-2026-01.pdf"', (string) $eigenbeleg->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('inline; filename="Eigenbeleg-2026-01.pdf"', (string) $interne_ausgabe->headers->get('Content-Disposition'));
 
         foreach ([
             '/api/management/ea/pdf/assets?year=2026',
@@ -400,9 +400,9 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             ->assertUnprocessable()->assertJsonValidationErrors('year');
         $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2023')
             ->assertUnprocessable()->assertJsonValidationErrors('year');
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=13&description=x&amount_cents=1')
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=13&description=x&amount_cents=1')
             ->assertUnprocessable()->assertJsonValidationErrors('month');
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/eigenbeleg?year=2026&month=5&amount_cents=1')
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=5&amount_cents=1')
             ->assertUnprocessable()->assertJsonValidationErrors('description');
     }
 
@@ -420,7 +420,7 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             'month' => ['/api/management/ea/pdf/month?year=2025&month=12'],
             'ausfuellhilfe' => ['/api/management/ea/pdf/ausfuellhilfe?year=2023'],
             'assets' => ['/api/management/ea/pdf/assets?year=2023'],
-            'eigenbeleg' => ['/api/management/ea/pdf/eigenbeleg?year=2026&month=13&description=x&amount_cents=1'],
+            'interne_ausgabe' => ['/api/management/ea/pdf/interne-ausgabe?year=2026&month=13&description=x&amount_cents=1'],
         ];
     }
 

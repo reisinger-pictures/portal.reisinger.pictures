@@ -149,7 +149,7 @@ class EaAssetKindApiTest extends EaBookkeepingTestCase
         $this->assertSame('linear', $asset['method']);
 
         $this->assertSame(0, DB::table('ea_asset_years')->where('ea_asset_id', $asset['id'])->count());
-        // Kein AfA-Plan heißt auch: kein Eigenbeleg, keine AfA-Buchung.
+        // Kein AfA-Plan heißt auch: kein Beleg der Nutzungseinlage, keine AfA-Buchung.
         $this->assertSame(0, DB::table('ea_asset_years')->where('ea_asset_id', $asset['id'])->count());
         $this->assertSame(0, DB::table('ea_entries')->where('receipt_no', 'AK-1')->count());
 

@@ -49,7 +49,7 @@ final class AssetPlausibilityTest extends TestCase
 
     /**
      * D-130: eine Nutzungseinlage endet bei 0 ct und speichert den Buchwert
-     * als `Kosten - kumulierter Eigenbeleg`. Der Vergleich gegen den linearen
+     * als `Kosten - kumulierter Beleg der Nutzungseinlage`. Der Vergleich gegen den linearen
      * Festplan würde hier zu Fehlalarmen führen.
      */
     public function test_d130_private_plan_ending_at_zero_produces_no_warning(): void

@@ -394,7 +394,7 @@ export default function EaAssetCreateDialog({
                             {scope === 'business' ? (
                                 <Trans>Neue betriebliche Anlagegüter erfassen. Degressive AfA ist nur für Neuware zulässig; gebrauchte Güter werden linear abgeschrieben.</Trans>
                             ) : (
-                                <Trans>Nutzungseinlagen werden immer linear abgeschrieben. Den Eigenbeleg für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand.</Trans>
+                                <Trans>Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzungseinlage für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand.</Trans>
                             )}
                         </p>
                     </div>

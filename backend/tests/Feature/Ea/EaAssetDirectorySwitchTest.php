@@ -32,13 +32,13 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             $this->assertSame('business', $year['scope']);
         }
         // D-131: bei 50 % im betrieblichen Verzeichnis gilt der betriebliche
-        // Festplan — kein D-130-Verbrauchsplan mit Eigenbelegen.
+        // Festplan — kein D-130-Verbrauchsplan mit Belegen der Nutzungseinlage.
         $businessYears = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $business->json('asset.id'))
             ->orderBy('year')->get();
         $this->assertCount(3, $businessYears);
         foreach ($businessYears as $year) {
-            $this->assertNull($year->eigenbeleg_cents);
-            $this->assertNull($year->eigenbeleg_no);
+            $this->assertNull($year->nutzungseinlage_beleg_cents);
+            $this->assertNull($year->nutzungseinlage_beleg_no);
         }
         $this->assertSame(1, (int) $businessYears->last()->book_value_cents);
 
@@ -54,7 +54,7 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             ->orderBy('year')->get();
         $this->assertCount(6, $privateYears);
         foreach ($privateYears as $year) {
-            $this->assertSame(40000, (int) $year->eigenbeleg_cents);
+            $this->assertSame(40000, (int) $year->nutzungseinlage_beleg_cents);
         }
         $this->assertSame(0, (int) $privateYears->last()->book_value_cents);
 
@@ -183,7 +183,7 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('receipt_no', $receiptNo)->count());
     }
 
-    public function test_switching_to_business_preserves_issued_eigenbeleg_numbers(): void
+    public function test_switching_to_business_preserves_issued_nutzungseinlage_beleg_numbers(): void
     {
         $token = $this->tokenFor();
         $asset = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
@@ -191,16 +191,16 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $assetId = (int) $asset['id'];
 
         $documented = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)
-            ->whereNotNull('eigenbeleg_no')
+            ->whereNotNull('nutzungseinlage_beleg_no')
             ->orderBy('year')
             ->firstOrFail();
         $before = $documented->toArray();
 
-        // Offene Jahre ohne ausgestellten Eigenbeleg werden beim Wechsel neu
+        // Offene Jahre ohne ausgestellten Beleg der Nutzungseinlage werden beim Wechsel neu
         // geplant; der gespeicherte Scope entscheidet über die Planart (D-131).
         EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)
             ->where('id', '!=', $documented->id)
-            ->update(['eigenbeleg_no' => null, 'eigenbeleg_created_at' => null]);
+            ->update(['nutzungseinlage_beleg_no' => null, 'nutzungseinlage_beleg_created_at' => null]);
 
         $response = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$assetId.'/switch-directory',
@@ -209,19 +209,57 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $response->assertOk()->assertJsonPath('asset.scope', 'business');
 
         $this->assertSame($before, EaAssetYear::findOrFail($before['id'])->toArray());
-        $this->assertSame((string) $before['eigenbeleg_no'], (string) EaAssetYear::findOrFail($before['id'])->eigenbeleg_no);
+        $this->assertSame((string) $before['nutzungseinlage_beleg_no'], (string) EaAssetYear::findOrFail($before['id'])->nutzungseinlage_beleg_no);
         $this->assertGreaterThan(0, EaAssetDocument::forCurrentBrand()->where('ea_asset_id', $assetId)->count());
 
         $replanned = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)
-            ->whereNull('eigenbeleg_no')->orderBy('year')->get();
+            ->whereNull('nutzungseinlage_beleg_no')->orderBy('year')->get();
         $this->assertGreaterThan(0, $replanned->count());
         foreach ($replanned as $year) {
             $this->assertSame('business', $year->scope);
-            $this->assertNull($year->eigenbeleg_cents);
+            $this->assertNull($year->nutzungseinlage_beleg_cents);
         }
         $years = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $assetId)->orderBy('year')->get();
         $this->assertCount(3, $years);
         $this->assertSame(1, (int) $years->last()->book_value_cents);
+    }
+
+    public function test_a_share_change_between_precheck_and_lock_is_rejected_with_409(): void
+    {
+        $token = $this->tokenFor();
+        $asset = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets',
+            $this->payload('SHIFT-RACE', 50, ['scope' => 'business']))->assertCreated()->json('asset');
+        $assetId = (int) $asset['id'];
+
+        // Der effektive Anteil wird erst unter dem Lock autoritativ gelesen:
+        // eine parallele 50 → 55-Änderung darf den Wechsel nicht passieren
+        // lassen. Der zweite `retrieved`-Treffer ist der gelockte Lesevorgang.
+        $retrievals = 0;
+        $listener = static function (EaAsset $model) use (&$retrievals): void {
+            if ($model->name !== 'SHIFT-RACE') {
+                return;
+            }
+            $retrievals++;
+            if ($retrievals === 2) {
+                $model->forceFill(['business_share' => 55])->save();
+                $model->business_share = 55;
+            }
+        };
+        EaAsset::retrieved($listener);
+
+        try {
+            $response = $this->withHeaders($this->bearer($token))->postJson(
+                '/api/management/ea/assets/'.$assetId.'/switch-directory',
+                ['reason' => 'Der Verzeichniswechsel soll trotz zwischenzeitlicher Anteilsänderung scheitern.'],
+            );
+        } finally {
+            EaAsset::getEventDispatcher()->forget('eloquent.retrieved: '.EaAsset::class, $listener);
+        }
+
+        $response->assertStatus(409);
+        $this->assertStringContainsString('zwischenzeitlich geändert', (string) $response->json('error'));
+        $this->assertSame('business', (string) EaAsset::findOrFail($assetId)->scope);
+        $this->assertSame(0, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
     }
 
     public function test_group_members_and_locked_months_are_rejected(): void

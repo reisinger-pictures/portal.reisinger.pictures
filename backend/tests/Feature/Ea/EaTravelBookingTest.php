@@ -17,7 +17,7 @@ use Mockery;
 use RuntimeException;
 
 /**
- * D-126 (#97): Speichern einer Reise erzeugt Eigenbelege und die zugehörigen
+ * D-126 (#97): Speichern einer Reise erzeugt Interne Ausgaben und die zugehörigen
  * Buchungen. Der Rechner bleibt Eingabehilfe; die Beträge kommen aus der
  * serverseitig berechneten Reisezeile.
  */
@@ -60,7 +60,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
             ->json();
     }
 
-    public function test_saving_a_trip_creates_exactly_one_booking_and_eigenbeleg(): void
+    public function test_saving_a_trip_creates_exactly_one_booking_and_interne_ausgabe(): void
     {
         $token = $this->tokenFor();
         $response = $this->store($token, $this->payload());
@@ -96,7 +96,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', [
             'subject_type' => 'ea_document',
             'subject_id' => $document['id'],
-            'action' => 'eigenbeleg_created',
+            'action' => 'interne_ausgabe_created',
         ]);
     }
 
@@ -200,7 +200,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $this->assertCount(1, $travelEntry);
     }
 
-    public function test_an_overnight_with_its_own_receipt_becomes_its_own_booking_and_eigenbeleg(): void
+    public function test_an_overnight_with_its_own_receipt_becomes_its_own_booking_and_interne_ausgabe(): void
     {
         $token = $this->tokenFor();
         $response = $this->store($token, $this->payload([
@@ -263,7 +263,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $this->assertNotEmpty($storagePaths);
         $disk = Storage::disk(BoundFileEncryption::DISK);
         foreach ($storagePaths as $path) {
-            $this->assertTrue($disk->exists($path), 'Eigenbeleg file is missing before delete: '.$path);
+            $this->assertTrue($disk->exists($path), 'Interne Ausgabe file is missing before delete: '.$path);
         }
 
         $this->withHeaders($this->bearer($token))
@@ -274,11 +274,11 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 0);
         $this->assertDatabaseCount('ea_documents', 0);
         foreach ($storagePaths as $path) {
-            $this->assertFalse($disk->exists($path), 'Eigenbeleg file survived the trip delete: '.$path);
+            $this->assertFalse($disk->exists($path), 'Interne Ausgabe file survived the trip delete: '.$path);
         }
     }
 
-    public function test_a_failed_store_after_the_eigenbeleg_write_leaves_no_rows_or_files(): void
+    public function test_a_failed_store_after_the_interne_ausgabe_write_leaves_no_rows_or_files(): void
     {
         $token = $this->tokenFor();
         $disk = Storage::disk(BoundFileEncryption::DISK);
@@ -287,7 +287,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $entryCreates = 0;
         $fileWrittenBeforeFailure = false;
 
-        // Zwei Buchungsteile: der erste schreibt seinen Eigenbeleg, der zweite
+        // Zwei Buchungsteile: der erste schreibt seinen Interne Ausgabe, der zweite
         // INSERT scheitert innerhalb der Transaktion. Damit trifft der Fehler
         // genau nach einem `BoundFileEncryption::store()` ein.
         EaEntry::creating(function () use (&$entryCreates, &$fileWrittenBeforeFailure, $disk): void {
@@ -298,7 +298,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
             $document = EaDocument::forCurrentBrand()->first();
             $fileWrittenBeforeFailure = $document !== null && $disk->exists($document->storage_path);
 
-            throw new RuntimeException('simulated persistence failure after the Eigenbeleg write');
+            throw new RuntimeException('simulated persistence failure after the Interne Ausgabe write');
         });
 
         $this->withoutExceptionHandling();
@@ -311,12 +311,12 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
                 ]));
             $this->fail('Expected the simulated persistence failure.');
         } catch (RuntimeException $exception) {
-            $this->assertSame('simulated persistence failure after the Eigenbeleg write', $exception->getMessage());
+            $this->assertSame('simulated persistence failure after the Interne Ausgabe write', $exception->getMessage());
         } finally {
             Event::forget('eloquent.creating: '.EaEntry::class);
         }
 
-        $this->assertTrue($fileWrittenBeforeFailure, 'The failure must occur after an Eigenbeleg file was written.');
+        $this->assertTrue($fileWrittenBeforeFailure, 'The failure must occur after an Interne Ausgabe file was written.');
         $this->assertDatabaseCount('ea_travel_trips', 0);
         $this->assertDatabaseCount('ea_entries', 0);
         $this->assertDatabaseCount('ea_documents', 0);
@@ -333,7 +333,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $disk = Storage::disk(BoundFileEncryption::DISK);
         $this->assertNotEmpty($storagePaths);
         foreach ($storagePaths as $path) {
-            $this->assertTrue($disk->exists($path), 'Eigenbeleg file is missing before delete: '.$path);
+            $this->assertTrue($disk->exists($path), 'Interne Ausgabe file is missing before delete: '.$path);
         }
 
         $failingDisk = Mockery::mock(Filesystem::class);

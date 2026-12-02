@@ -148,31 +148,31 @@ acht Kennzahlen und die Zahllast:
   (`EaAsset::isNutzungseinlage()`, bei genau 50 % der gespeicherte Scope) werden
   immer linear abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv.
   Degressiv wird bei genau 50 % ausdrücklich abgelehnt (D-130/D-93/D-131).
-- **D-130 (#287/#286, Owner 2026-12-02) — kumulierter Eigenbeleg:** eine
+- **D-130 (#287/#286, Owner 2026-12-02) — kumulierter Beleg der Nutzungseinlage:** eine
   Nutzungseinlage (`EaAsset::isNutzungseinlage()`: gespeicherter Scope
   `nutzungseinlage`, bei `null` aus dem effektiven Anteil abgeleitet; bei genau
   50 % ist der Scope maßgeblich, D-131) hat keine feste Zeilenzahl. Ein Gut mit
   50 % im betrieblichen Verzeichnis erhält dagegen den betrieblichen Festplan
-  mit 1-ct-Erinnerungswert und keine Eigenbelege. Die
+  mit 1-ct-Erinnerungswert und keine Belege der Nutzungseinlage. Die
   Nutzungsdauer bestimmt **nur die Höhe der Jahresrate**
   `linearAnnualCents(cost, life, month, year === 1)` = `Kosten / Nutzungsdauer`
-  (im Anschaffungsjahr ab Juli halbiert). Der Eigenbeleg des Jahres ist
+  (im Anschaffungsjahr ab Juli halbiert). Der Beleg der Nutzungseinlage des Jahres ist
   `Share::apply(Jahresrate, business_share_percent)`. `linearPlanUntilConsumed()`
-  läuft, bis die **kumulierten Eigenbelege die Anschaffungskosten erreichen** —
+  läuft, bis die **kumulierten Belege der Nutzungseinlage die Anschaffungskosten erreichen** —
   dynamisch `useful_life_years / business_share_percent` Jahre (50 % verdoppelt
   die Nutzungsdauer, 25 % vervierfacht sie; 100 % wäre ein Betriebsgut mit
   Festplan). Nur wenn die Jahresrate den offenen Rest überschreitet, wird der
-  Eigenbeleg gekappt und die dazugehörige theoretische AfA über
-  `depreciationForEigenbelegCents()` bestimmt; eine exakt passende Rate bleibt
-  ungekappt. Der Buchwert ist `max(Kosten − kumulierter Eigenbeleg, 0)` und
+  Beleg gekappt und die dazugehörige theoretische AfA über
+  `depreciationForNutzungseinlageBelegCents()` bestimmt; eine exakt passende Rate bleibt
+  ungekappt. Der Buchwert ist `max(Kosten − kumulierter Beleg der Nutzungseinlage, 0)` und
   endet bei **0 ct**, ohne Erinnerungscent. `residualCents()` wird hier nicht
-  verwendet. Bei Anteil ≤ 0 % gibt es keinen Eigenbeleg und der endliche
+  verwendet. Bei Anteil ≤ 0 % gibt es keinen Beleg der Nutzungseinlage und der endliche
   Festplan aus `linearPlan()` wird geliefert; die Fail-closed-Obergrenze
-  berechnet sich aus dem kaufmännisch gerundeten vollen Jahres-Eigenbeleg
-  (`Kosten / gerundeter Eigenbeleg je Jahr` plus Reserve), damit auch
+  berechnet sich aus dem kaufmännisch gerundeten vollen Jahres-Beleg der Nutzungseinlage
+  (`Kosten / gerundeter Beleg je Jahr` plus Reserve), damit auch
   Rundung und Halbjahresregel keinen gültigen Plan abschneiden.
   Für offene Pläne werden `firstYear` (1-basiert ab Anschaffung) und die Summe
-  der schon dokumentierten Eigenbelege als Opening übergeben. AV und Gebäude
+  der schon dokumentierten Belege der Nutzungseinlage als Opening übergeben. AV und Gebäude
   behalten unverändert ihre feste Laufzeit bzw. ihren Gebäudesatz mit dem
   1-ct-Erinnerungswert. Bereits gebuchte und 1-ct-Zeilen werden nicht
   umgeschrieben, gelöscht oder versteckt — die Regel gilt für neu erzeugte und
@@ -185,9 +185,9 @@ acht Kennzahlen und die Zahllast:
   `useful_life_years`; ihre theoretische Jahres-AfA ist die Summe der
   Mitgliederbeiträge `Kosten / Nutzungsdauer` (jeweils halbiert im
   Anschaffungsjahr des Mitglieds); Gebäude folgen dagegen ihrem festen
-  `buildingPlan()` mit 1-ct-Rest. Der Gruppen-Eigenbeleg ist diese Summe mal
+  `buildingPlan()` mit 1-ct-Rest. Der Gruppen-Beleg der Nutzungseinlage ist diese Summe mal
   Gruppenanteil; der Gruppenplan endet bei beweglichen Mitgliedern, wenn die
-  kumulierten Eigenbelege gleich der Summe der Mitgliederkosten sind (nur bei
+  kumulierten Belege der Nutzungseinlage gleich der Summe der Mitgliederkosten sind (nur bei
   Überschuss gekappt, Buchwert 0 ct). Ein Gebäude trägt nur in seinen Planjahren
   bei; eine Gruppe mit Gebäuden kann daher vor der Belegsumme enden und behält
   einen positiven Buchwert. Die individuellen Nutzungsdauern bleiben auf den
@@ -214,6 +214,26 @@ acht Kennzahlen und die Zahllast:
   weiterhin unzulässig (D-93/D-130). Die Jahresabschlussbuchung bucht
   ausschließlich die bereits im AfA-Plan enthaltenen `business_use_cents` und
   ist über `ea_asset_years.ea_entry_id` idempotent (P5.5).
+
+## Interne Belege: Bezeichner und Nummernkreise (D-131/#289)
+
+„Eigenbeleg" ist ein historischer Sammelbegriff. Der Rechenkern und die
+Schreibpfade unterscheiden drei Belege, die keine Buchung erzeugen oder nur
+ihre Zielverzeichnis-Wirkung entfalten:
+
+| Beleg | Technischer Name | UI-Begriff | Kreis / Format |
+|---|---|---|---|
+| Beleg der Nutzungseinlage | `nutzungseinlage_beleg_*` | Beleg der Nutzungseinlage | `ne` / `NE-<Jahr>-<NNN>` |
+| Monatliche Eigenausgabe | `interne_ausgabe` | Interne Ausgabe | `ia` / `IA-<Jahr>-<NNN>` |
+| Verzeichniswechsel-Beleg | `verzeichniswechsel_beleg` | Verzeichniswechsel-Beleg | `wechsel` / `WECHSEL-<Jahr>-<NNN>` |
+
+Bereits vergebene Nummern (`EB-…`, `EBG-…`) und die Bestandszeile `eb` in
+`ea_number_sequences` bleiben byte-identisch; neue Nummern werden nicht aus
+Altnummern abgeleitet und es gibt keine Kompatibilitätsschicht. Abgelegte
+PDF-Namen/-Pfade und gepinnte EUE-Texte bleiben unverändert. Die
+Spaltenumbenennung selbst ist in
+[`04-data-model.md`](04-data-model.md#schema-entscheidung-v089-bezeichner-der-internen-belege-d-131289)
+dokumentiert.
 
 ## Vorbehalt
 

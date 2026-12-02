@@ -9,7 +9,7 @@ import {
     bookEaAssetDepreciation,
     updateEaAsset,
     type EaAsset,
-    type EaEigenbeleg,
+    type EaNutzungseinlageBeleg,
     type EaPlanYear,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
@@ -24,29 +24,29 @@ const createSchema = () => z.object({
         t`Im Verzeichnis „Nutzungseinlagen" muss der Betriebsanteil höchstens 50 % liegen`),
 });
 
-type EigenbelegFormValues = z.infer<ReturnType<typeof createSchema>>;
+type NutzungseinlageBelegFormValues = z.infer<ReturnType<typeof createSchema>>;
 
-export interface EaEigenbelegDialogProps {
+export interface EaNutzungseinlageBelegDialogProps {
     asset: EaAsset;
     plan: EaPlanYear;
     onClose: () => void;
-    onCreated: (eigenbeleg: EaEigenbeleg) => void;
+    onCreated: (nutzungseinlageBeleg: EaNutzungseinlageBeleg) => void;
 }
 
 /**
- * #89 / D-85: guided Eigenbeleg flow for a Nutzungseinlage year. The voucher is
+ * #89 / D-85: guided Beleg der Nutzungseinlage flow for a Nutzungseinlage year. The voucher is
  * documentation only — no expense, no journal entry, no profit effect. The
  * backend generates it in the background; the dialog explains, prefills and
  * shows the resulting split before the user confirms.
  */
-export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: EaEigenbelegDialogProps) {
+export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onCreated }: EaNutzungseinlageBelegDialogProps) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const schema = createSchema();
     const currentShare = plan.usage_percent ?? asset.business_share;
     const theoreticalCents = plan.theoretical_depreciation_cents ?? plan.depreciation_cents;
-    const {register, control, handleSubmit, formState: {errors}} = useForm<EigenbelegFormValues>({
+    const {register, control, handleSubmit, formState: {errors}} = useForm<NutzungseinlageBelegFormValues>({
         resolver: zodResolver(schema),
         defaultValues: {share: String(currentShare)},
         mode: 'onTouched',
@@ -61,7 +61,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
     const planYear = plan.year;
     const usefulYears = asset.useful_life_years;
 
-    const submit = async (values: EigenbelegFormValues) => {
+    const submit = async (values: NutzungseinlageBelegFormValues) => {
         if (isSaving) return;
         setIsSaving(true);
         setSaveError(null);
@@ -84,14 +84,14 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                 });
             }
             const result = await bookEaAssetDepreciation(asset.id, plan.year);
-            if (!result.eigenbeleg) {
-                setSaveError(t`Der Eigenbeleg konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut.`);
+            if (!result.nutzungseinlage_beleg) {
+                setSaveError(t`Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut.`);
                 return;
             }
-            onCreated(result.eigenbeleg);
+            onCreated(result.nutzungseinlage_beleg);
             onClose();
         } catch {
-            setSaveError(t`Der Eigenbeleg konnte nicht erzeugt werden. Bitte erneut versuchen.`);
+            setSaveError(t`Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen.`);
         } finally {
             setIsSaving(false);
         }
@@ -99,11 +99,11 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-eigenbeleg-title"
-                 className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-eigenbeleg-dialog">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-nutzungseinlage-beleg-title"
+                 className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-nutzungseinlage-beleg-dialog">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <h2 id="ea-eigenbeleg-title" className="text-xl font-semibold"><Trans>Eigenbeleg erzeugen</Trans></h2>
+                        <h2 id="ea-nutzungseinlage-beleg-title" className="text-xl font-semibold"><Trans>Beleg der Nutzungseinlage erzeugen</Trans></h2>
                         <p className="text-sm opacity-70">
                             <Trans>{assetName} · Jahr {planYear}</Trans>
                         </p>
@@ -115,7 +115,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                 </div>
 
                 <p className="text-sm mt-4">
-                    <Trans>Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht.</Trans>
+                    <Trans>Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr.</Trans>
@@ -123,7 +123,7 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
 
                 <dl className="grid grid-cols-2 gap-2 mt-4 text-sm">
                     <dt className="opacity-70"><Trans>Theoretische AfA</Trans></dt>
-                    <dd className="text-right font-medium" data-testid="ea-eigenbeleg-theoretical">{cents(theoreticalCents)}</dd>
+                    <dd className="text-right font-medium" data-testid="ea-nutzungseinlage-beleg-theoretical">{cents(theoreticalCents)}</dd>
                     <dt className="opacity-70"><Trans>Nutzungsdauer</Trans></dt>
                     <dd className="text-right">{usefulYears} <Trans>Jahre</Trans></dd>
                 </dl>
@@ -135,14 +135,14 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                     {errors.share && <span className="text-error-strong text-xs mt-1">{errors.share.message}</span>}
                 </label>
 
-                <div className="grid grid-cols-2 gap-3 mt-3" data-testid="ea-eigenbeleg-preview">
+                <div className="grid grid-cols-2 gap-3 mt-3" data-testid="ea-nutzungseinlage-beleg-preview">
                     <div className="rounded-box bg-base-200 p-3">
                         <p className="text-xs opacity-70"><Trans>Betrieblicher Anteil</Trans></p>
-                        <p className="font-semibold" data-testid="ea-eigenbeleg-business">{cents(businessCents)}</p>
+                        <p className="font-semibold" data-testid="ea-nutzungseinlage-beleg-business">{cents(businessCents)}</p>
                     </div>
                     <div className="rounded-box bg-base-200 p-3">
                         <p className="text-xs opacity-70"><Trans>Privatanteil</Trans></p>
-                        <p className="font-semibold" data-testid="ea-eigenbeleg-private">{cents(privateCents)}</p>
+                        <p className="font-semibold" data-testid="ea-nutzungseinlage-beleg-private">{cents(privateCents)}</p>
                     </div>
                 </div>
 
@@ -153,8 +153,8 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                 <div className="flex justify-end gap-2 mt-6">
                     <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
-                        disabled={isSaving || !shareValid} data-testid="ea-eigenbeleg-confirm">
-                        <Trans>Eigenbeleg erzeugen</Trans>
+                        disabled={isSaving || !shareValid} data-testid="ea-nutzungseinlage-beleg-confirm">
+                        <Trans>Beleg der Nutzungseinlage erzeugen</Trans>
                     </button>
                 </div>
             </div>

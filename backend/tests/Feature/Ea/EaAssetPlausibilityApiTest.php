@@ -6,6 +6,7 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
+use App\Models\EaEntry;
 
 /** EUE-056/057: Plausibilitätshinweise bleiben nicht-blockierende Antwortfelder. */
 class EaAssetPlausibilityApiTest extends EaBookkeepingTestCase
@@ -25,6 +26,32 @@ class EaAssetPlausibilityApiTest extends EaBookkeepingTestCase
         $response->assertCreated();
 
         return (int) $response->json('asset.id');
+    }
+
+    public function test_a_legacy_null_scope_business_asset_keeps_the_eue_055_warning(): void
+    {
+        $token = $this->tokenFor();
+        $id = (int) $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Altbetrieb',
+            'invoice_no' => 'ALT-55',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2024-01-15',
+            'cost_cents' => 30000,
+            'useful_life_years' => 3,
+            'business_share' => 55,
+            'scope' => 'business',
+            'method' => 'linear',
+        ])->assertCreated()->json('asset.id');
+        EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->delete();
+        // Altzeilen ohne Scope werden aus dem effektiven Anteil abgeleitet;
+        // der Hinweis darf nicht am rohen Spaltenwert hängen bleiben.
+        EaAsset::forCurrentBrand()->whereKey($id)->update(['scope' => null]);
+
+        $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
+        $response->assertOk();
+        $asset = collect($response->json('assets'))->firstWhere('id', $id);
+
+        $this->assertContains('EUE-055', array_column($asset['warnings'], 'code'));
     }
 
     public function test_api_exposes_prior_year_plausibility_warnings(): void
@@ -47,7 +74,7 @@ class EaAssetPlausibilityApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('Restbuchwert 2025 fehlt.', implode(' ', array_column($asset['warnings'], 'text')));
     }
 
-    /** D-130: der Eigenbeleg-Plan einer Einlage ist kein Fehlalarm-Fall. */
+    /** D-130: der Plan des Belegs der Nutzungseinlage einer Einlage ist kein Fehlalarm-Fall. */
     public function test_a_private_plan_has_no_plausibility_warning(): void
     {
         $token = $this->tokenFor();

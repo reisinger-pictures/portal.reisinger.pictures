@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEaEigenbeleg } from '../../../../logic/useEa';
+import { createEaInterneAusgabe } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
-import EaMonthEigenbelegDialog from '../EaMonthEigenbelegDialog';
+import EaInterneAusgabeDialog from '../EaInterneAusgabeDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, createEaEigenbeleg: vi.fn()};
+    return {...actual, createEaInterneAusgabe: vi.fn()};
 });
 
 const onClose = vi.fn();
@@ -15,20 +15,20 @@ const onCreated = vi.fn();
 
 function renderDialog() {
     return renderWithProviders(
-        <EaMonthEigenbelegDialog year={2026} month={11} onClose={onClose} onCreated={onCreated}/>,
+        <EaInterneAusgabeDialog year={2026} month={11} onClose={onClose} onCreated={onCreated}/>,
     );
 }
 
-const saveButton = () => screen.getByRole('button', {name: 'Eigenbeleg speichern'});
+const saveButton = () => screen.getByRole('button', {name: 'Interne Ausgabe speichern'});
 
-describe('EaMonthEigenbelegDialog · Schließen-Konvention (#176)', () => {
+describe('EaInterneAusgabeDialog · Schließen-Konvention (#176)', () => {
     // #176: der Ausweg saß als beschrifteter „Schließen"-Knopf in der Fußzeile
     // und war damit der einzige Dialog mit anderer Position. Jetzt sitzt er
     // wie in allen EA-Dialogen als Icon in der Ecke — genau einmal.
     it('bietet genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
         const user = userEvent.setup();
         renderDialog();
-        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
 
         const dismissals = within(dialog).getAllByRole('button', {name: 'Schließen'});
         expect(dismissals).toHaveLength(1);
@@ -40,13 +40,13 @@ describe('EaMonthEigenbelegDialog · Schließen-Konvention (#176)', () => {
     });
 });
 
-describe('EaMonthEigenbelegDialog · interaktive Validierung (#175)', () => {
+describe('EaInterneAusgabeDialog · interaktive Validierung (#175)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(createEaEigenbeleg).mockResolvedValue({
+        vi.mocked(createEaInterneAusgabe).mockResolvedValue({
             entry: {id: 1},
             document: {id: 2},
-        } as unknown as Awaited<ReturnType<typeof createEaEigenbeleg>>);
+        } as unknown as Awaited<ReturnType<typeof createEaInterneAusgabe>>);
     });
 
     // #175: `disabled={isSaving}` ließ den Knopf auch bei leeren Pflichtfeldern
@@ -55,7 +55,7 @@ describe('EaMonthEigenbelegDialog · interaktive Validierung (#175)', () => {
     it('deaktiviert das Speichern, solange Betrag oder Beschreibung fehlen (#175)', async () => {
         const user = userEvent.setup();
         renderDialog();
-        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
         const description = within(dialog).getByLabelText('Beschreibung');
 
         expect(saveButton()).toBeDisabled();
@@ -73,13 +73,13 @@ describe('EaMonthEigenbelegDialog · interaktive Validierung (#175)', () => {
         await user.type(description, 'Parkgebühr Messe');
         expect(within(dialog).queryByText('Bitte eine Beschreibung angeben')).not.toBeInTheDocument();
         expect(saveButton()).toBeEnabled();
-        expect(createEaEigenbeleg).not.toHaveBeenCalled();
+        expect(createEaInterneAusgabe).not.toHaveBeenCalled();
     });
 
     it('deaktiviert das Speichern bei ungültigem Betrag und ungültigem Tag (#175)', async () => {
         const user = userEvent.setup();
         renderDialog();
-        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
 
         await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
         await user.type(within(dialog).getByLabelText('Betrag (€)'), '0');
@@ -94,16 +94,16 @@ describe('EaMonthEigenbelegDialog · interaktive Validierung (#175)', () => {
         expect(saveButton()).toBeDisabled();
     });
 
-    it('speichert einen vollständigen Eigenbeleg und meldet das Ergebnis (#175)', async () => {
+    it('speichert eine vollständige interne Ausgabe und meldet das Ergebnis (#175)', async () => {
         const user = userEvent.setup();
         renderDialog();
-        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
 
         await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
         await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
         await user.click(saveButton());
 
-        expect(createEaEigenbeleg).toHaveBeenCalledWith({
+        expect(createEaInterneAusgabe).toHaveBeenCalledWith({
             year: 2026,
             month: 11,
             day: new Date().getDate(),
@@ -112,21 +112,21 @@ describe('EaMonthEigenbelegDialog · interaktive Validierung (#175)', () => {
             business_share: 100,
         });
         expect(onCreated).toHaveBeenCalledTimes(1);
-        expect(within(dialog).getByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
+        expect(within(dialog).getByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
     });
 
     it('zeigt die Servermeldung als Rolle alert, wenn der Server ablehnt (#175)', async () => {
         const user = userEvent.setup();
-        vi.mocked(createEaEigenbeleg).mockRejectedValueOnce(new Error('422'));
+        vi.mocked(createEaInterneAusgabe).mockRejectedValueOnce(new Error('422'));
         renderDialog();
-        const dialog = screen.getByTestId('ea-month-eigenbeleg-dialog');
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
 
         await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
         await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
         await user.click(saveButton());
 
         expect(await within(dialog).findByRole('alert'))
-            .toHaveTextContent('Der Eigenbeleg konnte nicht erstellt werden.');
+            .toHaveTextContent('Die interne Ausgabe konnte nicht erstellt werden.');
         expect(onCreated).not.toHaveBeenCalled();
         expect(saveButton()).toBeEnabled();
     });

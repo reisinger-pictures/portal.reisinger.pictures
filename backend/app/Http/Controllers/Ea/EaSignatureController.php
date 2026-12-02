@@ -73,7 +73,7 @@ class EaSignatureController extends Controller
 
             return response()->json([
                 'message' => sprintf(
-                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor der Signatur.',
+                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor der Signatur.',
                     $month,
                     $year,
                     $count,

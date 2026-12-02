@@ -263,11 +263,11 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Review-Runde 2/F1: die Gruppen-Eigenbelege hängen an Nutzungsdauer und
+     * Review-Runde 2/F1: die Belege der Nutzungseinlage der Gruppe hängen an Nutzungsdauer und
      * Kaufdatum jedes Mitglieds. Eine reine Stamm-Korrektur an diesen Feldern
      * muss die Gruppe neu rechnen, sonst bleibt der alte Jahresbetrag stehen.
      */
-    public function test_member_life_and_purchase_date_changes_resync_group_eigenbelege(): void
+    public function test_member_life_and_purchase_date_changes_resync_group_nutzungseinlage_belege(): void
     {
         $this->travelTo('2026-03-01 09:00:00');
         $first = $this->createAsset('Gruppengut A', 100, '2024-01-15', 'LIFE-GRP-A', 240000);
@@ -280,9 +280,9 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         }
 
         $years = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get();
-        $this->assertSame(30000, (int) $years->first()->eigenbeleg_cents);
+        $this->assertSame(30000, (int) $years->first()->nutzungseinlage_beleg_cents);
 
-        // 240000/5 + 60000/3 = 68000 ct Abschreibung, davon 30 % Eigenbeleg.
+        // 240000/5 + 60000/3 = 68000 ct Abschreibung, davon 30 % Beleg der Nutzungseinlage.
         $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$first->id,
             $this->payload([
@@ -296,7 +296,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $years = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get();
         $this->assertSame(68000, (int) $years->first()->depreciation_cents);
-        $this->assertSame(20400, (int) $years->first()->eigenbeleg_cents);
+        $this->assertSame(20400, (int) $years->first()->nutzungseinlage_beleg_cents);
 
         // Ein späteres Kaufdatum verschiebt das erste Gruppenjahr.
         $this->withHeaders($this->bearer($this->token))->putJson(
@@ -311,7 +311,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         )->assertOk();
 
         // Erst wenn alle Mitglieder später gekauft wurden, beginnen die
-        // Gruppen-Eigenbelege 2025; das zweite Gut blieb bisher auf 2024.
+        // Belege der Nutzungseinlage der Gruppe 2025; das zweite Gut blieb bisher auf 2024.
         $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$second->id,
             $this->payload([

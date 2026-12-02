@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * EAR · Jahresplan eines Anlageguts (AfA, Restbuchwert, Privatnutzung).
  *
  * `scope` folgt dem Stamm; `carry_over_from_year` hält die Herkunft eines
- * fortgeführten Jahres. Die Eigenbeleg-Felder dokumentieren im privaten
+ * fortgeführten Jahres. Die Felder des Belegs der Nutzungseinlage dokumentieren im privaten
  * Verzeichnis die fiktive AfA zum Betriebsanteil — ohne Buchung (D-85).
  */
 class EaAssetYear extends Model
@@ -21,8 +21,8 @@ class EaAssetYear extends Model
         'brand', 'ea_asset_id', 'year', 'scope', 'carry_over_from_year', 'method',
         'depreciation_cents', 'book_value_cents', 'private_use_percent',
         'private_use_cents', 'business_use_cents', 'status', 'ea_entry_id', 'booked_at',
-        'eigenbeleg_no', 'theoretical_depreciation_cents', 'usage_percent',
-        'eigenbeleg_cents', 'eigenbeleg_created_at',
+        'nutzungseinlage_beleg_no', 'theoretical_depreciation_cents', 'usage_percent',
+        'nutzungseinlage_beleg_cents', 'nutzungseinlage_beleg_created_at',
     ];
 
     protected $casts = [
@@ -39,8 +39,8 @@ class EaAssetYear extends Model
         'booked_at' => 'datetime',
         'theoretical_depreciation_cents' => 'integer',
         'usage_percent' => 'integer',
-        'eigenbeleg_cents' => 'integer',
-        'eigenbeleg_created_at' => 'datetime',
+        'nutzungseinlage_beleg_cents' => 'integer',
+        'nutzungseinlage_beleg_created_at' => 'datetime',
     ];
 
     public function asset(): BelongsTo

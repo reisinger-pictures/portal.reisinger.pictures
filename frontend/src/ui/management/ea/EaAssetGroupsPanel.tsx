@@ -171,7 +171,7 @@ export default function EaAssetGroupsPanel() {
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Anlagegruppen</Trans></h2>
                 <p className="text-sm opacity-70">
-                    <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern.</Trans>
+                    <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-2">
                     <Trans>Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich.</Trans>
@@ -305,21 +305,21 @@ export default function EaAssetGroupsPanel() {
 
                                     {group.scope === 'nutzungseinlage' && (
                                         <div className="mt-3" data-testid={`ea-asset-group-years-${group.id}`}>
-                                            <h3 className="font-medium"><Trans>Eigenbelege der Gruppe</Trans></h3>
+                                            <h3 className="font-medium"><Trans>Belege der Nutzungseinlage der Gruppe</Trans></h3>
                                             {group.years.length === 0 ? (
-                                                <p className="text-sm opacity-70"><Trans>Noch keine Eigenbelege erfasst.</Trans></p>
+                                                <p className="text-sm opacity-70"><Trans>Noch keine Belege der Nutzungseinlage erfasst.</Trans></p>
                                             ) : (
                                                 <ul className="text-sm">
                                                     {group.years.map((year) => {
                                                         const yearValue = year.year;
-                                                        const eigenbelegNo = year.eigenbeleg_no ?? '—';
-                                                        const amount = year.eigenbeleg_cents === null
-                                                            ? '—' : cents(year.eigenbeleg_cents);
+                                                        const nutzungseinlageBelegNo = year.nutzungseinlage_beleg_no ?? '—';
+                                                        const amount = year.nutzungseinlage_beleg_cents === null
+                                                            ? '—' : cents(year.nutzungseinlage_beleg_cents);
                                                         const usage = year.usage_percent === null
                                                             ? '—' : `${year.usage_percent} %`;
                                                         return (
                                                             <li key={year.year}>
-                                                                <Trans>Jahr {yearValue}: Eigenbeleg {eigenbelegNo} · {amount} bei {usage} Nutzung</Trans>
+                                                                <Trans>Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung</Trans>
                                                             </li>
                                                         );
                                                     })}

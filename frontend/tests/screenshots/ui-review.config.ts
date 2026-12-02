@@ -152,13 +152,13 @@ export const uiReviewConfig: UiReviewConfig = {
             nav: [{kind: 'click', target: 'role=button[name="Rechnung vorbereiten"]', waitFor: 'role=dialog[name="Rechnung vorbereiten"]'}],
         },
         {
-            name: 'ea-eigenbeleg-dialog',
+            name: 'ea-interne-ausgabe-dialog',
             path: '/steuern',
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Guided Eigenbeleg dialog: date, description, amount, 5-%-step business share and live private share; creates the receipt in the background.',
-            nav: [{kind: 'click', target: 'role=button[name="+ Eigenbeleg"]', waitFor: 'role=dialog[name="Eigenbeleg erstellen"]'}],
+            note: 'Geführter Dialog für die interne Ausgabe: Datum, Beschreibung, Betrag, Betriebsanteil in 5-%-Schritten und live Privatanteil; erzeugt die Buchung im Hintergrund.',
+            nav: [{kind: 'click', target: 'role=button[name="+ Interne Ausgabe"]', waitFor: 'role=dialog[name="Interne Ausgabe erstellen"]'}],
         },
         {
             name: 'ea-anlagen',
@@ -166,7 +166,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; wide tables, guided create/edit/Eigenbeleg dialogs, GWG section and depreciation projection. The Anlagegruppen (Abrechnungseinheiten) panel is at the end of this tab (#218) — it has no own `bereich` and is therefore reviewed here.',
+            note: 'Official Anlagenverzeichnis plus the separate Private Güter directory; wide tables, guided create/edit/Nutzungseinlage-voucher dialogs, GWG section and depreciation projection. The Anlagegruppen (Abrechnungseinheiten) panel is at the end of this tab (#218) — it has no own `bereich` and is therefore reviewed here.',
         },
         {
             name: 'ea-anlage-dialog',

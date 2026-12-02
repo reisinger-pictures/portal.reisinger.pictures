@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * EAR · Gemeinsamer Anlagegut-Anlagepfad (Portal #57, #59).
  *
  * Der selbe Code erzeugt ein Gut über `/assets` und über den Beleg-Split:
- * AfA-Plan, automatische Entnahme und Eigenbelege entstehen genau wie beim
+ * AfA-Plan, automatische Entnahme und Belege der Nutzungseinlage entstehen genau wie beim
  * manuellen Anlegen. Eine Gruppe bucht weiterhin EINMAL für alle Mitglieder.
  * Alle Beträge sind ganze Cent.
  */
@@ -30,7 +30,7 @@ final class EaAssetCreationService
     private const CIRCLE = 'ang';
 
     public function __construct(
-        private readonly EaAssetEigenbelegService $eigenbelegService,
+        private readonly EaNutzungseinlageBelegService $nutzungseinlageBelegService,
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
         private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
@@ -76,7 +76,7 @@ final class EaAssetCreationService
     public function writePlan(EaAsset $asset, DepreciationCalculator $calculator, int $month, ?int $switchYear = null): void
     {
         // D-128: Grund und Boden hat keinen AfA-Plan — weder Jahreszeilen noch
-        // Eigenbelege. Die Entnahme bei Anschaffung bleibt unverändert.
+        // Belege der Nutzungseinlage. Die Entnahme bei Anschaffung bleibt unverändert.
         if ($asset->asset_kind === EaAsset::KIND_LAND) {
             return;
         }
@@ -87,11 +87,11 @@ final class EaAssetCreationService
         $effectiveShare = $asset->effectiveBusinessShare();
         // D-131/#289: bei genau 50 % entscheidet der gespeicherte Verzeichnis-
         // wert, nicht der Anteil. Nur Nutzungseinlagen laufen bis zum Verbrauch
-        // der kumulierten Eigenbelege.
+        // der kumulierten Belege der Nutzungseinlage.
         $istNutzungseinlage = $asset->isNutzungseinlage();
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
-        // #226: bereits vorhandene Zeilen (gebuchte Jahre, Eigenbelege) sind
+        // #226: bereits vorhandene Zeilen (gebuchte Jahre, Belege der Nutzungseinlage) sind
         // final. Der offene Plan schließt an die letzte vorhandene Zeile an,
         // statt sie umzuschreiben oder eine zweite Zeile gleiche Jahres zu
         // erzeugen.
@@ -108,14 +108,14 @@ final class EaAssetCreationService
             );
         } elseif ($istNutzungseinlage) {
             // D-130: nur Nutzungseinlagen laufen bis zum Verbrauch der
-            // kumulierten Eigenbelege. Der Jahresbetrag bleibt
-            // Kosten / Nutzungsdauer; bereits dokumentierte Eigenbelege zählen
+            // kumulierten Belege der Nutzungseinlage. Der Jahresbetrag bleibt
+            // Kosten / Nutzungsdauer; bereits dokumentierte Belege der Nutzungseinlage zählen
             // als Opening, damit vorhandene (gebuchte) Zeilen unverändert
             // bleiben und die Folgezeilen exakt beim Gesamtwert enden.
-            $openingEigenbeleg = 0;
+            $openingNutzungseinlageBeleg = 0;
             foreach ($preserved as $preservedYear) {
-                $openingEigenbeleg += $preservedYear->eigenbeleg_cents !== null
-                    ? (int) $preservedYear->eigenbeleg_cents
+                $openingNutzungseinlageBeleg += $preservedYear->nutzungseinlage_beleg_cents !== null
+                    ? (int) $preservedYear->nutzungseinlage_beleg_cents
                     : Share::apply((int) $preservedYear->depreciation_cents, $effectiveShare);
             }
             $plan = $calculator->linearPlanUntilConsumed(
@@ -124,7 +124,7 @@ final class EaAssetCreationService
                 $month,
                 $effectiveShare,
                 $lastPreserved === null ? 1 : (int) $lastPreserved->year - $purchaseYear + 2,
-                $openingEigenbeleg,
+                $openingNutzungseinlageBeleg,
             );
         } else {
             $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
@@ -157,22 +157,22 @@ final class EaAssetCreationService
                 'status' => 'planned',
             ];
 
-            // D-130: die gekappte Schlusszeile muss ihren Eigenbeleg und die
+            // D-130: die gekappte Schlusszeile muss ihren Beleg der Nutzungseinlage und die
             // dazugehörige theoretische AfA mitbringen, sonst rechnet
             // `createForYear()` sie auf die unverkappte Rate zurück.
             if ($istNutzungseinlage) {
                 $fields['usage_percent'] = $effectiveShare;
                 $fields['theoretical_depreciation_cents'] = $row['depreciation_cents'];
-                $fields['eigenbeleg_cents'] = $row['eigenbeleg_cents']
+                $fields['nutzungseinlage_beleg_cents'] = $row['nutzungseinlage_beleg_cents']
                     ?? Share::apply((int) $row['depreciation_cents'], $effectiveShare);
             }
 
             $yearRow = EaAssetYear::create($fields);
 
-            // D-85/EUE-055: im privaten Verzeichnis entsteht der Eigenbeleg
+            // D-85/EUE-055: im privaten Verzeichnis entsteht der Beleg der Nutzungseinlage
             // automatisch mit dem Plan — ohne Benutzeraktion und ohne Buchung.
             if ($asset->isNutzungseinlage() && $asset->ea_asset_group_id === null) {
-                $this->eigenbelegService->createForYear($asset, $yearRow);
+                $this->nutzungseinlageBelegService->createForYear($asset, $yearRow);
             }
         }
     }
@@ -216,13 +216,13 @@ final class EaAssetCreationService
      * D-93: ein Gruppenmitglied kann degressiv angelegt und später durch eine
      * Senkung des Gruppenanteils privat werden. Sein offener Plan wird dann
      * automatisch linear — ohne neuen Übergangs-Endpunkt. Gebuchte Jahre und
-     * Zeilen mit `ea_entry_id` bleiben final; Eigenbelegnummer und
+     * Zeilen mit `ea_entry_id` bleiben final; Nummer des Belegs der Nutzungseinlage und
      * Erstellungszeitpunkt bleiben stabil.
      *
      * #226: als Nutzungseinlage folgt der Plan dem Kostenverbrauch. Die
      * vorhandenen offenen Zeilen werden auf diesen Plan umgestellt; die
      * zusätzlichen Zeilen jenseits der Nutzungsdauer schreibt `writePlan()`
-     * an (überspringt vorhandene Jahre, Eigenbelege bleiben unangetastet).
+     * an (überspringt vorhandene Jahre, Belege der Nutzungseinlage bleiben unangetastet).
      *
      * @return int Anzahl der auf lineare AfA umgestellten Planzeilen
      */
@@ -231,7 +231,7 @@ final class EaAssetCreationService
         $effectiveShare = $asset->effectiveBusinessShare();
         // D-131/#289: bei genau 50 % entscheidet der gespeicherte Verzeichnis-
         // wert, nicht der Anteil. Nur Nutzungseinlagen laufen bis zum Verbrauch
-        // der kumulierten Eigenbelege.
+        // der kumulierten Belege der Nutzungseinlage.
         $istNutzungseinlage = $asset->isNutzungseinlage();
 
         if (! $istNutzungseinlage || $asset->method !== DepreciationCalculator::METHOD_DEGRESSIVE) {
@@ -244,7 +244,7 @@ final class EaAssetCreationService
         $month = (int) $asset->purchase_date->format('n');
         // Der Guard oben lässt nur Nutzungseinlagen durch; der feste Plan gilt
         // hier nie, weil D-93 sie nicht degressiv führt. Der Plan wird ab Jahr 1
-        // neu aufgebaut, daher gibt es keinen Opening-Eigenbeleg.
+        // neu aufgebaut, daher gibt es keinen Opening-Beleg der Nutzungseinlage.
         $plan = $calculator->linearPlanUntilConsumed($cost, $life, $month, $effectiveShare);
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
@@ -277,17 +277,17 @@ final class EaAssetCreationService
                 'business_use_cents' => $row['depreciation_cents'] - $privateCents,
             ];
 
-            // Nur vorhandene Eigenbelege aktualisieren; Nummer und Timestamp
+            // Nur vorhandene Belege der Nutzungseinlage aktualisieren; Nummer und Timestamp
             // bleiben unverändert, der Betrag folgt dem linearen Plan.
-            if ($year->eigenbeleg_no !== null || $year->eigenbeleg_created_at !== null) {
+            if ($year->nutzungseinlage_beleg_no !== null || $year->nutzungseinlage_beleg_created_at !== null) {
                 $usagePercent = $year->usage_percent === null
                     ? $effectiveShare
                     : (int) $year->usage_percent;
                 $fields['usage_percent'] = $usagePercent;
                 $fields['theoretical_depreciation_cents'] = $row['depreciation_cents'];
-                // D-130: die gekappte Schlusszeile liefert den Eigenbeleg aus
+                // D-130: die gekappte Schlusszeile liefert den Beleg der Nutzungseinlage aus
                 // dem Plan; neu berechnen würde die Kappung wieder aufheben.
-                $fields['eigenbeleg_cents'] = $row['eigenbeleg_cents']
+                $fields['nutzungseinlage_beleg_cents'] = $row['nutzungseinlage_beleg_cents']
                     ?? Share::apply($row['depreciation_cents'], $usagePercent);
             }
 
@@ -298,7 +298,7 @@ final class EaAssetCreationService
         // #226: der Kostenverbrauch-Plan reicht ggf. über die Nutzungsdauer
         // hinaus. Die fehlenden Folgejahre entstehen über denselben
         // Schreibpfad wie beim Anlegen — vorhandene Zeilen (inklusive
-        // Eigenbelege und Buchungen) werden dabei übersprungen.
+        // Belege der Nutzungseinlage und Buchungen) werden dabei übersprungen.
         $this->writePlan($asset->refresh(), $calculator, $month);
 
         // Die Anzeige folgt dem Plan: ein privates Gut ist nie degressiv.

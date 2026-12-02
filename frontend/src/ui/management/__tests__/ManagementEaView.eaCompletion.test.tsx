@@ -8,7 +8,7 @@ import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import { usePermissions, type Permissions } from '../../../logic/usePermissions';
 import {
-    createEaEigenbeleg,
+    createEaInterneAusgabe,
     saveEaSettings,
     useEaAnalytics,
     useEaIncomeTypeAnalytics,
@@ -75,7 +75,7 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         calculateEaVat: vi.fn(),
         calculateEaTravel: vi.fn(),
         calculateEaIncomeTax: vi.fn(),
-        createEaEigenbeleg: vi.fn(),
+        createEaInterneAusgabe: vi.fn(),
         importEaEntries: vi.fn(),
         saveEaSettings: vi.fn(),
     };
@@ -252,7 +252,7 @@ describe('ManagementEaView EAR completion UI', () => {
                 {
                     status: 422,
                     info: {
-                        message: 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                        message: 'Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Monatsbericht.',
                         error: 'Unvollständige Beleglage: 2 Beleg(e) ohne Dokument.',
                         missing_receipts: ['R-1', 'R-2'],
                         count: 2,
@@ -319,28 +319,28 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(screen.getByText('Monat nicht signiert')).toBeVisible();
     });
 
-    it('creates an Eigenbeleg from the month header dialog', async () => {
+    it('creates an Interne Ausgabe from the month header dialog', async () => {
         await withFakeDate('2026-05-10T12:00:00', async () => {
             mockHooks();
-            vi.mocked(createEaEigenbeleg).mockResolvedValue({
+            vi.mocked(createEaInterneAusgabe).mockResolvedValue({
                 entry: {
-                    id: 2, year: 2026, month: 5, day: 5, direction: 'expense', kind_type: 'Eigenbeleg',
+                    id: 2, year: 2026, month: 5, day: 5, direction: 'expense', kind_type: 'Interne Ausgabe',
                     e1a_code: null, business_share: 100, amount_cents: 1234, business_amount_cents: 1234,
                     vat_kind: null, payment_method: null, project: null, customer: null, receipt_no: null, note: null,
                 },
             });
             renderView();
 
-            await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-            const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+            await userEvent.click(screen.getByRole('button', {name: '+ Interne Ausgabe'}));
+            const dialog = screen.getByRole('dialog', {name: 'Interne Ausgabe erstellen'});
             const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
             await userEvent.clear(day);
             await userEvent.type(day, '5');
             await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
             await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '12.34');
-            await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+            await userEvent.click(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'}));
 
-            expect(createEaEigenbeleg).toHaveBeenCalledWith({
+            expect(createEaInterneAusgabe).toHaveBeenCalledWith({
                 year: 2026,
                 month: 5,
                 day: 5,
@@ -348,16 +348,16 @@ describe('ManagementEaView EAR completion UI', () => {
                 amount_cents: 1234,
                 business_share: 100,
             });
-            expect(await within(dialog).findByRole('link', {name: 'Eigenbeleg-PDF herunterladen'})).toBeVisible();
+            expect(await within(dialog).findByRole('link', {name: 'PDF der internen Ausgabe herunterladen'})).toBeVisible();
         });
     });
 
-    it('sends the optional own receipt number of the month Eigenbeleg (#172)', async () => {
+    it('sends the optional own receipt number of the month Interne Ausgabe (#172)', async () => {
         await withFakeDate('2026-05-10T12:00:00', async () => {
             mockHooks();
-            vi.mocked(createEaEigenbeleg).mockResolvedValue({
+            vi.mocked(createEaInterneAusgabe).mockResolvedValue({
                 entry: {
-                    id: 3, year: 2026, month: 5, day: 6, direction: 'expense', kind_type: 'Eigenbeleg',
+                    id: 3, year: 2026, month: 5, day: 6, direction: 'expense', kind_type: 'Interne Ausgabe',
                     e1a_code: null, business_share: 100, amount_cents: 2000, business_amount_cents: 2000,
                     vat_kind: null, payment_method: null, project: null, customer: null,
                     receipt_no: 'EB-2026-003', own_receipt_no: 'PAP-2026-6', note: null,
@@ -365,17 +365,17 @@ describe('ManagementEaView EAR completion UI', () => {
             });
             renderView();
 
-            await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-            const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+            await userEvent.click(screen.getByRole('button', {name: '+ Interne Ausgabe'}));
+            const dialog = screen.getByRole('dialog', {name: 'Interne Ausgabe erstellen'});
             const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
             await userEvent.clear(day);
             await userEvent.type(day, '6');
             await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
             await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '20');
             await userEvent.type(within(dialog).getByLabelText('Eigene Belegnummer'), 'PAP-2026-6');
-            await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+            await userEvent.click(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'}));
 
-            expect(createEaEigenbeleg).toHaveBeenCalledWith({
+            expect(createEaInterneAusgabe).toHaveBeenCalledWith({
                 year: 2026,
                 month: 5,
                 day: 6,
@@ -387,13 +387,13 @@ describe('ManagementEaView EAR completion UI', () => {
         });
     });
 
-    it('rejects an invalid Eigenbeleg with inline German errors and no API call', async () => {
+    it('rejects an invalid Interne Ausgabe with inline German errors and no API call', async () => {
         mockHooks();
         vi.clearAllMocks();
         renderView();
 
-        await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        await userEvent.click(screen.getByRole('button', {name: '+ Interne Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Interne Ausgabe erstellen'});
         const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
         await userEvent.clear(day);
         await userEvent.type(day, '32');
@@ -407,8 +407,8 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(within(dialog).getByText('Tag zwischen 1 und 31 angeben')).toBeVisible();
         expect(within(dialog).getByText('Bitte eine Beschreibung angeben')).toBeVisible();
         expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
-        expect(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'})).toBeDisabled();
-        expect(createEaEigenbeleg).not.toHaveBeenCalled();
+        expect(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'})).toBeDisabled();
+        expect(createEaInterneAusgabe).not.toHaveBeenCalled();
     });
 
     it('rejects a Betriebsanteil outside the 5-% steps', async () => {
@@ -416,26 +416,26 @@ describe('ManagementEaView EAR completion UI', () => {
         vi.clearAllMocks();
         renderView();
 
-        await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        await userEvent.click(screen.getByRole('button', {name: '+ Interne Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Interne Ausgabe erstellen'});
         const share = within(dialog).getByLabelText('Betriebsanteil (%)');
         await userEvent.clear(share);
         await userEvent.type(share, '7');
         await userEvent.type(within(dialog).getByLabelText('Beschreibung'), 'Porto');
         await userEvent.type(within(dialog).getByLabelText('Betrag (€)'), '5');
-        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'}));
 
         expect(within(dialog).getByText('Betriebsanteil in 5-%-Schritten von 0 bis 100 angeben')).toBeVisible();
-        expect(createEaEigenbeleg).not.toHaveBeenCalled();
+        expect(createEaInterneAusgabe).not.toHaveBeenCalled();
     });
 
-    it('rejects a zero-amount Eigenbeleg (backend requires min:1)', async () => {
+    it('rejects a zero-amount Interne Ausgabe (backend requires min:1)', async () => {
         mockHooks();
         vi.clearAllMocks();
         renderView();
 
-        await userEvent.click(screen.getByRole('button', {name: '+ Eigenbeleg'}));
-        const dialog = screen.getByRole('dialog', {name: 'Eigenbeleg erstellen'});
+        await userEvent.click(screen.getByRole('button', {name: '+ Interne Ausgabe'}));
+        const dialog = screen.getByRole('dialog', {name: 'Interne Ausgabe erstellen'});
         const day = within(dialog).getByLabelText('Tag', {selector: 'input[name="day"]'});
         await userEvent.clear(day);
         await userEvent.type(day, '5');
@@ -445,10 +445,10 @@ describe('ManagementEaView EAR completion UI', () => {
         const share = within(dialog).getByLabelText('Betriebsanteil (%)');
         await userEvent.clear(share);
         await userEvent.type(share, '0');
-        await userEvent.click(within(dialog).getByRole('button', {name: 'Eigenbeleg speichern'}));
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Interne Ausgabe speichern'}));
 
         expect(within(dialog).getByText('Bitte einen gültigen Betrag angeben')).toBeVisible();
-        expect(createEaEigenbeleg).not.toHaveBeenCalled();
+        expect(createEaInterneAusgabe).not.toHaveBeenCalled();
     });
 
     it('saves EAR settings from the Einstellungen tab', async () => {

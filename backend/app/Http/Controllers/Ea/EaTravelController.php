@@ -321,7 +321,7 @@ class EaTravelController extends Controller
                     'business_amount_cents' => $entry->business_amount_cents,
                     'receipt_no' => $entry->receipt_no,
                     'travel_trip_id' => $trip->id,
-                    'eigenbeleg' => true,
+                    'interne_ausgabe' => true,
                 ],
             ]);
         }
@@ -330,7 +330,7 @@ class EaTravelController extends Controller
             EaAuditLog::create([
                 'brand' => BrandRegistry::currentId(),
                 'user_id' => auth('api')->id(),
-                'action' => 'eigenbeleg_created',
+                'action' => 'interne_ausgabe_created',
                 'subject_type' => 'ea_document',
                 'subject_id' => $document->id,
                 'payload' => [
@@ -361,7 +361,7 @@ class EaTravelController extends Controller
         $trip = EaTravelTrip::forCurrentBrand()->findOrFail($id);
 
         // D-126: das Löschen der Reise entfernt die aus ihr erzeugten
-        // Buchungen und Eigenbelege mit; sonst blieben verwaiste Belege im
+        // Buchungen und Interne Ausgaben mit; sonst blieben verwaiste Belege im
         // Monat und die Vollständigkeitsprüfung würde sie weiterzählen.
         DB::transaction(function () use ($trip): void {
             $this->booking->removeForTrip($trip);

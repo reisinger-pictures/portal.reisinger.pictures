@@ -67,7 +67,7 @@ class EaDocumentController extends Controller
     ];
 
     /** @var list<string> */
-    private const CORRECTION_KINDS = ['monthly', 'eigenbeleg', 'assets', 'annual', 'berichtigung'];
+    private const CORRECTION_KINDS = ['monthly', 'interne_ausgabe', 'assets', 'annual', 'berichtigung'];
 
     private const SIGNED_MAX_KILOBYTES = 10240;
 
@@ -356,7 +356,7 @@ class EaDocumentController extends Controller
         $year = (int) $data['year'];
         $month = isset($data['month']) ? (int) $data['month'] : null;
 
-        if (in_array($kind, ['monthly', 'eigenbeleg', 'berichtigung'], true) && $month === null) {
+        if (in_array($kind, ['monthly', 'interne_ausgabe', 'berichtigung'], true) && $month === null) {
             abort(422, 'Für diesen Beleg ist ein Monat erforderlich.');
         }
 
@@ -378,7 +378,7 @@ class EaDocumentController extends Controller
 
                 return response()->json([
                     'message' => sprintf(
-                        'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch ein selbst erstellter Eigenbeleg zählt — vor dem Monatsbericht.',
+                        'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Monatsbericht.',
                         $month,
                         $year,
                         $count,
@@ -733,10 +733,10 @@ class EaDocumentController extends Controller
     ): string {
         return match ($kind) {
             'monthly' => $this->pdf->monthly($this->monthStatement($year, (int) $month)),
-            'eigenbeleg' => $this->pdf->eigenbeleg(
+            'interne_ausgabe' => $this->pdf->interneAusgabe(
                 $year,
                 (int) $month,
-                'Extern zu signierender Eigenbeleg',
+                'Extern zu signierende Interne Ausgabe',
                 0,
             ),
             'assets' => $this->pdf->assets($year, $this->assetRows()),
@@ -799,9 +799,11 @@ class EaDocumentController extends Controller
     }
 
     /**
-     * Die Dateinamen beschreiben das Dokument, nicht den Signaturweg. Der
-     * Eigenbeleg behält einen monatsbezogenen Namen, der sich vom Monatsbericht
-     * unterscheidet; die Alt-Namen bleiben nur in der Erkennung (D-124).
+     * Die Dateinamen beschreiben das Dokument, nicht den Signaturweg. Die
+     * interne Ausgabe behält einen monatsbezogenen Namen, der sich vom
+     * Monatsbericht unterscheidet; die Alt-Namen bleiben nur in der Erkennung
+     * (D-124). Der Name `Eigenbeleg-…` ist historisch (D-131): Bestandsbelege,
+     * Monatsvollständigkeit und Fingerabdruck-Prüfung hängen daran.
      */
     private function correctionFilename(string $kind, int $year, ?int $month): string
     {
@@ -811,7 +813,7 @@ class EaDocumentController extends Controller
             'monthly' => sprintf('Monatsbericht-%d-%s.pdf', $year, $mm),
             'annual' => sprintf('Jahresbericht-%d.pdf', $year),
             'assets' => sprintf('Anlagenverzeichnis-%d.pdf', $year),
-            'eigenbeleg' => sprintf('Eigenbeleg-%d-%s.pdf', $year, $mm),
+            'interne_ausgabe' => sprintf('Eigenbeleg-%d-%s.pdf', $year, $mm),
             'berichtigung' => sprintf('Berichtigung-%d-%s.pdf', $year, $mm),
         };
     }

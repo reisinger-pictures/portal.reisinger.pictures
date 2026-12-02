@@ -21,15 +21,15 @@ import {
     type EaAsset,
     type EaAssetDocument,
     type EaCreateAssetPayload,
-    type EaEigenbeleg,
+    type EaNutzungseinlageBeleg,
     type EaPlanYear,
     type EaShareSimulation,
 } from '../../../logic/useEa';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
-import EaEigenbelegDialog from './EaEigenbelegDialog';
-import EaEigenbelegDetailDialog from './EaEigenbelegDetailDialog';
+import EaNutzungseinlageBelegDialog from './EaNutzungseinlageBelegDialog';
+import EaNutzungseinlageBelegDetailDialog from './EaNutzungseinlageBelegDetailDialog';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -125,7 +125,7 @@ interface AssetActionsProps {
     reason: string;
     idPrefix: string;
     onBook: (plan: EaPlanYear) => void;
-    onCreateEigenbeleg: (plan: EaPlanYear) => void;
+    onCreateNutzungseinlageBeleg: (plan: EaPlanYear) => void;
     onEdit: () => void;
     onRemove: () => void;
     onStartSwitch: () => void;
@@ -161,7 +161,7 @@ function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?
  */
 function AssetActions({
     asset, plan, istNutzungseinlage, booked, busy, switching, reason, idPrefix,
-    onBook, onCreateEigenbeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
+    onBook, onCreateNutzungseinlageBeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
     onStartDirectorySwitch,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
@@ -188,12 +188,12 @@ function AssetActions({
                     <Trans>AfA buchen</Trans>
                 </button>
             )}
-            {istNutzungseinlage && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
+            {istNutzungseinlage && plan && !(plan.nutzungseinlage_beleg_no != null || plan.nutzungseinlage_beleg_created_at != null) && (
                 <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
-                    onClick={() => onCreateEigenbeleg(plan)}>
-                    <Trans>Eigenbeleg erzeugen</Trans>
+                    onClick={() => onCreateNutzungseinlageBeleg(plan)}>
+                    <Trans>Beleg der Nutzungseinlage erzeugen</Trans>
                 </button>
             )}
             <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
@@ -304,7 +304,7 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
 
 // EUE-055 fires for a business asset with a private share above 0 %: the
 // backend derives scope from the share (> 50 % is business since D-130), and
-// a Nutzungseinlage (≤ 50 %) documents with an Eigenbeleg instead of a booking.
+// a Nutzungseinlage (≤ 50 %) documents with an Beleg der Nutzungseinlage instead of a booking.
 // The hint is therefore scope-based, not a second share threshold.
 const withdrawalHint = (plan: EaPlanYear): boolean =>
     plan.private_use_percent > 0 && plan.private_use_percent < 100;
@@ -314,15 +314,15 @@ interface AssetStatusProps {
     plan: EaPlanYear | undefined;
     year: number;
     istNutzungseinlage: boolean;
-    onShowEigenbeleg: () => void;
-    onCreateEigenbeleg: (plan: EaPlanYear) => void;
+    onShowNutzungseinlageBeleg: () => void;
+    onCreateNutzungseinlageBeleg: (plan: EaPlanYear) => void;
 }
 
 /** #101: the status stays a short badge; the detail values live in the title. */
-function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, onCreateEigenbeleg }: AssetStatusProps) {
+function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinlageBeleg, onCreateNutzungseinlageBeleg }: AssetStatusProps) {
     const gap = shareGapReason(asset, year, hasBookedYear(asset));
     // #217: a missing year row, land and group membership are documented facts.
-    // Only an existing row with a missing Eigenbeleg is an open action.
+    // Only an existing row with a missing Beleg der Nutzungseinlage is an open action.
     const showPlanHint = plan === undefined || gap === 'land' || gap === 'group';
     // Ein gebuchtes Jahr erklärt nicht, warum das gewählte Jahr keine Zeile hat.
     const statusHint = plan === undefined && gap !== 'land' && gap !== 'group'
@@ -333,8 +333,8 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, 
     const remaining = Math.max(remainingCostCents(asset), 0);
     const remainingText = cents(remaining);
     const privateShareText = `${100 - asset.business_share} %`;
-    const eigenbelegNo = plan?.eigenbeleg_no ?? '';
-    const eigenbelegDone = plan?.eigenbeleg_no != null || plan?.eigenbeleg_created_at != null;
+    const nutzungseinlageBelegNo = plan?.nutzungseinlage_beleg_no ?? '';
+    const nutzungseinlageBelegDone = plan?.nutzungseinlage_beleg_no != null || plan?.nutzungseinlage_beleg_created_at != null;
     const switched = asset.switched_to_linear_at != null;
     const withdrawalTitle = t`Entnahme bei Anschaffung (EUE-055)`;
     // Lingui-Makros erlauben im Text nur einfache
@@ -343,15 +343,15 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, 
         ? cents(plan.theoretical_depreciation_cents)
         : (plan ? cents(plan.depreciation_cents) : '—');
     const usageText = plan?.usage_percent != null ? `${plan.usage_percent} %` : '—';
-    const eigenbelegAmountText = plan?.eigenbeleg_cents != null
-        ? cents(plan.eigenbeleg_cents) : '—';
-    const eigenbelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Eigenbeleg ${eigenbelegAmountText}`;
+    const nutzungseinlageBelegAmountText = plan?.nutzungseinlage_beleg_cents != null
+        ? cents(plan.nutzungseinlage_beleg_cents) : '—';
+    const nutzungseinlageBelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Beleg der Nutzungseinlage ${nutzungseinlageBelegAmountText}`;
     // #242: the complete number must be readable without hover. The badge wraps
     // inside the same capped width as the hints and grows vertically (`h-auto`),
     // so the 864 px table keeps its width budget and no value is clipped.
-    const eigenbelegBadgeLabel = t`Eigenbeleg ${eigenbelegNo}`;
-    const eigenbelegTitle = `${eigenbelegBadgeLabel} · ${eigenbelegDetail}`;
-    const eigenbelegOpenTitle = t`Eigenbeleg für ${year} erzeugen`;
+    const nutzungseinlageBelegBadgeLabel = t`Beleg der Nutzungseinlage ${nutzungseinlageBelegNo}`;
+    const nutzungseinlageBelegTitle = `${nutzungseinlageBelegBadgeLabel} · ${nutzungseinlageBelegDetail}`;
+    const nutzungseinlageBelegOpenTitle = t`Beleg der Nutzungseinlage für ${year} erzeugen`;
     const switchTitle = t`Der Wechsel zur linearen AfA ist dauerhaft.`;
 
     return (
@@ -373,24 +373,24 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, 
                     )}
                 </span>
             ) : istNutzungseinlage ? (
-                eigenbelegDone ? (
-                    // D-130: der Plan läuft bis zum Verbrauch der Eigenbelege;
+                nutzungseinlageBelegDone ? (
+                    // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage;
                     // die längere Nummer bleibt lesbar, aber die Pill darf den
                     // 864 px-Spaltenhaushalt nicht überschreiten (#101/#242).
                     <button type="button" className="badge badge-success h-auto w-16 max-w-20 break-words whitespace-normal text-left"
-                        title={eigenbelegTitle}
-                        onClick={onShowEigenbeleg}
+                        title={nutzungseinlageBelegTitle}
+                        onClick={onShowNutzungseinlageBeleg}
                         data-testid="ea-asset-status-badge">
-                        <Trans>Eigenbeleg {eigenbelegNo}</Trans>
+                        <Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>
                     </button>
                 ) : (
-                    // #245: an open Eigenbeleg is a reachable action, not dead text.
+                    // #245: an open Beleg der Nutzungseinlage is a reachable action, not dead text.
                     // Without a plan year #217 already shows the factual hint above.
                     <button type="button" className="badge badge-ghost badge-outline whitespace-nowrap"
-                        title={eigenbelegOpenTitle}
-                        onClick={() => { if (plan) onCreateEigenbeleg(plan); }}
+                        title={nutzungseinlageBelegOpenTitle}
+                        onClick={() => { if (plan) onCreateNutzungseinlageBeleg(plan); }}
                         data-testid="ea-asset-status-badge">
-                        <Trans>Eigenbeleg offen</Trans>
+                        <Trans>Beleg der Nutzungseinlage offen</Trans>
                     </button>
                 )
             ) : (
@@ -429,7 +429,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, 
 }
 
 /**
- * F12 (#201): the Eigenbeleg status badge keeps its numbers in the tooltip,
+ * F12 (#201): the Beleg der Nutzungseinlage status badge keeps its numbers in the tooltip,
  * while the „reine Dokumentation" sentence above the table scrolls out of
  * view. A compact badge beside the AfA value marks the effect permanently.
  * Only Nutzungseinlage assets are documentation-only; booked business AfA changes the
@@ -441,7 +441,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, 
  * title and the sentence above the table remain unchanged throughout.
  */
 function AfaDocumentationBadge({compactBelowLg = false}: {compactBelowLg?: boolean}) {
-    const title = t`Der Eigenbeleg ist reine Dokumentation und verändert den Gewinn nicht.`;
+    const title = t`Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht.`;
     return (
         <span className="badge badge-info badge-xs ml-1 whitespace-nowrap align-middle"
             title={title}
@@ -598,10 +598,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
     // A draft handed over from the other directory opens the create dialog
     // directly, so the entered values are not lost on the directory switch.
     const [isCreateOpen, setIsCreateOpen] = useState(prefill !== undefined);
-    const [eigenbelegTarget, setEigenbelegTarget] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
-    // Read-only Eigenbeleg detail with PDF preview; the form is only opened
+    const [nutzungseinlageBelegTarget, setNutzungseinlageBelegTarget] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
+    // Read-only Beleg der Nutzungseinlage detail with PDF preview; the form is only opened
     // through the explicit „Bearbeiten" action inside it.
-    const [eigenbelegDetail, setEigenbelegDetail] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
+    const [nutzungseinlageBelegDetail, setNutzungseinlageBelegDetail] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [batchShare, setBatchShare] = useState('100');
     const [isBatchBusy, setIsBatchBusy] = useState(false);
@@ -841,15 +841,15 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         }
     };
 
-    const eigenbelegCreated = (asset: EaAsset, plan: EaPlanYear, eigenbeleg: EaEigenbeleg) => {
-        const amount = eigenbeleg.eigenbeleg_cents === null ? '' : cents(eigenbeleg.eigenbeleg_cents);
-        const usage = eigenbeleg.usage_percent ?? 0;
+    const nutzungseinlageBelegCreated = (asset: EaAsset, plan: EaPlanYear, nutzungseinlageBeleg: EaNutzungseinlageBeleg) => {
+        const amount = nutzungseinlageBeleg.nutzungseinlage_beleg_cents === null ? '' : cents(nutzungseinlageBeleg.nutzungseinlage_beleg_cents);
+        const usage = nutzungseinlageBeleg.usage_percent ?? 0;
         const planYear = plan.year;
-        const number = eigenbeleg.eigenbeleg_no ?? '';
+        const number = nutzungseinlageBeleg.nutzungseinlage_beleg_no ?? '';
         const name = asset.name;
-        // D-85: ein Eigenbeleg ist reine Dokumentation — keine Buchung,
+        // D-85: ein Beleg der Nutzungseinlage ist reine Dokumentation — keine Buchung,
         // kein Aufwand, keine Auswirkung auf den Gewinn.
-        setMessage(t`Eigenbeleg ${number} für ${name} ${planYear} wurde erzeugt (${amount} bei ${usage} % Nutzung).`);
+        setMessage(t`Beleg der Nutzungseinlage ${number} für ${name} ${planYear} wurde erzeugt (${amount} bei ${usage} % Nutzung).`);
         void assets.mutate();
     };
 
@@ -1011,7 +1011,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     {scope === 'business' ? (
                         <Trans>Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft.</Trans>
                     ) : (
-                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
+                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
@@ -1210,10 +1210,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             </div>
                                             <div className="flex flex-wrap items-center gap-1" data-testid="ea-asset-status">
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
-                                                    onShowEigenbeleg={() => {
-                                                        if (plan) setEigenbelegDetail({asset, plan});
+                                                    onShowNutzungseinlageBeleg={() => {
+                                                        if (plan) setNutzungseinlageBelegDetail({asset, plan});
                                                     }}
-                                                    onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})} />
+                                                    onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})} />
                                             </div>
                                             <AssetActions
                                                 asset={asset}
@@ -1225,7 +1225,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 reason={reason}
                                                 idPrefix="card"
                                                 onBook={(target) => void bookAfA(asset, target)}
-                                                onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})}
+                                                onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})}
                                                 onEdit={() => setEditing(asset)}
                                                 onRemove={() => void remove(asset)}
                                                 onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
@@ -1300,7 +1300,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                         8 px Standard-Padding spart 8 px Breite. */}
                                     <th className="px-1"><Trans>Status</Trans></th>
                                     <th><Trans>Aktion</Trans></th>
-                                    <th><Trans>Belege</Trans></th>
+                                    {/* #101: wie Anteil und Status — `px-1` statt der
+                                        8 px Standard-Padding spart 8 px Breite. */}
+                                    <th className="px-1"><Trans>Belege</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1395,10 +1397,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             {/* #101: `px-1` wie im Header hält die Tabelle schmal genug. */}
                                             <td className="px-1" data-testid="ea-asset-status">
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
-                                                    onShowEigenbeleg={() => {
-                                                        if (plan) setEigenbelegDetail({asset, plan});
+                                                    onShowNutzungseinlageBeleg={() => {
+                                                        if (plan) setNutzungseinlageBelegDetail({asset, plan});
                                                     }}
-                                                    onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})} />
+                                                    onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})} />
                                             </td>
                                             <td>
                                                 <AssetActions
@@ -1411,7 +1413,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     reason={reason}
                                                     idPrefix="table"
                                                     onBook={(target) => void bookAfA(asset, target)}
-                                                    onCreateEigenbeleg={(target) => setEigenbelegTarget({asset, plan: target})}
+                                                    onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})}
                                                     onEdit={() => setEditing(asset)}
                                                     onRemove={() => void remove(asset)}
                                                     onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
@@ -1423,7 +1425,8 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     }}
                                                 />
                                             </td>
-                                            <td>
+                                            {/* #101: `px-1` wie im Header hält die Tabelle schmal genug. */}
+                                            <td className="px-1">
                                                 <AssetDocuments
                                                     asset={asset}
                                                     documents={documents.data?.documents ?? []}
@@ -1592,7 +1595,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                         onCreated={() => {
                             setIsCreateOpen(false);
                             setMessage(scope === 'nutzungseinlage'
-                                ? t`Das Anlagegut wurde angelegt. Den Eigenbeleg erzeugt das System im Hintergrund automatisch.`
+                                ? t`Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das System im Hintergrund automatisch.`
                                 : t`Das Anlagegut wurde angelegt.`);
                             void assets.mutate();
                         }}
@@ -1611,24 +1614,24 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     />
                 )}
 
-                {eigenbelegDetail && (
-                    <EaEigenbelegDetailDialog
-                        asset={eigenbelegDetail.asset}
-                        plan={eigenbelegDetail.plan}
-                        onClose={() => setEigenbelegDetail(null)}
+                {nutzungseinlageBelegDetail && (
+                    <EaNutzungseinlageBelegDetailDialog
+                        asset={nutzungseinlageBelegDetail.asset}
+                        plan={nutzungseinlageBelegDetail.plan}
+                        onClose={() => setNutzungseinlageBelegDetail(null)}
                         onEdit={() => {
-                            setEigenbelegTarget(eigenbelegDetail);
-                            setEigenbelegDetail(null);
+                            setNutzungseinlageBelegTarget(nutzungseinlageBelegDetail);
+                            setNutzungseinlageBelegDetail(null);
                         }}
                     />
                 )}
 
-                {eigenbelegTarget && (
-                    <EaEigenbelegDialog
-                        asset={eigenbelegTarget.asset}
-                        plan={eigenbelegTarget.plan}
-                        onClose={() => setEigenbelegTarget(null)}
-                        onCreated={(eigenbeleg) => eigenbelegCreated(eigenbelegTarget.asset, eigenbelegTarget.plan, eigenbeleg)}
+                {nutzungseinlageBelegTarget && (
+                    <EaNutzungseinlageBelegDialog
+                        asset={nutzungseinlageBelegTarget.asset}
+                        plan={nutzungseinlageBelegTarget.plan}
+                        onClose={() => setNutzungseinlageBelegTarget(null)}
+                        onCreated={(nutzungseinlageBeleg) => nutzungseinlageBelegCreated(nutzungseinlageBelegTarget.asset, nutzungseinlageBelegTarget.plan, nutzungseinlageBeleg)}
                     />
                 )}
             </div>

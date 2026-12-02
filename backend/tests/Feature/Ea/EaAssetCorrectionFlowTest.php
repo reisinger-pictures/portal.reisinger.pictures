@@ -8,7 +8,7 @@ use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
-use App\Services\Ea\EaAssetEigenbelegService;
+use App\Services\Ea\EaNutzungseinlageBelegService;
 
 /**
  * #82–#85: das private Verzeichnis bucht keine Entnahme, 0 % ist ein
@@ -26,7 +26,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->token = $this->tokenFor();
     }
 
-    public function test_a_private_asset_with_zero_share_creates_no_entnahme_but_an_eigenbeleg(): void
+    public function test_a_private_asset_with_zero_share_creates_no_entnahme_but_an_nutzungseinlage_beleg(): void
     {
         $response = $this->withHeaders($this->bearer($this->token))
             ->postJson('/api/management/ea/assets', $this->payload([
@@ -42,7 +42,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
 
         $asset = EaAsset::forCurrentBrand()->findOrFail($response->json('asset.id'));
 
-        // #82/#83: keine Einnahme, kein Monatszähler — nur der Eigenbeleg.
+        // #82/#83: keine Einnahme, kein Monatszähler — nur der Beleg der Nutzungseinlage.
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
 
         $years = EaAssetYear::forCurrentBrand()
@@ -55,10 +55,10 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             $this->assertSame('nutzungseinlage', $year->scope);
             $this->assertSame('linear', $year->method);
             $this->assertSame(100, (int) $year->private_use_percent);
-            $this->assertSame(0, (int) $year->eigenbeleg_cents);
-            $this->assertSame(Share::apply((int) $year->depreciation_cents, 0), (int) $year->eigenbeleg_cents);
-            $this->assertSame(sprintf('EB-%d-001', $year->year), $year->eigenbeleg_no);
-            $this->assertNotNull($year->eigenbeleg_created_at);
+            $this->assertSame(0, (int) $year->nutzungseinlage_beleg_cents);
+            $this->assertSame(Share::apply((int) $year->depreciation_cents, 0), (int) $year->nutzungseinlage_beleg_cents);
+            $this->assertSame(sprintf('NE-%d-001', $year->year), $year->nutzungseinlage_beleg_no);
+            $this->assertNotNull($year->nutzungseinlage_beleg_created_at);
         }
     }
 
@@ -128,12 +128,12 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
 
     /**
      * D-130 (Repro aus #217): Kauf 2022, 299,12 €, Nutzungsdauer 7 → 3,
-     * Betriebsanteil 0 %. Ohne Eigenbeleg gibt es keinen Verbrauch, auf den
+     * Betriebsanteil 0 %. Ohne Beleg der Nutzungseinlage gibt es keinen Verbrauch, auf den
      * der Plan laufen könnte: der endliche Festplan aus `linearPlan()` gilt.
      * Die bereits dokumentierten Jahre 2022–2025 bleiben unverändert; jenseits
      * der neuen Nutzungsdauer entstehen keine neuen Zeilen.
      */
-    public function test_changing_useful_life_keeps_documented_years_without_eigenbeleg(): void
+    public function test_changing_useful_life_keeps_documented_years_without_nutzungseinlage_beleg(): void
     {
         $asset = $this->createAsset([
             'name' => 'Repro 226',
@@ -156,9 +156,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
 
         // Im privaten Verzeichnis sind 2022–2025 bereits dokumentiert; diese
         // Jahre sind gebucht und dürfen nicht umgeschrieben werden.
-        $eigenbelegService = app(EaAssetEigenbelegService::class);
+        $nutzungseinlageBelegService = app(EaNutzungseinlageBelegService::class);
         foreach ($original->whereIn('year', [2022, 2023, 2024, 2025]) as $row) {
-            $eigenbelegService->createForYear($asset, $row);
+            $nutzungseinlageBelegService->createForYear($asset, $row);
         }
         $bookedBefore = $asset->years()->whereIn('year', [2022, 2023, 2024, 2025])
             ->orderBy('year')->get()->toArray();
@@ -186,8 +186,8 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         $this->assertSame([2022, 2023, 2024, 2025], $asset->years()->orderBy('year')
             ->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
         foreach ($asset->years()->orderBy('year')->get() as $row) {
-            $this->assertSame(0, (int) $row->eigenbeleg_cents);
-            $this->assertNotNull($row->eigenbeleg_created_at);
+            $this->assertSame(0, (int) $row->nutzungseinlage_beleg_cents);
+            $this->assertNotNull($row->nutzungseinlage_beleg_created_at);
         }
 
         $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
@@ -196,9 +196,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
 
     /**
      * D-130/#284: bei einem Betriebsanteil über 0 zählen
-     * die kumulierten Eigenbelege, nicht die Nutzungsdauer. Nach einer
+     * die kumulierten Belege der Nutzungseinlage, nicht die Nutzungsdauer. Nach einer
      * Verkürzung von 5 auf 3 Jahre bleiben dokumentierte Jahre byte-identisch;
-     * der offene Plan schließt am gespeicherten Eigenbeleg an und läuft bis
+     * der offene Plan schließt am gespeicherten Beleg der Nutzungseinlage an und läuft bis
      * zur Belegsumme weiter.
      */
     public function test_changing_useful_life_keeps_unconsumed_future_year_rows(): void
@@ -213,9 +213,9 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
         ]);
 
         $original = $asset->years()->orderBy('year')->get();
-        $eigenbelegService = app(EaAssetEigenbelegService::class);
+        $nutzungseinlageBelegService = app(EaNutzungseinlageBelegService::class);
         foreach ($original->whereIn('year', [2024, 2025]) as $row) {
-            $eigenbelegService->createForYear($asset, $row);
+            $nutzungseinlageBelegService->createForYear($asset, $row);
         }
         $documented = $asset->years()->whereIn('year', [2024, 2025])
             ->orderBy('year')->get()->toArray();
@@ -237,13 +237,13 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             ->orderBy('year')->get()->toArray());
 
         $years = $asset->years()->orderBy('year')->get();
-        $this->assertSame(30000, (int) $years->sum('eigenbeleg_cents'));
+        $this->assertSame(30000, (int) $years->sum('nutzungseinlage_beleg_cents'));
         $this->assertSame(0, (int) $years->last()->book_value_cents);
         // Die neue Jahresrate ist 30000/3 = 10000 ct; der Plan endet erst
         // nach zehn Jahren, nicht nach drei.
         $open = $years->where('year', '>=', 2026);
         $this->assertGreaterThan(0, $open->count());
-        $this->assertSame(3000, (int) $open->first()->eigenbeleg_cents);
+        $this->assertSame(3000, (int) $open->first()->nutzungseinlage_beleg_cents);
         $this->assertSame(10000, (int) $open->first()->depreciation_cents);
     }
 

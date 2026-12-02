@@ -37,7 +37,7 @@ final class EaAusfuellhilfeService
     /** @var array<string, array{code: string, text_de: string}> */
     private const DEVIATIONS = [
         'D-79' => ['code' => 'D-79', 'text_de' => '110,22 € statt 101,95 € (ODS-Defekt)'],
-        'D-85' => ['code' => 'D-85', 'text_de' => 'Private Eigenbelege ohne Buchung'],
+        'D-85' => ['code' => 'D-85', 'text_de' => 'Private Belege der Nutzungseinlage ohne Buchung'],
         'D-86' => ['code' => 'D-86', 'text_de' => 'Eine Reise = ein Beleg'],
         'D-89' => ['code' => 'D-89', 'text_de' => 'Gruppe = eine Abrechnung'],
         'D-90' => ['code' => 'D-90', 'text_de' => 'Positionen statt einzelner Belege'],
@@ -260,7 +260,7 @@ final class EaAusfuellhilfeService
                 continue;
             }
 
-            // D-85: das private Verzeichnis erzeugt nur einen Eigenbeleg,
+            // D-85: das private Verzeichnis erzeugt nur einen Beleg der Nutzungseinlage,
             // nie eine steuerliche Abschreibung.
             if (($row['scope'] ?? null) === 'nutzungseinlage') {
                 continue;

@@ -247,7 +247,7 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         );
 
         // Zwei Uploads (LOCK-DOC-1 und der Nachweis LOCK-TRIP-1) plus der bei
-        // D-126 beim Reise-Speichern erzeugte Eigenbeleg; die signierte
+        // D-126 beim Reise-Speichern erzeugte interne Ausgabe; die signierte
         // Monatsfassung (D-124) ist Testvorbedingung und zählt nicht.
         $this->assertSame(3, EaDocument::forCurrentBrand()
             ->where('original_name', 'not like', 'Berichtigung-monthly-%')

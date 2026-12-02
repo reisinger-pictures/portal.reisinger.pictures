@@ -109,11 +109,11 @@ class EaDocumentCorrectionTest extends EaBookkeepingTestCase
             'monthly' => 'Monatsbericht-2026-05.pdf',
             'annual' => 'Jahresbericht-2026.pdf',
             'assets' => 'Anlagenverzeichnis-2026.pdf',
-            'eigenbeleg' => 'Eigenbeleg-2026-05.pdf',
+            'interne_ausgabe' => 'Eigenbeleg-2026-05.pdf',
         ];
 
         foreach ($expected as $kind => $name) {
-            $month = in_array($kind, ['monthly', 'eigenbeleg'], true) ? 5 : null;
+            $month = in_array($kind, ['monthly', 'interne_ausgabe'], true) ? 5 : null;
 
             $this->createCorrection($token, $kind, 2026, $month)
                 ->assertCreated()

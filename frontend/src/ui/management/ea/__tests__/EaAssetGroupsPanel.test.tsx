@@ -248,7 +248,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(panel).getByRole('button', {name: 'Gruppe löschen'})).toBeEnabled();
     });
 
-    it('zeigt beide Scope-Badges und die Eigenbeleg-Jahre privater Gruppen', () => {
+    it('zeigt beide Scope-Badges und die Beleg der Nutzungseinlage-Jahre privater Gruppen', () => {
         setData([
             group({id: 1, name: 'Betriebsgruppe', business_share: 100, scope: 'business'}),
             group({
@@ -260,8 +260,8 @@ describe('EaAssetGroupsPanel (#57)', () => {
                 assets: [{id: 2, name: 'Privat-Notebook', invoice_no: 'R-2', cost_cents: 100000}],
                 years: [{
                     year: 2026,
-                    eigenbeleg_no: 'EB-2026-002',
-                    eigenbeleg_cents: 3000,
+                    nutzungseinlage_beleg_no: 'EB-2026-002',
+                    nutzungseinlage_beleg_cents: 3000,
                     usage_percent: 30,
                 }],
             }),

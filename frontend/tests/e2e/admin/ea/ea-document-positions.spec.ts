@@ -321,7 +321,7 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
                 assets: Array<{id: number; name: string; cost_cents: number}>;
                 asset_ids: number[];
                 document_ids?: number[];
-                years: Array<{year: number; eigenbeleg_cents: number | null; usage_percent: number | null}>;
+                years: Array<{year: number; nutzungseinlage_beleg_cents: number | null; usage_percent: number | null}>;
             }>;
         }).groups.find((entry) => entry.id === groupId);
         if (!matched) throw new Error(`group ${groupName} is missing from GET /api/management/ea/asset-groups`);
@@ -331,11 +331,11 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         expect(matched.asset_ids).toHaveLength(3);
         const ascending = (a: number, b: number): number => a - b;
         expect([...(matched.document_ids ?? [])].sort(ascending)).toEqual([docA.id, docB.id].sort(ascending));
-        // Private group (≤ 50 % share, D-130) bills one Eigenbeleg per supported year;
+        // Private group (≤ 50 % share, D-130) bills one Beleg der Nutzungseinlage per supported year;
         // the receipt is filed for 2026, so that is the single 2026 row.
         // (200000 + 100000 + 240000) / 3 years × 30 % group share = 54000 ct.
         expect(matched.years).toHaveLength(1);
-        expect(matched.years[0]).toMatchObject({year: 2026, eigenbeleg_cents: 54000, usage_percent: 30});
+        expect(matched.years[0]).toMatchObject({year: 2026, nutzungseinlage_beleg_cents: 54000, usage_percent: 30});
     });
 
     /** #261: ein gebuchter Beleg ist kein Anlagegut-Kandidat — Panel und API. */

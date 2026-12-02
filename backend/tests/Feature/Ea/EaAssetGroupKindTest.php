@@ -12,7 +12,7 @@ use App\Services\Ea\EaAssetGroupService;
 /**
  * D-128 (#151): Wirtschaftsgutarten in Anlagegruppen.
  *
- * Der Gruppen-Eigenbeleg (D-85) trägt nur die fiktive AfA der abschreibbaren
+ * Der Beleg der Nutzungseinlage der Gruppe (D-85) trägt nur die fiktive AfA der abschreibbaren
  * Mitglieder: Grund und Boden liefert weder Basis noch Startjahr noch
  * Obergrenze, Gebäude folgen ihrem festen Satzplan und enden mit ihm. Die
  * Entnahme (EUE-055) summiert weiterhin die Kosten ALLER Mitglieder.
@@ -33,14 +33,14 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
         $groupId = $this->createGroup($token, 'Gebäude-Set', 30);
         $this->assign($token, $groupId, $building);
 
-        // 12.000.000 × 2,5 % = 300.000 ct; 30 % Eigenbeleg = 90.000 ct.
+        // 12.000.000 × 2,5 % = 300.000 ct; 30 % Beleg der Nutzungseinlage = 90.000 ct.
         $row = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2026)->firstOrFail();
         $this->assertSame(300000, (int) $row->depreciation_cents);
-        $this->assertSame(90000, (int) $row->eigenbeleg_cents);
+        $this->assertSame(90000, (int) $row->nutzungseinlage_beleg_cents);
         $this->assertSame([2026], $this->groupYears($groupId));
 
         // Ein Jahreswechsel weit über das Planende hinaus darf keine
-        // Eigenbelege jenseits der 40 Gebäudejahre anlegen.
+        // Belege der Nutzungseinlage jenseits der 40 Gebäudejahre anlegen.
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2070])
             ->assertSuccessful();
@@ -80,9 +80,9 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
         // Startjahr (2010) noch AfA-Basis. Nur das Gebäude zählt.
         $this->assertSame([2026], $this->groupYears($groupId));
         $row = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2026)->firstOrFail();
-        // 50.000.000 × 2,5 % = 1.250.000 ct; 40 % Eigenbeleg = 500.000 ct.
+        // 50.000.000 × 2,5 % = 1.250.000 ct; 40 % Beleg der Nutzungseinlage = 500.000 ct.
         $this->assertSame(1250000, (int) $row->depreciation_cents);
-        $this->assertSame(500000, (int) $row->eigenbeleg_cents);
+        $this->assertSame(500000, (int) $row->nutzungseinlage_beleg_cents);
     }
 
     public function test_a_business_group_entnahme_includes_land(): void
@@ -115,11 +115,11 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
             ->firstOrFail();
         $this->assertSame(8800000, (int) $entry->amount_cents);
 
-        // Betriebliche Gruppen tragen keinen Eigenbeleg.
+        // Betriebliche Gruppen tragen keinen Beleg der Nutzungseinlage.
         $this->assertSame(0, EaAssetGroup::findOrFail($groupId)->years()->count());
     }
 
-    public function test_a_land_only_group_removes_its_existing_eigenbelege(): void
+    public function test_a_land_only_group_removes_its_existing_nutzungseinlage_belege(): void
     {
         $this->travelTo('2026-03-01 09:00:00');
         $token = $this->tokenFor();
@@ -192,7 +192,7 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
             ->years()->where('year', 2026)->firstOrFail()->depreciation_cents);
     }
 
-    public function test_a_later_member_joins_the_group_eigenbeleg_only_from_its_acquisition_year(): void
+    public function test_a_later_member_joins_the_group_nutzungseinlage_beleg_only_from_its_acquisition_year(): void
     {
         $this->travelTo('2026-03-01 09:00:00');
         $token = $this->tokenFor();
@@ -213,13 +213,13 @@ class EaAssetGroupKindTest extends EaBookkeepingTestCase
         $this->assign($token, $groupId, $newer);
 
         // Je Gut 2.500.000 / 10 = 250.000 ct AfA, 40 % = 100.000 ct
-        // Eigenbeleg. 2020–2025 trägt nur das ältere Gut; ab 2026 beide.
+        // Beleg der Nutzungseinlage. 2020–2025 trägt nur das ältere Gut; ab 2026 beide.
         $rows = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get();
         $this->assertSame([2020, 2021, 2022, 2023, 2024, 2025, 2026], $rows->pluck('year')
             ->map(static fn (mixed $year): int => (int) $year)->all());
         $this->assertSame(
             [100000, 100000, 100000, 100000, 100000, 100000, 200000],
-            $rows->pluck('eigenbeleg_cents')->map(static fn (mixed $cents): int => (int) $cents)->all(),
+            $rows->pluck('nutzungseinlage_beleg_cents')->map(static fn (mixed $cents): int => (int) $cents)->all(),
         );
     }
 

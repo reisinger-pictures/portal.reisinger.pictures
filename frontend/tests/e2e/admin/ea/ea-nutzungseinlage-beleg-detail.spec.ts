@@ -5,16 +5,16 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * #112: the status cell of a private asset stays a short Eigenbeleg badge. A
+ * #112: the status cell of a private asset stays a short Beleg der Nutzungseinlage badge. A
  * click opens the read-only detail view with the PDF preview; the edit form is
  * only reached through the explicit „Bearbeiten" action — never implicitly.
  *
  * The private asset is created through the real endpoint, because creating the
- * auto-generated Eigenbeleg is backend behaviour (#101) and the subject here is
+ * auto-generated Beleg der Nutzungseinlage is backend behaviour (#101) and the subject here is
  * the detail dialog. Locators stay scoped to <main> and to the asset's own
  * rendered row/card (D-10); the panel renders a table from `md` and cards below.
  */
-test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', () => {
+test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorschau (#112)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -55,11 +55,11 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
     }
 
     /**
-     * #267: die Eigenbeleg-Nummer kommt aus einer gemeinsamen Reihe je Brand und
+     * #267: die Nummer des Belegs der Nutzungseinlage kommt aus einer gemeinsamen Reihe je Brand und
      * Jahr. Der Test darf sie deshalb nicht aus der Asset-ID ableiten, sondern
      * liest sie aus der Jahreszeile, die der Server geschrieben hat.
      */
-    async function eigenbelegNumberOf(
+    async function nutzungseinlageBelegNumberOf(
         page: Page,
         headers: Record<string, string>,
         assetId: number,
@@ -71,16 +71,16 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
         const response = await page.request.get('/api/management/ea/assets', {headers});
         expect(response.status(), await response.text()).toBe(200);
         const {assets} = await response.json() as {
-            assets: Array<{id: number; years: Array<{year: number; eigenbeleg_no: string | null}>}>;
+            assets: Array<{id: number; years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>}>;
         };
         const asset = assets.find((row) => row.id === assetId);
         expect(asset, 'Das angelegte Anlagegut steht in der Liste').toBeDefined();
         const year = (asset?.years ?? []).find((row) => row.year === 2026);
-        expect(year?.eigenbeleg_no).toMatch(/^EB-2026-\d{3,}$/);
-        if (year?.eigenbeleg_no === null || year?.eigenbeleg_no === undefined) {
-            throw new Error('Die Jahreszeile trägt keine Eigenbeleg-Nummer.');
+        expect(year?.nutzungseinlage_beleg_no).toMatch(/^NE-2026-\d{3,}$/);
+        if (year?.nutzungseinlage_beleg_no === null || year?.nutzungseinlage_beleg_no === undefined) {
+            throw new Error('Die Jahreszeile trägt keine Nummer des Belegs der Nutzungseinlage.');
         }
-        return year.eigenbeleg_no;
+        return year.nutzungseinlage_beleg_no;
     }
 
     async function openPrivateAssets(page: Page): Promise<Locator> {
@@ -105,9 +105,9 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
     test('öffnet aus dem Status-Badge die Vorschau und erst auf „Bearbeiten" das Formular',
         {tag: ['@feature:ea']}, async ({page}) => {
             const headers = await login(page);
-            const name = `E2E-Eigenbeleg-${Date.now()}`;
+            const name = `E2E-Beleg der Nutzungseinlage-${Date.now()}`;
             const asset = await createPrivateAsset(page, headers, name);
-            const eigenbelegNo = await eigenbelegNumberOf(page, headers, asset.id);
+            const nutzungseinlageBelegNo = await nutzungseinlageBelegNumberOf(page, headers, asset.id);
 
             const main = await openPrivateAssets(page);
             const row = visibleAsset(main, name);
@@ -115,32 +115,32 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
 
             // #101: die Statuszelle bleibt ein kurzes Badge; die Details stehen
             // im Titel und im Dialog.
-            const badge = row.getByRole('button', {name: `Eigenbeleg ${eigenbelegNo}`});
+            const badge = row.getByRole('button', {name: `Beleg der Nutzungseinlage ${nutzungseinlageBelegNo}`});
             await expect(badge).toBeVisible();
             await badge.click();
 
-            const detail = main.getByTestId('ea-eigenbeleg-detail-dialog');
+            const detail = main.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
             await expect(detail).toBeVisible();
-            await expect(detail.getByRole('heading', {name: `Eigenbeleg ${eigenbelegNo}`})).toBeVisible();
+            await expect(detail.getByRole('heading', {name: `Beleg der Nutzungseinlage ${nutzungseinlageBelegNo}`})).toBeVisible();
 
-            const values = detail.getByTestId('ea-eigenbeleg-detail-values');
+            const values = detail.getByTestId('ea-nutzungseinlage-beleg-detail-values');
             await expect(values).toContainText('Theoretische AfA');
             await expect(values).toContainText('Betriebliche Nutzung');
-            await expect(values).toContainText('Eigenbeleg');
+            await expect(values).toContainText('Beleg der Nutzungseinlage');
             await expect(values).toContainText('Erstellt am');
 
             // Read-only: die Vorschau ist da, es gibt kein Eingabefeld.
-            const preview = detail.getByTestId('ea-eigenbeleg-detail-preview');
-            await expect(preview).toHaveAttribute('src', /\/api\/management\/ea\/pdf\/eigenbeleg\?/);
-            await expect(preview).toHaveAttribute('title', /Eigenbeleg-Vorschau/);
+            const preview = detail.getByTestId('ea-nutzungseinlage-beleg-detail-preview');
+            await expect(preview).toHaveAttribute('src', /\/api\/management\/ea\/pdf\/nutzungseinlage_beleg\?/);
+            await expect(preview).toHaveAttribute('title', /Beleg der Nutzungseinlage-Vorschau/);
             await expect(preview).toBeVisible();
             await expect(detail.locator('input, select, textarea')).toHaveCount(0);
 
             // Erst der explizite Schritt öffnet das bestehende Formular.
-            await detail.getByTestId('ea-eigenbeleg-detail-edit').click();
+            await detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit').click();
             await expect(detail).toHaveCount(0);
-            const edit = main.getByTestId('ea-eigenbeleg-dialog');
+            const edit = main.getByTestId('ea-nutzungseinlage-beleg-dialog');
             await expect(edit).toBeVisible();
-            await expect(edit.getByRole('heading', {name: 'Eigenbeleg erzeugen'})).toBeVisible();
+            await expect(edit.getByRole('heading', {name: 'Beleg der Nutzungseinlage erzeugen'})).toBeVisible();
         });
 });
