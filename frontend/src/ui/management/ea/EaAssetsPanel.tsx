@@ -1227,7 +1227,11 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                     <th><Trans>Anlagegut</Trans></th>
                                     <th><Trans>Methode</Trans></th>
                                     <th className="text-right"><Trans>Kosten</Trans></th>
-                                    <th><Trans>Anteil (%)</Trans></th>
+                                    {/* #101: `table-xs` gibt Zellen 8 px Innenabstand je Seite;
+                                        mit `px-1` sind es nur 4 px. Das spart 8 px Spaltenbreite
+                                        und hält die Tabelle bei 864 px im Container. Die Anteils-
+                                        zelle trägt dieselbe Klasse. */}
+                                    <th className="px-1"><Trans>Anteil (%)</Trans></th>
                                     <th className="text-right">
                                         <span><Trans>AfA {year}</Trans></span>
                                         {scope === 'nutzungseinlage' && <AfaDocumentationBadge compactBelowLg />}
@@ -1290,7 +1294,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             </td>
                                             <td data-testid="ea-asset-method">{methodText}</td>
                                             <td className="whitespace-nowrap text-right">{cents(asset.cost_cents)}</td>
-                                            <td>
+                                            {/* #101: explizites `px-1` wie im Header — 4 px statt
+                                                8 px je Seite halten die Tabelle bei 864 px im Container. */}
+                                            <td className="px-1">
                                                 {simulatable ? (
                                                     <span className="flex flex-col gap-1">
                                                         <input type="number" step={5}

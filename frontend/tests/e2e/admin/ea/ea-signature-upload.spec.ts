@@ -316,7 +316,12 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const monthlyBody = await monthlyResponse.text();
         expect(monthlyResponse.status(), monthlyBody).toBe(201);
         const monthlyId = (JSON.parse(monthlyBody) as { document: { id: number } }).document.id;
-        expect(await main.getByText(`Monatsbericht-${year}-${mm}.pdf`).count()).toBeGreaterThan(0);
+        // Die Dokumentliste kommt per SWR (`useEaDocuments`) und wird nach dem
+        // API-Aufruf neu geladen; `count()` würde diesen Refetch überholen.
+        // `toBeVisible()` wartet automatisch. `.first()` deckt den Fall ab, dass
+        // ein Retry einen gleichnamigen Monatsbericht im geteilten Brand bereits
+        // angelegt hat — geprüft bleibt der exakte Dateiname in `<main>`.
+        await expect(main.getByText(`Monatsbericht-${year}-${mm}.pdf`).first()).toBeVisible();
 
         async function sign(documentId: number) {
             const signedResponse = await page.request.post(`/api/test/ea/sign-document/${documentId}`, { headers });
