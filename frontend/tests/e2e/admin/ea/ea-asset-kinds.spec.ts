@@ -225,6 +225,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
 
         await expect(dialog).toHaveCount(0);
         const row = panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
-        await expect(row.getByTestId('ea-asset-invoice-no')).toHaveText(body.asset.invoice_no);
+        // Die Zeile trägt die sichtbare Beschriftung „Belegnummer" vor der Nummer.
+        await expect(row.getByTestId('ea-asset-invoice-no')).toContainText(body.asset.invoice_no);
     });
 });
