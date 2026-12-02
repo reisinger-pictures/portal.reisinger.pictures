@@ -42,8 +42,17 @@ test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', () => {
         const rail = page.getByRole('complementary', {name: 'Monate'});
         const toggle = rail.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
-        await rail.getByTestId(`ea-month-option-${month}`).click();
-        await expect(page).toHaveURL(new RegExp(`[?&]monat=${month}(?:&|$)`));
+        const option = rail.getByTestId(`ea-month-option-${month}`);
+        await expect(option).toBeVisible();
+        await option.scrollIntoViewIfNeeded();
+        // Die Leiste scrollt beim Öffnen zur aktiven Karte. Ein Klick auf die
+        // Koordinaten vor dem Ende dieses Scrolls trifft den Nachbarmonat (CI:
+        // Monat 9 gewählt, Adresse blieb auf 12). Der Klick wird deshalb
+        // begrenzt wiederholt, solange die Adresse den gewählten Monat nicht nennt.
+        await expect(async () => {
+            await option.click();
+            await expect(page).toHaveURL(new RegExp(`[?&]monat=${month}(?:&|$)`), {timeout: 2_000});
+        }).toPass({timeout: 15_000});
     }
 
     async function createEntry(page: Page, headers: Record<string, string>, month: number, receipt: string): Promise<void> {

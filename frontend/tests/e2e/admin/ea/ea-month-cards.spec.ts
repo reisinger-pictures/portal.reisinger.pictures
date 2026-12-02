@@ -18,21 +18,40 @@ const centsOf = async (card: Locator, testId: RegExp): Promise<number> => {
     return Number(attribute);
 };
 
+type MonthFigures = {income: number; expense: number; balance: number; className: string};
+
+/**
+ * Ein Stand, nicht drei: die drei `data-cents` und die Klasse der Saldo-Zeile
+ * werden zusammen gelesen. Ein Desktop- und ein Mobile-Lauf schreiben in
+ * dieselbe Brand, während dieser Test liest; einzelne Zusicherungen nacheinander
+ * können deshalb Werte aus zwei Renders mischen (CI: Saldo 0 aus dem einen,
+ * `-84,00 €` samt Klasse aus dem nächsten).
+ */
+const readMonthFigures = async (card: Locator): Promise<MonthFigures> => {
+    const balance = card.getByTestId(/^ea-month-balance-/);
+    const [income, expense, balanceCents, className] = await Promise.all([
+        centsOf(card, /^ea-month-income-/),
+        centsOf(card, /^ea-month-expense-/),
+        centsOf(card, /^ea-month-balance-/),
+        balance.getAttribute('class'),
+    ]);
+    return {income, expense, balance: balanceCents, className: className ?? ''};
+};
+
 /** Labels, whole-cent values and the invariant balance = income − expense. */
 async function expectMonthFigures(card: Locator): Promise<void> {
     await expect(card.getByText('Saldo', { exact: true })).toBeVisible();
     await expect(card.getByText('Einnahmen', { exact: true })).toBeVisible();
     await expect(card.getByText('Ausgaben', { exact: true })).toBeVisible();
 
-    const income = await centsOf(card, /^ea-month-income-/);
-    const expense = await centsOf(card, /^ea-month-expense-/);
-    const balance = await centsOf(card, /^ea-month-balance-/);
-    expect(Number.isInteger(income)).toBe(true);
-    expect(Number.isInteger(expense)).toBe(true);
-    expect(balance).toBe(income - expense);
+    await expect.poll(async () => {
+        const {income, expense, balance, className} = await readMonthFigures(card);
+        if (!Number.isInteger(income) || !Number.isInteger(expense)) return 'kein Centbetrag';
+        if (balance !== income - expense) return `Saldo ${balance} ≠ ${income} − ${expense}`;
 
-    // Das Vorzeichen ist eine Farbe, keine reine Opacity-Darstellung (#177).
-    await expect(card.getByTestId(/^ea-month-balance-/)).toHaveClass(signClass(balance));
+        // Das Vorzeichen ist eine Farbe, keine reine Opacity-Darstellung (#177).
+        return signClass(balance).test(className) ? 'ok' : `Klasse „${className}" passt nicht zu ${balance}`;
+    }, {timeout: 10_000}).toBe('ok');
 }
 
 test.describe('EA Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)', () => {
@@ -79,16 +98,20 @@ test.describe('EA Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)', () => 
         }
 
         // Jede der zwölf Karten trägt die drei Beschriftungen; ein Monat ohne
-        // Buchungen nennt ausdrücklich 0,00 € in allen drei Werten.
+        // Buchungen nennt ausdrücklich 0,00 € in allen drei Werten. Indikator und
+        // Werte werden zusammen geprüft: erscheint eine Buchung während des
+        // Lesens, ist die Karte kein Leer-Monat mehr und die Zusicherung entfällt.
         for (let value = 1; value <= 12; value += 1) {
             const card = monthRail.getByTestId(`ea-month-option-${value}`);
             await expectMonthFigures(card);
-            if (await card.getByTestId('ea-month-indicator').count() === 0) {
-                expect(await centsOf(card, /^ea-month-income-/)).toBe(0);
-                expect(await centsOf(card, /^ea-month-expense-/)).toBe(0);
-                expect(await centsOf(card, /^ea-month-balance-/)).toBe(0);
-                await expect(card.getByTestId(/^ea-month-balance-/)).toHaveText(/^0,00\s€$/);
-            }
+            await expect.poll(async () => {
+                if (await card.getByTestId('ea-month-indicator').count() > 0) return 'ok';
+                const {income, expense, balance} = await readMonthFigures(card);
+                const text = await card.getByTestId(/^ea-month-balance-/).textContent();
+                return income === 0 && expense === 0 && balance === 0 && /^0,00\s€$/.test((text ?? '').trim())
+                    ? 'ok'
+                    : `leer, aber ${income}/${expense}/${balance} (${text ?? ''})`;
+            }, {timeout: 10_000}).toBe('ok');
         }
     });
 });

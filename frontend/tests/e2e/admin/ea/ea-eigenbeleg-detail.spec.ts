@@ -64,12 +64,16 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
         headers: Record<string, string>,
         assetId: number,
     ): Promise<string> {
-        const response = await page.request.get(`/api/management/ea/assets/${assetId}`, {headers});
+        // Eine Einzelabfrage gibt es nur für PUT/DELETE; die Liste liefert die
+        // Jahreszeilen mit der vergebenen Nummer.
+        const response = await page.request.get('/api/management/ea/assets?nutzungseinlage=1', {headers});
         expect(response.status(), await response.text()).toBe(200);
-        const {asset} = await response.json() as {
-            asset: {years: Array<{year: number; eigenbeleg_no: string | null}>};
+        const {assets} = await response.json() as {
+            assets: Array<{id: number; years: Array<{year: number; eigenbeleg_no: string | null}>}>;
         };
-        const year = asset.years.find((row) => row.year === 2026);
+        const asset = assets.find((row) => row.id === assetId);
+        expect(asset, 'Das angelegte Anlagegut steht in der Liste').toBeDefined();
+        const year = (asset?.years ?? []).find((row) => row.year === 2026);
         expect(year?.eigenbeleg_no).toMatch(/^EB-2026-\d{3,}$/);
         if (year?.eigenbeleg_no === null || year?.eigenbeleg_no === undefined) {
             throw new Error('Die Jahreszeile trägt keine Eigenbeleg-Nummer.');
