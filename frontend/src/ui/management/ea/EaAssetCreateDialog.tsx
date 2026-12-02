@@ -15,6 +15,7 @@ import {
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import EaDepreciationPanel from './EaDepreciationPanel';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
@@ -144,7 +145,6 @@ export default function EaAssetCreateDialog({
     onCreated,
     onSwitchScope,
 }: EaAssetCreateDialogProps) {
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isCreating, setIsCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
     // #121: the catalogue suggestion prefills the AfA category — until the user
@@ -162,7 +162,7 @@ export default function EaAssetCreateDialog({
     // vor der Vorgabe der Art-Liste.
     const prefilledLife = prefill?.useful_life_years;
     const {register, control, getValues, setValue, handleSubmit,
-        formState: {errors, isValid, touchedFields, isSubmitted}} = useForm<CreateFormValues>({
+        formState: {errors, isValid, touchedFields, isSubmitted, isDirty}} = useForm<CreateFormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
             assetKind: prefill?.asset_kind ?? 'movable',
@@ -193,6 +193,10 @@ export default function EaAssetCreateDialog({
         // so the button remained disabled after all fields were filled (#116).
         mode: 'onChange',
     });
+
+    // #221/#239: Escape und ✕ verwerfen keine getippten Werte still.
+    const requestClose = useGuardedClose(onClose, isDirty);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
     const name = useWatch({control, name: 'name'});
     const assetKind = useWatch({control, name: 'assetKind'}) as EaAssetKind;
@@ -387,7 +391,7 @@ export default function EaAssetCreateDialog({
                             )}
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={onClose}
+                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
                              className="h-4 w-4" aria-hidden="true">

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fetchEaComparison, updateEaAsset, useEaKinds, type EaAsset, type EaAssetComparison } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaAssetEditDialog from '../EaAssetEditDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
@@ -82,6 +83,34 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
         expect(within(dialog).getByLabelText('AfA-Kategorie')).toHaveValue('Kamera');
         expect(within(dialog).getByText('Abschreibung: 7 Jahre')).toBeVisible();
+    });
+
+    // #239: Escape und ✕ verwerfen eine geänderte Stammdaten-Maske nicht still.
+    it('fragt vor Escape, wenn das Formular geändert wurde (#239)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{confirm}}>
+                <EaAssetEditDialog asset={asset()} onClose={onClose} onSaved={vi.fn()}/>
+            </ModalConfirmContext.Provider>,
+        );
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        await user.clear(within(dialog).getByLabelText('Bezeichnung'));
+        await user.type(within(dialog).getByLabelText('Bezeichnung'), 'Canon 16mm II');
+        await user.keyboard('{Escape}');
+
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Canon 16mm II');
+
+        confirm.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await expect.poll(() => onClose.mock.calls.length).toBe(1);
     });
 
     // UX-A02 (#216): keine pauschale Sofortabschreibung für bewegliche Güter.

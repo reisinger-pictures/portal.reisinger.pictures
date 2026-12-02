@@ -5,6 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { sortGerman } from '../../../logic/sortGerman';
 import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { useUI } from '../../components/UIContext';
@@ -122,7 +123,6 @@ const linkedDocument = (documents: EaDocument[] | undefined, entry: EaEntry): Ea
  */
 export default function EaEntryEditDialog({entry, onClose}: Props) {
     const titleId = useId();
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const {confirm} = useUI();
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -150,7 +150,8 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
 
     const projectId = reference?.ea_projects?.find((project) => project.name === entry.project)?.id;
 
-    const {register, control, setValue, handleSubmit, formState: {errors, isValid}} = useForm<EditFormValues>({
+    const {register, control, setValue, handleSubmit,
+        formState: {errors, isValid, isDirty}} = useForm<EditFormValues>({
         resolver: zodResolver(editSchema),
         defaultValues: {
             date: entryDate(entry),
@@ -172,6 +173,14 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
         // mit `onTouched` bleibt das letzte Feld unberührt und der Knopf gesperrt.
         mode: 'onChange',
     });
+
+    // #239: an edit keeps its typed values and a picked receipt file instead of
+    // discarding them when Escape or ✕ is pressed.
+    const requestClose = useGuardedClose(
+        onClose,
+        isDirty || receiptFile !== null || removeReceipt,
+    );
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
     // D-107: eine Kategorie ist der Katalogname. Die Kennzahl und die
     // Bezeichnung werden lesend aus derselben Katalogzeile abgeleitet.
@@ -325,7 +334,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                             <Trans>Die Richtung ist durch die Buchung festgelegt: {directionLabel}. Ändern Sie nur die Werte, die tatsächlich falsch erfasst wurden.</Trans>
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={onClose}
+                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
                              className="h-4 w-4" aria-hidden="true">

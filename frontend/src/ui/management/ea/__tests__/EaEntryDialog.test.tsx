@@ -3,6 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaEntry, uploadEaDocument, type EaDocument, type EaEntry, type EaReference } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaEntryDialog from '../EaEntryDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
@@ -295,6 +296,40 @@ describe('EaEntryDialog', () => {
         expect(screen.getByText('Bitte einen gültigen Betrag in Euro angeben')).toBeVisible();
         expect(saveButton()).toBeDisabled();
         expect(createEaEntry).not.toHaveBeenCalled();
+    });
+
+    // #221/#239: Escape verwirft getippte Werte nicht still; erst die
+    // Bestätigung schließt den Dialog.
+    it('asks before Escape discards typed input', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{confirm}}>
+                <EaEntryDialog
+                    year={2026}
+                    direction="expense"
+                    entries={[]}
+                    reference={reference}
+                    onClose={onClose}
+                    onCreated={() => {}}
+                />
+            </ModalConfirmContext.Provider>,
+        );
+
+        await user.type(screen.getByLabelText('Beschreibung'), 'Angefangene Buchung');
+        await user.keyboard('{Escape}');
+
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Angefangene Buchung');
+
+        confirm.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await expect.poll(() => onClose.mock.calls.length).toBe(1);
     });
 
     it('rejects an unparseable amount and a fractional-share value', async () => {

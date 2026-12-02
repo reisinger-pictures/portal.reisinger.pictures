@@ -87,7 +87,24 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         const dialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
         await expect(dialog).toBeVisible();
 
+        // #213/#216/#239: der bewegliche Hinweis nennt die echte GWG-Bedingung,
+        // nicht die pauschale Sofortabschreibung; der Dialog bleibt im Viewport.
+        await expect(dialog.getByText(/sofortige Abschreibung als geringwertiges Wirtschaftsgut/))
+            .toBeVisible();
+        const geometry = await dialog.evaluate((element) => ({
+            right: element.getBoundingClientRect().right,
+            viewport: window.innerWidth,
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+        }));
+        expect(geometry.right, 'Dialog darf den Viewport nicht überlaufen')
+            .toBeLessThanOrEqual(geometry.viewport + 1);
+        expect(geometry.scrollWidth, 'Dialoginhalt darf nicht horizontal überlaufen')
+            .toBeLessThanOrEqual(geometry.clientWidth + 1);
+
         await dialog.getByLabel('Wirtschaftsgutart').selectOption('building');
+        await expect(dialog.getByText(/Gebäude werden linear mit dem gewählten Jahressatz/))
+            .toBeVisible();
         const rate = dialog.getByLabel('AfA-Satz pro Jahr');
         await expect(rate).toHaveValue('250');
         await expect(rate.getByRole('option', { name: '2,5 % pro Jahr' })).toHaveCount(1);

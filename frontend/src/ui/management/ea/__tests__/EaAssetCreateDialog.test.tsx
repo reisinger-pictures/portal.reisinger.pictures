@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { createEaAsset, fetchEaComparison, useEaKinds, type EaAssetComparison } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaAssetCreateDialog, { type EaAssetCreateDialogProps } from '../EaAssetCreateDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
@@ -117,6 +118,32 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         await user.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    // #221/#239: Escape und ✕ fragen, sobald das Formular geändert wurde.
+    it('asks before Escape discards typed input (#239)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const confirm = vi.fn().mockResolvedValue(false);
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{confirm}}>
+                <EaAssetCreateDialog year={2026} scope="business" onClose={onClose} onCreated={vi.fn()}/>
+            </ModalConfirmContext.Provider>,
+        );
+
+        await user.type(screen.getByLabelText('Bezeichnung'), 'Angefangenes Gut');
+        await user.keyboard('{Escape}');
+
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Bezeichnung')).toHaveValue('Angefangenes Gut');
+
+        confirm.mockResolvedValue(true);
+        await user.click(screen.getByRole('button', {name: 'Schließen'}));
+        await expect.poll(() => onClose.mock.calls.length).toBe(1);
     });
 
     // UX-A02 (#216): derselbe Hinweis wie im Bearbeiten-Dialog, aus einer

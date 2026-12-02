@@ -14,6 +14,7 @@ import {
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
@@ -115,7 +116,6 @@ export interface EaAssetEditDialogProps {
  * the directory disables this action for them and the API rejects it (422).
  */
 export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEditDialogProps) {
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     // #121: a legacy asset without a category gets the catalogue suggestion as
@@ -128,7 +128,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     const assetKind = asset.asset_kind ?? 'movable';
     const storedBuildingRate = asset.building_rate_per_10000 ?? 250;
     const {register, control, getValues, setValue, handleSubmit,
-        formState: {errors, isValid, touchedFields, isSubmitted}} = useForm<EditFormValues>({
+        formState: {errors, isValid, touchedFields, isSubmitted, isDirty}} = useForm<EditFormValues>({
         resolver: zodResolver(schema),
         defaultValues: {
             assetKind,
@@ -150,6 +150,10 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
         // so the button remained disabled after all fields were filled (#116).
         mode: 'onChange',
     });
+
+    // #239: Escape, ✕ und „Abbrechen" ask before discarding a changed master.
+    const requestClose = useGuardedClose(onClose, isDirty);
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
     const storedCategory = (asset.category ?? '').trim();
     const acquisitionMonth = monthOf(asset.purchase_date.slice(0, 10));
@@ -261,7 +265,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     </div>
                     {/* #157: eine beschriftete Verwerfen-Aktion (Fußzeile) genügt;
                         die Ecke bleibt als reines Icon mit Namen für Screenreader. */}
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <span aria-hidden="true">✕</span>
                     </button>
@@ -384,7 +388,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 )}
 
                 <div className="flex justify-end gap-2 mt-6">
-                    <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
+                    <button type="button" className="btn btn-outline" onClick={requestClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={!isValid || isSaving} data-testid="ea-asset-edit-save">
                         <Trans>Änderungen speichern</Trans>

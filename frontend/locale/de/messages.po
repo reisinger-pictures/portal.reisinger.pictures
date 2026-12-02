@@ -3913,6 +3913,10 @@ msgstr "Die Ausfüllhilfe konnte nicht geladen werden."
 msgid "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
 msgstr "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
 
+#: src/ui/components/useDirtyClose.ts
+#~ msgid "Die begonnenen Eingaben gehen verloren."
+#~ msgstr "Die begonnenen Eingaben gehen verloren."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
 msgstr "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
@@ -4695,6 +4699,10 @@ msgstr "Eine Person"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
 #~ msgstr "Eine vorbereitete Rechnung ist in der Buchhaltung sichtbar, wird aber erst mit dem Zahlungsdatum wirksam. Bis dahin bleibt sie unbezahlt und erzeugt keine Buchung."
+
+#: src/ui/components/useDirtyClose.ts
+#~ msgid "Eingaben verwerfen?"
+#~ msgstr "Eingaben verwerfen?"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Eingeladen"

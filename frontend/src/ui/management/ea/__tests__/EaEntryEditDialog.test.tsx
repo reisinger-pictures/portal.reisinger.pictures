@@ -15,6 +15,7 @@ import {
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import { UIContext, type UIContextType } from '../../../components/UIContext';
+import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaEntryEditDialog from '../EaEntryEditDialog';
 
 const {confirmMock} = vi.hoisted(() => ({confirmMock: vi.fn()}));
@@ -276,6 +277,38 @@ describe('EaEntryEditDialog · Kennzahl (D-117/EUE-034)', () => {
         expect(details).toHaveTextContent('→ 9190');
         // `toHaveTextContent` normalisiert Whitespace: die exakte Form schließt "· " aus.
         expect(details).toHaveTextContent(/^→ 9190$/);
+    });
+
+    // #239: Escape und ✕ verwerfen eine geänderte Buchung nicht still.
+    it('fragt vor Escape, wenn die Buchung geändert wurde (#239)', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        confirmMock.mockResolvedValue(false);
+        vi.mocked(useEaReference).mockReturnValue(
+            swrResult<ReturnType<typeof useEaReference>>(reference),
+        );
+        renderWithProviders(
+            <UIContext.Provider value={uiContext()}>
+                <ModalConfirmContext.Provider value={{confirm: confirmMock}}>
+                    <EaEntryEditDialog entry={baseEntry} onClose={onClose}/>
+                </ModalConfirmContext.Provider>
+            </UIContext.Provider>,
+        );
+
+        const dialog = screen.getByRole('dialog', {name: 'Ausgabe bearbeiten'});
+        await user.type(within(dialog).getByLabelText('Beschreibung'), ' geändert');
+        await user.keyboard('{Escape}');
+
+        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ungespeicherte Änderungen',
+            confirmText: 'Verwerfen',
+        }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(within(dialog).getByLabelText('Beschreibung')).toHaveValue('Abo Software geändert');
+
+        confirmMock.mockResolvedValue(true);
+        await user.keyboard('{Escape}');
+        await expect.poll(() => onClose.mock.calls.length).toBe(1);
     });
 
     it('sendet bei Vermietung E1B 9460 statt 9040 (EUE-034)', async () => {

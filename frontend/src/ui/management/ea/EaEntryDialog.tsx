@@ -14,6 +14,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
@@ -145,7 +146,6 @@ export default function EaEntryDialog({
     onClose,
     onCreated,
 }: Props) {
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     // #180: Beleg-Upload im SV-Flow. Die Prüfung ist beratend; bei Abweichung
@@ -171,7 +171,8 @@ export default function EaEntryDialog({
     const startMonth = draft !== undefined && draft.month >= 1 && draft.month <= 12
         ? draft.month
         : initialMonth;
-    const {register, control, setValue, getValues, handleSubmit, formState: {errors, isValid}} = useForm<EaEntryFormValues>({
+    const {register, control, setValue, getValues, handleSubmit,
+        formState: {errors, isValid, isDirty}} = useForm<EaEntryFormValues>({
         resolver: zodResolver(eaEntrySchema),
         defaultValues: {
             month: String(startMonth),
@@ -193,6 +194,16 @@ export default function EaEntryDialog({
         // so the button remained disabled after all fields were filled (#116).
         mode: 'onChange',
     });
+
+    // #221/#239: Escape, ✕ und „Abbrechen" verwerfen keine getippten Werte still.
+    // Ein bereits hochgeladener SV-Beleg gehört zum Entwurf, obwohl er nicht im
+    // Formularzustand liegt. Der gemeinsame Schutz von `ModalShell` liefert
+    // Wortlaut und den optionalen Provider-Fallback.
+    const requestClose = useGuardedClose(
+        onClose,
+        isDirty || svFile !== null || svDocumentId !== null,
+    );
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
     const kinds = direction === 'income'
         ? (reference?.income_kinds ?? [])
@@ -355,7 +366,7 @@ export default function EaEntryDialog({
                     {/* #176: für alle EA-Dialoge gilt dieselbe Ecke — ein reines
                         Icon mit Namen für Screenreader, die beschriftete
                         Verwerfen-Aktion steht in der Fußzeile. */}
-                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}
+                    <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <span aria-hidden="true">✕</span>
                     </button>
@@ -549,7 +560,7 @@ export default function EaEntryDialog({
                 )}
 
                 <div className="flex justify-end gap-2 mt-6">
-                    <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
+                    <button type="button" className="btn btn-outline" onClick={requestClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={!isValid || isSaving || needsDeviationConfirmation}>
                         <Trans>Buchung speichern</Trans>

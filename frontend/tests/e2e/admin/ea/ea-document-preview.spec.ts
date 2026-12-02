@@ -112,11 +112,16 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             await expect(openLink).toHaveAttribute('href', `/api/management/ea/documents/${pdf.id}/download`);
             await expect(openLink.locator('span.iconify.mdi--open-in-new'))
                 .toHaveAttribute('aria-hidden', 'true');
+            // #227/#239: the frame must really load, not only carry the URL.
+            const frameResponse = page.waitForResponse((response) =>
+                response.request().method() === 'GET'
+                && new URL(response.url()).pathname === `/api/management/ea/documents/${pdf.id}/preview`);
             await pdfRow.getByRole('button', {name: 'Vorschau'}).click();
             const pdfDialog = main.getByRole('dialog', {name: `Vorschau: ${pdfName}`});
             await expect(pdfDialog).toBeVisible();
             const frame = pdfDialog.getByTitle(`Vorschau ${pdfName}`);
             await expect(frame).toHaveAttribute('src', `/api/management/ea/documents/${pdf.id}/preview`);
+            expect((await frameResponse).status()).toBe(200);
 
             await pdfDialog.getByRole('button', {name: 'Schließen'}).click();
             await expect(pdfDialog).toHaveCount(0);
@@ -139,6 +144,17 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             expect(preview.headers()['content-type'] ?? '').toContain('application/pdf');
             expect(preview.headers()['content-disposition'] ?? '').toContain('inline');
             expect(preview.headers()['cache-control'] ?? '').toContain('no-store');
+            // #227, backend half: exactly one SAMEORIGIN on the response.
+            // The E2E harness runs without Caddy, so the edge declaration
+            // (the actual production conflict) is checked by
+            // scripts/check-csp-policy.sh and the host step in issue #283.
+            expect(preview.headers()['x-frame-options']).toBe('SAMEORIGIN');
+            const imagePreview = await page.request.get(
+                `/api/management/ea/documents/${image.id}/preview`,
+                {headers: {...headers, 'Accept': 'image/png'}},
+            );
+            expect(imagePreview.status()).toBe(200);
+            expect(imagePreview.headers()['x-frame-options']).toBe('SAMEORIGIN');
 
             // …and the download keeps the original attachment semantics.
             const download = await page.request.get(`/api/management/ea/documents/${pdf.id}/download`, {headers});

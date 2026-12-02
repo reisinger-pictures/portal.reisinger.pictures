@@ -28,14 +28,18 @@ import EaAssetsPanel from '../EaAssetsPanel';
 
 const { confirmMock } = vi.hoisted(() => ({confirmMock: vi.fn()}));
 
-vi.mock('../../../components/UIContext', () => ({
-    useUI: () => ({
-        confirm: confirmMock,
-        showToast: vi.fn(),
-        hasUnsavedChanges: false,
-        setUnsavedChanges: vi.fn(),
-    }),
-}));
+vi.mock('../../../components/UIContext', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../components/UIContext')>();
+    return {
+        ...actual,
+        useUI: () => ({
+            confirm: confirmMock,
+            showToast: vi.fn(),
+            hasUnsavedChanges: false,
+            setUnsavedChanges: vi.fn(),
+        }),
+    };
+});
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
