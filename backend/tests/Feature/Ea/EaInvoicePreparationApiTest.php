@@ -421,6 +421,50 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->assertUnprocessable();
     }
 
+    /** #292: die Vorschau ist ein reines peek — gleiche Nummer, kein Zähler. */
+    public function test_next_number_is_a_peek_without_reservation(): void
+    {
+        $token = $this->tokenFor();
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+
+        $first = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk();
+        $second = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk();
+
+        $this->assertSame('R-2026-001', $first->json('invoice_number'));
+        $this->assertSame($first->json('invoice_number'), $second->json('invoice_number'));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+    }
+
+    /** #292: die Vorschau trägt das Jahr der Rechnung, nicht das Panel-Jahr. */
+    public function test_next_number_follows_the_date_year(): void
+    {
+        $token = $this->tokenFor();
+
+        $first = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk();
+        $second = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2027')
+            ->assertOk();
+
+        $this->assertSame('R-2026-001', $first->json('invoice_number'));
+        $this->assertSame('R-2027-001', $second->json('invoice_number'));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2027,
+        ]);
+    }
+
     public function test_create_without_number_assigns_the_previewed_number_and_advances_the_counter(): void
     {
         $token = $this->tokenFor();
