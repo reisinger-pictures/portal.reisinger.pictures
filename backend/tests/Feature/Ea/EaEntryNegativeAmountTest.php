@@ -183,8 +183,12 @@ class EaEntryNegativeAmountTest extends EaBookkeepingTestCase
 
         $month->assertOk()
             ->assertJsonPath('totals.expense_cents', 13000)
-            ->assertJsonPath('e1_by_code.E1A.9160', -7000)
-            ->assertJsonPath('e1_by_code.E1A.9040', 100000);
+            // #252: die negative Korrektur bleibt auf der Ausgabenseite negativ;
+            // das Saldo der Zeile wird dadurch positiv (+70,00 €).
+            ->assertJsonPath('e1_by_code.E1A.9160.income_cents', 0)
+            ->assertJsonPath('e1_by_code.E1A.9160.expense_cents', -7000)
+            ->assertJsonPath('e1_by_code.E1A.9040.income_cents', 100000)
+            ->assertJsonPath('e1_by_code.E1A.9040.expense_cents', 0);
 
         $checks = collect($month->json('checks'));
         foreach (['BE-ART', 'BA-ART', 'ZA', 'E1A-E1B'] as $code) {

@@ -895,3 +895,67 @@ describe('EaEntriesPanel Tabellenbreite (#263)', () => {
         expect(table.getAllByRole('columnheader')).toHaveLength(9);
     });
 });
+
+/** #264: the cockpit filters the year list and hands down the active scope. */
+describe('EaEntriesPanel Monats- und Jahresumfang (#264)', () => {
+    const scopedData: EaEntriesResponse = {
+        entries: [{...data.entries[0]!, month: 9}],
+        totals: {income_cents: 0, expense_cents: 6000},
+    };
+
+    function renderScoped(
+        response: EaEntriesResponse,
+        scopeLabel: string,
+        isYearScope: boolean,
+        onScopeChange: (isYear: boolean) => void,
+    ) {
+        return renderWithProviders(
+            <EaPanel
+                data={response}
+                isLoading={false}
+                error={undefined}
+                onRetry={() => {}}
+                onCreateExpense={() => {}}
+                onCreateIncome={() => {}}
+                onCreateLeistungstausch={() => {}}
+                onCreateInvoice={() => {}}
+                onCorrect={() => {}}
+                scopeLabel={scopeLabel}
+                isYearScope={isYearScope}
+                onScopeChange={onScopeChange}
+            />,
+        );
+    }
+
+    it('nennt den Monat in beiden Überschriften und zählt und summiert nur die übergebenen Zeilen', () => {
+        renderScoped(scopedData, 'September 2026', false, () => {});
+
+        expect(within(entrySection('expense')).getByRole('heading', {name: 'Ausgaben · September 2026'})).toBeVisible();
+        expect(within(entrySection('income')).getByRole('heading', {name: 'Einnahmen · September 2026'})).toBeVisible();
+        expect(within(entrySection('expense')).getByText('1 Buchung')).toBeVisible();
+        expect(within(entrySection('expense')).getByTestId('ea-entries-sum-expense')).toHaveAttribute('data-cents', '6000');
+        expect(within(entrySection('income')).getByText('0 Buchungen')).toBeVisible();
+        expect(within(sectionTable('expense')).getAllByRole('row')).toHaveLength(2);
+    });
+
+    it('nennt im Jahresumfang das Jahr und zeigt alle übergebenen Buchungen', () => {
+        renderScoped(data, 'Jahr 2026', true, () => {});
+
+        expect(within(entrySection('expense')).getByRole('heading', {name: 'Ausgaben · Jahr 2026'})).toBeVisible();
+        expect(within(entrySection('income')).getByRole('heading', {name: 'Einnahmen · Jahr 2026'})).toBeVisible();
+        expect(within(entrySection('expense')).getByTestId('ea-entries-sum-expense')).toHaveAttribute('data-cents', '6000');
+        expect(within(entrySection('income')).getByTestId('ea-entries-sum-income')).toHaveAttribute('data-cents', '25000');
+        expect(within(sectionTable('expense')).getByText('Mai')).toBeVisible();
+        expect(within(sectionTable('income')).getByText('Juni')).toBeVisible();
+    });
+
+    it('bietet je Liste einen beschrifteten „Ganzes Jahr“-Schalter und meldet den Wechsel', async () => {
+        const onScopeChange = vi.fn();
+        renderScoped(scopedData, 'September 2026', false, onScopeChange);
+
+        const toggle = screen.getByRole('checkbox', {name: 'Ganzes Jahr'});
+        expect(toggle).not.toBeChecked();
+        await userEvent.click(toggle);
+        expect(onScopeChange).toHaveBeenCalledWith(true);
+    });
+});

@@ -46,6 +46,8 @@ test.describe('EAR Rechnungskorrektur', () => {
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        // #264: the fixture lives in May; the year scope keeps it visible.
+        await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
 
         const row = main.locator('#ea-buchungen').locator('tr:visible, article:visible')
             .filter({ hasText: invoiceNumber }).first();

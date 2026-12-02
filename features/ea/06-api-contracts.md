@@ -95,9 +95,20 @@ aus `EaYear::assert()` ab (`year` ist Pflichtfeld).
   "social_insurance": {"amounts_cents": {}, "rates_per_10000": {}},
   "income_tax": {"profit_cents": 0, "tax_cents": 0},
   "report": {"status": "open", "closed_at": null},
-  "signature": {"status": "none", "provider": null, "is_test": false}
+  "signature": {"status": "none", "provider": null, "is_test": false},
+  "e1_by_code": {"E1A": {"9040": {"income_cents": 19900, "expense_cents": 0}}, "E1B": {}}
 }
 ```
+
+`e1_by_code` trägt je Gruppe und Kennzahl **beide** Seiten als ganze Cent:
+`income_cents` und `expense_cents` werden aus der Buchungsrichtung gefüllt (nie
+aus der Kennzahl geraten), beide Schlüssel sind immer vorhanden, `0` heißt
+„auf dieser Seite nicht gebucht". Eine Korrekturbuchung behält ihr Vorzeichen
+auf der gebuchten Seite (`9160` = −7000 → `expense_cents: -7000`), der Saldo
+ist `income_cents + expense_cents` ([Issue #252](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/252)).
+Die Jahres- und PDF-Verbraucher lesen daraus weiter einen Centbetrag
+(`E1Statement::netOf()`), die gruppierten Netto-Werte `e1a`/`e1b` bleiben
+unverändert.
 
 `totals.expense_cents` ist die A-Summe **ohne** die AfA-/Anlagegut-Buchungen;
 `totals.journal_expense_cents` ist der Journalbetrag **einschließlich** AfA und

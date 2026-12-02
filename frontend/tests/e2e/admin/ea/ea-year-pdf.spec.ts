@@ -32,6 +32,9 @@ test.describe('EAR Belege — Jahresbericht als PDF', () => {
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({ timeout: 20_000 });
+        // #264: the annual correction carries no month and only appears in the
+        // year-wide document list.
+        await main.getByTestId('ea-documents-scope-switch').getByRole('checkbox').check();
         return main;
     }
 

@@ -487,39 +487,74 @@ export interface EaE1CodeAmounts {
 }
 
 /**
- * The month endpoint currently delivers grouped nets (`{E1A: {code: cents},
- * E1B: {code: cents}}`), while the additive contract describes per-code
- * income/expense objects. Both are accepted and normalised by `e1ByCodeRows`.
+ * The month endpoint delivers `{E1A: {code: {income_cents, expense_cents}},
+ * E1B: {...}}`. A flat `{code: {income_cents, expense_cents}}` map and the
+ * legacy grouped nets (`{E1A: {code: cents}}`) are accepted as well, so an
+ * older SWR cache still renders. All shapes are normalised by `e1ByCodeRows`.
  */
-export type EaE1ByCode = Record<string, EaE1CodeAmounts | Record<string, number>>;
+export type EaE1ByCode = Record<string, EaE1CodeAmounts | Record<string, EaE1CodeAmounts | number>>;
 
 /** One normalised row of the E1A/E1B per-code table. */
 export interface EaE1DisplayRow {
+    /** Plain Kennzahl without the group prefix (e.g. `9040`). */
     code: string;
+    group: 'E1A' | 'E1B';
     income_cents: number | null;
     expense_cents: number | null;
-    total_cents: number | null;
+    /** `income_cents - expense_cents`; for legacy nets the delivered net itself. */
+    saldo_cents: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Flattens both E1A/E1B delivery shapes into display rows without recalculating anything. */
+const isCodeAmounts = (value: unknown): value is EaE1CodeAmounts =>
+    isRecord(value)
+    && (typeof value.income_cents === 'number' || typeof value.expense_cents === 'number');
+
+/** Keeps the group in its own field and strips an encoded `E1B` prefix from the code. */
+const groupAndCode = (key: string): {group: 'E1A' | 'E1B'; code: string} => {
+    const value = key.trim();
+
+    return /^E1B\b/i.test(value)
+        ? {group: 'E1B', code: value.replace(/^E1B\s*/i, '')}
+        : {group: 'E1A', code: value};
+};
+
+/** Flattens every E1A/E1B delivery shape into rows without recalculating anything. */
 export function e1ByCodeRows(source: EaE1ByCode | undefined): EaE1DisplayRow[] {
     if (!source) return [];
     const rows: EaE1DisplayRow[] = [];
 
-    for (const [code, value] of Object.entries(source)) {
+    for (const [key, value] of Object.entries(source)) {
         if (!isRecord(value)) continue;
-        if (typeof value.income_cents === 'number' || typeof value.expense_cents === 'number') {
+
+        // Flat additive shape, e.g. a single code supplied by a mock or cache.
+        if (isCodeAmounts(value)) {
+            const {group, code} = groupAndCode(key);
             const income = typeof value.income_cents === 'number' ? value.income_cents : 0;
             const expense = typeof value.expense_cents === 'number' ? value.expense_cents : 0;
-            rows.push({code, income_cents: income, expense_cents: expense, total_cents: null});
+            rows.push({code, group, income_cents: income, expense_cents: expense, saldo_cents: income - expense});
+
             continue;
         }
-        for (const [subCode, amount] of Object.entries(value)) {
-            if (typeof amount === 'number') {
-                rows.push({code: `${code} ${subCode}`, income_cents: null, expense_cents: null, total_cents: amount});
+
+        const group: 'E1A' | 'E1B' = key.trim().toUpperCase() === 'E1B' ? 'E1B' : 'E1A';
+        const additive = Object.values(value).every((entry) => isCodeAmounts(entry));
+
+        for (const [rawCode, entry] of Object.entries(value)) {
+            const {code} = groupAndCode(rawCode);
+
+            if (additive && isCodeAmounts(entry)) {
+                const income = typeof entry.income_cents === 'number' ? entry.income_cents : 0;
+                const expense = typeof entry.expense_cents === 'number' ? entry.expense_cents : 0;
+                rows.push({code, group, income_cents: income, expense_cents: expense, saldo_cents: income - expense});
+
+                continue;
+            }
+
+            if (typeof entry === 'number') {
+                rows.push({code, group, income_cents: null, expense_cents: null, saldo_cents: entry});
             }
         }
     }

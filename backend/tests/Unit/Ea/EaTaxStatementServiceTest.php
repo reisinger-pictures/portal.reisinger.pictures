@@ -30,9 +30,9 @@ class EaTaxStatementServiceTest extends TestCase
     private function entries(): array
     {
         return [
-            ['direction' => 'income', 'code' => '9040', 'amount_cents' => 200000],
-            ['direction' => 'expense', 'code' => '9130', 'amount_cents' => 20000],
-            ['direction' => 'income', 'code' => 'E1B 9460', 'amount_cents' => 50000],
+            ['direction' => 'income', 'kind' => 'income', 'code' => '9040', 'amount_cents' => 200000],
+            ['direction' => 'expense', 'kind' => 'expense', 'code' => '9130', 'amount_cents' => 20000],
+            ['direction' => 'income', 'kind' => 'income', 'code' => 'E1B 9460', 'amount_cents' => 50000],
         ];
     }
 
@@ -40,8 +40,13 @@ class EaTaxStatementServiceTest extends TestCase
     {
         $byCode = E1Statement::byCode($this->entries(), 2026);
 
-        $this->assertSame(['9040' => 200000, '9130' => 20000], $byCode[E1Statement::GROUP_E1A]);
-        $this->assertSame(['9460' => 50000], $byCode[E1Statement::GROUP_E1B]);
+        $this->assertSame([
+            '9040' => ['income_cents' => 200000, 'expense_cents' => 0],
+            '9130' => ['income_cents' => 0, 'expense_cents' => 20000],
+        ], $byCode[E1Statement::GROUP_E1A]);
+        $this->assertSame([
+            '9460' => ['income_cents' => 50000, 'expense_cents' => 0],
+        ], $byCode[E1Statement::GROUP_E1B]);
     }
 
     public function test_kz_map_and_steuerbilanz_are_derived_from_pinned_values(): void

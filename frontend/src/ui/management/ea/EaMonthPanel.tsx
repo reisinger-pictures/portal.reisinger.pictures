@@ -250,6 +250,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
     // und ohne offene Prüfung möglich; die Ansicht nennt den Grund.
     const closeBlockers = data.close?.blockers ?? [];
     const closeAllowed = data.close?.allowed ?? false;
+    const e1Rows = e1ByCodeRows(data.e1_by_code);
 
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
@@ -406,7 +407,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                     </div>
                 </dl>
 
-                {e1ByCodeRows(data.e1_by_code).length > 0 && (
+                {e1Rows.length > 0 && (
                     <>
                         <div className="divider my-4"/>
 
@@ -422,15 +423,25 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {e1ByCodeRows(data.e1_by_code).map((row) => (
-                                        <tr key={row.code}>
-                                            <td className="font-mono">{row.code}</td>
-                                            <td className="text-right">{row.income_cents === null ? '—' : cents(row.income_cents)}</td>
-                                            <td className="text-right">{row.expense_cents === null ? '—' : cents(row.expense_cents)}</td>
+                                    {e1Rows.map((row) => (
+                                        <tr key={`${row.group}-${row.code}`} data-testid={`ea-e1-row-${row.group}-${row.code}`}>
+                                            <td className="font-mono">{row.group} {row.code}</td>
+                                            {/* #252: null (alter Cache) und 0 (gebuchte andere Seite) sind beide kein Betrag. */}
                                             <td className="text-right">
-                                                {row.total_cents !== null
-                                                    ? cents(row.total_cents)
-                                                    : cents((row.income_cents ?? 0) - (row.expense_cents ?? 0))}
+                                                {row.income_cents === null || row.income_cents === 0 ? '—' : cents(row.income_cents)}
+                                            </td>
+                                            <td className="text-right">
+                                                {row.expense_cents === null || row.expense_cents === 0 ? '—' : cents(row.expense_cents)}
+                                            </td>
+                                            <td
+                                                data-testid="ea-e1-saldo"
+                                                className={row.saldo_cents < 0
+                                                    ? 'text-right font-semibold text-rose-700'
+                                                    : row.saldo_cents > 0
+                                                        ? 'text-right font-semibold text-emerald-700'
+                                                        : 'text-right font-semibold'}
+                                            >
+                                                {row.saldo_cents > 0 ? `+${cents(row.saldo_cents)}` : cents(row.saldo_cents)}
                                             </td>
                                         </tr>
                                     ))}

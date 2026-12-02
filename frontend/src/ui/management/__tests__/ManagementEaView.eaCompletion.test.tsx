@@ -315,7 +315,7 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(screen.getByText('Betrieblich', {selector: 'span'})).toBeVisible();
         expect(screen.getByText('Privat', {selector: 'span'})).toBeVisible();
         expect(screen.getByText(/Betriebliche Einnahmen/)).toBeVisible();
-        expect(screen.getByText('Offene Belege: 3')).toBeVisible();
+        expect(screen.getByText('Offene Belege im Jahr 2026: 3')).toBeVisible();
         expect(screen.getByText('Monat nicht signiert')).toBeVisible();
     });
 
@@ -517,6 +517,7 @@ describe('ManagementEaView EAR completion UI', () => {
 
         await userEvent.click(screen.getByRole('tab', {name: 'Steuer'}));
         expect(screen.getByRole('heading', {name: 'E1A/E1B je Kennzahl'})).toBeVisible();
-        expect(screen.getByText('9040')).toBeVisible();
+        // #252: the Kennzahl keeps its group prefix so 9135 stays unambiguous.
+        expect(screen.getByText('E1A 9040')).toBeVisible();
     });
 });

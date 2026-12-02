@@ -606,3 +606,55 @@ describe('EaDocumentsPanel Gruppe lösen (#259)', () => {
         expect(screen.getByRole('button', {name: 'Gruppe lösen'})).toBeDisabled();
     });
 });
+
+/** #264: the cockpit supplies the filtered list and names the active scope. */
+describe('EaDocumentsPanel Monats- und Jahresumfang (#264)', () => {
+    const september: EaDocument = {
+        ...unsignedDocument, id: 43, month: 9, original_name: 'beleg-september.pdf',
+    };
+    const jahresBeleg: EaDocument = {
+        ...unsignedDocument, id: 44, month: null, original_name: 'beleg-jahr.pdf',
+    };
+
+    function renderScoped(documents: EaDocument[], scopeLabel: string, isYearScope: boolean, onScopeChange: (isYear: boolean) => void) {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+        return renderWithProviders(
+            <EaDocumentsPanel
+                year={2026}
+                month={9}
+                visibleDocuments={documents}
+                scopeLabel={scopeLabel}
+                isYearScope={isYearScope}
+                onScopeChange={onScopeChange}
+            />,
+        );
+    }
+
+    it('zeigt im Monatsumfang nur die übergebenen Belege und nennt den Monat', () => {
+        renderScoped([september], 'September 2026', false, () => {});
+
+        expect(screen.getByTestId('ea-documents-scope')).toHaveTextContent('Belege · September 2026');
+        expect(screen.getByTestId('ea-documents-table')).toHaveTextContent('beleg-september.pdf');
+        expect(screen.queryByText('beleg-jahr.pdf')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-documents-scope').parentElement).toHaveTextContent('1 Beleg');
+    });
+
+    it('zeigt im Jahresumfang auch Jahresbelege ohne Monat und nennt das Jahr', () => {
+        renderScoped([september, jahresBeleg], 'Jahr 2026', true, () => {});
+
+        expect(screen.getByTestId('ea-documents-scope')).toHaveTextContent('Belege · Jahr 2026');
+        expect(screen.getByTestId('ea-documents-table')).toHaveTextContent('beleg-september.pdf');
+        expect(screen.getByTestId('ea-documents-table')).toHaveTextContent('beleg-jahr.pdf');
+        expect(screen.getByTestId('ea-documents-scope').parentElement).toHaveTextContent('2 Belege');
+    });
+
+    it('bietet einen beschrifteten „Ganzes Jahr“-Schalter und meldet den Wechsel', async () => {
+        const onScopeChange = vi.fn();
+        renderScoped([september], 'September 2026', false, onScopeChange);
+
+        const toggle = screen.getByRole('checkbox', {name: 'Ganzes Jahr'});
+        expect(toggle).not.toBeChecked();
+        await userEvent.click(toggle);
+        expect(onScopeChange).toHaveBeenCalledWith(true);
+    });
+});

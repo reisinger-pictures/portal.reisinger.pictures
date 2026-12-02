@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Ea;
 
+use App\Ea\Domain\E1Statement;
 use App\Ea\Domain\MonthStatement;
 use App\Ea\Reference\EaYear;
 use App\Exceptions\DocumentContextMismatchException;
@@ -802,7 +803,7 @@ class EaDocumentController extends Controller
             foreach (['E1A', 'E1B'] as $group) {
                 foreach (is_array($statement['e1_by_code'][$group] ?? null) ? $statement['e1_by_code'][$group] : [] as $code => $amount) {
                     $key = (string) $code;
-                    $e1ByCode[$group][$key] = (int) ($e1ByCode[$group][$key] ?? 0) + (int) $amount;
+                    $e1ByCode[$group][$key] = (int) ($e1ByCode[$group][$key] ?? 0) + E1Statement::netOf($amount);
                 }
             }
 

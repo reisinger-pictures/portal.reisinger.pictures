@@ -30,8 +30,8 @@ const result: EaVatResult = {
     ],
 };
 
-function renderVatPanel(year = 2026) {
-    return renderWithProviders(<EaVatPanel year={year}/>);
+function renderVatPanel(year = 2026, month = 1) {
+    return renderWithProviders(<EaVatPanel year={year} month={month}/>);
 }
 
 describe('EaVatPanel declaration blocks', () => {
@@ -153,8 +153,53 @@ describe('EaVatPanel Jahr, Gruppierung und Ergebnis-Invalidierung (#220)', () =>
         await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
         expect(screen.queryByTestId('ea-vat-stale')).not.toBeInTheDocument();
 
-        rerender(<EaVatPanel year={2027}/>);
+        rerender(<EaVatPanel year={2027} month={1}/>);
         expect(screen.getByTestId('ea-vat-year')).toHaveTextContent('2027');
         expect(screen.getByTestId('ea-vat-stale')).toHaveTextContent(/veraltet/);
+    });
+});
+
+/** #254: the cockpit month seeds the editable calculation month. */
+describe('EaVatPanel Monatskontext (#254)', () => {
+    it('startet mit dem Cockpit-Monat in Auswahl, Überschrift und nächster Berechnung', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue({...result, month: 9});
+        renderVatPanel(2026, 9);
+
+        const month = screen.getByRole('combobox', {name: 'Monat'});
+        expect(month).toHaveValue('9');
+        expect(month).toHaveTextContent('September');
+        expect(screen.getByTestId('ea-vat-month')).toHaveTextContent('September 2026');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+        expect(calculateEaVat).toHaveBeenCalledWith({
+            year: 2026,
+            month: 9,
+            small_business_income_cents: null,
+            reverse_charge_cents: null,
+            ig_bases_cents: {'20': null, '10': null, '13': null, '49': null},
+        });
+    });
+
+    it('ändert nur die nächste Berechnung, wenn der Monat im Formular gewechselt wird', async () => {
+        vi.mocked(calculateEaVat).mockClear();
+        vi.mocked(calculateEaVat).mockResolvedValue({...result, month: 12});
+        renderVatPanel(2026, 9);
+
+        await userEvent.selectOptions(screen.getByRole('combobox', {name: 'Monat'}), '12');
+        expect(screen.getByTestId('ea-vat-month')).toHaveTextContent('Dezember 2026');
+        expect(calculateEaVat).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
+        expect(calculateEaVat).toHaveBeenCalledWith(expect.objectContaining({year: 2026, month: 12}));
+    });
+
+    it('übernimmt einen neuen Cockpit-Monat über den Remount-Schlüssel', () => {
+        const {rerender} = renderWithProviders(<EaVatPanel key="2026-9" year={2026} month={9}/>);
+        expect(screen.getByRole('combobox', {name: 'Monat'})).toHaveValue('9');
+
+        rerender(<EaVatPanel key="2026-12" year={2026} month={12}/>);
+        expect(screen.getByRole('combobox', {name: 'Monat'})).toHaveValue('12');
+        expect(screen.getByTestId('ea-vat-month')).toHaveTextContent('Dezember 2026');
     });
 });

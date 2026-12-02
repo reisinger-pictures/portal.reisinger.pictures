@@ -41,6 +41,14 @@ import {
 interface Props {
     year: number;
     month: number;
+    /** #264: month/year-scoped list filtered from the loaded year data. */
+    visibleDocuments?: EaDocument[];
+    /** #264: scope suffix for the header, e.g. "September 2026". */
+    scopeLabel?: string;
+    /** #264: checked state of the "Ganzes Jahr" switch (URL: `zeitraum=jahr`). */
+    isYearScope?: boolean;
+    /** #264: called with the new scope when the switch is operated. */
+    onScopeChange?: (isYear: boolean) => void;
 }
 
 const formatSize = (bytes: number): string => {
@@ -587,7 +595,9 @@ function OcrAnalysisDialog({document, analysis, busy, failure, onClose}: OcrAnal
     );
 }
 
-export default function EaDocumentsPanel({year, month}: Props) {
+export default function EaDocumentsPanel({
+    year, month, visibleDocuments, scopeLabel, isYearScope, onScopeChange,
+}: Props) {
     const documents = useEaDocuments(year);
     const groups = useEaAssetGroups();
     /**
@@ -860,7 +870,9 @@ export default function EaDocumentsPanel({year, month}: Props) {
         );
     }
 
-    const items = loadedItems;
+    // The cockpit hands down the already-loaded documents filtered to the
+    // active scope; without that prop the panel keeps its standalone behaviour.
+    const items = visibleDocuments ?? loadedItems;
     const deleteName = deleteTarget?.original_name ?? '';
     const deleteLinkedCount = deleteTarget?.linked_entry_ids.length ?? 0;
     // Dialogs read the current row from the loaded list, so a post-write
@@ -881,6 +893,24 @@ export default function EaDocumentsPanel({year, month}: Props) {
                 <p className="text-sm opacity-70">
                     <Trans>Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein.</Trans>
                 </p>
+
+                {onScopeChange !== undefined && (
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold" data-testid="ea-documents-scope">
+                            {scopeLabel !== undefined && <Trans>Belege · {scopeLabel}</Trans>}
+                        </p>
+                        <span className="text-sm opacity-70">
+                            <Plural value={items.length} one="# Beleg" other="# Belege" />
+                        </span>
+                        <label className="flex items-center gap-2 text-sm cursor-pointer"
+                            data-testid="ea-documents-scope-switch">
+                            <input type="checkbox" className="toggle toggle-sm toggle-primary"
+                                checked={isYearScope ?? false}
+                                onChange={(event) => onScopeChange(event.target.checked)}/>
+                            <span><Trans>Ganzes Jahr</Trans></span>
+                        </label>
+                    </div>
+                )}
 
                 {documents.error && (
                     <div className="alert alert-error mt-4" role="alert">

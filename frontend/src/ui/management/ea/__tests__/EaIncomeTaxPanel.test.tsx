@@ -248,9 +248,35 @@ describe('EaIncomeTaxPanel completion controls', () => {
         renderPanel({'9040': {income_cents: 50000, expense_cents: 0}, 'E1B 9460': {income_cents: 20000, expense_cents: 0}});
 
         expect(screen.getByRole('heading', {name: 'E1A/E1B je Kennzahl'})).toBeVisible();
-        expect(screen.getByText('9040')).toBeVisible();
-        expect(screen.getByText('E1B 9460')).toBeVisible();
+        expect(screen.getByTestId('ea-e1-row-E1A-9040')).toHaveTextContent('E1A 9040');
+        expect(screen.getByTestId('ea-e1-row-E1B-9460')).toHaveTextContent('E1B 9460');
         expect(screen.queryByRole('heading', {name: 'Weitere Kennzahlen'})).not.toBeInTheDocument();
+    });
+
+    it('shows both sides and a signed, coloured saldo for the grouped additive payload', () => {
+        vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
+        renderPanel({
+            E1A: {
+                '9040': {income_cents: 7505, expense_cents: 0},
+                '9230': {income_cents: 0, expense_cents: 12000},
+            },
+            E1B: {'9460': {income_cents: 20000, expense_cents: 5000}},
+        });
+
+        const income = within(screen.getByTestId('ea-e1-row-E1A-9040')).getAllByRole('cell');
+        expect(income[1]).toHaveTextContent('75,05');
+        expect(income[2]).toHaveTextContent('—');
+        expect(income[3]).toHaveTextContent('+75,05');
+        expect(income[3]).toHaveClass('text-emerald-700');
+
+        const expense = within(screen.getByTestId('ea-e1-row-E1A-9230')).getAllByRole('cell');
+        expect(expense[1]).toHaveTextContent('—');
+        expect(expense[2]).toHaveTextContent('120,00');
+        expect(expense[3]).toHaveTextContent('-120,00');
+        expect(expense[3]).toHaveClass('text-rose-700');
+
+        const rental = within(screen.getByTestId('ea-e1-row-E1B-9460')).getAllByRole('cell');
+        expect(rental[3]).toHaveTextContent('+150,00');
     });
 });
 

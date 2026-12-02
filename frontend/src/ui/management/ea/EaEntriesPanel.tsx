@@ -54,6 +54,12 @@ interface Props {
     onCreateLeistungstausch: () => void;
     onCreateInvoice: () => void;
     onCorrect: (entry: EaEntry) => void;
+    /** #264: scope suffix for the section headings, e.g. "September 2026". */
+    scopeLabel?: string;
+    /** #264: checked state of the "Ganzes Jahr" switch (URL: `zeitraum=jahr`). */
+    isYearScope?: boolean;
+    /** #264: called with the new scope when the switch is operated. */
+    onScopeChange?: (isYear: boolean) => void;
 }
 
 /** #88: only a taken-over invoice supports a contextual correction. */
@@ -79,6 +85,7 @@ interface EntrySectionProps {
     direction: EaEntry['direction'];
     entries: EaEntry[];
     receiptCounts: Map<string, number>;
+    scopeLabel?: string;
     onCreate: () => void;
     onEdit: (entry: EaEntry) => void;
     onDelete: (entry: EaEntry) => void;
@@ -95,7 +102,7 @@ interface EntrySectionProps {
  * of its own direction — the barter is never counted twice in one sum, and the
  * pair cancels out in the balance.
  */
-function EntrySection({direction, entries, receiptCounts, onCreate, onEdit, onDelete, onCorrect}: EntrySectionProps) {
+function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, onEdit, onDelete, onCorrect}: EntrySectionProps) {
     const headingId = useId();
     const isExpense = direction === 'expense';
     const total = sumBusinessAmounts(entries);
@@ -109,8 +116,9 @@ function EntrySection({direction, entries, receiptCounts, onCreate, onEdit, onDe
         <section aria-labelledby={headingId} data-testid={`ea-entries-section-${direction}`} className="mt-6">
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-base-300 pb-2">
                 <div>
-                    <h3 id={headingId} className="text-lg font-semibold">
+                    <h3 id={headingId} className="text-lg font-semibold" data-testid={`ea-entries-scope-${direction}`}>
                         {isExpense ? <Trans>Ausgaben</Trans> : <Trans>Einnahmen</Trans>}
+                        {scopeLabel !== undefined && <> · {scopeLabel}</>}
                     </h3>
                     <p className="text-sm opacity-70">
                         <Plural value={entries.length} one="# Buchung" other="# Buchungen" />
@@ -403,7 +411,7 @@ function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
 
 export default function EaEntriesPanel({
     data, isLoading, error, onRetry, onCreateExpense, onCreateIncome, onCreateLeistungstausch,
-    onCreateInvoice, onCorrect,
+    onCreateInvoice, onCorrect, scopeLabel, isYearScope, onScopeChange,
 }: Props) {
     const [editTarget, setEditTarget] = useState<EaEntry | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<EaEntry | null>(null);
@@ -452,6 +460,15 @@ export default function EaEntriesPanel({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        {onScopeChange !== undefined && (
+                            <label className="flex items-center gap-2 text-sm cursor-pointer"
+                                data-testid="ea-entries-scope-switch">
+                                <input type="checkbox" className="toggle toggle-sm toggle-primary"
+                                    checked={isYearScope ?? false}
+                                    onChange={(event) => onScopeChange(event.target.checked)}/>
+                                <span><Trans>Ganzes Jahr</Trans></span>
+                            </label>
+                        )}
                         <button type="button" className="btn btn-info btn-sm" onClick={onCreateLeistungstausch}>
                             <Trans>+ Leistungstausch</Trans>
                         </button>
@@ -490,6 +507,7 @@ export default function EaEntriesPanel({
                     direction="expense"
                     entries={expenseEntries}
                     receiptCounts={receiptCounts}
+                    scopeLabel={scopeLabel}
                     onCreate={onCreateExpense}
                     onEdit={setEditTarget}
                     onDelete={setDeleteTarget}
@@ -499,6 +517,7 @@ export default function EaEntriesPanel({
                     direction="income"
                     entries={incomeEntries}
                     receiptCounts={receiptCounts}
+                    scopeLabel={scopeLabel}
                     onCreate={onCreateIncome}
                     onEdit={setEditTarget}
                     onDelete={setDeleteTarget}

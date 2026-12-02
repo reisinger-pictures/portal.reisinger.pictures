@@ -86,6 +86,8 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         // only once the year's documents are loaded. Under parallel mobile load
         // that can exceed the 5 s default of `expect`.
         await expect(main.getByRole('heading', {name: 'Belege', exact: true})).toBeVisible({timeout: 30_000});
+        // #264: the fixtures live in March; the year scope keeps them visible.
+        await main.getByTestId('ea-documents-scope-switch').getByRole('checkbox').check();
         return main;
     }
 

@@ -547,6 +547,37 @@ export default function ManagementEaView() {
     const monthEntryCount = monthEntries.length;
     const businessTotal = monthIncome + monthExpense;
     const documentsForMonth = (documents.data?.documents ?? []).filter((document) => document.month === month).length;
+
+    /**
+     * #264: the URL is the single source of the list scope. `zeitraum=jahr`
+     * opts into the year-wide lists; an absent value means the cockpit month.
+     * Both lists are filtered from the year data SWR already loaded — changing
+     * scope never triggers another request. Annual documents (`month === null`)
+     * are visible in the year scope only.
+     */
+    const isYearScope = searchParams.get('zeitraum') === 'jahr';
+    const scopeLabel = isYearScope ? t`Jahr ${year}` : `${MONTHS[month - 1]} ${year}`;
+    const toggleYearScope = (isYear: boolean) => {
+        setSearchParams((previous) => {
+            const next = new URLSearchParams(previous);
+            if (isYear) next.set('zeitraum', 'jahr');
+            else next.delete('zeitraum');
+            return next;
+        }, {replace: true});
+    };
+    const scopedEntries = entries.data === undefined
+        ? undefined
+        : {
+            ...entries.data,
+            entries: isYearScope ? entries.data.entries : monthEntries,
+        };
+    const loadedDocuments = documents.data?.documents;
+    const scopedDocuments = loadedDocuments === undefined
+        ? undefined
+        : (isYearScope
+            ? loadedDocuments
+            : loadedDocuments.filter((document) => document.month === month));
+
     const totalMinutes = hours.data?.total_minutes ?? 0;
     const hoursText = `${Math.floor(totalMinutes / 60)} h ${totalMinutes % 60} min`;
     const openDocuments = summary.data?.open_documents ?? 0;
@@ -918,7 +949,10 @@ export default function ManagementEaView() {
                         </div>
 
                         <footer className="mt-4 pt-3 border-t border-base-300 flex flex-wrap gap-4 text-sm opacity-70">
-                            <span><Trans>Offene Belege: {openDocuments}</Trans></span>
+                            {/* #264: this count comes from the year summary, not
+                                from the month-scoped document list, so the label
+                                names the year explicitly. */}
+                            <span><Trans>Offene Belege im Jahr {year}: {openDocuments}</Trans></span>
                             <span><Trans>Signatur: {signatureStatusText}</Trans></span>
                             {!isSigned && <span className="text-warning-strong"><Trans>Monat nicht signiert</Trans></span>}
                         </footer>
@@ -927,7 +961,7 @@ export default function ManagementEaView() {
                     {tab === 'buchungen' && (
                         <>
                             <EaEntriesPanel
-                                data={entries.data}
+                                data={scopedEntries}
                                 isLoading={entries.isLoading}
                                 error={entries.error}
                                 onRetry={() => void entries.mutate()}
@@ -936,6 +970,9 @@ export default function ManagementEaView() {
                                 onCreateLeistungstausch={() => setIsLeistungstauschOpen(true)}
                                 onCreateInvoice={() => setIsInvoiceDialogOpen(true)}
                                 onCorrect={setCorrectionEntry}
+                                scopeLabel={scopeLabel}
+                                isYearScope={isYearScope}
+                                onScopeChange={toggleYearScope}
                             />
                             <EaOverviewPanel
                                 summary={summary.data}
@@ -950,7 +987,16 @@ export default function ManagementEaView() {
 
                     {tab === 'wareneingang' && <EaWarehousePanel year={year} month={month}/>}
 
-                    {tab === 'belege' && <EaDocumentsPanel year={year} month={month}/>}
+                    {tab === 'belege' && (
+                        <EaDocumentsPanel
+                            year={year}
+                            month={month}
+                            visibleDocuments={scopedDocuments}
+                            scopeLabel={scopeLabel}
+                            isYearScope={isYearScope}
+                            onScopeChange={toggleYearScope}
+                        />
+                    )}
 
                     {tab === 'anlagen' && (
                         <>
@@ -1010,7 +1056,9 @@ export default function ManagementEaView() {
                         </>
                     )}
 
-                    {tab === 'ust' && <EaVatPanel year={year}/>}
+                    {/* #254: a cockpit month change remounts the panel so its
+                        editable month select starts from the new value. */}
+                    {tab === 'ust' && <EaVatPanel key={`${year}-${month}`} year={year} month={month}/>}
 
                     {tab === 'antraege' && <EaApplicationsPanel year={year}/>}
 

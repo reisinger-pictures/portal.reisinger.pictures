@@ -241,10 +241,12 @@ class EaEntryValidationApiTest extends EaBookkeepingTestCase
             ],
         ]);
 
-        $this->assertSame(1990, $statement[E1Statement::GROUP_E1B]['9460'] ?? null);
+        $this->assertSame(1990, $statement[E1Statement::GROUP_E1B]['9460']['income_cents'] ?? null);
+        $this->assertSame(0, $statement[E1Statement::GROUP_E1B]['9460']['expense_cents'] ?? null);
         $this->assertArrayNotHasKey('9460', $statement[E1Statement::GROUP_E1A]);
         $this->assertArrayNotHasKey('9040', $statement[E1Statement::GROUP_E1B]);
-        $this->assertSame(1990, $statement[E1Statement::GROUP_E1A]['9040'] ?? null);
+        $this->assertSame(1990, $statement[E1Statement::GROUP_E1A]['9040']['income_cents'] ?? null);
+        $this->assertSame(0, $statement[E1Statement::GROUP_E1A]['9040']['expense_cents'] ?? null);
     }
 
     /**

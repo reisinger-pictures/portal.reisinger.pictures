@@ -61,6 +61,8 @@ test.describe('EAR mehrfach verwendete Belegnummern (#262)', () => {
         await page.getByRole('tab', {name: 'Buchungen'}).click();
         await expect(page.getByRole('main').getByRole('heading', {name: 'Buchungen', exact: true}))
             .toBeVisible({timeout: 30_000});
+        // #264: the fixtures live in May; the year scope keeps them visible.
+        await page.getByRole('main').getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
         return headers;
     }
 

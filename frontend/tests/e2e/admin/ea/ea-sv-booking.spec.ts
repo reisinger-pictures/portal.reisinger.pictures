@@ -196,6 +196,9 @@ test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {
         // Belegnummer der Buchung.
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible();
+        // #264: the receipt carries the draft's quarter month (Q2), while the
+        // cockpit stays on the current month — the year scope shows it.
+        await main.getByTestId('ea-documents-scope-switch').getByRole('checkbox').check();
         const row = main.getByRole('row', { name: new RegExp(receiptNo) });
         await expect(row).toHaveCount(1);
         await expect(row.getByTestId(`ea-document-ocr-${body.document.id}`)).toBeVisible();

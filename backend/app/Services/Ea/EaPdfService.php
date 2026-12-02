@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Domain\E1Statement;
 use App\Ea\Domain\JournalRules;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -61,7 +62,7 @@ final class EaPdfService
         foreach (['E1A', 'E1B'] as $group) {
             foreach (is_array($e1[$group] ?? null) ? $e1[$group] : [] as $code => $amount) {
                 $codes .= '<tr><td>'.$this->text($group).'</td><td>'.$this->text($code).'</td>'
-                    .'<td>'.$this->euro((int) $amount).'</td></tr>';
+                    .'<td>'.$this->euro(E1Statement::netOf($amount)).'</td></tr>';
             }
         }
 
@@ -143,7 +144,7 @@ final class EaPdfService
         foreach (['E1A', 'E1B'] as $group) {
             foreach (is_array($e1[$group] ?? null) ? $e1[$group] : [] as $code => $amount) {
                 $codes .= '<tr><td>'.$this->text($group).'</td><td>'.$this->text($code).'</td>'
-                    .'<td>'.$this->euro((int) $amount).'</td></tr>';
+                    .'<td>'.$this->euro(E1Statement::netOf($amount)).'</td></tr>';
             }
         }
 

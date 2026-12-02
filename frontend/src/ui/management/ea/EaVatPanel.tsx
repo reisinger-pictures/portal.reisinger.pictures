@@ -47,10 +47,15 @@ const toCents = (value: string): number | null => {
 interface Props {
     /** Year selected in the EA cockpit header; it must reach the calculation. */
     year: number;
+    /** Month selected in the EA cockpit; it seeds the editable calculation month. */
+    month: number;
 }
 
-export default function EaVatPanel({year}: Props) {
-    const [form, setForm] = useState<FormState>(INITIAL);
+export default function EaVatPanel({year, month}: Props) {
+    // #254: the cockpit month is only the initial value. `ManagementEaView`
+    // remounts this panel with `key={`${year}-${month}`}` on a cockpit change,
+    // so no effect has to mirror props into this form state.
+    const [form, setForm] = useState<FormState>({...INITIAL, month: String(month)});
     const [result, setResult] = useState<EaVatResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -108,6 +113,13 @@ export default function EaVatPanel({year}: Props) {
                 {/* #220: the calculation uses the cockpit year, never a hardcoded one. */}
                 <p className="text-sm mt-1" data-testid="ea-vat-year">
                     <Trans>Wirtschaftsjahr</Trans>: <span className="font-semibold">{year}</span>
+                </p>
+                {/* #254: the header names the month the calculation will use. It
+                    follows the editable select, so it can never claim a month
+                    that differs from the next request's payload. */}
+                <p className="text-sm mt-1" data-testid="ea-vat-month">
+                    <Trans>Berechnungsmonat</Trans>:{' '}
+                    <span className="font-semibold">{MONTHS[Number(form.month) - 1]} {year}</span>
                 </p>
 
                 {/* #220: sieben Felder in drei fachliche Abschnitte; auf dem

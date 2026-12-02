@@ -1,0 +1,151 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
+import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { SidebarHelper } from '../../helpers/SidebarHelper';
+
+/**
+ * #264 — Buchungen und Belege Listen folgen dem Cockpit-Monat. Der Monat steht
+ * bereits in der URL; der Umschalter „Ganzes Jahr" (`zeitraum=jahr`) erweitert
+ * die bereits geladenen Jahresdaten, ohne eine neue Anfrage auszulösen.
+ *
+ * Die Buchungen und Belege entstehen über die echten API-Endpunkte, bevor das
+ * Panel gemountet wird; geprüft wird der Listenausschnitt, nicht der Dialog.
+ * Eindeutige Belegnummern halten die Aussage deterministisch, obwohl die Marke
+ * von parallelen Läufen geteilt wird. Navigation: zuerst Tab, dann Monat —
+ * ohne `page.goto`. Alle Panel-Locators sind auf <main> gescoped (D-10).
+ */
+const YEAR = 2026;
+const SCOPE_MONTH = 9;
+const OTHER_MONTH = 12;
+const MONTH_NAME = 'September';
+
+test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', () => {
+    let helper: E2ESessionHelper;
+    let superAdmin = {email: '', password: ''};
+
+    test.beforeEach(async ({request}) => {
+        helper = new E2ESessionHelper(request);
+        superAdmin = await helper.createIsolatedUser('super_admin');
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
+    async function selectMonth(page: Page, month: number): Promise<void> {
+        const rail = page.getByRole('complementary', {name: 'Monate'});
+        const toggle = rail.getByTestId('ea-months-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await rail.getByTestId(`ea-month-option-${month}`).click();
+        await expect(page).toHaveURL(new RegExp(`[?&]monat=${month}(?:&|$)`));
+    }
+
+    async function createEntry(page: Page, headers: Record<string, string>, month: number, receipt: string): Promise<void> {
+        const response = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year: YEAR,
+                month,
+                day: 1,
+                direction: 'expense',
+                kind_type: 'Software',
+                category: 'Software',
+                business_share: 100,
+                amount_cents: 10000,
+                receipt_no: receipt,
+                description: 'E2E Listen-Umfang',
+            },
+        });
+        expect(response.status(), await response.text()).toBe(201);
+    }
+
+    async function uploadReceipt(page: Page, headers: Record<string, string>, month: number, receipt: string): Promise<void> {
+        // Der Upload ist per sha256 idempotent: jedes Mal neue Bytes, damit
+        // parallele Läufe nicht denselben Beleg wiederverwenden.
+        const bytes = Buffer.concat([
+            Buffer.from('%PDF-1.4\n% E2E Listen-Umfang\n'),
+            Buffer.from(`% ${receipt}-${Date.now()}-${Math.random()}\n`),
+        ]);
+        const response = await page.request.post('/api/management/ea/documents', {
+            headers,
+            multipart: {
+                file: {name: `${receipt}.pdf`, mimeType: 'application/pdf', buffer: bytes},
+                year: String(YEAR),
+                month: String(month),
+                receipt_no: receipt,
+            },
+        });
+        expect([200, 201]).toContain(response.status());
+    }
+
+    function entryRows(main: Locator): Locator {
+        return main.locator('#ea-buchungen').locator('article:visible, tr:visible');
+    }
+
+    test('Buchungen: Monat zuerst, dann beide mit „Ganzes Jahr“',
+        {tag: ['@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const run = `E2E-SCOPE-B-${Date.now()}`;
+            const inMonth = `${run}-M`;
+            const otherMonth = `${run}-O`;
+            await createEntry(page, headers, SCOPE_MONTH, inMonth);
+            await createEntry(page, headers, OTHER_MONTH, otherMonth);
+
+            await new SidebarHelper(page).navigateTo('EA Rechnung');
+            await page.getByRole('tab', {name: 'Buchungen', exact: true}).click();
+            await selectMonth(page, SCOPE_MONTH);
+
+            const main = page.getByRole('main');
+            await expect(main.getByRole('heading', {name: `Ausgaben · ${MONTH_NAME} ${YEAR}`}))
+                .toBeVisible({timeout: 30_000});
+            await expect(main.getByRole('heading', {name: `Einnahmen · ${MONTH_NAME} ${YEAR}`}))
+                .toBeVisible();
+            await expect(entryRows(main).filter({hasText: inMonth})).toHaveCount(1);
+            await expect(entryRows(main).filter({hasText: otherMonth})).toHaveCount(0);
+
+            const toggle = main.getByRole('checkbox', {name: 'Ganzes Jahr'});
+            await expect(toggle).not.toBeChecked();
+            await toggle.check();
+            await expect(page).toHaveURL(/[?&]zeitraum=jahr(?:&|$)/);
+            await expect(main.getByRole('heading', {name: `Ausgaben · Jahr ${YEAR}`})).toBeVisible();
+            await expect(main.getByRole('heading', {name: `Einnahmen · Jahr ${YEAR}`})).toBeVisible();
+            await expect(entryRows(main).filter({hasText: inMonth})).toHaveCount(1);
+            await expect(entryRows(main).filter({hasText: otherMonth})).toHaveCount(1);
+        });
+
+    test('Belege: Monat zuerst, dann beide mit „Ganzes Jahr“',
+        {tag: ['@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const run = `E2E-SCOPE-D-${Date.now()}`;
+            const inMonth = `${run}-M`;
+            const otherMonth = `${run}-O`;
+            await uploadReceipt(page, headers, SCOPE_MONTH, inMonth);
+            await uploadReceipt(page, headers, OTHER_MONTH, otherMonth);
+
+            await new SidebarHelper(page).navigateTo('EA Rechnung');
+            await page.getByRole('tab', {name: 'Belege', exact: true}).click();
+            await selectMonth(page, SCOPE_MONTH);
+
+            const main = page.getByRole('main');
+            await expect(main.getByTestId('ea-documents-scope'))
+                .toContainText(`Belege · ${MONTH_NAME} ${YEAR}`, {timeout: 30_000});
+            const rows = main.getByTestId('ea-documents-table').getByRole('row');
+            await expect(rows.filter({hasText: inMonth})).toHaveCount(1);
+            await expect(rows.filter({hasText: otherMonth})).toHaveCount(0);
+
+            const toggle = main.getByRole('checkbox', {name: 'Ganzes Jahr'});
+            await expect(toggle).not.toBeChecked();
+            await toggle.check();
+            await expect(page).toHaveURL(/[?&]zeitraum=jahr(?:&|$)/);
+            await expect(main.getByTestId('ea-documents-scope'))
+                .toContainText(`Belege · Jahr ${YEAR}`);
+            await expect(rows.filter({hasText: inMonth})).toHaveCount(1);
+            await expect(rows.filter({hasText: otherMonth})).toHaveCount(1);
+        });
+});

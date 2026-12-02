@@ -42,6 +42,7 @@ final class E1Statement
      *     totals_cents: array<string, int>,
      *     income_cents: array<string, int>,
      *     expense_cents: array<string, int>,
+     *     by_code: array<string, array<string, array{income_cents: int, expense_cents: int}>>,
      *     complete: array<string, bool>,
      *     flags: array<string, bool>
      * }
@@ -51,6 +52,7 @@ final class E1Statement
         EaYear::assert($year);
 
         $result = [self::GROUP_E1A => [], self::GROUP_E1B => []];
+        $byCode = [self::GROUP_E1A => [], self::GROUP_E1B => []];
         $income = [self::GROUP_E1A => 0, self::GROUP_E1B => 0];
         $expense = [self::GROUP_E1A => 0, self::GROUP_E1B => 0];
         $seen = [self::GROUP_E1A => false, self::GROUP_E1B => false];
@@ -79,17 +81,28 @@ final class E1Statement
 
             $result[$group][$code] = ($result[$group][$code] ?? 0) + $amount;
 
-            if (self::direction($entry) === 'income') {
+            // #252: dieselbe Richtung wie die Gruppensummen — ein KZ kann auf
+            // beiden Seiten gebucht sein, die Felder bleiben additiv und das
+            // Vorzeichen einer Korrektur bleibt erhalten.
+            $direction = self::direction($entry);
+            $sides = $byCode[$group][$code] ?? ['income_cents' => 0, 'expense_cents' => 0];
+
+            if ($direction === 'income') {
                 $income[$group] += $amount;
+                $sides['income_cents'] += $amount;
             } else {
                 $expense[$group] += $amount;
+                $sides['expense_cents'] += $amount;
             }
 
+            $byCode[$group][$code] = $sides;
             $seen[$group] = true;
         }
 
         ksort($result[self::GROUP_E1A]);
         ksort($result[self::GROUP_E1B]);
+        ksort($byCode[self::GROUP_E1A]);
+        ksort($byCode[self::GROUP_E1B]);
 
         $complete = [];
 
@@ -107,29 +120,49 @@ final class E1Statement
             ],
             'income_cents' => $income,
             'expense_cents' => $expense,
+            'by_code' => $byCode,
             'complete' => $complete,
             'flags' => $complete,
         ];
     }
 
     /**
-     * Beträge je Kennzahl, gruppiert nach E1A und E1B (EUE-099/100).
+     * Beträge je Kennzahl, aufgeteilt nach Buchungsrichtung (EUE-099/100, #252).
      *
-     * Dies ist dieselbe Aggregation wie `fromEntries()`, nur ohne die
-     * Summen-/Vollständigkeitsfelder: die Per-KZ-Zeilen werden dadurch auch
-     * an Aufrufer durchgereicht, die bisher nur die Gesamtsummen sahen.
+     * Beide Gruppen sind immer vorhanden; ein Code trägt beide Seiten als
+     * ganze Cent, auch wenn eine Richtung nicht vorgekommen ist. Die Summen
+     * je Seite stimmen mit `income_cents`/`expense_cents` aus `fromEntries()`
+     * überein, weil dieselbe `direction()`-Entscheidung verwendet wird.
      *
      * @param  list<array<string, mixed>>  $entries
-     * @return array{E1A: array<string, int>, E1B: array<string, int>}
+     * @return array{
+     *     E1A: array<string, array{income_cents: int, expense_cents: int}>,
+     *     E1B: array<string, array{income_cents: int, expense_cents: int}>
+     * }
      */
     public static function byCode(array $entries, int $year = EaYear::DEFAULT): array
     {
         $statement = self::fromEntries($entries, $year);
 
         return [
-            self::GROUP_E1A => $statement['e1a'],
-            self::GROUP_E1B => $statement['e1b'],
+            self::GROUP_E1A => $statement['by_code'][self::GROUP_E1A],
+            self::GROUP_E1B => $statement['by_code'][self::GROUP_E1B],
         ];
+    }
+
+    /**
+     * Netto einer Per-Kennzahl-Zeile: Einnahmen plus Ausgaben. Die Ausgaben
+     * tragen das Vorzeichen der Buchung (Korrekturen bleiben negativ), deshalb
+     * ist die Summe derselbe Nettobetrag, den `fromEntries()` je Gruppe führt.
+     * Akzeptiert auch die alte, reine Ganzzahl-Form für Bestands-Payloads.
+     */
+    public static function netOf(mixed $amount): int
+    {
+        if (is_array($amount)) {
+            return (int) ($amount['income_cents'] ?? 0) + (int) ($amount['expense_cents'] ?? 0);
+        }
+
+        return (int) $amount;
     }
 
     /**

@@ -130,7 +130,7 @@ class E1StatementSourcesTest extends TestCase
         $this->assertSame(800, $result['e1b']['9135']);
     }
 
-    public function test_annual_is_all_zero_without_bookings_and_keeps_existing_by_code_behaviour(): void
+    public function test_annual_is_all_zero_without_bookings_and_by_code_separates_the_directions(): void
     {
         $result = E1Statement::annual([], 2026);
 
@@ -144,9 +144,50 @@ class E1StatementSourcesTest extends TestCase
             ['kind' => 'expense', 'code' => 'E1B 9530', 'amount_cents' => 20],
         ];
 
-        $this->assertSame(
-            ['E1A' => ['9040' => 100], 'E1B' => ['9530' => 20]],
-            E1Statement::byCode($entries, 2026),
-        );
+        $this->assertSame([
+            'E1A' => ['9040' => ['income_cents' => 100, 'expense_cents' => 0]],
+            'E1B' => ['9530' => ['income_cents' => 0, 'expense_cents' => 20]],
+        ], E1Statement::byCode($entries, 2026));
+    }
+
+    /** #252: die Richtung stammt aus der Buchung, nicht aus der Kennzahl. */
+    public function test_by_code_fills_both_sides_when_one_code_is_booked_on_both_sides(): void
+    {
+        $entries = [
+            ['kind' => 'income', 'code' => '9040', 'business_amount_cents' => 12000],
+            ['kind' => 'expense', 'code' => '9040', 'business_amount_cents' => 7505],
+        ];
+
+        $byCode = E1Statement::byCode($entries, 2026);
+        $statement = E1Statement::fromEntries($entries, 2026);
+
+        $this->assertSame(['income_cents' => 12000, 'expense_cents' => 7505], $byCode['E1A']['9040']);
+        $this->assertSame([], $byCode['E1B']);
+        $this->assertSame(12000, $statement['income_cents']['E1A']);
+        $this->assertSame(7505, $statement['expense_cents']['E1A']);
+    }
+
+    /** #252: Korrekturbuchungen behalten ihr Vorzeichen auf der gebuchten Seite. */
+    public function test_by_code_keeps_the_sign_of_a_negative_expense_correction(): void
+    {
+        $byCode = E1Statement::byCode([
+            ['kind' => 'expense', 'code' => '9160', 'business_amount_cents' => -7000],
+        ], 2026);
+
+        $this->assertSame(['income_cents' => 0, 'expense_cents' => -7000], $byCode['E1A']['9160']);
+    }
+
+    /**
+     * #252: PDF- und Jahresbericht-Verbraucher lesen weiter einen Centbetrag.
+     * `netOf()` liefert für die additive Zeile die Summe und akzeptiert die
+     * alte Ganzzahl-Form.
+     */
+    public function test_net_of_reads_additive_rows_and_legacy_integers(): void
+    {
+        $this->assertSame(7505, E1Statement::netOf(['income_cents' => 0, 'expense_cents' => 7505]));
+        $this->assertSame(4505, E1Statement::netOf(['income_cents' => 12000, 'expense_cents' => -7495]));
+        $this->assertSame(-7000, E1Statement::netOf(['income_cents' => 0, 'expense_cents' => -7000]));
+        $this->assertSame(0, E1Statement::netOf([]));
+        $this->assertSame(1234, E1Statement::netOf(1234));
     }
 }

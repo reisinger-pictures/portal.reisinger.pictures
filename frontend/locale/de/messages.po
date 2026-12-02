@@ -49,6 +49,10 @@ msgstr "({photoCount} Bilder)"
 msgid "(bestehende Freigabe)"
 msgstr "(bestehende Freigabe)"
 
+#: src/ui/management/ManagementEaView.tsx
+#~ msgid "(im Jahr {year})"
+#~ msgstr "(im Jahr {year})"
+
 #: src/ui/client/components/CartItemList.tsx
 msgid "(Preis auf Anfrage)"
 msgstr "(Preis auf Anfrage)"
@@ -68,6 +72,11 @@ msgstr "[Name des Fotografen / Unternehmens]"
 #: src/ui/Impressum.tsx
 msgid "[PLZ, Ort]"
 msgstr "[PLZ, Ort]"
+
+#. placeholder {0}: items.length
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "{0, plural, one {# Beleg} other {# Belege}}"
+msgstr "{0, plural, one {# Beleg} other {# Belege}}"
 
 #. placeholder {0}: entries.length
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -1885,6 +1894,10 @@ msgid "Belege"
 msgstr "Belege"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Belege · {scopeLabel}"
+msgstr "Belege · {scopeLabel}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein."
 msgstr "Belege bleiben privat gespeichert. Jede Betriebsausgabe sollte über eine Belegnummer auffindbar sein."
 
@@ -1983,6 +1996,10 @@ msgstr "Berechnen"
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Berechnen & Hinzufügen"
 msgstr "Berechnen & Hinzufügen"
+
+#: src/ui/management/ea/EaVatPanel.tsx
+msgid "Berechnungsmonat"
+msgstr "Berechnungsmonat"
 
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Bereich"
@@ -5923,6 +5940,11 @@ msgstr "Galerien & Ordner"
 msgid "Gallery-Kontext: {galleryDefaults}"
 msgstr "Gallery-Kontext: {galleryDefaults}"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Ganzes Jahr"
+msgstr "Ganzes Jahr"
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Ganzes Jahr anlegen"
 #~ msgstr "Ganzes Jahr anlegen"
@@ -6664,6 +6686,10 @@ msgstr "Ja"
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Jahr"
 msgstr "Jahr"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Jahr {year}"
+msgstr "Jahr {year}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Jahr {year} ist bereits vollständig übernommen."
@@ -9017,8 +9043,12 @@ msgid "Offen / Rechnung"
 msgstr "Offen / Rechnung"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Offene Belege: {openDocuments}"
-msgstr "Offene Belege: {openDocuments}"
+msgid "Offene Belege im Jahr {year}: {openDocuments}"
+msgstr "Offene Belege im Jahr {year}: {openDocuments}"
+
+#: src/ui/management/ManagementEaView.tsx
+#~ msgid "Offene Belege: {openDocuments}"
+#~ msgstr "Offene Belege: {openDocuments}"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Offene Lieferscheine"

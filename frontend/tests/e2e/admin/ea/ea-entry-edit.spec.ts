@@ -41,6 +41,9 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
         // only once the year's bookings are loaded. Under parallel mobile load
         // that can exceed the 5 s default of `expect`.
         await expect(main.getByRole('heading', {name: 'Buchungen', exact: true})).toBeVisible({timeout: 30_000});
+        // #264: the list follows the cockpit month by default; these fixtures
+        // live in May, so the year scope keeps them visible.
+        await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
         return main;
     }
 
