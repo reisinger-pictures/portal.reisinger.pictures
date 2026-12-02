@@ -37,16 +37,22 @@ test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)'
 
     async function openMonth(page: Page): Promise<Locator> {
         await new SidebarHelper(page).navigateTo('EA Rechnung');
-        await page.getByRole('combobox', { name: 'Jahr', exact: true }).selectOption(String(uniqueYear));
+        // Same order as ea-month-close.spec.ts (a proven flow): open the month
+        // tab first, then select the year and assert that the selector kept it,
+        // and only then pick the month.
+        await page.getByRole('tab', { name: 'Monat', exact: true }).click();
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { name: 'Monatsabschluss', exact: true }))
+            .toBeVisible({ timeout: 30_000 });
+
+        const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
+        await yearSelect.selectOption(String(uniqueYear));
+        await expect(yearSelect).toHaveValue(String(uniqueYear));
+
         const rail = page.getByRole('complementary', { name: 'Monate' });
         const toggle = rail.getByTestId('ea-months-toggle');
         if (await toggle.isVisible()) await toggle.click();
         await rail.getByTestId(`ea-month-option-${month}`).click();
-        await page.getByRole('tab', { name: 'Monat', exact: true }).click();
-
-        const main = page.getByRole('main');
-        await expect(main.getByRole('heading', { name: 'Monatsabschluss', exact: true }))
-            .toBeVisible({ timeout: 30_000 });
         // The cockpit heading names the effective month/year. Without it a
         // silent year fallback would leave the assertions below on an empty
         // month and only fail on the amount.
