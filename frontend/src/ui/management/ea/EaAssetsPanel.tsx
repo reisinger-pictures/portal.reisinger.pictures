@@ -1279,7 +1279,10 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 {/* #101: generated asset names are single long tokens; `break-all` keeps
                                                     their min-content small so the 864 px table cannot be pushed past its container. */}
                                                 <span className="font-medium max-w-24 break-all">{asset.name}</span>
-                                                <span className="block text-xs opacity-70" data-testid="ea-asset-invoice-no">
+                                                {/* #211: die zweite Zeile bleibt in der Karte immer sichtbar,
+                                                    in der Tabelle erst ab `xl` — sonst wachsen die Zeilen
+                                                    bei 864 px und die Tabelle ragt aus dem Container. */}
+                                                <span className="hidden text-xs opacity-70 xl:block" data-testid="ea-asset-invoice-no">
                                                     <Trans>Belegnummer</Trans> {asset.invoice_no}
                                                 </span>
                                                 <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />

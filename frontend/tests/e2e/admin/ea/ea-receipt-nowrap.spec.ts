@@ -116,7 +116,7 @@ test.describe('EA Belegnummern brechen nicht im Token um (#173)', () => {
         await expect(warehouse).toBeVisible({ timeout: 30_000 });
         await main.getByLabel('Tag').fill('5');
         await main.getByLabel('Beschreibung').fill('E2E Belegnummer Umbruch');
-        await main.getByLabel('Lieferant').fill('E2E Lieferant');
+        await main.getByLabel('Lieferant', {exact: true}).fill('E2E Lieferant');
         await main.getByLabel('Betrag (€)').fill('12,50');
         await main.getByLabel('Belegnummer').fill(receiptNo);
         await main.getByLabel('Ausgaben-Art').selectOption({ label: 'Software' });

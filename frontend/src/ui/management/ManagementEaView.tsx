@@ -24,6 +24,7 @@ import {
     type EaCreateAssetPayload,
     type EaEntry,
     type EaSettings,
+    type EaYearsResponse,
     type EaSvPreparedBooking,
 } from '../../logic/useEa';
 import EaAnalyticsPanel from './ea/EaAnalyticsPanel';
@@ -81,6 +82,24 @@ function tabLabel(id: TabId): ReactNode {
 const YEARS = [2024, 2025, 2026];
 const BOOKABLE_YEARS = [2026];
 const DEFAULT_YEAR = 2026;
+
+/**
+ * The years the cockpit can actually select. Shared by the render state and the
+ * URL-normalisation effect: a year read from the live address is only honoured
+ * when it is selectable, so a deep link to an unknown year is still corrected
+ * while a year choice that landed after render survives.
+ */
+function eaSelectableYears(yearsData: EaYearsResponse | undefined, currentYear: number): number[] {
+    const bookable = yearsData?.bookable_years ?? BOOKABLE_YEARS;
+    const lastPinnedYear = yearsData?.last_pinned_year ?? Math.max(...YEARS);
+    const firstBookableYear = bookable.length > 0 ? Math.min(...bookable) : DEFAULT_YEAR;
+    const options = Array.from(new Set([
+        ...bookable,
+        ...(yearsData?.active_years ?? []).filter((value) => value >= firstBookableYear),
+        ...(currentYear >= firstBookableYear ? [currentYear] : []),
+    ])).sort((left, right) => left - right);
+    return options.length > 0 ? options : [lastPinnedYear];
+}
 
 const euro = (cents: number): string => formatEuro(cents / 100);
 const display = (value: string | undefined): string => (value && value.trim() !== '' ? value : '—');
@@ -422,7 +441,7 @@ export default function ManagementEaView() {
         : 'buchungen';
 
     const years = useEaYears();
-    const activeYears = years.data?.active_years ?? [];
+    const yearsData = years.data;
     const currentYear = new Date().getFullYear();
     const currentMonth = new Date().getMonth() + 1;
     // Wählbar ist die Vereinigung aus den gepinnten Buchungsjahren, allen
@@ -434,16 +453,9 @@ export default function ManagementEaView() {
     // laufende Jahr hinter `last_pinned_year` ist wählbar, weil das Backend
     // dafür mit den Regeln des letzten eingepflegten Jahres rechnet (#78).
     // YEARS/BOOKABLE_YEARS/DEFAULT_YEAR bleiben der Offline-Fallback.
-    const bookableYears = years.data?.bookable_years ?? BOOKABLE_YEARS;
-    const lastPinnedYear = years.data?.last_pinned_year ?? Math.max(...YEARS);
-    const defaultYear = years.data?.default_year ?? DEFAULT_YEAR;
-    const firstBookableYear = bookableYears.length > 0 ? Math.min(...bookableYears) : DEFAULT_YEAR;
-    const yearOptions = Array.from(new Set([
-        ...bookableYears,
-        ...activeYears.filter((value) => value >= firstBookableYear),
-        ...(currentYear >= firstBookableYear ? [currentYear] : []),
-    ])).sort((left, right) => left - right);
-    const visibleYears = yearOptions.length > 0 ? yearOptions : [lastPinnedYear];
+    const lastPinnedYear = yearsData?.last_pinned_year ?? Math.max(...YEARS);
+    const defaultYear = yearsData?.default_year ?? DEFAULT_YEAR;
+    const visibleYears = eaSelectableYears(yearsData, currentYear);
 
     const requestedYear = Number(searchParams.get('jahr'));
     // Fällt der API-Default aus dem sichtbaren Bereich, gilt das laufende Jahr
@@ -496,7 +508,7 @@ export default function ManagementEaView() {
     // `default_year` verdrängen. Ob `entries` geladen ist, hängt am laufenden
     // `year`: ein Jahreswechsel setzt `entries.data` zurück, die Normalisierung
     // wartet dann erneut und schreibt höchstens einmal.
-    const isUrlStateReady = years.data !== undefined && entries.data !== undefined;
+    const isUrlStateReady = yearsData !== undefined && entries.data !== undefined;
     useEffect(() => {
         if (!isUrlStateReady) return;
         if (
@@ -507,23 +519,38 @@ export default function ManagementEaView() {
             return;
         }
         // React Router bindet `searchParams` an den Render, in dem
-        // `setSearchParams` erzeugt wurde. Ein Tab-Klick kann zwischen Rendern
-        // und Effekt liegen; `window.location.search` ist die tatsächliche
-        // Browser-Adresse (BrowserRouter schreibt sie synchron), ein gültiger
-        // `bereich` bleibt dadurch erhalten. Unter MemoryRouter ist sie leer
-        // und `previous` aus dem Router bleibt maßgeblich.
+        // `setSearchParams` erzeugt wurde. Ein Tab-, Monats- oder Jahres-Klick
+        // kann zwischen Rendern und Effekt liegen; `window.location.search` ist
+        // die tatsächliche Browser-Adresse (BrowserRouter schreibt sie synchron).
+        // Die Adresse ist der Zustand: ein gültiger `bereich`, ein gültiges
+        // `monat` (1–12) und ein sichtbares `jahr` bleiben dadurch erhalten.
+        // Unter MemoryRouter ist sie leer und `previous` aus dem Router bleibt
+        // maßgeblich.
         setSearchParams((previous) => {
             const liveSearch = typeof window === 'undefined' ? '' : window.location.search;
-            const liveBereich = liveSearch === ''
-                ? null
-                : new URLSearchParams(liveSearch).get('bereich');
+            const liveParams = liveSearch === '' ? null : new URLSearchParams(liveSearch);
+            const liveBereich = liveParams?.get('bereich') ?? null;
+            // A month/year choice can land between render and effect — the
+            // address is the state. Prefer a valid live `monat`/`jahr` over the
+            // values captured by this render so normalisation cannot write the
+            // old selection back.
+            const liveMonth = Number(liveParams?.get('monat'));
+            const liveYear = Number(liveParams?.get('jahr'));
+            const effectiveMonth = liveParams !== null && Number.isInteger(liveMonth)
+                && liveMonth >= 1 && liveMonth <= 12
+                ? liveMonth
+                : month;
+            const effectiveYear = liveParams !== null
+                && eaSelectableYears(yearsData, new Date().getFullYear()).includes(liveYear)
+                ? liveYear
+                : year;
             // Write onto the live address, not the render snapshot: a scope
             // toggle (`zeitraum=jahr`) may have landed after this render and
             // must survive the normalisation.
-            const base = liveSearch === '' ? previous : new URLSearchParams(liveSearch);
-            return normalizedEaSearch(base, year, month, liveBereich);
+            const base = liveParams === null ? previous : new URLSearchParams(liveSearch);
+            return normalizedEaSearch(base, effectiveYear, effectiveMonth, liveBereich);
         }, {replace: true});
-    }, [isUrlStateReady, searchParams, tab, year, month, setSearchParams]);
+    }, [isUrlStateReady, searchParams, tab, year, month, yearsData, setSearchParams]);
 
     /**
      * #155: the strip holds thirteen entries and overflows a 390 px viewport,

@@ -49,7 +49,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
 
         await dialog.getByLabel('Bezeichnung').fill(name);
         await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`GB-${Date.now()}`);
-        await dialog.getByLabel('Lieferant').fill('Gemeinde');
+        await dialog.getByLabel('Lieferant', {exact: true}).fill('Gemeinde');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('50000');
 
@@ -116,7 +116,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
 
         await dialog.getByLabel('Bezeichnung').fill(`Gebäude-${Date.now()}`);
         await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`GEB-${Date.now()}`);
-        await dialog.getByLabel('Lieferant').fill('Bau GmbH');
+        await dialog.getByLabel('Lieferant', {exact: true}).fill('Bau GmbH');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('200000');
         // M1: der Katalogvorschlag bleibt für Gebäude aktiv; nur die
@@ -173,7 +173,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         // Der Vorschlag für einen neutralen Namen ist die Kategorie „Andere Anlagegüter".
         await dialog.getByLabel('Bezeichnung').fill(`Anlage-${Date.now()}`);
         await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`LT-${Date.now()}`);
-        await dialog.getByLabel('Lieferant').fill('Händler');
+        await dialog.getByLabel('Lieferant', {exact: true}).fill('Händler');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('1500');
         await expect(category).toHaveValue('Andere Anlagegüter');
@@ -205,7 +205,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
 
         const name = `ANG-${Date.now()}`;
         await dialog.getByLabel('Bezeichnung').fill(name);
-        await dialog.getByLabel('Lieferant').fill('Händler');
+        await dialog.getByLabel('Lieferant', {exact: true}).fill('Händler');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('200000');
         await expect(dialog.getByLabel(/AfA-Kategorie/)).toHaveValue('Andere Anlagegüter');

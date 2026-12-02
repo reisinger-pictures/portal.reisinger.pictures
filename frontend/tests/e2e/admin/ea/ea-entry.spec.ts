@@ -113,7 +113,7 @@ test.describe('EAR sub-application', () => {
 
         await assetDialog.getByLabel('Bezeichnung').fill('DEG-012 E2E-Gut');
         await assetDialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`DEG-012-${Date.now()}`);
-        await assetDialog.getByLabel('Lieferant').fill('Lieferant');
+        await assetDialog.getByLabel('Lieferant', {exact: true}).fill('Lieferant');
         await assetDialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await assetDialog.getByLabel('Anschaffungskosten (€)').fill('20000');
         await assetDialog.getByLabel('Nutzungsdauer (Jahre)').fill('10');

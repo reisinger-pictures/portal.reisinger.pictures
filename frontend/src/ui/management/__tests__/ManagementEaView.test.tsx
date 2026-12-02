@@ -524,6 +524,26 @@ describe('ManagementEaView', () => {
         });
     });
 
+    it('keeps a month choice that landed after render instead of writing the stale month back', () => {
+        withFakeDate('2026-12-10T12:00:00', () => {
+            mockHooks();
+            const originalHref = window.location.href;
+            // Der Memory-Router-Snapshot rendert noch Dezember (ohne `monat`),
+            // die Browser-Adresse trägt aber schon den September-Klick. Die
+            // Normalisierung darf den alten Wert nicht zurückschreiben.
+            window.history.replaceState({}, '', '/?bereich=buchungen&jahr=2026&monat=9');
+            try {
+                renderView('/steuern?bereich=buchungen');
+
+                expect(screen.getByRole('heading', {name: 'September 2026'})).toBeVisible();
+                expect(effectiveSearch().get('monat')).toBe('9');
+                expect(effectiveSearch().get('jahr')).toBe('2026');
+            } finally {
+                window.history.replaceState({}, '', originalHref);
+            }
+        });
+    });
+
     it('offers the running year beyond the last pinned year and defaults to the API default (#78)', () => {
         withFakeDate('2027-01-15T12:00:00', () => {
             mockHooks({activeYears: [2026]});
