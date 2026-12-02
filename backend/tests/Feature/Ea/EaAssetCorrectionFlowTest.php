@@ -56,7 +56,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             $this->assertSame(100, (int) $year->private_use_percent);
             $this->assertSame(0, (int) $year->eigenbeleg_cents);
             $this->assertSame(Share::apply((int) $year->depreciation_cents, 0), (int) $year->eigenbeleg_cents);
-            $this->assertSame('EB-'.$asset->id.'-'.$year->year, $year->eigenbeleg_no);
+            $this->assertSame(sprintf('EB-%d-001', $year->year), $year->eigenbeleg_no);
             $this->assertNotNull($year->eigenbeleg_created_at);
         }
     }
@@ -124,7 +124,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             $this->assertSame('nutzungseinlage', $year->scope);
             $this->assertSame(100, (int) $year->private_use_percent);
             $this->assertSame(0, (int) $year->business_use_cents);
-            $this->assertSame('EB-'.$asset->id.'-'.$year->year, $year->eigenbeleg_no);
+            $this->assertSame(sprintf('EB-%d-001', $year->year), $year->eigenbeleg_no);
         }
 
         // Die alte Einnahme gehört nicht in das private Verzeichnis.

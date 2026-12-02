@@ -17,7 +17,7 @@ const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
     status: 'open',
     ea_entry_id: null,
     scope: 'nutzungseinlage',
-    eigenbeleg_no: 'EB-2-2026',
+    eigenbeleg_no: 'EB-2026-002',
     theoretical_depreciation_cents: 14243,
     usage_percent: 30,
     eigenbeleg_cents: 4273,
@@ -46,7 +46,7 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
 describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
     it('bevorzugt die authentifizierte Dokumentvorschau, wenn ein Beleg verknüpft ist', () => {
         const url = eigenbelegPreviewUrl(
-            asset({documents: [{id: 7, receipt_no: 'EB-2-2026', original_name: 'eigenbeleg.pdf', sha256: 'abc'}]}),
+            asset({documents: [{id: 7, receipt_no: 'EB-2026-002', original_name: 'eigenbeleg.pdf', sha256: 'abc'}]}),
             plan(),
         );
 
@@ -75,7 +75,7 @@ describe('EaEigenbelegDetailDialog (Owner 2026-11-28)', () => {
         );
 
         const dialog = screen.getByTestId('ea-eigenbeleg-detail-dialog');
-        expect(dialog).toHaveTextContent(/Eigenbeleg EB-2-2026/);
+        expect(dialog).toHaveTextContent(/Eigenbeleg EB-2026-002/);
         expect(dialog).toHaveTextContent(/142,43/);
         expect(dialog).toHaveTextContent(/30 %/);
         expect(dialog).toHaveTextContent(/42,73/);

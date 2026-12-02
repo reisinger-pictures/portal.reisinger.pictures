@@ -119,6 +119,9 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             // `getByLabel('Art')` wäre mehrdeutig (Feld „Zahlungsart"), und der
             // Pflicht-Stern steht im Accessible Name („Art *").
             await expect(expenseDialog.locator('select[name="kindType"]')).toContainText(kindName);
+            // #236: die neuen Zusatzarten stehen in der Ausgaben-Auswahl.
+            await expect(expenseDialog.locator('select[name="kindType"]')).toContainText('Kameras');
+            await expect(expenseDialog.locator('select[name="kindType"]')).toContainText('Objektive');
             await expenseDialog.getByRole('button', { name: 'Schließen' }).click();
             await expect(expenseDialog).toHaveCount(0);
 
@@ -140,6 +143,17 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             await dialog.getByLabel(/AfA-Kategorie/).selectOption(kindName);
 
             await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('7');
+
+            // #236: Kameras und Objektive kommen als Zusatz-Vorgaben mit
+            // KZ 9130 und übernehmen ihre Nutzungsdauer (5 bzw. 8 Jahre).
+            const category = dialog.getByLabel(/AfA-Kategorie/);
+            await expect(category.locator('option').filter({ hasText: 'Kameras' })).toHaveCount(1);
+            await expect(category.locator('option').filter({ hasText: 'Objektive' })).toHaveCount(1);
+            await category.selectOption('Kameras');
+            await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('5');
+            await category.selectOption('Objektive');
+            await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('8');
+
             await dialog.getByRole('button', { name: 'Schließen' }).click();
             // Getippte Werte machen den Dialog „dirty": der gemeinsame Schutz
             // aus #221/#239 fragt vor dem Verwerfen nach.

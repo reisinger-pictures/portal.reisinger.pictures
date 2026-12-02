@@ -50,7 +50,7 @@ const plan = (overrides: Partial<EaPlanYear> = {}): EaPlanYear => ({
 
 const eigenbeleg = {
     year: 2026,
-    eigenbeleg_no: 'EB-3-2026',
+    eigenbeleg_no: 'EB-2026-003',
     theoretical_depreciation_cents: 20000,
     usage_percent: 40,
     eigenbeleg_cents: 8000,

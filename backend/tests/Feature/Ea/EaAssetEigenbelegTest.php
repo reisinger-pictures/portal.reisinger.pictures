@@ -28,7 +28,7 @@ class EaAssetEigenbelegTest extends EaBookkeepingTestCase
         );
         $first->assertCreated();
         $first->assertJsonPath('already_created', false);
-        $first->assertJsonPath('eigenbeleg.eigenbeleg_no', 'EB-'.$asset->id.'-2026');
+        $first->assertJsonPath('eigenbeleg.eigenbeleg_no', 'EB-2026-001');
         $first->assertJsonPath('eigenbeleg.theoretical_depreciation_cents', $expected);
         $first->assertJsonPath('eigenbeleg.usage_percent', 25);
         $first->assertJsonPath('eigenbeleg.eigenbeleg_cents', Share::apply($expected, 25));
@@ -41,7 +41,7 @@ class EaAssetEigenbelegTest extends EaBookkeepingTestCase
 
         $plan = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets/'.$asset->id.'/plan');
         $plan->assertOk();
-        $plan->assertJsonPath('asset.years.0.eigenbeleg_no', 'EB-'.$asset->id.'-2026');
+        $plan->assertJsonPath('asset.years.0.eigenbeleg_no', 'EB-2026-001');
         $plan->assertJsonPath('asset.years.0.eigenbeleg_cents', Share::apply($expected, 25));
         $this->assertArrayNotHasKey('entry', $first->json());
 

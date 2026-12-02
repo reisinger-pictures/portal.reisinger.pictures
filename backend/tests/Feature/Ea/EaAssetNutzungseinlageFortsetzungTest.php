@@ -42,7 +42,7 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
             $this->assertSame(1, (int) $row->book_value_cents);
             $this->assertSame('nutzungseinlage', $row->scope);
             $this->assertSame('linear', $row->method);
-            $this->assertStringStartsWith('EB-', (string) $row->eigenbeleg_no);
+            $this->assertSame(sprintf('EB-%d-001', $row->year), $row->eigenbeleg_no);
         }
     }
 
@@ -138,6 +138,7 @@ class EaAssetNutzungseinlageFortsetzungTest extends EaBookkeepingTestCase
         ]);
 
         if ($eigenbeleg !== null) {
+            // Bestandszeile im Alformat: #267 schreibt alte Nummern nicht um.
             $row->forceFill([
                 'eigenbeleg_no' => sprintf('EB-%d-%d', $asset->id, $year),
                 'theoretical_depreciation_cents' => $depreciation,

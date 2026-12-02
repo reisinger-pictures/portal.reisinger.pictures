@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Http\Controllers\Ea\EaEigenbelegController;
+use App\Models\EaAsset;
+use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Services\Ea\EaAssetEigenbelegService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Illuminate\Support\Facades\Storage;
+use ReflectionMethod;
 
 /**
  * Portal #31 — Eigenbeleg als Ausgabe mit Journal-Fallback 9230.
@@ -187,7 +192,7 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $entryId = (int) $response->json('entry.id');
         $receiptNo = $response->json('entry.receipt_no');
         $this->assertIsString($receiptNo);
-        $this->assertSame(sprintf('EB-2026-05-%d', $entryId), $receiptNo);
+        $this->assertSame('EB-2026-001', $receiptNo);
 
         $document = $response->json('document');
         $this->assertIsArray($document);
@@ -266,5 +271,120 @@ class EaEigenbelegApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 0);
         $this->assertDatabaseCount('ea_documents', 0);
         $this->assertDatabaseCount('ea_audit_logs', 0);
+    }
+
+    /**
+     * #267: Anlagegut- und Monats-Eigenbeleg teilen eine Serie je Brand/Jahr.
+     * Der Anlagegut-Eigenbeleg erhält 001, der Monats-Eigenbeleg 002.
+     */
+    public function test_asset_and_month_eigenbelege_draw_from_one_series(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Privates Gut',
+            'invoice_no' => 'EB-SERIE-1',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 30,
+            'method' => 'linear',
+        ])->assertCreated();
+
+        $assetNumber = EaAssetYear::forCurrentBrand()->where('year', 2026)->firstOrFail()->eigenbeleg_no;
+        $this->assertSame('EB-2026-001', $assetNumber);
+
+        $month = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/eigenbelege', $this->monthPayload())
+            ->assertCreated()
+            ->json('entry.receipt_no');
+
+        $this->assertSame('EB-2026-002', $month);
+        $this->assertSame($month, EaDocument::forCurrentBrand()->where('year', 2026)->firstOrFail()->receipt_no);
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'eb', 'year' => 2026, 'current_value' => 2,
+        ]);
+    }
+
+    /** #267: mit dem Jahr beginnt ein neuer Zähler bei 001. */
+    public function test_a_new_year_starts_again_at_one(): void
+    {
+        $token = $this->tokenFor();
+
+        foreach ([2026 => 'EB-2026-001', 2027 => 'EB-2027-001'] as $year => $expected) {
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/eigenbelege', array_merge($this->monthPayload(), ['year' => $year]))
+                ->assertCreated()
+                ->assertJsonPath('entry.receipt_no', $expected);
+
+            $this->assertDatabaseHas('ea_number_sequences', [
+                'brand' => BrandRegistry::currentId(), 'circle' => 'eb', 'year' => $year, 'current_value' => 1,
+            ]);
+        }
+    }
+
+    /** #267: jede Marke hat ihren eigenen `eb`-Zähler — auch am Anlagegut-Pfad. */
+    public function test_the_series_is_isolated_per_brand(): void
+    {
+        $this->tokenFor();
+        $service = app(EaAssetEigenbelegService::class);
+
+        foreach (['rp', 'srp'] as $brand) {
+            $asset = EaAsset::create([
+                'brand' => $brand,
+                'name' => 'Privates Gut '.$brand,
+                'invoice_no' => 'EB-BRAND-'.$brand,
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2026-01-15',
+                'cost_cents' => 240000,
+                'useful_life_years' => 3,
+                'business_share' => 30,
+                'scope' => 'nutzungseinlage',
+                'method' => 'linear',
+            ]);
+            $year = EaAssetYear::create([
+                'brand' => $brand,
+                'ea_asset_id' => $asset->id,
+                'year' => 2026,
+                'scope' => 'nutzungseinlage',
+                'method' => 'linear',
+                'depreciation_cents' => 40000,
+                'book_value_cents' => 200000,
+                'private_use_percent' => 70,
+            ]);
+
+            $this->assertSame('EB-2026-001', $service->createForYear($asset, $year)['eigenbeleg']['eigenbeleg_no']);
+            $this->assertDatabaseHas('ea_number_sequences', [
+                'brand' => $brand, 'circle' => 'eb', 'year' => 2026, 'current_value' => 1,
+            ]);
+        }
+    }
+
+    /** #267: eine vorhandene Nummer wird übernommen, ohne einen Zähler zu verbrauchen. */
+    public function test_an_existing_receipt_number_is_reused_without_consuming_a_number(): void
+    {
+        $this->tokenFor();
+        $entry = EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'day' => 12,
+            'direction' => 'expense',
+            'kind_type' => 'Software',
+            'category' => 'Software',
+            'description' => 'Software-Abo',
+            'business_share' => 100,
+            'amount_cents' => 1990,
+            'business_amount_cents' => 1990,
+            'receipt_no' => 'EB-2026-05-17',
+        ]);
+
+        $receiptNumber = new ReflectionMethod(EaEigenbelegController::class, 'receiptNumber');
+
+        $this->assertSame('EB-2026-05-17', $receiptNumber->invoke(app(EaEigenbelegController::class), $entry));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => BrandRegistry::currentId(), 'circle' => 'eb', 'year' => 2026,
+        ]);
     }
 }

@@ -259,7 +259,8 @@ die steuerlich absetzbare AfA-Buchung aber durch einen **Eigenbeleg**: Er
 dokumentiert die theoretische AfA des Jahres nur für den betrieblichen
 Nutzungsanteil dieses Jahres. Es entsteht dabei **keine Journalbuchung, kein
 Aufwand und keine Gewinnminderung**. Dafür trägt `ea_asset_years` die nullable
-Felder `eigenbeleg_no` (`EB-{assetId}-{year}`),
+Felder `eigenbeleg_no` (seit V085 `EB-<Jahr>-<NNN>` aus dem gemeinsamen
+Kreis `eb`; Altzeilen behalten `EB-{assetId}-{year}`),
 `theoretical_depreciation_cents` (geplante AfA des Jahres), `usage_percent`
 (betrieblicher Nutzungsanteil des Jahres, ganzzahlige Prozent),
 `eigenbeleg_cents` (theoretische AfA × Nutzungsanteil, kaufmännisch auf ganze
@@ -491,7 +492,8 @@ nullable; ein älterer Leser ignoriert sie.
 ### Schema-Entscheidung V080 (eigene Belegnummer an Buchungen, #172)
 
 **Entscheidung (2026-11-29):** Eine Buchung trägt ihre systemseitig vergebene
-Belegnummer (`receipt_no`, bei einem Monats-Eigenbeleg `EB-<Jahr>-<Monat>-<ID>`)
+Belegnummer (`receipt_no`, bei einem Monats-Eigenbeleg seit V085
+`EB-<Jahr>-<NNN>`; Altzeilen behalten `EB-<Jahr>-<Monat>-<ID>`)
 unverändert weiter. Zusätzlich darf der Eigentümer eine **eigene** Referenz
 erfassen — etwa die Nummer des Papierbelegs. Beide Felder sind getrennt; keines
 überschreibt das andere, und die Systemnummer bleibt stabil.
@@ -614,6 +616,42 @@ alten Zustand her: zuerst werden die kanonischen Scope-Werte in
 wird `is_nutzungseinlage` zurück in `is_private_investment` umbenannt. Auch
 dabei werden keine Zeilen erfunden und keine Beträge verändert; eine
 UI-/API-Kompatibilität für die alten Bezeichner gibt es in keiner Richtung.
+
+### Schema-Entscheidung V085 (gemeinsame Eigenbeleg-Nummernkreise, #267)
+
+**Entscheidung (Owner, 2026-12-02):** Beide Eigenbeleg-Arten — der automatische
+Anlagegut-Eigenbeleg und der monatliche Eigenbeleg — erhalten dasselbe Format
+`EB-<Jahr>-<NNN>` (drei Stellen, nullgepolstert) aus **einer** Serie je Brand
+und Jahr. Die Nummer wird bei der Erzeugung vergeben und ist race-sicher. Eine
+Zeile mit vorhandener Nummer behält sie; es wird kein Zählerstand verbraucht
+und keine Bestandsnummer umgeschrieben. `own_receipt_no` bleibt die einzige
+optionale Zusatznummer; es entsteht keine zweite sichtbare Systemnummer.
+
+**Nummernkreise.** `EB-` ist ausschließlich der Kreis `eb` für Eigenbelege und
+läuft getrennt von `R-` (manuelle Rechnung), `P-` (Onlineshop), `L-`
+(Lieferschein) sowie den Belegnummernkreisen `E` (Einnahmen) und `A`
+(Ausgaben). Es gibt keine gemeinsame Zählerressource mit diesen Kreisen.
+Neue Nummern beginnen je Brand und Jahr bei `001`; Werte über 999 wachsen
+über die Polsterbreite hinaus (`1000`), statt zu überlaufen. Die Herkunft des
+Eigenbelegs steht in der Zeile bzw. im PDF, nicht in der Nummer.
+
+**Schema.** Neue Tabelle `ea_number_sequences` mit `id`, `brand` (`string(16)`,
+indexiert), `circle` (`string(16)`, z. B. `eb`), `year` (`integer`),
+`current_value` (`integer`, Default 0) und Timestamps. UNIQUE
+`(brand, circle, year)` (`ea_number_sequences_brand_circle_year_unique`)
+sperrt je Marke, Kreis und Jahr genau einen Zähler. Der Service
+`EaNumberSequenceService` reserviert die Nummer mit `insertOrIgnore` und
+`lockForUpdate` (Deadlock/Lock-Timeout → HTTP 503) und bietet ein reines
+`peek()` ohne Lücke. Weitere Kreise können dieselbe Tabelle mit eigenem
+`circle`-Schlüssel nutzen.
+
+**Backfill.** Keiner. Es gibt keinen Altbestand im Format `EB-<Jahr>-<NNN>`.
+Bestehende Nummern (`EB-<assetId>-<Jahr>`, `EB-<Jahr>-<Monat>-<ID>`) bleiben
+unverändert und kollidieren nicht mit den neuen Nummern. Es werden keine
+Zähler aus alten Werten abgeleitet und keine Belege neu nummeriert.
+
+**Rollback.** `down()` ist nach Repository-Policy leer; die Tabelle ist
+additiv und wird von keinen bestehenden Spalten referenziert.
 
 ## Beziehungen
 

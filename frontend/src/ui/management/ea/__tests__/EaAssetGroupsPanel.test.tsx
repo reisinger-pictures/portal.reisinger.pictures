@@ -260,7 +260,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
                 assets: [{id: 2, name: 'Privat-Notebook', invoice_no: 'R-2', cost_cents: 100000}],
                 years: [{
                     year: 2026,
-                    eigenbeleg_no: 'EB-2-2026',
+                    eigenbeleg_no: 'EB-2026-002',
                     eigenbeleg_cents: 3000,
                     usage_percent: 30,
                 }],
@@ -275,7 +275,7 @@ describe('EaAssetGroupsPanel (#57)', () => {
         expect(within(business).queryByText('Privat')).not.toBeInTheDocument();
         expect(within(privateGroup).getByText('Privat')).toBeVisible();
         expect(within(privateGroup).queryByText('Betrieblich')).not.toBeInTheDocument();
-        expect(within(privateGroup).getByText(/EB-2-2026/)).toBeVisible();
+        expect(within(privateGroup).getByText(/EB-2026-002/)).toBeVisible();
         expect(within(privateGroup).getByText(/30,00/)).toBeVisible();
         expect(within(business).queryByTestId('ea-asset-group-years-1')).not.toBeInTheDocument();
         expect(within(privateGroup).getByTestId('ea-asset-group-years-2')).toBeVisible();

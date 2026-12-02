@@ -266,6 +266,12 @@ mit 422 abgelehnt (D-113). Bestehende Zeilen ohne das Feld lesen sich als
 `null`. Der gepinnte Referenzkatalog bleibt unverändert; die
 Referenzantwort `GET /ea/reference` verwendet dieselben verwalteten Listen.
 
+Die Zusatz-Vorgaben `Kameras` und `Objektive` (#236) tragen KZ `9130`,
+`share_percent: null` und eine ausdrückliche Vorgabe-Nutzungsdauer von 5 bzw.
+8 Jahren (`default_life_years`); sie stehen nicht im gepinnten Artefakt. Ein
+Brand mit eigener gespeicherter Liste ersetzt die Vorgaben vollständig und
+ergänzt die beiden Arten einmal in den Einstellungen.
+
 Die drei Zusatzarten werden serverseitig gepinnt: `Sacheinlagen` und
 `Nutzungseinlagen` tragen als Ausgaben die AfA-Kennzahl `9130`
 („Anlagegüter" im Kennzahlenkatalog) mit 60 % Betriebsanteil; `Leistungstausch` steht in
@@ -309,7 +315,10 @@ einen eigenen Dialog korrigieren (Issue #93).
 Zusätzlich zu den gepinnten Default-Arten stehen `Reisen/Diäten` und
 `Nächtigung` (KZ `9160`) als Defaults zur Verfügung; die Einlage-Arten sind
 wie oben beschrieben auf `9130` (Sacheinlagen/Nutzungseinlagen) bzw. `9040`
-(Leistungstausch) gemappt (D-114).
+(Leistungstausch) gemappt (D-114). `Kameras` und `Objektive` (#236) kommen mit
+KZ `9130`, ohne Betriebsanteil und mit 5 bzw. 8 Jahren
+Vorgabe-Nutzungsdauer hinzu; `GET /ea/reference` liefert sie über dieselben
+verwalteten Listen.
 Eine gespeicherte Brand-Liste ersetzt die Defaults weiterhin vollständig
 (Issue #109). Reise-Eigenbelege erhalten `9160`, alle anderen `9230`. Der
 SV-Hinweis ist auf Q2 mit 3885 ct gepinnt (Issue #110).
@@ -447,8 +456,11 @@ Endpunkts. Siehe
   `description`, `amount_cents`, `business_share?`, …). Er erzeugt die Ausgabe
   **und** persistiert den generierten Eigenbeleg als verschlüsseltes
   `EaDocument` (`application/pdf`, privater Disk, `sha256`) mit derselben
-  Belegnummer wie die Buchung; die Nummer vergibt der Server deterministisch
-  und begrenzt als `EB-<Jahr>-<Monat>-<Entry-ID>`. `own_receipt_no?` (#172) ist
+  Belegnummer wie die Buchung; die Nummer vergibt der Server seit #267 aus dem
+  gemeinsamen Kreis `eb` als `EB-<Jahr>-<NNN>` (eine Serie je Brand und Jahr,
+  race-sicher, bei der Erzeugung vergeben). Bestehende Nummern im Alformat
+  `EB-<Jahr>-<Monat>-<Entry-ID>` bleiben unverändert und verbrauchen keinen
+  Zähler. `own_receipt_no?` (#172) ist
   die optionale eigene Referenz und wird getrennt von dieser Systemnummer
   gespeichert. Antwort
   `{entry: {...}, document: {...}}` ohne Storage-Pfad. Scheitert die PDF- oder

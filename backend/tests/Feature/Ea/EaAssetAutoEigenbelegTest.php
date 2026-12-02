@@ -32,7 +32,7 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
 
         foreach ($years as $year) {
             $this->assertNotNull($year->eigenbeleg_created_at);
-            $this->assertSame('EB-'.$id.'-'.$year->year, $year->eigenbeleg_no);
+            $this->assertSame(sprintf('EB-%d-001', $year->year), $year->eigenbeleg_no);
             $this->assertSame(70, (int) $year->private_use_percent);
             $this->assertSame(30, (int) $year->usage_percent);
             $this->assertSame(
@@ -119,7 +119,7 @@ class EaAssetAutoEigenbelegTest extends EaBookkeepingTestCase
             ->assertCreated();
 
         $row = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->where('year', 2026)->firstOrFail();
-        $this->assertSame('EB-'.$id.'-2026', $row->eigenbeleg_no);
+        $this->assertSame('EB-2026-002', $row->eigenbeleg_no);
         $this->assertNotNull($row->eigenbeleg_created_at);
         $this->assertSame(30, (int) $row->usage_percent);
         $this->assertSame(Share::apply((int) $row->depreciation_cents, 30), (int) $row->eigenbeleg_cents);

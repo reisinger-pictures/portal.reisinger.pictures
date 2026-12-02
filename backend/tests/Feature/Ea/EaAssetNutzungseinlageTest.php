@@ -244,7 +244,7 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
             $this->assertSame($linear[$index], (int) $privateYear->theoretical_depreciation_cents);
             $this->assertSame(30, (int) $privateYear->usage_percent);
             $this->assertSame(Share::apply($linear[$index], 30), (int) $privateYear->eigenbeleg_cents);
-            $this->assertSame('EB-'.$private->id.'-'.$year, $privateYear->eigenbeleg_no);
+            $this->assertSame(sprintf('EB-%d-001', $year), $privateYear->eigenbeleg_no);
 
             $businessYear = EaAssetYear::forCurrentBrand()
                 ->where('ea_asset_id', $business->id)

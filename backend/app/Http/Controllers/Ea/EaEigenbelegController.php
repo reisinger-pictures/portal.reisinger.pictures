@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Services\Ea\EaNumberSequenceService;
 use App\Services\Ea\EaPdfService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
@@ -59,6 +60,7 @@ class EaEigenbelegController extends Controller
     public function __construct(
         private readonly BoundFileEncryption $encryption,
         private readonly EaPdfService $pdf,
+        private readonly EaNumberSequenceService $sequences,
     ) {}
 
     public function store(Request $request): JsonResponse
@@ -77,7 +79,7 @@ class EaEigenbelegController extends Controller
             'payment_method' => 'nullable|string|max:64',
             'note' => 'nullable|string|max:2000',
             // #172: the owner's own receipt number. The system number
-            // (`EB-<Jahr>-<Monat>-<ID>`) stays the entry's `receipt_no`.
+            // (`EB-<Jahr>-<NNN>`) stays the entry's `receipt_no`.
             'own_receipt_no' => 'nullable|string|max:64',
         ]);
 
@@ -120,9 +122,9 @@ class EaEigenbelegController extends Controller
                     'note' => $data['note'] ?? null,
                 ]);
 
-                // Die Nummer ist ohne die Datenbank-ID nicht eindeutig; sie wird
-                // deshalb direkt nach dem Anlegen gesetzt und ist begrenzt
-                // (`EB-<Jahr>-<Monat>-<ID>`, deutlich unter 64 Zeichen).
+                // Die Nummer kommt aus dem gemeinsamen Kreis `eb` und wird
+                // direkt nach dem Anlegen gesetzt. Eine bereits vorhandene
+                // Nummer wird übernommen, ohne einen Zähler zu verbrauchen.
                 $receiptNo = $this->receiptNumber($entry);
                 $entry->update(['receipt_no' => $receiptNo]);
 
@@ -206,10 +208,22 @@ class EaEigenbelegController extends Controller
         ], 201);
     }
 
-    /** Deterministische, begrenzte Belegnummer des Monats-Eigenbelegs. */
+    /**
+     * Belegnummer des Monats-Eigenbelegs aus dem gemeinsamen Kreis `eb`.
+     *
+     * Eine Bestandsnummer wird nie überschrieben und verbraucht auch keinen
+     * neuen Zählerstand; nur eine neue Buchung erhält eine Nummer der Serie.
+     */
     private function receiptNumber(EaEntry $entry): string
     {
-        return sprintf('EB-%d-%02d-%d', (int) $entry->year, (int) $entry->month, (int) $entry->id);
+        if ($entry->receipt_no !== null && $entry->receipt_no !== '') {
+            return $entry->receipt_no;
+        }
+
+        $brand = BrandRegistry::normalizeId($entry->brand) ?? BrandRegistry::currentId();
+        $number = $this->sequences->next($brand, 'eb', (int) $entry->year);
+
+        return sprintf('EB-%d-%s', (int) $entry->year, EaNumberSequenceService::format($number));
     }
 
     /**

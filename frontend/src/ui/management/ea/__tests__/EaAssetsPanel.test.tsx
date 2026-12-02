@@ -295,7 +295,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
                 business_use_cents: 0,
                 usage_percent: 30,
                 theoretical_depreciation_cents: 14243,
-                eigenbeleg_no: 'EB-2-2026',
+                eigenbeleg_no: 'EB-2026-002',
                 eigenbeleg_cents: 4273,
                 eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
             })],
@@ -305,7 +305,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const status = desktopTable().getByTestId('ea-asset-status');
         const badge = within(status).getByTestId('ea-asset-status-badge');
-        expect(badge).toHaveTextContent(/^Eigenbeleg EB-2-2026$/);
+        expect(badge).toHaveTextContent(/^Eigenbeleg EB-2026-002$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Theoretische AfA'));
         expect(badge.getAttribute('title')).toContain('Nutzung 30 %');
 
@@ -338,7 +338,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
                 business_use_cents: 0,
                 usage_percent: 0,
                 theoretical_depreciation_cents: 4273,
-                eigenbeleg_no: 'EB-3-2026',
+                eigenbeleg_no: 'EB-2026-003',
                 eigenbeleg_cents: 0,
                 eigenbeleg_created_at: '2026-11-28T10:00:00+01:00',
             })],
@@ -357,7 +357,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const status = desktopTable().getByTestId('ea-asset-status-badge');
         // `formatEuro` trennt Betrag und Währung mit einem geschützten Leerzeichen.
         expect(status).toHaveAttribute('title', expect.stringMatching(
-            /Eigenbeleg EB-3-2026 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Eigenbeleg 0,00\s€/,
+            /Eigenbeleg EB-2026-003 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Eigenbeleg 0,00\s€/,
         ));
         // Der Kleinsatz über der Tabelle bleibt erhalten.
         expect(screen.getByText(/er ist reine Dokumentation und verändert den Gewinn nicht/))
@@ -640,7 +640,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
             eigenbeleg: {
                 year: 2026,
-                eigenbeleg_no: 'EB-1-2026',
+                eigenbeleg_no: 'EB-2026-001',
                 theoretical_depreciation_cents: 20000,
                 usage_percent: 40,
                 eigenbeleg_cents: 8000,
@@ -672,7 +672,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             business_share: 40,
         })));
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
-        await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent(/EB-1-2026/));
+        await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent(/EB-2026-001/));
         expect(within(panel).getByRole('status')).toHaveTextContent(/80,00/);
     });
 

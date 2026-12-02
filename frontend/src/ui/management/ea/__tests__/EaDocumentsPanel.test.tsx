@@ -560,7 +560,7 @@ describe('EaDocumentsPanel eigene Belegnummer (#172)', () => {
             swrResult<ReturnType<typeof useEaDocuments>>({
                 documents: [{
                     ...linkedDocument,
-                    receipt_no: 'EB-2026-01-42',
+                    receipt_no: 'EB-2026-042',
                     linked_own_receipt_nos: ['PAP-2026-42'],
                 }],
             }),

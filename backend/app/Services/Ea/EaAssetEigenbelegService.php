@@ -7,6 +7,7 @@ namespace App\Services\Ea;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
+use App\Support\BrandRegistry;
 
 /**
  * EAR · automatischer Eigenbeleg im privaten Anlagenverzeichnis (D-85, EUE-055).
@@ -21,9 +22,17 @@ use App\Models\EaAssetYear;
  * aufgerufen, also ohne Benutzeraktion. Er ist über `eigenbeleg_created_at`
  * idempotent; ein bereits erstellter Eigenbeleg wird nie überschrieben.
  * Alle Beträge bleiben ganze Cent.
+ *
+ * Die Nummer kommt seit #267 aus dem gemeinsamen Kreis `eb` (eine Serie je
+ * Brand und Jahr, `EB-<Jahr>-<NNN>`). Bestehende Nummern werden übernommen,
+ * ohne einen neuen Zählerstand zu verbrauchen.
  */
 final class EaAssetEigenbelegService
 {
+    public function __construct(
+        private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
+    ) {}
+
     /**
      * @return array{eigenbeleg: array<string, mixed>, already_created: bool}
      */
@@ -36,8 +45,17 @@ final class EaAssetEigenbelegService
         $theoreticalCents = (int) $year->depreciation_cents;
         $usagePercent = 100 - (int) $year->private_use_percent;
 
+        // Bestandsnummer behalten: kein zweiter Zähler und keine Umschreibung
+        // eines alten Formats (`EB-<assetId>-<Jahr>`).
+        $eigenbelegNo = $year->eigenbeleg_no;
+        if ($eigenbelegNo === null || $eigenbelegNo === '') {
+            $brand = BrandRegistry::normalizeId($asset->brand) ?? BrandRegistry::currentId();
+            $number = $this->sequences->next($brand, 'eb', (int) $year->year);
+            $eigenbelegNo = sprintf('EB-%d-%s', (int) $year->year, EaNumberSequenceService::format($number));
+        }
+
         $year->forceFill([
-            'eigenbeleg_no' => sprintf('EB-%d-%d', $asset->id, $year->year),
+            'eigenbeleg_no' => $eigenbelegNo,
             'theoretical_depreciation_cents' => $theoreticalCents,
             'usage_percent' => $usagePercent,
             'eigenbeleg_cents' => Share::apply($theoreticalCents, $usagePercent),

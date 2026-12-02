@@ -791,14 +791,14 @@ describe('EaEntriesPanel eigene Belegnummer (#172)', () => {
         renderPanel({
             entries: [{
                 ...data.entries[1],
-                receipt_no: 'EB-2026-05-7',
+                receipt_no: 'EB-2026-007',
                 own_receipt_no: 'PAP-2026-7',
             }],
             totals: {income_cents: 25000, expense_cents: 0},
         });
 
         const section = entrySection('income');
-        expect(within(section).getByTestId('ea-entry-receipt')).toHaveTextContent('EB-2026-05-7');
+        expect(within(section).getByTestId('ea-entry-receipt')).toHaveTextContent('EB-2026-007');
         expect(within(section).getByTestId('ea-entry-own-receipt')).toHaveTextContent('PAP-2026-7');
         expect(within(section).getByRole('columnheader', {name: 'Eigene Nr.'})).toBeVisible();
     });

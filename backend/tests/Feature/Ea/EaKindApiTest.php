@@ -32,7 +32,7 @@ class EaKindApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/kinds')
             ->assertOk()
-            ->assertJsonCount(39, 'expense')
+            ->assertJsonCount(41, 'expense')
             ->assertJsonCount(10, 'income')
             ->assertJsonPath('expense.0.type', 'Wareneinkäufe')
             ->assertJsonPath('expense.0.e1a', '9100 - Waren');
@@ -78,6 +78,29 @@ class EaKindApiTest extends EaBookkeepingTestCase
         $this->assertSame('9040', $byType['Leistungstausch']['e1a']);
     }
 
+    /** #236: die fotografischen Zusatzarten tragen AfA-Kennzahl und Nutzungsdauer-Vorgabe. */
+    public function test_reference_offers_the_photo_kinds_with_their_default_life_years(): void
+    {
+        $token = $this->tokenFor();
+
+        $reference = $this->withHeaders($this->bearer($token))
+            ->getJson('/api/management/ea/reference')
+            ->assertOk()
+            ->json();
+
+        $byType = array_column($reference['expense_kinds'], null, 'type');
+
+        foreach ([
+            'Kameras' => ['9130', 5],
+            'Objektive' => ['9130', 8],
+        ] as $type => [$e1a, $life]) {
+            $this->assertArrayHasKey($type, $byType);
+            $this->assertSame($e1a, $byType[$type]['e1a']);
+            $this->assertSame($life, $byType[$type]['default_life_years']);
+            $this->assertNull($byType[$type]['share_percent']);
+        }
+    }
+
     public function test_super_admin_saves_kinds_and_the_reference_endpoint_exposes_them(): void
     {
         $token = $this->tokenFor(UserRole::SUPER_ADMIN->value);
@@ -107,6 +130,10 @@ class EaKindApiTest extends EaBookkeepingTestCase
 
         $expenseTypes = array_column($reference->json('expense_kinds'), 'type');
         $this->assertSame(['Wareneinkäufe', 'Kamerazubehör'], $expenseTypes);
+        // #236: auch die neuen Zusatzarten kommen nicht neben eine gespeicherte
+        // Liste zurück — der Brand sieht genau seine eigenen Zeilen.
+        $this->assertNotContains('Kameras', $expenseTypes);
+        $this->assertNotContains('Objektive', $expenseTypes);
 
         $incomeTypes = array_column($reference->json('income_kinds'), 'type');
         $this->assertSame(['Workshop'], $incomeTypes);
@@ -334,8 +361,8 @@ class EaKindApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseMissing('settings', ['key' => EaKindService::SETTING_KEY]);
     }
 
-    /** Gepinnte Vorgaben tragen keine erfundene Nutzungsdauer. */
-    public function test_pinned_defaults_carry_no_invented_default_life_years(): void
+    /** Gepinnte Vorgaben tragen nur eine ausdrücklich angegebene Nutzungsdauer (#236). */
+    public function test_pinned_defaults_carry_only_explicit_default_life_years(): void
     {
         $token = $this->tokenFor();
 
@@ -346,7 +373,12 @@ class EaKindApiTest extends EaBookkeepingTestCase
 
         foreach (array_merge($lists['expense'], $lists['income']) as $row) {
             $this->assertArrayHasKey('default_life_years', $row);
-            $this->assertNull($row['default_life_years']);
+            $expected = match ($row['type']) {
+                'Kameras' => 5,
+                'Objektive' => 8,
+                default => null,
+            };
+            $this->assertSame($expected, $row['default_life_years'], $row['type']);
         }
     }
 

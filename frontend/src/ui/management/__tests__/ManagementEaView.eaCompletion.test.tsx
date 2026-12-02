@@ -360,7 +360,7 @@ describe('ManagementEaView EAR completion UI', () => {
                     id: 3, year: 2026, month: 5, day: 6, direction: 'expense', kind_type: 'Eigenbeleg',
                     e1a_code: null, business_share: 100, amount_cents: 2000, business_amount_cents: 2000,
                     vat_kind: null, payment_method: null, project: null, customer: null,
-                    receipt_no: 'EB-2026-05-3', own_receipt_no: 'PAP-2026-6', note: null,
+                    receipt_no: 'EB-2026-003', own_receipt_no: 'PAP-2026-6', note: null,
                 },
             });
             renderView();

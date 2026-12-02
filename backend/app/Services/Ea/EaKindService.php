@@ -30,7 +30,9 @@ use JsonException;
  * 5-%-Schritten, Geld kommt hier nicht vor. Seit D-113 trägt jede Zeile
  * zusätzlich `default_life_years` (ganze Jahre 2–99 oder null); der Wert ist
  * nur bei Ausgabenarten mit AfA-Kennzahl zulässig und belegt beim Anlegen
- * eines Anlageguts die Nutzungsdauer vor.
+ * eines Anlageguts die Nutzungsdauer vor. Die Zusatz-Vorgaben können ihn
+ * ausdrücklich mitbringen (Kameras 5, Objektive 8 Jahre, #236); die Zeilen
+ * des gepinnten Artefakts lassen ihn leer.
  *
  * D-110: die gepinnten Namen werden erst in dieser Schicht bereinigt — ein
  * Suffix wie „Laptop 40% privat" wird zum eigenen Feld `share_percent = 60`
@@ -64,9 +66,12 @@ class EaKindService
      * Nutzungsdauer abgeschrieben werden; die am selben Tag zuerst
      * festgelegte `9040`-Zuordnung dieser beiden Arten ist damit überholt.
      * `Leistungstausch` bleibt in beiden Richtungen `9040`, der
-     * Betriebsanteil für alle drei Arten unverändert 60 %.
+     * Betriebsanteil für alle drei Arten unverändert 60 %. #236 ergänzt
+     * `Kameras` und `Objektive` mit KZ `9130`, ohne vorbelegten
+     * Betriebsanteil, aber mit einer Vorgabe-Nutzungsdauer von 5 bzw.
+     * 8 Jahren; das gepinnte Artefakt bleibt unverändert.
      *
-     * @var list<array{type: string, e1a: string|null, share_percent: int|null}>
+     * @var list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years?: int|null}>
      */
     private const EXTRA_EXPENSE_DEFAULTS = [
         ['type' => 'Reisen/Diäten', 'e1a' => '9160', 'share_percent' => null],
@@ -74,6 +79,8 @@ class EaKindService
         ['type' => 'Sacheinlagen', 'e1a' => '9130', 'share_percent' => 60],
         ['type' => 'Nutzungseinlagen', 'e1a' => '9130', 'share_percent' => 60],
         ['type' => 'Leistungstausch', 'e1a' => '9040', 'share_percent' => 60],
+        ['type' => 'Kameras', 'e1a' => '9130', 'share_percent' => null, 'default_life_years' => 5],
+        ['type' => 'Objektive', 'e1a' => '9130', 'share_percent' => null, 'default_life_years' => 8],
     ];
 
     /**
@@ -129,8 +136,8 @@ class EaKindService
 
         $tables = ReferenceTables::load();
         $defaults = [
-            'expense' => $this->cleanDefaults(array_merge($tables->expenseKinds(), self::EXTRA_EXPENSE_DEFAULTS)),
-            'income' => $this->cleanDefaults(array_merge($tables->incomeKinds(), self::EXTRA_INCOME_DEFAULTS)),
+            'expense' => $this->cleanDefaults(array_merge($tables->expenseKinds(), self::EXTRA_EXPENSE_DEFAULTS), 'expense'),
+            'income' => $this->cleanDefaults(array_merge($tables->incomeKinds(), self::EXTRA_INCOME_DEFAULTS), 'income'),
         ];
         $stored = $this->storedLists();
 
@@ -161,18 +168,23 @@ class EaKindService
 
     /**
      * Bereinigt ausschließlich gepinnte Vorgaben: der Privatanteil wandert aus
-     * dem Namen in `share_percent`. Ein unplausibler oder kein 5-%-Schritt
-     * lässt den überlieferten Wert stehen — ein geratenes Feld wäre schlimmer
-     * als der gepinnte Wert.
+     * dem Namen in `share_percent`, und eine ausdrücklich vorgegebene
+     * Nutzungsdauer bleibt erhalten, wenn sie von einer AfA-Kennzahl gedeckt
+     * wird. Ein unplausibler oder kein 5-%-Schritt lässt den überlieferten
+     * Wert stehen — ein geratenes Feld wäre schlimmer als der gepinnte Wert.
+     * Die Zeilen des gepinnten Artefakts haben kein `default_life_years` und
+     * lesen daher weiterhin `null`.
      *
      * @param  list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years?: int|null}>  $rows
-     * @return list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years: null}>
+     * @return list<array{type: string, e1a: string|null, share_percent: int|null, default_life_years: int|null}>
      */
-    private function cleanDefaults(array $rows): array
+    private function cleanDefaults(array $rows, string $direction): array
     {
-        return array_map(function (array $row): array {
+        return array_map(function (array $row) use ($direction): array {
             $type = trim((string) ($row['type'] ?? ''));
             $share = $row['share_percent'] ?? null;
+            $life = $row['default_life_years'] ?? null;
+            $e1a = $row['e1a'] ?? null;
 
             if (preg_match(self::PRIVATE_SHARE_SUFFIX, $type, $matches) === 1) {
                 $private = (int) $matches[1];
@@ -184,13 +196,20 @@ class EaKindService
                 }
             }
 
+            // Dieselbe AfA-Prüfung wie beim Schreiben (D-113): ohne AfA-Kennzahl
+            // oder in der Einnahme-Richtung bleibt die Vorgabe leer.
+            $lifeAllowed = $direction === 'expense'
+                && is_int($life)
+                && $life >= 2
+                && $life <= 99
+                && is_string($e1a)
+                && $this->isAfaCode($e1a);
+
             return [
                 'type' => $type,
-                'e1a' => $row['e1a'] ?? null,
+                'e1a' => $e1a,
                 'share_percent' => $share,
-                // Gepinnte Vorgaben tragen keine Nutzungsdauer; ein geratener
-                // Wert wäre schlimmer als gar keiner.
-                'default_life_years' => null,
+                'default_life_years' => $lifeAllowed ? $life : null,
             ];
         }, $rows);
     }
@@ -281,7 +300,7 @@ class EaKindService
                     continue;
                 }
 
-                $clean = $this->cleanDefaults([$row])[0];
+                $clean = $this->cleanDefaults([$row], $direction)[0];
 
                 if ($this->key($clean['type']) === $key) {
                     continue;

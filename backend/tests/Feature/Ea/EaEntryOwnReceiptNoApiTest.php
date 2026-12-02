@@ -43,7 +43,7 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
             'description' => 'Software-Abo',
             'business_share' => 100,
             'amount_cents' => 1990,
-            'receipt_no' => 'EB-2026-05-1',
+            'receipt_no' => 'EB-2026-001',
         ], $overrides);
     }
 
@@ -54,13 +54,13 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
                 'own_receipt_no' => '  PAP-2026-7  ',
             ]))
             ->assertCreated()
-            ->assertJsonPath('entry.receipt_no', 'EB-2026-05-1')
+            ->assertJsonPath('entry.receipt_no', 'EB-2026-001')
             ->assertJsonPath('entry.own_receipt_no', 'PAP-2026-7');
 
         $this->assertDatabaseHas('ea_entries', [
             'id' => $response->json('entry.id'),
             'brand' => BrandRegistry::currentId(),
-            'receipt_no' => 'EB-2026-05-1',
+            'receipt_no' => 'EB-2026-001',
             'own_receipt_no' => 'PAP-2026-7',
         ]);
     }
@@ -106,18 +106,18 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
             'business_share' => 100,
             'amount_cents' => 1990,
             'business_amount_cents' => 1990,
-            'receipt_no' => 'EB-2026-05-9',
+            'receipt_no' => 'EB-2026-009',
             'own_receipt_no' => 'PAP-ALT',
         ]);
 
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/entries/{$entry->id}", $this->payload([
                 'category' => 'Software',
-                'receipt_no' => 'EB-2026-05-9',
+                'receipt_no' => 'EB-2026-009',
                 'own_receipt_no' => 'PAP-NEU',
             ]))
             ->assertOk()
-            ->assertJsonPath('entry.receipt_no', 'EB-2026-05-9')
+            ->assertJsonPath('entry.receipt_no', 'EB-2026-009')
             ->assertJsonPath('entry.own_receipt_no', 'PAP-NEU');
 
         // A PUT without the field keeps the stored own number; only receipt_no
@@ -125,7 +125,7 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/entries/{$entry->id}", $this->payload([
                 'category' => 'Software',
-                'receipt_no' => 'EB-2026-05-9',
+                'receipt_no' => 'EB-2026-009',
             ]))
             ->assertOk()
             ->assertJsonPath('entry.own_receipt_no', 'PAP-NEU');
@@ -133,7 +133,7 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/entries/{$entry->id}", $this->payload([
                 'category' => 'Software',
-                'receipt_no' => 'EB-2026-05-9',
+                'receipt_no' => 'EB-2026-009',
                 'own_receipt_no' => '',
             ]))
             ->assertOk()
@@ -157,7 +157,7 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
 
         $receiptNo = $response->json('entry.receipt_no');
         $this->assertIsString($receiptNo);
-        $this->assertStringStartsWith('EB-2026-05-', $receiptNo);
+        $this->assertSame('EB-2026-001', $receiptNo);
         $this->assertNotSame('PAP-2026-17', $receiptNo);
         $this->assertDatabaseHas('ea_documents', ['receipt_no' => $receiptNo]);
     }
