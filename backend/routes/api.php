@@ -16,6 +16,7 @@ use App\Http\Controllers\Ea\EaAssetGroupController;
 use App\Http\Controllers\Ea\EaAssetShareSimulationController;
 use App\Http\Controllers\Ea\EaAusfuellhilfeController;
 use App\Http\Controllers\Ea\EaDocumentController;
+use App\Http\Controllers\Ea\EaDocumentIntakeController;
 use App\Http\Controllers\Ea\EaDocumentPositionController;
 use App\Http\Controllers\Ea\EaEntryController;
 use App\Http\Controllers\Ea\EaHourController;
@@ -385,6 +386,10 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/ea/month/create-year', [EaMonthController::class, 'createYear'])->name('api.management.ea.month.create-year');
     Route::get('/management/ea/documents', [EaDocumentController::class, 'index'])->name('api.management.ea.documents.index');
     Route::post('/management/ea/documents', [EaDocumentController::class, 'store'])->name('api.management.ea.documents.store');
+    // D-132: Dokumente einstufen und signierte Rechnungsmarker übernehmen.
+    // Die Entscheidung kommt immer vom Server; der Client liefert nur die Datei.
+    Route::post('/management/ea/documents/intake/classify', [EaDocumentIntakeController::class, 'classify'])->name('api.management.ea.documents.intake.classify');
+    Route::post('/management/ea/documents/intake/manual-invoice', [EaDocumentIntakeController::class, 'takeover'])->name('api.management.ea.documents.intake.manual-invoice');
     // Portal #183: Beleg anlegen und im selben Request prüfen.
     Route::post('/management/ea/documents/ocr', [EaDocumentController::class, 'storeWithOcr'])->name('api.management.ea.documents.store-ocr');
     Route::post('/management/ea/documents/{id}/ocr', [EaDocumentController::class, 'ocr'])->name('api.management.ea.documents.ocr');

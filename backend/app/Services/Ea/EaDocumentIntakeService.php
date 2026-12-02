@@ -1,0 +1,376 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Ea;
+
+use App\Ea\Reference\EaYear;
+use App\Http\Controllers\Ea\EaDocumentController;
+use App\Models\EaAuditLog;
+use App\Models\EaDocument;
+use App\Models\EaEntry;
+use App\Support\BrandRegistry;
+use App\Support\PersistedMoney;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use InvalidArgumentException;
+
+/**
+ * EAR · Einstufung und Übernahme eines einzelnen hochgeladenen Dokuments (D-132).
+ *
+ * `classify()` ist strikt nebenwirkungsfrei: kein Beleg, keine Buchung, keine
+ * OCR-Zeile und keine Zählerzeile. Nur `takeover()` schreibt — und auch dort
+ * erst nach einer erneuten, serverseitigen Einstufung. Ein Angebots-JWT ist
+ * kein Rechnungsmarker; ein signiertes Berichtigungs-PDF ist kein
+ * Buchungsbeleg. Beides fail closed.
+ */
+final class EaDocumentIntakeService
+{
+    private const SIGNED_TYPE = 'ea_correction';
+
+    /** @var list<string> */
+    private const SIGNED_KINDS = ['monthly', 'interne_ausgabe', 'assets', 'annual', 'berichtigung'];
+
+    /** @var list<string> */
+    private const NON_INVOICE_PREFIXES = ['A-', 'L-'];
+
+    public function __construct(
+        private readonly EaInvoiceMarkerService $markers,
+        private readonly EaPdfFingerprintService $fingerprints,
+        private readonly EaReceiptOcrService $ocr,
+    ) {}
+
+    /**
+     * Entscheidung für eine Datei, ohne jeden Schreibzugriff.
+     *
+     * @return array<string, mixed>
+     */
+    public function classify(UploadedFile $file): array
+    {
+        $bytes = $file->getContent();
+        $brand = BrandRegistry::currentId();
+
+        $payload = $this->markers->extractForBrand($bytes, $brand);
+        if ($payload !== null && $this->isBookableInvoice($payload)) {
+            return [
+                'kind' => 'manual_invoice',
+                'invoice_number' => $payload['invoice_number'],
+                'date' => $payload['date'],
+                'amount_cents' => $payload['amount_cents'],
+                'brand' => $payload['brand'],
+            ];
+        }
+
+        if (preg_match(EaInvoiceMarkerService::MARKER_PATTERN, $bytes) === 1) {
+            $reason = $this->markerReason($bytes, $brand, $payload);
+
+            return [
+                ...$this->preview($file),
+                'reason' => $reason['reason'],
+                'reason_code' => $reason['reason_code'],
+            ];
+        }
+
+        $preMarkerBytes = $this->fingerprints->preMarkerBytes($bytes);
+        $fingerprint = $this->fingerprints->extract($bytes);
+
+        if ($preMarkerBytes !== null && $fingerprint !== null && $this->isSignedCorrection($fingerprint, $brand)) {
+            return [
+                'kind' => 'signed_document',
+                'reason' => 'fremder Beleg: Diese Datei ist ein signiertes Portal-Dokument und keine Rechnung.',
+                'fingerprint' => [
+                    'kind' => (string) $fingerprint['kind'],
+                    'year' => (int) $fingerprint['year'],
+                    'month' => $fingerprint['month'] === null ? null : (int) $fingerprint['month'],
+                    'sha256' => (string) $fingerprint['sha256'],
+                    'pre_marker_sha256' => hash('sha256', $preMarkerBytes),
+                ],
+            ];
+        }
+
+        $preview = $this->preview($file, $bytes);
+
+        // Ein vorhandener, aber nicht passender Beleg-Marker ist kein
+        // unbekannter Upload: die Diagnose bleibt auch ohne Buchung sichtbar.
+        if ($fingerprint !== null) {
+            $preview['reason'] = 'fremder Beleg: Der Beleg-Marker gehört nicht zu dieser Marke oder trägt unbekannte Angaben.';
+        }
+
+        return $preview;
+    }
+
+    /**
+     * Rechnungservnahme: führt die Einstufung erneut aus und vertraut keinem
+     * clientseitigen Ergebnis.
+     *
+     * @return array<string, mixed>
+     */
+    public function takeover(UploadedFile $file): array
+    {
+        $decision = $this->classify($file);
+
+        if ($decision['kind'] !== 'manual_invoice') {
+            throw new InvalidArgumentException(
+                is_string($decision['reason'] ?? null)
+                    ? $decision['reason']
+                    : 'Diese Datei ist keine übernehmbare Rechnung.',
+            );
+        }
+
+        $invoiceNumber = (string) $decision['invoice_number'];
+
+        // SOURCE_MANUAL_INVOICE umgeht isFiscalInvoice() im Übernahmedienst.
+        // A-/L-Nummern dürfen deshalb niemals hier ankommen.
+        if ($this->isNonInvoiceNumber($invoiceNumber)) {
+            throw new InvalidArgumentException(
+                'fremder Beleg: Angebots- (A-) und Lieferscheinnummern (L-) sind keine Rechnungen.',
+            );
+        }
+
+        $date = (string) $decision['date'];
+        if (preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/D', $date, $matches) !== 1) {
+            throw new InvalidArgumentException('Das Rechnungsdatum ist ungültig.');
+        }
+
+        $year = (int) $matches[1];
+        $month = (int) $matches[2];
+        $day = (int) $matches[3];
+        $amountCents = (int) $decision['amount_cents'];
+        $brand = (string) $decision['brand'];
+
+        $document = $this->storeInvoiceDocument($file, $year, $month, $invoiceNumber);
+
+        $auditBefore = (int) EaAuditLog::query()->where('brand', $brand)->max('id');
+
+        $data = new EaInvoiceTakeoverData(
+            externalId: 'invoice:'.$invoiceNumber,
+            source: EaInvoiceTakeoverData::SOURCE_MANUAL_INVOICE,
+            invoiceNumber: $invoiceNumber,
+            amountCents: $amountCents,
+            year: $year,
+            month: $month,
+            day: $day,
+            brand: $brand,
+            optedOut: false,
+        );
+
+        $entry = app(EaInvoiceTakeoverService::class)->takeover($data);
+
+        if (! $entry instanceof EaEntry) {
+            throw new InvalidArgumentException('Die Rechnung konnte nicht gebucht werden.');
+        }
+
+        $conflict = EaAuditLog::query()
+            ->where('brand', $brand)
+            ->where('action', 'invoice_takeover_conflict')
+            ->where('id', '>', $auditBefore)
+            ->exists();
+
+        if ($conflict) {
+            // Der bestehende Eintrag wurde nicht verändert; nur der Konflikt
+            // ist im Prüfprotokoll dokumentiert.
+            throw new InvalidArgumentException(
+                'doppelte Nummer mit abweichenden Daten: Die bestehende Buchung bleibt unverändert.',
+            );
+        }
+
+        return [
+            'status' => $entry->wasRecentlyCreated ? 'booked' : 'replay',
+            'entry_id' => (int) $entry->id,
+            'document_id' => (int) $document->id,
+            'invoice_number' => $invoiceNumber,
+            'amount_cents' => $amountCents,
+            'year' => $year,
+            'month' => $month,
+            'day' => $day,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function isBookableInvoice(array $payload): bool
+    {
+        $number = $payload['invoice_number'] ?? null;
+        $date = $payload['date'] ?? null;
+        $amount = $payload['amount_cents'] ?? null;
+
+        if (! is_string($number) || $this->isNonInvoiceNumber($number)
+            || ! is_string($date)
+            || preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/D', $date, $matches) !== 1
+            || ! is_int($amount) || $amount < 1
+        ) {
+            return false;
+        }
+
+        $year = (int) $matches[1];
+        $month = (int) $matches[2];
+        $day = (int) $matches[3];
+
+        if (! EaYear::accepts($year) || $month < 1 || $month > 12 || $day < 1 || $day > 31) {
+            return false;
+        }
+
+        try {
+            PersistedMoney::assertFitsCents($amount, 'amount_cents');
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function isNonInvoiceNumber(string $number): bool
+    {
+        foreach (self::NON_INVOICE_PREFIXES as $prefix) {
+            if (str_starts_with($number, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $payload
+     * @return array{reason: string, reason_code: string}
+     */
+    private function markerReason(string $bytes, string $brand, ?array $payload): array
+    {
+        $code = $this->markers->diagnose($bytes, $brand);
+
+        $reason = match ($code) {
+            'marker_missing' => 'Signatur fehlt: Die Datei enthält keinen gültigen Rechnungsmarker.',
+            'marker_modified' => 'Signatur verändert: Der Rechnungsmarker ist verändert oder nicht mehr gültig.',
+            'marker_foreign' => 'fremder Beleg: Der Marker gehört zu einem Angebot oder zu einer anderen Marke.',
+            default => 'Die Rechnungsdaten im Marker sind ungültig; die Rechnung kann nicht übernommen werden.',
+        };
+
+        if ($code === 'payload_invalid' && $payload !== null) {
+            $number = $payload['invoice_number'] ?? null;
+
+            if (is_string($number) && $this->isNonInvoiceNumber($number)) {
+                $reason = 'fremder Beleg: Angebots- (A-) und Lieferscheinnummern (L-) sind keine Rechnungsnummern.';
+            }
+        }
+
+        return ['reason' => $reason, 'reason_code' => $code];
+    }
+
+    /**
+     * @param  array<string, mixed>  $fingerprint
+     */
+    private function isSignedCorrection(array $fingerprint, string $brand): bool
+    {
+        $type = $fingerprint['type'] ?? null;
+        $markerBrand = $fingerprint['brand'] ?? null;
+        $kind = $fingerprint['kind'] ?? null;
+        $year = $fingerprint['year'] ?? null;
+        $month = $fingerprint['month'] ?? null;
+        $sha256 = $fingerprint['sha256'] ?? null;
+
+        return is_string($type) && hash_equals(self::SIGNED_TYPE, $type)
+            && is_string($markerBrand) && hash_equals($brand, $markerBrand)
+            && is_string($kind) && in_array($kind, self::SIGNED_KINDS, true)
+            && is_int($year)
+            && ($month === null || (is_int($month) && $month >= 1 && $month <= 12))
+            && is_string($sha256) && preg_match('/\A[a-f0-9]{64}\z/D', $sha256) === 1;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function preview(UploadedFile $file, ?string $bytes = null): array
+    {
+        $preview = [
+            'kind' => 'preview',
+            'filename' => $file->getClientOriginalName(),
+            'mime' => $file->getMimeType(),
+            'size' => $file->getSize(),
+            'booking_source' => null,
+        ];
+
+        if ($bytes !== null) {
+            $preview['suggestions'] = $this->suggestions($file, $bytes);
+        }
+
+        return $preview;
+    }
+
+    /**
+     * OCR-Ergebnisse bleiben ausdrücklich Vorschläge: nie Buchungsquelle,
+     * keine Zeile in `ea_document_ocr_analyses`, kein Beleg, kein Audit.
+     *
+     * @return array<string, mixed>
+     */
+    private function suggestions(UploadedFile $file, string $bytes): array
+    {
+        $mime = $file->getMimeType();
+        $inspection = match ($mime) {
+            'application/pdf' => $this->ocr->inspectPdf($bytes),
+            'image/png', 'image/jpeg' => $this->ocr->inspectImage($bytes),
+            default => null,
+        };
+
+        if ($inspection === null || ! is_string($inspection['text'] ?? null) || trim($inspection['text']) === '') {
+            return [
+                'is_suggestion' => true,
+                'status' => 'unavailable',
+                'reason' => 'Aus dieser Datei konnten keine Vorschläge gelesen werden.',
+                'amount_cents' => null,
+                'date' => null,
+                'external_receipt_no' => null,
+            ];
+        }
+
+        $analysis = $this->ocr->analysis($inspection['text'], null, null);
+
+        return [
+            'is_suggestion' => true,
+            'status' => is_string($analysis['status'] ?? null) ? $analysis['status'] : 'unclear',
+            'reason' => is_string($analysis['reason'] ?? null) ? $analysis['reason'] : null,
+            'amount_cents' => is_int($analysis['amount_cents'] ?? null) ? $analysis['amount_cents'] : null,
+            'date' => is_string($analysis['date'] ?? null) ? $analysis['date'] : null,
+            'external_receipt_no' => is_string($analysis['external_receipt_no'] ?? null)
+                ? $analysis['external_receipt_no']
+                : null,
+        ];
+    }
+
+    /**
+     * Der Beleg-Schreibpfad existiert nur in EaDocumentController::store().
+     * Wir rufen ihn mit einem eigenen Request auf, statt Validierung,
+     * SHA-256-Berechnung, Brand-Bindung und verschlüsselte Ablage zu kopieren.
+     */
+    private function storeInvoiceDocument(
+        UploadedFile $file,
+        int $year,
+        int $month,
+        string $invoiceNumber,
+    ): EaDocument {
+        $storeRequest = Request::create(
+            '/api/management/ea/documents',
+            'POST',
+            ['year' => $year, 'month' => $month, 'receipt_no' => $invoiceNumber],
+            [],
+            ['file' => $file],
+            ['HTTP_ACCEPT' => 'application/json'],
+        );
+
+        $response = app(EaDocumentController::class)->store($storeRequest);
+
+        if (! $response instanceof JsonResponse || $response->getStatusCode() !== 201) {
+            throw new InvalidArgumentException('Der Beleg konnte nicht gespeichert werden.');
+        }
+
+        $body = $response->getData(true);
+        $document = is_array($body) ? ($body['document'] ?? null) : null;
+
+        if (! is_array($document) || ! isset($document['id'])) {
+            throw new InvalidArgumentException('Der gespeicherte Beleg konnte nicht zugeordnet werden.');
+        }
+
+        return EaDocument::forCurrentBrand()->findOrFail((int) $document['id']);
+    }
+}

@@ -43,6 +43,9 @@ class ProtectApiMutations
         'api/management/ea/documents',
         // #183: derselbe Multipart-Upload, nur mit der Prüfung im selben Request.
         'api/management/ea/documents/ocr',
+        // D-132: derselbe authentifizierte Multipart-Upload wie bei den
+        // Dokumenten selbst — Klassifikation und manuelle Rechnungsübernahme.
+        'api/management/ea/documents/intake/*',
         'api/management/ea/documents/*/signed',
         'api/management/ea/entries/import',
         'api/management/settings/watermark',
