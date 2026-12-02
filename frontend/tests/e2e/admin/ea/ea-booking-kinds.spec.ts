@@ -137,7 +137,7 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             const dialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
 
             await dialog.getByLabel('Bezeichnung').fill(kindName);
-            await dialog.getByLabel('Rechnungsnummer').fill('R-E2E');
+            await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill('R-E2E');
             await dialog.getByLabel('Lieferant').fill('Händler');
             await dialog.getByLabel('Anschaffungskosten (€)').fill('1500');
             await dialog.getByLabel(/AfA-Kategorie/).selectOption(kindName);

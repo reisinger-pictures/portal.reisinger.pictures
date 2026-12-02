@@ -140,6 +140,21 @@ final class EaNumberSequenceServiceTest extends TestCase
         $this->assertSame(4, EaNumberSequence::count());
     }
 
+    public function test_ang_is_a_separate_circle_with_four_digit_format(): void
+    {
+        $this->assertSame(1, $this->service->next(self::BRAND, 'ang', self::YEAR));
+        $this->assertSame(2, $this->service->next(self::BRAND, 'ang', self::YEAR));
+
+        // `eb` und `r` behalten ihren eigenen Stand; Jahr und Marke ebenfalls.
+        $this->assertSame(1, $this->service->next(self::BRAND, 'eb', self::YEAR));
+        $this->assertSame(1, $this->service->next(self::BRAND, 'r', self::YEAR));
+        $this->assertSame(1, $this->service->next(self::BRAND, 'ang', 2027));
+        $this->assertSame(1, $this->service->next(self::OTHER_BRAND, 'ang', self::YEAR));
+
+        $this->assertSame('0002', EaNumberSequenceService::format(2, 4));
+        $this->assertSame('10000', EaNumberSequenceService::format(10000, 4));
+    }
+
     public function test_format_pads_to_three_digits_and_grows_beyond_the_width(): void
     {
         $this->assertSame('001', EaNumberSequenceService::format(1));

@@ -186,14 +186,14 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         $assets = EaAsset::forCurrentBrand()->orderBy('id')->get()->keyBy('name');
         $service = app(EaEntnahmeService::class);
         $entryA = EaEntry::forCurrentBrand()
-            ->where('receipt_no', 'ENT-SPLIT')
+            ->where('receipt_no', $assets['Gut A']->invoice_no)
             ->where('description', 'like', '%Gut A%')
             ->firstOrFail();
         $this->assertSame((int) $entryA->id, $service->status($assets['Gut A'])['entry_id']);
         $entryA->delete();
 
-        // Beide Positionen teilen dieselbe Belegnummer; nur die gelöschte
-        // Entnahme darf EUE-055 auslösen.
+        // #211: jede Position hat ihre eigene ANG-Belegnummer; nur die
+        // gelöschte Entnahme darf EUE-055 auslösen.
         $this->assertFalse($service->status($assets['Gut A'])['done']);
         $this->assertTrue($service->status($assets['Gut B'])['done']);
         $this->assertSame(50000, $service->status($assets['Gut B'])['amount_cents']);

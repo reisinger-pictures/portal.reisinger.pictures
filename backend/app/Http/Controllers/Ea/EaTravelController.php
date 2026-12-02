@@ -6,6 +6,7 @@ use App\Ea\Domain\TravelCalculator;
 use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\EaYear;
 use App\Ea\Reference\ReferenceTables;
+use App\Ea\Support\EaReceiptNumberGuard;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
@@ -158,10 +159,10 @@ class EaTravelController extends Controller
             ])],
             // #212: ohne übermittelte Nummer vergibt der Server eine stabile
             // Belegnummer im A-Kreis (D-122); ein expliziter Wert bleibt Freitext.
-            'receipt_no' => 'nullable|string|max:64',
+            'receipt_no' => ['nullable', 'string', 'max:64', EaReceiptNumberGuard::rule()],
             // D-126: die Übernachtung darf einen eigenen Beleg haben. Ob das
             // fachlich möglich ist, entscheidet die berechnete Nächtigung.
-            'night_receipt_no' => 'nullable|string|max:64',
+            'night_receipt_no' => ['nullable', 'string', 'max:64', EaReceiptNumberGuard::rule()],
             'note' => 'nullable|string|max:500',
         ]), array_merge($this->validationMessages(), [
             'month.required' => 'Bitte den Monat der Reise angeben.',

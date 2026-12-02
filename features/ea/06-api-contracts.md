@@ -741,6 +741,32 @@ degressive_business_cents}` sowie `suggested_category` aus dem gepinnten
 Katalog (keine hartcodierte Kategorie). Neue Anlagegüter übernehmen den
 Kategorievorschlag, sofern nichts anderes angegeben wird.
 
+**Belegnummer und Lieferantennummer (#211).** `invoice_no` ist kein
+Pflichtfeld mehr: fehlt sie beim `POST /ea/assets`, vergibt der Server beim
+Anlegen die interne, schreibgeschützte Belegnummer
+`ANG-<Kaufjahr>-<NNNN>` (vier Stellen, Werte über 9999 wachsen über die
+Polsterbreite hinaus) aus dem eigenen Kreis `ang` der Tabelle
+`ea_number_sequences` — getrennt von `eb`, `r` und den `E`/`A`-Kreisen, je
+Marke und Jahr race-sicher, ohne Reservierung. Die Antwort enthält sie als
+`asset.invoice_no`; `supplier_invoice_no` (nullable, Freitext, maximal 64
+Zeichen) trägt die optionale Rechnungsnummer des Lieferanten und wird
+unverändert zurückgegeben. Ein ausdrücklich übermittelter `invoice_no`-Wert
+bleibt byte-identisch (Bestandschutz, kein Backfill, keine Umschreibung);
+nur eine mitgelieferte Nummer im Format `ANG-<Jahr>-<Ziffern>` hebt den Zähler
+auf mindestens diesen Stand. `PUT /ea/assets/{id}` ignoriert ein mitgesendetes
+`invoice_no` vollständig — ein Client kann die vergebene Nummer nicht ändern —
+und akzeptiert `supplier_invoice_no` als optionales Feld. Der Beleg-Split
+(`POST /ea/documents/{id}/positions`) vergibt dieselbe `ANG-`-Nummer über
+`EaAssetCreationService::create()`; die Nummer des Quellbelegs wird als
+`supplier_invoice_no` übernommen, sofern sie nicht selbst `ANG-` trägt.
+`ANG-` ist für manuell getippte Belegnummern reserviert: `POST /ea/entries`
+(Buchungsweg und CSV-Import, Feld `receipt_no`, ebenso `own_receipt_no`) und
+`POST /ea/travel` (`receipt_no`, `night_receipt_no`) antworten mit **422** und
+einem deutschen Hinweis auf das reservierte Präfix, wenn der Wert
+(case-insensitive) damit beginnt. Die Präfixprüfung ergänzt die bisherige
+EUE-077-Prüfung gegen doppelte Belegnummern; bestehende Buchungen mit `ANG-`
+aus Altbeständen werden nicht umgeschrieben.
+
 Bei `0 < business_share < 100` legt das Portal zusätzlich die **Entnahme** nach
 EUE-055 automatisch an: eine Einnahme mit `kind_type = "Entnahme"`, `e1a_code =
 "9040"` (die gepinnte Ausfüllhilfe beschreibt 9060 als Erlös eines *abgegangenen*
@@ -758,7 +784,9 @@ entnehmen: dort entsteht keine Entnahme und deshalb auch keine
 `PUT /ea/assets/{id}` korrigiert ein noch nicht gebuchtes Anlagegut
 (`EaCreateAssetPayload`; `business_share` in 5-%-Schritten). Der Endpunkt
 schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
-eine zweite anzulegen — auch bei geänderter `invoice_no`. Fehlerfälle: fremde
+eine zweite anzulegen. Die Entnahme bleibt über `receipt_no = invoice_no` des
+Anlageguts idempotent; da `invoice_no` nun unveränderlich ist, bleibt dieser
+Schlüssel über Korrekturen stabil. Fehlerfälle: fremde
 ID → 404; ein gebuchtes AfA-Jahr → 422; Rückwechsel von linear auf degressiv
 nach vollzogenem Wechsel → 422; ein abgeschlossener oder signierter Monat der
 automatischen Entnahme → 422 (die signierte Fassung darf nicht nachträglich

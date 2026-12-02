@@ -721,7 +721,6 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                 const nextShare = draftShareNumber(asset);
                 await updateEaAsset(asset.id, {
                     name: asset.name,
-                    invoice_no: asset.invoice_no,
                     supplier: asset.supplier,
                     purchase_date: asset.purchase_date.slice(0, 10),
                     cost_cents: asset.cost_cents,
@@ -773,7 +772,6 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
             for (const asset of selectedAssets) {
                 await updateEaAsset(asset.id, {
                     name: asset.name,
-                    invoice_no: asset.invoice_no,
                     supplier: asset.supplier,
                     purchase_date: asset.purchase_date.slice(0, 10),
                     cost_cents: asset.cost_cents,
@@ -1091,6 +1089,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
                                                     <h3 className="font-semibold break-words">{asset.name}</h3>
+                                                    <span className="block text-xs opacity-70" data-testid="ea-asset-invoice-no">
+                                                        <Trans>Belegnummer</Trans> {asset.invoice_no}
+                                                    </span>
                                                     <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                                 </div>
                                                 <div className="shrink-0 flex flex-col items-end gap-1">
@@ -1278,6 +1279,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                 {/* #101: generated asset names are single long tokens; `break-all` keeps
                                                     their min-content small so the 864 px table cannot be pushed past its container. */}
                                                 <span className="font-medium max-w-24 break-all">{asset.name}</span>
+                                                <span className="block text-xs opacity-70" data-testid="ea-asset-invoice-no">
+                                                    <Trans>Belegnummer</Trans> {asset.invoice_no}
+                                                </span>
                                                 <AssetFlags asset={asset} scope={scope} isGwg={isGwg} />
                                             </td>
                                             <td data-testid="ea-asset-method">{methodText}</td>

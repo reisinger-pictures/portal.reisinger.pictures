@@ -227,6 +227,54 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringNotContainsString('FOREIGN_ASSET_XYZ', $text);
     }
 
+    /**
+     * #211: die Spalte „Rechnungsnummer" meint die Lieferanten-Rechnungsnummer,
+     * nicht die interne Belegnummer `ANG-<Jahr>-<NNNN>` des Anlageguts.
+     */
+    public function test_assets_pdf_prints_the_supplier_number_not_the_internal_asset_number(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        $withSupplier = EaAsset::create([
+            'brand' => $brand, 'name' => 'SupplierNumberAsset',
+            'invoice_no' => 'ANG-2026-0001', 'supplier_invoice_no' => 'LIEF2026-77',
+            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
+            'useful_life_years' => 3, 'business_share' => 100, 'method' => 'linear',
+        ]);
+        $legacy = EaAsset::create([
+            'brand' => $brand, 'name' => 'LegacyNumberAsset',
+            'invoice_no' => 'RF16MM-LEGACY',
+            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
+            'useful_life_years' => 3, 'business_share' => 100, 'method' => 'linear',
+        ]);
+        $internalOnly = EaAsset::create([
+            'brand' => $brand, 'name' => 'InternalOnlyAsset',
+            'invoice_no' => 'ANG-2026-0003',
+            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
+            'useful_life_years' => 3, 'business_share' => 100, 'method' => 'linear',
+        ]);
+
+        foreach ([$withSupplier, $legacy, $internalOnly] as $asset) {
+            EaAssetYear::create([
+                'brand' => $brand, 'ea_asset_id' => $asset->id, 'year' => 2026, 'method' => 'linear',
+                'depreciation_cents' => 20000, 'book_value_cents' => 80000,
+                'private_use_percent' => 0, 'private_use_cents' => 0, 'business_use_cents' => 20000,
+            ]);
+        }
+
+        $response = $this->withHeaders($this->bearer($token))->get('/api/management/ea/pdf/assets?year=2026');
+        $response->assertOk();
+        $text = $this->pdfText((string) $response->getContent());
+
+        $this->assertStringContainsString('SupplierNumberAsset', $text);
+        $this->assertStringContainsString('LIEF2026-77', $text);
+        $this->assertStringNotContainsString('ANG-2026-0001', $text);
+        $this->assertStringContainsString('RF16MM-LEGACY', $text);
+        $this->assertStringContainsString('InternalOnlyAsset', $text);
+        $this->assertStringNotContainsString('ANG-2026-0003', $text);
+    }
+
     /** #269: Belegverzeichnis ist sortiert und bleibt auf die eigene Marke beschränkt. */
     public function test_monthly_receipt_directory_is_sorted_and_brand_scoped(): void
     {

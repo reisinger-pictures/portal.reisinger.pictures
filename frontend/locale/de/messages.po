@@ -1954,6 +1954,9 @@ msgid "Belege werden geladen …"
 msgstr "Belege werden geladen …"
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -2622,8 +2625,8 @@ msgstr "Bitte die AfA-Kategorie angeben"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
-msgid "Bitte die Rechnungsnummer angeben"
-msgstr "Bitte die Rechnungsnummer angeben"
+#~ msgid "Bitte die Rechnungsnummer angeben"
+#~ msgstr "Bitte die Rechnungsnummer angeben"
 
 #: src/logic/modelRegistration.ts
 msgid "Bitte ein Datum in der Vergangenheit angeben."
@@ -3936,6 +3939,14 @@ msgstr "Die Belegnummer der Übernachtung muss sich von der Reise unterscheiden.
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
 msgstr "Die Belegnummer kennzeichnet die gespeicherte Reise und ihren Eigenbeleg. Bleibt das Feld leer, vergibt der Server beim Speichern automatisch eine Nummer."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer)."
+msgstr "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer)."
+
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
+msgstr "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
@@ -10144,8 +10155,6 @@ msgstr "Rechnungskorrektur"
 msgid "Rechnungskorrektur buchen"
 msgstr "Rechnungskorrektur buchen"
 
-#: src/ui/management/ea/EaAssetCreateDialog.tsx
-#: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Rechnungsnummer"
@@ -10154,6 +10163,11 @@ msgstr "Rechnungsnummer"
 #: src/ui/management/ea/EaInvoiceCorrectionPanel.tsx
 #~ msgid "Rechnungsnummer angeben"
 #~ msgstr "Rechnungsnummer angeben"
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Rechnungsnummer des Lieferanten"
+msgstr "Rechnungsnummer des Lieferanten"
 
 #: src/ui/management/components/UserTable.tsx
 msgid "Rechte (Gruppen / Galerien)"

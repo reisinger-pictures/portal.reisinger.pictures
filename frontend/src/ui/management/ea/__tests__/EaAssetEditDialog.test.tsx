@@ -43,6 +43,7 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     id: 4,
     name: 'Canon 16mm',
     invoice_no: 'R-77',
+    supplier_invoice_no: 'L-4711',
     supplier: 'Händler',
     purchase_date: '2022-03-09',
     cost_cents: 149560,
@@ -75,7 +76,9 @@ describe('EaAssetEditDialog (#84)', () => {
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Canon 16mm');
-        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
+        expect(within(dialog).getByLabelText('Belegnummer')).toHaveValue('R-77');
+        expect(within(dialog).getByLabelText('Belegnummer')).toHaveAttribute('readonly');
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).toHaveValue('L-4711');
         expect(within(dialog).getByLabelText('Lieferant')).toHaveValue('Händler');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
         expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1.495,60');
@@ -83,6 +86,24 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(100);
         expect(within(dialog).getByLabelText('AfA-Kategorie')).toHaveValue('Kamera');
         expect(within(dialog).getByText('Abschreibung: 7 Jahre')).toBeVisible();
+    });
+
+    // #211: die Belegnummer ist read-only und wird nicht zurückgesendet.
+    it('sendet nur die Lieferanten-Rechnungsnummer, nie die Belegnummer (#211)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const number = within(dialog).getByLabelText('Rechnungsnummer des Lieferanten');
+        await user.clear(number);
+        await user.type(number, 'RE-2026-77');
+        await waitFor(() => expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled());
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1));
+        const payload = vi.mocked(updateEaAsset).mock.calls[0][1];
+        expect(payload).not.toHaveProperty('invoice_no');
+        expect(payload.supplier_invoice_no).toBe('RE-2026-77');
     });
 
     // #239: Escape und ✕ verwerfen eine geänderte Stammdaten-Maske nicht still.

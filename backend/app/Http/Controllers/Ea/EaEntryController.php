@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ea;
 
 use App\Ea\Domain\JournalRules;
 use App\Ea\Reference\EaYear;
+use App\Ea\Support\EaReceiptNumberGuard;
 use App\Ea\Support\Share;
 use App\Http\Controllers\Controller;
 use App\Models\EaAuditLog;
@@ -540,9 +541,13 @@ class EaEntryController extends Controller
                         $fail('Die Belegnummer darf nicht leer sein.');
                     }
                 },
+                // #211: der Anlagegut-Kreis ist reserviert — auch im CSV-Import.
+                // Beim Update bleibt der gespeicherte Wert (z. B. die ANG-
+                // Nummer einer automatischen Entnahme) unverändert zulässig.
+                EaReceiptNumberGuard::rule($entry?->receipt_no),
             ],
             'note' => 'nullable|string|max:2000',
-            'own_receipt_no' => 'nullable|string|max:64',
+            'own_receipt_no' => ['nullable', 'string', 'max:64', EaReceiptNumberGuard::rule($entry?->own_receipt_no)],
         ], [
             // D-119: die API antwortet auf Deutsch; die Kategorie ist Pflicht.
             'category.required' => 'Bitte eine Kategorie angeben — den Katalognamen der gewählten Einnahmen- oder Ausgabenart.',

@@ -36,7 +36,7 @@ class EaAsset extends Model
     public const BUILDING_RATES_PER_10000 = [150, 250];
 
     protected $fillable = [
-        'brand', 'name', 'invoice_no', 'supplier', 'purchase_date', 'cost_cents',
+        'brand', 'name', 'invoice_no', 'supplier_invoice_no', 'supplier', 'purchase_date', 'cost_cents',
         'asset_kind', 'building_rate_per_10000',
         'useful_life_years', 'business_share', 'scope', 'ea_asset_group_id', 'method', 'degressive_rate',
         'category', 'is_nutzungseinlage', 'switched_to_linear_at',

@@ -55,7 +55,9 @@ const createSchema = () => {
         // D-128: die Art entscheidet, welche AfA-Felder Pflicht sind.
         assetKind: z.enum(['movable', 'building', 'land']),
         name: z.string().min(1, t`Bitte eine Bezeichnung angeben`),
-        invoiceNo: z.string().min(1, t`Bitte die Rechnungsnummer angeben`),
+        // #211: die Belegnummer vergibt der Server; nur die Nummer des
+        // Lieferanten ist ein optionaler Freitext.
+        supplierInvoiceNo: z.string(),
         supplier: z.string().min(1, t`Bitte den Lieferanten angeben`),
         purchaseDate: z.string()
             .refine(isCalendarIsoDate, t`Bitte ein gültiges Anschaffungsdatum wählen`)
@@ -167,7 +169,7 @@ export default function EaAssetCreateDialog({
         defaultValues: {
             assetKind: prefill?.asset_kind ?? 'movable',
             name: prefill?.name ?? '',
-            invoiceNo: prefill?.invoice_no ?? '',
+            supplierInvoiceNo: prefill?.supplier_invoice_no ?? '',
             supplier: prefill?.supplier ?? '',
             // #158: Vorgabe 2.000,00 € im deutschen Kommaformat.
             costEuro: prefill?.cost_cents !== undefined
@@ -313,7 +315,7 @@ export default function EaAssetCreateDialog({
         const land = values.assetKind === 'land';
         return {
             name: values.name.trim(),
-            invoice_no: values.invoiceNo.trim(),
+            supplier_invoice_no: values.supplierInvoiceNo.trim() || null,
             supplier: values.supplier.trim(),
             purchase_date: values.purchaseDate,
             cost_cents: centsOrNull(values.costEuro) ?? 0,
@@ -337,7 +339,7 @@ export default function EaAssetCreateDialog({
         try {
             const payload: EaAssetPayloadWithUsed = {
                 name: values.name.trim(),
-                invoice_no: values.invoiceNo.trim(),
+                supplier_invoice_no: values.supplierInvoiceNo.trim() || null,
                 supplier: values.supplier.trim(),
                 purchase_date: values.purchaseDate,
                 cost_cents: centsOrNull(values.costEuro) ?? 0,
@@ -427,10 +429,16 @@ export default function EaAssetCreateDialog({
                         <input type="text" className="input input-bordered" autoFocus {...register('name')} required />
                         {showError('name') && errors.name && <span className="text-error-strong text-xs mt-1">{errors.name.message}</span>}
                     </label>
+                    <div className="form-control" data-testid="ea-asset-number-hint">
+                        <span className="label-text"><Trans>Belegnummer</Trans></span>
+                        <span className="text-sm opacity-70 mt-1">
+                            <Trans>Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Nummer).</Trans>
+                        </span>
+                    </div>
                     <label className="form-control">
-                        <span className="label-text"><Trans>Rechnungsnummer</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('invoiceNo')} required />
-                        {showError('invoiceNo') && errors.invoiceNo && <span className="text-error-strong text-xs mt-1">{errors.invoiceNo.message}</span>}
+                        <span className="label-text"><Trans>Rechnungsnummer des Lieferanten</Trans></span>
+                        <input type="text" className="input input-bordered" maxLength={64}
+                            {...register('supplierInvoiceNo')} />
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Lieferant</Trans></span>

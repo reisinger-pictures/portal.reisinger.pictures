@@ -88,6 +88,7 @@ final class EaDocumentPositionService
         return DB::transaction(function () use ($document, $positions, $totalCents): array {
             $created = [];
             $ordinal = 1;
+            $supplierInvoiceNo = $this->supplierInvoiceNumber($document);
 
             foreach ($positions as $position) {
                 $validated = $this->validatePosition($position);
@@ -99,7 +100,9 @@ final class EaDocumentPositionService
                 $asset = $this->creationService->create([
                     'brand' => BrandRegistry::currentId(),
                     'name' => $validated['name'],
-                    'invoice_no' => $document->receipt_no ?? sprintf('BD-%d', $document->id),
+                    // #211: die interne Belegnummer vergibt der Anlagepfad; die
+                    // Nummer des Quellbelegs ist höchstens die Lieferantennummer.
+                    'supplier_invoice_no' => $supplierInvoiceNo,
                     'supplier' => sprintf('Beleg #%d', $document->id),
                     'purchase_date' => $this->purchaseDate($document),
                     'cost_cents' => $validated['amount_cents'],
@@ -383,6 +386,21 @@ final class EaDocumentPositionService
         $month = $document->month === null ? 1 : (int) $document->month;
 
         return sprintf('%04d-%02d-15', $year, max(1, min(12, $month)));
+    }
+
+    /**
+     * #211: der Belegnummernkreis `ANG-` gehört ausschließlich zum Anlagepfad.
+     * Trägt ein Quellbeleg selbst eine ANG-Nummer (z. B. die Entnahme eines
+     * bereits aufgeteilten Guts), wird sie nicht als Lieferantennummer weiter-
+     * getragen. Alle anderen Belegnummern bleiben als Freitext erhalten.
+     */
+    private function supplierInvoiceNumber(EaDocument $document): ?string
+    {
+        $receiptNo = $document->receipt_no ?? sprintf('BD-%d', $document->id);
+
+        return str_starts_with(mb_strtoupper(trim($receiptNo), 'UTF-8'), 'ANG-')
+            ? null
+            : $receiptNo;
     }
 
     /**

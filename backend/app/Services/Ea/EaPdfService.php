@@ -7,6 +7,7 @@ namespace App\Services\Ea;
 use App\Ea\Domain\E1Statement;
 use App\Ea\Domain\JournalRules;
 use App\Ea\Reference\EaYear;
+use App\Ea\Support\EaReceiptNumberGuard;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
@@ -246,7 +247,7 @@ final class EaPdfService
 
             $rows .= '<tr>'
                 .'<td>'.$this->text($asset['name'] ?? '').'</td>'
-                .'<td>'.$this->text($asset['invoice_no'] ?? '').'</td>'
+                .'<td>'.$this->text($this->supplierInvoiceNumber($asset)).'</td>'
                 .'<td>'.$this->text($asset['purchase_date'] ?? '').'</td>'
                 .'<td>'.$this->euro((int) ($asset['cost_cents'] ?? 0)).'</td>'
                 .'<td>'.$this->euro($business).'</td>'
@@ -270,6 +271,27 @@ final class EaPdfService
         );
 
         return $this->render($html);
+    }
+
+    /**
+     * #211: die Spalte „Rechnungsnummer" zeigt die Nummer des Lieferanten.
+     * Nur Altbestände ohne Suppliernummer fallen auf `invoice_no` zurück;
+     * die interne `ANG-`-Belegnummer darf dort nie erscheinen.
+     *
+     * @param  array<string, mixed>  $asset
+     */
+    private function supplierInvoiceNumber(array $asset): string
+    {
+        $supplierNumber = trim((string) ($asset['supplier_invoice_no'] ?? ''));
+        if ($supplierNumber !== '') {
+            return $supplierNumber;
+        }
+
+        $invoiceNumber = (string) ($asset['invoice_no'] ?? '');
+
+        return str_starts_with(mb_strtoupper($invoiceNumber, 'UTF-8'), EaReceiptNumberGuard::PREFIX)
+            ? ''
+            : $invoiceNumber;
     }
 
     /**

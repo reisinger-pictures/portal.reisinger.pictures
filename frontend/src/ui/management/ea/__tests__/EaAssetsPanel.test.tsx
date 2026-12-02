@@ -426,7 +426,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             scope="nutzungseinlage"
             prefill={{
                 name: 'Canon 16mm',
-                invoice_no: 'R-77',
+                supplier_invoice_no: 'R-77',
                 supplier: 'Händler',
                 purchase_date: '2022-03-09',
                 cost_cents: 149560,
@@ -437,7 +437,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Canon 16mm');
-        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).toHaveValue('R-77');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(30);
     });

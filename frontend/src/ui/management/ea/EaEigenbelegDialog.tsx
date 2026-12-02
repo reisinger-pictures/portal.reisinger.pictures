@@ -72,7 +72,6 @@ export default function EaEigenbelegDialog({ asset, plan, onClose, onCreated }: 
                 // the correction first so the generated voucher shows it.
                 await updateEaAsset(asset.id, {
                     name: asset.name,
-                    invoice_no: asset.invoice_no,
                     supplier: asset.supplier,
                     purchase_date: asset.purchase_date.slice(0, 10),
                     cost_cents: asset.cost_cents,

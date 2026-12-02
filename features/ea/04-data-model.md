@@ -23,7 +23,7 @@
 | `ea_customers` | Kunden | Name, Brand; Löschen nur Archivieren |
 | `ea_projects` | Projekte | Name, Brand, aktiv/archiviert |
 | `ea_entries` | Buchungen (Einnahme/Ausgabe) | Jahr 2026, Monat 1–12, Richtung, Art, Betrag in Cent, Betriebsanteil in 5-%-Schritten, Belegnummer, optionale externe ID der Rechnungsübernahme |
-| `ea_assets` | Anlagegüter | Belegnummer, Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil ≥ 50 %, AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
+| `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil ≥ 50 %, AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
 | `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
 | `ea_travel_trips` | gespeicherte Reisezeilen (D-83a) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
@@ -629,8 +629,9 @@ optionale Zusatznummer; es entsteht keine zweite sichtbare Systemnummer.
 
 **Nummernkreise.** `EB-` ist ausschließlich der Kreis `eb` für Eigenbelege und
 läuft getrennt von `R-` (manuelle Rechnung), `P-` (Onlineshop), `L-`
-(Lieferschein) sowie den Belegnummernkreisen `E` (Einnahmen) und `A`
-(Ausgaben). Es gibt keine gemeinsame Zählerressource mit diesen Kreisen.
+(Lieferschein), `ANG-` (Anlagegut-Belegnummer, #211) sowie den
+Belegnummernkreisen `E` (Einnahmen) und `A` (Ausgaben). Es gibt keine
+gemeinsame Zählerressource mit diesen Kreisen.
 Neue Nummern beginnen je Brand und Jahr bei `001`; Werte über 999 wachsen
 über die Polsterbreite hinaus (`1000`), statt zu überlaufen. Die Herkunft des
 Eigenbelegs steht in der Zeile bzw. im PDF, nicht in der Nummer.
@@ -668,6 +669,41 @@ wird; auch dort bleibt jede bestehende Nummer unverändert (siehe Absatz oben).
 
 **Rollback.** `down()` ist nach Repository-Policy leer; die Tabelle ist
 additiv und wird von keinen bestehenden Spalten referenziert.
+
+### Schema-Entscheidung V086 (Anlagegut-Belegnummer, #211)
+
+**Entscheidung (Owner, 2026-12-02):** `ea_assets.invoice_no` wird zur
+**internen, serverseitig vergebenen, schreibgeschützten Belegnummer**
+`ANG-<Jahr>-<NNNN>` (vier Stellen; Werte über 9999 wachsen über die
+Polsterbreite hinaus). Die echte Rechnungsnummer des Lieferanten gehört in die
+neue nullable Freitextspalte `supplier_invoice_no` (`string(64)`). Die Alternative,
+die Nummer weiter vom Nutzer tippen zu lassen oder nur umzubenennen, wurde
+verworfen: die Entnahme bei Anschaffung (EUE-055) braucht eine stabile Nummer
+unter der das Gut und seine Buchung zusammenfinden, und die Lieferantennummer
+darf dabei nicht verloren gehen.
+
+**Schema.** `ea_assets` erhält `supplier_invoice_no` (`string(64)`, nullable,
+kein Index). `invoice_no` bleibt `NOT NULL` und behält ihren Namen — der
+Schlüssel bleibt zwischen Anlagegut, Entnahme-Buchung und
+`EaAssetShareSimulationController` identisch. Der Kreis `ang` nutzt dieselbe
+Tabelle `ea_number_sequences` wie `eb` und `r`, mit eigener UNIQUE-Zeile je
+`(brand, 'ang', year)`. Vergeben wird beim Anlegen in
+`EaAssetCreationService::create()` (auch für Split-Positionen), ohne
+Reservierung und race-sicher über `next()`. Das Jahr ist das Kaufjahr aus
+`purchase_date`. Ein ausdrücklich mitgelieferter Wert wird byte-identisch
+übernommen; nur wenn er `ANG-<Jahr>-<Ziffern>` entspricht, wird der Zähler mit
+`raiseTo()` auf mindestens diesen Stand gehoben (wie beim Kreis `r`).
+`ANG-` ist als Präfix für manuell getippte Buchungs- und Reisebelegnummern
+reserviert und wird mit HTTP 422 abgelehnt.
+
+**Backfill.** Keiner. Alle vorhandenen `invoice_no`-Werte — auch Altdaten wie
+`RF 16mm` — bleiben byte-identisch; es gibt keine Formatprüfung beim Update,
+keine Umschreibung und keine Ableitung eines Zählerstands aus Bestandsnummern.
+Die neue Serie beginnt je Marke und Jahr bei `0001`.
+
+**Rollback.** `down()` entfernt nur die hinzugefügte Spalte
+`supplier_invoice_no`; `invoice_no` und alle Bestandsnummern bleiben
+unverändert.
 
 ## Beziehungen
 

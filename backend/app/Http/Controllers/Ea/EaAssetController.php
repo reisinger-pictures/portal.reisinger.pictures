@@ -813,7 +813,12 @@ class EaAssetController extends Controller
 
         $data = $request->validate([
             'name' => 'required|string|max:190',
-            'invoice_no' => 'required|string|max:64',
+            // #211: die Belegnummer wird serverseitig vergeben. Beim Anlegen
+            // akzeptiert der Pfad aus Kompatibilitätsgründen einen expliziten
+            // Altwert; beim Ändern ist das Feld schreibgeschützt und wird
+            // unabhängig vom Payload verworfen.
+            'invoice_no' => $asset === null ? 'nullable|string|max:64' : 'nullable',
+            'supplier_invoice_no' => 'nullable|string|max:64',
             'supplier' => 'required|string|max:190',
             'purchase_date' => 'required|date',
             'cost_cents' => 'required|integer|min:1',
@@ -840,6 +845,10 @@ class EaAssetController extends Controller
             'is_electric_vehicle' => 'nullable|boolean',
             'notes' => 'nullable|string|max:2000',
         ]);
+
+        if ($asset !== null) {
+            unset($data['invoice_no']);
+        }
 
         $data['asset_kind'] = $kind;
 
@@ -1233,6 +1242,7 @@ class EaAssetController extends Controller
             'id' => (int) $asset->id,
             'name' => $asset->name,
             'invoice_no' => $asset->invoice_no,
+            'supplier_invoice_no' => $asset->supplier_invoice_no,
             'supplier' => $asset->supplier,
             'purchase_date' => $asset->purchase_date?->format('Y-m-d'),
             'cost_cents' => (int) $asset->cost_cents,

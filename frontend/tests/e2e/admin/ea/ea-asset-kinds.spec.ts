@@ -48,7 +48,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         await expect(dialog.getByRole('button', { name: 'Anlegen' })).toBeDisabled();
 
         await dialog.getByLabel('Bezeichnung').fill(name);
-        await dialog.getByLabel('Rechnungsnummer').fill(`GB-${Date.now()}`);
+        await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`GB-${Date.now()}`);
         await dialog.getByLabel('Lieferant').fill('Gemeinde');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('50000');
@@ -115,7 +115,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         await expect(dialog.getByRole('button', { name: 'Degressiv anlegen' })).toHaveCount(0);
 
         await dialog.getByLabel('Bezeichnung').fill(`Gebäude-${Date.now()}`);
-        await dialog.getByLabel('Rechnungsnummer').fill(`GEB-${Date.now()}`);
+        await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`GEB-${Date.now()}`);
         await dialog.getByLabel('Lieferant').fill('Bau GmbH');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('200000');
@@ -172,7 +172,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
 
         // Der Vorschlag für einen neutralen Namen ist die Kategorie „Andere Anlagegüter".
         await dialog.getByLabel('Bezeichnung').fill(`Anlage-${Date.now()}`);
-        await dialog.getByLabel('Rechnungsnummer').fill(`LT-${Date.now()}`);
+        await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`LT-${Date.now()}`);
         await dialog.getByLabel('Lieferant').fill('Händler');
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('1500');
@@ -183,5 +183,48 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'de')));
         expect(labels).toContain('Firmenwebsite');
         expect(labels).not.toContain('Wareneinkäufe');
+    });
+
+    // #211: die Belegnummer entsteht im Backend; das Formular hat kein
+    // Nummernfeld mehr und die Tabelle zeigt die vergebene ANG-Nummer.
+    test('Belegnummer wird beim Anlegen ohne Nummernfeld vergeben', { tag: ['@feature:ea-assets', '@regression'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+
+        const main = page.getByRole('main');
+        const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+        await panel.getByRole('button', { name: 'Anlagegut anlegen' }).click();
+
+        const dialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByTestId('ea-asset-number-hint'))
+            .toContainText('Die Belegnummer wird beim Speichern automatisch vergeben');
+        await expect(dialog.getByLabel('Belegnummer')).toHaveCount(0);
+        await expect(dialog.getByLabel('Rechnungsnummer des Lieferanten')).not.toHaveAttribute('required', '');
+
+        const name = `ANG-${Date.now()}`;
+        await dialog.getByLabel('Bezeichnung').fill(name);
+        await dialog.getByLabel('Lieferant').fill('Händler');
+        await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
+        await dialog.getByLabel('Anschaffungskosten (€)').fill('200000');
+        await expect(dialog.getByLabel(/AfA-Kategorie/)).toHaveValue('Andere Anlagegüter');
+
+        const submit = dialog.getByRole('button', { name: 'Linear anlegen' });
+        await expect(submit).toBeEnabled();
+        const [response] = await Promise.all([
+            page.waitForResponse((candidate) => candidate.url().endsWith('/api/management/ea/assets')
+                && candidate.request().method() === 'POST'),
+            submit.click(),
+        ]);
+
+        expect(response.status()).toBe(201);
+        const body = await response.json() as { asset: { invoice_no: string; supplier_invoice_no: string | null } };
+        expect(body.asset.invoice_no).toMatch(/^ANG-2026-\d{4}$/);
+        expect(body.asset.supplier_invoice_no).toBeNull();
+
+        await expect(dialog).toHaveCount(0);
+        const row = panel.locator('article:visible, tr:visible').filter({ hasText: name }).first();
+        await expect(row.getByTestId('ea-asset-invoice-no')).toHaveText(body.asset.invoice_no);
     });
 });

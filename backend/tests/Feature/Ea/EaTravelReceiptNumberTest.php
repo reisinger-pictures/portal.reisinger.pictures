@@ -168,4 +168,17 @@ class EaTravelReceiptNumberTest extends EaBookkeepingTestCase
             ->json('trips.0.receipt_no');
         $this->assertSame($receiptNo, $listed);
     }
+
+    public function test_the_asset_number_prefix_is_reserved_for_assets(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/travel', $this->payload([
+                'receipt_no' => 'ang-2026-0001',
+            ]))->assertUnprocessable()
+            ->assertJsonValidationErrors('receipt_no');
+
+        $this->assertSame(0, EaTravelTrip::count());
+    }
 }

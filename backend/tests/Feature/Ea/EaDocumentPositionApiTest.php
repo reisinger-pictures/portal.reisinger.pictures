@@ -33,7 +33,10 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assertSame([240000, 60000], $assets->pluck('cost_cents')->map(static fn (mixed $c): int => (int) $c)->all());
 
         foreach ($assets as $asset) {
-            $this->assertSame('R-SPLIT-1', $asset->invoice_no);
+            // #211: der Quellbeleg bleibt als Lieferantennummer erhalten; die
+            // Belegnummer des Guts kommt aus dem `ang`-Kreis.
+            $this->assertMatchesRegularExpression('/^ANG-\d{4}-\d{4}$/', $asset->invoice_no);
+            $this->assertSame('R-SPLIT-1', $asset->supplier_invoice_no);
             $this->assertNull($asset->ea_asset_group_id);
             $this->assertCount(3, $asset->years);
             // Jedes Gut hat seinen eigenen privaten Eigenbeleg.
@@ -44,7 +47,7 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         // privaten Verzeichnis ausschließlich per Eigenbeleg dokumentiert und
         // erzeugen keine Entnahme-Buchung.
         $this->assertSame(0, EaEntry::forCurrentBrand()
-            ->where('receipt_no', 'R-SPLIT-1')
+            ->whereIn('receipt_no', $assets->pluck('invoice_no')->all())
             ->where('kind_type', 'Entnahme')
             ->count());
 
@@ -109,7 +112,8 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
         $this->assertSame(240000, (int) $asset->cost_cents);
         $this->assertSame(3, $asset->years()->whereNotNull('eigenbeleg_no')->count());
         $this->assertSame(0, EaEntry::forCurrentBrand()
-            ->where('receipt_no', 'R-DELETE')->where('kind_type', 'Entnahme')->count());
+            ->whereIn('receipt_no', EaAsset::forCurrentBrand()->pluck('invoice_no')->all())
+            ->where('kind_type', 'Entnahme')->count());
 
         $positions = $this->withHeaders($this->bearer($token))
             ->getJson('/api/management/ea/documents/'.$document->id.'/positions')
@@ -344,9 +348,10 @@ class EaDocumentPositionApiTest extends EaBookkeepingTestCase
             ->assertOk();
 
         // Regressionsfall: ohne Positionsschlüssel löschte das Gruppieren
-        // die Entnahme des ungruppierten Geschwisters mit derselben Nummer.
+        // die Entnahme des ungruppierten Geschwisters. Die Nummern stammen
+        // jetzt aus dem `ang`-Kreis und bleiben je Position eindeutig.
         $remaining = EaEntry::forCurrentBrand()
-            ->where('receipt_no', 'R-GROUP-SPLIT')
+            ->whereIn('receipt_no', $assets->pluck('invoice_no')->all())
             ->where('kind_type', 'Entnahme')
             ->get();
         $this->assertCount(1, $remaining);

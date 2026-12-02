@@ -46,7 +46,9 @@ const createSchema = () => {
         // D-128: die Art entscheidet, welche AfA-Felder Pflicht sind.
         assetKind: z.enum(['movable', 'building', 'land']),
         name: z.string().min(1, t`Bitte eine Bezeichnung angeben`),
-        invoiceNo: z.string().min(1, t`Bitte die Rechnungsnummer angeben`),
+        // #211: die Belegnummer bleibt schreibgeschützt; nur die Nummer des
+        // Lieferanten ist bearbeitbar.
+        supplierInvoiceNo: z.string(),
         supplier: z.string().min(1, t`Bitte den Lieferanten angeben`),
         purchaseDate: z.string()
             .refine(isCalendarIsoDate, t`Bitte ein gültiges Anschaffungsdatum wählen`)
@@ -133,7 +135,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
         defaultValues: {
             assetKind,
             name: asset.name,
-            invoiceNo: asset.invoice_no,
+            supplierInvoiceNo: asset.supplier_invoice_no ?? '',
             supplier: asset.supplier,
             purchaseDate: asset.purchase_date.slice(0, 10),
             costEuro: formatGermanEuroInput(asset.cost_cents),
@@ -226,7 +228,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
         try {
             const result = await updateEaAsset(asset.id, {
                 name: values.name.trim(),
-                invoice_no: values.invoiceNo.trim(),
+                supplier_invoice_no: values.supplierInvoiceNo.trim() || null,
                 supplier: values.supplier.trim(),
                 purchase_date: values.purchaseDate,
                 cost_cents: centsOrNull(values.costEuro) ?? 0,
@@ -298,9 +300,17 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                         {showError('name') && errors.name && <span className="text-error-strong text-xs mt-1">{errors.name.message}</span>}
                     </label>
                     <label className="form-control">
-                        <span className="label-text"><Trans>Rechnungsnummer</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('invoiceNo')} required />
-                        {showError('invoiceNo') && errors.invoiceNo && <span className="text-error-strong text-xs mt-1">{errors.invoiceNo.message}</span>}
+                        <span className="label-text"><Trans>Belegnummer</Trans></span>
+                        <input type="text" className="input input-bordered" value={asset.invoice_no} readOnly
+                            aria-label={t`Belegnummer`} data-testid="ea-asset-belegnummer" />
+                        <span className="text-xs opacity-70 mt-1">
+                            <Trans>Die Belegnummer wird vom Server vergeben und kann nicht geändert werden.</Trans>
+                        </span>
+                    </label>
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Rechnungsnummer des Lieferanten</Trans></span>
+                        <input type="text" className="input input-bordered" maxLength={64}
+                            {...register('supplierInvoiceNo')} />
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Lieferant</Trans></span>

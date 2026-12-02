@@ -31,11 +31,12 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Portal #59: der Aufräumschritt lief nach dem Speichern und suchte die
-     * Entnahme über die NEUE Belegnummer. Die alte Buchung blieb stehen und
-     * eine zweite entstand — zwei Entnahmen für ein Gut.
+     * #211: die Belegnummer ist schreibgeschützt. Ein Client darf sie über das
+     * Update nicht ändern; die Entnahme bleibt über dieselbe Nummer idempotent.
+     * Der frühere Regressionsfall (Aufräumen mit neuer Nummer, alte Buchung
+     * blieb stehen) ist damit strukturell ausgeschlossen.
      */
-    public function test_changing_the_invoice_number_replaces_the_entnahme_instead_of_duplicating_it(): void
+    public function test_the_invoice_number_is_immutable_and_the_entnahme_stays(): void
     {
         $asset = $this->createAsset('Belegwechsel-Gut', 70, '2026-05-04', 'LIFE-ALT-1');
 
@@ -53,15 +54,15 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         );
 
         $response->assertOk();
-        $response->assertJsonPath('asset.invoice_no', 'LIFE-NEU-1');
+        $response->assertJsonPath('asset.invoice_no', 'LIFE-ALT-1');
         $response->assertJsonPath('asset.entnahme.done', true);
 
         $entries = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->get();
         $this->assertCount(1, $entries);
-        $this->assertSame('LIFE-NEU-1', $entries->first()->receipt_no);
+        $this->assertSame('LIFE-ALT-1', $entries->first()->receipt_no);
         // 240000 ct × 30 % privat = 72000 ct.
         $this->assertSame(72000, (int) $entries->first()->amount_cents);
-        $this->assertDatabaseMissing('ea_entries', ['receipt_no' => 'LIFE-ALT-1']);
+        $this->assertDatabaseMissing('ea_entries', ['receipt_no' => 'LIFE-NEU-1']);
     }
 
     /**

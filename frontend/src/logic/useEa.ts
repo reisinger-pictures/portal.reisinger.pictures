@@ -239,7 +239,10 @@ export type EaAssetKind = 'movable' | 'building' | 'land';
 export interface EaAsset {
     id: number;
     name: string;
+    /** #211: serverseitig vergebene, schreibgeschützte Belegnummer `ANG-<Jahr>-<NNNN>`. */
     invoice_no: string;
+    /** #211: optionale Rechnungsnummer des Lieferanten (Freitext). */
+    supplier_invoice_no?: string | null;
     supplier: string;
     purchase_date: string;
     cost_cents: number;
@@ -344,7 +347,10 @@ export interface EaAssetComparison {
 /** #34 P5.2: a new asset is created from the confirmed category suggestion. */
 export interface EaCreateAssetPayload {
     name: string;
-    invoice_no: string;
+    /** #211: wird vom Server vergeben; der Client sendet keine Belegnummer. */
+    invoice_no?: string;
+    /** #211: optionale Lieferanten-Rechnungsnummer. */
+    supplier_invoice_no?: string | null;
     supplier: string;
     purchase_date: string;
     cost_cents: number;
@@ -1163,10 +1169,14 @@ export interface EaNextInvoiceNumber {
 }
 
 export function useEaNextInvoiceNumber(year: number) {
+    // #265: die Nummer ist eine Vorschau auf den Jetzt-Zustand. SWR würde
+    // Anfragen derselben Kennung innerhalb von zwei Sekunden deduplizieren und
+    // nach dem Speichern die eben vergebene Nummer erneut anzeigen; die
+    // Vorschau wird deshalb bei jedem Öffnen frisch geholt.
     return useSWR<EaNextInvoiceNumber>(
         `/api/management/ea/invoice-preparations/next-number?year=${year}`,
         fetcher,
-        SWR_OPTIONS,
+        {...SWR_OPTIONS, dedupingInterval: 0},
     );
 }
 

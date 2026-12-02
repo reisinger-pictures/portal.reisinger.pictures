@@ -41,7 +41,7 @@ test.describe('EAR Abschreibungsprojektion (D-93, #90)', () => {
         await expect(dialog).toBeVisible();
 
         await dialog.getByLabel('Bezeichnung').fill(`Projektion-${Date.now()}`);
-        await dialog.getByLabel('Rechnungsnummer').fill(`PROJ-${Date.now()}`);
+        await dialog.getByLabel('Rechnungsnummer des Lieferanten').fill(`PROJ-${Date.now()}`);
         await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
         await dialog.getByLabel('Anschaffungskosten (€)').fill('20000');
         await dialog.getByLabel('Nutzungsdauer (Jahre)').fill('10');

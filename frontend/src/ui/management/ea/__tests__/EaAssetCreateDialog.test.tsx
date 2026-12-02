@@ -74,7 +74,7 @@ function renderDialog(props: Partial<EaAssetCreateDialogProps> = {}) {
 
 async function fillIdentity(user: ReturnType<typeof userEvent.setup>) {
     await user.type(screen.getByLabelText('Bezeichnung'), 'Laptop');
-    await user.type(screen.getByLabelText('Rechnungsnummer'), 'R-1');
+    await user.type(screen.getByLabelText('Rechnungsnummer des Lieferanten'), 'R-1');
     await user.type(screen.getByLabelText('Lieferant'), 'Händler');
 }
 
@@ -87,6 +87,26 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expenseKinds(afaCatalogueKinds);
         vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 1} as never});
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
+    });
+
+    // #211: der Nutzer tippt keine interne Belegnummer; der Server vergibt sie.
+    it('zeigt den Vergabehinweis und sendet keine invoice_no (#211)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByTestId('ea-asset-number-hint'))
+            .toHaveTextContent('Die Belegnummer wird beim Speichern automatisch vergeben');
+        expect(within(dialog).queryByLabelText('Belegnummer')).not.toBeInTheDocument();
+
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledTimes(1));
+        const payload = vi.mocked(createEaAsset).mock.calls[0][0];
+        expect(payload).not.toHaveProperty('invoice_no');
+        expect(payload.supplier_invoice_no).toBe('R-1');
     });
 
     it('hält die benannte Schließen-Aktion oben rechts und bietet nur eine Verwerfen-Aktion (#157, #243)', async () => {
@@ -161,7 +181,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
             scope: 'nutzungseinlage',
             prefill: {
                 name: 'Canon 16mm',
-                invoice_no: 'R-77',
+                supplier_invoice_no: 'R-77',
                 supplier: 'Händler',
                 purchase_date: '2022-03-09',
                 cost_cents: 149560,
@@ -173,7 +193,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveValue('Canon 16mm');
-        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveValue('R-77');
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).toHaveValue('R-77');
         expect(within(dialog).getByLabelText('Lieferant')).toHaveValue('Händler');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveValue('2022-03-09');
         expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveValue('1.495,60');
@@ -268,7 +288,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         await waitFor(() => expect(createEaAsset).toHaveBeenCalledWith({
             name: 'Laptop',
-            invoice_no: 'R-1',
+            supplier_invoice_no: 'R-1',
             supplier: 'Händler',
             purchase_date: '2026-01-01',
             cost_cents: 200000,
@@ -435,7 +455,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         await fillIdentity(user);
         await waitFor(() => expect(submit).toBeEnabled());
         expect(within(dialog).getByLabelText('Bezeichnung')).toHaveAttribute('required');
-        expect(within(dialog).getByLabelText('Rechnungsnummer')).toHaveAttribute('required');
+        expect(within(dialog).getByLabelText('Rechnungsnummer des Lieferanten')).not.toBeRequired();
         expect(within(dialog).getByLabelText('Lieferant')).toHaveAttribute('required');
         expect(within(dialog).getByLabelText('Anschaffungsdatum')).toHaveAttribute('required');
         expect(within(dialog).getByLabelText('Anschaffungskosten (€)')).toHaveAttribute('required');
@@ -446,7 +466,6 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
         expect(within(dialog).queryByText('Bitte eine Bezeichnung angeben')).not.toBeInTheDocument();
-        expect(within(dialog).queryByText('Bitte die Rechnungsnummer angeben')).not.toBeInTheDocument();
         expect(within(dialog).queryByText('Bitte den Lieferanten angeben')).not.toBeInTheDocument();
     });
 
@@ -473,7 +492,6 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         fireEvent.submit(screen.getByTestId('ea-asset-create-form'));
 
         expect(await screen.findByText('Bitte eine Bezeichnung angeben')).toBeVisible();
-        expect(screen.getByText('Bitte die Rechnungsnummer angeben')).toBeVisible();
         expect(screen.getByText('Bitte den Lieferanten angeben')).toBeVisible();
         expect(createEaAsset).not.toHaveBeenCalled();
     });
@@ -561,7 +579,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
     // `<input type="date">` einen unmöglichen Tag selbst schon verwirft.
     const completePrefill = (purchaseDate: string) => ({
         name: 'Kamera',
-        invoice_no: 'RE-240',
+        supplier_invoice_no: 'RE-240',
         supplier: 'Lieferant',
         purchase_date: purchaseDate,
         cost_cents: 100000,
