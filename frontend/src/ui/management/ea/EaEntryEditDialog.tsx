@@ -16,6 +16,10 @@ import {
 } from '../../../logic/useEa';
 import { isImageDocument } from './eaDocumentPreview';
 import { kzFromE1a } from './kindCode';
+import DocumentDropZone from '../components/DocumentDropZone';
+
+/** #297: same types as the receipt picker's `accept`. */
+const RECEIPT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg'];
 
 interface Props {
     entry: EaEntry;
@@ -485,6 +489,14 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                         </label>
                                     )}
                                 </div>
+                                <DocumentDropZone
+                                    testId="ea-entry-receipt-dropzone"
+                                    accept={RECEIPT_ACCEPT}
+                                    onFile={chooseReceiptFile}
+                                    rejectMessage={t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`}
+                                    hint={<Trans>Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchung speichern".</Trans>}
+                                    className="mt-2 w-full"
+                                />
                                 {currentDocument !== null && receiptNumberChanged && receiptFile === null && (
                                     <p className="text-xs text-warning-strong mt-2" role="status">
                                         <Trans>Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer.</Trans>

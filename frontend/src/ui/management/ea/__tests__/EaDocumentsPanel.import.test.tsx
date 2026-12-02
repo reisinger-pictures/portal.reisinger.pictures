@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { importEaEntries, revalidateEa, useEaAssetGroups, useEaDocuments } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
@@ -58,6 +58,21 @@ describe('EaDocumentsPanel CSV import', () => {
         expect(importEaEntries).toHaveBeenCalledWith({file, year: 2026, month: 3});
         expect(screen.getByRole('status'))
             .toHaveTextContent('Import abgeschlossen: 4 angelegt, 1 übersprungen, davon 0 Duplikate.');
+    });
+
+    it('übernimmt eine per Drag & Drop abgelegte CSV in denselben Import', async () => {
+        vi.mocked(importEaEntries).mockResolvedValue({
+            created: 1, skipped: 0, duplicates: 0, errors: [], duplicate_rows: [],
+        });
+        renderPanel();
+
+        const file = new File(['Amount;Share\n100;100'], 'buchungen-drop.csv', {type: 'text/csv'});
+        fireEvent.drop(screen.getByTestId('ea-csv-upload-dropzone'), {
+            dataTransfer: {files: [file]},
+        });
+        await userEvent.click(screen.getByRole('button', {name: 'CSV importieren'}));
+
+        expect(importEaEntries).toHaveBeenCalledWith({file, year: 2026, month: 3});
     });
 
     it('revalidates the journal and the summary, not only the document list', async () => {

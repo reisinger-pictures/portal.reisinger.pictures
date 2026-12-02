@@ -22,6 +22,10 @@ import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
 import { CIRCLE_SCHEME_FROM_YEAR, suggestReceiptNo } from './receiptSuggestion';
 import EaDialogHeader from './EaDialogHeader';
+import DocumentDropZone from '../components/DocumentDropZone';
+
+/** #297: same types as the SV receipt picker's `accept`. */
+const SV_RECEIPT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg'];
 
 interface Props {
     year: number;
@@ -166,6 +170,13 @@ export default function EaEntryDialog({
     const [svError, setSvError] = useState<string | null>(null);
     const [deviationConfirmed, setDeviationConfirmed] = useState(false);
     const svFileInputId = useId();
+    /** Picker and drop share one path, including the reset of a previous check. */
+    const chooseSvFile = (file: File | null) => {
+        setSvFile(file);
+        setSvAnalysis(null);
+        setSvError(null);
+        setDeviationConfirmed(false);
+    };
     // #170: sobald der Anteil selbst eingetragen wurde, überschreibt ihn eine
     // Kategorieauswahl nicht mehr — die Katalogvorgabe gilt nur für den ersten
     // Setzvorgang, nie gegen einen Wert des Nutzers.
@@ -545,17 +556,20 @@ export default function EaEntryDialog({
                                 type="file"
                                 accept=".pdf,image/png,image/jpeg"
                                 className="peer sr-only"
-                                onChange={(event) => {
-                                    setSvFile(event.target.files?.[0] ?? null);
-                                    setSvAnalysis(null);
-                                    setSvError(null);
-                                    setDeviationConfirmed(false);
-                                }}
+                                onChange={(event) => chooseSvFile(event.target.files?.[0] ?? null)}
                             />
                             <label htmlFor={svFileInputId}
                                    className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                                 <Trans>Beleg auswählen</Trans>
                             </label>
+                            <DocumentDropZone
+                                testId="ea-sv-receipt-dropzone"
+                                accept={SV_RECEIPT_ACCEPT}
+                                onFile={chooseSvFile}
+                                rejectMessage={t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`}
+                                hint={<Trans>PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen" geprüft.</Trans>}
+                                className="w-full"
+                            />
                             <button type="button" className="btn btn-primary btn-sm"
                                 onClick={() => void uploadSvReceipt()}
                                 disabled={svFile === null || svUploading}>

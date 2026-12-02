@@ -2997,11 +2997,31 @@ msgstr "Bitte hinterlege deine Firmendaten in den"
 msgid "Bitte lade eine gültige PDF-Datei hoch."
 msgstr "Bitte lade eine gültige PDF-Datei hoch."
 
+#: src/logic/useDocumentDrop.ts
+msgid "Bitte laden Sie eine gültige Datei hoch."
+msgstr "Bitte laden Sie eine gültige Datei hoch."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch."
+msgstr "Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch."
+
+#: src/ui/ModelProfileAccessView.tsx
+#: src/ui/ModelRegistrationView.tsx
+msgid "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
+msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
+
 #: src/logic/useEaDocumentIntake.ts
 #: src/ui/management/ea/EaEntriesPanel.tsx
+#: src/ui/management/ea/EaEntryDialog.tsx
+#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaUploadDropZone.tsx
 msgid "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 msgstr "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "Bitte laden Sie eine PDF-Datei hoch."
+msgstr "Bitte laden Sie eine PDF-Datei hoch."
 
 #: src/logic/modelRegistration.ts
 msgid "Bitte mindestens eine Option wählen."
@@ -3229,6 +3249,10 @@ msgstr "CSV-Datei auswählen"
 msgid "CSV-Import"
 msgstr "CSV-Import"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "CSV, max. 2 MB — importiert wird erst über „CSV importieren\"."
+msgstr "CSV, max. 2 MB — importiert wird erst über „CSV importieren\"."
+
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Culling"
 msgstr "Culling"
@@ -3390,10 +3414,11 @@ msgid "Datei"
 msgstr "Datei"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Datei auswählen"
 msgstr "Datei auswählen"
 
-#: src/ui/management/ea/EaUploadDropZone.tsx
+#: src/ui/management/components/DocumentDropZone.tsx
 msgid "Datei hierher ziehen"
 msgstr "Datei hierher ziehen"
 
@@ -4167,6 +4192,10 @@ msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar
 msgid "Die Datei ist größer als 10 MB."
 msgstr "Die Datei ist größer als 10 MB."
 
+#: src/logic/useDocumentDrop.ts
+msgid "Die Datei ist zu groß. Maximal {maxLabel} erlaubt."
+msgstr "Die Datei ist zu groß. Maximal {maxLabel} erlaubt."
+
 #: src/logic/useEaDocumentIntake.ts
 msgid "Die Datei konnte nicht eingestuft werden."
 msgstr "Die Datei konnte nicht eingestuft werden."
@@ -4883,6 +4912,10 @@ msgstr "Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Löschen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
 msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Löschen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchung speichern\"."
+msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; wirksam erst mit „Buchung speichern\"."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ein Beleg kann mehreren Gütern derselben Rechnung zugeordnet sein."
@@ -7232,6 +7265,15 @@ msgstr "Join-Link"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Join-Link gültig bis"
 msgstr "Join-Link gültig bis"
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "JPG, PNG oder WebP, max. 10 MB pro Datei."
+msgstr "JPG, PNG oder WebP, max. 10 MB pro Datei."
+
+#: src/ui/ModelProfileAccessView.tsx
+#: src/ui/ModelRegistrationView.tsx
+msgid "JPG, PNG, WebP oder PDF, max. 10 MB."
+msgstr "JPG, PNG, WebP oder PDF, max. 10 MB."
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 msgid "Kalkulator-Einstellungen gespeichert."
@@ -9954,6 +9996,10 @@ msgid "PayPal"
 msgstr "PayPal"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "PDF — die Datei wird erst mit „Rechnung vorbereiten\" gespeichert."
+msgstr "PDF — die Datei wird erst mit „Rechnung vorbereiten\" gespeichert."
+
+#: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "PDF auswählen"
 msgstr "PDF auswählen"
 
@@ -9974,12 +10020,24 @@ msgstr "PDF herunterladen"
 #~ msgstr "PDF signieren"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "PDF, max. 10 MB, exakt die heruntergeladene Datei."
+msgstr "PDF, max. 10 MB, exakt die heruntergeladene Datei."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
 msgstr "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen\" geprüft."
+msgstr "PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen\" geprüft."
 
 #: src/ui/management/ea/EaUploadDropZone.tsx
 msgid "PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht."
 msgstr "PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
+msgstr "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Pensionsversicherungssatz FSVG"

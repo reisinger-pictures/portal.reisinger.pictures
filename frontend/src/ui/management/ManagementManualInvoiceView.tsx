@@ -73,6 +73,7 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
 
     return (
         <div
+            data-testid="manual-invoice-dropzone"
             className={`p-6 md:p-10 max-w-6xl mx-auto w-full relative transition-colors duration-200 ${isDragging ? 'bg-primary/5 rounded-box border-2 border-dashed border-primary' : ''}`}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}

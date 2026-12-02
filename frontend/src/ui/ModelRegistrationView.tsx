@@ -6,6 +6,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import GuestLayout from './components/GuestLayout';
 import ErrorMessage from './components/ErrorMessage';
+import DocumentDropZone from './management/components/DocumentDropZone';
 import { useModelRegistration } from '../logic/useModelRegistration';
 import { calcAge } from '../logic/utils';
 import {
@@ -39,6 +40,11 @@ import {
     type RegistrationFormValues,
     type VisibilityContext,
 } from '../logic/modelRegistration';
+
+/** #297: mirrors the native `accept` attributes and the backend's 10 MB cap. */
+const AGE_PROOF_ACCEPT = ['application/pdf', '.pdf', 'image/jpeg', '.jpg', '.jpeg', 'image/png', '.png', 'image/webp', '.webp'];
+const PHOTO_ACCEPT = ['image/jpeg', '.jpg', '.jpeg', 'image/png', '.png', 'image/webp', '.webp'];
+const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * A 422 from the backend carries Laravel's `{errors: {key: [msg]}}` payload.
@@ -313,8 +319,7 @@ function revokePreviewUrl(url: string | null | undefined): void {
 function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPhotosFieldProps) {
     const remaining = MAX_PHOTOS_PER_PERSON - photos.length;
 
-    const handleFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(event.target.files ?? []);
+    const addPhotos = (files: File[]) => {
         if (files.length === 0) return;
         const accepted = files.slice(0, remaining);
         const additions: PersonPhotoUpload[] = accepted.map(file => ({
@@ -326,6 +331,10 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
             previewUrl: createPreviewUrl(file),
         }));
         onPhotosChange([...photos, ...additions]);
+    };
+
+    const handleFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
+        addPhotos(Array.from(event.target.files ?? []));
         event.target.value = '';
     };
 
@@ -374,6 +383,16 @@ function PersonPhotosField({ photos, inputId, error, onPhotosChange }: PersonPho
                 <Trans>Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen.</Trans>
             </span>
             {error && <span className="text-error text-xs mt-1" data-testid="model-photos-error">{error}</span>}
+            <DocumentDropZone
+                testId={`${inputId}-dropzone`}
+                accept={PHOTO_ACCEPT}
+                maxBytes={UPLOAD_MAX_BYTES}
+                disabled={remaining <= 0}
+                onFile={(file) => addPhotos([file])}
+                rejectMessage={t`Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch.`}
+                hint={<Trans>JPG, PNG oder WebP, max. 10 MB pro Datei.</Trans>}
+                className="mt-2"
+            />
             <div className="flex flex-col gap-2 mt-2">
                 {photos.map((photo, index) => (
                     <div
@@ -626,6 +645,15 @@ function PersonBlock({
                                         accept=".jpg,.jpeg,.png,.webp,.pdf"
                                         className={`file-input file-input-bordered w-full ${fieldError(errors, `persons.${index}.age_proof`) ? 'file-input-error' : ''}`}
                                         onChange={event => handleAgeProofChange(event.target.files?.[0] ?? null, field.onChange)}
+                                    />
+                                    <DocumentDropZone
+                                        testId={`${idPrefix}-age-proof-dropzone`}
+                                        accept={AGE_PROOF_ACCEPT}
+                                        maxBytes={UPLOAD_MAX_BYTES}
+                                        onFile={(file) => handleAgeProofChange(file, field.onChange)}
+                                        rejectMessage={t`Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch.`}
+                                        hint={<Trans>JPG, PNG, WebP oder PDF, max. 10 MB.</Trans>}
+                                        className="mt-2"
                                     />
                                     {field.value && (
                                         <span className="flex items-center gap-2 label-text-alt opacity-70 mt-1">

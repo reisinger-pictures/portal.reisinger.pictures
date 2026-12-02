@@ -14,6 +14,7 @@ import { emptyOcrAnalysis } from './ocrAnalysis';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import { isImageDocument } from './eaDocumentPreview';
 import EaDialogHeader from './EaDialogHeader';
+import DocumentDropZone from '../components/DocumentDropZone';
 import {
     createEaCorrectionDocument,
     createEaDocumentPositions,
@@ -151,6 +152,16 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
                    className="btn btn-outline btn-xs cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                 <Trans>Signiertes PDF auswählen</Trans>
             </label>
+            <DocumentDropZone
+                testId={`ea-signed-upload-dropzone-${document.id}`}
+                accept={PDF_ACCEPT}
+                maxBytes={SIGNED_MAX_BYTES}
+                disabled={busy}
+                onFile={(file) => onUpload(document.id, file)}
+                rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
+                hint={<Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei.</Trans>}
+                className="mt-2 w-full"
+            />
             {/* #279: the rules are visible before the first upload attempt. */}
             <span className="text-xs opacity-70 mt-1">
                 <Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.</Trans>
@@ -173,6 +184,13 @@ const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
 
 /** #279: the server refuses anything above 10 MB; check it before sending. */
 const SIGNED_MAX_BYTES = 10 * 1024 * 1024;
+
+/** #297: drop rules mirror the native pickers and the backend `mimes` rules. */
+const PDF_ACCEPT = ['application/pdf', '.pdf'];
+const DOCUMENT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg'];
+const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+const CSV_ACCEPT = ['text/csv', '.csv'];
+const CSV_MAX_BYTES = 2 * 1024 * 1024;
 
 /** A 422 carries the server's German reason on `error`; keep it if present. */
 const readServerError = (cause: unknown, fallback: string): string => {
@@ -1164,6 +1182,14 @@ export default function EaDocumentsPanel({
                                 className="btn btn-outline btn-sm w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                                 <Trans>Datei auswählen</Trans>
                             </label>
+                            <DocumentDropZone
+                                testId="ea-document-upload-dropzone"
+                                accept={DOCUMENT_ACCEPT}
+                                maxBytes={DOCUMENT_MAX_BYTES}
+                                onFile={setFile}
+                                hint={<Trans>PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen".</Trans>}
+                                className="mt-2 w-full"
+                            />
                             <span className="text-sm opacity-70 mt-1" aria-live="polite">
                                 {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
                             </span>
@@ -1232,6 +1258,14 @@ export default function EaDocumentsPanel({
                         >
                             <Trans>CSV-Datei auswählen</Trans>
                         </label>
+                        <DocumentDropZone
+                            testId="ea-csv-upload-dropzone"
+                            accept={CSV_ACCEPT}
+                            maxBytes={CSV_MAX_BYTES}
+                            onFile={setCsvFile}
+                            hint={<Trans>CSV, max. 2 MB — importiert wird erst über „CSV importieren".</Trans>}
+                            className="mt-2 w-full"
+                        />
                         <span className="text-sm opacity-70 mt-1" aria-live="polite">
                             {csvFile ? csvFile.name : <Trans>Keine CSV-Datei ausgewählt</Trans>}
                         </span>

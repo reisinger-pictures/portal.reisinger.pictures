@@ -1,0 +1,113 @@
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {fireEvent, screen} from '@testing-library/react';
+import {renderWithProviders} from '../../../../test-setup';
+import {UIContext, type UIContextType} from '../../../components/UIContext';
+import DocumentDropZone from '../DocumentDropZone';
+
+const showToast = vi.fn();
+const uiValue = {
+    confirm: vi.fn(),
+    showToast,
+    hasUnsavedChanges: false,
+    setUnsavedChanges: vi.fn(),
+} satisfies UIContextType;
+
+interface ZoneOptions {
+    maxBytes?: number;
+    disabled?: boolean;
+    rejectMessage?: string;
+}
+
+function renderZone(onFile: (file: File) => void, options: ZoneOptions = {}) {
+    return renderWithProviders(
+        <UIContext.Provider value={uiValue}>
+            <DocumentDropZone
+                testId="document-dropzone"
+                accept={['application/pdf', '.pdf']}
+                onFile={onFile}
+                maxBytes={options.maxBytes}
+                disabled={options.disabled}
+                rejectMessage={options.rejectMessage}
+                hint={<span>PDF, max. 10 MB</span>}
+            />
+        </UIContext.Provider>,
+    );
+}
+
+const zone = () => screen.getByTestId('document-dropzone');
+
+const drop = (file: File) => fireEvent.drop(zone(), {dataTransfer: {files: [file]}});
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('DocumentDropZone · gemeinsamer Upload-Drop (#297)', () => {
+    it('übergibt die erste gültige Datei und zeigt keinen Fehler', () => {
+        const onFile = vi.fn();
+        renderZone(onFile);
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        drop(file);
+
+        expect(onFile).toHaveBeenCalledTimes(1);
+        expect(onFile).toHaveBeenCalledWith(file);
+        expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('lehnt einen anderen Typ mit dem deutschen Hinweis ab', () => {
+        const onFile = vi.fn();
+        renderZone(onFile);
+
+        drop(new File(['hello'], 'notizen.txt', {type: 'text/plain'}));
+
+        expect(onFile).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenCalledWith('error', 'Bitte laden Sie eine gültige Datei hoch.');
+    });
+
+    it('verwendet einen flow-spezifischen Ablehnungshinweis', () => {
+        renderZone(vi.fn(), {rejectMessage: 'Bitte laden Sie eine PDF-Datei hoch.'});
+
+        drop(new File(['hello'], 'notizen.txt', {type: 'text/plain'}));
+
+        expect(showToast).toHaveBeenCalledWith('error', 'Bitte laden Sie eine PDF-Datei hoch.');
+    });
+
+    it('lehnt eine zu große Datei vor dem Callback ab', () => {
+        const onFile = vi.fn();
+        renderZone(onFile, {maxBytes: 1024});
+
+        drop(new File([new Uint8Array(1025)], 'gross.pdf', {type: 'application/pdf'}));
+
+        expect(onFile).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenCalledWith('error', 'Die Datei ist zu groß. Maximal 1 kB erlaubt.');
+    });
+
+    it('erkennt den Typ bei leerem MIME aus der Dateiendung', () => {
+        const onFile = vi.fn();
+        renderZone(onFile);
+
+        drop(new File(['%PDF-1.4'], 'rechnung.pdf', {type: ''}));
+
+        expect(onFile).toHaveBeenCalledTimes(1);
+        expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('zeigt die Ziehe-Zustand-Klasse und setzt sie beim Verlassen zurück', () => {
+        renderZone(vi.fn());
+
+        expect(zone().className).toContain('border-base-300');
+        fireEvent.dragOver(zone());
+        expect(zone().className).toContain('border-primary');
+        fireEvent.dragLeave(zone());
+        expect(zone().className).toContain('border-base-300');
+    });
+
+    it('nimmt bei disabled keine Datei an', () => {
+        const onFile = vi.fn();
+        renderZone(onFile, {disabled: true});
+
+        drop(new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'}));
+
+        expect(onFile).not.toHaveBeenCalled();
+        expect(showToast).not.toHaveBeenCalled();
+    });
+});

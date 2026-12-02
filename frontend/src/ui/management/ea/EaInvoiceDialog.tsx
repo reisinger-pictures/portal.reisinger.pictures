@@ -16,6 +16,10 @@ import {
     type EaInvoicePreparation,
 } from '../../../logic/useEa';
 import EaDialogHeader from './EaDialogHeader';
+import DocumentDropZone from '../components/DocumentDropZone';
+
+/** #297: same types as the invoice picker's `accept`. */
+const PDF_ACCEPT = ['application/pdf', '.pdf'];
 
 /** #265: der Server meldet einen Doppelbeleg mit genau diesem Text. */
 const DUPLICATE_MESSAGE = 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.';
@@ -290,6 +294,14 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                             className="btn btn-outline btn-sm w-fit cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                             <Trans>PDF auswählen</Trans>
                         </label>
+                        <DocumentDropZone
+                            testId="ea-invoice-dialog-dropzone"
+                            accept={PDF_ACCEPT}
+                            onFile={setFile}
+                            rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
+                            hint={<Trans>PDF — die Datei wird erst mit „Rechnung vorbereiten" gespeichert.</Trans>}
+                            className="mt-2"
+                        />
                         <span id="ea-invoice-dialog-file-hint" className="text-xs opacity-70 mt-1">
                             {selectedFileName === null
                                 ? <Trans>Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden.</Trans>

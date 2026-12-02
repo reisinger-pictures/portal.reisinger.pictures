@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     createEaCorrectionDocument,
@@ -129,6 +129,32 @@ describe('EaDocumentsPanel upload control', () => {
 
         expect(screen.getByText('beleg-2026.pdf')).toBeVisible();
         expect(screen.queryByText('Keine Datei ausgewählt')).not.toBeInTheDocument();
+    });
+
+    it('übernimmt einen per Drag & Drop abgelegten Beleg in dasselbe Formular', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        fireEvent.drop(screen.getByTestId('ea-document-upload-dropzone'), {
+            dataTransfer: {files: [new File(['beleg'], 'beleg-drop.pdf', {type: 'application/pdf'})]},
+        });
+
+        expect(screen.getByText('beleg-drop.pdf')).toBeVisible();
+        expect(screen.queryByText('Keine Datei ausgewählt')).not.toBeInTheDocument();
+    });
+
+    it('lehnt einen per Drop abgelegten CSV-Beleg mit deutschem Hinweis ab', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        fireEvent.drop(screen.getByTestId('ea-document-upload-dropzone'), {
+            dataTransfer: {files: [new File(['x'], 'notizen.txt', {type: 'text/plain'})]},
+        });
+
+        expect(screen.getByText('Keine Datei ausgewählt')).toBeVisible();
+        expect(screen.getByTestId('ea-document-upload-submit')).toBeDisabled();
     });
 });
 

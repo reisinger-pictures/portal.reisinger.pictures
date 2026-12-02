@@ -103,6 +103,17 @@ describe('EaInvoiceDialog', () => {
         vi.mocked(apiUpload).mockResolvedValue({document: {id: 99}});
     });
 
+    it('übernimmt eine per Drag & Drop abgelegte PDF in dasselbe Upload-Feld', () => {
+        renderDialog();
+
+        fireEvent.drop(screen.getByTestId('ea-invoice-dialog-dropzone'), {
+            dataTransfer: {files: [new File(['%PDF-1.4'], 'rechnung-drop.pdf', {type: 'application/pdf'})]},
+        });
+
+        expect(screen.getByText('Ausgewählt: rechnung-drop.pdf')).toBeVisible();
+        expect(screen.queryByText(/Ohne Datei wird nur die Rechnung vorbereitet/)).not.toBeInTheDocument();
+    });
+
     it('legt eine vorbereitete Rechnung ohne Upload mit der vorbelegten Nummer und dem Monatsersten an', async () => {
         const user = userEvent.setup();
         renderDialog();
