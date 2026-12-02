@@ -5,6 +5,7 @@ import {zodResolver} from '@hookform/resolvers/zod';
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 import {formatEuro} from '../../../logic/formatCurrency';
+import { sortGerman } from '../../../logic/sortGerman';
 import {
     createEaWarehouse,
     useEaReference,
@@ -69,6 +70,8 @@ interface FormProps {
 }
 
 function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProps) {
+    // #235: sorted render copy; the reference list itself is never mutated.
+    const sortedExpenseKinds = sortGerman(expenseKinds, (kind) => kind.type);
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const initial = defaults(entries);
@@ -159,7 +162,7 @@ function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProp
                         {...register('expenseKind')} required
                         aria-invalid={errors.expenseKind !== undefined}>
                         <option value="">—</option>
-                        {expenseKinds.map((kind) => (
+                        {sortedExpenseKinds.map((kind) => (
                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                         ))}
                     </select>

@@ -13,6 +13,7 @@ import {
     type EaDepreciationDraft,
 } from '../../../logic/eaAssetProjection';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
+import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaDepreciationPanel from './EaDepreciationPanel';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
@@ -269,6 +270,10 @@ export default function EaAssetCreateDialog({
     const suggestedCategory = suggestion.data?.suggested_category?.type ?? '';
     const suggestedE1a = suggestion.data?.suggested_category?.e1a ?? null;
     const category = categoryInput.trim() === '' ? suggestedCategory : categoryInput.trim();
+    const categoryOptions = afaCategoryOptions(
+        kinds.data?.expense,
+        [categoryInput, suggestedCategory, prefill?.category],
+    );
 
     useEffect(() => {
         if (categoryEdited || suggestedCategory === '') return;
@@ -450,6 +455,7 @@ export default function EaAssetCreateDialog({
                     {isBuilding && (
                         <label className="form-control">
                             <span className="label-text"><Trans>AfA-Satz pro Jahr</Trans></span>
+                            {/* #235: 2,5 % ist die Vorgabe und bleibt zuerst (numerische/fachliche Reihenfolge), daher bewusst nicht alphabetisch sortiert. */}
                             <select className="select select-bordered" {...register('buildingRate')}
                                 data-testid="ea-building-rate" required>
                                 <option value="250"><Trans>2,5 % pro Jahr</Trans></option>
@@ -475,8 +481,19 @@ export default function EaAssetCreateDialog({
                     {!isLand && (
                         <label className="form-control">
                             <span className="label-text"><Trans>AfA-Kategorie</Trans>{suggestedE1a ? ` · ${suggestedE1a}` : ''}</span>
-                            <input type="text" className="input input-bordered" placeholder={suggestedCategory}
-                                {...register('category', {onChange: () => setCategoryEdited(true)})} required />
+                            {/* #210: Der Katalog ist maßgeblich; Altwerte bleiben auswählbar, es gibt keinen Freitext. */}
+                            <select className="select select-bordered" data-testid="ea-asset-category"
+                                {...register('category', {onChange: () => setCategoryEdited(true)})} required>
+                                <option value="">—</option>
+                                {categoryOptions.map((option) => (
+                                    <option key={option} value={option}>{option}</option>
+                                ))}
+                            </select>
+                            {!categoryEdited && suggestedCategory !== '' && category === suggestedCategory && (
+                                <span className="text-xs opacity-70 mt-1" data-testid="ea-category-suggestion">
+                                    <Trans>Vorschlag aus dem Katalog</Trans>
+                                </span>
+                            )}
                             {showError('category') && errors.category && <span className="text-error-strong text-xs mt-1">{errors.category.message}</span>}
                         </label>
                     )}

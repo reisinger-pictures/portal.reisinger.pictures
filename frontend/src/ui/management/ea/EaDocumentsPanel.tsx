@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
+import { sortGerman } from '../../../logic/sortGerman';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { emptyOcrAnalysis } from './ocrAnalysis';
@@ -130,7 +131,7 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
     );
 }
 
-/** #59: the API accepts 0–100 in 5-% steps, just like the group editor. */
+/** #59: the API accepts 0–100 in 5-% steps, just like the group editor. #235: numeric ascending is a factual order. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
 
 /** A 422 carries the server's German reason on `error`; keep it if present. */
@@ -239,6 +240,8 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
         : doc.total_cents;
     const overAllocated = capCents !== null && positionSumCents(watchedPositions) > capCents;
 
+    // #235: sorted render copy; the group list elsewhere keeps its API order.
+    const sortedGroups = sortGerman(groups, (group) => group.name);
     const alreadySplit = doc.positions.length > 0;
     const total = doc.total_cents === null ? '—' : cents(doc.total_cents);
     const allocated = cents(doc.allocated_cents);
@@ -439,7 +442,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                         data-testid="ea-document-group-select"
                         onChange={(event) => setGroupSelection(event.target.value)}>
                         <option value=""><Trans>Gruppe wählen</Trans></option>
-                        {groups.map((group) => (
+                        {sortedGroups.map((group) => (
                             <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                     </select>
@@ -603,6 +606,13 @@ export default function EaDocumentsPanel({year, month}: Props) {
     const [csvError, setCsvError] = useState<string | null>(null);
     const [csvResult, setCsvResult] = useState<EaImportResult | null>(null);
     const [correctionKind, setCorrectionKind] = useState<EaCorrectionKind>('monthly');
+    // #235: correction PDFs are ordered by their rendered German label, not by kind code.
+    const correctionKinds = sortGerman([
+        {value: 'monthly', label: t`Monatsbericht`},
+        {value: 'eigenbeleg', label: t`Eigenbeleg`},
+        {value: 'assets', label: t`Anlagenverzeichnis`},
+        {value: 'annual', label: t`Jahresbericht`},
+    ], (option) => option.label);
     const [correctionMonth, setCorrectionMonth] = useState(month);
     // #223: Jahresdokumente have no month; the disabled field says why.
     const correctionMonthUnavailable = correctionKind === 'assets' || correctionKind === 'annual';
@@ -1004,6 +1014,7 @@ export default function EaDocumentsPanel({year, month}: Props) {
                         </div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Monat</Trans></span>
+                            {/* #235: chronological order is factual — months stay in calendar order. */}
                             <select className="select select-bordered" required
                                     value={uploadMonth}
                                     onChange={(event) => setUploadMonth(Number(event.target.value))}>
@@ -1109,14 +1120,14 @@ export default function EaDocumentsPanel({year, month}: Props) {
                         <span className="label-text"><Trans>Art des Korrektur-PDF</Trans></span>
                         <select className="select select-bordered" value={correctionKind} required
                             onChange={(event) => setCorrectionKind(event.target.value as EaCorrectionKind)}>
-                            <option value="monthly"><Trans>Monatsbericht</Trans></option>
-                            <option value="eigenbeleg"><Trans>Eigenbeleg</Trans></option>
-                            <option value="assets"><Trans>Anlagenverzeichnis</Trans></option>
-                            <option value="annual"><Trans>Jahresbericht</Trans></option>
+                            {correctionKinds.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
                         </select>
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Monat des Korrektur-PDF</Trans></span>
+                        {/* #235: chronological order is factual — months stay in calendar order. */}
                         <select className="select select-bordered" value={correctionMonth}
                             disabled={correctionMonthUnavailable}
                             required={correctionKind === 'monthly' || correctionKind === 'eigenbeleg'}

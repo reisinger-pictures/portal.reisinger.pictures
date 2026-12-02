@@ -124,8 +124,9 @@ describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
 
         const project = screen.getByLabelText('Projekt');
         expect(project.tagName).toBe('SELECT');
+        // #235: project options are sorted alphabetically; the empty option stays first.
         expect(within(project).getAllByRole('option').map((option) => option.textContent))
-            .toEqual(['Kein Projekt', 'Website', 'Studio']);
+            .toEqual(['Kein Projekt', 'Studio', 'Website']);
         expect(project).toHaveValue('');
 
         await user.type(screen.getByLabelText('Stunden'), '2');

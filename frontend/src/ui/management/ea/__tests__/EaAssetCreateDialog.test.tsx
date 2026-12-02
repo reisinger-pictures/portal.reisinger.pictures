@@ -20,6 +20,16 @@ function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
+/** #210: bewusst unsortiert, damit die Sortierung der Auswahl geprüft werden kann. */
+const afaCatalogueKinds = [
+    {type: 'Andere Anlagegüter', e1a: '9130', default_life_years: null},
+    {type: 'Laptop', e1a: '9130 - Andere Anlagegüter', default_life_years: null},
+    {type: 'Firmenwebsite', e1a: '9134', default_life_years: null},
+    {type: 'Geringwertige Wirtschaftsgüter', e1a: '9500', default_life_years: null},
+    {type: 'Wareneinkäufe', e1a: '9100', default_life_years: null},
+    {type: 'Vermietung Ausgaben', e1a: 'E1B 9530 - Sonstige Kosten Vermietung', default_life_years: null},
+];
+
 /** Die Art-Liste des Brands; nur Ausgaben-Arten tragen eine Vorgabe-Nutzungsdauer. */
 const expenseKinds = (rows: Array<{type: string; e1a: string; default_life_years: number | null}>) => {
     vi.mocked(useEaKinds).mockReturnValue(swrResult<ReturnType<typeof useEaKinds>>({
@@ -73,7 +83,7 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         vi.mocked(fetchEaComparison).mockReset();
         vi.mocked(useEaKinds).mockReset();
         // Ohne Art-Vorgabe bleibt die Nutzungsdauer beim Standardwert 10.
-        expenseKinds([]);
+        expenseKinds(afaCatalogueKinds);
         vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 1} as never});
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
     });
@@ -455,12 +465,47 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         const submit = within(dialog).getByRole('button', {name: 'Linear anlegen'});
         await waitFor(() => expect(submit).toBeEnabled());
 
-        await user.clear(category);
+        await user.selectOptions(category, '');
         await user.tab();
 
         expect(await within(dialog).findByText('Bitte die AfA-Kategorie angeben')).toBeVisible();
         expect(submit).toBeDisabled();
         expect(createEaAsset).not.toHaveBeenCalled();
+    });
+
+    // #210: Der Katalog ersetzt das Freitextfeld; nur AfA-Arten sind wählbar.
+    it('bietet die AfA-Kategorie als sortierte Katalog-Auswahl ohne Freitext (#210)', () => {
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        const select = within(dialog).getByTestId('ea-asset-category');
+        expect(select.tagName).toBe('SELECT');
+        expect(select).toBeRequired();
+        expect(within(dialog).queryByRole('textbox', {name: /AfA-Kategorie/})).not.toBeInTheDocument();
+
+        const labels = within(select).getAllByRole('option').map((option) => option.textContent ?? '');
+        expect(labels[0]).toBe('—');
+        const categories = labels.slice(1);
+        expect(categories).toEqual([...categories].sort((a, b) => a.localeCompare(b, 'de')));
+        expect(categories).toContain('Firmenwebsite');
+        expect(categories).not.toContain('Wareneinkäufe');
+        expect(categories).not.toContain('Vermietung Ausgaben');
+    });
+
+    it('wählt den Katalogvorschlag vor und zeigt den Hinweis nur bis zur eigenen Auswahl (#210)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        const select = within(dialog).getByTestId('ea-asset-category');
+        await waitFor(() => expect(select).toHaveValue('Laptop'));
+        expect(within(dialog).getByTestId('ea-category-suggestion'))
+            .toHaveTextContent('Vorschlag aus dem Katalog');
+
+        await user.selectOptions(select, 'Firmenwebsite');
+        expect(select).toHaveValue('Firmenwebsite');
+        expect(within(dialog).queryByTestId('ea-category-suggestion')).not.toBeInTheDocument();
     });
 
     it('lehnt ein Anschaffungsdatum in der Zukunft interaktiv ab (#121)', async () => {

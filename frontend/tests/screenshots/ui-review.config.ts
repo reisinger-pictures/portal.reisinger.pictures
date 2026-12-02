@@ -182,6 +182,19 @@ export const uiReviewConfig: UiReviewConfig = {
             }],
         },
         {
+            name: 'ea-anlage-bearbeiten-dialog',
+            path: '/steuern?bereich=anlagen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedEaBookkeeping(context.request)},
+            note: 'Asset edit dialog (#210): the AfA category is a catalogue select with the stored value selected, no free text, and the same required/error treatment as create. The seeded business asset has no booked year, so Bearbeiten is enabled.',
+            nav: [{
+                kind: 'click',
+                target: 'role=button[name="Bearbeiten"] >> visible=true >> nth=0',
+                waitFor: 'role=dialog[name="Anlagegut bearbeiten"]',
+            }],
+        },
+        {
             name: 'ea-nutzungseinlagen',
             path: '/steuern?bereich=nutzungseinlagen',
             states: ['filled'],

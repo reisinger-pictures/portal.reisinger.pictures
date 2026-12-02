@@ -14,6 +14,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
 import { CIRCLE_SCHEME_FROM_YEAR, suggestReceiptNo } from './receiptSuggestion';
@@ -219,6 +220,8 @@ export default function EaEntryDialog({
     const kinds = direction === 'income'
         ? (reference?.income_kinds ?? [])
         : (reference?.expense_kinds ?? []);
+    // #235: sorted render copy only; `kinds` keeps the API order for lookups and payloads.
+    const sortedKinds = sortGerman(kinds, (kind) => kind.type);
 
     // D-107: Kennzahl und Bezeichnung kommen lesend aus derselben
     // Katalogzeile wie der Kategoriename – nie aus dem Freitext.
@@ -384,6 +387,7 @@ export default function EaEntryDialog({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
                     <label className="form-control">
                         <span className="label-text"><Trans>Monat</Trans></span>
+                        {/* #235: chronological order is factual — months stay in calendar order. */}
                         <select className="select select-bordered" {...register('month')}
                             onChange={(event) => changeMonth(event.target.value)} required>
                             {MONTHS.map((name, index) => (
@@ -407,7 +411,7 @@ export default function EaEntryDialog({
                             <select className="select select-bordered" {...register('kindType')}
                                 onChange={(event) => selectCategory(event.target.value)} required>
                                 <option value="">—</option>
-                                {kinds.map((kind) => (
+                                {sortedKinds.map((kind) => (
                                     <option key={kind.type} value={kind.type}>{kind.type}</option>
                                 ))}
                             </select>
@@ -469,7 +473,7 @@ export default function EaEntryDialog({
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>
                         <select className="select select-bordered" {...register('paymentMethod')}>
                             <option value="">—</option>
-                            {(reference?.payment_methods ?? []).map((method) => (
+                            {sortGerman(reference?.payment_methods ?? [], (method) => method.kind).map((method) => (
                                 <option key={method.kind} value={method.kind}>{method.kind}</option>
                             ))}
                         </select>
@@ -478,7 +482,7 @@ export default function EaEntryDialog({
                         <span className="label-text"><Trans>Projekt</Trans></span>
                         <select className="select select-bordered" {...register('projectId')}>
                             <option value="">—</option>
-                            {(reference?.ea_projects ?? []).map((project) => (
+                            {sortGerman(reference?.ea_projects ?? [], (project) => project.name).map((project) => (
                                 <option key={project.id} value={project.id}>{project.name}</option>
                             ))}
                         </select>
@@ -487,7 +491,7 @@ export default function EaEntryDialog({
                         <span className="label-text"><Trans>USt-Behandlung</Trans></span>
                         <select className="select select-bordered" {...register('vatKind')}>
                             <option value="">—</option>
-                            {(reference?.vat_kinds ?? []).map((kind) => (
+                            {sortGerman(reference?.vat_kinds ?? [], (kind) => kind).map((kind) => (
                                 <option key={kind} value={kind}>{kind}</option>
                             ))}
                         </select>

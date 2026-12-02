@@ -74,6 +74,58 @@ describe('EaEntryDialog', () => {
         vi.mocked(createEaEntry).mockResolvedValue(undefined);
     });
 
+    // #235: every multi-option reference select is sorted with localeCompare('de')
+    // on a render copy, so values/IDs stay untouched while labels read alphabetically.
+    it('sorts kinds, payment methods, projects and VAT kinds alphabetically (#235)', () => {
+        const unsortedReference = {
+            expense_kinds: [
+                {type: 'Wareneinkäufe', e1a: null, share_percent: 100},
+                {type: 'Andere Anlagegüter', e1a: null, share_percent: 100},
+                {type: 'Freelancer', e1a: null, share_percent: 100},
+            ],
+            income_kinds: [],
+            payment_methods: [
+                {kind: 'Überweisung', opening_balance_cents: null},
+                {kind: 'Bar', opening_balance_cents: null},
+                {kind: 'Kreditkarte', opening_balance_cents: null},
+            ],
+            ea_projects: [
+                {id: 3, name: 'Zeta'},
+                {id: 1, name: 'Alpha'},
+                {id: 2, name: 'Beta'},
+            ],
+            vat_kinds: ['Reverse Charge 20 %', 'IG-Erwerb 20 %', 'Kein Ausweis'],
+        } as unknown as EaReference;
+        renderDialog('expense', [], unsortedReference);
+
+        const optionsOf = (select: HTMLElement) => Array.from(select.querySelectorAll('option'))
+            .filter((option) => option.value !== '')
+            .map((option) => ({label: option.textContent ?? '', value: option.value}));
+        const expectGermanOrder = (options: {label: string}[], expected: string[]) => {
+            expect(options.map((option) => option.label))
+                .toEqual([...expected].sort((left, right) => left.localeCompare(right, 'de')));
+        };
+
+        const kinds = optionsOf(categorySelect());
+        expectGermanOrder(kinds, ['Wareneinkäufe', 'Andere Anlagegüter', 'Freelancer']);
+        expect(kinds.map((option) => option.value).sort())
+            .toEqual(['Andere Anlagegüter', 'Freelancer', 'Wareneinkäufe']);
+
+        const paymentMethods = optionsOf(screen.getByLabelText('Zahlungsart'));
+        expectGermanOrder(paymentMethods, ['Überweisung', 'Bar', 'Kreditkarte']);
+        expect(paymentMethods.map((option) => option.value).sort())
+            .toEqual(['Bar', 'Kreditkarte', 'Überweisung']);
+
+        const projects = optionsOf(screen.getByLabelText('Projekt'));
+        expectGermanOrder(projects, ['Zeta', 'Alpha', 'Beta']);
+        expect(projects.map((option) => option.value).sort()).toEqual(['1', '2', '3']);
+
+        const vatKinds = optionsOf(screen.getByLabelText('USt-Behandlung'));
+        expectGermanOrder(vatKinds, ['Reverse Charge 20 %', 'IG-Erwerb 20 %', 'Kein Ausweis']);
+        expect(vatKinds.map((option) => option.value).sort())
+            .toEqual(['IG-Erwerb 20 %', 'Kein Ausweis', 'Reverse Charge 20 %']);
+    });
+
     const svDraft = {
         month: 6,
         kindType: 'Bürobedarf',

@@ -8,8 +8,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * Der Anlagegut-Dialog fragt die Wirtschaftsgutart ab; bei Grund und Boden
  * verschwinden Nutzungsdauer, AfA-Kategorie und AfA-Projektion, und der
- * gespeicherte Payload trägt weder Kennzahl noch Nutzungsdauer. Alle Locators
- * sind über `<main>` gescoped (D-10).
+ * gespeicherte Payload trägt weder Kennzahl noch Nutzungsdauer. #210 prüft
+ * zusätzlich die AfA-Kategorie als Katalogauswahl. Alle Locators sind über
+ * `<main>` gescoped (D-10).
  */
 test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
     let helper: E2ESessionHelper;
@@ -131,5 +132,39 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         expect(body.asset.years[0].depreciation_cents).toBe(300000);
 
         await expect(dialog).toHaveCount(0);
+    });
+
+    // #210: Die AfA-Kategorie kommt aus der gepinnten Art-Liste, nicht aus
+    // einem Freitextfeld; der Katalogvorschlag wird vorbelegt.
+    test('AfA-Kategorie ist eine alphabetisch sortierte Katalog-Auswahl', { tag: ['@feature:ea-asset-kinds'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+
+        const main = page.getByRole('main');
+        const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+        await panel.getByRole('button', { name: 'Anlagegut anlegen' }).click();
+
+        const dialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
+        await expect(dialog).toBeVisible();
+
+        const category = dialog.getByLabel(/AfA-Kategorie/);
+        expect(await category.evaluate((element) => element.tagName)).toBe('SELECT');
+        await expect(category).toHaveAttribute('required', '');
+        await expect(dialog.getByRole('textbox', { name: /AfA-Kategorie/ })).toHaveCount(0);
+
+        // Der Vorschlag für einen neutralen Namen ist die Kategorie „Andere Anlagegüter".
+        await dialog.getByLabel('Bezeichnung').fill(`Anlage-${Date.now()}`);
+        await dialog.getByLabel('Rechnungsnummer').fill(`LT-${Date.now()}`);
+        await dialog.getByLabel('Lieferant').fill('Händler');
+        await dialog.getByLabel('Anschaffungsdatum').fill('2026-01-15');
+        await dialog.getByLabel('Anschaffungskosten (€)').fill('1500');
+        await expect(category).toHaveValue('Andere Anlagegüter');
+        await expect(dialog.getByTestId('ea-category-suggestion')).toHaveText('Vorschlag aus dem Katalog');
+
+        const labels = (await category.locator('option').allTextContents()).slice(1);
+        expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'de')));
+        expect(labels).toContain('Firmenwebsite');
+        expect(labels).not.toContain('Wareneinkäufe');
     });
 });

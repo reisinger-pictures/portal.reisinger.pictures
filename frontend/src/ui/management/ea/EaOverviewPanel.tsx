@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { compareGerman, sortGerman } from '../../../logic/sortGerman';
 import {
     EUR_MONTHS,
     type EaSettings,
@@ -97,8 +98,11 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
     const afaCard = summary.afa_card;
     const byCustomer = summary.by_customer ?? [];
 
-    const customers = Array.from(new Set(byCustomer.map((row) => row.customer))).sort();
-    const projects = Array.from(new Set(byCustomer.map((row) => row.project))).sort();
+    // #235: German alphabetical order (the default `.sort()` is codepoint order).
+    const customers = Array.from(new Set(byCustomer.map((row) => row.customer))).sort(compareGerman);
+    const projects = Array.from(new Set(byCustomer.map((row) => row.project))).sort(compareGerman);
+    // #235: SV modes are ordered by their rendered German label, not by code.
+    const sortedSvModes = sortGerman(SV_MODES, (mode) => svModeLabel(mode));
     const visibleCustomerRows = byCustomer.filter((row) =>
         (customerFilter === '' || row.customer === customerFilter)
         && (projectFilter === '' || row.project === projectFilter),
@@ -203,7 +207,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                             onChange={(event) => setSvModeFilter(event.target.value)}
                         >
                             <option value=""><Trans>Alle Modi</Trans></option>
-                            {SV_MODES.map((mode) => (
+                            {sortedSvModes.map((mode) => (
                                 <option key={mode} value={mode}>{svModeLabel(mode)}</option>
                             ))}
                         </select>

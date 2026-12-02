@@ -1,14 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { fetchEaComparison, updateEaAsset, type EaAsset, type EaAssetComparison } from '../../../../logic/useEa';
+import { fetchEaComparison, updateEaAsset, useEaKinds, type EaAsset, type EaAssetComparison } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaAssetEditDialog from '../EaAssetEditDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, updateEaAsset: vi.fn(), fetchEaComparison: vi.fn()};
+    return {...actual, updateEaAsset: vi.fn(), fetchEaComparison: vi.fn(), useEaKinds: vi.fn()};
 });
+
+function swrResult<R>(data: unknown): R {
+    return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
+}
+
+/** #210: bewusst unsortiert; `Wareneinkäufe` und E1B 9530 sind keine AfA-Arten. */
+const afaCatalogueKinds = [
+    {type: 'Andere Anlagegüter', e1a: '9130', default_life_years: null},
+    {type: 'Laptop', e1a: '9130 - Anlagegüter', default_life_years: null},
+    {type: 'Firmenwebsite', e1a: '9134', default_life_years: null},
+    {type: 'Geringwertige Wirtschaftsgüter', e1a: '9500', default_life_years: null},
+    {type: 'Wareneinkäufe', e1a: '9100', default_life_years: null},
+    {type: 'Vermietung Ausgaben', e1a: 'E1B 9530 - Sonstige Kosten Vermietung', default_life_years: null},
+];
 
 const comparison: EaAssetComparison = {
     linear: [{year: 2026, method: 'linear', depreciation_cents: 200000, book_value_cents: 0}],
@@ -48,6 +62,11 @@ describe('EaAssetEditDialog (#84)', () => {
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(fetchEaComparison).mockReset();
         vi.mocked(fetchEaComparison).mockResolvedValue(comparison);
+        vi.mocked(useEaKinds).mockReset();
+        vi.mocked(useEaKinds).mockReturnValue(swrResult<ReturnType<typeof useEaKinds>>({
+            expense: afaCatalogueKinds.map((kind) => ({...kind, share_percent: null})),
+            income: [],
+        }));
     });
 
     it('ist mit den Stammdaten des Anlageguts vorbelegt', () => {
@@ -214,12 +233,69 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(category).toBeRequired();
         expect(category).toHaveValue('Kamera');
 
-        await user.clear(category);
+        await user.selectOptions(category, '');
         await user.tab();
 
         expect(await within(dialog).findByText('Bitte die AfA-Kategorie angeben')).toBeVisible();
         expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
         expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    // #210: Der Katalog ersetzt das Freitextfeld; der Altwert bleibt am Ende.
+    it('bietet die AfA-Kategorie als sortierte Katalog-Auswahl ohne Freitext (#210)', () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const select = within(dialog).getByTestId('ea-asset-category');
+        expect(select.tagName).toBe('SELECT');
+        expect(select).toBeRequired();
+        expect(within(dialog).queryByRole('textbox', {name: 'AfA-Kategorie'})).not.toBeInTheDocument();
+
+        const labels = within(select).getAllByRole('option').map((option) => option.textContent ?? '');
+        expect(labels[0]).toBe('—');
+        const categories = labels.slice(1);
+        const catalogue = categories.slice(0, 4);
+        expect(catalogue).toEqual([...catalogue].sort((a, b) => a.localeCompare(b, 'de')));
+        expect(categories[categories.length - 1]).toBe('Kamera');
+        expect(categories).not.toContain('Wareneinkäufe');
+        expect(categories).not.toContain('Vermietung Ausgaben');
+    });
+
+    it('behält einen Altwert mit anderer Schreibweise als Option und sendet ihn unverändert (#210)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({category: 'laptop (alt)'})}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const select = within(dialog).getByTestId('ea-asset-category');
+        expect(select).toHaveValue('laptop (alt)');
+        expect(within(select).getByRole('option', {name: 'laptop (alt)'})).toBeInTheDocument();
+
+        await user.click(within(dialog).getByTestId('ea-asset-edit-save'));
+        await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(4, expect.objectContaining({
+            category: 'laptop (alt)',
+        })));
+    });
+
+    it('wählt den Katalogvorschlag bei leerem Altbestand vor und zeigt den Hinweis nur bis zur eigenen Auswahl (#210)', async () => {
+        const user = userEvent.setup();
+        // Anderer Monat als im #121-Test: sonst dedupliziert SWR den Vorschlag.
+        renderWithProviders(<EaAssetEditDialog
+            asset={asset({category: undefined, purchase_date: '2022-04-09'})}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const select = within(dialog).getByTestId('ea-asset-category');
+        await waitFor(() => expect(select).toHaveValue('Kamera'));
+        expect(within(dialog).getByTestId('ea-category-suggestion'))
+            .toHaveTextContent('Vorschlag aus dem Katalog');
+
+        await user.selectOptions(select, 'Laptop');
+        expect(select).toHaveValue('Laptop');
+        expect(within(dialog).queryByTestId('ea-category-suggestion')).not.toBeInTheDocument();
     });
 
     it('schlägt bei einem Altbestand ohne Kategorie den Katalogwert vor (#121)', async () => {
@@ -229,8 +305,8 @@ describe('EaAssetEditDialog (#84)', () => {
             onSaved={vi.fn()}/>);
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
-        const category = within(dialog).getByLabelText('AfA-Kategorie');
-        expect(category).toHaveValue('');
+        // Der Hinweis im Label erweitert dessen zugänglichen Namen.
+        const category = within(dialog).getByTestId('ea-asset-category');
         expect(fetchEaComparison).toHaveBeenCalled();
 
         await waitFor(() => expect(category).toHaveValue('Kamera'));

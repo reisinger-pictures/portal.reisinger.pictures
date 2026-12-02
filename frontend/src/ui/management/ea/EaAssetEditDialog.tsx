@@ -5,13 +5,14 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import useSWR from 'swr';
-import { updateEaAsset, type EaAsset, type EaAssetComparison, type EaAssetKind, type EaCreateAssetPayload } from '../../../logic/useEa';
+import { updateEaAsset, useEaKinds, type EaAsset, type EaAssetComparison, type EaAssetKind, type EaCreateAssetPayload } from '../../../logic/useEa';
 import {
     DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
     eaProjectionKey,
     fetchEaProjection,
 } from '../../../logic/eaAssetProjection';
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
+import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
@@ -122,6 +123,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
     // its prefilled value; the field stays editable and becomes required.
     const [categoryEdited, setCategoryEdited] = useState(false);
     const appliedSuggestion = useRef<string | null>(null);
+    const kinds = useEaKinds();
     const schema = createSchema();
     const today = todayIso();
     const assetKind = asset.asset_kind ?? 'movable';
@@ -142,7 +144,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
             degressiveRate: asset.degressive_rate === null
                 ? '30'
                 : String(asset.degressive_rate / 100),
-            category: asset.category ?? '',
+            category: (asset.category ?? '').trim(),
         },
         // `onChange` keeps `isValid` live for the disabled save button. With
         // `onTouched` the last edited field stays untouched until focus moves,
@@ -180,6 +182,12 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
         },
     );
     const suggestedCategory = suggestion.data?.suggested_category?.type ?? '';
+    const categoryInput = useWatch({control, name: 'category'});
+    const selectedCategory = (categoryInput ?? '').trim();
+    const categoryOptions = afaCategoryOptions(
+        kinds.data?.expense,
+        [asset.category, categoryInput, suggestedCategory],
+    );
 
     useEffect(() => {
         if (categoryEdited || suggestedCategory === '') return;
@@ -316,6 +324,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     {isBuilding && (
                         <label className="form-control">
                             <span className="label-text"><Trans>AfA-Satz pro Jahr</Trans></span>
+                            {/* #235: 2,5 % ist die Vorgabe und bleibt zuerst (numerische/fachliche Reihenfolge), daher bewusst nicht alphabetisch sortiert. */}
                             <select className="select select-bordered" {...register('buildingRate')}
                                 data-testid="ea-building-rate" required>
                                 <option value="250"><Trans>2,5 % pro Jahr</Trans></option>
@@ -339,8 +348,19 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                     {!isLand && (
                         <label className="form-control">
                             <span className="label-text"><Trans>AfA-Kategorie</Trans></span>
-                            <input type="text" className="input input-bordered"
-                                {...register('category', {onChange: () => setCategoryEdited(true)})} required />
+                            {/* #210: Der Katalog ist maßgeblich; Altwerte bleiben auswählbar, es gibt keinen Freitext. */}
+                            <select className="select select-bordered" data-testid="ea-asset-category"
+                                {...register('category', {onChange: () => setCategoryEdited(true)})} required>
+                                <option value="">—</option>
+                                {categoryOptions.map((option) => (
+                                    <option key={option} value={option}>{option}</option>
+                                ))}
+                            </select>
+                            {!categoryEdited && suggestedCategory !== '' && selectedCategory === suggestedCategory && (
+                                <span className="text-xs opacity-70 mt-1" data-testid="ea-category-suggestion">
+                                    <Trans>Vorschlag aus dem Katalog</Trans>
+                                </span>
+                            )}
                             {showError('category') && errors.category && <span className="text-error-strong text-xs mt-1">{errors.category.message}</span>}
                         </label>
                     )}

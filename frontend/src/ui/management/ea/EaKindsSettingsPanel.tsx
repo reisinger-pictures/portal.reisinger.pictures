@@ -20,6 +20,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { usePermissions } from '../../../logic/usePermissions';
+import { isAfaKz } from '../../../logic/eaAfaKinds';
 import EaValidityHint from './EaValidityHint';
 
 interface KindRowValues {
@@ -115,7 +116,8 @@ const kzOptionsFor = (catalogue: KzCatalogue | null, direction: 'expense' | 'inc
             byCode.set(code, option);
         }
     }
-    return [...byCode.values()];
+    // #235: stabile alphabetische Reihenfolge statt der Reihenfolge im Katalog.
+    return [...byCode.values()].sort((a, b) => a.label.localeCompare(b.label, 'de'));
 };
 
 /** D-110: an old category name may still carry the share in its label. */
@@ -129,24 +131,11 @@ const shareIsValid = (value: string): boolean => {
     return Number.isInteger(share) && share >= 0 && share <= 100 && share % 5 === 0;
 };
 
-/**
- * Nur Ausgaben-Arten mit einer dieser AfA-Kennzahlen tragen eine
- * Vorgabe-Nutzungsdauer. Das `E1B `-Präfix gehört nicht zum Code, 9135 ist
- * als geteilte Kennzahl in beiden Richtungen wählbar.
- */
-const AFA_KZ_CODES = new Set(['9130', '9134', '9135', '9500']);
-
 const lifeIsValid = (value: string): boolean => {
     if (value.trim() === '') return true;
     const years = Number(value);
     return Number.isInteger(years) && years >= 2 && years <= 99;
 };
-
-/** `E1B 9135` und `9130 - Andere Anlagegüter` führen beide auf ihren reinen Code. */
-const afaCodeOf = (value: string): string =>
-    (value.trim().replace(/^E1B\s*/iu, '').match(/^\d+/)?.[0] ?? '');
-
-const isAfaKz = (value: string): boolean => AFA_KZ_CODES.has(afaCodeOf(value));
 
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).

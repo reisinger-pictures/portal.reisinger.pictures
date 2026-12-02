@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { formatEuro, formatPercent } from '../../../logic/formatCurrency';
+import { sortGerman } from '../../../logic/sortGerman';
 import {
     calculateEaIncomeTax,
     e1ByCodeRows,
@@ -90,6 +91,15 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const [isLoading, setIsLoading] = useState(false);
     // #219: the last calculation stays visible after an edit but is marked stale.
     const [isStale, setIsStale] = useState(false);
+    // #235: Rechenmodi are ordered by their rendered German label, not by mode code.
+    const modeOptions = sortGerman([
+        {value: 'total', label: t`Gesamt`},
+        {value: 'business', label: t`Nur Betrieb`},
+        {value: 'rental', label: t`Nur Vermietung`},
+        {value: 'forecast', label: t`Prognose`},
+        {value: 'gross_wage', label: t`Nur Bruttolohn`},
+        {value: 'other_profits', label: t`Nur andere Gewinne`},
+    ], (option) => option.label);
 
     // EUE-103: Bruttolohn, bezahlte Lohnsteuer und Vorauszahlung.
     const [employmentIncomeEuro, setEmploymentIncomeEuro] = useState('');
@@ -234,12 +244,9 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                             onChange={(event) => { setMode(event.target.value as EaIncomeTaxMode); markStale(); }}
                             required
                         >
-                            <option value="total"><Trans>Gesamt</Trans></option>
-                            <option value="business"><Trans>Nur Betrieb</Trans></option>
-                            <option value="rental"><Trans>Nur Vermietung</Trans></option>
-                            <option value="forecast"><Trans>Prognose</Trans></option>
-                            <option value="gross_wage"><Trans>Nur Bruttolohn</Trans></option>
-                            <option value="other_profits"><Trans>Nur andere Gewinne</Trans></option>
+                            {modeOptions.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
                         </select>
                     </label>
                 </div>
@@ -341,6 +348,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
                     <label className="form-control">
                         <span className="label-text">{prognoseLabel}</span>
+                        {/* #235: Ja/Nein is already alphabetical. */}
                         <select
                             className="select select-bordered"
                             aria-label={prognoseLabel}

@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
+import { sortGerman } from '../../../logic/sortGerman';
 import {
     calculateEaTravel,
     EUR_MONTHS,
@@ -183,6 +184,15 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     });
 
     const countries = reference?.travel.countries ?? [];
+    // #235: only the <select> is sorted — the default vehicle used by the
+    // calculation, submit and validation stays the API-first `vehicles[0]`.
+    const sortedVehicleOptions = sortGerman(vehicles, (entry) => entry.name);
+    // #235: Österreich is the justified default destination; the rest are sorted.
+    const sortedCountries = sortGerman(countries, (entry) => entry.country);
+    const sortedCountryOptions = [
+        ...sortedCountries.filter((entry) => entry.country === 'Österreich'),
+        ...sortedCountries.filter((entry) => entry.country !== 'Österreich'),
+    ];
     const vehicleInput = useWatch({control, name: 'vehicle'});
 
     // #248: RHF keeps its own field value; mirror a late-arriving reference into
@@ -457,7 +467,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             <label className="form-control">
                                 <span className="label-text"><Trans>Fahrzeug</Trans></span>
                                 <select className="select select-bordered" {...field('vehicle')} required>
-                                    {vehicles.map((entry) => (
+                                    {sortedVehicleOptions.map((entry) => (
                                         <option key={entry.name} value={entry.name}>{entry.name}</option>
                                     ))}
                                 </select>
@@ -488,7 +498,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             <label className="form-control">
                                 <span className="label-text"><Trans>Reiseziel</Trans></span>
                                 <select className="select select-bordered" {...field('country')} required>
-                                    {countries.map((entry) => (
+                                    {sortedCountryOptions.map((entry) => (
                                         <option key={entry.country} value={entry.country}>{entry.country}</option>
                                     ))}
                                 </select>
@@ -522,6 +532,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                             <div className="flex flex-col">
                                 <label className="form-control">
                                     <span className="label-text"><Trans>Mahlzeiten</Trans></span>
+                                    {/* #235: numeric count order (0/1/2) is factual. */}
                                     <select className="select select-bordered" {...field('meals')}>
                                         <option value="0"><Trans>keine</Trans></option>
                                         <option value="1"><Trans>eine</Trans></option>
@@ -566,6 +577,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Reiseveranlassung</Trans></span>
+                                {/* #235: Geschäftlich/Privat is already alphabetical. */}
                                 <select className="select select-bordered" {...purposeField} required>
                                     <option value="Geschäftlich"><Trans>Geschäftlich</Trans></option>
                                     <option value="Privat"><Trans>Privat</Trans></option>

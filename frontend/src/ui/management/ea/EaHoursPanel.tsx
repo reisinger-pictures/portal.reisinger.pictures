@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { createEaHour, useEaHours, useEaReference } from '../../../logic/useEa';
+import { sortGerman } from '../../../logic/sortGerman';
 
 interface Props {
     year: number;
@@ -72,7 +73,8 @@ export default function EaHoursPanel({year, month}: Props) {
     // #145: EUE-006 allows only the brand-scoped project catalogue
     // (`reference.ea_projects`); free text no longer reaches the API.
     const reference = useEaReference();
-    const projects = reference.data?.ea_projects ?? [];
+    // #235: sorted render copy; the reference data keeps its API order.
+    const projects = sortGerman(reference.data?.ea_projects ?? [], (project) => project.name);
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const {register, handleSubmit, reset, formState: {errors, isValid}} = useForm<HoursFormValues>({

@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { useUI } from '../../components/UIContext';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { gwgEligible } from '../../../logic/eaAssetGwg';
+import { sortGerman } from '../../../logic/sortGerman';
 import {
     attachEaAssetDocument,
     bookEaAssetDepreciation,
@@ -467,6 +468,8 @@ function AssetDocuments({
     const selectId = `document-${idPrefix}-${asset.id}`;
     const sharedHintId = `document-shared-hint-${idPrefix}-${asset.id}`;
     const attachedIds = new Set((asset.documents ?? []).map((document) => document.id));
+    // #235: sorted by receipt/filename only; the "(bereits zugeordnet)" suffix is display-only.
+    const sortedDocuments = sortGerman(documents, (document) => document.receipt_no ?? document.original_name);
 
     return (
         <>
@@ -497,7 +500,7 @@ function AssetDocuments({
                         aria-describedby={sharedHintId}
                         onChange={(event) => onSelectionChange(event.target.value)}>
                         <option value=""><Trans>Beleg zum Anhängen wählen</Trans></option>
-                        {documents.map((document) => {
+                        {sortedDocuments.map((document) => {
                             const label = document.receipt_no ?? document.original_name;
                             return (
                                 <option key={document.id} value={document.id}>

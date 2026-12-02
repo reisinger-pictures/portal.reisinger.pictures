@@ -10,6 +10,7 @@ import {
     type EaDocument,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { sortGerman } from '../../../logic/sortGerman';
 
 interface Props {
     year: number;
@@ -106,6 +107,8 @@ export default function EaSignatureDialog({
     const showError = (field: keyof FormValues): boolean =>
         touchedFields[field] === true || isSubmitted;
     const provider = useWatch({control, name: 'provider'}) ?? '';
+    // #235: sorted render copy; the documents prop keeps its API order.
+    const sortedDocuments = sortGerman(documents, (document) => document.original_name);
     const monthLabel = EUR_MONTHS[month - 1] ?? String(month);
     const missingList = failure ? failure.missing.join(', ') : '';
 
@@ -182,7 +185,7 @@ export default function EaSignatureDialog({
                             <span className="label-text"><Trans>Beleg</Trans></span>
                             <select className="select select-bordered" {...register('documentId')}>
                                 <option value="">—</option>
-                                {documents.map((document) => (
+                                {sortedDocuments.map((document) => (
                                     <option key={document.id} value={document.id}>{document.original_name}</option>
                                 ))}
                             </select>

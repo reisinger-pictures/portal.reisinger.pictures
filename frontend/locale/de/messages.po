@@ -11922,6 +11922,11 @@ msgstr "Vorschau der Anteilsänderung — noch nicht gespeichert"
 msgid "Vorschau: {name}"
 msgstr "Vorschau: {name}"
 
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+#: src/ui/management/ea/EaAssetEditDialog.tsx
+msgid "Vorschlag aus dem Katalog"
+msgstr "Vorschlag aus dem Katalog"
+
 #: src/ui/management/components/AIGalleryDefaultsModal.tsx
 msgid "Vorschlag übernehmen"
 msgstr "Vorschlag übernehmen"

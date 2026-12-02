@@ -137,7 +137,7 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
             await dialog.getByLabel('Rechnungsnummer').fill('R-E2E');
             await dialog.getByLabel('Lieferant').fill('Händler');
             await dialog.getByLabel('Anschaffungskosten (€)').fill('1500');
-            await dialog.getByLabel(/AfA-Kategorie/).fill(kindName);
+            await dialog.getByLabel(/AfA-Kategorie/).selectOption(kindName);
 
             await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('7');
             await dialog.getByRole('button', { name: 'Schließen' }).click();

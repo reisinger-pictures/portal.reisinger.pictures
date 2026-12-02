@@ -5,6 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { sortGerman } from '../../../logic/sortGerman';
 import {
     deleteEaDocument, eaDocumentPreviewUrl, revalidateEa, updateEaEntry, uploadEaDocument,
     useEaDocuments, useEaReference,
@@ -166,6 +167,8 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
     const kindOptions = kinds.some((kind) => kind.type === entry.kind_type)
         ? kinds
         : [{type: entry.kind_type, e1a: entry.e1a_code, share_percent: null}, ...kinds];
+    // #235: sorted render copy; the legacy current-kind option is included before sorting.
+    const sortedKindOptions = sortGerman(kindOptions, (kind) => kind.type);
 
     const projectId = reference?.ea_projects?.find((project) => project.name === entry.project)?.id;
 
@@ -365,7 +368,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                     <select className="select select-bordered" {...register('kindType')}
                                         onChange={(event) => selectCategory(event.target.value)} required>
                                         <option value="">—</option>
-                                        {kindOptions.map((kind) => (
+                                        {sortedKindOptions.map((kind) => (
                                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                                         ))}
                                     </select>
@@ -519,7 +522,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                 <span className="label-text"><Trans>Zahlungsart</Trans></span>
                                 <select className="select select-bordered" {...register('paymentMethod')}>
                                     <option value="">—</option>
-                                    {(reference?.payment_methods ?? []).map((method) => (
+                                    {sortGerman(reference?.payment_methods ?? [], (method) => method.kind).map((method) => (
                                         <option key={method.kind} value={method.kind}>{method.kind}</option>
                                     ))}
                                 </select>
@@ -528,7 +531,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                 <span className="label-text"><Trans>Projekt</Trans></span>
                                 <select className="select select-bordered" {...register('projectId')}>
                                     <option value="">—</option>
-                                    {(reference?.ea_projects ?? []).map((project) => (
+                                    {sortGerman(reference?.ea_projects ?? [], (project) => project.name).map((project) => (
                                         <option key={project.id} value={project.id}>{project.name}</option>
                                     ))}
                                 </select>
@@ -537,7 +540,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
                                 <span className="label-text"><Trans>USt-Behandlung</Trans></span>
                                 <select className="select select-bordered" {...register('vatKind')}>
                                     <option value="">—</option>
-                                    {(reference?.vat_kinds ?? []).map((vatKind) => (
+                                    {sortGerman(reference?.vat_kinds ?? [], (vatKind) => vatKind).map((vatKind) => (
                                         <option key={vatKind} value={vatKind}>{vatKind}</option>
                                     ))}
                                 </select>

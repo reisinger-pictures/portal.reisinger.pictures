@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useUI } from '../../components/UIContext';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { sortGerman } from '../../../logic/sortGerman';
 import {
     assignEaAssetToGroup,
     createEaAssetGroup,
@@ -20,7 +21,7 @@ import {
 
 const cents = (value: number): string => formatEuro(value / 100);
 
-/** #57: die API akzeptiert 0–100 in 5-%-Schritten. */
+/** #57: die API akzeptiert 0–100 in 5-%-Schritten. #235: numeric ascending is a factual order. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
 
 // #121/D-89: a booked AfA year is immutable, so the API rejects a later
@@ -69,6 +70,8 @@ export default function EaAssetGroupsPanel() {
     // a booked year are never offered because their grouping is immutable.
     const assignable = (assets.data?.assets ?? []).filter((asset) =>
         (asset.ea_asset_group_id ?? null) === null && !hasBookedYear(asset));
+    // #235: sorted render copy; asset order in the API response is not meaningful.
+    const sortedAssignable = sortGerman(assignable, (asset) => asset.name);
 
     const create = async (values: GroupFormValues) => {
         setCreating(true);
@@ -256,7 +259,7 @@ export default function EaAssetGroupsPanel() {
                                                     ...previous, [group.id]: event.target.value,
                                                 }))}>
                                                 <option value=""><Trans>Anlagegut wählen</Trans></option>
-                                                {assignable.map((asset) => (
+                                                {sortedAssignable.map((asset) => (
                                                     <option key={asset.id} value={asset.id}>{asset.name}</option>
                                                 ))}
                                             </select>

@@ -12,6 +12,7 @@ import {
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { sortGerman } from '../../../logic/sortGerman';
 import { suggestReceiptNo } from './receiptSuggestion';
 
 interface Props {
@@ -135,6 +136,9 @@ export default function EaLeistungstauschDialog({
     const leistungstauschSchema = createEaLeistungstauschSchema();
     const incomeKinds = reference?.income_kinds ?? [];
     const expenseKinds = reference?.expense_kinds ?? [];
+    // #235: sorted render copies; the default-kind lookups keep the API order.
+    const sortedIncomeKinds = sortGerman(incomeKinds, (kind) => kind.type);
+    const sortedExpenseKinds = sortGerman(expenseKinds, (kind) => kind.type);
     const defaultIncomeType = incomeKinds.find((kind) => kind.type === LEISTUNGSTAUSCH)?.type ?? '';
     const defaultExpenseType = expenseKinds.find((kind) => kind.type === LEISTUNGSTAUSCH)?.type ?? '';
     const initialMonth = selectedMonth !== undefined && selectedMonth >= 1 && selectedMonth <= 12
@@ -264,6 +268,7 @@ export default function EaLeistungstauschDialog({
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Monat</Trans></span>
+                            {/* #235: chronological order is factual — months stay in calendar order. */}
                             <select className="select select-bordered" {...register('month')}
                                 onChange={(event) => changeMonth(event.target.value)} required>
                                 {MONTHS.map((name, index) => (
@@ -314,7 +319,7 @@ export default function EaLeistungstauschDialog({
                                     <span className="label-text"><Trans>Kategorie Einnahme</Trans></span>
                                     <select className="select select-bordered" {...register('incomeType')} required>
                                         <option value="">—</option>
-                                        {incomeKinds.map((kind) => (
+                                        {sortedIncomeKinds.map((kind) => (
                                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                                         ))}
                                     </select>
@@ -363,7 +368,7 @@ export default function EaLeistungstauschDialog({
                                     <span className="label-text"><Trans>Kategorie Ausgabe</Trans></span>
                                     <select className="select select-bordered" {...register('expenseType')} required>
                                         <option value="">—</option>
-                                        {expenseKinds.map((kind) => (
+                                        {sortedExpenseKinds.map((kind) => (
                                             <option key={kind.type} value={kind.type}>{kind.type}</option>
                                         ))}
                                     </select>

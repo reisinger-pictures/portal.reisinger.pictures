@@ -146,6 +146,44 @@ describe('EaTravelPanel (D-99, #120, #127)', () => {
         expect(screen.getByText('Noch keine Reise für diesen Monat gespeichert.')).toBeVisible();
     });
 
+    // #235: the select reads alphabetically, but the form default and the
+    // calculation still use the API-first vehicle (`vehicles[0]`).
+    it('sortiert Fahrzeug und Reiseziel, behält aber das erste Fahrzeug der Referenz (#235)', async () => {
+        const user = userEvent.setup();
+        const unsortedReference = {
+            ...reference,
+            vehicle_types: [
+                {name: 'Privatauto', category: 'car'},
+                {name: 'E-Bike', category: 'bike'},
+                {name: 'Fahrrad', category: 'bike'},
+            ],
+            travel: {
+                ...reference.travel,
+                countries: [
+                    {country: 'Deutschland', day_cents: 3000, night_cents: 1700},
+                    {country: 'Österreich', day_cents: 3000, night_cents: 1700},
+                    {country: 'Schweiz', day_cents: 3000, night_cents: 1700},
+                ],
+            },
+        } as unknown as EaReference;
+        renderPanel([], vi.fn(), unsortedReference);
+
+        const vehicle = screen.getByLabelText('Fahrzeug') as HTMLSelectElement;
+        expect(Array.from(vehicle.options).map((option) => option.textContent))
+            .toEqual(['E-Bike', 'Fahrrad', 'Privatauto']);
+        expect(vehicle.value).toBe('Privatauto');
+
+        const country = screen.getByLabelText('Reiseziel') as HTMLSelectElement;
+        expect(Array.from(country.options).map((option) => option.textContent))
+            .toEqual(['Österreich', 'Deutschland', 'Schweiz']);
+
+        await calculate(user);
+        expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({
+            vehicle: 'Privatauto',
+            country: 'Österreich',
+        }));
+    });
+
     it('berechnet mit Jahr und Monat aus dem Cockpit statt mit einer Konstante', async () => {
         const user = userEvent.setup();
         renderPanel([]);
@@ -803,8 +841,11 @@ describe('EaTravelPanel Fahrzeug-Select (#248)', () => {
 
         const vehicle = screen.getByLabelText('Fahrzeug') as HTMLSelectElement;
         expect(vehicle.options).toHaveLength(2);
+        // #235: the display order is sorted (Motorrad, Pkw); the selected value
+        // remains the API-first vehicle, so its index moved to 1.
+        expect(Array.from(vehicle.options).map((option) => option.textContent)).toEqual(['Motorrad', 'Pkw']);
         expect(vehicle.value).toBe('Pkw');
-        expect(vehicle.selectedIndex).toBe(0);
+        expect(vehicle.selectedIndex).toBe(1);
         const button = screen.getByRole('button', {name: 'Reisekosten berechnen'});
         await waitFor(() => expect(button).toBeEnabled());
     });
