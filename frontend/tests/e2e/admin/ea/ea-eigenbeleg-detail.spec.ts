@@ -54,6 +54,29 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
         return (await response.json() as {asset: {id: number}}).asset;
     }
 
+    /**
+     * #267: die Eigenbeleg-Nummer kommt aus einer gemeinsamen Reihe je Brand und
+     * Jahr. Der Test darf sie deshalb nicht aus der Asset-ID ableiten, sondern
+     * liest sie aus der Jahreszeile, die der Server geschrieben hat.
+     */
+    async function eigenbelegNumberOf(
+        page: Page,
+        headers: Record<string, string>,
+        assetId: number,
+    ): Promise<string> {
+        const response = await page.request.get(`/api/management/ea/assets/${assetId}`, {headers});
+        expect(response.status(), await response.text()).toBe(200);
+        const {asset} = await response.json() as {
+            asset: {years: Array<{year: number; eigenbeleg_no: string | null}>};
+        };
+        const year = asset.years.find((row) => row.year === 2026);
+        expect(year?.eigenbeleg_no).toMatch(/^EB-2026-\d{3,}$/);
+        if (year?.eigenbeleg_no === null || year?.eigenbeleg_no === undefined) {
+            throw new Error('Die Jahreszeile trägt keine Eigenbeleg-Nummer.');
+        }
+        return year.eigenbeleg_no;
+    }
+
     async function openPrivateAssets(page: Page): Promise<Locator> {
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
@@ -78,7 +101,7 @@ test.describe('EAR Eigenbeleg — Read-Only-Details mit PDF-Vorschau (#112)', ()
             const headers = await login(page);
             const name = `E2E-Eigenbeleg-${Date.now()}`;
             const asset = await createPrivateAsset(page, headers, name);
-            const eigenbelegNo = `EB-${asset.id}-2026`;
+            const eigenbelegNo = await eigenbelegNumberOf(page, headers, asset.id);
 
             const main = await openPrivateAssets(page);
             const row = visibleAsset(main, name);

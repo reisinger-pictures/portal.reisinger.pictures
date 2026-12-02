@@ -263,6 +263,7 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             if (!stored) throw new Error(`eigenbeleg ${description} is missing from GET /api/management/ea/entries`);
             expect(stored.amount_cents).toBe(4250);
             // Der Monats-Eigenbeleg ist selbst der Belegnachweis (Portal #91).
-            expect(stored.receipt_no).toMatch(/^EB-\d{4}-\d{2}-\d+$/);
+            // #267: eine Reihe je Jahr, EB-<Jahr>-<NNN> (wächst über drei Stellen).
+            expect(stored.receipt_no).toMatch(/^EB-\d{4}-\d{3,}$/);
         });
 });
