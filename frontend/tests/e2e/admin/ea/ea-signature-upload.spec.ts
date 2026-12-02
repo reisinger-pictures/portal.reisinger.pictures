@@ -43,10 +43,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         if (helper) await helper.teardown();
     });
 
+    async function login(page: Page): Promise<Record<string, string>> {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        return {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+    }
+
     async function openBelege(page: Page) {
-        const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
-        await auth.login(superAdmin.email, superAdmin.password);
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
@@ -96,6 +99,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
     }
 
     test('Korrektur-PDF erstellen, extern signieren und signiertes PDF hochladen', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
+        await login(page);
         const main = await openBelege(page);
         const documentId = await createCorrection(page, main);
 
@@ -150,6 +154,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
     });
 
     test('weist eine zu große Datei ohne Anfrage ab (#279)', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
+        await login(page);
         const main = await openBelege(page);
         const documentId = await createCorrection(page, main);
 
@@ -172,6 +177,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
     });
 
     test('fehlgeschlagene Inhaltsprüfung zeigt Fehler und nächsten Schritt', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
+        await login(page);
         const main = await openBelege(page);
         const documentId = await createCorrection(page, main);
 
@@ -207,11 +213,6 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
      * Nachweis des Abschlusses (D-124).
      */
     test('Berichtigung nach der Signatur erzeugen, signieren und Monatsabschluss-Prüfung', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
-        // Jahr aus der Ansicht lesen statt erfinden: nur angebotene, buchbare
-        // Jahre sind wählbar. 2027 ist für `sign-all` reserviert, und Juni (6)
-        // ist der freie Monat — die Monate 1, 3, 4, 5, 7, 8, 9, 10 und 11 sind
-        // in anderen Specs belegt (5 trägt in einer anderen Suite bereits eine
-        // signierte Monatsbericht-PDF).
         // Der Monatsbericht verlangt eine vollständige Beleglage: jede Buchung
         // braucht ein EaDocument mit derselben Belegnummer im selben Monat,
         // sonst lehnt `createCorrection` mit 422 ab. Deshalb bekommt jede hier
@@ -219,17 +220,18 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // `ea-month-close-receipts.spec.ts`). Die zweite Buchung nach der
         // Signatur bleibt der Auslöser für die Berichtigung — ein Dokument
         // ändert nichts an der Buchung selbst.
-        const main = await openBelege(page);
-        const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
-
-        const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
-        const year = Number(await yearSelect.inputValue());
+        //
+        // Der E2E-Brand wird zwischen Specs und Shards geteilt. Eine fremde,
+        // unbelegte Zeile im gewählten Monat lässt `missingReceipts()` die
+        // Completeness-Prüfung scheitern — auch wenn alle eigenen Zeilen
+        // belegt sind. Deshalb schreibt dieser Test in ein eigenes Buchungsjahr
+        // (3200…3599): die Monats-Specs nutzen 2100…2899, 2027 gehört dem
+        // `sign-all`-Batch, und der Jahres-Selector bietet unser Jahr über
+        // `active_years` an, sobald die erste Buchung steht.
+        const headers = await login(page);
+        const year = 3200 + (Math.floor(Date.now() / 1000) % 400);
         const month = 6;
         const mm = String(month).padStart(2, '0');
-        await expect(yearSelect).toHaveValue(String(year));
-        const toggle = page.getByTestId('ea-months-toggle');
-        if (await toggle.isVisible()) await toggle.click();
-        await page.getByTestId(`ea-month-option-${month}`).click();
 
         /** Beleg zur Buchung hochladen, damit der Monat vollständig ist. */
         async function uploadReceipt(receiptNo: string) {
@@ -274,7 +276,17 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             await uploadReceipt(receiptNo);
         }
 
+        // Vor dem Mounten des Cockpits anlegen: `active_years` wird einmal beim
+        // Laden gelesen, erst die Buchung macht das Jahr im Selector wählbar.
         await book(`E2E-BERICHTIGUNG-VOR-${Date.now()}`, 'E2E Berichtigung — Ausgangsbuchung');
+
+        const main = await openBelege(page);
+        const yearSelect = page.getByRole('combobox', { name: 'Jahr', exact: true });
+        await yearSelect.selectOption(String(year));
+        await expect(yearSelect).toHaveValue(String(year));
+        const toggle = page.getByTestId('ea-months-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await page.getByTestId(`ea-month-option-${month}`).click();
 
         const monthPayload = async () => {
             const response = await page.request.get(`/api/management/ea/month?year=${year}&month=${month}`, { headers });
@@ -299,8 +311,11 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             && response.url().includes('/api/management/ea/documents/corrections'));
         await main.getByRole('button', { name: 'Korrektur-PDF erstellen' }).click();
         const monthlyResponse = await monthlyCreated;
-        expect(monthlyResponse.status()).toBe(201);
-        const monthlyId = (await monthlyResponse.json() as { document: { id: number } }).document.id;
+        // Die Antwort trägt bei 422 die Number und die fehlenden Belegnummern;
+        // als Assertions-Nachricht landet sie in künftigen CI-Logs.
+        const monthlyBody = await monthlyResponse.text();
+        expect(monthlyResponse.status(), monthlyBody).toBe(201);
+        const monthlyId = (JSON.parse(monthlyBody) as { document: { id: number } }).document.id;
         expect(await main.getByText(`Monatsbericht-${year}-${mm}.pdf`).count()).toBeGreaterThan(0);
 
         async function sign(documentId: number) {

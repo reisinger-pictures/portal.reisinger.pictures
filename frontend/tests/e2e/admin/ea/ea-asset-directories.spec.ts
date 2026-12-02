@@ -158,11 +158,22 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         const planResponse = await page.request.get(`/api/management/ea/assets/${privateAsset.id}/plan`, { headers });
         expect(planResponse.ok(), `asset plan failed: ${await planResponse.text()}`).toBe(true);
         const planBody = await planResponse.json() as {
-            asset: { years: Array<{ eigenbeleg_no: string | null; eigenbeleg_cents: number | null }> };
+            asset: { years: Array<{
+                year: number;
+                book_value_cents: number;
+                eigenbeleg_no: string | null;
+                eigenbeleg_cents: number | null;
+            }> };
         };
-        expect(planBody.asset.years).toHaveLength(3);
+        // D-130: die Nutzungsdauer bestimmt nur die Jahresrate (240000 / 3 =
+        // 80000 ct). Der Eigenbeleg ist 30 % davon = 24000 ct je Jahr, und der
+        // Plan läuft bis die kumulierten Eigenbelege die 240000 ct Kosten
+        // erreicht haben — zehn Jahre ab 2026, Schlussbuchwert 0 ct.
+        expect(planBody.asset.years.map((row) => row.year))
+            .toEqual([2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]);
         expect(planBody.asset.years.every((row) => row.eigenbeleg_no?.startsWith('EB-') === true)).toBe(true);
-        expect(planBody.asset.years.every((row) => row.eigenbeleg_cents !== null)).toBe(true);
+        expect(planBody.asset.years.every((row) => row.eigenbeleg_cents === 24000)).toBe(true);
+        expect(planBody.asset.years[9]?.book_value_cents).toBe(0);
 
         // D-85: der Eigenbeleg erzeugt keine Buchung für dieses Anlagegut.
         // Der E2E-Brand enthält weitere Buchungen aus der automatischen

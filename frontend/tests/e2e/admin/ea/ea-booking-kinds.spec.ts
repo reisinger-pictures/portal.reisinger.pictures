@@ -144,15 +144,15 @@ test.describe('EAR Buchungsarten-Verwaltung (D-95, #81)', () => {
 
             await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('7');
 
-            // #236: Kameras und Objektive kommen als Zusatz-Vorgaben mit
-            // KZ 9130 und übernehmen ihre Nutzungsdauer (5 bzw. 8 Jahre).
+            // #236/#288: Kameras und Objektive kommen als Zusatz-Vorgaben mit
+            // KZ 9130 und übernehmen beide ihre Nutzungsdauer von 5 Jahren.
             const category = dialog.getByLabel(/AfA-Kategorie/);
             await expect(category.locator('option').filter({ hasText: 'Kameras' })).toHaveCount(1);
             await expect(category.locator('option').filter({ hasText: 'Objektive' })).toHaveCount(1);
             await category.selectOption('Kameras');
             await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('5');
             await category.selectOption('Objektive');
-            await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('8');
+            await expect(dialog.getByLabel('Nutzungsdauer (Jahre)')).toHaveValue('5');
 
             await dialog.getByRole('button', { name: 'Schließen' }).click();
             // Getippte Werte machen den Dialog „dirty": der gemeinsame Schutz

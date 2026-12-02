@@ -102,10 +102,12 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         await expect(panel.getByTestId('ea-carry-over'))
             .toHaveAttribute('aria-describedby', 'ea-carry-over-hint');
 
+        // D-130: genau 50 % ist eine Nutzungseinlage; das betriebliche
+        // Verzeichnis beginnt bei 55 % (Schritte von 5 %).
         const input = row.getByTestId('ea-asset-share-input');
-        await expect(input).toHaveAttribute('min', '50');
+        await expect(input).toHaveAttribute('min', '55');
         await expect(input).toHaveAttribute('max', '100');
-        await input.fill('50');
+        await input.fill('55');
         await expect(panel.getByTestId('ea-share-changed-count')).toContainText('1 geändert');
 
         // Die Vorschau ist read-only: der Plan ist vor der Bestätigung unverändert.
@@ -123,8 +125,9 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         await expect(preview).toContainText('noch nicht gespeichert');
         const previewRow = preview.getByTestId(`ea-share-simulation-row-${asset.id}`);
         await expect(previewRow).toContainText('100 %');
-        await expect(previewRow).toContainText('50 %');
-        await expect(previewRow).toContainText('400,00');
+        await expect(previewRow).toContainText('55 %');
+        // 55 % von 80000 ct Jahres-AfA = 44000 ct = 440,00 €.
+        await expect(previewRow).toContainText('440,00');
         expect(await businessUseCents(page, headers, asset.id)).toBe(80000);
 
         // Erst die ausdrückliche Bestätigung schreibt über die bestehende API.
@@ -138,18 +141,18 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
         await confirmDialog.getByRole('button', { name: 'Anteil übernehmen' }).click();
         expect((await update).ok()).toBe(true);
 
-        // Gespeicherte Werte: Anteil 50 %, betriebliche AfA 400,00 €.
+        // Gespeicherte Werte: Anteil 55 %, betriebliche AfA 440,00 €.
         await expect(panel.getByRole('status').filter({ hasText: /übernommen/ })).toBeVisible();
-        await expect(row.getByTestId('ea-asset-share-input')).toHaveValue('50');
-        await expect(row).toContainText('400,00');
+        await expect(row.getByTestId('ea-asset-share-input')).toHaveValue('55');
+        await expect(row).toContainText('440,00');
         await expect(panel.getByTestId('ea-share-simulation-preview')).toHaveCount(0);
-        expect(await businessUseCents(page, headers, asset.id)).toBe(40000);
+        expect(await businessUseCents(page, headers, asset.id)).toBe(44000);
 
         const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
         expect(assetsResponse.ok()).toBe(true);
         const assetsBody = await assetsResponse.json() as { assets: Array<{ id: number; business_share: number; scope: string }> };
         const persisted = assetsBody.assets.find((candidate) => candidate.id === asset.id);
-        expect(persisted?.business_share).toBe(50);
+        expect(persisted?.business_share).toBe(55);
         expect(persisted?.scope).toBe('business');
     });
 });

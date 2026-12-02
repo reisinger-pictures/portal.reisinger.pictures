@@ -107,6 +107,12 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
                     .find((cell) => cell.textContent?.trim() === 'Belege') as HTMLElement | undefined;
                 const containerRect = container?.getBoundingClientRect();
                 const headerRect = header?.getBoundingClientRect();
+                // Bei einem erneuten Überlauf nennt die Assertions-Nachricht
+                // die Spalte, die den Haushalt sprengt, statt nur zwei Zahlen.
+                const columns = Array.from(element.querySelectorAll('thead th')).map((cell) => ({
+                    label: cell.textContent?.trim() ?? '',
+                    width: (cell as HTMLElement).getBoundingClientRect().width,
+                }));
 
                 return {
                     hasContainer: container !== null,
@@ -117,6 +123,7 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
                     headerText: header?.textContent?.trim() ?? null,
                     headerRight: headerRect?.right ?? null,
                     containerRight: containerRect?.right ?? null,
+                    columns,
                 };
             });
 
@@ -129,7 +136,7 @@ test.describe('EAR Anlagentabelle ohne horizontalen Überlauf (#101)', () => {
             // Kein horizontaler Überlauf — weder im Scroll-Container noch in
             // der Tabelle selbst.
             expect(geometry.containerScrollWidth,
-                'Anlagentabelle läuft im Container horizontal über')
+                `Anlagentabelle läuft im Container horizontal über: ${JSON.stringify(geometry.columns)}`)
                 .toBeLessThanOrEqual(geometry.containerClientWidth + 1);
             expect(geometry.tableScrollWidth,
                 'Anlagentabelle ist breiter als ihre eigene Box')

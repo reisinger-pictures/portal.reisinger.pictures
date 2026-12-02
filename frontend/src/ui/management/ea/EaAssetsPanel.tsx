@@ -356,7 +356,10 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowEigenbeleg, 
                 </span>
             ) : istNutzungseinlage ? (
                 eigenbelegDone ? (
-                    <button type="button" className="badge badge-success h-auto max-w-20 break-words whitespace-normal text-left"
+                    // D-130: der Plan läuft bis zum Verbrauch der Eigenbelege;
+                    // die längere Nummer bleibt lesbar, aber die Pill darf den
+                    // 864 px-Spaltenhaushalt nicht überschreiten (#101/#242).
+                    <button type="button" className="badge badge-success h-auto w-16 max-w-20 break-words whitespace-normal text-left"
                         title={eigenbelegTitle}
                         onClick={onShowEigenbeleg}
                         data-testid="ea-asset-status-badge">
@@ -1292,7 +1295,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                                                     <span className="flex flex-col gap-1">
                                                         <input type="number" step={5}
                                                             min={shareMin} max={shareMax}
-                                                            className="input input-bordered input-xs w-14"
+                                                            className="input input-bordered input-xs w-12"
                                                             aria-label={t`Betriebsanteil für ${assetName}`}
                                                             aria-invalid={!draftShareIsValid}
                                                             aria-describedby={draftShareIsValid ? undefined : shareErrorId}

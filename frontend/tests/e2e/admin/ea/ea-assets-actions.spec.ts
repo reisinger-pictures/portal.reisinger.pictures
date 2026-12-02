@@ -95,9 +95,12 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             const missingYearName = `E2E-OhneJahr-${stamp}`;
             const asset = await createPrivateAsset(page, headers, name, '2026-01-15', 3);
             expect(asset.scope).toBe('nutzungseinlage');
-            // Das Gut ohne Zeile für 2026 endet vor dem Anzeigejahr; die API
-            // schreibt nur die Planjahre 2024 und 2025.
-            const shortLived = await createPrivateAsset(page, headers, missingYearName, '2024-01-15', 2);
+            // D-130: die Nutzungsdauer bestimmt nur die Jahresrate (240000 / 2 =
+            // 120000 ct); der Eigenbeleg ist 30 % davon = 36000 ct je Jahr. Der
+            // Plan endet, sobald die Eigenbelege die Kosten erreicht haben —
+            // nach sieben Jahren 2018–2024. 2026 hat deshalb keine Zeile und
+            // bleibt der sachliche Hinweis ohne Badge (Akzeptanz #245/#217).
+            const shortLived = await createPrivateAsset(page, headers, missingYearName, '2018-01-15', 2);
             expect(shortLived.scope).toBe('nutzungseinlage');
 
             // Realer Datenstand: der Eigenbeleg entsteht mit dem Plan (D-85).
