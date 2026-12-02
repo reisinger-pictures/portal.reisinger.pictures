@@ -94,6 +94,52 @@ final class EaNumberSequenceServiceTest extends TestCase
         $this->assertSame(1, EaNumberSequence::count());
     }
 
+    public function test_peek_uses_the_floor_only_while_no_sequence_row_exists(): void
+    {
+        $this->assertSame(348, $this->service->peek(self::BRAND, 'r', self::YEAR, 347));
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => self::BRAND, 'circle' => 'r', 'year' => self::YEAR,
+        ]);
+
+        // Die Vorschau reserviert nichts; auch ein zweiter Blick bleibt bei 348.
+        $this->assertSame(348, $this->service->peek(self::BRAND, 'r', self::YEAR, 347));
+        $this->assertSame(348, $this->service->next(self::BRAND, 'r', self::YEAR, 347));
+        $this->assertSame(349, $this->service->peek(self::BRAND, 'r', self::YEAR, 347));
+        $this->assertSame(349, $this->service->next(self::BRAND, 'r', self::YEAR, 1));
+    }
+
+    public function test_raise_to_only_increases_the_counter_and_never_consumes_a_number(): void
+    {
+        $this->service->raiseTo(self::BRAND, 'r', self::YEAR, 500);
+        $this->assertSame(500, (int) EaNumberSequence::where('brand', self::BRAND)
+            ->where('circle', 'r')->where('year', self::YEAR)->value('current_value'));
+        $this->assertSame(501, $this->service->peek(self::BRAND, 'r', self::YEAR, 347));
+
+        // Ein kleinerer Wert darf den Stand nicht zurücksetzen.
+        $this->service->raiseTo(self::BRAND, 'r', self::YEAR, 400);
+        $this->assertSame(501, $this->service->next(self::BRAND, 'r', self::YEAR));
+
+        $this->service->raiseTo(self::BRAND, 'r', 2027, 0);
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => self::BRAND, 'circle' => 'r', 'year' => 2027,
+        ]);
+    }
+
+    public function test_floor_does_not_affect_other_circles_years_or_brands(): void
+    {
+        $this->assertSame(348, $this->service->next(self::BRAND, 'r', self::YEAR, 347));
+
+        // Ohne Floor bleiben die anderen Kreise, Jahre und Marken bei 1.
+        $this->assertSame(1, $this->service->peek(self::BRAND, 'eb', self::YEAR));
+        $this->assertSame(1, $this->service->peek(self::BRAND, 'r', 2027));
+        $this->assertSame(1, $this->service->peek(self::OTHER_BRAND, 'r', self::YEAR));
+
+        $this->assertSame(1, $this->service->next(self::BRAND, 'eb', self::YEAR));
+        $this->assertSame(1, $this->service->next(self::BRAND, 'r', 2027));
+        $this->assertSame(1, $this->service->next(self::OTHER_BRAND, 'r', self::YEAR));
+        $this->assertSame(4, EaNumberSequence::count());
+    }
+
     public function test_format_pads_to_three_digits_and_grows_beyond_the_width(): void
     {
         $this->assertSame('001', EaNumberSequenceService::format(1));

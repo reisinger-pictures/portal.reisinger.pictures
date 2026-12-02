@@ -635,6 +635,20 @@ Neue Nummern beginnen je Brand und Jahr bei `001`; Werte über 999 wachsen
 über die Polsterbreite hinaus (`1000`), statt zu überlaufen. Die Herkunft des
 Eigenbelegs steht in der Zeile bzw. im PDF, nicht in der Nummer.
 
+**Kreis `r` (manuelle Rechnung, #265).** Dieselbe Tabelle und dieselbe
+UNIQUE-Spalte werden ohne Schema-Änderung und ohne neue Migration auch für den
+Kreis `r` genutzt. Die Nummer hat das Format `R-<Jahr>-<NNN>` und gehört zum
+Rechnungsdatum, nicht zum Panel-Jahr. Solange noch keine Zeile
+`(brand, 'r', year)` existiert, wird der Startwert aus dem Maximum der
+numerischen Suffixe der Bestandsnummern `R-<Jahr>-<Ziffern>` in
+`ea_invoice_preparations.invoice_number` desselben Brands und Jahres gebildet
+(`R-2026-347` → erste neue Nummer `R-2026-348`; über 999 vierstellig). Nicht
+numerische Suffixe werden ignoriert, alte Nummern nie umgeschrieben. Danach
+zählt nur noch die Sequenzzeile; `peek()` bleibt lesend, `next()` reserviert
+beim Speichern und `raiseTo()` hebt den Stand auf eine mitgelieferte
+vorschauierte Nummer an, damit keine vergebene Nummer erneut angeboten wird.
+Der Kreis `P-` (Onlineshop) bleibt unabhängig.
+
 **Schema.** Neue Tabelle `ea_number_sequences` mit `id`, `brand` (`string(16)`,
 indexiert), `circle` (`string(16)`, z. B. `eb`), `year` (`integer`),
 `current_value` (`integer`, Default 0) und Timestamps. UNIQUE
@@ -647,8 +661,10 @@ sperrt je Marke, Kreis und Jahr genau einen Zähler. Der Service
 
 **Backfill.** Keiner. Es gibt keinen Altbestand im Format `EB-<Jahr>-<NNN>`.
 Bestehende Nummern (`EB-<assetId>-<Jahr>`, `EB-<Jahr>-<Monat>-<ID>`) bleiben
-unverändert und kollidieren nicht mit den neuen Nummern. Es werden keine
-Zähler aus alten Werten abgeleitet und keine Belege neu nummeriert.
+unverändert und kollidieren nicht mit den neuen Nummern. Für `eb` werden keine
+Zähler aus alten Werten abgeleitet und keine Belege neu nummeriert. Der Kreis
+`r` liest den Altbestand nur als Startwert, sobald seine erste Nummer vergeben
+wird; auch dort bleibt jede bestehende Nummer unverändert (siehe Absatz oben).
 
 **Rollback.** `down()` ist nach Repository-Policy leer; die Tabelle ist
 additiv und wird von keinen bestehenden Spalten referenziert.

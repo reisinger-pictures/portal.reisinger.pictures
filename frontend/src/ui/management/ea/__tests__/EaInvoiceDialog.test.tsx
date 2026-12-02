@@ -7,15 +7,17 @@ import {
     deleteEaInvoicePreparation,
     markEaInvoicePreparationPaid,
     useEaInvoicePreparations,
+    useEaNextInvoiceNumber,
     type EaInvoicePreparation,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaInvoiceDialog from '../EaInvoiceDialog';
 
-// The real module is fully mocked: the working tree currently carries an
-// unrelated syntax error in `useEa.ts`, so `importOriginal()` cannot parse it.
+// Die drei API-Hooks bzw. Mutationsfunktionen werden vollständig gemockt: der
+// Dialog soll hier ohne Netzwerk und ohne echten SWR-Cache geprüft werden.
 vi.mock('../../../../logic/useEa', () => ({
     useEaInvoicePreparations: vi.fn(),
+    useEaNextInvoiceNumber: vi.fn(),
     createEaInvoicePreparation: vi.fn(),
     markEaInvoicePreparationPaid: vi.fn(),
     deleteEaInvoicePreparation: vi.fn(),
@@ -28,13 +30,29 @@ vi.mock('../../../../api', async (importOriginal) => {
 
 const onClose = vi.fn();
 const onCreated = vi.fn();
+const previewMutate = vi.fn();
+const previewNumber = 'R-2026-004';
+const duplicateMessage = 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.';
 
 function swrResult<R>(data: unknown): R {
-    return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
+    return {data, error: undefined, isLoading: false, mutate: previewMutate} as unknown as R;
 }
 
 function preparationsResult(preparations: EaInvoicePreparation[]) {
     return swrResult<ReturnType<typeof useEaInvoicePreparations>>({preparations});
+}
+
+/** Fehlgeschlagene Revalidierung: SWR behält die alten Daten bei gesetztem Fehler. */
+function nextNumberError() {
+    const result = swrResult<ReturnType<typeof useEaNextInvoiceNumber>>({invoice_number: previewNumber});
+    return {...result, error: new Error('preview failed')};
+}
+
+function nextNumberResult(number: string, loading = false) {
+    const result = swrResult<ReturnType<typeof useEaNextInvoiceNumber>>(
+        loading ? undefined : {invoice_number: number},
+    );
+    return {...result, isLoading: loading};
 }
 
 function renderDialog() {
@@ -70,7 +88,11 @@ const paidPreparation: EaInvoicePreparation = {
 describe('EaInvoiceDialog', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        previewMutate.mockResolvedValue(undefined);
         vi.mocked(useEaInvoicePreparations).mockReturnValue(preparationsResult([]));
+        vi.mocked(useEaNextInvoiceNumber).mockImplementation(
+            (requestedYear) => nextNumberResult(`R-${requestedYear}-004`),
+        );
         vi.mocked(createEaInvoicePreparation).mockResolvedValue({
             preparation: unpaidPreparation,
         });
@@ -81,18 +103,18 @@ describe('EaInvoiceDialog', () => {
         vi.mocked(apiUpload).mockResolvedValue({document: {id: 99}});
     });
 
-    it('legt eine vorbereitete Rechnung ohne Upload mit dem Monatsersten als Datum an', async () => {
+    it('legt eine vorbereitete Rechnung ohne Upload mit der vorbelegten Nummer und dem Monatsersten an', async () => {
         const user = userEvent.setup();
         renderDialog();
 
         expect(screen.getByLabelText('Rechnungsdatum')).toHaveValue('2026-05-01');
+        expect(screen.getByTestId('ea-invoice-number')).toHaveTextContent(previewNumber);
 
-        await user.type(screen.getByLabelText('Rechnungsnummer'), 'P-2026-0005-0001');
         await user.type(screen.getByLabelText('Betrag (€)'), '149,00');
         await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
 
         await waitFor(() => expect(createEaInvoicePreparation).toHaveBeenCalledWith({
-            invoice_number: 'P-2026-0005-0001',
+            invoice_number: previewNumber,
             year: 2026,
             month: 5,
             day: 1,
@@ -105,13 +127,12 @@ describe('EaInvoiceDialog', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('lädt das PDF hoch und verknüpft die zurückgegebene Dokument-ID', async () => {
+    it('lädt das PDF mit der vorbelegten Nummer hoch und verknüpft die zurückgegebene Dokument-ID', async () => {
         const user = userEvent.setup();
         renderDialog();
 
         const pdf = new File(['%PDF-1.4'], 'rechnung-0001.pdf', {type: 'application/pdf'});
         await user.upload(screen.getByLabelText('Rechnung (PDF)'), pdf);
-        await user.type(screen.getByLabelText('Rechnungsnummer'), 'P-2026-0005-0001');
         await user.type(screen.getByLabelText('Betrag (€)'), '149,00');
         await user.type(screen.getByLabelText('Notiz'), 'Anzahlung Projekt April');
         await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
@@ -123,10 +144,10 @@ describe('EaInvoiceDialog', () => {
         expect(body.get('file')).toBe(pdf);
         expect(body.get('year')).toBe('2026');
         expect(body.get('month')).toBe('5');
-        expect(body.get('receipt_no')).toBe('P-2026-0005-0001');
+        expect(body.get('receipt_no')).toBe(previewNumber);
 
         await waitFor(() => expect(createEaInvoicePreparation).toHaveBeenCalledWith({
-            invoice_number: 'P-2026-0005-0001',
+            invoice_number: previewNumber,
             year: 2026,
             month: 5,
             day: 1,
@@ -138,12 +159,67 @@ describe('EaInvoiceDialog', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
+    it('#265: zeigt die Nummer schreibgeschützt mit Hinweis und ohne Textfeld', () => {
+        renderDialog();
+
+        const dialog = screen.getByRole('dialog', {name: 'Rechnung vorbereiten'});
+        expect(within(dialog).getByText('Rechnungsnummer')).toBeVisible();
+        expect(within(dialog).getByTestId('ea-invoice-number')).toHaveTextContent(/^R-2026-\d{3,}$/);
+        expect(within(dialog).getByText('Die Nummer wird beim Speichern verbindlich.')).toBeVisible();
+        expect(within(dialog).queryByRole('textbox', {name: 'Rechnungsnummer'})).not.toBeInTheDocument();
+        expect(dialog.querySelector('input[name="invoiceNumber"]')).toBeNull();
+    });
+
+    it('#265: zeigt während des Ladens einen Status und sperrt das Speichern', () => {
+        vi.mocked(useEaNextInvoiceNumber).mockReturnValue(nextNumberResult('', true));
+        renderDialog();
+
+        expect(screen.getByRole('status')).toHaveTextContent('Nächste Rechnungsnummer wird geladen …');
+        expect(screen.getByRole('button', {name: 'Rechnung vorbereiten'})).toBeDisabled();
+    });
+
+    it('#265: eine fehlgeschlagene Vorschau sperrt das Speichern auch mit alten Daten', () => {
+        vi.mocked(useEaNextInvoiceNumber).mockReturnValue(nextNumberError());
+        renderDialog();
+
+        expect(screen.getByRole('alert'))
+            .toHaveTextContent('Die nächste Rechnungsnummer konnte nicht geladen werden.');
+        expect(screen.queryByTestId('ea-invoice-number')).toBeNull();
+        expect(screen.getByRole('button', {name: 'Rechnung vorbereiten'})).toBeDisabled();
+    });
+
+    it('#265: holt die Vorschau beim Jahreswechsel des Rechnungsdatums neu', async () => {
+        renderDialog();
+        expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(2026);
+        expect(screen.getByTestId('ea-invoice-number')).toHaveTextContent('R-2026-004');
+
+        fireEvent.change(screen.getByLabelText('Rechnungsdatum'), {target: {value: '2027-01-15'}});
+
+        await waitFor(() => expect(useEaNextInvoiceNumber).toHaveBeenCalledWith(2027));
+        expect(screen.getByTestId('ea-invoice-number')).toHaveTextContent('R-2027-004');
+    });
+
+    it('#265: behält das Formular bei einer Duplikatmeldung und frischt die Vorschau auf', async () => {
+        vi.mocked(createEaInvoicePreparation).mockRejectedValue(new Error(duplicateMessage));
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.type(screen.getByLabelText('Betrag (€)'), '149,00');
+        await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(duplicateMessage);
+        expect(previewMutate).toHaveBeenCalledOnce();
+        expect(screen.getByLabelText('Betrag (€)')).toHaveValue('149,00');
+        expect(screen.getByTestId('ea-invoice-number')).toHaveTextContent(previewNumber);
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('zeigt den Unbezahlt-Status und markiert die Rechnung mit dem Zahlungsdatum als bezahlt', async () => {
         vi.mocked(useEaInvoicePreparations).mockReturnValue(preparationsResult([unpaidPreparation]));
         const user = userEvent.setup();
         renderDialog();
 
-        expect(screen.getByText('Unbezahlt')).toBeVisible();
+        expect(screen.getAllByText('Unbezahlt')[0]).toBeVisible();
         expect(screen.getByText(/149,00\s*€/)).toBeVisible();
 
         await user.click(screen.getByRole('button', {name: 'Als bezahlt markieren'}));
@@ -182,14 +258,13 @@ describe('EaInvoiceDialog', () => {
         expect(onCreated).toHaveBeenCalledOnce();
     });
 
-    it('validiert Rechnungsnummer und Betrag auf Deutsch ohne API-Aufruf', async () => {
+    it('validiert den Betrag auf Deutsch ohne API-Aufruf', async () => {
         const user = userEvent.setup();
         renderDialog();
 
         await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
 
-        expect(await screen.findByText('Bitte eine Rechnungsnummer angeben')).toBeVisible();
-        expect(screen.getByText('Bitte einen gültigen Rechnungsbetrag über null angeben')).toBeVisible();
+        expect(await screen.findByText('Bitte einen gültigen Rechnungsbetrag über null angeben')).toBeVisible();
         expect(createEaInvoicePreparation).not.toHaveBeenCalled();
         expect(apiUpload).not.toHaveBeenCalled();
     });

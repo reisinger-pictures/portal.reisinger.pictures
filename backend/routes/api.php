@@ -331,6 +331,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/summary', [EaSummaryController::class, 'show'])->name('api.management.ea.summary');
     Route::get('/management/ea/kinds', [EaKindController::class, 'index'])->name('api.management.ea.kinds.index');
     Route::put('/management/ea/kinds', [EaKindController::class, 'update'])->name('api.management.ea.kinds.update')->middleware('super_admin');
+    Route::get('/management/ea/invoice-preparations/next-number', [EaInvoicePreparationController::class, 'nextNumber'])->name('api.management.ea.invoice-preparations.next-number');
     Route::get('/management/ea/invoice-preparations', [EaInvoicePreparationController::class, 'index'])->name('api.management.ea.invoice-preparations.index');
     Route::post('/management/ea/invoice-preparations', [EaInvoicePreparationController::class, 'store'])->name('api.management.ea.invoice-preparations.store');
     Route::put('/management/ea/invoice-preparations/{id}/mark-paid', [EaInvoicePreparationController::class, 'markPaid'])->name('api.management.ea.invoice-preparations.mark-paid');

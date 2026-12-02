@@ -32,7 +32,29 @@ class EaInvoicePreparationService
 
     public const PAID_DELETE_MESSAGE = 'Eine bezahlte Rechnungsvorbereitung kann nicht gelöscht werden.';
 
-    public function __construct(private readonly EaInvoiceTakeoverService $takeover) {}
+    /** #265: der manuelle Kreis ist `R-`, getrennt vom Onlineshop-Kreis `P-`. */
+    private const CIRCLE = 'r';
+
+    public function __construct(
+        private readonly EaInvoiceTakeoverService $takeover,
+        private readonly EaNumberSequenceService $sequences,
+    ) {}
+
+    /**
+     * #265: reine Vorschau der nächsten `R-`-Nummer, ohne Reservierung.
+     *
+     * Das Jahr ist das der Rechnung, nicht das Panel-Jahr. Der Floor springt
+     * über clientseitig erzeugte Bestandsnummern (`R-2026-347`), damit die
+     * Reihe fortlaufend bleibt und keine alte Nummer überschrieben wird.
+     */
+    public function nextInvoiceNumber(int $year): string
+    {
+        $brand = BrandRegistry::currentId();
+        $floor = $this->invoiceNumberFloor($brand, $year);
+        $number = $this->sequences->peek($brand, self::CIRCLE, $year, $floor);
+
+        return $this->formatNumber($year, $number);
+    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -44,7 +66,7 @@ class EaInvoicePreparationService
         $month = (int) $data['month'];
         $day = (int) $data['day'];
         $amountCents = (int) $data['amount_cents'];
-        $invoiceNumber = trim((string) $data['invoice_number']);
+        $invoiceNumber = isset($data['invoice_number']) ? trim((string) $data['invoice_number']) : '';
 
         // Die Übernahme erzeugt später eine Buchung; 2024/2025 sind reine
         // Regeljahre und keine Buchungsjahre.
@@ -59,7 +81,7 @@ class EaInvoicePreparationService
         }
         PersistedMoney::assertFitsCents($amountCents, 'invoice_preparation.amount_cents');
 
-        if ($invoiceNumber === '' || mb_strlen($invoiceNumber) > 64) {
+        if (mb_strlen($invoiceNumber) > 64) {
             throw new InvalidArgumentException('Ungültige Rechnungsnummer der Rechnungsvorbereitung.');
         }
 
@@ -71,33 +93,101 @@ class EaInvoicePreparationService
             throw new InvalidArgumentException('Die Notiz der Rechnungsvorbereitung ist zu lang.');
         }
 
-        $duplicate = EaInvoicePreparation::query()
+        // Vergabe, Vorabprüfung und Insert gehören in dieselbe Transaktion:
+        // ein abgebrochenes Speichern (auch ein Duplicate) verbraucht keine
+        // Nummer. Ohne Request-Nummer reserviert `next()` unter dem Row-Lock;
+        // eine mitgelieferte, bereits angezeigte Nummer wird behalten und
+        // erst nach dem erfolgreichen Insert in den Zähler übernommen.
+        return DB::transaction(function () use (
+            $brand, $year, $month, $day, $amountCents, $invoiceNumber, $note, $data,
+        ): EaInvoicePreparation {
+            $assigned = $invoiceNumber === '';
+            if ($assigned) {
+                $number = $this->sequences->next(
+                    $brand, self::CIRCLE, $year, $this->invoiceNumberFloor($brand, $year),
+                );
+                $invoiceNumber = $this->formatNumber($year, $number);
+            }
+
+            $duplicate = EaInvoicePreparation::query()
+                ->where('brand', $brand)
+                ->where('invoice_number', $invoiceNumber)
+                ->exists();
+            if ($duplicate) {
+                throw new InvalidArgumentException(self::DUPLICATE_MESSAGE);
+            }
+
+            // Der Vorab-Check ist nur ein Komfortpfad: bei parallelen POSTs
+            // entscheidet der Unique-Index `(brand, invoice_number)`. Der
+            // Konflikt wird als derselbe 422-Fall gemeldet statt als 500.
+            try {
+                $preparation = EaInvoicePreparation::create([
+                    'brand' => $brand,
+                    'invoice_number' => $invoiceNumber,
+                    'year' => $year,
+                    'month' => $month,
+                    'day' => $day,
+                    'amount_cents' => $amountCents,
+                    'document_id' => isset($data['document_id']) ? (int) $data['document_id'] : null,
+                    'note' => $note,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw new InvalidArgumentException(self::DUPLICATE_MESSAGE);
+            }
+
+            if (! $assigned) {
+                $suffix = $this->numberSuffix($invoiceNumber, $year);
+                if ($suffix !== null) {
+                    $this->sequences->raiseTo($brand, self::CIRCLE, $year, $suffix);
+                }
+            }
+
+            return $preparation;
+        });
+    }
+
+    private function formatNumber(int $year, int $number): string
+    {
+        return 'R-'.$year.'-'.EaNumberSequenceService::format($number);
+    }
+
+    /** Höchste dreistellige (oder längere) Nummer des Jahres im Altbestand. */
+    private function invoiceNumberFloor(string $brand, int $year): int
+    {
+        $numbers = EaInvoicePreparation::query()
             ->where('brand', $brand)
-            ->where('invoice_number', $invoiceNumber)
-            ->exists();
-        if ($duplicate) {
-            throw new InvalidArgumentException(self::DUPLICATE_MESSAGE);
+            ->where('invoice_number', 'like', 'R-'.$year.'-%')
+            ->pluck('invoice_number');
+
+        $floor = 0;
+        foreach ($numbers as $number) {
+            $suffix = $this->numberSuffix((string) $number, $year);
+            if ($suffix !== null) {
+                $floor = max($floor, $suffix);
+            }
         }
 
-        // Der Vorab-Check ist nur ein Komfortpfad: bei parallelen POSTs
-        // entscheidet der Unique-Index `(brand, invoice_number)`. Der Konflikt
-        // wird deshalb als derselbe 422-Fall gemeldet statt als Serverfehler.
-        // Die Transaktion (Savepoint innerhalb eines umgebenden Rahmens) hält
-        // eine abgebrochene Verbindung nach der Verletzung benutzbar.
-        try {
-            return DB::transaction(static fn (): EaInvoicePreparation => EaInvoicePreparation::create([
-                'brand' => $brand,
-                'invoice_number' => $invoiceNumber,
-                'year' => $year,
-                'month' => $month,
-                'day' => $day,
-                'amount_cents' => $amountCents,
-                'document_id' => isset($data['document_id']) ? (int) $data['document_id'] : null,
-                'note' => $note,
-            ]));
-        } catch (UniqueConstraintViolationException) {
-            throw new InvalidArgumentException(self::DUPLICATE_MESSAGE);
+        return $floor;
+    }
+
+    /** Nur `R-<Jahr>-<Ziffern>` zählt; alles andere ist eine fremde Nummer. */
+    private function numberSuffix(string $invoiceNumber, int $year): ?int
+    {
+        $prefix = 'R-'.$year.'-';
+        if (! str_starts_with($invoiceNumber, $prefix)) {
+            return null;
         }
+
+        $suffix = substr($invoiceNumber, strlen($prefix));
+
+        // Nur echte Ziffernfolgen zählen; eine absurd lange Kette (Adversarial-
+        // Eingabe, max. 64 Zeichen) würde beim Cast auf den int-Überlauf
+        // springen und die Vorschau unbrauchbar machen.
+        if ($suffix === '' || ! ctype_digit($suffix) || strlen($suffix) > 9) {
+            return null;
+        }
+
+        return (int) $suffix;
     }
 
     /**

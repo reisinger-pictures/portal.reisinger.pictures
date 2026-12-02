@@ -2759,8 +2759,8 @@ msgid "Bitte eine Kilometerzahl zwischen 0 und 1.000.000 angeben"
 msgstr "Bitte eine Kilometerzahl zwischen 0 und 1.000.000 angeben"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Bitte eine Rechnungsnummer angeben"
-msgstr "Bitte eine Rechnungsnummer angeben"
+#~ msgid "Bitte eine Rechnungsnummer angeben"
+#~ msgstr "Bitte eine Rechnungsnummer angeben"
 
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Bitte eine Uhrzeit als HH:MM angeben"
@@ -4086,10 +4086,18 @@ msgstr "Die Monatsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindun
 msgid "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
 msgstr "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
 
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "Die nächste Rechnungsnummer konnte nicht geladen werden."
+msgstr "Die nächste Rechnungsnummer konnte nicht geladen werden."
+
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Die Notiz darf höchstens 2000 Zeichen enthalten"
 msgstr "Die Notiz darf höchstens 2000 Zeichen enthalten"
+
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "Die Nummer wird beim Speichern verbindlich."
+msgstr "Die Nummer wird beim Speichern verbindlich."
 
 #: src/ui/ResetPassword.tsx
 msgid "Die Passwörter stimmen nicht überein."
@@ -8438,6 +8446,10 @@ msgstr "Nachricht an Kunden senden"
 msgid "Nachricht Senden"
 msgstr "Nachricht Senden"
 
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "Nächste Rechnungsnummer wird geladen …"
+msgstr "Nächste Rechnungsnummer wird geladen …"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Nächtigung"
 msgstr "Nächtigung"
@@ -9451,8 +9463,8 @@ msgstr "Outdoor-Shooting (Bilder/Std.: {outdoorImagesPerHour})"
 #~ msgstr "P-2026-0001-0001"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "P-2026-0005-0001"
-msgstr "P-2026-0005-0001"
+#~ msgid "P-2026-0005-0001"
+#~ msgstr "P-2026-0005-0001"
 
 #: src/logic/modelRegistration.ts
 msgid "Paar"

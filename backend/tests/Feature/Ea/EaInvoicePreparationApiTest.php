@@ -323,4 +323,199 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         ]);
         $this->assertSame(0, EaEntry::query()->count());
     }
+
+    /** #265: die Vorschau liest nur und setzt beim Altbestand am Maximum an. */
+    public function test_next_number_is_a_read_only_preview_that_continues_from_the_highest_existing_number(): void
+    {
+        foreach (['R-2026-347', 'R-2026-999', 'R-2026-abc', 'R-2025-900'] as $number) {
+            EaInvoicePreparation::create([
+                'brand' => 'rp',
+                'invoice_number' => $number,
+                'year' => str_starts_with($number, 'R-2025-') ? 2025 : 2026,
+                'month' => 5,
+                'day' => 4,
+                'amount_cents' => 5000,
+            ]);
+        }
+        $token = $this->tokenFor();
+
+        $preview = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-1000');
+        $this->assertSame('R-2026-1000', $preview->json('invoice_number'));
+
+        // Wiederholte Vorschau reserviert nichts und schreibt keine Zeile.
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-1000');
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2025')
+            ->assertUnprocessable();
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number')
+            ->assertUnprocessable();
+    }
+
+    public function test_create_without_number_assigns_the_previewed_number_and_advances_the_counter(): void
+    {
+        $token = $this->tokenFor();
+        $preview = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->json('invoice_number');
+        $this->assertSame('R-2026-001', $preview);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => null]))
+            ->assertCreated();
+        $this->assertSame($preview, $response->json('preparation.invoice_number'));
+        $this->assertDatabaseHas('ea_invoice_preparations', [
+            'id' => $response->json('preparation.id'),
+            'brand' => 'rp',
+            'invoice_number' => 'R-2026-001',
+        ]);
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 1,
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-002');
+
+        $second = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => '']))
+            ->assertCreated();
+        $this->assertSame('R-2026-002', $second->json('preparation.invoice_number'));
+    }
+
+    public function test_a_previewed_number_sent_on_save_is_kept_and_raises_the_counter(): void
+    {
+        EaInvoicePreparation::create([
+            'brand' => 'rp',
+            'invoice_number' => 'R-2026-347',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 1,
+            'amount_cents' => 5000,
+        ]);
+        $token = $this->tokenFor();
+        $preview = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->json('invoice_number');
+        $this->assertSame('R-2026-348', $preview);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => $preview]))
+            ->assertCreated();
+        $this->assertSame('R-2026-348', $response->json('preparation.invoice_number'));
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 348,
+        ]);
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-349');
+
+        // Ein fremdes Präfix bleibt eine gültige Bestandsnummer, zählt aber
+        // nicht in den `r`-Kreis (Bestandsschutz, kein Backfill).
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => 'RE-2026-0815']))
+            ->assertCreated();
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-349');
+    }
+
+    public function test_the_number_year_follows_the_invoice_date_and_not_the_panel_year(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => null,
+                'year' => 2027,
+                'month' => 1,
+                'day' => 2,
+            ]))
+            ->assertCreated();
+        $this->assertSame('R-2027-001', $response->json('preparation.invoice_number'));
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2027')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2027-002');
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-001');
+    }
+
+    public function test_a_duplicate_previewed_number_keeps_answering_422_without_consuming_a_number(): void
+    {
+        $token = $this->tokenFor();
+        $preview = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->json('invoice_number');
+        $this->createPreparation($token, ['invoice_number' => $preview]);
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => $preview]))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', EaInvoicePreparationService::DUPLICATE_MESSAGE);
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-002');
+        $this->assertDatabaseCount('ea_invoice_preparations', 1);
+        $this->assertDatabaseHas('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026, 'current_value' => 1,
+        ]);
+    }
+
+    public function test_an_over_long_r_suffix_is_not_treated_as_a_series_value(): void
+    {
+        $token = $this->tokenFor();
+        $overLong = 'R-2026-'.str_repeat('9', 50);
+
+        // Die Nummer ist als Freitext zulässig (max. 64 Zeichen), darf aber
+        // weder den Zähler noch den Startwert der Reihe verschieben.
+        $this->createPreparation($token, ['invoice_number' => $overLong]);
+
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-001');
+    }
+
+    public function test_a_failed_save_does_not_reserve_the_previewed_number(): void
+    {
+        $token = $this->tokenFor();
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => null,
+                'amount_cents' => 0,
+            ]))
+            ->assertUnprocessable();
+
+        $this->assertDatabaseMissing('ea_number_sequences', [
+            'brand' => 'rp', 'circle' => 'r', 'year' => 2026,
+        ]);
+        $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk()
+            ->assertJsonPath('invoice_number', 'R-2026-001');
+    }
 }

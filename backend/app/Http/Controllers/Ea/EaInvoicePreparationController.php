@@ -27,6 +27,20 @@ class EaInvoicePreparationController extends Controller
 {
     public function __construct(private readonly EaInvoicePreparationService $service) {}
 
+    /**
+     * #265: reine Vorschau ohne Reservierung — ein Abbruch lässt keine Lücke.
+     */
+    public function nextNumber(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'year' => $this->yearRule(),
+        ]);
+
+        return response()->json([
+            'invoice_number' => $this->service->nextInvoiceNumber((int) $data['year']),
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -54,7 +68,7 @@ class EaInvoicePreparationController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'invoice_number' => 'required|string|max:64',
+            'invoice_number' => 'nullable|string|max:64',
             'year' => $this->yearRule(),
             'month' => 'required|integer|min:1|max:12',
             'day' => 'required|integer|min:1|max:31',

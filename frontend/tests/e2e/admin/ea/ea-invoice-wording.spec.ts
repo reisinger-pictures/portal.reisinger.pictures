@@ -44,4 +44,31 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199)', () => {
         await dialog.getByRole('button', { name: 'Schließen' }).click();
         await expect(dialog).toHaveCount(0);
     });
+
+    test('#265: die vorgeschlagene R-Nummer ist schreibgeschützt und erscheint nach dem Speichern in der Liste', { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        await main.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
+
+        let dialog = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
+        const numberText = dialog.getByTestId('ea-invoice-number');
+        await expect(numberText).toHaveText(/^R-\d{4}-\d{3,}$/, { timeout: 20_000 });
+        const number = (await numberText.innerText()).trim();
+        await expect(dialog.locator('input[name="invoiceNumber"]')).toHaveCount(0);
+        await expect(dialog.getByText('Die Nummer wird beim Speichern verbindlich.')).toBeVisible();
+
+        await dialog.getByLabel('Betrag (€)').fill('149,00');
+        await dialog.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
+        await expect(dialog).toHaveCount(0);
+
+        // Die Vorbereitung steht in der Liste desselben Dialogs; nach dem
+        // Speichern erneut öffnen und dieselbe Nummer dort nachweisen.
+        await main.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
+        dialog = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
+        await expect(dialog.locator('li').filter({ hasText: number })).toBeVisible();
+        await expect(dialog.getByTestId('ea-invoice-number')).not.toHaveText(number);
+    });
 });

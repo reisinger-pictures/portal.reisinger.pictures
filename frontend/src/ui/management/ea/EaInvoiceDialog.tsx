@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { apiUpload } from '../../../api';
@@ -12,8 +12,12 @@ import {
     deleteEaInvoicePreparation,
     markEaInvoicePreparationPaid,
     useEaInvoicePreparations,
+    useEaNextInvoiceNumber,
     type EaInvoicePreparation,
 } from '../../../logic/useEa';
+
+/** #265: der Server meldet einen Doppelbeleg mit genau diesem Text. */
+const DUPLICATE_MESSAGE = 'Für diese Rechnungsnummer existiert bereits eine Rechnungsvorbereitung.';
 
 interface Props {
     year: number;
@@ -74,7 +78,6 @@ const amountCentsOrNull = (value: string): number | null => {
 // Schema-Factory im Component-Body: ein `t`-Makro auf Modulebene würde vor
 // i18n.activate() ausgewertet werden und abstürzen (siehe main.tsx).
 const createInvoiceSchema = () => z.object({
-    invoiceNumber: z.string().trim().min(1, t`Bitte eine Rechnungsnummer angeben`),
     invoiceDate: z.string().refine((value) => dateParts(value) !== null,
         t`Bitte ein gültiges Rechnungsdatum wählen`),
     amountEuro: z.string().refine((value) => amountCentsOrNull(value) !== null,
@@ -102,10 +105,9 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
     const preparations: EaInvoicePreparation[] = data?.preparations ?? [];
     const selectedFileName = file === null ? null : file.name;
 
-    const {register, handleSubmit, formState: {errors}} = useForm<InvoiceFormValues>({
+    const {register, handleSubmit, control, formState: {errors}} = useForm<InvoiceFormValues>({
         resolver: zodResolver(createInvoiceSchema()),
         defaultValues: {
-            invoiceNumber: '',
             invoiceDate: `${year}-${pad(month)}-01`,
             amountEuro: '',
             note: '',
@@ -113,8 +115,23 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
         mode: 'onTouched',
     });
 
+    // SWR-Key folgt dem Jahr des Rechnungsdatums: ein Wechsel holt die nächste
+    // Nummer dieses Jahres, ohne etwas zu reservieren.
+    const invoiceDate = useWatch({control, name: 'invoiceDate'}) ?? '';
+    const numberYear = dateParts(invoiceDate)?.year ?? year;
+    const {
+        data: preview,
+        error: previewError,
+        isLoading: previewLoading,
+        mutate: refreshPreview,
+    } = useEaNextInvoiceNumber(numberYear);
+    // Ein Fehler macht eine zuvor geladene Nummer ungültig: SWR behält bei
+    // einer fehlgeschlagenen Revalidierung die alten Daten, die Nummer dahinter
+    // ist aber nicht mehr belegt (z. B. nach einer Duplikatmeldung).
+    const invoiceNumber = previewError ? '' : preview?.invoice_number ?? '';
+
     const submit = async (values: InvoiceFormValues) => {
-        if (isSaving) return;
+        if (isSaving || invoiceNumber === '') return;
 
         const parts = dateParts(values.invoiceDate);
         const amountCents = amountCentsOrNull(values.amountEuro);
@@ -128,9 +145,9 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
             if (file !== null) {
                 const body = new FormData();
                 body.append('file', file);
-                body.append('year', String(year));
-                body.append('month', String(month));
-                body.append('receipt_no', values.invoiceNumber);
+                body.append('year', String(parts.year));
+                body.append('month', String(parts.month));
+                body.append('receipt_no', invoiceNumber);
                 const uploaded = await apiUpload<{document: {id: number}}>(
                     '/api/management/ea/documents',
                     body,
@@ -139,7 +156,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
             }
 
             await createEaInvoicePreparation({
-                invoice_number: values.invoiceNumber,
+                invoice_number: invoiceNumber,
                 year: parts.year,
                 month: parts.month,
                 day: parts.day,
@@ -152,6 +169,11 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
             onCreated();
             onClose();
         } catch (cause) {
+            // Ein Doppelbeleg lässt das Formular stehen und holt eine neue
+            // Vorschau; der Nutzer verliert Datum, Betrag und Datei nicht.
+            if (cause instanceof Error && cause.message === DUPLICATE_MESSAGE) {
+                await refreshPreview().catch(() => undefined);
+            }
             setSaveError(cause instanceof Error && cause.message.trim() !== ''
                 ? cause.message
                 : t`Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut.`);
@@ -234,12 +256,21 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                 </p>
 
                 <form onSubmit={handleSubmit(submit)} className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5" noValidate>
-                    <label className="form-control">
+                    <div className="form-control">
                         <span className="label-text"><Trans>Rechnungsnummer</Trans></span>
-                        <input type="text" className="input input-bordered" placeholder={t`P-2026-0005-0001`}
-                            {...register('invoiceNumber')} required/>
-                        {errors.invoiceNumber && <span className="text-error-strong text-xs mt-1">{errors.invoiceNumber.message}</span>}
-                    </label>
+                        {previewLoading ? (
+                            <span className="text-sm opacity-70" role="status">
+                                <Trans>Nächste Rechnungsnummer wird geladen …</Trans>
+                            </span>
+                        ) : previewError || invoiceNumber === '' ? (
+                            <span className="text-error-strong text-sm" role="alert">
+                                <Trans>Die nächste Rechnungsnummer konnte nicht geladen werden.</Trans>
+                            </span>
+                        ) : (
+                            <span className="font-semibold" data-testid="ea-invoice-number">{invoiceNumber}</span>
+                        )}
+                        <span className="text-xs opacity-70 mt-1"><Trans>Die Nummer wird beim Speichern verbindlich.</Trans></span>
+                    </div>
                     <label className="form-control">
                         <span className="label-text"><Trans>Rechnungsdatum</Trans></span>
                         <input type="date" className="input input-bordered" {...register('invoiceDate')} required/>
@@ -274,7 +305,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                     </div>
                     <div className="md:col-span-2 flex justify-end gap-2 mt-2">
                         <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
-                        <button type="submit" className="btn btn-primary" disabled={isSaving}>
+                        <button type="submit" className="btn btn-primary" disabled={isSaving || invoiceNumber === ''}>
                             <Trans>Rechnung vorbereiten</Trans>
                         </button>
                     </div>

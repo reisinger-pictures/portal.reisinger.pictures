@@ -1157,6 +1157,19 @@ export interface EaInvoicePreparation {
     note: string | null;
 }
 
+/** #265: serverseitige Vorschau, ohne Reservierung der Nummer. */
+export interface EaNextInvoiceNumber {
+    invoice_number: string;
+}
+
+export function useEaNextInvoiceNumber(year: number) {
+    return useSWR<EaNextInvoiceNumber>(
+        `/api/management/ea/invoice-preparations/next-number?year=${year}`,
+        fetcher,
+        SWR_OPTIONS,
+    );
+}
+
 export interface EaInvoicePreparationPayload {
     invoice_number: string;
     year: number;

@@ -329,8 +329,30 @@ SV-Hinweis ist auf Q2 mit 3885 ct gepinnt (Issue #110).
 `{preparations: EaInvoicePreparation[]}` mit `id`, `invoice_number`, `year`,
 `month`, `day`, `amount_cents`, `document_id`, `paid_at`, `note`. `paid_at ===
 null` bedeutet **unbezahlt**: die Rechnung ist in der Buchhaltung sichtbar,
-aber noch nicht wirksam. `POST` legt eine vorbereitete Rechnung an (201);
-doppelte Rechnungsnummer im selben Brand → 422.
+aber noch nicht wirksam.
+
+**`GET /ea/invoice-preparations/next-number?year=YYYY`** liefert
+`{invoice_number: "R-2026-004"}`. Das Jahr wird wie bei den anderen
+EA-Endpunkten über `yearRule()` geprüft (Buchungsjahre ab 2026; sonst 422). Die
+Antwort ist eine **reine Leseoperation ohne Reservierung**: `peek()` schreibt
+keine Zeile in `ea_number_sequences`, ein Abbruch des Dialogs verbraucht keine
+Nummer. Der Startwert ist das Maximum der numerischen Suffixe aller
+Bestandsnummern `R-<Jahr>-<Ziffern>` desselben Brands und Jahres (nur einmal,
+solange die Sequenzzeile fehlt); nicht numerische Suffixe werden ignoriert.
+Über 999 wächst die Nummer vierstellig (`R-2026-1000`), ohne den Kreis zu
+wechseln.
+
+`POST` legt eine vorbereitete Rechnung an (201). `invoice_number` ist dabei
+**optional**: fehlt oder ist sie leer, vergibt der Server im selben
+Transaction-Rahmen die nächste Nummer des Kreises `r` (Format
+`R-<Jahr>-<NNN>`, Jahr des Rechnungsdatums, **nicht** Panel-Jahr). Wird die
+vorschauierte Nummer mitgesendet, bleibt sie erhalten; nach dem erfolgreichen
+Insert wird der Zähler auf mindestens diese Nummer angehoben, damit die nächste
+Vorschau keine vergebene Nummer erneut anbietet. Eine Nummer anderer Kreise
+(z. B. `RE-`, `P-`) bleibt unverändert und beeinflusst den `r`-Zähler nicht.
+Doppelte Rechnungsnummer im selben Brand → 422 mit `DUPLICATE_MESSAGE` (auch
+bei einem Race über den Unique-Index `(brand, invoice_number)`); eine
+fehlgeschlagene Erstellung verbraucht keine Nummer.
 
 `PUT /ea/invoice-preparations/{id}/mark-paid` mit `{paid_date: "YYYY-MM-DD"}`
 schaltet hart auf bezahlt und erzeugt genau **eine** Einnahme-Buchung mit
