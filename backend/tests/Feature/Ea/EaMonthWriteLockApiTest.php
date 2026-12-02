@@ -437,6 +437,109 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         );
     }
 
+    public function test_a_closed_month_blocks_attaching_a_document_to_an_asset(): void
+    {
+        $this->travelTo('2026-04-10 09:00:00');
+        $token = $this->tokenFor();
+
+        // 100 % Betriebsanteil: das Anlegen bucht keine Entnahme im Mai.
+        $assetId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets', $this->assetPayload(['business_share' => 100]))
+            ->assertCreated()
+            ->json('asset.id');
+
+        // Der Beleg liegt im Juni; der Guard muss den gesperrten Zielmonat
+        // aus dem Anlagegut auflösen, nicht aus dem Beleg oder dem Body.
+        $documentId = $this->uploadDocument($token, 2026, 6, 'LOCK-ATTACH-1');
+
+        $this->closeMonth($token, 2026, 5);
+
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/assets/'.$assetId.'/documents', ['document_id' => $documentId]),
+            2026,
+            5,
+            'closed',
+        );
+
+        $this->assertSame(0, EaAssetDocument::forCurrentBrand()->count());
+    }
+
+    public function test_a_closed_month_blocks_detaching_a_document_from_an_asset(): void
+    {
+        $this->travelTo('2026-04-10 09:00:00');
+        $token = $this->tokenFor();
+
+        $assetId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets', $this->assetPayload(['business_share' => 100]))
+            ->assertCreated()
+            ->json('asset.id');
+
+        $documentId = $this->uploadDocument($token, 2026, 6, 'LOCK-DETACH-1');
+
+        // Die Verknüpfung entsteht vor dem Abschluss und muss erhalten bleiben.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/'.$assetId.'/documents', ['document_id' => $documentId])
+            ->assertCreated();
+        $this->assertSame(1, EaAssetDocument::forCurrentBrand()->count());
+
+        $this->closeMonth($token, 2026, 5);
+
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))
+                ->deleteJson('/api/management/ea/assets/'.$assetId.'/documents/'.$documentId),
+            2026,
+            5,
+            'closed',
+        );
+
+        $this->assertSame(1, EaAssetDocument::forCurrentBrand()->count());
+    }
+
+    public function test_a_closed_month_blocks_removing_a_group_member(): void
+    {
+        $this->travelTo('2026-04-10 09:00:00');
+        $token = $this->tokenFor();
+
+        $groupId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/asset-groups', ['name' => 'Gruppe mit zwei Mitgliedern', 'business_share' => 60])
+            ->assertCreated()
+            ->json('group.id');
+
+        $memberIds = [];
+        foreach (['LOCK-MEMBER-1', 'LOCK-MEMBER-2'] as $invoiceNo) {
+            $memberId = $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/assets', $this->assetPayload([
+                    'invoice_no' => $invoiceNo,
+                    'business_share' => 100,
+                ]))
+                ->assertCreated()
+                ->json('asset.id');
+
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/asset-groups/'.$groupId.'/assets', ['asset_id' => $memberId])
+                ->assertOk();
+
+            $memberIds[] = $memberId;
+        }
+
+        $this->closeMonth($token, 2026, 5);
+
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))
+                ->deleteJson('/api/management/ea/asset-groups/'.$groupId.'/assets/'.$memberIds[0]),
+            2026,
+            5,
+            'closed',
+        );
+
+        $this->assertDatabaseHas('ea_assets', [
+            'id' => $memberIds[0],
+            'ea_asset_group_id' => $groupId,
+        ]);
+        $this->assertSame(2, EaAssetGroup::findOrFail($groupId)->assets()->count());
+    }
+
     public function test_marking_a_prepared_invoice_paid_is_guarded_by_the_payment_month(): void
     {
         $this->travelTo('2026-05-10 09:00:00');

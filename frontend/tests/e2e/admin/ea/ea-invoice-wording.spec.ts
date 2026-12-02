@@ -10,6 +10,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * set (D-104 exception for unpaid preparations).
  */
 test.describe('EA Rechnung einheitliche Wortwahl (#199)', () => {
+    // Serial: both cases read the shared non-reserving next-number preview counter; parallel workers could preview and save the same R-number.
+    test.describe.configure({ mode: 'serial' });
+
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
@@ -83,5 +86,51 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199)', () => {
         dialog = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
         await expect(dialog.locator('li').filter({ hasText: number })).toBeVisible();
         await expect(dialog.getByTestId('ea-invoice-number')).toHaveText(next);
+    });
+
+    test('#104: das Zahlungsdatum bucht die vorbereitete Rechnung und setzt „Bezahlt"', { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+
+        await main.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
+        let dialog = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
+        const numberText = dialog.getByTestId('ea-invoice-number');
+        await expect(numberText).toHaveText(/^R-\d{4}-\d{3,}$/, { timeout: 20_000 });
+        const number = (await numberText.innerText()).trim();
+        const invoiceDate = await dialog.getByLabel('Rechnungsdatum').inputValue();
+
+        await dialog.getByLabel('Betrag (€)').fill('149,00');
+        await dialog.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
+        await expect(dialog).toHaveCount(0);
+
+        // Die Vorbereitung allein ist noch keine Buchung; erst das
+        // Zahlungsdatum im wieder geöffneten Dialog schaltet sie auf bezahlt.
+        await main.getByRole('button', { name: 'Rechnung vorbereiten' }).click();
+        dialog = main.getByRole('dialog', { name: 'Rechnung vorbereiten' });
+        const row = dialog.locator('li').filter({ hasText: number });
+        await expect(row).toBeVisible();
+        await expect(row.getByText('Unbezahlt', { exact: true })).toBeVisible();
+
+        const bookingYear = invoiceDate.slice(0, 4);
+        const bookingMonth = invoiceDate.slice(5, 7);
+        await row.getByRole('button', { name: 'Als bezahlt markieren' }).click();
+        await row.getByLabel('Zahlungsdatum').fill(`${bookingYear}-${bookingMonth}-20`);
+        await row.getByRole('button', { name: 'Zahlung speichern' }).click();
+
+        await expect(row.getByText('Bezahlt', { exact: true })).toBeVisible();
+        await expect(row.getByText(/Bezahlt seit/)).toBeVisible();
+
+        const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
+        const response = await page.request.get(`/api/management/ea/entries?year=${bookingYear}`, {headers});
+        expect(response.ok(), await response.text()).toBeTruthy();
+        const body = await response.json() as {
+            entries: Array<{ receipt_no: string | null; amount_cents: number }>;
+        };
+        const booked = body.entries.filter((entry) => entry.receipt_no === number);
+        expect(booked).toHaveLength(1);
+        expect(booked[0].amount_cents).toBe(14900);
     });
 });
