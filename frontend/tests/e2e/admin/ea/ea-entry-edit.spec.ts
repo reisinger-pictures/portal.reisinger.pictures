@@ -296,6 +296,20 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
             await expect(editDialog).toContainText('Der aktuelle Beleg wird beim Speichern entfernt.');
             await editDialog.getByLabel('Beschreibung').fill('E2E Beleg entfernt');
             await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+
+            // #231: removing a receipt deletes a stored file, so the save asks
+            // first. The global confirm lives outside <main> (`.modal-global`),
+            // like the month-close confirmation.
+            const confirm = page.locator('.modal-global');
+            await expect(confirm.getByRole('dialog', {name: 'Beleg entfernen?'})).toBeVisible();
+            await confirm.getByRole('button', {name: 'Abbrechen', exact: true}).click();
+            await expect(confirm).toHaveCount(0);
+            await expect(editDialog).toBeVisible();
+            expect((await documents(page, headers)).some((document) => document.id === oldId)).toBe(true);
+
+            await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
+            await expect(confirm.getByRole('dialog', {name: 'Beleg entfernen?'})).toBeVisible();
+            await confirm.getByRole('button', {name: 'Beleg entfernen', exact: true}).click();
             await expect(editDialog).toHaveCount(0);
 
             expect((await documents(page, headers)).some((document) => document.id === oldId)).toBe(false);
