@@ -6,6 +6,7 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
+use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Models\EaSignature;
 use App\Support\BrandRegistry;
@@ -213,6 +214,51 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseHas('ea_assets', ['id' => $asset->id]);
         $this->assertDatabaseHas('ea_entries', ['id' => $entry->id, 'receipt_no' => 'LIFE-SIGN-1']);
+    }
+
+    /**
+     * #241/P1-3: eine Entnahme im gesperrten Monat verhindert das Löschen und
+     * lässt Stamm, Jahreszeilen und Entnahme unverändert. Der HTTP-Guard
+     * `EnsureEaMonthWritable` greift vor `EaAssetController::destroy`, deshalb
+     * trägt die 422 dessen MESSAGE statt des eng gefassten
+     * `MONTH_LOCK_MESSAGE` aus dem Controller. Beide sperren denselben Monat;
+     * die hier festgehaltene Antwort ist die tatsächlich client-sichtbare.
+     */
+    public function test_deleting_an_asset_with_an_entnahme_in_a_signed_month_is_refused(): void
+    {
+        // Ungebuchtes Gut mit Entnahme im Juni; der Juni wird erst danach
+        // signiert, damit der Anlagepfad selbst noch läuft.
+        $asset = $this->createAsset('Löschsperre-Gut', 70, '2026-06-10', 'LIFE-DEL-LOCK-JUNI');
+        $assetBefore = $asset->fresh()->toArray();
+        $yearsBefore = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->get()->toArray();
+        $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-DEL-LOCK-JUNI')->firstOrFail();
+        $entryBefore = $entry->toArray();
+
+        EaSignature::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 6,
+            'provider' => 'TestSign',
+            'status' => 'signed',
+        ]);
+
+        $response = $this->withHeaders($this->bearer($this->token))
+            ->deleteJson('/api/management/ea/assets/'.$asset->id);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('locked', 'signed')
+            ->assertJsonPath('year', 2026)
+            ->assertJsonPath('month', 6)
+            ->assertJsonPath('error', 'Der Monat 06/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.');
+
+        $this->assertSame($assetBefore, $asset->fresh()->toArray());
+        $this->assertSame($yearsBefore, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->get()->toArray());
+        $this->assertSame($entryBefore, $entry->fresh()->toArray());
+        $this->assertDatabaseMissing('ea_audit_logs', [
+            'action' => 'deleted',
+            'subject_type' => 'ea_asset',
+            'subject_id' => $asset->id,
+        ]);
     }
 
     /**

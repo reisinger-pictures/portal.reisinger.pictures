@@ -10,7 +10,11 @@ use App\Models\EaTravelTrip;
 use App\Services\Ea\EaTravelBookingService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
+use RuntimeException;
 
 /**
  * D-126 (#97): Speichern einer Reise erzeugt Eigenbelege und die zugehörigen
@@ -268,6 +272,88 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_documents', 0);
         foreach ($storagePaths as $path) {
             $this->assertFalse($disk->exists($path), 'Eigenbeleg file survived the trip delete: '.$path);
+        }
+    }
+
+    public function test_a_failed_store_after_the_eigenbeleg_write_leaves_no_rows_or_files(): void
+    {
+        $token = $this->tokenFor();
+        $disk = Storage::disk(BoundFileEncryption::DISK);
+        $filesBefore = $disk->allFiles();
+
+        $entryCreates = 0;
+        $fileWrittenBeforeFailure = false;
+
+        // Zwei Buchungsteile: der erste schreibt seinen Eigenbeleg, der zweite
+        // INSERT scheitert innerhalb der Transaktion. Damit trifft der Fehler
+        // genau nach einem `BoundFileEncryption::store()` ein.
+        EaEntry::creating(function () use (&$entryCreates, &$fileWrittenBeforeFailure, $disk): void {
+            if (++$entryCreates !== 2) {
+                return;
+            }
+
+            $document = EaDocument::forCurrentBrand()->first();
+            $fileWrittenBeforeFailure = $document !== null && $disk->exists($document->storage_path);
+
+            throw new RuntimeException('simulated persistence failure after the Eigenbeleg write');
+        });
+
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->withHeaders($this->bearer($token))
+                ->postJson('/api/management/ea/travel', $this->payload([
+                    'receipt_no' => 'R-REISE-ROLLBACK',
+                    'night_receipt_no' => 'R-ROLLBACK-HOTEL',
+                ]));
+            $this->fail('Expected the simulated persistence failure.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('simulated persistence failure after the Eigenbeleg write', $exception->getMessage());
+        } finally {
+            Event::forget('eloquent.creating: '.EaEntry::class);
+        }
+
+        $this->assertTrue($fileWrittenBeforeFailure, 'The failure must occur after an Eigenbeleg file was written.');
+        $this->assertDatabaseCount('ea_travel_trips', 0);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertSame($filesBefore, $disk->allFiles());
+    }
+
+    public function test_deleting_a_trip_removes_its_rows_when_the_storage_delete_throws(): void
+    {
+        $token = $this->tokenFor();
+        $response = $this->store($token, $this->payload(['receipt_no' => 'R-REISE-DELETE-FEHLER']));
+        $tripId = (int) $response['trip']['id'];
+
+        $storagePaths = EaDocument::forCurrentBrand()->pluck('storage_path')->all();
+        $disk = Storage::disk(BoundFileEncryption::DISK);
+        $this->assertNotEmpty($storagePaths);
+        foreach ($storagePaths as $path) {
+            $this->assertTrue($disk->exists($path), 'Eigenbeleg file is missing before delete: '.$path);
+        }
+
+        $failingDisk = Mockery::mock(Filesystem::class);
+        $failingDisk->shouldReceive('exists')->andReturn(true);
+        $failingDisk->shouldReceive('delete')->andThrow(new RuntimeException('Speicher nicht erreichbar'));
+
+        $manager = Storage::getFacadeRoot();
+        Storage::shouldReceive('disk')->andReturnUsing(
+            static fn (?string $name = null) => $name === BoundFileEncryption::DISK
+                ? $failingDisk
+                : $manager->disk($name),
+        );
+
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson('/api/management/ea/travel/'.$tripId)
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseCount('ea_travel_trips', 0);
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_documents', 0);
+        foreach ($storagePaths as $path) {
+            $this->assertTrue($disk->exists($path), 'A failed storage delete must not keep the DB rows hostage: '.$path);
         }
     }
 

@@ -124,4 +124,28 @@ class DepreciationCalculatorTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->calculator->degressivePlan(2000000, 10, 3100, 1);
     }
+
+    /**
+     * #241/P2-6: feste Gebäudepläne — 2,5 % über 40 Jahre, 1,5 % über 67
+     * Jahre, Halbjahresregel ab Juli und Restbuchwert von genau einem Cent.
+     */
+    public function test_building_plan_years_and_residual_boundaries(): void
+    {
+        $this->assertSame(40, $this->calculator->buildingPlanYears(250));
+        $this->assertSame(67, $this->calculator->buildingPlanYears(150));
+
+        $plan = $this->calculator->buildingPlan(1000000, 250, 7);
+
+        $this->assertCount(40, $plan);
+        // 2,5 % von 1.000.000 ct = 25.000 ct; Julikauf halbiert das erste Jahr.
+        $this->assertSame(12500, $plan[0]['depreciation_cents']);
+        $this->assertSame(987500, $plan[0]['book_value_cents']);
+        $this->assertSame('linear', $plan[39]['method']);
+        $this->assertSame(37499, $plan[39]['depreciation_cents']);
+        $this->assertSame(1, $plan[39]['book_value_cents']);
+        $this->assertSame(999999, array_sum(array_column($plan, 'depreciation_cents')));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->calculator->buildingPlanYears(200);
+    }
 }

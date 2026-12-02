@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
+use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Services\Ea\EaEntnahmeService;
@@ -100,6 +101,32 @@ class EaEntnahmeApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
         $response->assertJsonPath('asset.entnahme.done', false);
         $response->assertJsonPath('asset.entnahme.entry_id', null);
+    }
+
+    /**
+     * #241/P3-7: 2025 ist ein Regeljahr, kein Buchungsjahr. Der AfA-Plan folgt
+     * dem Kaufdatum, eine Einnahme im Journal entsteht dafür nicht.
+     */
+    public function test_a_purchase_in_2025_creates_a_plan_but_no_entnahme(): void
+    {
+        $token = $this->tokenFor();
+        $response = $this->withHeaders($this->bearer($token))->postJson('/api/management/ea/assets', [
+            'name' => 'Altbestand 2025',
+            'invoice_no' => 'ENT-2025',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2025-01-15',
+            'cost_cents' => 240000,
+            'useful_life_years' => 3,
+            'business_share' => 50,
+            'method' => 'linear',
+        ]);
+        $response->assertCreated();
+
+        $asset = EaAsset::forCurrentBrand()->findOrFail((int) $response->json('asset.id'));
+        $this->assertSame([2025, 2026, 2027], $asset->years()->pluck('year')->all());
+        $this->assertGreaterThan(0, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->count());
+        $this->assertSame(0, EaEntry::forCurrentBrand()->where('receipt_no', 'ENT-2025')->count());
+        $response->assertJsonPath('asset.entnahme.done', false);
     }
 
     public function test_a_legacy_asset_without_entnahme_raises_eue_055_but_is_not_blocked(): void

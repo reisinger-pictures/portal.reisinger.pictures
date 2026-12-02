@@ -56,6 +56,27 @@ class EaDocumentPreviewApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('no-store', $cacheControl);
     }
 
+    /**
+     * #227/#283: die Backend-Antwort der echten authentifizierten Preview darf
+     * genau einen SAMEORIGIN-Header tragen. `assertHeader()` liefert bei
+     * mehreren Werten nur den ersten und toleriert Duplikate, deshalb zählt
+     * dieser Test die Werte. Grenze: der zweite Header am Caddy-Edge entsteht
+     * außerhalb von PHPUnit und wird von `scripts/check-csp-policy.sh` geprüft.
+     */
+    public function test_preview_emits_exactly_one_x_frame_options_header(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->upload($token, self::PLAIN);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->get("/api/management/ea/documents/{$document->id}/preview");
+
+        $response->assertOk();
+        $frameOptions = $response->headers->all('X-Frame-Options');
+        $this->assertCount(1, $frameOptions, 'The backend must emit exactly one X-Frame-Options header on the EA preview.');
+        $this->assertSame('SAMEORIGIN', $frameOptions[0]);
+    }
+
     public function test_download_keeps_the_attachment_disposition(): void
     {
         $token = $this->tokenFor();

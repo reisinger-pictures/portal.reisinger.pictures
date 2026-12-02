@@ -87,6 +87,31 @@ class TravelCalculatorTest extends TestCase
         $this->assertSame(1000, $this->calculator->perDiemCents(3000, 2, false));
     }
 
+    public function test_domestic_classification_is_normalized(): void
+    {
+        // EUE-068/069: abweichende Schreibweise und Groß-/Kleinschreibung
+        // dürfen die Inlandspauschale und den Mahlzeitenabzug nicht ändern.
+        $canonical = $this->calculator->dailyAllowancesCents('Österreich', 2, 1, true);
+        $canonicalWithoutReceipt = $this->calculator->dailyAllowancesCents('Österreich', 2, 1, false);
+        $canonicalTwoMeals = $this->calculator->dailyAllowancesCents('Österreich', 2, 2, true);
+
+        $this->assertSame(3000, $canonical['day_cents']);
+        $this->assertSame(3400, $canonical['night_cents']);
+        $this->assertNull($canonical['status']);
+        $this->assertSame(900, $canonicalWithoutReceipt['night_cents']);
+        $this->assertSame(0, $canonicalTwoMeals['day_cents']);
+
+        foreach ([' ÖSTERREICH ', 'österreich'] as $country) {
+            $this->assertSame($canonical, $this->calculator->dailyAllowancesCents($country, 2, 1, true), $country);
+            $this->assertSame(
+                $canonicalWithoutReceipt,
+                $this->calculator->dailyAllowancesCents($country, 2, 1, false),
+                $country,
+            );
+            $this->assertSame($canonicalTwoMeals, $this->calculator->dailyAllowancesCents($country, 2, 2, true), $country);
+        }
+    }
+
     public function test_five_and_fifteen_day_rule_stops_day_and_night_money(): void
     {
         // EUE-070 / #142: 5 Zwölftel Tagesgeld, höchstens 15 Nächte.
