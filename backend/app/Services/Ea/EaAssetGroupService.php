@@ -111,7 +111,12 @@ final class EaAssetGroupService
         $this->removeIndividualBookkeeping($asset);
     }
 
-    public function removeIndividualBookkeeping(EaAsset $asset): void
+    /**
+     * @param  bool  $preserveEigenbelege  #226: bei einer Nutzungseinlage sind
+     *                                     bereits dokumentierte Jahre final;
+     *                                     ihre Eigenbelegfelder bleiben stehen.
+     */
+    public function removeIndividualBookkeeping(EaAsset $asset, bool $preserveEigenbelege = false): void
     {
         $query = EaEntry::forCurrentBrand()
             ->where('receipt_no', $asset->invoice_no)
@@ -127,13 +132,15 @@ final class EaAssetGroupService
 
         $query->delete();
 
-        $asset->years()->update([
-            'eigenbeleg_no' => null,
-            'theoretical_depreciation_cents' => null,
-            'usage_percent' => null,
-            'eigenbeleg_cents' => null,
-            'eigenbeleg_created_at' => null,
-        ]);
+        if (! $preserveEigenbelege) {
+            $asset->years()->update([
+                'eigenbeleg_no' => null,
+                'theoretical_depreciation_cents' => null,
+                'usage_percent' => null,
+                'eigenbeleg_cents' => null,
+                'eigenbeleg_created_at' => null,
+            ]);
+        }
     }
 
     /**

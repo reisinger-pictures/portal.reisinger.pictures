@@ -132,7 +132,22 @@ acht Kennzahlen und die Zahllast:
   `is_nutzungseinlage`) werden immer linear über die Nutzungsjahre
   abgeschrieben — nie als GWG-Sofortausgabe, nie degressiv. D-93 betrifft
   ausschließlich die Abschreibungsmethode; Scope/Betriebsanteil, Entnahme,
-  Eigenbeleg und `EaAssetCarryOver` bleiben unverändert.
+  Eigenbeleg und `EaAssetCarryOver` bleiben unverändert. **#226 ergänzt dies nur für die Planlänge der Nutzungseinlage** (siehe nächster Punkt).
+- **#226 (Option A, nur Nutzungseinlagen):** der AfA-Plan einer
+  Nutzungseinlage (`scope === 'nutzungseinlage'`, `is_nutzungseinlage` oder
+  effektiver Betriebsanteil < 50 %) läuft **bis zum Kostenverbrauch**, nicht
+  bis `useful_life_years`. Die Jahres-AfA bleibt `Kosten / Nutzungsdauer`
+  (Halbjahresregel im ersten Jahr); der Plan endet, sobald der Restbuchwert
+  ≤ 1 ct ist, statt den Rest im letzten geplanten Jahr zu konzentrieren.
+  `DepreciationCalculator::linearPlanUntilConsumed()` kennt deshalb keine
+  feste Zeilenzahl. AV und Gebäude behalten ihre feste Nutzungsdauer bzw.
+  ihren festen Gebäudesatz mit Rest im letzten Jahr. Degressiv ist für eine
+  Nutzungseinlage nicht erreichbar (D-93: privat immer linear, API verlangt
+  ≥ 50 % Betriebsanteil), es gibt keinen degressiven Kostenverbrauch-Plan.
+  Bereits gebuchte Jahre und Eigenbelege werden nie umgeschrieben; eine
+  Nutzungsdauer-Korrektur schreibt nur die offenen Folgejahre mit der neuen
+  Jahres-AfA neu, bis 1 ct Rest stehen. Der Jahreswechsel indexiert den
+  Kostenverbrauch-Plan nach Jahr und endet bei 1 ct.
 - Nutzungsdauer 0 oder 2–99, AfA-Kennzahl und Mindestbetriebsanteil 50 %
   (EUE-052 … EUE-054).
 - Degressive AfA (DEG-001 … DEG-015): Satz 1–30 %, konstant, halbe Jahres-AfA

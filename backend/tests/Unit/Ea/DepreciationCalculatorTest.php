@@ -73,6 +73,57 @@ class DepreciationCalculatorTest extends TestCase
         ], $plan);
     }
 
+    /**
+     * #226/Option A: bei einer Nutzungseinlage zählt die Jahresanzahl nur für
+     * die Höhe der Jahres-AfA, nicht für das Planende. 240.000 ct / 3 Jahre,
+     * Julikauf: 40.000 (halbes Jahr), 80.000, 80.000 und erst in Jahr 4 der
+     * Rest von 39.999 ct bis auf 1 ct Erinnerungswert.
+     */
+    public function test_linear_plan_continues_until_costs_are_consumed(): void
+    {
+        $this->assertSame([
+            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 40000, 'book_value_cents' => 200000],
+            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 120000],
+            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 40000],
+            ['year' => 4, 'method' => 'linear', 'depreciation_cents' => 39999, 'book_value_cents' => 1],
+        ], $this->calculator->linearPlanUntilConsumed(240000, 3, 7));
+    }
+
+    /**
+     * #284: volle Jahre, deren Kosten aufgehen, erhalten weiterhin genau
+     * `usefulLifeYears` Zeilen — die letzte nur bis auf 1 ct, nicht 80.000 ct.
+     */
+    public function test_until_consumed_full_year_plan_keeps_the_memory_value(): void
+    {
+        $this->assertSame([
+            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 160000],
+            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 80000, 'book_value_cents' => 80000],
+            ['year' => 3, 'method' => 'linear', 'depreciation_cents' => 79999, 'book_value_cents' => 1],
+        ], $this->calculator->linearPlanUntilConsumed(240000, 3, 1));
+    }
+
+    /** #284: auch die letzte Zeile darf genau 1 ct AfA tragen. */
+    public function test_until_consumed_plan_can_end_with_a_one_cent_depreciation(): void
+    {
+        $this->assertSame([
+            ['year' => 1, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 2],
+            ['year' => 2, 'method' => 'linear', 'depreciation_cents' => 1, 'book_value_cents' => 1],
+        ], $this->calculator->linearPlanUntilConsumed(3, 3, 1));
+    }
+
+    /**
+     * #226: nach gebuchten Jahren läuft der offene Plan mit der neuen
+     * Jahresrate (299,12 € / 3 ≈ 9.971 ct) vom gespeicherten Rest (12.820 ct)
+     * weiter und endet bei 1 ct.
+     */
+    public function test_until_consumed_plan_continues_from_a_saved_book_value(): void
+    {
+        $this->assertSame([
+            ['year' => 5, 'method' => 'linear', 'depreciation_cents' => 9971, 'book_value_cents' => 2849],
+            ['year' => 6, 'method' => 'linear', 'depreciation_cents' => 2848, 'book_value_cents' => 1],
+        ], $this->calculator->linearPlanUntilConsumed(29912, 3, 1, 5, 12820));
+    }
+
     public function test_residual_keeps_one_cent_memory_value(): void
     {
         $this->assertSame(1, $this->calculator->residualCents(2000000, 2000000));

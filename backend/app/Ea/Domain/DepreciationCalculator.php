@@ -158,6 +158,54 @@ final class DepreciationCalculator
     }
 
     /**
+     * #226 (Option A, nur Nutzungseinlagen): lineare AfA ohne Ablaufdatum.
+     * Die Jahresrate bleibt `Kosten / Nutzungsdauer` (Halbjahresregel im ersten
+     * Jahr); dieser Betrag wird getragen, solange der Restbuchwert über 0,01 €
+     * liegt. Die letzte Zeile schreibt nur noch bis auf den Erinnerungswert ab,
+     * statt den Rest in ein festes Nutzungsjahr zu stürzen. Die Zeilenzahl ist
+     * daher nicht auf `$usefulLifeYears` begrenzt.
+     *
+     * Für einen offenen Plan nach gebuchten Jahren kann `$firstYear` (1-basiert
+     * ab Anschaffung) und `$openingBookCents` (Restbuchwert der Vorgängerzeile)
+     * übergeben werden; die Jahresrate wird dann nicht erneut halbiert.
+     *
+     * @return list<array{year: int, method: string, depreciation_cents: int, book_value_cents: int}>
+     */
+    public function linearPlanUntilConsumed(
+        int $costCents,
+        int $usefulLifeYears,
+        int $acquisitionMonth,
+        int $firstYear = 1,
+        ?int $openingBookCents = null,
+    ): array {
+        if ($usefulLifeYears <= 0 || $firstYear < 1) {
+            return [];
+        }
+
+        $book = $openingBookCents ?? $costCents;
+        $plan = [];
+
+        for ($year = $firstYear; $book > 1; $year++) {
+            $annual = $this->linearAnnualCents($costCents, $usefulLifeYears, $acquisitionMonth, $year === 1);
+            // Fail closed: eine Rate von 0 würde die Schleife nie beenden.
+            if ($annual <= 0) {
+                break;
+            }
+
+            $depreciation = min($annual, $book - 1);
+            $book -= $depreciation;
+            $plan[] = [
+                'year' => $year,
+                'method' => self::METHOD_LINEAR,
+                'depreciation_cents' => $depreciation,
+                'book_value_cents' => $book,
+            ];
+        }
+
+        return $plan;
+    }
+
+    /**
      * D-128 (#151): Gebäude werden linear mit einem festen Jahressatz
      * abgeschrieben. Der Satz ist die Vorgabe; die Zahl der Jahreszeilen
      * ergibt sich daraus (2,5 % → 40 Jahre, 1,5 % → 67 Jahre mit Rest im

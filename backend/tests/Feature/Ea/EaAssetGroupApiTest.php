@@ -6,6 +6,8 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
+use App\Models\EaAssetGroupYear;
+use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetGroupService;
@@ -86,9 +88,13 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assign($token, $groupId, $asset);
         }
 
+        // #226: die Mitgliedspläne enden bei 1 ct (2026), der Jahreswechsel
+        // erzeugt deshalb keine neuen Mitgliedszeilen mehr. Der Eigenbeleg
+        // der Gruppe entsteht weiterhin aus dem Gruppenplan.
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
-            ->assertCreated();
+            ->assertOk()
+            ->assertJsonPath('created', 0);
 
         // (240000/3 + 60000/3) × 30 % = 30000 ct im Zieljahr.
         $row = EaAssetGroup::findOrFail($groupId)->years()->where('year', 2027)->firstOrFail();
@@ -115,7 +121,8 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/assets/carry-over', ['year' => 2027])
-            ->assertCreated();
+            ->assertOk()
+            ->assertJsonPath('created', 0);
         $this->assertSame('EBG-'.$groupId.'-2027', EaAssetGroup::findOrFail($groupId)
             ->years()->where('year', 2027)->firstOrFail()->eigenbeleg_no);
 
@@ -436,6 +443,13 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame('degressive', $asset->fresh()->method);
         $this->assertSame('degressive', $asset->years()->first()->method);
 
+        $before = $asset->years()->orderBy('year')->get();
+        $rowIdsBefore = $before->map(static fn (EaAssetYear $year): int => (int) $year->id)->all();
+        $memberBelegNosBefore = $before->pluck('eigenbeleg_no')->all();
+        $group = EaAssetGroup::findOrFail($groupId);
+        $groupBelegNosBefore = $group->years()->orderBy('year')->get()
+            ->mapWithKeys(static fn (EaAssetGroupYear $year): array => [(int) $year->year => $year->eigenbeleg_no])->all();
+
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/asset-groups/{$groupId}", [
                 'name' => 'Wechsel-Privat', 'business_share' => 40,
@@ -446,11 +460,17 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(40, $fresh->effectiveBusinessShare());
         $this->assertSame('linear', $fresh->method);
 
-        // 240000 ct / 3 Jahre: 80000 ct je Jahr, Restbuchwert im letzten Jahr.
-        // 60 % Privatanteil, kaufmännisch auf ganze Cent gerundet.
+        // #226: 240000 ct / 3 Jahre, Januarkauf, 80000 ct Jahres-AfA. Der
+        // Kostenverbrauch-Plan endet 2026 bei 1 ct — hier deckt er sich
+        // rechnerisch mit dem festen Plan (kein Reststurz in ein weiteres
+        // Jahr, weil die Kosten in Jahr 3 aufgehen). 60 % Privatanteil.
         $expected = [80000, 80000, 79999];
         $privateExpected = [48000, 48000, 47999];
-        foreach ($fresh->years()->orderBy('year')->get() as $index => $year) {
+        $years = $fresh->years()->orderBy('year')->get();
+        $this->assertSame([2024, 2025, 2026], $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame([160000, 80000, 1], $years->pluck('book_value_cents')
+            ->map(static fn (mixed $cents): int => (int) $cents)->all());
+        foreach ($years as $index => $year) {
             $this->assertSame('linear', $year->method);
             $this->assertSame($expected[$index], (int) $year->depreciation_cents);
             $this->assertSame(60, (int) $year->private_use_percent);
@@ -458,6 +478,20 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assertSame($expected[$index] - $privateExpected[$index], (int) $year->business_use_cents);
             $this->assertNull($year->ea_entry_id);
         }
+
+        // Bestehende Zeilen und ihre Eigenbelegnummern bleiben unverändert.
+        // Die Gruppe war vorher betrieblich (60 %) und hatte daher noch keine
+        // eigenen Eigenbelege; sie entstehen jetzt deterministisch je Jahr.
+        $this->assertSame($rowIdsBefore, $years->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        $this->assertSame($memberBelegNosBefore, $years->pluck('eigenbeleg_no')->all());
+        $this->assertSame([], $groupBelegNosBefore);
+        $groupBelegNosAfter = EaAssetGroup::findOrFail($groupId)->years()->orderBy('year')->get()
+            ->mapWithKeys(static fn (EaAssetGroupYear $year): array => [(int) $year->year => $year->eigenbeleg_no])->all();
+        $this->assertSame([
+            2024 => sprintf('EBG-%d-2024', $groupId),
+            2025 => sprintf('EBG-%d-2025', $groupId),
+            2026 => sprintf('EBG-%d-2026', $groupId),
+        ], $groupBelegNosAfter);
 
         // Die private Gruppe dokumentiert die lineare AfA im Eigenbeleg.
         $group = EaAssetGroup::findOrFail($groupId);
@@ -481,6 +515,92 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(40, $after->effectiveBusinessShare());
         $this->assertSame('linear', $after->method);
         $this->assertSame(80000, (int) $booked->fresh()->depreciation_cents);
+    }
+
+    /**
+     * #226/#284: beim Julikauf läuft der Kostenverbrauch-Plan über die
+     * Nutzungsdauer hinaus. `writePlan()` hängt die vierte Zeile an, ohne
+     * vorhandene Zeilen, Eigenbelege oder Buchungen zu verschieben; die neue
+     * Zeile trägt denselben Gruppenanteil wie ihre Geschwister (recalculate
+     * läuft vor der Konvertierung, writePlan berechnet den Anteil selbst).
+     */
+    public function test_a_private_group_member_appends_the_consumed_plan_year_with_the_new_share(): void
+    {
+        $this->travelTo('2026-03-01 09:00:00');
+        $token = $this->tokenFor();
+        $asset = $this->createAsset($token, 'Degressiv-Juli', 100, 240000, '2024-07-15', 'degressive');
+        $groupId = $this->createGroup($token, 'Wechsel-Privat-Juli', 60);
+        $this->assign($token, $groupId, $asset);
+
+        $before = $asset->years()->orderBy('year')->get();
+        $rowIdsBefore = $before->map(static fn (EaAssetYear $year): int => (int) $year->id)->all();
+        $memberBelegNosBefore = $before->pluck('eigenbeleg_no')->all();
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/asset-groups/{$groupId}", [
+                'name' => 'Wechsel-Privat-Juli', 'business_share' => 40,
+            ])->assertOk();
+
+        $fresh = $asset->fresh();
+        $this->assertSame('nutzungseinlage', $fresh->scope);
+        $this->assertSame('linear', $fresh->method);
+
+        $years = $fresh->years()->orderBy('year')->get();
+        $this->assertSame([2024, 2025, 2026, 2027], $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame([40000, 80000, 80000, 39999], $years->pluck('depreciation_cents')
+            ->map(static fn (mixed $cents): int => (int) $cents)->all());
+        $this->assertSame([200000, 120000, 40000, 1], $years->pluck('book_value_cents')
+            ->map(static fn (mixed $cents): int => (int) $cents)->all());
+
+        $privateExpected = [24000, 48000, 48000, 23999];
+        $businessExpected = [16000, 32000, 32000, 16000];
+        foreach ($years as $index => $year) {
+            $this->assertSame('linear', $year->method);
+            $this->assertSame(60, (int) $year->private_use_percent);
+            $this->assertSame($privateExpected[$index], (int) $year->private_use_cents);
+            $this->assertSame($businessExpected[$index], (int) $year->business_use_cents);
+            $this->assertNull($year->ea_entry_id);
+        }
+
+        // Die ersten drei Zeilen bleiben dieselben Datensätze, die vierte ist
+        // neu und hat wie ihre Geschwister keinen eigenen Eigenbeleg.
+        $this->assertSame($rowIdsBefore, $years->take(3)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        $this->assertNotContains((int) $years->last()->id, $rowIdsBefore);
+        $this->assertSame($memberBelegNosBefore, $years->take(3)->pluck('eigenbeleg_no')->all());
+        $this->assertNull($years->last()->eigenbeleg_no);
+    }
+
+    /**
+     * D-93/#226: bleibt die Gruppe betrieblich, wird der degressive Plan
+     * nicht umgestellt — auch nicht auf den Kostenverbrauch-Plan.
+     */
+    public function test_a_degressive_member_stays_degressive_when_the_group_remains_business(): void
+    {
+        $this->travelTo('2026-03-01 09:00:00');
+        $token = $this->tokenFor();
+        $asset = $this->createAsset($token, 'Degressiv-Betrieb', 100, 240000, '2024-01-15', 'degressive');
+        $groupId = $this->createGroup($token, 'Wechsel-Betrieb', 60);
+        $this->assign($token, $groupId, $asset);
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/asset-groups/{$groupId}", [
+                'name' => 'Wechsel-Betrieb', 'business_share' => 55,
+            ])->assertOk();
+
+        $fresh = $asset->fresh();
+        $this->assertSame('business', $fresh->scope);
+        $this->assertSame(55, $fresh->effectiveBusinessShare());
+        $this->assertSame('degressive', $fresh->method);
+
+        $years = $fresh->years()->orderBy('year')->get();
+        $this->assertSame([2024, 2025, 2026], $years->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame([72000, 50400, 117599], $years->pluck('depreciation_cents')
+            ->map(static fn (mixed $cents): int => (int) $cents)->all());
+        foreach ($years as $year) {
+            $this->assertSame('degressive', $year->method);
+            $this->assertSame(45, (int) $year->private_use_percent);
+        }
+        $this->assertSame(1, (int) $years->last()->book_value_cents);
     }
 
     public function test_a_booked_member_prevents_both_share_and_scope_changes(): void

@@ -298,10 +298,13 @@ gespeicherten Pfad lesbar. Die API liefert nur
 
 Der Jahreswechsel wird über einen idempotenten Carry-over erledigt: für ein
 Zieljahr erhält jedes aktive Anlagegut, das noch keine Zeile hat, eine neue
-`ea_asset_years`-Zeile mit dem Restbuchwert und den aus ihm berechneten
-ganzzahligen AfA-Beträgen des Vorjahres; `carry_over_from_year` hält die
-Herkunft. Bereits vorhandene Zeilen und gebuchte Jahre werden nie verändert,
-veräußerte Güter übersprungen. Alle Beträge bleiben ganze Cent.
+`ea_asset_years`-Zeile mit dem Restbuchwert und dem ganzzahligen AfA-Betrag
+des nächsten Planjahrs; `carry_over_from_year` hält die Herkunft. Bei AV
+folgt die Zeile dem festen Nutzungsdauer-Plan, bei einer Nutzungseinlage
+(#226) dem bis zum Kostenverbrauch laufenden Plan, indexiert nach
+`Jahr − Anschaffungsjahr`, mit Ende bei 1 ct Rest. Bereits vorhandene Zeilen
+und gebuchte Jahre werden nie verändert, veräußerte Güter übersprungen.
+Alle Beträge bleiben ganze Cent.
 
 **Backfill.** Bestehende Anlagegüter haben ausnahmslos `business_share >= 50`
 (alte Validierung) und erhalten `scope = business`; ihre vorhandenen

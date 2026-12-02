@@ -88,6 +88,14 @@ final class EaAssetCreationService
             || (bool) $asset->is_nutzungseinlage
             || $asset->effectiveBusinessShare() < 50;
 
+        $purchaseYear = (int) $asset->purchase_date->format('Y');
+        // #226: bereits vorhandene Zeilen (gebuchte Jahre, Eigenbelege) sind
+        // final. Der offene Plan schließt an die letzte vorhandene Zeile an,
+        // statt sie umzuschreiben oder eine zweite Zeile gleiche Jahres zu
+        // erzeugen.
+        $preserved = $asset->years()->orderBy('year')->get()->keyBy('year');
+        $lastPreserved = $preserved->sortBy('year')->last();
+
         // D-128: Gebäude werden linear mit ihrem festen Jahressatz abgeschrieben;
         // der gespeicherte Satz ist die einzige Rechengrundlage.
         if ($asset->asset_kind === EaAsset::KIND_BUILDING) {
@@ -96,24 +104,40 @@ final class EaAssetCreationService
                 (int) $asset->building_rate_per_10000,
                 $month,
             );
+        } elseif ($istNutzungseinlage) {
+            // #226/Option A: nur Nutzungseinlagen laufen bis zum Kostenverbrauch.
+            // Der Jahresbetrag bleibt Kosten / Nutzungsdauer; nach gebuchten
+            // Jahren wird der vorhandene Restbuchwert mit dem neuen Betrag
+            // weiter abgeschrieben, bis nur noch 1 Cent steht.
+            $plan = $calculator->linearPlanUntilConsumed(
+                (int) $asset->cost_cents,
+                (int) $asset->useful_life_years,
+                $month,
+                $lastPreserved === null ? 1 : (int) $lastPreserved->year - $purchaseYear + 2,
+                $lastPreserved === null ? null : (int) $lastPreserved->book_value_cents,
+            );
         } else {
-            $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE && ! $istNutzungseinlage
+            $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
                 ? $calculator->degressivePlan((int) $asset->cost_cents, (int) $asset->useful_life_years, (int) $asset->degressive_rate, $month, $switchYear)
                 : $calculator->linearPlan((int) $asset->cost_cents, (int) $asset->useful_life_years, $month);
         }
 
-        $purchaseYear = (int) $asset->purchase_date->format('Y');
         // D-89: der Gruppenanteil gilt für alle Berechnungen; der eigene
         // Anteil des Guts bleibt unverändert als Information erhalten.
         $privatePercent = 100 - $asset->effectiveBusinessShare();
 
         foreach ($plan as $row) {
+            $year = $purchaseYear + $row['year'] - 1;
+            if ($preserved->has($year)) {
+                continue;
+            }
+
             $privateCents = Share::apply($row['depreciation_cents'], $privatePercent);
 
             $yearRow = EaAssetYear::create([
                 'brand' => $asset->brand,
                 'ea_asset_id' => $asset->id,
-                'year' => $purchaseYear + $row['year'] - 1,
+                'year' => $year,
                 'scope' => $asset->scope,
                 'method' => $row['method'],
                 'depreciation_cents' => $row['depreciation_cents'],
@@ -174,6 +198,11 @@ final class EaAssetCreationService
      * Zeilen mit `ea_entry_id` bleiben final; Eigenbelegnummer und
      * Erstellungszeitpunkt bleiben stabil.
      *
+     * #226: als Nutzungseinlage folgt der Plan dem Kostenverbrauch. Die
+     * vorhandenen offenen Zeilen werden auf diesen Plan umgestellt; die
+     * zusätzlichen Zeilen jenseits der Nutzungsdauer schreibt `writePlan()`
+     * an (überspringt vorhandene Jahre, Eigenbelege bleiben unangetastet).
+     *
      * @return int Anzahl der auf lineare AfA umgestellten Planzeilen
      */
     public function convertUnbookedPlanToLinear(EaAsset $asset): int
@@ -186,11 +215,13 @@ final class EaAssetCreationService
             return 0;
         }
 
-        $plan = (new DepreciationCalculator(new RuleValues))->linearPlan(
-            (int) $asset->cost_cents,
-            (int) $asset->useful_life_years,
-            (int) $asset->purchase_date->format('n'),
-        );
+        $calculator = new DepreciationCalculator(new RuleValues);
+        $cost = (int) $asset->cost_cents;
+        $life = (int) $asset->useful_life_years;
+        $month = (int) $asset->purchase_date->format('n');
+        // Der Guard oben lässt nur Nutzungseinlagen durch; der feste Plan gilt
+        // hier nie, weil D-93 sie nicht degressiv führt.
+        $plan = $calculator->linearPlanUntilConsumed($cost, $life, $month);
 
         $purchaseYear = (int) $asset->purchase_date->format('Y');
         $planByYear = [];
@@ -236,6 +267,12 @@ final class EaAssetCreationService
             $year->forceFill($fields)->save();
             $updated++;
         }
+
+        // #226: der Kostenverbrauch-Plan reicht ggf. über die Nutzungsdauer
+        // hinaus. Die fehlenden Folgejahre entstehen über denselben
+        // Schreibpfad wie beim Anlegen — vorhandene Zeilen (inklusive
+        // Eigenbelege und Buchungen) werden dabei übersprungen.
+        $this->writePlan($asset->refresh(), $calculator, $month);
 
         // Die Anzeige folgt dem Plan: ein privates Gut ist nie degressiv.
         $asset->forceFill(['method' => DepreciationCalculator::METHOD_LINEAR])->save();

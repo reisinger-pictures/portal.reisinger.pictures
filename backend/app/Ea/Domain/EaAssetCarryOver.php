@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Ea\Domain;
 
-use App\Ea\Parity\Money;
 use App\Ea\Parity\RuleValues;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
@@ -136,8 +135,17 @@ final class EaAssetCarryOver
             ];
         }
 
+        // #226/Option A: Nutzungseinlagen werden bis zum Kostenverbrauch
+        // fortgeschrieben. Der Plan wird nach Jahr indexiert (nicht nach
+        // fester Zeilenzahl); mit Erreichen von 1 ct gibt es keine Zeile mehr.
+        $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
+            || (bool) $asset->is_nutzungseinlage
+            || $asset->effectiveBusinessShare() < 50;
+
         if ($kind === EaAsset::KIND_BUILDING) {
             $plan = $this->calculator->buildingPlan($cost, (int) $asset->building_rate_per_10000, $month);
+        } elseif ($istNutzungseinlage) {
+            $plan = $this->calculator->linearPlanUntilConsumed($cost, $life, $month);
         } else {
             $plan = $asset->method === DepreciationCalculator::METHOD_DEGRESSIVE
                 ? $this->calculator->degressivePlan($cost, $life, (int) $asset->degressive_rate, $month)
@@ -146,75 +154,10 @@ final class EaAssetCarryOver
 
         $row = $plan[$targetYear - $purchaseYear] ?? null;
 
-        if ($row === null && $kind === EaAsset::KIND_MOVABLE && $this->isPrivate($asset)) {
-            return $this->privateContinuationRow($asset, $targetYear);
-        }
-
         return $row === null ? null : [
             'method' => $row['method'],
             'depreciation_cents' => (int) $row['depreciation_cents'],
             'book_value_cents' => (int) $row['book_value_cents'],
         ];
-    }
-
-    /**
-     * EUE-055: das private Verzeichnis schreibt linear über die Nutzungsdauer
-     * hinaus fort, solange das Gut betrieblich genutzt wird (der Carry-over
-     * überspringt veräußerte Güter). Die jährliche fiktive AfA bleibt
-     * `(1 / Nutzungsdauer) × Betriebsanteil × Anschaffungswert` in ganzen Cent;
-     * die kumulierten Eigenbelege dürfen den initialen Anschaffungswert nicht
-     * überschreiten. Ein Jahr, das die Grenze überschreiten würde, wird nicht
-     * angelegt — es gibt bewusst keine gekürzte Restbuchung.
-     *
-     * @return array{method: string, depreciation_cents: int, book_value_cents: int}|null
-     */
-    private function privateContinuationRow(EaAsset $asset, int $targetYear): ?array
-    {
-        $purchaseYear = (int) $asset->purchase_date->format('Y');
-
-        if ($targetYear <= $purchaseYear) {
-            return null;
-        }
-
-        $cost = (int) $asset->cost_cents;
-        $life = (int) $asset->useful_life_years;
-        $businessPercent = $asset->effectiveBusinessShare();
-
-        if ($cost <= 0 || $life <= 0 || $businessPercent <= 0) {
-            return null;
-        }
-
-        $theoretical = Money::divideCents($cost, $life);
-        $annualEigenbeleg = Share::apply($theoretical, $businessPercent);
-
-        if ($annualEigenbeleg <= 0) {
-            return null;
-        }
-
-        $priorYears = $asset->years()->where('year', '<', $targetYear);
-        $cumulative = (int) (clone $priorYears)->sum('eigenbeleg_cents');
-
-        if ($cumulative + $annualEigenbeleg > $cost) {
-            return null;
-        }
-
-        // Der Plan ist aufgebraucht; der Restbuchwert bleibt gemäß EUE-050
-        // auf dem Mindestwert und steigt nicht wieder an.
-        // years() sortiert aufsteigend; orderByDesc() würde nur anhängen und
-        // value() das früheste Jahr liefern — daher zuerst reorder().
-        $lastBookValue = (int) ((clone $priorYears)->reorder()->orderByDesc('year')->value('book_value_cents') ?? $cost);
-
-        return [
-            'method' => DepreciationCalculator::METHOD_LINEAR,
-            'depreciation_cents' => $theoretical,
-            'book_value_cents' => $this->calculator->residualCents($lastBookValue, $theoretical),
-        ];
-    }
-
-    private function isPrivate(EaAsset $asset): bool
-    {
-        $scope = $asset->scope ?? ((int) $asset->business_share < 50 ? 'nutzungseinlage' : 'business');
-
-        return $scope === 'nutzungseinlage';
     }
 }

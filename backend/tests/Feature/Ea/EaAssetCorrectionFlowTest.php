@@ -8,6 +8,7 @@ use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
+use App\Services\Ea\EaAssetEigenbelegService;
 
 /**
  * #82–#85: das private Verzeichnis bucht keine Entnahme, 0 % ist ein
@@ -135,6 +136,76 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'subject_type' => 'ea_asset',
             'subject_id' => $asset->id,
         ]);
+    }
+
+    /**
+     * #226/#284: Repro aus #217 — Kauf 2022, 299,12 €, Nutzungsdauer 7 → 3.
+     * Die bereits dokumentierten Jahre 2022–2025 bleiben unverändert; die
+     * offenen Folgejahre folgen der neuen Jahres-AfA (29912 / 3 = 9971 ct)
+     * und laufen weiter, bis nur noch 1 ct Rest steht. 2026 behält daher eine
+     * AfA-Zeile, obwohl die alte 7-Jahres-Logik sie gelöscht hätte.
+     */
+    public function test_changing_useful_life_keeps_unconsumed_future_year_rows(): void
+    {
+        $asset = $this->createAsset([
+            'name' => 'Repro 226',
+            'invoice_no' => 'CORR-226-1',
+            'purchase_date' => '2022-01-15',
+            'cost_cents' => 29912,
+            'useful_life_years' => 7,
+            'business_share' => 0,
+        ]);
+
+        $original = $asset->years()->orderBy('year')->get();
+        $this->assertSame(
+            [2022, 2023, 2024, 2025, 2026, 2027, 2028],
+            $original->pluck('year')->all(),
+        );
+        $this->assertSame(
+            [4273, 4273, 4273, 4273, 4273, 4273, 4273],
+            $original->pluck('depreciation_cents')->map(static fn (mixed $cents): int => (int) $cents)->all(),
+        );
+
+        // Im privaten Verzeichnis sind 2022–2025 bereits dokumentiert; diese
+        // Jahre sind gebucht und dürfen nicht umgeschrieben werden.
+        $eigenbelegService = app(EaAssetEigenbelegService::class);
+        foreach ($original->whereIn('year', [2022, 2023, 2024, 2025]) as $row) {
+            $eigenbelegService->createForYear($asset, $row);
+        }
+        $bookedBefore = $asset->years()->whereIn('year', [2022, 2023, 2024, 2025])
+            ->orderBy('year')->get()->toArray();
+
+        $response = $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'Repro 226',
+                'invoice_no' => 'CORR-226-1',
+                'purchase_date' => '2022-01-15',
+                'cost_cents' => 29912,
+                'useful_life_years' => 3,
+                'business_share' => 0,
+            ]),
+        );
+
+        $response->assertOk()->assertJsonPath('asset.useful_life_years', 3);
+
+        $bookedAfter = $asset->years()->whereIn('year', [2022, 2023, 2024, 2025])
+            ->orderBy('year')->get()->toArray();
+        $this->assertSame($bookedBefore, $bookedAfter);
+
+        $row2026 = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
+            ->where('year', 2026)->firstOrFail();
+        $this->assertSame(9971, (int) $row2026->depreciation_cents);
+        $this->assertSame(2849, (int) $row2026->book_value_cents);
+        $this->assertNotNull($row2026->eigenbeleg_created_at);
+
+        $row2027 = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
+            ->where('year', 2027)->firstOrFail();
+        $this->assertSame(2848, (int) $row2027->depreciation_cents);
+        $this->assertSame(1, (int) $row2027->book_value_cents);
+
+        $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)
+            ->where('year', 2028)->count());
     }
 
     public function test_updating_an_asset_with_a_booked_year_is_refused_and_changes_nothing(): void

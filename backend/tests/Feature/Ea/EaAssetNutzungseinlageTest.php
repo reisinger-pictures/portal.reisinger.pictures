@@ -230,12 +230,15 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
         $this->assertSame('nutzungseinlage', $private->scope);
         $this->assertSame('business', $business->scope);
 
-        // 240000 ct / 3 Jahre, Anschaffung in der zweiten Jahreshälfte:
-        // Halbjahresregel im ersten Jahr, Restabschreibung im letzten Jahr.
-        $linear = [40000, 80000, 119999];
+        // 240000 ct / 3 Jahre, Julikauf: Halbjahresregel im ersten Jahr. Die
+        // Nutzungseinlage läuft bis zum Kostenverbrauch (#226): Jahr 3 trägt
+        // die volle Rate statt des Reststurzes, Jahr 4 schreibt 39999 ct ab.
+        // Das Betriebsgut behält seinen festen 3-Jahres-Plan mit Rest im
+        // letzten Jahr.
+        $linear = [40000, 80000, 80000, 39999];
         $degressive = [36000, 61200, 142799];
 
-        foreach ([0, 1, 2] as $index) {
+        foreach ($linear as $index => $expected) {
             $year = 2026 + $index;
 
             $privateYear = EaAssetYear::forCurrentBrand()
@@ -243,21 +246,55 @@ class EaAssetNutzungseinlageTest extends EaBookkeepingTestCase
                 ->where('year', $year)
                 ->firstOrFail();
             $this->assertSame('linear', $privateYear->method);
-            $this->assertSame($linear[$index], (int) $privateYear->depreciation_cents);
+            $this->assertSame($expected, (int) $privateYear->depreciation_cents);
             // Der Eigenbeleg dokumentiert die lineare AfA des Jahres.
-            $this->assertSame($linear[$index], (int) $privateYear->theoretical_depreciation_cents);
+            $this->assertSame($expected, (int) $privateYear->theoretical_depreciation_cents);
             $this->assertSame(30, (int) $privateYear->usage_percent);
-            $this->assertSame(Share::apply($linear[$index], 30), (int) $privateYear->eigenbeleg_cents);
+            $this->assertSame(Share::apply($expected, 30), (int) $privateYear->eigenbeleg_cents);
             $this->assertSame(sprintf('EB-%d-001', $year), $privateYear->eigenbeleg_no);
+        }
+        $this->assertSame(1, (int) EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $private->id)->where('year', 2029)->firstOrFail()->book_value_cents);
+        $this->assertSame(0, EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $private->id)->where('year', 2030)->count());
+
+        foreach ($degressive as $index => $expected) {
+            $year = 2026 + $index;
 
             $businessYear = EaAssetYear::forCurrentBrand()
                 ->where('ea_asset_id', $business->id)
                 ->where('year', $year)
                 ->firstOrFail();
             $this->assertSame('degressive', $businessYear->method);
-            $this->assertSame($degressive[$index], (int) $businessYear->depreciation_cents);
+            $this->assertSame($expected, (int) $businessYear->depreciation_cents);
             $this->assertNull($businessYear->eigenbeleg_no);
         }
+    }
+
+    /**
+     * #226/Option A: dasselbe Gut mit Julikauf — die Nutzungseinlage läuft
+     * über die Nutzungsdauer hinaus bis 1 ct, das Betriebsgut behält genau
+     * `usefulLifeYears` Zeilen mit dem Rest im letzten Jahr.
+     */
+    public function test_only_the_nutzungseinlage_runs_past_the_useful_life(): void
+    {
+        $this->tokenFor();
+        $business = $this->createAsset('AV-Gut', 'linear', false, 100, '2026-07-15');
+        $private = $this->createAsset('Einlage-Gut', 'linear', true, 0, '2026-07-15');
+
+        $businessYears = $business->years()->orderBy('year')->get()
+            ->pluck('depreciation_cents')->map(static fn (mixed $cents): int => (int) $cents)->all();
+        $privateYears = $private->years()->orderBy('year')->get()
+            ->pluck('depreciation_cents')->map(static fn (mixed $cents): int => (int) $cents)->all();
+
+        $this->assertSame([40000, 80000, 119999], $businessYears);
+        $this->assertSame([200000, 120000, 1], $business->years()->orderBy('year')->get()
+            ->pluck('book_value_cents')->map(static fn (mixed $cents): int => (int) $cents)->all());
+        // 240000/3/7: Halbjahr 40000, dann 80000, 80000 und der Rest 39999.
+        $this->assertSame([40000, 80000, 80000, 39999], $privateYears);
+        $this->assertSame([2026, 2027, 2028, 2029], $private->years()->orderBy('year')->get()
+            ->pluck('year')->map(static fn (mixed $year): int => (int) $year)->all());
+        $this->assertSame(1, (int) $private->years()->reorder()->orderByDesc('year')->first()->book_value_cents);
     }
 
     /**

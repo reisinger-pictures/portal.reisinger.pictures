@@ -219,17 +219,30 @@ class EaAssetController extends Controller
             // wird über Belegnummer und Positionsschlüssel gefunden. Nach dem
             // Speichern einer neuen Belegnummer wäre die alte Buchung nicht
             // mehr auffindbar und bliebe als zweite Einnahme stehen.
-            $this->groupService->removeIndividualBookkeeping($asset);
+            $warNutzungseinlage = $asset->scope === 'nutzungseinlage'
+                || (bool) $asset->is_nutzungseinlage
+                || $asset->effectiveBusinessShare() < 50;
+
+            $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage);
 
             $asset->fill($data)->save();
 
+            $istNutzungseinlage = $asset->scope === 'nutzungseinlage'
+                || (bool) $asset->is_nutzungseinlage
+                || $asset->effectiveBusinessShare() < 50;
+
             // Gebuchte Zeilen gibt es hier nicht (fail closed oben); trotzdem
             // werden nur offene Zeilen entfernt, damit kein Buchungsbezug
-            // verloren gehen kann.
-            $asset->years()
+            // verloren gehen kann. #226: bei einer Nutzungseinlage bleibt die
+            // Vergangenheit stehen; erst ab dem laufenden Buchungsjahr wird
+            // der Plan mit der geänderten Jahres-AfA neu geschrieben.
+            $openYears = $asset->years()
                 ->whereNull('ea_entry_id')
-                ->where('status', '!=', 'booked')
-                ->delete();
+                ->where('status', '!=', 'booked');
+            if ($istNutzungseinlage) {
+                $openYears->where('year', '>=', EaYear::currentOrLast());
+            }
+            $openYears->delete();
 
             $this->creationService->writePlan($asset, $calculator, $month);
 
