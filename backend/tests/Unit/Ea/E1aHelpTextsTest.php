@@ -48,6 +48,9 @@ class E1aHelpTextsTest extends TestCase
         $this->assertStringContainsString('1.200 € im Jahr', $large['hilfetext']);
         $this->assertStringContainsString('12.816 € betragen (ändert sich jedes Jahr', $large['hilfetext']);
         $this->assertStringContainsString('Vermietung und Verpachtung', $large['hilfetext']);
+        // #256: die Zuordnung über das Formularfeld E1A E40 muss sichtbar sein.
+        $this->assertStringContainsString('E40', $small['hilfetext']);
+        $this->assertStringContainsString('E40', $large['hilfetext']);
 
         foreach (E1aHelpTexts::all() as $row) {
             $this->assertStringNotContainsString('Vermöglich', $row['hilfetext']);

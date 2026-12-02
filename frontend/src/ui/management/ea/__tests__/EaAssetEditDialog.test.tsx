@@ -332,17 +332,33 @@ describe('EaAssetEditDialog (#84)', () => {
     });
 
     // #240: 2026-04-31 ist kein Kalendertag, nur ein formal passendes Muster.
-    it('lehnt ein unmögliches Kalenderdatum ab (#240)', async () => {
-        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+    // Der gespeicherte Wert kommt aus dem Bestand; ein `<input type="date">`
+    // würde den unmöglichen Tag beim Tippen selbst schon verwerfen.
+    it.each(['2026-02-31', '2026-04-31', '2026-00-00'])(
+        'lehnt das unmögliche Bestandsdatum %s ab (#240)',
+        async (purchaseDate) => {
+            const user = userEvent.setup();
+            renderWithProviders(
+                <EaAssetEditDialog asset={asset({purchase_date: purchaseDate})} onClose={vi.fn()} onSaved={vi.fn()}/>,
+            );
+
+            const dialog = screen.getByTestId('ea-asset-edit-dialog');
+            await user.type(within(dialog).getByLabelText('Bezeichnung'), 'x');
+
+            expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
+        },
+    );
+
+    it('lässt ein echtes Kalenderdatum speicherbar (#240)', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(
+            <EaAssetEditDialog asset={asset({purchase_date: '2026-02-28'})} onClose={vi.fn()} onSaved={vi.fn()}/>,
+        );
 
         const dialog = screen.getByTestId('ea-asset-edit-dialog');
-        const date = within(dialog).getByLabelText('Anschaffungsdatum');
-        fireEvent.change(date, {target: {value: '2026-04-31'}});
-        fireEvent.blur(date);
+        await user.type(within(dialog).getByLabelText('Bezeichnung'), 'x');
 
-        expect(await within(dialog).findByText('Bitte ein gültiges Anschaffungsdatum wählen')).toBeVisible();
-        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeDisabled();
-        expect(updateEaAsset).not.toHaveBeenCalled();
+        expect(within(dialog).getByTestId('ea-asset-edit-save')).toBeEnabled();
     });
 
     // #157: die Ecke und die Fußzeile boten zwei gleichwertig beschriftete

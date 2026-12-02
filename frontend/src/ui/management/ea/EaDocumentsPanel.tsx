@@ -202,7 +202,7 @@ const allocationView = (document: EaDocument): {
     const linked = document.linked_total_cents ?? 0;
     const totalCents = document.total_cents !== null
         ? document.total_cents
-        : linked > 0 ? linked : null;
+        : linked !== 0 ? linked : null;
 
     return {
         totalCents,

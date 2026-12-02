@@ -178,7 +178,7 @@ function AssetActions({
         <div className="flex flex-col items-stretch gap-1" data-testid="ea-asset-actions">
             <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
             {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
+                <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
                     onClick={() => onBook(plan)}>
@@ -186,21 +186,21 @@ function AssetActions({
                 </button>
             )}
             {istNutzungseinlage && plan && !(plan.eigenbeleg_no != null || plan.eigenbeleg_created_at != null) && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
+                <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                     disabled={busy}
                     aria-describedby={disabledDescription}
                     onClick={() => onCreateEigenbeleg(plan)}>
                     <Trans>Eigenbeleg erzeugen</Trans>
                 </button>
             )}
-            <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
+            <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
                 aria-describedby={disabledDescription}
                 onClick={onEdit}>
                 <Trans>Bearbeiten</Trans>
             </button>
-            <button type="button" className="btn btn-outline btn-xs text-error-strong whitespace-normal min-h-11 md:min-h-0"
+            <button type="button" className="btn btn-outline btn-xs text-error-strong whitespace-normal h-auto min-h-11 md:min-h-0"
                 disabled={booked || busy}
                 title={bookedTitle}
                 aria-describedby={disabledDescription}
@@ -220,14 +220,14 @@ function AssetActions({
                         <span id={reasonHintId} className="text-xs opacity-70" data-testid="ea-asset-switch-reason-hint">
                             {reasonHint}
                         </span>
-                        <button type="button" className="btn btn-primary btn-xs whitespace-normal min-h-11 md:min-h-0"
+                        <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                             disabled={busy || reason.trim().length < 5}
                             onClick={onConfirmSwitch}>
                             <Trans>Bestätigen</Trans>
                         </button>
                     </div>
                 ) : (
-                    <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
+                    <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                         disabled={busy}
                         onClick={onStartSwitch}>
                         <Trans>Zu linear wechseln</Trans>
@@ -511,7 +511,7 @@ function AssetDocuments({
                             );
                         })}
                     </select>
-                    <button type="button" className="btn btn-outline btn-xs whitespace-normal min-h-11 md:min-h-0"
+                    <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                         disabled={busy || selection === ''}
                         onClick={onAttach}>
                         <Trans>Beleg anhängen</Trans>

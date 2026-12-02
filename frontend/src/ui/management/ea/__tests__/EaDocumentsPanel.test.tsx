@@ -629,6 +629,20 @@ describe('EaDocumentsPanel Aufteilung (#260)', () => {
         expect(row).not.toHaveTextContent('aus Buchung');
     });
 
+    it('zeigt auch einen negativen Buchungsbetrag (Korrektur) als Belegbetrag', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(
+            swrResult<ReturnType<typeof useEaDocuments>>({
+                documents: [{...unsignedDocument, linked_total_cents: -7000}],
+            }),
+        );
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByTestId('ea-document-row-42');
+        expect(row).toHaveTextContent('Beleg -70,00 € (aus Buchung) · verteilt 0,00 € · offen -70,00 €');
+        expect(row).not.toHaveTextContent('nicht zugeordnet');
+    });
+
     it('kennzeichnet einen Beleg ohne Betrag als "nicht zugeordnet"', () => {
         vi.mocked(useEaDocuments).mockReturnValue(
             swrResult<ReturnType<typeof useEaDocuments>>({

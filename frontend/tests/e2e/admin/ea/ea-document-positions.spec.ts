@@ -234,8 +234,10 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         const main = await openBelege(page);
         await expect(documentRow(main, docA.id)).toBeVisible();
         await expect(documentRow(main, docB.id)).toBeVisible();
-        // #102: the overview carries the compact split state, not the form.
-        await expect(documentRow(main, docA.id)).toContainText(/Beleg .* verteilt .* offen /);
+        // #102/#260: before anything is known about the amount the row says so
+        // instead of offering a meaningless "verteilt 0,00 €"; the compact
+        // split state appears once a total exists.
+        await expect(documentRow(main, docA.id)).toContainText('Beleg — · nicht zugeordnet');
 
         // (1) SPLIT: one receipt → two independently booked assets.
         const objective = `Objektiv-${suffix}`;
@@ -255,6 +257,7 @@ test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
         await expect(cellA).toContainText(/verteilt:\s*3\.000,00/);
         await expect(cellA).toContainText(/offen:\s*0,00/);
         await closePositions(main);
+        await expect(documentRow(main, docA.id)).toContainText(/Beleg 3\.000,00/);
         await expect(documentRow(main, docA.id)).toContainText(/verteilt 3\.000,00/);
         await expect(documentRow(main, docA.id)).toContainText(/offen 0,00/);
 

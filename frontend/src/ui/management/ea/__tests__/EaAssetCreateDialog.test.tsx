@@ -529,21 +529,45 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(createEaAsset).not.toHaveBeenCalled();
     });
 
-    // #240: die reine Formprüfung ließ 2026-02-31 durch; der Kalendertag wird
-    // jetzt geprüft, damit kein unmögliches Anschaffungsdatum den AfA-Monat steuert.
-    it('lehnt ein unmögliches Kalenderdatum ab (#240)', async () => {
+    // #240: die reine Formprüfung ließ 2026-02-31 durch. Der Kalendertag wird
+    // jetzt geprüft; der Entwurf kommt aus dem Prefill, weil ein
+    // `<input type="date">` einen unmöglichen Tag selbst schon verwirft.
+    const completePrefill = (purchaseDate: string) => ({
+        name: 'Kamera',
+        invoice_no: 'RE-240',
+        supplier: 'Lieferant',
+        purchase_date: purchaseDate,
+        cost_cents: 100000,
+        useful_life_years: 3,
+        business_share: 100,
+        category: 'Kamera',
+        method: 'linear' as const,
+    });
+
+    it.each(['2026-02-31', '2026-04-31', '2026-00-00'])(
+        'lehnt das unmögliche Anschaffungsdatum %s ab (#240)',
+        async (purchaseDate) => {
+            const user = userEvent.setup();
+            renderDialog({prefill: completePrefill(purchaseDate)});
+
+            const dialog = screen.getByTestId('ea-asset-create-dialog');
+            // Ein Tippen im Formular stößt die Validierung des gesamten
+            // Entwurfs an; das Datum selbst kommt aus dem Prefill-Entwurf.
+            await user.type(within(dialog).getByLabelText('Bezeichnung'), 'x');
+
+            expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeDisabled();
+            expect(createEaAsset).not.toHaveBeenCalled();
+        },
+    );
+
+    it('accepts a real calendar date from the prefill (#240)', async () => {
         const user = userEvent.setup();
-        renderDialog();
+        renderDialog({prefill: completePrefill('2026-02-28')});
 
         const dialog = screen.getByTestId('ea-asset-create-dialog');
-        const date = within(dialog).getByLabelText('Anschaffungsdatum');
-        await fillIdentity(user);
-        fireEvent.change(date, {target: {value: '2026-02-31'}});
-        fireEvent.blur(date);
+        await user.type(within(dialog).getByLabelText('Bezeichnung'), 'x');
 
-        expect(await within(dialog).findByText('Bitte ein gültiges Anschaffungsdatum wählen')).toBeVisible();
-        expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeDisabled();
-        expect(createEaAsset).not.toHaveBeenCalled();
+        expect(within(dialog).getByRole('button', {name: 'Linear anlegen'})).toBeEnabled();
     });
 
     // D-128 (#151): Grund und Boden ist ein ausdrücklicher Sonderfall — keine
