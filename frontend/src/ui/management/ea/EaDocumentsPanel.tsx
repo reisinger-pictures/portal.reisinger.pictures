@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
+import { formatLocaleDate } from '../../../logic/utils';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { emptyOcrAnalysis } from './ocrAnalysis';
@@ -91,19 +92,42 @@ interface SignedCellProps {
 
 function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellProps) {
     const signedInputId = `ea-signed-upload-${document.id}`;
+    const current = uploaded ?? document;
+    const receiptNo = current.receipt_no;
+    const signedOn = current.signed_at === null ? '' : formatLocaleDate(new Date(current.signed_at));
+    const documentLabel = receiptNo !== null && receiptNo !== '' ? receiptNo : current.original_name;
 
-    if (hasSignedVersion(uploaded ?? document)) {
+    if (hasSignedVersion(current)) {
         return (
-            <a className="btn btn-ghost btn-xs" href={eaDocumentSignedDownloadUrl(document.id)}
-               aria-label={t`Signiertes PDF herunterladen`}>
-                <span className="iconify mdi--open-in-new" aria-hidden="true"/>
-                <Trans>Signiertes PDF herunterladen</Trans>
-            </a>
+            <div className="flex flex-col gap-1">
+                <a className="btn btn-ghost btn-xs" href={eaDocumentSignedDownloadUrl(document.id)}
+                   aria-label={t`Signiertes PDF herunterladen`}>
+                    <span className="iconify mdi--open-in-new" aria-hidden="true"/>
+                    <Trans>Signiertes PDF herunterladen</Trans>
+                </a>
+                {/* #282: the content check is visible, not only a colour icon. */}
+                <span className="text-xs font-semibold" data-testid={`ea-signed-content-check-${document.id}`}>
+                    <Trans>Inhaltsprüfung erfolgreich: Die signierte Fassung entspricht dem aus dem Portal heruntergeladenen Original.</Trans>
+                </span>
+                <span className="text-xs opacity-70">
+                    <Trans>Beleg {documentLabel}</Trans>
+                </span>
+                {signedOn !== '' && (
+                    <span className="text-xs opacity-70">
+                        <Trans>Geprüft am {signedOn}</Trans>
+                    </span>
+                )}
+                <span className="text-xs opacity-70">
+                    <Trans>Keine qualifizierte elektronische Signatur; gerenderter Inhalt und Vertrauenskette werden nicht geprüft.</Trans>
+                </span>
+            </div>
         );
     }
 
     if (document.status !== 'unsigned') {
-        return <span className="opacity-70">—</span>;
+        // #275: only a correction PDF has a signature step; a receipt that was
+        // merely uploaded is not "unchecked".
+        return <span className="text-xs opacity-70"><Trans>nicht erforderlich</Trans></span>;
     }
 
     return (
@@ -126,6 +150,10 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
                    className="btn btn-outline btn-xs cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                 <Trans>Signiertes PDF auswählen</Trans>
             </label>
+            {/* #279: the rules are visible before the first upload attempt. */}
+            <span className="text-xs opacity-70 mt-1">
+                <Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.</Trans>
+            </span>
             {busy && (
                 <span className="text-xs opacity-70"><Trans>Inhaltsprüfung läuft …</Trans></span>
             )}
@@ -141,6 +169,9 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
 
 /** #59: the API accepts 0–100 in 5-% steps, just like the group editor. #235: numeric ascending is a factual order. */
 const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
+
+/** #279: the server refuses anything above 10 MB; check it before sending. */
+const SIGNED_MAX_BYTES = 10 * 1024 * 1024;
 
 /** A 422 carries the server's German reason on `error`; keep it if present. */
 const readServerError = (cause: unknown, fallback: string): string => {
@@ -815,6 +846,18 @@ export default function EaDocumentsPanel({
 
     const uploadSigned = async (id: number, fileToUpload: File) => {
         if (signedBusyId !== null) return;
+
+        if (fileToUpload.size > SIGNED_MAX_BYTES) {
+            setSignedErrors((previous) => ({
+                ...previous,
+                [id]: {
+                    error: t`Die Datei ist größer als 10 MB.`,
+                    action: t`Signieren Sie die heruntergeladene Originaldatei erneut und laden Sie eine Fassung mit höchstens 10 MB hoch.`,
+                },
+            }));
+            return;
+        }
+
         setSignedBusyId(id);
         setSignedErrors((previous) => {
             const next = {...previous};
@@ -953,7 +996,7 @@ export default function EaDocumentsPanel({
                                         <th><Trans>Monat</Trans></th>
                                         <th><Trans>Größe</Trans></th>
                                         <th><Trans>Status</Trans></th>
-                                        <th><Trans>Signatur</Trans></th>
+                                        <th><Trans>Signatur (Berichtigungs-PDF)</Trans></th>
                                         <th><Trans>Aktion</Trans></th>
                                         <th><Trans>Aufteilung</Trans></th>
                                     </tr>
@@ -1177,10 +1220,18 @@ export default function EaDocumentsPanel({
 
                 <h3 className="font-semibold"><Trans>Korrektur-PDF</Trans></h3>
                 <p className="text-sm opacity-70">
-                    <Trans>Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch.</Trans>
+                    <Trans>Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-1">
-                    <Trans>Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur.</Trans>
+                    <Trans>Die Inhaltsprüfung belegt genau drei Dinge:</Trans>
+                </p>
+                <ul className="text-sm opacity-70 mt-1 list-disc list-inside">
+                    <li><Trans>Der Inhalt vor dem Marker ist byte-identisch mit unserem Original-PDF, inklusive des unsichtbaren Inhaltsmarkers.</Trans></li>
+                    <li><Trans>Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat.</Trans></li>
+                    <li><Trans>Eine kryptografisch gültige Signatur deckt genau diese Bytes ab.</Trans></li>
+                </ul>
+                <p className="text-sm opacity-70 mt-1">
+                    <Trans>Nicht geprüft werden der gerenderte Inhalt und eine Vertrauens- oder Zertifikatskette. Es ist keine qualifizierte elektronische Signatur.</Trans>
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2 items-end">
                     <label className="form-control">

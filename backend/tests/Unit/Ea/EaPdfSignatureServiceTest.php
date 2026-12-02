@@ -52,6 +52,22 @@ final class EaPdfSignatureServiceTest extends TestCase
         $this->assertFalse($this->service->verify($foreignSigned, $original));
     }
 
+    /**
+     * #278: the covered area is the signature's own `/ByteRange`, not the last
+     * textual match in the file. A `/ByteRange`-looking string behind the
+     * signature cannot widen or narrow what was signed, and one inside the
+     * signed content does not disturb a valid signature.
+     */
+    public function test_a_decoy_byte_range_string_does_not_define_the_signed_area(): void
+    {
+        $decoy = '% /ByteRange [0 1 1 1]';
+        $original = $this->pdf().$decoy."\n";
+        $signed = $this->sign($original);
+
+        $this->assertTrue($this->service->verify($signed, $original));
+        $this->assertFalse($this->service->verify($signed.$decoy."\n", $original));
+    }
+
     private function pdf(string $content = 'PAdES'): string
     {
         $dompdf = new Dompdf;

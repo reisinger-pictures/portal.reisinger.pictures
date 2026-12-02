@@ -115,27 +115,72 @@ final class EaPdfFingerprintService
             return false;
         }
 
+        if (! $this->claimsMatch($payload, $brand, $year, $month)) {
+            return false;
+        }
+
+        $sha256 = $payload['sha256'] ?? null;
+
+        return is_string($sha256) && hash_equals(hash('sha256', $originalBytes), $sha256);
+    }
+
+    /**
+     * Warum die hochgeladenen Bytes nicht mit dem gespeicherten Beleg beginnen.
+     *
+     * Der Präfix-Vergleich im Controller scheitert bei jeder Markeränderung —
+     * auch dann, wenn nur der Marker betroffen ist. Diese Diagnose macht die
+     * Fälle auseinanderhaltbar, damit die Oberfläche den passenden
+     * Reparaturhinweis zeigt (#277), statt für alles denselben
+     * „Inhalt verändert"-Text zu senden.
+     *
+     * @return 'marker_missing'|'marker_modified'|'marker_foreign'|'content_modified'
+     */
+    public function diagnose(string $uploadedBytes, string $brand, int $year, ?int $month): string
+    {
+        if (preg_match(self::MARKER_PATTERN, $uploadedBytes) !== 1) {
+            return 'marker_missing';
+        }
+
+        $payload = $this->extract($uploadedBytes);
+        $originalBytes = $this->preMarkerBytes($uploadedBytes);
+
+        // Ein vorhandener, aber nicht mehr verifizierbarer JWT ist ein
+        // veränderter Marker; fehlt der Marker ganz, greift der Fall oben.
+        if ($payload === null || $originalBytes === null) {
+            return 'marker_modified';
+        }
+
+        if (! $this->claimsMatch($payload, $brand, $year, $month)) {
+            return 'marker_foreign';
+        }
+
+        $sha256 = $payload['sha256'] ?? null;
+
+        if (! is_string($sha256) || ! hash_equals(hash('sha256', $originalBytes), $sha256)) {
+            return 'marker_foreign';
+        }
+
+        // Marker und Inhalt passen zueinander, aber die Bytes sind nicht die
+        // gespeicherte Fassung (z. B. nachträglich angehängt).
+        return 'content_modified';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function claimsMatch(array $payload, string $brand, int $year, ?int $month): bool
+    {
         $type = $payload['type'] ?? null;
         $markerBrand = $payload['brand'] ?? null;
         $kind = $payload['kind'] ?? null;
         $markerYear = $payload['year'] ?? null;
         $markerMonth = $payload['month'] ?? null;
-        $sha256 = $payload['sha256'] ?? null;
 
-        if (! is_string($type) || ! hash_equals(self::TYPE, $type)) {
-            return false;
-        }
-        if (! is_string($markerBrand) || ! hash_equals($brand, $markerBrand)) {
-            return false;
-        }
-        if (! is_string($kind) || ! in_array($kind, self::KINDS, true)) {
-            return false;
-        }
-        if ($markerYear !== $year || $markerMonth !== $month) {
-            return false;
-        }
-
-        return is_string($sha256) && hash_equals(hash('sha256', $originalBytes), $sha256);
+        return is_string($type) && hash_equals(self::TYPE, $type)
+            && is_string($markerBrand) && hash_equals($brand, $markerBrand)
+            && is_string($kind) && in_array($kind, self::KINDS, true)
+            && $markerYear === $year
+            && $markerMonth === $month;
     }
 
     private function markerOffset(string $bytes): ?int

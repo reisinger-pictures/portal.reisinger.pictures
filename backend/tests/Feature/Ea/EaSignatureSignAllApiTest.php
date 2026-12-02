@@ -109,6 +109,39 @@ class EaSignatureSignAllApiTest extends EaBookkeepingTestCase
         ]);
     }
 
+    public function test_preview_lists_the_plan_without_writing_a_signature(): void
+    {
+        $this->travelTo('2026-11-15 09:00:00');
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        $this->entry($brand, 1, 'JAN-1');
+        $this->document($brand, 1, 'JAN-1');
+        $this->entry($brand, 2, 'FEB-OHNE');
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'?year=2026')
+            ->assertOk()
+            ->assertJsonPath('year', 2026)
+            ->assertJsonPath('count', 10);
+
+        /** @var list<array<string, mixed>> $months */
+        $months = $response->json('months');
+        $this->assertCount(11, $months);
+        $this->assertSame(
+            ['month' => 1, 'action' => 'create', 'reason' => null],
+            $months[0],
+        );
+        $this->assertSame('skip', $months[1]['action']);
+        $this->assertSame('missing_receipts', $months[1]['reason']);
+        $this->assertSame(1, $months[1]['count']);
+        $this->assertSame(['FEB-OHNE'], $months[1]['missing_receipts']);
+
+        // Read-only: the preview writes neither a signature nor an audit row.
+        $this->assertSame(0, EaSignature::forCurrentBrand()->count());
+        $this->assertSame(0, EaAuditLog::where('action', 'signed')->count());
+    }
+
     public function test_sign_all_is_idempotent_on_replay(): void
     {
         $this->travelTo('2026-11-15 09:00:00');
@@ -185,6 +218,7 @@ class EaSignatureSignAllApiTest extends EaBookkeepingTestCase
     public function test_sign_all_requires_authentication_and_a_provider(): void
     {
         $this->postJson(self::URL, [])->assertUnauthorized();
+        $this->getJson(self::URL.'?year=2026')->assertUnauthorized();
 
         $token = $this->tokenFor();
 

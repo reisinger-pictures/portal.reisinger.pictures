@@ -50,6 +50,8 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({ timeout: 20_000 });
+        // #275: only a correction PDF has a signature step.
+        await expect(main.getByRole('columnheader', { name: 'Signatur (Berichtigungs-PDF)' })).toBeVisible();
         return main;
     }
 
@@ -66,8 +68,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
 
     async function createCorrection(page: Page, main: Locator) {
         await expect(main.getByText('Korrektur-PDF', { exact: true })).toBeVisible();
-        await expect(main.getByText(/Inhaltsprüfung/)).toBeVisible();
+        // #281: the help text names the three real checks.
+        await expect(main.getByText('Die Inhaltsprüfung belegt genau drei Dinge:')).toBeVisible();
+        await expect(main.getByText('Der Inhalt vor dem Marker ist byte-identisch mit unserem Original-PDF, inklusive des unsichtbaren Inhaltsmarkers.')).toBeVisible();
+        await expect(main.getByText('Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat.')).toBeVisible();
+        await expect(main.getByText('Eine kryptografisch gültige Signatur deckt genau diese Bytes ab.')).toBeVisible();
         await expect(main).toContainText('keine qualifizierte elektronische Signatur');
+        await expect(main).toContainText('Nicht geprüft werden der gerenderte Inhalt und eine Vertrauens- oder Zertifikatskette.');
 
         const created = page.waitForResponse((response) =>
             response.request().method() === 'POST'
@@ -95,6 +102,9 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const signedInput = row.getByLabel('Signiertes PDF hochladen');
         await expect(row.getByText('Unsigniert', { exact: true })).toBeVisible();
         await expect(signedInput).toHaveCount(1);
+        // #279: the upload rules are visible before the first attempt.
+        await expect(row).toContainText('PDF, max. 10 MB, exakt die heruntergeladene Datei.');
+        await expect(row).toContainText('Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.');
 
         // D-84: the upload now requires a real CMS/PAdES signature over the
         // portal's bytes. A test-only backend route (local/testing only) signs
@@ -126,6 +136,38 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const link = row.getByRole('link', { name: 'Signiertes PDF herunterladen' });
         await expect(link).toBeVisible();
         await expect(link).toHaveAttribute('href', `/api/management/ea/documents/${documentId}/signed/download`);
+        // #282: the successful content check is named, not only coloured, and
+        // stays separate from the non-QES note.
+        await expect(row.getByTestId(`ea-signed-content-check-${documentId}`)).toContainText(
+            'Inhaltsprüfung erfolgreich: Die signierte Fassung entspricht dem aus dem Portal heruntergeladenen Original.');
+        await expect(row).toContainText('Keine qualifizierte elektronische Signatur');
+
+        // The signed version is still downloadable and is a PDF (#282).
+        const again = await page.request.get(`/api/management/ea/documents/${documentId}/signed/download`);
+        expect(again.status()).toBe(200);
+        expect((await again.body()).subarray(0, 5).toString()).toBe('%PDF-');
+    });
+
+    test('weist eine zu große Datei ohne Anfrage ab (#279)', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
+        const main = await openBelege(page);
+        const documentId = await createCorrection(page, main);
+
+        const row = correctionRow(main, documentId);
+        let posted = false;
+        page.on('request', (request) => {
+            if (request.method() === 'POST' && request.url().includes(`/api/management/ea/documents/${documentId}/signed`)) {
+                posted = true;
+            }
+        });
+
+        await row.getByLabel('Signiertes PDF hochladen').setInputFiles({
+            name: 'zu-gross.pdf',
+            mimeType: 'application/pdf',
+            buffer: Buffer.alloc(10 * 1024 * 1024 + 1),
+        });
+
+        await expect(row.getByRole('alert')).toContainText('Die Datei ist größer als 10 MB.');
+        expect(posted).toBe(false);
     });
 
     test('fehlgeschlagene Inhaltsprüfung zeigt Fehler und nächsten Schritt', { tag: ['@feature:ea-signature'] }, async ({ page }) => {

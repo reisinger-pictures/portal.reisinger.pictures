@@ -171,7 +171,8 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
 
         $this->uploadSigned($token, $id, $this->signedBytes($foreignMarked))
             ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Beleg-Marker fehlt, wurde verändert oder gehört zu einem anderen Beleg.');
+            ->assertJsonPath('reason', 'marker_foreign')
+            ->assertJsonPath('error', 'Der Beleg-Marker gehört zu einem anderen Beleg.');
 
         $this->assertSame('unsigned', EaDocument::findOrFail($id)->status);
         $this->assertNull(EaDocument::findOrFail($id)->signed_storage_path);
@@ -267,7 +268,7 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
 
         $this->uploadSigned($token, $id, $signed)
             ->assertStatus(409)
-            ->assertJsonStructure(['error', 'action'])
+            ->assertJsonPath('reason', 'already_signed')
             ->assertJsonPath('error', 'Dieser Beleg ist bereits signiert. Eine erneute Signatur ist nicht möglich.')
             ->assertJsonPath('action', 'Erstellen Sie eine Berichtigung über „Beleg berichtigen“, um eine neue signierbare Fassung zu erhalten.');
 
@@ -314,8 +315,8 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
 
         $this->uploadSigned($token, (int) $document['id'], $original."\n%FAKE-SIGNATURE%\n")
             ->assertUnprocessable()
-            ->assertJsonPath('error', 'Die hochgeladene PDF-Datei enthält keine gültige Signatur über unseren Beleg.')
-            ->assertJsonStructure(['error', 'action']);
+            ->assertJsonPath('reason', 'invalid_signature')
+            ->assertJsonPath('error', 'Die hochgeladene PDF-Datei enthält keine gültige Signatur über unseren Beleg.');
 
         $this->assertSame('unsigned', EaDocument::findOrFail($document['id'])->status);
         $this->assertNull(EaDocument::findOrFail($document['id'])->signed_storage_path);
@@ -330,7 +331,7 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
 
         $this->uploadSigned($token, (int) $document['id'], $forged)
             ->assertUnprocessable()
-            ->assertJsonStructure(['error', 'action']);
+            ->assertJsonPath('reason', 'marker_foreign');
 
         $this->assertSame('unsigned', EaDocument::findOrFail($document['id'])->status);
         $this->assertNull(EaDocument::findOrFail($document['id'])->signed_storage_path);
@@ -348,8 +349,14 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         $last = substr($jwt, -1);
         $tampered = substr_replace($marked, $last === 'A' ? 'B' : 'A', $jwtOffset + strlen($jwt) - 1, 1);
 
-        $this->uploadSigned($token, $id, $tampered)->assertUnprocessable()->assertJsonStructure(['error', 'action']);
-        $this->uploadSigned($token, $id, '%PDF-1.4 ohne marker')->assertUnprocessable()->assertJsonStructure(['error', 'action']);
+        $this->uploadSigned($token, $id, $tampered)
+            ->assertUnprocessable()
+            ->assertJsonPath('reason', 'marker_modified')
+            ->assertJsonPath('error', 'Der Beleg-Marker wurde verändert und ist nicht mehr gültig.');
+        $this->uploadSigned($token, $id, '%PDF-1.4 ohne marker')
+            ->assertUnprocessable()
+            ->assertJsonPath('reason', 'marker_missing')
+            ->assertJsonPath('error', 'Der Beleg-Marker fehlt in der hochgeladenen Datei.');
 
         $originalBytes = $this->preMarkerBytes($marked);
         $foreignMarker = app(EaPdfFingerprintService::class)->issueMarker(
@@ -361,7 +368,8 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         );
         $this->uploadSigned($token, $id, $originalBytes.$foreignMarker)
             ->assertUnprocessable()
-            ->assertJsonStructure(['error', 'action']);
+            ->assertJsonPath('reason', 'marker_foreign')
+            ->assertJsonPath('error', 'Der Beleg-Marker gehört zu einem anderen Beleg.');
 
         $wrongContext = app(EaPdfFingerprintService::class)->issueMarker(
             BrandRegistry::currentId(),
@@ -372,7 +380,7 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         );
         $this->uploadSigned($token, $id, $originalBytes.$wrongContext)
             ->assertUnprocessable()
-            ->assertJsonStructure(['error', 'action']);
+            ->assertJsonPath('reason', 'marker_foreign');
 
         $this->assertSame('unsigned', EaDocument::findOrFail($id)->status);
         $this->assertNull(EaDocument::findOrFail($id)->signed_storage_path);
@@ -389,14 +397,14 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
                 'file' => UploadedFile::fake()->create('script.txt', 1, 'text/plain'),
             ])
             ->assertUnprocessable()
-            ->assertJsonStructure(['error', 'action']);
+            ->assertJsonPath('reason', 'invalid_file');
 
         $this->withHeaders($this->uploadHeaders($token))
             ->post("/api/management/ea/documents/{$id}/signed", [
                 'file' => UploadedFile::fake()->create('gross.pdf', 10241, 'application/pdf'),
             ])
             ->assertUnprocessable()
-            ->assertJsonStructure(['error', 'action']);
+            ->assertJsonPath('reason', 'invalid_file');
 
         $this->assertNull(EaDocument::findOrFail($id)->signed_storage_path);
     }

@@ -412,6 +412,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // Nachsignieren aller vollständigen, noch unsignierten Monate bis zum
     // aktuellen Monat in einem Vorgang; unvollständige Monate werden benannt,
     // nicht abgebrochen.
+    Route::get('/management/ea/signatures/sign-all', [EaSignatureController::class, 'signAllPreview'])->name('api.management.ea.signatures.sign-all-preview');
     Route::post('/management/ea/signatures/sign-all', [EaSignatureController::class, 'signAll'])->name('api.management.ea.signatures.sign-all');
     Route::get('/management/ea/analytics', [EaAnalyticsController::class, 'index'])->name('api.management.ea.analytics');
     Route::get('/management/ea/analytics/by-income-type', [EaAnalyticsController::class, 'byIncomeType'])->name('api.management.ea.analytics.income-types');

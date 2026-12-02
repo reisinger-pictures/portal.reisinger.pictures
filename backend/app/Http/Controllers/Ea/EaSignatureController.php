@@ -160,38 +160,22 @@ class EaSignatureController extends Controller
 
         $year = (int) ($data['year'] ?? EaYear::currentOrLast());
         $status = $data['status'] ?? 'signed';
-        $currentYear = (int) now()->format('Y');
-        $lastMonth = $year < $currentYear ? 12 : min(12, (int) now()->format('n'));
 
         $created = [];
         $skipped = [];
 
-        for ($month = 1; $month <= $lastMonth; $month++) {
-            $existing = EaSignature::forCurrentBrand()
-                ->where('year', $year)
-                ->where('month', $month)
-                ->first();
+        foreach ($this->plan($year) as $row) {
+            $month = (int) $row['month'];
 
-            if ($existing !== null) {
-                $skipped[] = [
-                    'year' => $year,
-                    'month' => $month,
-                    'reason' => 'already_signed',
-                ];
+            if ($row['action'] === 'skip') {
+                $entry = ['year' => $year, 'month' => $month, 'reason' => $row['reason']];
 
-                continue;
-            }
+                if (isset($row['missing_receipts'])) {
+                    $entry['missing_receipts'] = $row['missing_receipts'];
+                    $entry['count'] = $row['count'];
+                }
 
-            $missing = $this->completeness->missingReceipts($year, $month);
-
-            if ($missing !== []) {
-                $skipped[] = [
-                    'year' => $year,
-                    'month' => $month,
-                    'reason' => 'missing_receipts',
-                    'missing_receipts' => $missing,
-                    'count' => count($missing),
-                ];
+                $skipped[] = $entry;
 
                 continue;
             }
@@ -248,6 +232,77 @@ class EaSignatureController extends Controller
             'skipped' => $skipped,
             'count' => count($created),
         ]);
+    }
+
+    /**
+     * #251: dieselbe Auswahl wie {@see self::signAll()} ohne Schreibzugriff.
+     *
+     * Der Bestätigungsdialog nennt damit vor dem Klick die betroffenen Monate
+     * und ihren Status; die Regeln (vollständig, bis zum aktuellen Monat,
+     * bereits signiert bleibt unverändert) kommen aus derselben Funktion wie
+     * der Lauf selbst.
+     */
+    public function signAllPreview(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'year' => $this->yearRule(),
+        ]);
+
+        $year = (int) ($data['year'] ?? EaYear::currentOrLast());
+        $months = $this->plan($year);
+
+        return response()->json([
+            'year' => $year,
+            'months' => $months,
+            'count' => count(array_filter(
+                $months,
+                static fn (array $row): bool => $row['action'] === 'create',
+            )),
+        ]);
+    }
+
+    /**
+     * Der Monatsplan für ein Jahr — einmal ausgewertet, von Vorschau und Lauf
+     * gemeinsam verwendet.
+     *
+     * @return list<array{month:int, action:'create'|'skip', reason:?string, missing_receipts?:list<string>, count?:int}>
+     */
+    private function plan(int $year): array
+    {
+        $currentYear = (int) now()->format('Y');
+        $lastMonth = $year < $currentYear ? 12 : min(12, (int) now()->format('n'));
+        $rows = [];
+
+        for ($month = 1; $month <= $lastMonth; $month++) {
+            $existing = EaSignature::forCurrentBrand()
+                ->where('year', $year)
+                ->where('month', $month)
+                ->first();
+
+            if ($existing !== null) {
+                $rows[] = ['month' => $month, 'action' => 'skip', 'reason' => 'already_signed'];
+
+                continue;
+            }
+
+            $missing = $this->completeness->missingReceipts($year, $month);
+
+            if ($missing !== []) {
+                $rows[] = [
+                    'month' => $month,
+                    'action' => 'skip',
+                    'reason' => 'missing_receipts',
+                    'missing_receipts' => $missing,
+                    'count' => count($missing),
+                ];
+
+                continue;
+            }
+
+            $rows[] = ['month' => $month, 'action' => 'create', 'reason' => null];
+        }
+
+        return $rows;
     }
 
     private function isTest(string $provider): bool

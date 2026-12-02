@@ -230,6 +230,64 @@ describe('EaDocumentsPanel signed upload', () => {
         // #232: the same external-link marking as the row's "Öffnen" action.
         expect(link.querySelector('span.iconify.mdi--open-in-new')).toHaveAttribute('aria-hidden', 'true');
         expect(within(row).queryByRole('alert')).not.toBeInTheDocument();
+        // #282: the successful content check is a durable, textual status,
+        // separated from the non-QES note.
+        expect(within(row).getByTestId('ea-signed-content-check-42')).toHaveTextContent(
+            'Inhaltsprüfung erfolgreich: Die signierte Fassung entspricht dem aus dem Portal heruntergeladenen Original.');
+        expect(within(row).getByText('Beleg korrektur-2026-01.pdf')).toBeVisible();
+        expect(within(row).getByText('Geprüft am 22.11.2026')).toBeVisible();
+        expect(within(row).getByText(
+            'Keine qualifizierte elektronische Signatur; gerenderter Inhalt und Vertrauenskette werden nicht geprüft.')).toBeVisible();
+    });
+
+    it('names the upload rules before the first attempt and refuses more than 10 MB locally (#279)', async () => {
+        vi.mocked(useEaDocuments).mockReturnValue(documentsWithUnsigned());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        expect(within(row).getByText(
+            'PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.')).toBeVisible();
+
+        const oversized = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'zu-gross.pdf', {type: 'application/pdf'});
+        await userEvent.upload(within(row).getByLabelText('Signiertes PDF hochladen'), oversized);
+
+        const alert = await within(row).findByRole('alert');
+        expect(alert).toHaveTextContent('Die Datei ist größer als 10 MB.');
+        expect(uploadSignedEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('marks a plain uploaded receipt as "nicht erforderlich" instead of a dash (#275)', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
+            documents: [{
+                ...unsignedDocument,
+                id: 77,
+                status: 'uploaded',
+                original_name: 'rechnung.pdf',
+                receipt_no: 'R-77',
+            }],
+        }));
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        expect(screen.getByRole('columnheader', {name: 'Signatur (Berichtigungs-PDF)'})).toBeVisible();
+        const row = screen.getByRole('row', {name: /rechnung\.pdf/});
+        expect(within(row).getByText('nicht erforderlich')).toBeVisible();
+        expect(within(row).queryByLabelText('Signiertes PDF hochladen')).not.toBeInTheDocument();
+    });
+
+    it('explains the three real checks without claiming a rendered-content or trust check (#281)', () => {
+        vi.mocked(useEaDocuments).mockReturnValue(emptyDocuments());
+
+        renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
+
+        expect(screen.getByText('Die Inhaltsprüfung belegt genau drei Dinge:')).toBeVisible();
+        expect(screen.getByText('Der Inhalt vor dem Marker ist byte-identisch mit unserem Original-PDF, inklusive des unsichtbaren Inhaltsmarkers.')).toBeVisible();
+        expect(screen.getByText('Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat.')).toBeVisible();
+        expect(screen.getByText('Eine kryptografisch gültige Signatur deckt genau diese Bytes ab.')).toBeVisible();
+        expect(screen.getByText(
+            'Nicht geprüft werden der gerenderte Inhalt und eine Vertrauens- oder Zertifikatskette. Es ist keine qualifizierte elektronische Signatur.')).toBeVisible();
+        expect(screen.queryByText(/vergleicht den SHA-256-Hash der hochgeladenen Datei/)).not.toBeInTheDocument();
     });
 
     it('shows the German error and action from a 422 response', async () => {

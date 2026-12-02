@@ -432,6 +432,7 @@ class EaDocumentController extends Controller
             return $this->rejection(
                 'Dieser Beleg ist bereits signiert. Eine erneute Signatur ist nicht möglich.',
                 'Erstellen Sie eine Berichtigung über „Beleg berichtigen“, um eine neue signierbare Fassung zu erhalten.',
+                'already_signed',
                 409,
             );
         }
@@ -444,6 +445,7 @@ class EaDocumentController extends Controller
             return $this->rejection(
                 'Bitte laden Sie eine gültige PDF-Datei mit maximal 10 MB hoch.',
                 'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte PDF-Datei erneut aus.',
+                'invalid_file',
             );
         }
 
@@ -463,9 +465,16 @@ class EaDocumentController extends Controller
         $prefix = substr($uploadedBytes, 0, strlen($originalBytes));
 
         if (! str_starts_with($uploadedBytes, $originalBytes) || ! hash_equals($originalBytes, $prefix)) {
-            return $this->rejection(
-                'Die hochgeladene Datei enthält nicht den unveränderten Beleg aus diesem Portal.',
-                'Laden Sie genau die PDF-Datei hoch, die Sie aus diesem Portal heruntergeladen und extern signiert haben.',
+            // #277: der Präfix-Vergleich scheitert auch bei einer reinen
+            // Markeränderung. Die Diagnose liefert den Grund, damit die
+            // Oberfläche den passenden Reparaturhinweis zeigt.
+            return $this->prefixRejection(
+                $this->fingerprints->diagnose(
+                    $uploadedBytes,
+                    $brand,
+                    (int) $document->year,
+                    $document->month === null ? null : (int) $document->month,
+                ),
             );
         }
 
@@ -475,9 +484,15 @@ class EaDocumentController extends Controller
             (int) $document->year,
             $document->month === null ? null : (int) $document->month,
         )) {
-            return $this->rejection(
-                'Der Beleg-Marker fehlt, wurde verändert oder gehört zu einem anderen Beleg.',
-                'Laden Sie die aus diesem Portal heruntergeladene, extern signierte PDF-Datei unverändert wieder hoch.',
+            // Zweite Verteidigungslinie: der Präfix stimmt, die gespeicherte
+            // Bindung aber nicht. Auch hier den konkret betroffenen Fall nennen.
+            return $this->prefixRejection(
+                $this->fingerprints->diagnose(
+                    $originalBytes,
+                    $brand,
+                    (int) $document->year,
+                    $document->month === null ? null : (int) $document->month,
+                ),
             );
         }
 
@@ -487,6 +502,7 @@ class EaDocumentController extends Controller
             return $this->rejection(
                 'Die hochgeladene PDF-Datei enthält keine gültige Signatur über unseren Beleg.',
                 'Signieren Sie die aus diesem Portal heruntergeladene PDF-Datei extern und laden Sie das signierte Ergebnis erneut hoch.',
+                'invalid_signature',
             );
         }
 
@@ -738,9 +754,40 @@ class EaDocumentController extends Controller
         );
     }
 
-    private function rejection(string $error, string $action, int $status = 422): JsonResponse
+    private function rejection(string $error, string $action, ?string $reason = null, int $status = 422): JsonResponse
     {
-        return response()->json(['error' => $error, 'action' => $action], $status);
+        return response()->json([
+            'error' => $error,
+            'action' => $action,
+            'reason' => $reason,
+        ], $status);
+    }
+
+    /**
+     * #277: konkreter Reparaturhinweis je Marker-Befund.
+     */
+    private function prefixRejection(string $reason): JsonResponse
+    {
+        [$error, $action] = match ($reason) {
+            'marker_missing' => [
+                'Der Beleg-Marker fehlt in der hochgeladenen Datei.',
+                'Laden Sie die PDF-Datei aus diesem Portal erneut herunter – ohne den unsichtbaren Beleg-Marker zu entfernen.',
+            ],
+            'marker_modified' => [
+                'Der Beleg-Marker wurde verändert und ist nicht mehr gültig.',
+                'Laden Sie die unveränderte Datei aus diesem Portal erneut herunter und signieren Sie sie ohne weitere Bearbeitung.',
+            ],
+            'marker_foreign' => [
+                'Der Beleg-Marker gehört zu einem anderen Beleg.',
+                'Verwenden Sie ausschließlich die PDF-Datei, die Sie für genau diesen Beleg heruntergeladen haben.',
+            ],
+            default => [
+                'Die hochgeladene Datei enthält nicht den unveränderten Beleg aus diesem Portal.',
+                'Laden Sie genau die PDF-Datei hoch, die Sie aus diesem Portal heruntergeladen und extern signiert haben.',
+            ],
+        };
+
+        return $this->rejection($error, $action, $reason);
     }
 
     /**

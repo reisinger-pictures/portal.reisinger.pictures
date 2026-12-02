@@ -18,15 +18,15 @@ use Throwable;
  * qualifizierte elektronische Signatur behauptet.
  *
  * Zusätzlich bindet dieser Service die Prüfung an die Ursprungsbytes des
- * Portals: der erste ByteRange-Abschnitt muss bei 0 beginnen und mindestens die
- * Länge der ursprünglichen Belegdatei abdecken. Damit kann eine gültige
- * Signatur über ein fremdes Dokument nicht als Signatur unseres Belegs gelten.
- * Die Inhaltsbindung selbst (Byte-Präfix + JWT-Marker) prüft der Controller.
+ * Portals: die Signatur muss den ganzen Upload und damit mindestens die
+ * Ursprungsdatei abdecken. Damit kann eine gültige Signatur über ein fremdes
+ * Dokument nicht als Signatur unseres Belegs gelten. Welche Bytes die Signatur
+ * deckt, sagt ausschließlich der von Signet gelesene `/ByteRange` der
+ * Signatur — nicht ein Texttreffer irgendwo in der Datei (#278). Die
+ * Inhaltsbindung selbst (Byte-Präfix + JWT-Marker) prüft der Controller.
  */
 final class EaPdfSignatureService
 {
-    private const BYTE_RANGE_PATTERN = '/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/';
-
     /**
      * @param  string  $uploadedBytes  die hochgeladene, signierte PDF
      * @param  string  $originalBytes  die unveränderte Ursprungsdatei des Portals
@@ -34,10 +34,6 @@ final class EaPdfSignatureService
     public function verify(string $uploadedBytes, string $originalBytes): bool
     {
         if ($originalBytes === '' || ! str_starts_with($uploadedBytes, $originalBytes)) {
-            return false;
-        }
-
-        if (! $this->coversOriginalBytes($uploadedBytes, strlen($originalBytes))) {
             return false;
         }
 
@@ -58,19 +54,7 @@ final class EaPdfSignatureService
         return $signature !== null
             && $signature->verified
             && $signature->coversWholeDocument
-            && $signature->byteRangeSound;
-    }
-
-    /** Der letzte ByteRange muss bei 0 beginnen und die Ursprungsbytes decken. */
-    private function coversOriginalBytes(string $uploadedBytes, int $originalLength): bool
-    {
-        if (preg_match_all(self::BYTE_RANGE_PATTERN, $uploadedBytes, $matches) < 1) {
-            return false;
-        }
-
-        $last = count($matches[1]) - 1;
-
-        return (int) $matches[1][$last] === 0
-            && (int) $matches[2][$last] >= $originalLength;
+            && $signature->byteRangeSound
+            && $signature->coverageEnd >= strlen($originalBytes);
     }
 }

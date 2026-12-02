@@ -126,6 +126,14 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         await expect(dialog).toContainText('nur vollständige Monate bis einschließlich des aktuellen Monats');
         await expect(dialog).toContainText('Bereits signierte Monate bleiben unverändert.');
 
+        // #251: the affected months are named before the confirmation click.
+        // January of 2027 carries the fixture entry without a document, so it
+        // must be listed as incomplete while February is ready to sign.
+        await expect(dialog.getByTestId('ea-signature-batch-preview')).toContainText('Betroffene Monate');
+        await expect(dialog.getByTestId('ea-signature-batch-month-1')).toContainText('unvollständig');
+        await expect(dialog.getByTestId('ea-signature-batch-month-2')).toContainText('offen – wird signiert');
+        await expect(dialog.getByTestId('ea-signature-batch-preview-count')).toContainText('Monate werden signiert.');
+
         const requested = page.waitForResponse((response) =>
             response.request().method() === 'POST'
             && response.url().includes('/api/management/ea/signatures/sign-all'));
@@ -160,16 +168,37 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         }
     });
 
-    test('Abbrechen schließt den Sammel-Dialog ohne Anfrage', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
+    test('Abbrechen schließt den Sammel-Dialog ohne Signatur', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
         await login(page);
+        let wrote = false;
+        page.on('request', (request) => {
+            if (request.method() === 'POST' && request.url().includes('/api/management/ea/signatures/sign-all')) {
+                wrote = true;
+            }
+        });
         const main = await openSignatureTab(page);
 
         await main.getByTestId('ea-signature-batch-open').click();
         const dialog = main.getByTestId('ea-signature-batch-dialog');
         await expect(dialog).toBeVisible();
+        await expect(dialog.getByTestId('ea-signature-batch-preview')).toBeVisible();
 
         await dialog.getByRole('button', {name: 'Abbrechen'}).click();
         await expect(dialog).toHaveCount(0);
         await expect(main.getByTestId('ea-signature-batch-result')).toHaveCount(0);
+        expect(wrote).toBe(false);
+    });
+
+    test('unterscheidet die manuelle Erfassung vom Abschluss über die signierte Monats-PDF (#276)', {tag: ['@feature:ea-signature-batch']}, async ({page}) => {
+        await login(page);
+        const main = await openSignatureTab(page);
+
+        await expect(main).toContainText(
+            'Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege.');
+        const toReceipts = main.getByTestId('ea-signature-open-receipts');
+        await expect(toReceipts).toContainText('Zu den Belegen');
+
+        await toReceipts.click();
+        await expect(main.getByRole('heading', {name: 'Belege', exact: true})).toBeVisible();
     });
 });

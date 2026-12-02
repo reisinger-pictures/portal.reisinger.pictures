@@ -83,6 +83,11 @@ msgstr "{0, plural, one {# Beleg} other {# Belege}}"
 msgid "{0, plural, one {# Buchung} other {# Buchungen}}"
 msgstr "{0, plural, one {# Buchung} other {# Buchungen}}"
 
+#. placeholder {0}: preview.data.count
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "{0, plural, one {# Monat wird signiert.} other {# Monate werden signiert.}}"
+msgstr "{0, plural, one {# Monat wird signiert.} other {# Monate werden signiert.}}"
+
 #. placeholder {0}: filteredUsers?.length ?? 0
 #: src/ui/management/components/GalleryAccessModal.tsx
 msgid "{0, plural, one {# Nutzer} other {# Nutzer}}"
@@ -1789,6 +1794,15 @@ msgstr "Beitreten & Fortfahren"
 msgid "Beleg"
 msgstr "Beleg"
 
+#. placeholder {0}: receiptNo !== null && receiptNo !== '' ? receiptNo : current.original_name
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Beleg {0}"
+#~ msgstr "Beleg {0}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Beleg {documentLabel}"
+msgstr "Beleg {documentLabel}"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg {originalName} ist bereits mit {name} verknüpft."
 msgstr "Beleg {originalName} ist bereits mit {name} verknüpft."
@@ -1800,6 +1814,10 @@ msgstr "Beleg {originalName} wurde mit {name} verknüpft."
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg {originalName} wurde von {name} gelöst."
 msgstr "Beleg {originalName} wurde von {name} gelöst."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Beleg {receiptNo}"
+#~ msgstr "Beleg {receiptNo}"
 
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Beleg {receiptNo} ist auf {receiptCount} Buchungen verwendet."
@@ -2008,6 +2026,10 @@ msgstr "Bereich"
 #: src/ui/client/components/VolumeLicensingCard.tsx
 msgid "Bereits im Warenkorb — der Preis wird basierend auf der Gesamtanzahl berechnet."
 msgstr "Bereits im Warenkorb — der Preis wird basierend auf der Gesamtanzahl berechnet."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "bereits signiert – bleibt unverändert"
+msgstr "bereits signiert – bleibt unverändert"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Bereits signierte Monate blieben unverändert."
@@ -2358,6 +2380,10 @@ msgstr "Betriebsanteil und Zeiten"
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Betriebsanteil: {businessShare} %"
 msgstr "Betriebsanteil: {businessShare} %"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Betroffene Monate"
+msgstr "Betroffene Monate"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -3626,6 +3652,14 @@ msgstr "Der Gast wird direkt ohne Anmeldung durchgewunken."
 msgid "Der Import konnte nicht abgeschlossen werden."
 msgstr "Der Import konnte nicht abgeschlossen werden."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Der Inhalt vor dem Marker ist byte-identisch mit unserem Original-PDF, inklusive des unsichtbaren Inhaltsmarkers."
+msgstr "Der Inhalt vor dem Marker ist byte-identisch mit unserem Original-PDF, inklusive des unsichtbaren Inhaltsmarkers."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat."
+msgstr "Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Belegart, Brand, Jahr und Monat."
+
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
 msgstr "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
@@ -3735,8 +3769,8 @@ msgid "der SFTP-Login schlägt still fehl: das Konto steht noch auf pending"
 msgstr "der SFTP-Login schlägt still fehl: das Konto steht noch auf pending"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
-msgid "Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
-msgstr "Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+#~ msgid "Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+#~ msgstr "Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
 
 #: src/logic/modelRegistration.ts
 msgid "Der Text ist zu lang."
@@ -3910,6 +3944,10 @@ msgstr "Die Buchungen konnten nicht geladen werden."
 msgid "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Datei ist größer als 10 MB."
+msgstr "Die Datei ist größer als 10 MB."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Die Datei liegt in einem Unterordner"
 msgstr "Die Datei liegt in einem Unterordner"
@@ -3963,12 +4001,16 @@ msgid "Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet."
 msgstr "Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Die Inhaltsprüfung belegt genau drei Dinge:"
+msgstr "Die Inhaltsprüfung belegt genau drei Dinge:"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Inhaltsprüfung des signierten PDFs ist fehlgeschlagen."
 msgstr "Die Inhaltsprüfung des signierten PDFs ist fehlgeschlagen."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur."
-msgstr "Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur."
+#~ msgid "Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur."
+#~ msgstr "Die Inhaltsprüfung vergleicht den SHA-256-Hash der hochgeladenen Datei mit dem unseres ursprünglichen PDFs. Damit wird geprüft, ob es die signierte Version genau dieses Dokuments ist – keine qualifizierte elektronische Signatur."
 
 #: src/ui/Privacy.tsx
 msgid "Die IP-Risikoschlüssel werden als schlüsselabhängiger, nicht umkehrbarer Hash berechnet. In den Limitierungs- und Risikozählern wird ausschließlich der so abgeleitete Schlüssel geführt, nie die rohe IP-Adresse; der Schlüssel lässt sich nicht in eine IP-Adresse zurückrechnen."
@@ -4013,6 +4055,10 @@ msgstr "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich i
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Die Monatsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie den Monat erneut."
 msgstr "Die Monatsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie den Monat erneut."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
+msgstr "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -4612,6 +4658,10 @@ msgstr "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verk
 msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
 msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Eine kryptografisch gültige Signatur deckt genau diese Bytes ab."
+msgstr "Eine kryptografisch gültige Signatur deckt genau diese Bytes ab."
+
 #: src/ui/ModelRegistrationView.tsx
 msgid "Eine Person"
 msgstr "Eine Person"
@@ -4954,6 +5004,10 @@ msgstr "Erfassen Sie eine Einnahme mit Betriebsanteil und Belegnummer."
 msgid "Erfassen Sie Wareneinkäufe mit Belegnummer. Der Betrag wird im selben Monat beim Abgleich berücksichtigt."
 msgstr "Erfassen Sie Wareneinkäufe mit Belegnummer. Der Betrag wird im selben Monat beim Abgleich berücksichtigt."
 
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+msgstr "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+
 #: src/ui/management/components/EmailComposerModal.tsx
 msgid "Erfolg! {notifiedCount} E-Mails versendet."
 msgstr "Erfolg! {notifiedCount} E-Mails versendet."
@@ -5111,8 +5165,12 @@ msgstr "Erstellen"
 #~ msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg oder das Anlagenverzeichnis. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
-msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+#~ msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+#~ msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
+msgstr "Erstellen Sie ein unsigniertes PDF für einen Monatsbericht, Eigenbeleg, das Anlagenverzeichnis oder den Jahresbericht. Signieren Sie die Datei extern und laden Sie sie anschließend in der Zeile des Dokuments wieder hoch. Nur die neu erzeugte Zeile bietet den Upload an; ein gewöhnlicher Beleg benötigt keine Signatur."
 
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -6044,6 +6102,15 @@ msgstr "Gemeinsame Stammdaten"
 msgid "Generieren"
 msgstr "Generieren"
 
+#. placeholder {0}: formatDateToDE(current.signed_at)
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+#~ msgid "Geprüft am {0}"
+#~ msgstr "Geprüft am {0}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Geprüft am {signedOn}"
+msgstr "Geprüft am {signedOn}"
+
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Geringwertige Wirtschaftsgüter"
 #~ msgstr "Geringwertige Wirtschaftsgüter"
@@ -6614,6 +6681,10 @@ msgid "Inhalt ist erforderlich"
 msgstr "Inhalt ist erforderlich"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Inhaltsprüfung erfolgreich: Die signierte Fassung entspricht dem aus dem Portal heruntergeladenen Original."
+msgstr "Inhaltsprüfung erfolgreich: Die signierte Fassung entspricht dem aus dem Portal heruntergeladenen Original."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Inhaltsprüfung läuft …"
 msgstr "Inhaltsprüfung läuft …"
 
@@ -7063,6 +7134,10 @@ msgstr "Keine passenden Fotos gefunden."
 #: src/ui/SearchView.tsx
 msgid "Keine passenden Galerien gefunden."
 msgstr "Keine passenden Galerien gefunden."
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Keine qualifizierte elektronische Signatur; gerenderter Inhalt und Vertrauenskette werden nicht geprüft."
+msgstr "Keine qualifizierte elektronische Signatur; gerenderter Inhalt und Vertrauenskette werden nicht geprüft."
 
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
 msgid "Keine Rabatte angewendet."
@@ -8249,6 +8324,10 @@ msgstr "Monatsdaten nicht verfügbar"
 msgid "Monatsdaten werden geladen …"
 msgstr "Monatsdaten werden geladen …"
 
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Monatsstatus wird geprüft …"
+msgstr "Monatsstatus wird geprüft …"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Monatsübersicht"
 msgstr "Monatsübersicht"
@@ -8643,9 +8722,17 @@ msgstr "Neueste zuerst"
 msgid "Nicht eindeutig"
 msgstr "Nicht eindeutig"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "nicht erforderlich"
+msgstr "nicht erforderlich"
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Nicht erforderlich"
 msgstr "Nicht erforderlich"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Nicht geprüft werden der gerenderte Inhalt und eine Vertrauens- oder Zertifikatskette. Es ist keine qualifizierte elektronische Signatur."
+msgstr "Nicht geprüft werden der gerenderte Inhalt und eine Vertrauens- oder Zertifikatskette. Es ist keine qualifizierte elektronische Signatur."
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Nicht hinterlegt"
@@ -9050,6 +9137,10 @@ msgstr "offen"
 msgid "Offen"
 msgstr "Offen"
 
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "offen – wird signiert"
+msgstr "offen – wird signiert"
+
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Offen (Jeder Fotograf hat Zugriff)"
 msgstr "Offen (Jeder Fotograf hat Zugriff)"
@@ -9421,6 +9512,10 @@ msgstr "PDF herunterladen"
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "PDF signieren"
 #~ msgstr "PDF signieren"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
+msgstr "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Pensionsversicherungssatz FSVG"
@@ -10436,11 +10531,14 @@ msgstr "Sie wird nicht automatisch geändert."
 msgid "siehe den Hinweis zum Stammzertifikat unten"
 msgstr "siehe den Hinweis zum Stammzertifikat unten"
 
-#: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Signatur"
 msgstr "Signatur"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signatur (Berichtigungs-PDF)"
+msgstr "Signatur (Berichtigungs-PDF)"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -10476,6 +10574,10 @@ msgstr "Signaturen nicht verfügbar"
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Signaturen werden geladen …"
 msgstr "Signaturen werden geladen …"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signieren Sie die heruntergeladene Originaldatei erneut und laden Sie eine Fassung mit höchstens 10 MB hoch."
+msgstr "Signieren Sie die heruntergeladene Originaldatei erneut und laden Sie eine Fassung mit höchstens 10 MB hoch."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Signieren Sie unser Original-PDF erneut und laden Sie es noch einmal hoch."
@@ -11580,6 +11682,15 @@ msgstr "Unterzeichner"
 msgid "Unverbindlich anfragen"
 msgstr "Unverbindlich anfragen"
 
+#. placeholder {0}: entry.count ?? 0
+#: src/ui/management/ea/EaSignaturePanel.tsx
+#~ msgid "unvollständig – {0} Beleg(e) fehlen"
+#~ msgstr "unvollständig – {0} Beleg(e) fehlen"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "unvollständig – {missingCount} Beleg(e) fehlen"
+msgstr "unvollständig – {missingCount} Beleg(e) fehlen"
+
 #: src/ui/components/GalleryModal.tsx
 msgid "Unwiderruflich löschen"
 msgstr "Unwiderruflich löschen"
@@ -12542,6 +12653,10 @@ msgstr "Ziel-ID"
 #: src/ui/management/FtpConnectionRows.tsx
 msgid "Zielordner"
 msgstr "Zielordner"
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+msgid "Zu den Belegen"
+msgstr "Zu den Belegen"
 
 #: src/ui/Privacy.tsx
 msgid "Zu den in dieser Erklärung genannten Kennungen und Signalen sind die technischen Angaben vollständig beschrieben. Die zugehörigen Rechtsgrundlagen, die konkreten Aufbewahrungsfristen sowie die Regeln zu Löschung und Anonymisierung sind noch nicht abschließend festgelegt; der Betreiber teilt sie Ihnen auf Anfrage und mit der finalen Fassung dieser Erklärung mit."

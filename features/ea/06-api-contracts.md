@@ -534,6 +534,13 @@ Endpunkts. Siehe
   Signaturen bleiben unangetastet. Pro neu erstellter Signatur entsteht ein
   `signed`-Audit-Eintrag. Der Aufruf ist idempotent (zweiter Aufruf: `count: 0`)
   und wird vom Monats-Guard nicht blockiert — die Signatur ist der Nachweis.
+- `GET /ea/signatures/sign-all?year=` — **Vorschau ohne Schreibzugriff**
+  ([Issue #251](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/251)).
+  Dieselbe Auswahlfunktion wie die Sammelaktion, Antwort `{year, months:
+  [{month, action: "create"|"skip", reason, missing_receipts?, count?}],
+  count}`. `count` ist die Zahl der Monate, die der Lauf signieren würde. Der
+  Bestätigungsdialog nennt damit die betroffenen Monate und ihren Status vor
+  dem Klick; es entstehen weder Signaturzeilen noch Audit-Einträge.
 - `GET /ea/documents/{id}/preview` — inline-Vorschau eines Beleg-PDFs bzw.
   Belegbildes (Issue #104). Wie der Download brand-scoped; fremde IDs → 404.
   Die UI zeigt die Vorschau in der Read-Only-Detailansicht des Eigenbelegs und
@@ -597,6 +604,17 @@ Endpunkts. Siehe
   unverändert. Eine zweite Signatur entsteht ausschließlich über
   `POST /ea/documents/corrections` mit eigener PDF und eigenem Signaturzustand
   ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf), [Issue #280](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/280)).
+  Jede Ablehnung trägt zusätzlich ein maschinenlesbares `reason`:
+  `already_signed`, `invalid_file`, `marker_missing`, `marker_modified`,
+  `marker_foreign`, `content_modified` oder `invalid_signature`; `error` und
+  `action` sind je Fall konkrete deutsche Texte. Der Präfix-Vergleich
+  klassifiziert den Markerfall aus den hochgeladenen Bytes, sodass „fehlt",
+  „verändert" und „fremd" im Normalpfad unterscheidbar sind
+  ([Issue #277](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/277)).
+  Welche Bytes die Signatur deckt, bestimmt ausschließlich der von Signet
+  gelesene `/ByteRange` der Signatur (`coversWholeDocument`, `byteRangeSound`,
+  `coverageEnd`), kein Texttreffer in der Datei
+  ([Issue #278](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/278)).
 
 ## Auswertungen und Steuer
 

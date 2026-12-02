@@ -15,6 +15,7 @@ import {
 } from '../../../logic/useEa';
 import {
     signAllEaSignatures,
+    useEaSignatureBatchPreview,
     type EaSignatureBatchResult,
 } from '../../../logic/eaSignatureBatchApi';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
@@ -116,6 +117,7 @@ interface BatchDialogProps {
  */
 function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) {
     const batchSchema = createBatchSchema();
+    const preview = useEaSignatureBatchPreview(year);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
@@ -169,6 +171,44 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert.</Trans>
                 </p>
+
+                {/* #251: the plan is visible before the confirmation click. */}
+                <div className="mt-3" data-testid="ea-signature-batch-preview">
+                    <p className="text-sm font-semibold"><Trans>Betroffene Monate</Trans></p>
+                    {preview.isLoading && (
+                        <p className="text-sm opacity-70"><Trans>Monatsstatus wird geprüft …</Trans></p>
+                    )}
+                    {preview.error && (
+                        <p className="text-sm text-error-strong" role="alert">
+                            <Trans>Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln.</Trans>
+                        </p>
+                    )}
+                    {preview.data && (
+                        <>
+                            <ul className="mt-1 space-y-1 text-sm">
+                                {preview.data.months.map((entry) => {
+                                    const missingCount = entry.count ?? 0;
+                                    return (
+                                        <li key={entry.month} className="flex justify-between gap-3"
+                                            data-testid={`ea-signature-batch-month-${entry.month}`}>
+                                            <span>{EUR_MONTHS[entry.month - 1] ?? entry.month} {year}</span>
+                                            <span className="opacity-70">
+                                                {entry.action === 'create'
+                                                    ? t`offen – wird signiert`
+                                                    : entry.reason === 'already_signed'
+                                                        ? t`bereits signiert – bleibt unverändert`
+                                                        : t`unvollständig – ${missingCount} Beleg(e) fehlen`}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                            <p className="text-sm font-semibold mt-1" data-testid="ea-signature-batch-preview-count">
+                                <Plural value={preview.data.count} one="# Monat wird signiert." other="# Monate werden signiert."/>
+                            </p>
+                        </>
+                    )}
+                </div>
 
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
                     <div className="grid grid-cols-1 gap-4">
@@ -286,7 +326,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                     <div>
                         <h2 className="card-title text-primary"><Trans>Signatur</Trans></h2>
                         <p className="text-sm opacity-70">
-                            <Trans>Der Signaturstatus je Monat wird hier festgehalten. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
+                            <Trans>Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -303,6 +343,13 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                                 onClick={() => setIsDialogOpen(true)}>
                             <Trans>Signatur erfassen</Trans>
                         </button>
+                        {onOpenReceipts && (
+                            <button type="button" className="btn btn-ghost btn-sm"
+                                    data-testid="ea-signature-open-receipts"
+                                    onClick={onOpenReceipts}>
+                                <Trans>Zu den Belegen</Trans>
+                            </button>
+                        )}
                     </div>
                 </div>
 

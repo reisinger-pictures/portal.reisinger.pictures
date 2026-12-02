@@ -10,7 +10,7 @@ import {
     type EaMonthLine,
     type EaSignature,
 } from '../../../../logic/useEa';
-import { signAllEaSignatures } from '../../../../logic/eaSignatureBatchApi';
+import { signAllEaSignatures, useEaSignatureBatchPreview } from '../../../../logic/eaSignatureBatchApi';
 import { renderWithProviders } from '../../../../test-setup';
 import EaSignaturePanel from '../EaSignaturePanel';
 
@@ -30,6 +30,7 @@ vi.mock('../../../../logic/eaSignatureBatchApi', async (importOriginal) => {
     return {
         ...actual,
         signAllEaSignatures: vi.fn(),
+        useEaSignatureBatchPreview: vi.fn(),
     };
 });
 
@@ -49,14 +50,26 @@ const signature = (overrides: Partial<EaSignature> = {}): EaSignature => ({
     ...overrides,
 });
 
-function renderPanel(mutate: () => void = vi.fn()) {
+function renderPanel(mutate: () => void = vi.fn(), onOpenReceipts?: () => void) {
+    vi.mocked(useEaSignatureBatchPreview).mockReturnValue(swrResult<ReturnType<typeof useEaSignatureBatchPreview>>({
+        year: 2026,
+        months: [
+            {month: 1, action: 'create', reason: null},
+            {month: 2, action: 'create', reason: null},
+            {month: 3, action: 'skip', reason: 'missing_receipts', missing_receipts: ['R-3'], count: 1},
+            {month: 4, action: 'skip', reason: 'already_signed'},
+        ],
+        count: 2,
+    }));
     vi.mocked(useEaSignatures).mockReturnValue(swrResult<ReturnType<typeof useEaSignatures>>(
         {signatures: [signature()]},
         mutate,
     ));
     vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
     vi.mocked(useEaMonth).mockReturnValue(swrResult<ReturnType<typeof useEaMonth>>({lines: []}));
-    return renderWithProviders(<EaSignaturePanel year={2026} month={5}/>);
+    return renderWithProviders(
+        <EaSignaturePanel year={2026} month={5} onOpenReceipts={onOpenReceipts}/>,
+    );
 }
 
 /** Minimal month line; the completeness pre-check only reads `receipt_no`. */
@@ -107,6 +120,34 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         expect(screen.getByTestId('ea-signature-batch-dialog')).toBeVisible();
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByTestId('ea-signature-batch-dialog')).not.toBeInTheDocument());
+    });
+
+    it('listet die betroffenen Monate mit Status, bevor bestätigt wird (#251)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.click(screen.getByTestId('ea-signature-batch-open'));
+
+        const preview = screen.getByTestId('ea-signature-batch-preview');
+        expect(preview).toHaveTextContent('Betroffene Monate');
+        expect(screen.getByTestId('ea-signature-batch-month-1')).toHaveTextContent('offen – wird signiert');
+        expect(screen.getByTestId('ea-signature-batch-month-3')).toHaveTextContent('unvollständig – 1 Beleg(e) fehlen');
+        expect(screen.getByTestId('ea-signature-batch-month-4')).toHaveTextContent('bereits signiert – bleibt unverändert');
+        expect(screen.getByTestId('ea-signature-batch-preview-count')).toHaveTextContent('2 Monate werden signiert.');
+        // The preview is read-only: only the confirmation posts.
+        expect(signAllEaSignatures).not.toHaveBeenCalled();
+    });
+
+    it('unterscheidet die manuelle Erfassung vom Abschluss über die signierte Monats-PDF (#276)', async () => {
+        const user = userEvent.setup();
+        const onOpenReceipts = vi.fn();
+        renderPanel(vi.fn(), onOpenReceipts);
+
+        expect(screen.getByText(/Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege./))
+            .toBeVisible();
+
+        await user.click(screen.getByTestId('ea-signature-open-receipts'));
+        expect(onOpenReceipts).toHaveBeenCalledTimes(1);
     });
 
     it('bietet im Sammel-Dialog genau eine Schließen-Aktion und zwar als Icon im Kopf (#176)', async () => {
