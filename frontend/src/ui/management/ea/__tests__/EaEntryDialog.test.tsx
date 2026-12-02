@@ -799,6 +799,96 @@ describe('EaEntryDialog', () => {
         }));
     });
 
+    it('füllt den Upload-Vorschlag vor, lässt alle Werte ändern und bucht erst nach dem Speichern (#296)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'beleg-2026-04-14.png', {type: 'image/png'});
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 88} as EaDocument,
+            ocr: analysis() as never,
+        });
+
+        renderWithProviders(
+            <EaEntryDialog
+                year={2026}
+                month={3}
+                direction="expense"
+                entries={[]}
+                reference={reference}
+                draft={{
+                    kind: 'intake',
+                    kindType: '',
+                    amountCents: 123456,
+                    businessShare: 100,
+                    description: 'beleg-2026-04-14',
+                    receiptNo: 'R-42',
+                    sourceFileName: 'beleg-2026-04-14.png',
+                    file,
+                    date: '2026-04-14',
+                    month: 4,
+                }}
+                onClose={() => {}}
+                onCreated={() => {}}
+            />,
+        );
+
+        // Der Vorschlag ist nur ein Formularwert: nichts ist gebucht oder hochgeladen.
+        expect(createEaEntry).not.toHaveBeenCalled();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Datum')).toHaveValue('2026-04-14');
+        expect(screen.getByLabelText('Betrag (€)')).toHaveValue('1.234,56');
+        expect(screen.getByLabelText('Belegnummer')).toHaveValue('R-42');
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('beleg-2026-04-14');
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.clear(screen.getByLabelText('Betrag (€)'));
+        await user.type(screen.getByLabelText('Betrag (€)'), '99,99');
+        // Nach dem Leeren erscheint die Pflichtmeldung im Label; der Regex
+        // bleibt auf das Feld statt auf den vollständigen Labeltext angewiesen.
+        await user.clear(screen.getByLabelText(/Belegnummer/));
+        await user.type(screen.getByLabelText(/Belegnummer/), 'EIGEN-1');
+        await user.clear(screen.getByLabelText(/Beschreibung/));
+        await user.type(screen.getByLabelText(/Beschreibung/), 'Neue Beschreibung');
+
+        expect(createEaEntry).not.toHaveBeenCalled();
+        await user.click(saveButton());
+
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
+            file, draft_kind: 'intake', receipt_no: 'EIGEN-1', year: 2026, month: 4,
+        }));
+        expect(createEaEntry).toHaveBeenCalledWith(expect.objectContaining({
+            month: 4, day: 14, amount_cents: 9999, receipt_no: 'EIGEN-1', description: 'Neue Beschreibung',
+        }));
+    });
+
+    it('schützt einen Upload-Entwurf auch ohne Tippen vor dem Verwerfen (#296)', async () => {
+        const user = userEvent.setup();
+        const confirm = vi.fn().mockResolvedValue(false);
+        const onClose = vi.fn();
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+
+        renderWithProviders(
+            <ModalConfirmContext.Provider value={{confirm}}>
+                <EaEntryDialog
+                    year={2026}
+                    direction="expense"
+                    entries={[]}
+                    reference={reference}
+                    draft={{
+                        kind: 'intake', kindType: '', amountCents: 500, businessShare: 100,
+                        description: 'beleg', file,
+                    }}
+                    onClose={onClose}
+                    onCreated={() => {}}
+                />
+            </ModalConfirmContext.Provider>,
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Schließen'}));
+
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('lädt die SV-Abbuchung im selben Flow hoch und vergleicht den Betrag (#180)', async () => {
         const user = userEvent.setup();
         vi.mocked(uploadEaDocument).mockResolvedValue({

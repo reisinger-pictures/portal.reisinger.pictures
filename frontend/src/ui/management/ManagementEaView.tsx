@@ -13,6 +13,7 @@ import {
     eaPdfAssetsUrl,
     eaPdfMonthUrl,
     saveEaSettings,
+    uploadSignedEaDocument,
     useEaDocuments,
     useEaEntries,
     useEaHours,
@@ -33,6 +34,7 @@ import EaAusfuellhilfePanel from './ea/EaAusfuellhilfePanel';
 import EaApplicationsPanel from './ea/EaApplicationsPanel';
 import EaAssetGroupsPanel from './ea/EaAssetGroupsPanel';
 import EaAssetsPanel from './ea/EaAssetsPanel';
+import EaDocumentIntakePreviewDialog from './ea/EaDocumentIntakePreviewDialog';
 import EaDocumentsPanel from './ea/EaDocumentsPanel';
 import EaEntriesPanel from './ea/EaEntriesPanel';
 import EaEntryDialog, {type EaEntryDraft} from './ea/EaEntryDialog';
@@ -54,6 +56,7 @@ import EaTravelPanel from './ea/EaTravelPanel';
 import EaVatPanel from './ea/EaVatPanel';
 import EaWarehousePanel from './ea/EaWarehousePanel';
 
+import {readIntakeError, useEaDocumentIntake, type EaIntakePreviewPayload} from '../../logic/useEaDocumentIntake';
 import { EA_TABS, normalizedEaSearch, type EaTabId } from './ea/eaUrlState';
 
 type TabId = EaTabId;
@@ -385,6 +388,7 @@ export function EaMonthPdfButton({year, month}: {year: number; month: number}) {
 
 export default function ManagementEaView() {
     const {portalName} = useBrand();
+    const {showToast} = useUI();
     const {billingDetails} = useBillingDetails();
     const [searchParams, setSearchParams] = useSearchParams();
     /** D-95: one dedicated dialog per booking type, never a generic booking form. */
@@ -393,6 +397,9 @@ export default function ManagementEaView() {
     const [entryDraft, setEntryDraft] = useState<EaEntryDraft | null>(null);
     /** D-115: a barter is its own booking type with its own dialog. */
     const [isLeistungstauschOpen, setIsLeistungstauschOpen] = useState(false);
+    /** #296: an intake preview never writes; it only offers target actions. */
+    const [intakePreview, setIntakePreview] = useState<EaIntakePreviewPayload | null>(null);
+    /** Older prepared invoices stay usable without a launcher (#290). */
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
     const [isMonthInterneAusgabeOpen, setIsMonthInterneAusgabeOpen] = useState(false);
@@ -721,6 +728,32 @@ export default function ManagementEaView() {
         void hours.mutate();
     };
 
+    const intake = useEaDocumentIntake({
+        documents: documents.data?.documents ?? [],
+        onPreview: setIntakePreview,
+        onBooked: reloadAll,
+    });
+
+    /** #296: only the preview closes; the booking dialog still needs a confirm. */
+    const openIntakeTarget = (direction: 'expense' | 'income', draft: EaEntryDraft) => {
+        setIntakePreview(null);
+        setEntryDraft(draft);
+        setEntryDialogDirection(direction);
+    };
+
+    const uploadIntakeSignature = (documentId: number, file: File) => {
+        setIntakePreview(null);
+        selectTab('belege');
+        void uploadSignedEaDocument(documentId, file)
+            .then(() => {
+                showToast('success', t`Die Signatur wurde hochgeladen.`);
+                reloadAll();
+            })
+            .catch((cause: unknown) => {
+                showToast('error', readIntakeError(cause, t`Die Signatur konnte nicht hochgeladen werden.`));
+            });
+    };
+
     const scrollTabs = (direction: -1 | 1) => {
         const strip = tabStripRef.current;
         const canScroll = direction === -1 ? tabScrollEdges.start : tabScrollEdges.end;
@@ -1027,7 +1060,7 @@ export default function ManagementEaView() {
                                 onCreateExpense={() => setEntryDialogDirection('expense')}
                                 onCreateIncome={() => setEntryDialogDirection('income')}
                                 onCreateLeistungstausch={() => setIsLeistungstauschOpen(true)}
-                                onCreateInvoice={() => setIsInvoiceDialogOpen(true)}
+                                onIntakeFile={(file) => { void intake.start(file); }}
                                 onCorrect={setCorrectionEntry}
                                 scopeLabel={scopeLabel}
                                 isYearScope={isYearScope}
@@ -1152,6 +1185,14 @@ export default function ManagementEaView() {
                         </>
                     )}
 
+                    {intakePreview !== null && (
+                        <EaDocumentIntakePreviewDialog
+                            payload={intakePreview}
+                            onClose={() => setIntakePreview(null)}
+                            onTarget={openIntakeTarget}
+                            onSignature={uploadIntakeSignature}
+                        />
+                    )}
                     {entryDialogDirection !== null && (
                         <EaEntryDialog
                             year={year}

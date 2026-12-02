@@ -16,6 +16,7 @@ import {
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { euroTextToCents, isCalendarIsoDate } from '../../../logic/eaInputGuards';
+import { formatGermanEuroInput } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
 import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
@@ -46,18 +47,25 @@ interface Props {
     onCreated: () => void;
 }
 
-/** #179: Felder, die ein vorbereiteter Entwurf vorbelegen darf. */
+/** #179/#296: Felder, die ein vorbereiteter Entwurf vorbelegen darf. */
 export interface EaEntryDraft {
-    month: number;
+    /** Ohne Monat bleibt der Monat des Cockpits bzw. des vorbelegten Datums maßgeblich. */
+    month?: number;
     kindType: string;
-    amountCents: number;
+    amountCents?: number;
     businessShare: number;
     description: string;
     /**
      * #180: Herkunft des Entwurfs. `sv` blendet den Beleg-Upload im selben
-     * Flow ein; der Entwurf bleibt dabei unverändert.
+     * Flow ein; `intake` markiert einen Vorschlag aus dem Upload-Dialog.
      */
     draftKind?: 'sv';
+    kind?: 'intake';
+    /** #296: OCR-Vorschläge und Dateiname — alles bleibt im Ziel-Dialog editierbar. */
+    receiptNo?: string;
+    sourceFileName?: string;
+    file?: File;
+    date?: string;
 }
 
 
@@ -166,25 +174,37 @@ export default function EaEntryDialog({
     const initialMonth = selectedMonth !== undefined && selectedMonth >= 1 && selectedMonth <= 12
         ? selectedMonth
         : DEFAULT_MONTH;
-    // #179: Ein vorbereiteter Entwurf bestimmt Monat und Startwerte; ohne ihn
-    // bleibt der Dialog bei der Auswahl des Cockpits.
-    const startMonth = draft !== undefined && draft.month >= 1 && draft.month <= 12
-        ? draft.month
-        : initialMonth;
+    // #179/#296: Ein vorbereiteter Entwurf bestimmt Monat und Startwerte; ohne
+    // ihn bleibt der Dialog bei der Auswahl des Cockpits. Ein OCR-Datum schlägt
+    // den reinen Monatswert, weil es Tag und Monat zugleich festlegt.
+    const intakeDate = draft?.kind === 'intake' && draft.date !== undefined && isCalendarIsoDate(draft.date)
+        ? draft.date
+        : undefined;
+    const startMonth = intakeDate !== undefined
+        ? Number(intakeDate.slice(5, 7))
+        : (draft !== undefined && draft.month !== undefined && draft.month >= 1 && draft.month <= 12
+            ? draft.month
+            : initialMonth);
     const {register, control, setValue, getValues, handleSubmit,
         formState: {errors, isValid, isDirty}} = useForm<EaEntryFormValues>({
         resolver: zodResolver(eaEntrySchema),
         defaultValues: {
             month: String(startMonth),
-            date: dateForMonth(year, startMonth, '01'),
+            date: intakeDate ?? dateForMonth(year, startMonth, '01'),
             kindType: draft?.kindType ?? '',
-            amountEuro: draft === undefined ? '' : euroInputFromCents(draft.amountCents),
+            amountEuro: draft === undefined
+                ? ''
+                : (draft.kind === 'intake'
+                    ? formatGermanEuroInput(draft.amountCents ?? 0)
+                    : euroInputFromCents(draft.amountCents ?? 0)),
             // #168: der gespeicherte Standard-Betriebsanteil ist der Vorschlag
             // für die neue Buchung; die Katalogvorgabe der Art hat Vorrang,
             // sobald eine Art mit eigenem Anteil gewählt ist (D-110).
             businessShare: String(draft?.businessShare ?? defaultBusinessShare),
-            receiptNo: suggestReceiptNo(list, year, startMonth, direction),
-            description: draft?.description ?? '',
+            receiptNo: draft?.kind === 'intake'
+                ? (draft.receiptNo?.trim() ?? '')
+                : suggestReceiptNo(list, year, startMonth, direction),
+            description: draft?.description || draft?.sourceFileName || '',
             paymentMethod: '',
             projectId: '',
             vatKind: '',
@@ -195,13 +215,15 @@ export default function EaEntryDialog({
         mode: 'onChange',
     });
 
+    const intakeFile = draft?.kind === 'intake' ? draft.file : undefined;
+
     // #221/#239: Escape, ✕ und „Abbrechen" verwerfen keine getippten Werte still.
     // Ein bereits hochgeladener SV-Beleg gehört zum Entwurf, obwohl er nicht im
     // Formularzustand liegt. Der gemeinsame Schutz von `ModalShell` liefert
     // Wortlaut und den optionalen Provider-Fallback.
     const requestClose = useGuardedClose(
         onClose,
-        isDirty || svFile !== null || svDocumentId !== null,
+        isDirty || svFile !== null || svDocumentId !== null || intakeFile !== undefined,
     );
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
@@ -284,7 +306,7 @@ export default function EaEntryDialog({
                 year,
                 month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : draft.month,
                 receipt_no: receiptNo,
-                expected_amount_cents: draft.amountCents,
+                expected_amount_cents: draft.amountCents ?? null,
                 draft_kind: 'sv',
             });
             setSvDocumentId(document.id);
@@ -336,6 +358,29 @@ export default function EaEntryDialog({
             ea_project_id: values.projectId === '' ? null : Number(values.projectId),
             vat_kind: values.vatKind === '' ? null : values.vatKind,
         };
+
+        // #296: der Upload-Vorschlag wird erst beim Bestätigen der Buchung als
+        // Beleg gespeichert. Ein Fehler verhindert die Buchung; alle Werte
+        // bleiben im Formular editierbar.
+        if (intakeFile !== undefined) {
+            try {
+                const uploadedMonth = Number(values.date.slice(5, 7));
+                await uploadEaDocument({
+                    file: intakeFile,
+                    year,
+                    month: Number.isInteger(uploadedMonth) && uploadedMonth >= 1 && uploadedMonth <= 12
+                        ? uploadedMonth
+                        : draft?.month ?? startMonth,
+                    receipt_no: values.receiptNo.trim(),
+                    expected_amount_cents: draft?.amountCents ?? null,
+                    draft_kind: 'intake',
+                });
+            } catch {
+                setSaveError(t`Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert.`);
+                setIsSaving(false);
+                return;
+            }
+        }
 
         try {
             await createEaEntry(payload);

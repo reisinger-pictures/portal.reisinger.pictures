@@ -565,6 +565,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -1474,6 +1475,10 @@ msgstr "Auftrag gelöscht"
 msgid "Auftrag löschen?"
 msgstr "Auftrag löschen?"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Aus dieser Datei konnten keine Vorschläge gelesen werden. Sie können alle Felder selbst ausfüllen."
+msgstr "Aus dieser Datei konnten keine Vorschläge gelesen werden. Sie können alle Felder selbst ausfüllen."
+
 #: src/ui/management/ManagementPayoutsView.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Ausbezahlt"
@@ -1504,6 +1509,10 @@ msgstr "Ausgabe (erbrachte Leistung)"
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Ausgabe bearbeiten"
 msgstr "Ausgabe bearbeiten"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Ausgabe erfassen"
+msgstr "Ausgabe erfassen"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -2013,6 +2022,7 @@ msgstr "Belege werden geladen …"
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -2250,6 +2260,7 @@ msgstr "Bestimmt, welche Auflösungen direkt ohne Checkout geladen werden könne
 msgid "Beteiligte Personen"
 msgstr "Beteiligte Personen"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
@@ -2986,6 +2997,12 @@ msgstr "Bitte hinterlege deine Firmendaten in den"
 msgid "Bitte lade eine gültige PDF-Datei hoch."
 msgstr "Bitte lade eine gültige PDF-Datei hoch."
 
+#: src/logic/useEaDocumentIntake.ts
+#: src/ui/management/ea/EaEntriesPanel.tsx
+#: src/ui/management/ea/EaUploadDropZone.tsx
+msgid "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
+msgstr "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
+
 #: src/logic/modelRegistration.ts
 msgid "Bitte mindestens eine Option wählen."
 msgstr "Bitte mindestens eine Option wählen."
@@ -3376,9 +3393,30 @@ msgstr "Datei"
 msgid "Datei auswählen"
 msgstr "Datei auswählen"
 
+#: src/ui/management/ea/EaUploadDropZone.tsx
+msgid "Datei hierher ziehen"
+msgstr "Datei hierher ziehen"
+
+#: src/ui/management/ea/EaEntriesPanel.tsx
+msgid "Datei hochladen"
+msgstr "Datei hochladen"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Datei prüfen"
+msgstr "Datei prüfen"
+
 #: src/ui/management/components/RatingStatusModal.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Dateiname"
 msgstr "Dateiname"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Dateityp"
+msgstr "Dateityp"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Dateivorschau"
+msgstr "Dateivorschau"
 
 #: src/ui/client/ClientNotificationsView.tsx
 msgid "Daten konnten nicht geladen werden."
@@ -3400,6 +3438,7 @@ msgstr "Datenschutzerklärung"
 msgid "Datenstand:"
 msgstr "Datenstand:"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaHoursPanel.tsx
@@ -3645,6 +3684,10 @@ msgstr "Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuc
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut."
 msgstr "Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert."
+msgstr "Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Der Beleg konnte nicht hochgeladen werden. Prüfen Sie die Datei und die Belegnummer und versuchen Sie es erneut."
@@ -4124,9 +4167,17 @@ msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar
 msgid "Die Datei ist größer als 10 MB."
 msgstr "Die Datei ist größer als 10 MB."
 
+#: src/logic/useEaDocumentIntake.ts
+msgid "Die Datei konnte nicht eingestuft werden."
+msgstr "Die Datei konnte nicht eingestuft werden."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Die Datei liegt in einem Unterordner"
 msgstr "Die Datei liegt in einem Unterordner"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas."
+msgstr "Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas."
 
 #: src/ui/management/components/invoice/InvoiceDragDropZone.tsx
 msgid "Die Daten werden automatisch in die Rechnung übernommen."
@@ -4282,6 +4333,18 @@ msgstr "Die Position konnte nicht entfernt werden."
 msgid "Die Positionen überschreiten den Belegbetrag"
 msgstr "Die Positionen überschreiten den Belegbetrag"
 
+#: src/logic/useEaDocumentIntake.ts
+msgid "Die Rechnung {invoiceNumber} war bereits gebucht. Es wurde nichts geändert."
+msgstr "Die Rechnung {invoiceNumber} war bereits gebucht. Es wurde nichts geändert."
+
+#: src/logic/useEaDocumentIntake.ts
+msgid "Die Rechnung {invoiceNumber} wurde als Einnahme gebucht."
+msgstr "Die Rechnung {invoiceNumber} wurde als Einnahme gebucht."
+
+#: src/logic/useEaDocumentIntake.ts
+msgid "Die Rechnung konnte nicht übernommen werden."
+msgstr "Die Rechnung konnte nicht übernommen werden."
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
 msgstr "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
@@ -4341,6 +4404,14 @@ msgstr "Die Sicherheitsprüfung konnte nicht geladen werden. Bitte versuche es e
 #: src/ui/management/ea/EaSignatureDialog.tsx
 msgid "Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg und versuchen Sie es erneut."
 msgstr "Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg und versuchen Sie es erneut."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Die Signatur konnte nicht hochgeladen werden."
+msgstr "Die Signatur konnte nicht hochgeladen werden."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Die Signatur wurde hochgeladen."
+msgstr "Die Signatur wurde hochgeladen."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -5001,6 +5072,10 @@ msgstr "Einnahme (erhaltene Leistung)"
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Einnahme bearbeiten"
 msgstr "Einnahme bearbeiten"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Einnahme erfassen"
+msgstr "Einnahme erfassen"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -6086,6 +6161,10 @@ msgstr "Für diese Buchung ist kein Beleg hinterlegt."
 msgid "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
 msgstr "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Für diese signierte Datei wurde kein passender, noch nicht signierter Beleg gefunden. Sie bleibt eine Vorschau; laden Sie sie über den passenden Beleg im Tab „Belege\" hoch."
+msgstr "Für diese signierte Datei wurde kein passender, noch nicht signierter Beleg gefunden. Sie bleibt eine Vorschau; laden Sie sie über den passenden Beleg im Tab „Belege\" hoch."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Für diesen Beleg liegt keine OCR-Analyse vor."
 msgstr "Für diesen Beleg liegt keine OCR-Analyse vor."
@@ -6491,6 +6570,7 @@ msgstr "Globaler Kontext (Für alle Bilder)"
 msgid "Google Pay"
 msgstr "Google Pay"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Größe"
 msgstr "Größe"
@@ -9897,6 +9977,10 @@ msgstr "PDF herunterladen"
 msgid "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
 msgstr "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
 
+#: src/ui/management/ea/EaUploadDropZone.tsx
+msgid "PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht."
+msgstr "PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht."
+
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Pensionsversicherungssatz FSVG"
 msgstr "Pensionsversicherungssatz FSVG"
@@ -10435,7 +10519,6 @@ msgstr "Rechnung als PDF herunterladen"
 #~ msgid "Rechnung erstellen"
 #~ msgstr "Rechnung erstellen"
 
-#: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Rechnung vorbereiten"
 msgstr "Rechnung vorbereiten"
@@ -10742,6 +10825,7 @@ msgstr "Schliessen"
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -10947,6 +11031,10 @@ msgstr "Signatur erfassen"
 #: src/ui/management/ea/EaSignatureDialog.tsx
 msgid "Signatur für {monthLabel} {year} erfassen"
 msgstr "Signatur für {monthLabel} {year} erfassen"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Signatur hochladen"
+msgstr "Signatur hochladen"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #~ msgid "Signatur speichern"
@@ -12522,6 +12610,10 @@ msgstr "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Vorschau: {name}"
 msgstr "Vorschau: {name}"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Vorschlag — keine Buchungsquelle"
+msgstr "Vorschlag — keine Buchungsquelle"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx

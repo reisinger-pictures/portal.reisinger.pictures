@@ -103,7 +103,7 @@ function renderPanel(response: EaEntriesResponse = data) {
             onCreateExpense={() => {}}
             onCreateIncome={() => {}}
             onCreateLeistungstausch={() => {}}
-            onCreateInvoice={() => {}}
+            onIntakeFile={() => {}}
             onCorrect={() => {}}
         />,
     );
@@ -225,7 +225,11 @@ describe('EaEntriesPanel', () => {
         expect(screen.getByRole('button', {name: '+ Ausgabe'})).toBeVisible();
         expect(screen.getByRole('button', {name: '+ Einnahme'})).toBeVisible();
         expect(screen.getByRole('button', {name: '+ Leistungstausch'})).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Rechnung vorbereiten'})).toBeVisible();
+        // #290: the invoice launcher is gone; the upload picker and drop zone
+        // are the only intake entry points and the latter is always visible.
+        expect(screen.getByRole('button', {name: 'Datei hochladen'})).toBeVisible();
+        expect(screen.getByTestId('ea-upload-dropzone')).toBeVisible();
+        expect(screen.queryByRole('button', {name: 'Rechnung vorbereiten'})).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Rechnung erstellen'})).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: '+ Buchung'})).not.toBeInTheDocument();
     });
@@ -242,7 +246,7 @@ describe('EaEntriesPanel', () => {
                 onCreateExpense={() => {}}
                 onCreateIncome={() => {}}
                 onCreateLeistungstausch={onCreateLeistungstausch}
-                onCreateInvoice={() => {}}
+                onIntakeFile={() => {}}
                 onCorrect={() => {}}
             />,
         );
@@ -362,7 +366,7 @@ describe('EaEntriesPanel', () => {
         const {unmount} = renderWithProviders(
             <EaPanel data={undefined} isLoading error={undefined} onRetry={() => {}}
                 onCreateExpense={() => {}} onCreateIncome={() => {}}
-                onCreateLeistungstausch={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
+                onCreateLeistungstausch={() => {}} onIntakeFile={() => {}} onCorrect={() => {}} />,
         );
         expect(screen.getByRole('status')).toHaveTextContent('Buchungen werden geladen …');
         unmount();
@@ -370,7 +374,7 @@ describe('EaEntriesPanel', () => {
         renderWithProviders(
             <EaPanel data={undefined} isLoading={false} error={new Error('boom')}
                 onRetry={vi.fn()} onCreateExpense={() => {}} onCreateIncome={() => {}}
-                onCreateLeistungstausch={() => {}} onCreateInvoice={() => {}} onCorrect={() => {}} />,
+                onCreateLeistungstausch={() => {}} onIntakeFile={() => {}} onCorrect={() => {}} />,
         );
         expect(screen.getByRole('alert')).toHaveTextContent('Die Buchungen konnten nicht geladen werden.');
     });
@@ -626,7 +630,7 @@ describe('EaEntriesPanel Fehlerzustand', () => {
         onCreateExpense: () => {},
         onCreateIncome: () => {},
         onCreateLeistungstausch: () => {},
-        onCreateInvoice: () => {},
+        onIntakeFile: () => {},
         onCorrect: () => {},
     };
 
@@ -714,7 +718,7 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         const onCreateExpense = vi.fn();
         const onCreateIncome = vi.fn();
         const onCreateLeistungstausch = vi.fn();
-        const onCreateInvoice = vi.fn();
+        const onIntakeFile = vi.fn();
 
         renderWithProviders(
             <EaPanel
@@ -725,7 +729,7 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
                 onCreateExpense={onCreateExpense}
                 onCreateIncome={onCreateIncome}
                 onCreateLeistungstausch={onCreateLeistungstausch}
-                onCreateInvoice={onCreateInvoice}
+                onIntakeFile={onIntakeFile}
                 onCorrect={() => {}}
             />,
         );
@@ -735,12 +739,13 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         await user.click(within(entrySection('expense')).getByRole('button', {name: '+ Ausgabe'}));
         await user.click(within(entrySection('income')).getByRole('button', {name: '+ Einnahme'}));
         await user.click(screen.getByRole('button', {name: '+ Leistungstausch'}));
-        await user.click(screen.getByRole('button', {name: 'Rechnung vorbereiten'}));
+        expect(screen.getByRole('button', {name: 'Datei hochladen'})).toBeVisible();
+        await user.upload(screen.getByLabelText('Datei hochladen'), new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'}));
 
         expect(onCreateExpense).toHaveBeenCalledTimes(1);
         expect(onCreateIncome).toHaveBeenCalledTimes(1);
         expect(onCreateLeistungstausch).toHaveBeenCalledTimes(1);
-        expect(onCreateInvoice).toHaveBeenCalledTimes(1);
+        expect(onIntakeFile).toHaveBeenCalledTimes(1);
 
         // Bearbeiten und Löschen stehen an jeder Zeile, in Karte und Tabelle, in
         // beiden Abschnitten.
@@ -918,7 +923,7 @@ describe('EaEntriesPanel Monats- und Jahresumfang (#264)', () => {
                 onCreateExpense={() => {}}
                 onCreateIncome={() => {}}
                 onCreateLeistungstausch={() => {}}
-                onCreateInvoice={() => {}}
+                onIntakeFile={() => {}}
                 onCorrect={() => {}}
                 scopeLabel={scopeLabel}
                 isYearScope={isYearScope}

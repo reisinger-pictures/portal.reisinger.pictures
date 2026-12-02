@@ -1698,6 +1698,77 @@ export async function uploadEaDocument(payload: {
     return apiUpload<EaDocumentOcrResponse>('/api/management/ea/documents/ocr', body);
 }
 
+/**
+ * D-132: der Server entscheidet allein anhand der Markerart. `classify` ist
+ * nebenwirkungsfrei; alle Beträge bleiben ganze Cent, OCR-Werte sind Vorschläge.
+ */
+export interface EaIntakeFingerprint {
+    kind: string;
+    year: number;
+    month: number | null;
+    sha256: string;
+    pre_marker_sha256: string;
+}
+
+/** #296: OCR-Werte sind ausschließlich Vorschläge, nie Buchungsquelle. */
+export interface EaIntakeSuggestions {
+    is_suggestion: true;
+    status: string;
+    reason: string | null;
+    amount_cents: number | null;
+    date: string | null;
+    external_receipt_no: string | null;
+}
+
+export type EaIntakeDecision =
+    | {
+        kind: 'manual_invoice';
+        invoice_number: string;
+        date: string;
+        amount_cents: number;
+        brand: string;
+    }
+    | {
+        kind: 'signed_document';
+        reason: string;
+        fingerprint: EaIntakeFingerprint;
+    }
+    | {
+        kind: 'preview';
+        filename: string;
+        mime: string;
+        size: number;
+        booking_source: null;
+        suggestions?: EaIntakeSuggestions;
+        reason?: string;
+        reason_code?: string;
+    };
+
+export interface EaIntakeTakeoverResult {
+    status: 'booked' | 'replay';
+    entry_id: number;
+    document_id: number;
+    invoice_number: string;
+    amount_cents: number;
+    year: number;
+    month: number;
+    day: number;
+}
+
+/** Nebenwirkungsfreie Einstufung eines hochgeladenen Belegs (D-132). */
+export function classifyEaIntakeFile(file: File): Promise<EaIntakeDecision> {
+    const body = new FormData();
+    body.append('file', file);
+    return apiUpload<EaIntakeDecision>('/api/management/ea/documents/intake/classify', body);
+}
+
+/** Übernahme einer markierten Rechnung; der Server klassifiziert erneut. */
+export function takeOverEaInvoice(file: File): Promise<EaIntakeTakeoverResult> {
+    const body = new FormData();
+    body.append('file', file);
+    return apiUpload<EaIntakeTakeoverResult>('/api/management/ea/documents/intake/manual-invoice', body);
+}
+
 export function eaDocumentDownloadUrl(id: number): string {
     return `/api/management/ea/documents/${id}/download`;
 }

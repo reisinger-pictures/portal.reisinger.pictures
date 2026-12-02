@@ -1,8 +1,10 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
+import { EA_INTAKE_ACCEPT, isAcceptedIntakeFile } from '../../../logic/useEaDocumentIntake';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
+import { useUI } from '../../components/UIContext';
 import {
     deleteEaEntry,
     EUR_MONTHS as MONTHS,
@@ -11,6 +13,7 @@ import {
     type EaEntry,
 } from '../../../logic/useEa';
 import EaEntryEditDialog from './EaEntryEditDialog';
+import EaUploadDropZone from './EaUploadDropZone';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -52,7 +55,8 @@ interface Props {
     onCreateExpense: () => void;
     onCreateIncome: () => void;
     onCreateLeistungstausch: () => void;
-    onCreateInvoice: () => void;
+    /** #290: the file goes through classify first; nothing is booked here. */
+    onIntakeFile: (file: File) => void;
     onCorrect: (entry: EaEntry) => void;
     /** #264: scope suffix for the section headings, e.g. "September 2026". */
     scopeLabel?: string;
@@ -411,10 +415,21 @@ function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
 
 export default function EaEntriesPanel({
     data, isLoading, error, onRetry, onCreateExpense, onCreateIncome, onCreateLeistungstausch,
-    onCreateInvoice, onCorrect, scopeLabel, isYearScope, onScopeChange,
+    onIntakeFile, onCorrect, scopeLabel, isYearScope, onScopeChange,
 }: Props) {
+    const {showToast} = useUI();
     const [editTarget, setEditTarget] = useState<EaEntry | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<EaEntry | null>(null);
+    const intakeInputRef = useRef<HTMLInputElement | null>(null);
+
+    const pickIntakeFile = (file: File | undefined) => {
+        if (!file) return;
+        if (!isAcceptedIntakeFile(file)) {
+            showToast('error', t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`);
+            return;
+        }
+        onIntakeFile(file);
+    };
 
     if (isLoading) {
         return (
@@ -481,10 +496,26 @@ export default function EaEntriesPanel({
                         <button type="button" className="btn btn-info btn-sm" onClick={onCreateLeistungstausch}>
                             <Trans>+ Leistungstausch</Trans>
                         </button>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={onCreateInvoice}>
-                            <Trans>Rechnung vorbereiten</Trans>
+                        <input
+                            ref={intakeInputRef}
+                            type="file"
+                            accept={EA_INTAKE_ACCEPT}
+                            className="peer sr-only"
+                            aria-label={t`Datei hochladen`}
+                            onChange={(event) => {
+                                pickIntakeFile(event.target.files?.[0]);
+                                event.target.value = '';
+                            }}
+                        />
+                        <button type="button" className="btn btn-primary btn-sm"
+                                onClick={() => intakeInputRef.current?.click()}>
+                            <Trans>Datei hochladen</Trans>
                         </button>
                     </div>
+                </div>
+
+                <div className="mt-4">
+                    <EaUploadDropZone onFile={onIntakeFile}/>
                 </div>
 
                 {/*
