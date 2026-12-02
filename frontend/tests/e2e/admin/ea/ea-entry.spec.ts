@@ -66,6 +66,11 @@ test.describe('EAR sub-application', () => {
         await dialog.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(dialog).toHaveCount(0);
 
+        // #264: the lists follow the cockpit month (December when this runs),
+        // but the booking above is in May. Switch to the year scope so the row
+        // is actually in the rendered list.
+        await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
+
         // EUR entries are brand-scoped; a super-admin shares the default brand
         // with the parallel Mobile project, so scope to the first matching entry
         // instead of relying on a single table-wide cell. The Buchungen panel

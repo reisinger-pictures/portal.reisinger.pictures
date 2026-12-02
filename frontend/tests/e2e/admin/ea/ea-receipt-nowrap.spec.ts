@@ -87,6 +87,10 @@ test.describe('EA Belegnummern brechen nicht im Token um (#173)', () => {
         await dialog.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(dialog).toHaveCount(0);
 
+        // #264: the booking is in May while the cockpit opens on the current
+        // month; the year scope makes the row part of the rendered list.
+        await main.getByTestId('ea-entries-scope-switch').getByRole('checkbox').check();
+
         const expenseSection = main.getByRole('region', { name: 'Ausgaben' });
         await expectSingleLine(expenseSection.getByTestId('ea-entry-receipt').filter({ hasText: receiptNo }).first());
 
