@@ -616,20 +616,25 @@ final class EaPdfService
     /**
      * Sichtbare Rahmen und gleichmäßige Spalten als HTML-Präsentationsattribute
      * (`rules="all"` plus Spaltenbreiten, kein CSS-Block), damit der schlanke
-     * Beleg klein und signierbar bleibt.
+     * Beleg klein und signierbar bleibt. Ohne Zeilen entfällt die Tabelle ganz —
+     * sonst bliebe bei leeren Ergebnissen eine sichtbare Kopfzeilen-Box stehen.
      *
      * @param  list<string>  $headers
      * @param  list<string>|string  $rows
      */
     private function table(array $headers, array|string $rows): string
     {
+        $body = is_array($rows) ? implode('', $rows) : $rows;
+
+        if (trim($body) === '') {
+            return '';
+        }
+
         $head = '';
 
         foreach ($headers as $header) {
             $head .= '<th>'.$this->text($header).'</th>';
         }
-
-        $body = is_array($rows) ? implode('', $rows) : $rows;
 
         $count = count($headers);
         $share = $count > 0 ? intdiv(100, $count) : 100;

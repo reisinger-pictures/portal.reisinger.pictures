@@ -190,6 +190,82 @@ class EaPdfServiceSizeTest extends TestCase
         $this->assertLessThan(strlen($legacy), strlen($slim));
     }
 
+    public function test_table_omits_empty_rows_but_keeps_the_vat_header_row(): void
+    {
+        $service = app(EaPdfService::class);
+        $table = new ReflectionMethod(EaPdfService::class, 'table');
+
+        foreach (['', '   ', "\n\t ", [], ['', '  ']] as $rows) {
+            $this->assertSame('', $table->invoke($service, ['A', 'B'], $rows));
+        }
+
+        // Die USt-Überschrift selbst ist Inhalt und darf nicht entfallen.
+        $vat = $table->invoke(
+            $service,
+            ['Bezeichnung', 'KZ', 'Betrag'],
+            '<tr><th colspan="3">Umsatzsteuer-Kennzahlen</th></tr>',
+        );
+
+        $this->assertStringContainsString('rules="all"', $vat);
+        $this->assertStringContainsString('Umsatzsteuer-Kennzahlen', $vat);
+    }
+
+    public function test_empty_pdfs_have_no_header_only_tables(): void
+    {
+        $service = app(EaPdfService::class);
+
+        $monthly = $this->pdfText($service->monthly([
+            'year' => 2026,
+            'month' => 5,
+            'totals' => [],
+            'lines' => [],
+            'e1_by_code' => [],
+            'vat' => [],
+            'receipt_documents' => [],
+        ]));
+
+        $this->assertStringContainsString('Keine Buchungen im Zeitraum.', $monthly);
+        $this->assertStringContainsString('Keine Belege im Zeitraum.', $monthly);
+        $this->assertStringNotContainsString('Beschreibung', $monthly);
+        $this->assertStringNotContainsString('Dateiname', $monthly);
+        $this->assertStringNotContainsString('Gruppe', $monthly);
+        $this->assertStringContainsString('Umsatzsteuer-Kennzahlen', $monthly);
+
+        $assets = $this->pdfText($service->assets(2026, []));
+
+        $this->assertStringContainsString('Anlagenverzeichnis', $assets);
+        $this->assertStringNotContainsString('Anschaffung', $assets);
+        $this->assertStringNotContainsString('Rechnungsnummer', $assets);
+        $this->assertStringContainsString('Betriebliche AfA', $assets);
+    }
+
+    /**
+     * dompdf komprimiert die Seitenströme mit FlateDecode; /Length gibt die
+     * exakte Streamlänge und verhindert, dass ein abschließendes \n verloren
+     * geht.
+     */
+    private function pdfText(string $bytes): string
+    {
+        $text = $bytes;
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $bytes, $matches, PREG_OFFSET_CAPTURE);
+
+        foreach ($matches[1] ?? [] as [$stream, $offset]) {
+            $dictionary = substr($bytes, max(0, $offset - 200), 200);
+
+            if (preg_match('/\/Length\s+(\d+)/', $dictionary, $length) === 1) {
+                $stream = substr($bytes, $offset, (int) $length[1]);
+            }
+
+            $decoded = @gzuncompress($stream);
+
+            if ($decoded !== false) {
+                $text .= $decoded;
+            }
+        }
+
+        return $text;
+    }
+
     /**
      * Die Vorlage vor der Umstellung: gleicher fachlicher Inhalt, aber mit
      * dem dekorativen CSS-Block (Rahmen, Zebra-Hintergrund, Hilfsklassen).
