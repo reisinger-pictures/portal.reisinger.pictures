@@ -8,6 +8,10 @@
 // empty state is not reachable without deleting primary-brand data, the route
 // documents that in `note` and is captured filled-only (see ui-review skill
 // references/harness.md §5).
+//
+// 2026-12-03 (#238): final run 96 passed / 96 skipped / 0 failed. The skipped
+// half is the other project's viewport; `ea-rechnung-dialog` has no captures
+// because #290 removed its only launcher (finding #312).
 
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
