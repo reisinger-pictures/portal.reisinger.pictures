@@ -57,6 +57,12 @@ interface Props {
      * schreibt nichts und füllt keine Belegnummer vor.
      */
     intakeFile?: File | null;
+    /**
+     * #305: Version der Datei aus der Elternkomponente. Sie wechselt bei jedem
+     * neuen Intake — auch wenn der Reisen-Tab schon geöffnet ist und das Panel
+     * deshalb nicht neu gemountet wird.
+     */
+    intakeVersion?: number;
 }
 
 // Factory, called inside the component: a `t` macro at module scope would be
@@ -335,9 +341,21 @@ function TravelOverview({result, dayPlan, nightPlan, days, nights, businessDays,
     );
 }
 
-export default function EaTravelPanel({reference, year = 2026, month = 1, intakeFile = null}: Props) {
+export default function EaTravelPanel({
+    reference, year = 2026, month = 1, intakeFile = null, intakeVersion = 0,
+}: Props) {
     const trips = useEaTravelTrips(year, month);
-    const [pendingIntakeFile, setPendingIntakeFile] = useState<File | null>(intakeFile);
+    // #305: Der geprüfte Beleg kommt als Prop, nicht als Mount-Snapshot. Die
+    // Version, die ein erfolgreicher Save verbraucht hat, ist echter
+    // Interaktionszustand; der offene Beleg selbst wird während des Renderns
+    // aus Prop und verbrauchter Version abgeleitet (kein Effect, kein Remount).
+    const [consumedIntakeVersion, setConsumedIntakeVersion] = useState<number | null>(null);
+    const pendingIntakeFile = intakeFile !== null && consumedIntakeVersion !== intakeVersion
+        ? intakeFile
+        : null;
+    // Ein nach dem Speichern fehlgeschlagener Upload bleibt für den erneuten
+    // Versuch erhalten: derselbe Beleg wird nicht ein zweites Mal hochgeladen.
+    const [uploadedIntake, setUploadedIntake] = useState<{version: number; documentId: number} | null>(null);
     const [result, setResult] = useState<EaTravelResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -589,14 +607,21 @@ export default function EaTravelPanel({reference, year = 2026, month = 1, intake
         setSaveMessage(null);
 
         const file = pendingIntakeFile;
+        // Ein fehlgeschlagener Reise-Save lässt den bereits hochgeladenen
+        // Beleg stehen. Der Retry verwendet ihn, statt dieselbe Datei erneut
+        // hochzuladen (D-123 erlaubt doppelte Bytes, erzeugt aber keinen
+        // zweiten BD-Datensatz).
+        const reusableDocumentId = file !== null && uploadedIntake?.version === intakeVersion
+            ? uploadedIntake.documentId
+            : null;
 
         try {
             // #305: der geprüfte Beleg wird erst hier, als Teil des
             // ausdrücklichen Speicherns, hochgeladen. Scheitert der Upload,
             // entsteht keine Reise — ein halb verknüpfter Datensatz bleibt aus.
-            let documentId: number | null = null;
+            let documentId: number | null = reusableDocumentId;
 
-            if (file !== null) {
+            if (file !== null && documentId === null) {
                 // Der Upload verlangt eine eigene Belegnummer. Das ist die
                 // Referenz der DATEI — weder die A-Nummer der Reise noch die
                 // Lieferanten-Rechnungsnummer aus dem OCR.
@@ -606,6 +631,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1, intake
                         file, year, month, receipt_no: documentReceiptNo,
                     });
                     documentId = stored.document.id;
+                    setUploadedIntake({version: intakeVersion, documentId});
                 } catch {
                     setSaveError(t`Der geprüfte Beleg konnte nicht hochgeladen werden. Die Reise wurde nicht gespeichert.`);
                     return;
@@ -638,7 +664,10 @@ export default function EaTravelPanel({reference, year = 2026, month = 1, intake
                 : `${savedMessage} ${t`Beleg ${linkedFileName} verknüpft.`}`);
             // Der Beleg ist verbraucht: ein zweites Speichern darf ihn nicht
             // erneut hochladen oder eine zweite Verknüpfung anlegen.
-            if (documentId !== null) setPendingIntakeFile(null);
+            if (file !== null) {
+                setConsumedIntakeVersion(intakeVersion);
+                setUploadedIntake(null);
+            }
             await trips.mutate();
         } catch {
             setSaveError(t`Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer – sie darf nur einmal vergeben sein – und versuchen Sie es erneut.`);

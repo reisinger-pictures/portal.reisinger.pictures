@@ -1269,4 +1269,36 @@ describe('Reisekosten-Ziel aus dem Upload-Intake (#305)', () => {
         expect(uploadEaDocument).not.toHaveBeenCalled();
         expect(createEaEntry).not.toHaveBeenCalled();
     });
+
+    it('nimmt die geprüfte Datei auch im bereits geöffneten Reisen-Tab an', async () => {
+        vi.mocked(createEaEntry).mockClear();
+        vi.mocked(uploadEaDocument).mockClear();
+        vi.mocked(classifyEaIntakeFile).mockClear();
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview', filename: 'direkt-reisen.pdf', mime: 'application/pdf',
+            size: 8, booking_source: null,
+        });
+
+        renderView('/steuern?bereich=reisen&jahr=2026&monat=5');
+
+        // Das Panel ist hier bereits gemountet; ein Drop darf nicht an einem
+        // Mount-Snapshot des Belegs vorbeilaufen.
+        expect(main().getByRole('heading', {name: 'Reisekosten', level: 2})).toBeVisible();
+        expect(main().queryByTestId('ea-travel-intake-file')).not.toBeInTheDocument();
+
+        const overview = main().getByText('Monatsübersicht').closest('section');
+        expect(overview).not.toBeNull();
+        const file = new File(['%PDF-1.4'], 'direkt-reisen.pdf', {type: 'application/pdf'});
+        fireEvent.dragOver(overview as Element, {dataTransfer: {files: []}});
+        fireEvent.drop(overview as Element, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
+        const preview = screen.getByTestId('ea-intake-preview-dialog');
+        await userEvent.click(within(preview).getByTestId('ea-intake-action-travel'));
+
+        expect(main().getByTestId('ea-travel-intake-file')).toHaveTextContent('direkt-reisen.pdf');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(createEaEntry).not.toHaveBeenCalled();
+    });
 });

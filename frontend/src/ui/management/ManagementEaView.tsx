@@ -450,7 +450,12 @@ export default function ManagementEaView() {
     const [intakePreview, setIntakePreview] = useState<EaIntakePreviewPayload | null>(null);
     // #305: der im Intake geprüfte Beleg wird erst vom Reisen-Tab beim
     // ausdrücklichen Speichern hochgeladen und per document_id verknüpft.
-    const [intakeTravelFile, setIntakeTravelFile] = useState<File | null>(null);
+    // Die Version wechselt bei jedem neuen Intake: ist der Reisen-Tab schon
+    // offen, bleibt das Panel mounted und muss den neuen Beleg trotzdem sehen.
+    const [intakeTravelFile, setIntakeTravelFile] = useState<{
+        file: File;
+        version: number;
+    } | null>(null);
     /** Older prepared invoices stay usable without a launcher (#290). */
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
@@ -821,7 +826,10 @@ export default function ManagementEaView() {
      */
     const openIntakeTravel = (payload: EaIntakePreviewPayload) => {
         setIntakePreview(null);
-        setIntakeTravelFile(payload.file);
+        setIntakeTravelFile((previous) => ({
+            file: payload.file,
+            version: (previous?.version ?? 0) + 1,
+        }));
         selectTab('reisen');
         const fileName = payload.file.name;
         showToast('info', t`Die Datei ${fileName} wird erst beim Speichern der Reise als Beleg hochgeladen und verknüpft.`);
@@ -1279,7 +1287,8 @@ export default function ManagementEaView() {
 
                     {tab === 'reisen' && (
                         <EaTravelPanel reference={reference.data} year={year} month={month}
-                                       intakeFile={intakeTravelFile}/>
+                                       intakeFile={intakeTravelFile?.file}
+                                       intakeVersion={intakeTravelFile?.version}/>
                     )}
 
                     {tab === 'steuer' && (

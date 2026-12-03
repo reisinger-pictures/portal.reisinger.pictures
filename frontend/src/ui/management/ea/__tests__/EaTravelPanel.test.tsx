@@ -976,6 +976,44 @@ describe('EaTravelPanel Belegverknüpfung (#305)', () => {
         expect(createEaTravelTrip).not.toHaveBeenCalled();
     });
 
+    it('verwendet den hochgeladenen Beleg beim Retry nach einem fehlgeschlagenen Reise-Save erneut', async () => {
+        const user = userEvent.setup();
+        // Wie bei einer doppelten Belegnummer: der Upload ist bereits
+        // gespeichert, nur die Reise wird vom Server abgelehnt.
+        vi.mocked(createEaTravelTrip).mockRejectedValueOnce(new Error('422 Belegnummer vergeben'));
+        renderPanel([], vi.fn(), reference, intakeFile());
+        await calculate(user);
+
+        await user.click(screen.getByRole('button', {name: /^Reise speichern$/}));
+
+        await waitFor(() => expect(screen.getByRole('alert'))
+            .toHaveTextContent('Die Reise konnte nicht gespeichert werden.'));
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(createEaTravelTrip).toHaveBeenCalledTimes(1);
+        // Der Beleg bleibt für den Retry sichtbar und wird nicht erneut
+        // hochgeladen.
+        expect(screen.getByTestId('ea-travel-intake-file')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: /^Reise speichern$/}));
+
+        await waitFor(() => expect(screen.getByTestId('ea-travel-save-message'))
+            .toHaveTextContent('Beleg gepruefter-beleg.pdf verknüpft.'));
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(createEaTravelTrip).toHaveBeenCalledTimes(2);
+        expect(createEaTravelTrip).toHaveBeenLastCalledWith(expect.objectContaining({document_id: 42}));
+        expect(screen.queryByTestId('ea-travel-intake-file')).not.toBeInTheDocument();
+    });
+
+    it('übernimmt einen neuen Beleg auch ohne Remount des Panels', async () => {
+        const {rerender} = renderPanel([]);
+        expect(screen.queryByTestId('ea-travel-intake-file')).not.toBeInTheDocument();
+
+        rerender(<EaTravelPanel reference={reference} year={2026} month={3}
+                                intakeFile={intakeFile()} intakeVersion={1}/>);
+
+        expect(screen.getByTestId('ea-travel-intake-file')).toHaveTextContent('gepruefter-beleg.pdf');
+    });
+
     it('zeigt eine gespeicherte Belegverknüpfung in der Reiseliste', () => {
         renderPanel([savedTrip({
             id: 8,
