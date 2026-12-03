@@ -19,6 +19,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * UI-Buchung geprüft, nicht als brandweiter Absolutwert.
  *
  * Beide Projekte (Desktop und Mobile) führen diese Spec aus.
+ *
+ * Flaky-Historie (2026-12-03): `Beleg hochladen zeigt Zeile und Vorschau` wartete
+ * mit `page.waitForResponse` auf den Vorschau-Request. Im vollständigen Smoke-Lauf
+ * lief dieses Event unter Parallel-Last ab, obwohl der Dialog sichtbar war; die
+ * gezielte Wiederholung war grün. Der Status wird jetzt deterministisch über
+ * `page.request.get` geprüft, die tatsächlich gerenderten Pixel bleiben die
+ * Sichtbestätigung. Kein Timing-Event mehr im Pfad.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -149,7 +156,7 @@ test.describe('EAR Kernpfade (@smoke)', () => {
     });
 
     test('Beleg hochladen zeigt Zeile und Vorschau', { tag: ['@smoke'] }, async ({ page }) => {
-        await login(page);
+        const headers = await login(page);
         const main = await openEa(page);
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true }))
@@ -176,16 +183,18 @@ test.describe('EAR Kernpfade (@smoke)', () => {
         await expect(row).toBeVisible();
         await expect(row).toContainText(receiptNo);
 
-        const previewResponse = page.waitForResponse((response) =>
-            response.request().method() === 'GET'
-            && new URL(response.url()).pathname
-                === `/api/management/ea/documents/${body.document.id}/preview`);
         await row.getByRole('button', { name: 'Vorschau' }).click();
         const preview = main.getByRole('dialog', { name: `Vorschau: ${body.document.original_name}` });
         await expect(preview).toBeVisible();
-        // The element exists even for a 404, so the response and the decoded
-        // pixels are what prove the same-origin medium was served.
-        expect((await previewResponse).status()).toBe(200);
+        // The element exists even for a 404. `page.waitForResponse` on the
+        // browser's image request was flaky under parallel load, so ask the
+        // same endpoint directly with the browser's cookies; the decoded
+        // pixels below still prove what the user actually sees.
+        const previewUrl = `/api/management/ea/documents/${body.document.id}/preview`;
+        const previewResponse = await page.request.get(previewUrl, {
+            headers: {...headers, 'Accept': 'image/png'},
+        });
+        expect(previewResponse.status()).toBe(200);
         const medium = preview.getByRole('img', { name: `Belegvorschau ${body.document.original_name}` });
         await expect(medium).toBeVisible();
         expect(await medium.evaluate((element: HTMLImageElement) => element.naturalWidth))
