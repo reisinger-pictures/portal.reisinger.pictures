@@ -1221,8 +1221,12 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
         expect(screen.getByTestId('ea-intake-preview-dialog')).toBeInTheDocument();
     });
 
-    it('lässt einen Drop auf einem anderen Tab ohne Klassifizierung', () => {
+    it('klassifiziert einen Drop auf einem anderen Tab über die Fullpage-Dropzone (#308)', async () => {
         mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview', filename: 'anlagen.pdf', mime: 'application/pdf',
+            size: 8, booking_source: null,
+        });
         vi.mocked(classifyEaIntakeFile).mockClear();
 
         renderView('/steuern?bereich=anlagen&jahr=2026&monat=12');
@@ -1230,8 +1234,12 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
         const overview = main().getByText('Monatsübersicht').closest('section');
         expect(overview).not.toBeNull();
         const file = new File(['%PDF-1.4'], 'anlagen.pdf', {type: 'application/pdf'});
+        fireEvent.dragOver(overview as Element, {dataTransfer: {files: []}});
+        expect(main().getByTestId('ea-fullpage-drop-overlay')).toBeInTheDocument();
         fireEvent.drop(overview as Element, {dataTransfer: {files: [file]}});
 
-        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
+        await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
+        expect(screen.getByTestId('ea-intake-preview-dialog')).toBeInTheDocument();
+        expect(main().queryByTestId('ea-fullpage-drop-overlay')).not.toBeInTheDocument();
     });
 });

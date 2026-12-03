@@ -37,6 +37,7 @@ import EaAssetGroupsPanel from './ea/EaAssetGroupsPanel';
 import EaAssetsPanel from './ea/EaAssetsPanel';
 import EaDocumentIntakePreviewDialog from './ea/EaDocumentIntakePreviewDialog';
 import EaDocumentsPanel from './ea/EaDocumentsPanel';
+import EaFullPageDropOverlay from './ea/EaFullPageDropOverlay';
 import EaEntriesPanel from './ea/EaEntriesPanel';
 import EaEntryDialog, {type EaEntryDraft} from './ea/EaEntryDialog';
 import { kzFromE1a } from './ea/kindCode';
@@ -65,6 +66,7 @@ import {
     type EaIntakePreviewPayload,
 } from '../../logic/useEaDocumentIntake';
 import {useDocumentDrop} from '../../logic/useDocumentDrop';
+import {isDropInsideDialog, useEaFullPageDrop} from '../../logic/useEaFullPageDrop';
 import { EA_TABS, normalizedEaSearch, type EaTabId } from './ea/eaUrlState';
 
 type TabId = EaTabId;
@@ -154,9 +156,6 @@ const EA_BOOKINGS_DROP_ACCEPT = [
     'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
 ] as const;
 
-const isInsideDialog = (target: EventTarget | null): boolean =>
-    target instanceof Element && target.closest('[role="dialog"]') !== null;
-
 /**
  * #298: the whole bookings tab is a drop target, not only the small visible
  * zone. An inner `DocumentDropZone` stops the event with `preventDefault`, and
@@ -175,11 +174,11 @@ function EaBookingDropArea({onFile, children, disabled = false}: {
     });
 
     const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-        if (isInsideDialog(event.target)) return;
+        if (isDropInsideDialog(event.target)) return;
         handleDragOver(event);
     };
     const onDrop = (event: DragEvent<HTMLDivElement>) => {
-        if (event.defaultPrevented || isInsideDialog(event.target)) return;
+        if (event.defaultPrevented || isDropInsideDialog(event.target)) return;
         handleDrop(event);
     };
 
@@ -796,6 +795,9 @@ export default function ManagementEaView() {
         onBooked: reloadAll,
     });
 
+    /** #308: every tab accepts the same picker path; a drop needs no extra click. */
+    const fullPageDrop = useEaFullPageDrop((file) => { void intake.start(file); });
+
     // #304: the preview names the document a signature would be uploaded to.
     // The client match stays advisory; the server verifies the signature bytes
     // again at upload.
@@ -877,7 +879,11 @@ export default function ManagementEaView() {
     };
 
     return (
-        <div className="min-h-dvh bg-base-200">
+        <div className="min-h-dvh bg-base-200"
+             onDragEnter={fullPageDrop.onDragEnter}
+             onDragOver={fullPageDrop.onDragOver}
+             onDragLeave={fullPageDrop.onDragLeave}
+             onDrop={fullPageDrop.onDrop}>
             <header className="bg-base-100 border-b border-base-300">
                 <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-4 flex flex-wrap items-center justify-between gap-3 md:gap-4">
                     <div className="flex items-center gap-3 md:gap-4">
@@ -1086,8 +1092,10 @@ export default function ManagementEaView() {
                 </aside>
 
                 <main aria-label={t`Buchhaltung`} className="lg:col-span-4 space-y-6">
+                    <EaFullPageDropOverlay isDragging={fullPageDrop.isDragging}/>
                     {/* #298: Kennzahlen, Kopfzeile, Tabellen und die leere Fläche
-                        sind gemeinsam Drop-Ziel; andere Tabs sind es nicht. */}
+                        sind gemeinsam Drop-Ziel; #308 ergänzt die ganze Ansicht
+                        über alle Tabs mit dem Fullpage-Overlay. */}
                     <EaBookingDropArea onFile={(file) => { void intake.start(file); }}
                                        disabled={tab !== 'buchungen'}>
                     {/* EUE-002/003: Das Portal verkauft keine Jahres-/Lifetime-Lizenz.

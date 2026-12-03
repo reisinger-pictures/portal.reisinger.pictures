@@ -3040,6 +3040,7 @@ msgid "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
 msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
 
 #: src/logic/useEaDocumentIntake.ts
+#: src/logic/useEaFullPageDrop.ts
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
@@ -3455,6 +3456,10 @@ msgstr "Datei"
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Datei auswählen"
 msgstr "Datei auswählen"
+
+#: src/ui/management/ea/EaFullPageDropOverlay.tsx
+msgid "Datei hier ablegen"
+msgstr "Datei hier ablegen"
 
 #: src/ui/management/components/DocumentDropZone.tsx
 msgid "Datei hierher ziehen"
@@ -4269,6 +4274,10 @@ msgstr "Die Datei konnte nicht eingestuft werden."
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Die Datei liegt in einem Unterordner"
 msgstr "Die Datei liegt in einem Unterordner"
+
+#: src/ui/management/ea/EaFullPageDropOverlay.tsx
+msgid "Die Datei wird automatisch erkannt und hochgeladen."
+msgstr "Die Datei wird automatisch erkannt und hochgeladen."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Die Datei wird nur angesehen. Erst der Ziel-Dialog bucht oder speichert etwas."
