@@ -477,6 +477,10 @@ msgstr "3. Übertragen und importieren"
 msgid "3. Zustandekommen des Vertrages"
 msgstr "3. Zustandekommen des Vertrages"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "31.12."
+msgstr "31.12."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "4. Drei stille Fehler"
 msgstr "4. Drei stille Fehler"
@@ -747,8 +751,13 @@ msgid "AfA {year} neu"
 msgstr "AfA {year} neu"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "AfA buchen"
 msgstr "AfA buchen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
+msgstr "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "AfA-Differenz"
@@ -1506,6 +1515,10 @@ msgstr "Ausgabe"
 msgid "Ausgabe (erbrachte Leistung)"
 msgstr "Ausgabe (erbrachte Leistung)"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ausgabe am 31.12."
+msgstr "Ausgabe am 31.12."
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Ausgabe bearbeiten"
 msgstr "Ausgabe bearbeiten"
@@ -1513,6 +1526,10 @@ msgstr "Ausgabe bearbeiten"
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Ausgabe erfassen"
 msgstr "Ausgabe erfassen"
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+msgid "Ausgabe gebucht (#{entryId})"
+msgstr "Ausgabe gebucht (#{entryId})"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -1851,6 +1868,10 @@ msgid "Beleg {documentLabel}"
 msgstr "Beleg {documentLabel}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
+msgstr "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg {originalName} ist bereits mit {name} verknüpft."
 msgstr "Beleg {originalName} ist bereits mit {name} verknüpft."
 
@@ -1900,8 +1921,8 @@ msgid "Beleg der Nutzungseinlage"
 msgstr "Beleg der Nutzungseinlage"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
-msgstr "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
+#~ msgid "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
+#~ msgstr "Beleg der Nutzungseinlage {number} für {name} {planYear} wurde erzeugt ({amount} bei {usage} % Nutzung)."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
@@ -1909,7 +1930,6 @@ msgid "Beleg der Nutzungseinlage {nutzungseinlageBelegNo}"
 msgstr "Beleg der Nutzungseinlage {nutzungseinlageBelegNo}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Beleg der Nutzungseinlage erzeugen"
 msgstr "Beleg der Nutzungseinlage erzeugen"
 
@@ -3388,8 +3408,8 @@ msgid "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung 
 msgstr "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
-msgstr "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
+#~ msgid "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
+#~ msgstr "Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Das Tagesgeld ist auf 5 Geschäftstage begrenzt."
@@ -3678,17 +3698,21 @@ msgstr "Der aktuelle Beleg wird beim Speichern gelöscht."
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+msgstr "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
-msgstr "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgid "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgstr "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
-msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
-msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgid "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgstr "Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #~ msgid "Der Beleg ist optional. Ohne passenden Beleg lässt sich die Signatur später trotzdem zuordnen."
@@ -3767,6 +3791,10 @@ msgstr "Der Betrag gilt für Einnahme und Ausgabe."
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar."
 msgstr "Der betriebliche Anteil entsteht aus den Geschäftstagen und -nächten; private Einheiten sind nicht abziehbar."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA."
+msgstr "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
@@ -4083,6 +4111,14 @@ msgstr "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abs
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft."
 msgstr "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
@@ -4589,8 +4625,8 @@ msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete
 msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
-msgstr "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgid "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgstr "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Dieser Beleg ist bereits aufgeteilt. Entfernen Sie zuerst die Positionen, um ihn erneut zu splitten."
@@ -4666,8 +4702,8 @@ msgid "Divers"
 msgstr "Divers"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Doku"
-msgstr "Doku"
+#~ msgid "Doku"
+#~ msgstr "Doku"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Dokument öffnen"
@@ -4992,8 +5028,12 @@ msgid "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verkn
 msgstr "Eine Gruppe ist eine Abrechnungseinheit: Alle Anlagegüter der hier verknüpften Belege sind Mitglieder dieser Gruppe."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
-msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
+msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern."
+msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern."
+
+#: src/ui/management/ea/EaAssetGroupsPanel.tsx
+#~ msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
+#~ msgstr "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #~ msgid "Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Eigenbeleg. Belege bleiben an den einzelnen Anlagegütern."
@@ -5931,6 +5971,10 @@ msgstr "fehlgeschlagen"
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "fehlt"
 msgstr "fehlt"
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr."
+msgstr "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr."
 
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Feiertage"
@@ -7971,8 +8015,12 @@ msgid "Lade Rechnungsdaten..."
 msgstr "Lade Rechnungsdaten..."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
-msgid "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert."
-msgstr "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert."
+msgid "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; das erkannte Datum wird nur angezeigt, nicht geprüft. Sie bucht nichts und ändert keinen Wert."
+msgstr "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; das erkannte Datum wird nur angezeigt, nicht geprüft. Sie bucht nichts und ändert keinen Wert."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+#~ msgid "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert."
+#~ msgstr "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
@@ -9451,8 +9499,8 @@ msgid "Nur Bruttolohn"
 msgstr "Nur Bruttolohn"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Nur Dokumentation"
-msgstr "Nur Dokumentation"
+#~ msgid "Nur Dokumentation"
+#~ msgstr "Nur Dokumentation"
 
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
@@ -9577,6 +9625,10 @@ msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 msgid "Nutzungseinlagen"
 msgstr "Nutzungseinlagen"
 
+#: src/ui/management/ManagementEaView.tsx
+msgid "Nutzungseinlagen als PDF"
+msgstr "Nutzungseinlagen als PDF"
+
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 msgid "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzungseinlage für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
 msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzungseinlage für die private Nutzung erzeugt das System automatisch im Hintergrund — er ist reine Dokumentation, kein Aufwand."
@@ -9590,8 +9642,12 @@ msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzun
 #~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
-msgstr "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+msgid "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen\" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
+msgstr "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen\" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
+#~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Eigenbeleg erzeugen Sie über den Status oder die Schaltfläche „Eigenbeleg erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."
