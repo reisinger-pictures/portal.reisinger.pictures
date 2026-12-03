@@ -23,6 +23,21 @@ use Barryvdh\DomPDF\Facade\Pdf;
 final class EaPdfService
 {
     /**
+     * Beschriftungen der USt-Kennzahlen in der Reihenfolge des Formulars U30.
+     * Die Texte stammen aus der Monatsübersicht der Clean-Room-Basis; das
+     * Portal erfindet keine eigenen Bezeichnungen.
+     */
+    private const VAT_LABELS = [
+        '000' => 'Gesamtbetrag der BMG',
+        '016' => 'Umsätze als Kleinunternehmer BMG',
+        '057' => 'Reverse Charge Ausgaben',
+        '070' => 'Gesamt IG. Erwerbe BMG',
+        '072' => 'IG. Erwerbe 20 % Steuersatz BMG',
+        '073' => 'IG. Erwerbe 10 % Steuersatz BMG',
+        '008' => 'IG. Erwerbe 13 % Steuersatz BMG',
+    ];
+
+    /**
      * @param  array<string, mixed>  $statement  Ergebnis von MonthStatement::build(), ergänzt um `receipt_documents`
      */
     public function monthly(array $statement): string
@@ -497,30 +512,35 @@ final class EaPdfService
     }
 
     /**
-     * EUE-124: die acht USt-Kennzahlen als eigene Tabelle im Monats-PDF.
-     * Leere Kennzahlen werden ausgelassen; nur die Lesegrenze formatiert Euro.
+     * EUE-124: die USt-Kennzahlen wie im Formular U30 — Bemessungsgrundlagen
+     * und Umsatzsteuer mit den Beschriftungen aus der Monatsübersicht. Ein
+     * leerer oder nuller Wert bleibt in der Betragsspalte leer; die Zeile selbst
+     * bleibt stehen, damit die Kennzahl sichtbar bleibt.
      *
      * @param  array<string, mixed>  $vat
      */
     private function vatSection(array $vat): string
     {
-        $rows = '';
+        $kennzahlen = is_array($vat['kennzahlen'] ?? null) ? $vat['kennzahlen'] : [];
+        $rows = '<tr><th colspan="3">Umsatzsteuer-Kennzahlen</th></tr>';
 
-        foreach (is_array($vat['kennzahlen'] ?? null) ? $vat['kennzahlen'] : [] as $code => $amount) {
-            if ($amount === null) {
-                continue;
+        foreach ([
+            'Bemessungsgrundlagen' => ['000', '016'],
+            'Umsatzsteuer' => ['057', '070', '072', '073', '008'],
+        ] as $title => $codes) {
+            $rows .= '<tr><th colspan="3">'.$this->text($title).'</th></tr>';
+
+            foreach ($codes as $code) {
+                $amount = $kennzahlen[$code] ?? null;
+                $value = is_int($amount) && $amount !== 0 ? $this->euro($amount) : '';
+
+                $rows .= '<tr><td>'.$this->text(self::VAT_LABELS[$code]).'</td>'
+                    .'<td>'.$this->text($code).'</td>'
+                    .'<td>'.$value.'</td></tr>';
             }
-
-            $rows .= '<tr><td>'.$this->text($code).'</td>'
-                .'<td>'.$this->euro((int) $amount).'</td></tr>';
         }
 
-        if ($rows === '') {
-            return '';
-        }
-
-        return '<h2>Umsatzsteuer-Kennzahlen</h2>'
-            .$this->table(['Kennzahl', 'Betrag'], $rows);
+        return $this->table(['Bezeichnung', 'KZ', 'Betrag'], $rows);
     }
 
     /**
@@ -581,18 +601,23 @@ final class EaPdfService
     }
 
     /**
-     * Schlankes Dokument ohne dekoratives CSS: nur Struktur (Überschriften,
-     * Absätze, Tabellen). Die Formatierung kommt aus dompdfs eigenem
+     * Schlankes Dokument ohne CSS-Block: nur Struktur (Überschriften, Absätze,
+     * Tabellen) und wenige Präsentationsattribute für Schriftgröße und
+     * Seitenumbruch. Die Formatierung kommt sonst aus dompdfs eigenem
      * Standard-Stylesheet, das kein eingebettetes Asset und keinen
      * zusätzlichen Content-Stream erzeugt.
      */
     private function document(string $title, string $body): string
     {
         return '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8">'
-            .'<title>'.$this->text($title).'</title></head><body>'.$body.'</body></html>';
+            .'<title>'.$this->text($title).'</title></head><body style="font-size:9pt">'.$body.'</body></html>';
     }
 
     /**
+     * Sichtbare Rahmen und gleichmäßige Spalten als HTML-Präsentationsattribute
+     * (`rules="all"` plus Spaltenbreiten, kein CSS-Block), damit der schlanke
+     * Beleg klein und signierbar bleibt.
+     *
      * @param  list<string>  $headers
      * @param  list<string>|string  $rows
      */
@@ -606,7 +631,18 @@ final class EaPdfService
 
         $body = is_array($rows) ? implode('', $rows) : $rows;
 
-        return '<table><thead><tr>'.$head.'</tr></thead><tbody>'.$body.'</tbody></table>';
+        $count = count($headers);
+        $share = $count > 0 ? intdiv(100, $count) : 100;
+        $cols = '';
+
+        for ($index = 0; $index < $count; $index++) {
+            $width = $index === $count - 1 ? 100 - $share * ($count - 1) : $share;
+            $cols .= '<col width="'.$width.'%">';
+        }
+
+        return '<table rules="all" cellspacing="0" width="100%" style="page-break-inside:avoid">'
+            .'<colgroup>'.$cols.'</colgroup>'
+            .'<thead><tr>'.$head.'</tr></thead><tbody>'.$body.'</tbody></table>';
     }
 
     /** Ausgabe nur an der Lesegrenze: ganze Cent → deutsche Euro-Schreibweise. */

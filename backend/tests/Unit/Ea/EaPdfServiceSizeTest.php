@@ -6,6 +6,7 @@ namespace Tests\Unit\Ea;
 
 use App\Services\Ea\EaPdfService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use ReflectionMethod;
 use Tests\TestCase;
 
 /**
@@ -136,6 +137,48 @@ class EaPdfServiceSizeTest extends TestCase
         $this->assertStringStartsWith('%PDF', $pdf);
         $this->assertGreaterThan(1024, strlen($pdf));
         $this->assertLessThan(20480, strlen($pdf));
+    }
+
+    public function test_vat_section_uses_form_labels_and_hides_zero_values(): void
+    {
+        $service = app(EaPdfService::class);
+        $html = (new ReflectionMethod(EaPdfService::class, 'vatSection'))->invoke($service, [
+            'kennzahlen' => [
+                '000' => 50000,
+                '016' => 50000,
+                '057' => 0,
+                '070' => null,
+                '072' => null,
+                '073' => null,
+                '008' => null,
+            ],
+        ]);
+
+        $this->assertStringContainsString('Bemessungsgrundlagen', $html);
+        $this->assertStringContainsString('Gesamtbetrag der BMG', $html);
+        $this->assertStringContainsString('Umsätze als Kleinunternehmer BMG', $html);
+        $this->assertStringContainsString('Umsatzsteuer', $html);
+        $this->assertSame(2, substr_count($html, '500,00 €'));
+        $this->assertSame(2, substr_count($html, '€'));
+        $this->assertStringContainsString('<td></td>', $html);
+    }
+
+    public function test_tables_use_visible_borders_even_columns_and_keep_together_without_style_block(): void
+    {
+        $service = app(EaPdfService::class);
+        $table = new ReflectionMethod(EaPdfService::class, 'table');
+        $html = $table->invoke($service, ['A', 'B', 'C'], '<tr><td>1</td><td>2</td><td>3</td></tr>');
+        $document = (new ReflectionMethod(EaPdfService::class, 'document'))
+            ->invoke($service, 'Probe', $html);
+
+        $this->assertStringContainsString('rules="all"', $html);
+        $this->assertStringContainsString('cellspacing="0"', $html);
+        $this->assertStringContainsString('width="100%"', $html);
+        $this->assertStringContainsString('page-break-inside:avoid', $html);
+        $this->assertStringContainsString('<col width="33%">', $html);
+        $this->assertStringContainsString('<col width="34%">', $html);
+        $this->assertStringContainsString('font-size:9pt', $document);
+        $this->assertStringNotContainsString('<style', $document);
     }
 
     public function test_slim_template_is_smaller_than_the_legacy_css_template(): void
