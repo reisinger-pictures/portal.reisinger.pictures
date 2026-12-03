@@ -258,7 +258,9 @@ export const uiReviewConfig: UiReviewConfig = {
         },
         {
             name: 'ea-beleg-vorschau-dialog',
-            path: '/steuern?bereich=belege',
+            // The seeded PDF is month 5; the Belege tab filters by month, so
+            // the default (current) month would not show its row.
+            path: '/steuern?bereich=belege&jahr=2026&monat=5',
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
@@ -267,7 +269,7 @@ export const uiReviewConfig: UiReviewConfig = {
             // the same fixed document again, so `nth=0` would be arbitrary.
             nav: [{
                 kind: 'click',
-                target: 'tr:has-text("ui-review-eigenbeleg.pdf") >> role=button[name="Vorschau"]',
+                target: 'tr:has-text("ui-review-eigenbeleg.pdf") >> nth=0 >> role=button[name="Vorschau"]',
                 waitFor: 'role=dialog[name="Vorschau: ui-review-eigenbeleg.pdf"]',
             }],
             note: 'Beleg-Vorschau (#232) as a dialog from the Belege tab: the seeded PDF preview is the surface the owner asked to distinguish from the "Öffnen" link that leaves the app. The document list is unfiltered by month, so the seeded upload is present on every run. Its twin for #214 opens the same preview from an asset row (see `ea-asset-beleg-vorschau-dialog`).',

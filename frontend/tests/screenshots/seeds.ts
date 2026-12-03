@@ -506,7 +506,7 @@ export async function seedGalleryGroup(request: APIRequestContext): Promise<Seed
             name: `UI Review Meta-Galerie ${uniqueId()}`,
             is_public: true,
         },
-        headers: { 'Accept': 'application/json', 'Cookie': cookie },
+        headers: { 'Accept': 'application/json', 'Cookie': cookie, ...await browserAuthHeadersFromRequest(request) },
     });
 
     if (!response.ok()) {
