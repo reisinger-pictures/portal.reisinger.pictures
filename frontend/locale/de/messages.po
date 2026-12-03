@@ -3098,6 +3098,10 @@ msgstr "Bitte wähle eine Rolle"
 msgid "Bitte wählen"
 msgstr "Bitte wählen"
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Bitte wählen Sie eine PDF-Datei aus."
+msgstr "Bitte wählen Sie eine PDF-Datei aus."
+
 #: src/logic/modelRegistration.ts
 msgid "Boudoir"
 msgstr "Boudoir"
@@ -4509,6 +4513,7 @@ msgstr "Die Sicherheitsprüfung konnte nicht geladen werden. Bitte versuche es e
 msgid "Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg und versuchen Sie es erneut."
 msgstr "Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Signatur konnte nicht hochgeladen werden."
 msgstr "Die Signatur konnte nicht hochgeladen werden."
@@ -4517,6 +4522,7 @@ msgstr "Die Signatur konnte nicht hochgeladen werden."
 msgid "Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload."
 msgstr "Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload."
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Signatur wurde hochgeladen."
 msgstr "Die Signatur wurde hochgeladen."
@@ -4524,6 +4530,14 @@ msgstr "Die Signatur wurde hochgeladen."
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
 msgstr "Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierbare Monats-PDF konnte nicht heruntergeladen werden."
+msgstr "Die signierbare Monats-PDF konnte nicht heruntergeladen werden."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierbare Monats-PDF wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+msgstr "Die signierbare Monats-PDF wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Die Startsaldi konnten nicht gespeichert werden."
@@ -4637,6 +4651,10 @@ msgstr "Diese Auswertung konnte nicht geladen werden."
 #: src/ui/LicenseTerms.tsx
 msgid "Diese Bedingungen regeln das Vertragsverhältnis zwischen dem Betreiber dieses Portals (im Folgenden „Fotograf“) und dem Kunden bei der Bestellung von Bildern, Lizenzpaketen und sonstigen digitalen Inhalten. Entgegenstehende oder abweichende Bedingungen des Kunden werden nicht anerkannt, sofern der Fotograf ihrer Geltung nicht ausdrücklich schriftlich zugestimmt hat."
 msgstr "Diese Bedingungen regeln das Vertragsverhältnis zwischen dem Betreiber dieses Portals (im Folgenden „Fotograf“) und dem Kunden bei der Bestellung von Bildern, Lizenzpaketen und sonstigen digitalen Inhalten. Entgegenstehende oder abweichende Bedingungen des Kunden werden nicht anerkannt, sofern der Fotograf ihrer Geltung nicht ausdrücklich schriftlich zugestimmt hat."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Diese Datei trägt den unsichtbaren Beleg-Marker. Signieren Sie genau diese Datei – entfernen Sie den Marker nicht."
+msgstr "Diese Datei trägt den unsichtbaren Beleg-Marker. Signieren Sie genau diese Datei – entfernen Sie den Marker nicht."
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Diese Daten werden im Header und Footer deiner PDF-Rechnungen und Lieferscheine angezeigt."
@@ -5655,6 +5673,14 @@ msgstr "Es sind noch keine Anlagegruppen angelegt."
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert."
 msgstr "Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Es wird ein neues signierbares Monats-PDF erzeugt."
+msgstr "Es wird ein neues signierbares Monats-PDF erzeugt."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
+msgstr "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Es wurde nichts belastet. Du kannst die Bestellung erneut bezahlen."
@@ -8060,6 +8086,10 @@ msgstr "Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergle
 msgid "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
 msgstr "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Laden Sie die signierbare Monats-PDF über „Signierbares Monats-PDF herunterladen\" in diesem Dialog herunter und signieren Sie diese Datei."
+msgstr "Laden Sie die signierbare Monats-PDF über „Signierbares Monats-PDF herunterladen\" in diesem Dialog herunter und signieren Sie diese Datei."
+
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Lädt..."
 msgstr "Lädt..."
@@ -8871,6 +8901,10 @@ msgstr "Monatsbericht"
 #: src/ui/management/ManagementEaView.tsx
 msgid "Monatsbericht heruntergeladen."
 msgstr "Monatsbericht heruntergeladen."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Monatsbericht.pdf"
+msgstr "Monatsbericht.pdf"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Monatsdaten nicht verfügbar"
@@ -10125,6 +10159,10 @@ msgstr "PDF herunterladen"
 #~ msgid "PDF signieren"
 #~ msgstr "PDF signieren"
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "PDF, max. 10 MB, exakt die aus diesem Portal heruntergeladene Datei."
+msgstr "PDF, max. 10 MB, exakt die aus diesem Portal heruntergeladene Datei."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "PDF, max. 10 MB, exakt die heruntergeladene Datei."
 msgstr "PDF, max. 10 MB, exakt die heruntergeladene Datei."
@@ -11226,9 +11264,17 @@ msgstr "Signaturen nicht verfügbar"
 msgid "Signaturen werden geladen …"
 msgstr "Signaturen werden geladen …"
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Signierbares Monats-PDF herunterladen"
+msgstr "Signierbares Monats-PDF herunterladen"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Signieren Sie die heruntergeladene Originaldatei erneut und laden Sie eine Fassung mit höchstens 10 MB hoch."
 msgstr "Signieren Sie die heruntergeladene Originaldatei erneut und laden Sie eine Fassung mit höchstens 10 MB hoch."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Signieren Sie die PDF aus diesem Portal extern. Der Upload prüft den unveränderten Inhalt, den Beleg-Marker und die Signatur."
+msgstr "Signieren Sie die PDF aus diesem Portal extern. Der Upload prüft den unveränderten Inhalt, den Beleg-Marker und die Signatur."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Signieren Sie unser Original-PDF erneut und laden Sie es noch einmal hoch."
@@ -11241,6 +11287,19 @@ msgstr "Signiert"
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Signiert am"
 msgstr "Signiert am"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Signierte Monats-PDF auswählen"
+msgstr "Signierte Monats-PDF auswählen"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Signierte Monats-PDF hochladen"
+msgstr "Signierte Monats-PDF hochladen"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Signierte PDF hochladen"
+msgstr "Signierte PDF hochladen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Signiertes PDF auswählen"

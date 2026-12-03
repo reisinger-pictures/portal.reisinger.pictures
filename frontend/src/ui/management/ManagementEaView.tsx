@@ -49,6 +49,7 @@ import EaLeistungstauschDialog from './ea/EaLeistungstauschDialog';
 import EaInvoiceDialog from './ea/EaInvoiceDialog';
 import EaInterneAusgabeDialog from './ea/EaInterneAusgabeDialog';
 import EaMonthPanel from './ea/EaMonthPanel';
+import EaMonthlySignatureUploadDialog from './ea/EaMonthlySignatureUploadDialog';
 import EaOverviewPanel from './ea/EaOverviewPanel';
 import EaProjectAnalyticsPanel from './ea/EaProjectAnalyticsPanel';
 import EaReferencePanel from './ea/EaReferencePanel';
@@ -460,6 +461,8 @@ export default function ManagementEaView() {
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
     const [isMonthInterneAusgabeOpen, setIsMonthInterneAusgabeOpen] = useState(false);
+    /** #309: explicit signature path, separate from the side-effect-free month PDF download. */
+    const [isMonthlySignatureDialogOpen, setIsMonthlySignatureDialogOpen] = useState(false);
     /**
      * A wrong-share entry in one directory hands its draft to the other one.
      * The version forces a remount so the target form picks up the prefill.
@@ -1127,6 +1130,11 @@ export default function ManagementEaView() {
                                     <Trans>+ Interne Ausgabe</Trans>
                                 </button>
                                 <EaMonthPdfButton key={`${year}-${month}`} year={year} month={month}/>
+                                <button type="button" className="btn btn-outline btn-sm"
+                                        data-testid="ea-monthly-signature-open"
+                                        onClick={() => setIsMonthlySignatureDialogOpen(true)}>
+                                    <Trans>Signierte Monats-PDF hochladen</Trans>
+                                </button>
                             </div>
                         </div>
 
@@ -1375,6 +1383,15 @@ export default function ManagementEaView() {
                             month={month}
                             onClose={() => setIsMonthInterneAusgabeOpen(false)}
                             onCreated={reloadAll}
+                        />
+                    )}
+                    {isMonthlySignatureDialogOpen && (
+                        <EaMonthlySignatureUploadDialog
+                            year={year}
+                            month={month}
+                            documents={documents.data?.documents ?? []}
+                            onClose={() => setIsMonthlySignatureDialogOpen(false)}
+                            onRevalidated={reloadAll}
                         />
                     )}
                 </main>

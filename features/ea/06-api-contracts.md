@@ -634,6 +634,16 @@ Endpunkts. Siehe
   extern signierte Fassung wird über `GET /ea/documents/{id}/signed/download`
   ausgeliefert.
 
+  #309: die UI prüft vor diesem POST die bereits geladene Jahresliste
+  (`GET /ea/documents?year=`) auf ein unsigniertes Dokument mit demselben
+  monatsbezogenen Dateinamen und verwendet es wieder. Es gibt dafür **keinen**
+  neuen Endpunkt und keine serverseitige Idempotenz: die Wiederverwendung ist
+  eine clientseitige Entscheidung aus vorhandenen, brand-scoped Daten, und
+  wiederholte Klicks teilen einen laufenden Erzeugungsvorgang. Der Upload
+  bleibt der unveränderte `POST /ea/documents/{id}/signed`-Pfad mit derselben
+  dreistufigen Prüfung; die reguläre `GET /ea/pdf/month`-Antwort bleibt
+  nebenwirkungsfrei.
+
   `berichtigung` (#268) erzeugt ein PDF ausschließlich aus den brand-scoped
   Audit-Zeilen mit `subject_type = ea_entry`, `action ∈ {created, updated,
   deleted}`, Payload `year`/`month` des Zielmonats und `created_at` nach
