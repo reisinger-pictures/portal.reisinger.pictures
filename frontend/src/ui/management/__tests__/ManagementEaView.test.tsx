@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import UIProvider from '../../components/UIProvider';
@@ -7,6 +7,7 @@ import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import { usePermissions, type Permissions } from '../../../logic/usePermissions';
 import {
+    classifyEaIntakeFile,
     createEaEntry,
     createEaLeistungstausch,
     useEaAnalytics,
@@ -62,6 +63,7 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaWarehouse: vi.fn(),
         useEaApplications: vi.fn(),
         useEaSignatures: vi.fn(),
+        classifyEaIntakeFile: vi.fn(),
         useEaAnalytics: vi.fn(),
         useEaIncomeTypeAnalytics: vi.fn(),
         useEaExpenseTypeAnalytics: vi.fn(),
@@ -1196,5 +1198,40 @@ describe('ManagementEaView Jahreskarte (#204)', () => {
         expect(balance).toHaveClass('text-rose-700');
         expect(balance).not.toHaveClass('text-emerald-700');
         expect(screen.getByTestId('ea-year-total')).toHaveTextContent('2 Buchungen');
+    });
+});
+
+describe('Buchungsfläche als Drop-Ziel (#298)', () => {
+    it('klassifiziert einen Drop auf den Kennzahlen der Monatsübersicht', async () => {
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview', filename: 'kennzahlen.pdf', mime: 'application/pdf',
+            size: 8, booking_source: null,
+        });
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=12');
+
+        const overview = main().getByText('Monatsübersicht').closest('section');
+        expect(overview).not.toBeNull();
+        const file = new File(['%PDF-1.4'], 'kennzahlen.pdf', {type: 'application/pdf'});
+        fireEvent.dragOver(overview as Element, {dataTransfer: {files: []}});
+        fireEvent.drop(overview as Element, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
+        expect(screen.getByTestId('ea-intake-preview-dialog')).toBeInTheDocument();
+    });
+
+    it('lässt einen Drop auf einem anderen Tab ohne Klassifizierung', () => {
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockClear();
+
+        renderView('/steuern?bereich=anlagen&jahr=2026&monat=12');
+
+        const overview = main().getByText('Monatsübersicht').closest('section');
+        expect(overview).not.toBeNull();
+        const file = new File(['%PDF-1.4'], 'anlagen.pdf', {type: 'application/pdf'});
+        fireEvent.drop(overview as Element, {dataTransfer: {files: [file]}});
+
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
     });
 });

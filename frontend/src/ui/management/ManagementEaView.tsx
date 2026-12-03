@@ -156,11 +156,14 @@ const isInsideDialog = (target: EventTarget | null): boolean =>
  * drops inside an open dialog are none of this area's business — neither must
  * start a second intake.
  */
-function EaBookingDropArea({onFile, children}: {onFile: (file: File) => void; children: ReactNode}) {
+function EaBookingDropArea({onFile, children, disabled = false}: {
+    onFile: (file: File) => void; children: ReactNode; disabled?: boolean;
+}) {
     const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
         accept: EA_BOOKINGS_DROP_ACCEPT,
         onFile,
         maxBytes: EA_DOCUMENT_MAX_BYTES,
+        disabled,
         rejectMessage: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
     });
 
@@ -175,8 +178,10 @@ function EaBookingDropArea({onFile, children}: {onFile: (file: File) => void; ch
 
     return (
         <div data-testid="ea-bookings-drop-area" className="space-y-6"
-             onDragOver={onDragOver} onDragLeave={handleDragLeave} onDrop={onDrop}>
-            {isDragging && (
+             onDragOver={disabled ? undefined : onDragOver}
+             onDragLeave={disabled ? undefined : handleDragLeave}
+             onDrop={disabled ? undefined : onDrop}>
+            {!disabled && isDragging && (
                 <div role="status" data-testid="ea-bookings-drop-hint"
                      className="rounded-box border-2 border-dashed border-primary bg-base-200 p-4 text-center">
                     <Trans>Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht.</Trans>
@@ -1023,6 +1028,10 @@ export default function ManagementEaView() {
                 </aside>
 
                 <main aria-label={t`Buchhaltung`} className="lg:col-span-4 space-y-6">
+                    {/* #298: Kennzahlen, Kopfzeile, Tabellen und die leere Fläche
+                        sind gemeinsam Drop-Ziel; andere Tabs sind es nicht. */}
+                    <EaBookingDropArea onFile={(file) => { void intake.start(file); }}
+                                       disabled={tab !== 'buchungen'}>
                     {/* EUE-002/003: Das Portal verkauft keine Jahres-/Lifetime-Lizenz.
                         Liegt für das gewählte Jahr noch keine gepinnte Regelbasis vor,
                         rechnet das Backend mit den Regeln des letzten eingepflegten
@@ -1097,7 +1106,7 @@ export default function ManagementEaView() {
                     </section>
 
                     {tab === 'buchungen' && (
-                        <EaBookingDropArea onFile={(file) => { void intake.start(file); }}>
+                        <>
                             <EaEntriesPanel
                                 data={scopedEntries}
                                 isLoading={entries.isLoading}
@@ -1120,7 +1129,7 @@ export default function ManagementEaView() {
                                 onRetry={() => void summary.mutate()}
                                 onPrepareSvBooking={prepareSvBooking}
                             />
-                        </EaBookingDropArea>
+                        </>
                     )}
 
                     {tab === 'wareneingang' && <EaWarehousePanel year={year} month={month}/>}
@@ -1230,6 +1239,7 @@ export default function ManagementEaView() {
                             />
                         </>
                     )}
+                    </EaBookingDropArea>
 
                     {intakePreview !== null && (
                         <EaDocumentIntakePreviewDialog

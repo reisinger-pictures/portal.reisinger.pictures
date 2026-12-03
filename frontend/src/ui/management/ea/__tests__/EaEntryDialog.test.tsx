@@ -972,6 +972,24 @@ describe('EaEntryDialog', () => {
         expect(saveButton()).toBeEnabled();
     });
 
+    it('vergleicht nur den Betrag und sendet kein expected_date (#298)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 80} as EaDocument,
+            ocr: analysis({status: 'ok', amount_cents: 48192, date: '2026-05-31'}) as never,
+        });
+        renderSvDialog();
+
+        await uploadSvReceipt(user);
+
+        const payload = vi.mocked(uploadEaDocument).mock.calls[0][0];
+        expect(payload).not.toHaveProperty('expected_date');
+        expect(payload).toMatchObject({expected_amount_cents: 48192, draft_kind: 'sv', month: 6});
+        expect(screen.getByTestId('ea-document-ocr-80')).toHaveTextContent('Betrag bestätigt');
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(saveButton()).toBeEnabled();
+    });
+
     it('zeigt den Beleg-Abschnitt in jedem Modus (normal, Intake, SV)', () => {
         renderDialog();
         expect(screen.getByTestId('ea-entry-receipt-section')).toBeInTheDocument();

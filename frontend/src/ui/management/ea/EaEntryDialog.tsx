@@ -313,8 +313,10 @@ export default function EaEntryDialog({
 
     /**
      * #180/#298: lädt den gewählten Beleg hoch und prüft ihn im selben Request.
-     * Der Beleg trägt die Belegnummer und das Datum des Formulars; erwartet
-     * wird nur ein Betrag, wenn einer der Entwürfe ihn mitbringt. Nach einer
+     * Der Beleg trägt die Belegnummer des Formulars; verglichen wird nur der
+     * erwartete Betrag, wenn einer der Entwürfe ihn mitbringt. Ein im Beleg
+     * erkanntes Datum wird angezeigt, aber nicht gegen den Buchungstag geprüft
+     * und deshalb nicht als Vergleichsgrund übermittelt. Nach einer
      * erfolgreichen Prüfung bleibt der Beleg geprüft und wird nicht erneut
      * hochgeladen.
      */
@@ -334,7 +336,6 @@ export default function EaEntryDialog({
                 expected_amount_cents: isSvDraft
                     ? (draft?.amountCents ?? null)
                     : (draft?.kind === 'intake' ? draft.amountCents : null),
-                expected_date: date,
                 draft_kind: isSvDraft ? 'sv' : (draft?.kind === 'intake' ? 'intake' : null),
             });
             setReceiptDocumentId(document.id);
@@ -407,7 +408,6 @@ export default function EaEntryDialog({
                     expected_amount_cents: isSvDraft
                         ? (draft?.amountCents ?? null)
                         : (draft?.kind === 'intake' ? draft.amountCents : null),
-                    expected_date: values.date,
                     draft_kind: isSvDraft ? 'sv' : (draft?.kind === 'intake' ? 'intake' : null),
                 });
                 setReceiptDocumentId(uploaded.document.id);
@@ -592,7 +592,7 @@ export default function EaEntryDialog({
                         <div className="mt-3 border-t border-base-300 pt-3" data-testid="ea-sv-receipt">
                             <p className="font-semibold"><Trans>SV-Abbuchung als Beleg</Trans></p>
                             <p className="opacity-70">
-                                <Trans>Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert.</Trans>
+                                <Trans>Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; das erkannte Datum wird nur angezeigt, nicht geprüft. Sie bucht nichts und ändert keinen Wert.</Trans>
                             </p>
                             <button type="button" className="btn btn-primary btn-sm mt-2"
                                 onClick={() => void uploadSvReceipt()}
