@@ -98,7 +98,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                     onClose={onClose}
                 />
                 <form onSubmit={handleSubmit((values) => void submit(values))} className="mt-4" noValidate>
-                    <div className="grid grid-cols-2 gap-3 items-end">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
                         {/*
                           * #175: die Meldung steht außerhalb des `<label>`, damit
                           * der zugängliche Name des Feldes auch im Fehlerfall nur
@@ -120,7 +120,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                             </label>
                             {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                         </div>
-                        <div className="col-span-2">
+                        <div className="md:col-span-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Beschreibung</Trans></span>
                                 <input type="text" className="input input-bordered input-sm"
@@ -128,7 +128,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                             </label>
                             {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
                         </div>
-                        <div className="col-span-2">
+                        <div className="md:col-span-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Eigene Belegnummer</Trans></span>
                                 <input type="text" className="input input-bordered input-sm" maxLength={64}
@@ -140,7 +140,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                             </label>
                             {errors.ownReceiptNo && <span className="text-error-strong text-xs mt-1">{errors.ownReceiptNo.message}</span>}
                         </div>
-                        <div className="col-span-2">
+                        <div className="md:col-span-2">
                             <label className="form-control">
                                 <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
                                 <input type="number" className="input input-bordered input-sm" min={0} max={100} step={5}
@@ -148,11 +148,11 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                             </label>
                             {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                         </div>
-                        <p className="col-span-2 text-xs opacity-70">
+                        <p className="md:col-span-2 text-xs opacity-70">
                             <Trans>Privatanteil: {privateShare} %</Trans>
                         </p>
                     </div>
-                    <div className="modal-action">
+                    <div className="form-actions mt-6">
                         {created && (
                             <a className="btn btn-ghost btn-sm"
                                href={eaInterneAusgabePdfUrl(year, month, created.description, created.amountCents)}

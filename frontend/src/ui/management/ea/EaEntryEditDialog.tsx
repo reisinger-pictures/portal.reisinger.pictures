@@ -596,7 +596,7 @@ export default function EaEntryEditDialog({entry, onClose}: Props) {
 
                     {/* #234: nur die Kopfzeile schließt den Dialog. „Abbrechen"
                         unten hatte dieselbe Wirkung ohne Unterschied. */}
-                    <div className="flex justify-end gap-2 mt-4">
+                    <div className="form-actions mt-4">
                         <button type="submit" className="btn btn-primary"
                             disabled={!isValid || isSaving}>
                             <Trans>Buchung speichern</Trans>

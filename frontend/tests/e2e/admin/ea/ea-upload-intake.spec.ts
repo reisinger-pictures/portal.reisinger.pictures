@@ -233,6 +233,13 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
                     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
                 }
 
+                const cancel = preview.getByRole('button', { name: 'Abbrechen' });
+                await expect(cancel).toBeVisible();
+                const cancelBox = await cancel.boundingBox();
+                expect(cancelBox).not.toBeNull();
+                expect(cancelBox?.y).toBeGreaterThanOrEqual(0);
+                expect((cancelBox?.y ?? 0) + (cancelBox?.height ?? 0)).toBeLessThanOrEqual(844);
+
                 const a4 = await preview.getByTestId('ea-intake-preview-a4').boundingBox();
                 expect(a4).not.toBeNull();
                 expect(Math.abs((a4?.width ?? 0) / (a4?.height ?? 1) - 210 / 297)).toBeLessThan(0.02);

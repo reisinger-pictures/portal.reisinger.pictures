@@ -54,20 +54,20 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
                 <div className="form-control lg:col-span-2">
                     <label className="label"><span
                         className="label-text font-bold">                        {isOffer ? <Trans>Hinweistext (Gültigkeit & Annahme)</Trans> : <Trans>Zahlungsziel / Fälligkeitstext</Trans>}</span></label>
-                    <div className="flex flex-col sm:flex-row gap-2 w-full">
-                        <select className="select select-bordered w-full sm:w-1/3" value={dueDateOption}
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 w-full">
+                        <select className="select select-bordered w-full sm:col-span-1" value={dueDateOption}
                                 onChange={e => onOptionChange(e.target.value)}>
                             <option value="0"><Trans>Standard</Trans></option>
                             <option value="custom"><Trans>Freitext...</Trans></option>
                         </select>
                         {dueDateOption !== 'custom' ? (
                             <div
-                                className="input input-bordered bg-base-200 opacity-70 flex items-center overflow-hidden whitespace-nowrap"
+                                className="input input-bordered bg-base-200 opacity-70 flex items-center overflow-hidden whitespace-nowrap sm:col-span-2"
                                 title={data.due_date}>{data.due_date}</div>
                         ) : (
                             <input type="text" required value={data.due_date}
                                    onChange={e => onUpdate('due_date', e.target.value)}
-                                   className="input input-bordered flex-1"                                     placeholder={t`Individueller Text...`}/>
+                                   className="input input-bordered w-full sm:col-span-2"                                     placeholder={t`Individueller Text...`}/>
                         )}
                     </div>
                 </div>

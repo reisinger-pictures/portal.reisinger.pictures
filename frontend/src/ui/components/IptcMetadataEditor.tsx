@@ -202,27 +202,29 @@ export default function IptcMetadataEditor({data, onChange, showArtist = true, s
                            className="input input-bordered"/>
                 </div>
 
-                <div className="form-control flex-row gap-2">
-                    <AutocompleteInput<LocationResult>
-                        label={t`Land`}
-                        value={data.country || ''}
-                        onChange={(val) => handleChange('country', val)}
-                        endpoint="/api/search/locations?type=country&q="
-                        mapResponse={(locations) => locations.map(loc => ({
-                            id: loc.id,
-                            title: loc.name,
-                            subtitle: loc.iso_country || '',
-                            raw: loc
-                        }))}
-                        onSelect={(loc) => handleMultiChange({
-                            country: loc.name,
-                            iso_country: loc.iso_country || data.iso_country
-                        })}
-                        disabled={disabled}
-                        className="input input-bordered w-full"
-                    />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                        <AutocompleteInput<LocationResult>
+                            label={t`Land`}
+                            value={data.country || ''}
+                            onChange={(val) => handleChange('country', val)}
+                            endpoint="/api/search/locations?type=country&q="
+                            mapResponse={(locations) => locations.map(loc => ({
+                                id: loc.id,
+                                title: loc.name,
+                                subtitle: loc.iso_country || '',
+                                raw: loc
+                            }))}
+                            onSelect={(loc) => handleMultiChange({
+                                country: loc.name,
+                                iso_country: loc.iso_country || data.iso_country
+                            })}
+                            disabled={disabled}
+                            className="input input-bordered w-full"
+                        />
+                    </div>
 
-                    <div className="w-24">
+                    <div className="sm:col-span-1">
                         <label className="label"><span className="label-text font-bold"><Trans>ISO</Trans></span></label>
                         <input type="text" maxLength={2} placeholder={t`DE`} value={data.iso_country || ''}
                                onChange={e => handleChange('iso_country', e.target.value.toUpperCase())}

@@ -224,6 +224,26 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(onAsset).not.toHaveBeenCalled();
     });
 
+    it('rendert die signierte Aktionsleiste mit voller Hinweiszeile vor Abbrechen und Signatur (#306/D-134)', () => {
+        renderDialog(signedPayload({signedDocumentId: 42}));
+
+        const actions = screen.getByTestId('ea-intake-actions');
+        expect(actions).toHaveClass('form-actions');
+        expect(actions).not.toHaveClass('form-actions-4');
+        expect(actions.className).not.toContain('flex');
+        const hint = screen.getByTestId('ea-intake-signature-confirm');
+        expect(hint).toHaveClass('col-span-full');
+        expect(actions.firstElementChild).toBe(hint);
+    });
+
+    it('rendert die Aktionsleiste ohne Signatur als Fünf-Spalten-Raster (#306/D-134)', () => {
+        renderDialog(payload());
+
+        const actions = screen.getByTestId('ea-intake-actions');
+        expect(actions).toHaveClass('form-actions-5');
+        expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveClass('col-span-2', 'sm:col-span-1');
+    });
+
     it('erklärt eine signierte Datei ohne passenden Beleg und bietet nur Abbrechen an', () => {
         renderDialog(signedPayload({signedDocumentId: null}));
 

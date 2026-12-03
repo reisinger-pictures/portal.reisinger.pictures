@@ -222,7 +222,7 @@ export default function EaHoursPanel({year, month}: Props) {
                             ))}
                         </select>
                     </label>
-                    <label className="form-control">
+                    <label className="form-control md:col-span-2">
                         <span className="label-text"><Trans>Beschreibung</Trans></span>
                         <input type="text" className="input input-bordered" {...register('description')}/>
                     </label>
@@ -232,7 +232,7 @@ export default function EaHoursPanel({year, month}: Props) {
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                 )}
 
-                <div className="mt-4">
+                <div className="form-actions mt-4">
                     <button type="button" className="btn btn-primary btn-sm"
                         onClick={() => void handleSubmit(submit)()} disabled={!isValid || isSaving}>
                         <Trans>Stunden speichern</Trans>

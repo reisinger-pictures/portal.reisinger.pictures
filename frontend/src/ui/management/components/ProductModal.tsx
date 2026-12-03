@@ -93,7 +93,7 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
                         <label className="label"><span className="label-text font-bold"><Trans>Zusatzbeschreibung</Trans></span></label>
                         <input type="text" {...register('description')} className="input input-bordered" />
                     </div>
-                    <div className="form-control w-1/2">
+                    <div className="form-control">
                         <label className="label"><span className="label-text font-bold"><Trans>Standard-Wert</Trans></span></label>
                         <input required type="number" step="0.01" min="0" {...register('price', { valueAsNumber: true })} className={`input input-bordered font-mono ${errors.price ? 'input-error' : ''}`} />
                     </div>

@@ -317,15 +317,15 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
     return (
         // The header splits into `title` (name + icon, shell keeps text-2xl via
         // the inner span) and `secondaryAction` (lifecycle badge). The trailing
-        // `modal-action` becomes `footer` and keeps its own "Schließen" button.
+        // action row becomes `footer` and keeps its own "Schließen" button.
         // The shell also renders a labelled close button, so this dialog has two
         // controls named "Schließen" — a header close and a footer close are
         // ordinary together, and dropping the footer one to keep a test locator
         // unambiguous would have removed a user-facing affordance to suit the
-        // test. The three CRM specs that close this dialog are scoped to the
-        // footer instead.
+        // test. The CRM specs that close this dialog are scoped to the footer's
+        // `modal-actions` test id instead.
         //
-        // The footer (`modal-action` with the two contact-sheet buttons and
+        // The footer (with the two contact-sheet buttons and
         // "Schließen") is long enough that a user who has scrolled to the bottom
         // of this dialog has to scroll back up to reach it — so the dialog opts
         // into the shell's bounded body: the box caps at 90vh, the body takes the
@@ -358,9 +358,9 @@ export default function ModelDetailModal({ model, onClose, onChanged, pinnedCate
                 </span>
             }
             footer={
-                <div className="modal-action">
+                <div className="form-actions mt-6" data-testid="modal-actions">
                     {isAdmin && (
-                        <div className="flex flex-wrap gap-2 mr-auto" data-testid="model-contact-sheet-actions">
+                        <div className="form-actions-3" data-testid="model-contact-sheet-actions">
                             {contactSheetActions.map(action => (
                                 <button
                                     key={action.variant}

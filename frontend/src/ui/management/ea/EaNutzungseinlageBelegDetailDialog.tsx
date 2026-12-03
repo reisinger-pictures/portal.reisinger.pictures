@@ -83,7 +83,7 @@ export default function EaNutzungseinlageBelegDetailDialog({
                     <Trans>Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert.</Trans>
                 </p>
 
-                <div className="flex flex-wrap justify-end gap-2 mt-6">
+                <div className="form-actions mt-6">
                     <button type="button" className="btn btn-primary" onClick={onEdit}
                         data-testid="ea-nutzungseinlage-beleg-detail-edit">
                         <Trans>Bearbeiten</Trans>

@@ -504,7 +504,7 @@ export default function ManagementContractView() {
                     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
                         <h2 className="font-bold text-xl mb-4"><Trans>Vertragsperiode</Trans></h2>
                         {contractType === 'template' ? (
-                            <div className="form-control max-w-xs">
+                            <div className="form-control">
                                 <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Join-Link gültig bis</Trans></span></label>
                                 <input type="date" value={expiresAt}
                                        onChange={e => setExpiresAt(e.target.value)}
@@ -512,7 +512,7 @@ export default function ManagementContractView() {
                                 <label className="label py-1"><span className="label-text text-xs opacity-60"><Trans>Nach Ablauf kann niemand mehr über den Link beitreten</Trans></span></label>
                             </div>
                         ) : (
-                            <div className="form-control max-w-xs">
+                            <div className="form-control">
                                 <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Gültig bis</Trans></span></label>
                                 <input type="date" value={closesAt}
                                        onChange={e => setClosesAt(e.target.value)}
@@ -631,7 +631,7 @@ export default function ManagementContractView() {
                     )}
 
                     {/* Actions */}
-                    <div className="flex flex-wrap gap-3 justify-end pt-4 pb-20">
+                    <div className="form-actions pt-4 pb-20">
                         {(editingContract?.status ?? 'draft') === 'draft' && (
                             <>
                                 <button onClick={handleSave} disabled={isSaving}

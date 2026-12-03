@@ -86,7 +86,7 @@ export default function CouponInput({state, disabled = false, displayedDiscount:
                     </button>
                 </div>
             ) : (
-                <form onSubmit={handleSubmit} className="space-y-2">
+                <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
                     <div className="join w-full">
                         <input
                             type="text"

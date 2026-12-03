@@ -58,8 +58,8 @@ export default function RecipientFormSection({ formData, onUpdate, onMultiUpdate
                 </div>
                 <div className="form-control md:col-span-2">
                     <label className="label"><span className="label-text font-bold"><Trans>PLZ & Stadt</Trans></span></label>
-                    <div className="flex gap-2">
-                        <div className="w-1/3 md:w-32">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div className="sm:col-span-1">
                             <AutocompleteInput<LocationResult>
                                 value={formData.customer_zip}
                                 onChange={val => onUpdate('customer_zip', val)}
@@ -75,7 +75,7 @@ export default function RecipientFormSection({ formData, onUpdate, onMultiUpdate
                                 placeholder={t`PLZ`}
                             />
                         </div>
-                        <div className="flex-1">
+                        <div className="sm:col-span-2">
                             <AutocompleteInput<LocationResult>
                                 value={formData.customer_city}
                                 onChange={val => onUpdate('customer_city', val)}

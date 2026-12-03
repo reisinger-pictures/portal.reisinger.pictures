@@ -100,7 +100,7 @@ export default function ManagementOrgsView() {
                     // and this form was written to keep native constraint
                     // validation, so the shell must leave it on.
                 >
-                            <div className="space-y-4">
+                            <div className="grid grid-cols-1 gap-4">
                             <div className="form-control">
                                 <label className="label"><span className="label-text font-bold"><Trans>Name (z.B. Firma XYZ)</Trans></span></label>
                                 <input type="text" required value={newName} onChange={e => setNewName(e.target.value)} className="input input-bordered" />

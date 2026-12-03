@@ -123,12 +123,14 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
                     <dd className="text-right">{usefulYears} <Trans>Jahre</Trans></dd>
                 </dl>
 
-                <label className="form-control mt-4">
-                    <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                    <input type="number" min={0} max={100} step={5} className="input input-bordered"
-                        {...register('share')} required />
-                    {errors.share && <span className="text-error-strong text-xs mt-1">{errors.share.message}</span>}
-                </label>
+                <div className="grid grid-cols-1 gap-4 mt-4">
+                    <label className="form-control">
+                        <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
+                        <input type="number" min={0} max={100} step={5} className="input input-bordered"
+                            {...register('share')} required />
+                        {errors.share && <span className="text-error-strong text-xs mt-1">{errors.share.message}</span>}
+                    </label>
+                </div>
 
                 <div className="grid grid-cols-2 gap-3 mt-3" data-testid="ea-nutzungseinlage-beleg-preview">
                     <div className="rounded-box bg-base-200 p-3">
@@ -145,7 +147,7 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                 )}
 
-                <div className="flex justify-end gap-2 mt-6">
+                <div className="form-actions mt-6">
                     <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={isSaving || !shareValid} data-testid="ea-nutzungseinlage-beleg-confirm">

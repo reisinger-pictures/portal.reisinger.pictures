@@ -85,7 +85,7 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
                 onFileUpload={handleFileUpload}
             />
 
-            <form onSubmit={handleDownload} className="space-y-8">
+            <form onSubmit={handleDownload} className="grid grid-cols-1 gap-4">
                 <ManualDocumentHeader
                     docType={docType}
                     data={formData}
@@ -145,9 +145,9 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
                     </div>
                 )}
 
-                <div className="flex justify-end pt-4 pb-20">
+                <div className="form-actions pt-4 pb-20">
                     <button type="submit" disabled={isGenerating || !isFormValid}
-                            className="btn btn-primary btn-lg shadow-xl w-full md:w-auto"
+                            className="btn btn-primary btn-lg shadow-xl"
                             title={!isFormValid ? t`Bitte alle Pflichtfelder ausfüllen (Titel/Menge).` : ''}>
                         {isGenerating ? <span className="loading loading-spinner"></span> : <Trans>PDF Generieren</Trans>}
                     </button>

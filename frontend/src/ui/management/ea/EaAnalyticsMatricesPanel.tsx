@@ -335,7 +335,7 @@ function PaymentTable({data}: PaymentTableProps) {
                     <Trans>Nur Super-Admins können die Startsaldi ändern. Die gespeicherten Werte gelten weiterhin für die Auswertung.</Trans>
                 </p>
             )}
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="form-actions mt-4">
                 <button type="submit" className="btn btn-sm"
                         disabled={!isSuperAdmin || !isValid || !isDirty || saving}>
                     <Trans>Startsaldi speichern</Trans>

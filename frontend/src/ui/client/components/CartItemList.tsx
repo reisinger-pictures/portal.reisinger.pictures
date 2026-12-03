@@ -179,7 +179,7 @@ export const CartItemList = ({
                                 </div>
                             </div>
                             <div
-                                className="flex items-center gap-4 shrink-0 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-0 border-base-300 pt-3 sm:pt-0 mt-3 sm:mt-0">
+                                className="form-actions shrink-0 border-t sm:border-0 border-base-300 mt-3 sm:mt-0">
                                 {item.isQuote ? (
                                     <div className="text-right">
                                         <span

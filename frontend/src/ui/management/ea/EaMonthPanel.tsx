@@ -492,7 +492,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
 
                 <div className="divider my-4"/>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="form-actions mt-4">
                     {data.report.status === 'closed' ? (
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => void reopen()}
                             disabled={isReopening} data-testid="ea-month-reopen">

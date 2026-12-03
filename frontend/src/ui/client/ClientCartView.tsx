@@ -483,14 +483,14 @@ export default function ClientCartView() {
                                             <input id="checkout-billing-street" type="text" required {...register('billing_street')} disabled={paymentRecoveryPending}
                                                    className={`input input-bordered ${errors.billing_street ? 'input-error' : ''}`}/>
                                         </div>
-                                        <div className="flex gap-4">
-                                            <div className="form-control w-1/3">
+                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                            <div className="form-control sm:col-span-1">
                                                 <label className="label py-1" htmlFor="checkout-billing-zip"><span
                                                     className="label-text text-sm font-bold"><Trans>PLZ</Trans></span></label>
                                                 <input id="checkout-billing-zip" type="text" required {...register('billing_zip')} disabled={paymentRecoveryPending}
                                                        className={`input input-bordered ${errors.billing_zip ? 'input-error' : ''}`}/>
                                             </div>
-                                            <div className="form-control flex-1">
+                                            <div className="form-control sm:col-span-2">
                                                 <label className="label py-1" htmlFor="checkout-billing-city"><span
                                                     className="label-text text-sm font-bold"><Trans>Ort</Trans></span></label>
                                                 <input id="checkout-billing-city" type="text" required {...register('billing_city')} disabled={paymentRecoveryPending}

@@ -1488,7 +1488,7 @@ export default function EaAssetsPanel({
                                 <Trans>Mindestens 10 Zeichen; der Wechsel ist bewusst aufwendig.</Trans>
                             </span>
                         </label>
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className="form-actions mt-3">
                             <button type="button" className="btn btn-primary btn-sm"
                                 disabled={directorySwitchBusy || !directoryReasonValid}
                                 onClick={() => void switchDirectory()}
@@ -1581,7 +1581,7 @@ export default function EaAssetsPanel({
                                 </tbody>
                             </table>
                         </div>
-                        <div className="flex justify-end gap-2 mt-3">
+                        <div className="form-actions mt-3">
                             <button type="button" className="btn btn-sm btn-outline"
                                 disabled={isShareApplyBusy}
                                 onClick={() => setSharePreview(null)}

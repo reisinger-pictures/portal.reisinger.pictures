@@ -123,8 +123,8 @@ export default function BillingDetailsCard() {
                                    {...register('company_street')} />
                         </div>
 
-                        <div className="flex gap-4 md:col-span-2 w-full">
-                            <div className="form-control w-1/3">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:col-span-2 w-full">
+                            <div className="form-control sm:col-span-1">
                                 <label className="label"><span className="label-text font-bold">PLZ</span></label>
                                 <input type="text"
                                        className="input input-bordered w-full"
@@ -133,7 +133,7 @@ export default function BillingDetailsCard() {
                                        required
                                        {...register('company_zip')} />
                             </div>
-                            <div className="form-control flex-1">
+                            <div className="form-control sm:col-span-2">
                                 <label className="label"><span className="label-text font-bold">Stadt</span></label>
                                 <input type="text"
                                        className="input input-bordered w-full"

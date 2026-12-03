@@ -345,7 +345,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                             <p className="alert alert-error mt-2 text-xs" role="alert">{sizeError}</p>
                         )}
                     </div>
-                    <div className="md:col-span-2 flex justify-end gap-2 mt-2">
+                    <div className="md:col-span-2 form-actions mt-2">
                         <button type="button" className="btn btn-outline" onClick={close}><Trans>Abbrechen</Trans></button>
                         <button type="submit" className="btn btn-primary" disabled={isSaving || invoiceNumber === ''}>
                             <Trans>Rechnung vorbereiten</Trans>

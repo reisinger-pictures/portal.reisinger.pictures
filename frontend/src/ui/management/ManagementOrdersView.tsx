@@ -129,7 +129,7 @@ export default function ManagementOrdersView() {
                     onClose={() => setQuoteOrder(null)}
                     className="z-50"
                     footer={
-                        <div className="modal-action col-span-full">
+                        <div className="form-actions col-span-full mt-6">
                             <button className="btn btn-ghost" onClick={() => setQuoteOrder(null)}><Trans>Abbrechen</Trans></button>
                             <button className="btn btn-primary" onClick={handleSendQuote} disabled={!customPrice || !quoteMessage || isGenerating}>
                                 {isGenerating ? <span className="loading loading-spinner"></span> : <Trans>Kalkulieren & E-Mail senden</Trans>}

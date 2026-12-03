@@ -98,7 +98,7 @@ export default function ManagementSettingsView() {
                     <div className="card-body">
                         <h2 className="card-title text-xl"><Trans>SMTP-Verbindungstest</Trans></h2>
                         <p className="text-sm opacity-70"><Trans>Sendet eine Test-E-Mail über den konfigurierten Mailer an deine eigene (Administrator-)Adresse.</Trans></p>
-                        <div className="card-actions justify-end">
+                        <div className="form-actions mt-6">
                             <button
                                 className="btn btn-primary"
                                 data-testid="send-test-email"
@@ -120,7 +120,7 @@ export default function ManagementSettingsView() {
                         <h2 className="card-title text-xl"><Trans>Mollie-Verbindungstest</Trans></h2>
                         <p className="text-sm opacity-70"><Trans>Prüft die Mollie-Konfiguration (Schlüssel-Modus, Webhook-URL,
                             Methodenliste, Konto und Zahlungsbereitschaft) — nur bei explizitem Klick.</Trans></p>
-                        <div className="card-actions justify-end">
+                        <div className="form-actions mt-6">
                             <button
                                 className="btn btn-primary"
                                 data-testid="mollie-check-button"

@@ -163,7 +163,7 @@ export default function ModelInviteDialog({ onClose }: Props) {
             // the fold instead of inside it.
             scrollableBody
             footer={
-                <div className="modal-action">
+                <div className="form-actions mt-6">
                     <button type="button" className="btn btn-ghost" data-testid="model-invite-close" onClick={requestClose}><Trans>Schließen</Trans></button>
                 </div>
             }

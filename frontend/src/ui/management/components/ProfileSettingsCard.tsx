@@ -129,7 +129,7 @@ export default function ProfileSettingsCard() {
             <div className="card-body">
                 <h2 className="card-title text-2xl mb-4"><Trans>Profil & Standardwerte</Trans></h2>
                 
-                <form onSubmit={profileForm.handleSubmit(onSubmit)} className="space-y-6" noValidate>
+                <form onSubmit={profileForm.handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4" noValidate>
                     <div className="form-control">
                         <label className="label" htmlFor={nameInputId}><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
                         <input

@@ -282,7 +282,7 @@ export default function EaSignatureDialog({
                         <div className="alert alert-error mt-4" role="alert"><span>{genericError}</span></div>
                     )}
 
-                    <div className="modal-action">
+                    <div className="form-actions mt-6">
                         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving}>
                             <Trans>Abbrechen</Trans>
                         </button>

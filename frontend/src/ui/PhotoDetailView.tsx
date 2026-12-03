@@ -141,7 +141,7 @@ export default function PhotoDetailView() {
                         <div className="bg-base-200 rounded-box flex items-center justify-center p-4 min-h-96 overflow-hidden">
                             <ResponsiveImage src={photo.url} alt={photo.title || t`Bild`} containerClassName="flex items-center justify-center w-full h-full min-h-96 bg-transparent" className="max-w-full h-auto max-h-screen object-contain rounded drop-shadow-xl" />
                         </div>
-                        {isPhotographerUser && (<div className="flex justify-end w-full bg-base-100 p-4 rounded-box border border-base-300 shadow-sm mt-2"><button onClick={handleDelete} className="btn btn-outline btn-error shrink-0 w-full sm:w-auto whitespace-nowrap"><span className="iconify mdi--trash-can"></span> <Trans>Bild löschen</Trans></button></div>)}
+                        {isPhotographerUser && (<div className="form-actions w-full bg-base-100 p-4 rounded-box border border-base-300 shadow-sm mt-2"><button onClick={handleDelete} className="btn btn-outline btn-error shrink-0 w-full sm:w-auto whitespace-nowrap"><span className="iconify mdi--trash-can"></span> <Trans>Bild löschen</Trans></button></div>)}
                     </div>
 
                     <div className="w-full grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
@@ -163,18 +163,18 @@ export default function PhotoDetailView() {
                             {canEdit && (
                                 <>
                                     <div className="mt-4 p-3 bg-base-200 rounded-box border border-base-300">
-                                        <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
+                                        <div className="form-actions">
                                             <input
                                                 type="text"
                                                 value={aiContext}
                                                 onChange={e => setAiContext(e.target.value)}
                                                 placeholder={t`Zusätzlicher Kontext für KI`}
-                                                className="input input-sm input-bordered flex-1 w-full"
+                                                className="input input-sm input-bordered"
                                             />
                                             <button
                                                 onClick={handleAiGenerate}
                                                 disabled={!isAvailable || isAiGenerating}
-                                                className="btn btn-sm btn-primary w-full sm:w-auto"
+                                                className="btn btn-sm btn-primary"
                                             >
                                                 {isAiGenerating ? (
                                                     <span className="loading loading-spinner loading-xs"></span>
@@ -187,9 +187,9 @@ export default function PhotoDetailView() {
                                             <p className="text-xs opacity-50 mt-1"><Trans>Gallery-Kontext: {galleryDefaults}</Trans></p>
                                         )}
                                     </div>
-                                    <div className="flex flex-col sm:flex-row gap-2 mt-6 pt-4 border-t border-base-300">
-                                        <button onClick={handleSaveMeta} disabled={saving} className="btn btn-primary flex-1 w-full">{saving ? <span className="loading loading-spinner"></span> : <Trans>Speichern</Trans>}</button>
-                                        {isPhotographerUser && (<button onClick={() => setIsHistoryOpen(true)} className="btn btn-outline w-full sm:w-auto" title={t`Änderungshistorie anzeigen`}><span className="iconify mdi--history"></span> <Trans>Historie</Trans></button>)}
+                                    <div className="form-actions mt-6 pt-4 border-t border-base-300">
+                                        <button onClick={handleSaveMeta} disabled={saving} className="btn btn-primary">{saving ? <span className="loading loading-spinner"></span> : <Trans>Speichern</Trans>}</button>
+                                        {isPhotographerUser && (<button onClick={() => setIsHistoryOpen(true)} className="btn btn-outline" title={t`Änderungshistorie anzeigen`}><span className="iconify mdi--history"></span> <Trans>Historie</Trans></button>)}
                                     </div>
                                 </>
                             )}

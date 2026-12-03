@@ -109,7 +109,7 @@ export default function UserPermissionsModal({
             onClose={onClose}
             boxClassName="max-w-4xl"
             footer={
-                <div className="modal-action col-span-full mt-6">
+                <div className="form-actions col-span-full mt-6">
                     <button type="button" className="btn btn-ghost" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button className="btn btn-primary" type="button" disabled={isSaving} onClick={handleSave}><Trans>Speichern</Trans></button>
                 </div>

@@ -155,7 +155,7 @@ export default function ShootingCalculatorModal({isOpen, onClose, onAddPackage}:
             onClose={onClose}
             boxClassName="max-w-lg"
             footer={
-                <div className="modal-action mt-6">
+                <div className="form-actions mt-6">
                     <button type="button" className="btn btn-ghost" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary px-6" onClick={handleCalculate}><Trans>Berechnen &
                         Hinzufügen</Trans>
@@ -168,7 +168,7 @@ export default function ShootingCalculatorModal({isOpen, onClose, onAddPackage}:
                     <input type="radio" name="calc_tabs" className="tab" aria-label={t`Flex Tarif`}
                            checked={!useStandard} onChange={() => setUseStandard(false)} />
                     <div className="tab-content bg-base-100 border-base-300 p-4">
-                        <div className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4">
                             <div className="form-control bg-base-100 p-3 rounded-box border border-base-300 shadow-sm">
                                 <label className="label font-bold text-sm mb-1"><Trans>Bereich</Trans></label>
                                 <select className="select select-bordered w-full" value={srpType} onChange={e => {
@@ -214,7 +214,7 @@ export default function ShootingCalculatorModal({isOpen, onClose, onAddPackage}:
                     <input type="radio" name="calc_tabs" className="tab" aria-label={t`Standard Tarif`}
                            checked={useStandard} onChange={() => setUseStandard(true)} />
                     <div className="tab-content bg-base-100 border-base-300 p-4">
-                        <div className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4">
                             <div
                                 className="grid grid-cols-2 gap-4 bg-base-100 p-3 rounded-box border border-base-300 shadow-sm">
                                 <div className="form-control">

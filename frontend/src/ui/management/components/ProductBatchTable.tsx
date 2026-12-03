@@ -278,7 +278,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
 
             {/* Speichern/Abbrechen am Listen-Ende (Nur im Batch Modus) */}
             {isBatchMode && products.length > 0 && (
-                <div className="mt-4 pt-4 border-t border-base-300 flex justify-end gap-2">
+                <div className="form-actions mt-4 pt-4 border-t border-base-300">
                     <button className="btn btn-sm btn-ghost" onClick={() => setIsBatchMode(false)}
                             disabled={isSaving}><Trans>Abbrechen</Trans>
                     </button>

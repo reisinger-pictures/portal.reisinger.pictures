@@ -158,7 +158,7 @@ export default function EaApplicationsPanel({year}: Props) {
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                 )}
 
-                <div className="mt-4">
+                <div className="form-actions mt-4">
                     <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={!isValid || isSaving}>
                         <Trans>Antrag speichern</Trans>
                     </button>

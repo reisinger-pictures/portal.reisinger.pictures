@@ -796,7 +796,7 @@ export function RegistrationForm({ catalog, submit, onSubmitted, onFatalError }:
     };
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4" noValidate>
             {submitError && (
                 <div data-testid="model-registration-general-error">
                     <ErrorMessage message={submitError} />

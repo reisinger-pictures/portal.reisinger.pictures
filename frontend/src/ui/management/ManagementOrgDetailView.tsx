@@ -44,7 +44,7 @@ const OrgSettings = ({name, setName, domain, setDomain, freq, setFreq, defaultFl
 
     return (
     <form onSubmit={handleSaveGeneral}
-          className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm space-y-4">
+          className="grid grid-cols-1 gap-4 bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
         <h2 className="font-bold text-xl border-b border-base-300 pb-2 mb-4"><Trans>Einstellungen</Trans></h2>
         <div className="form-control">
             <label className="label"><span className="label-text font-bold"><Trans>Organisations-Name</Trans></span></label>
@@ -463,7 +463,7 @@ export default function ManagementOrgDetailView() {
                 >
                         <p className="text-sm opacity-70 mb-4"><Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein
                             Passwort festzulegen und wird automatisch dieser Organisation zugewiesen.</Trans></p>
-                        <div className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4">
                             <div className="form-control">
                                 <label className="label"><span
                                     className="label-text font-bold"><Trans>E-Mail Adresse</Trans></span></label>

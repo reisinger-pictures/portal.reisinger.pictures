@@ -69,10 +69,10 @@ export default function InviteModal({galleryId, galleryType, onClose}: InviteMod
             icon="mdi--link-variant"
             onClose={onClose}
             maxWidth="2xl"
-            // `modal-action` is the shared footer convention (ModalDialogShell,
-            // ModelDetailModal) and adds no geometry of its own in daisyUI 5 —
-            // `display: flex`, `justify-content: flex-end`, `margin-top: 1.5rem`,
-            // so `mt-6` only restates that margin.
+            // The footer follows the shared action-row convention (ModalDialogShell,
+            // ModelDetailModal). `form-actions` supplies the geometry, and the
+            // `modal-actions` test id is the styling-independent hook the specs
+            // use to scope their "Schließen" click.
             //
             // Like ModelDetailModal, this dialog has two controls named
             // "Schließen": the shell's labelled header close and this footer. A
@@ -81,7 +81,7 @@ export default function InviteModal({galleryId, galleryType, onClose}: InviteMod
             // user-facing affordance to suit the test. The specs that close this
             // dialog are scoped to the footer instead.
             footer={
-                <div className="modal-action mt-6">
+                <div className="form-actions mt-6" data-testid="modal-actions">
                     <button type="button" className="btn btn-ghost" onClick={onClose}><Trans>Schließen</Trans></button>
                 </div>
             }

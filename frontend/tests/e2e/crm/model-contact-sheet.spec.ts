@@ -255,7 +255,7 @@ test.describe('Model Contact Sheet Export', () => {
         // --- Ein anderes Profil darf den alten Link nicht zeigen ------------
         // Der Header-Schließer und der Fuß-Button heißen beide "Schließen" —
         // der Footer ist der eindeutige.
-        await dialog.locator('.modal-action').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await dialog.getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
         await expect(main.getByRole('dialog')).toHaveCount(0);
 
         await cardOf(second.firstName).click();

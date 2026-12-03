@@ -168,7 +168,7 @@ export default function ManagementStructureView({ tree, onOpenGroupModal, onOpen
                 </div>
             </div>
 
-            <div className="flex justify-end gap-2 mb-4">
+            <div className="form-actions mb-4">
                 <button onClick={() => setExpandSignal(s => s > 0 ? s + 1 : 1)} className="btn btn-sm btn-ghost"><span className="iconify mdi--expand-all"></span> <Trans>Alle ausklappen</Trans></button>
                 <button onClick={() => setExpandSignal(s => s < 0 ? s - 1 : -1)} className="btn btn-sm btn-ghost"><span className="iconify mdi--collapse-all"></span> <Trans>Alle einklappen</Trans></button>
             </div>

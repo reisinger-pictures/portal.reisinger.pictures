@@ -305,10 +305,10 @@ function KindListSection({
                                 )}
                             </label>
                         )}
-                        <div className="flex md:justify-end md:pt-6">
+                        <div className="md:pt-6">
                             <button
                                 type="button"
-                                className="btn btn-ghost btn-sm text-error-strong"
+                                className="btn btn-ghost btn-sm text-error-strong w-full"
                                 onClick={() => onRemove(index)}
                                 disabled={disabled}
                                 aria-label={t`Art ${position} (${label}) entfernen`}
@@ -323,15 +323,17 @@ function KindListSection({
                     <p className="text-sm opacity-70"><Trans>Noch keine Arten in dieser Richtung.</Trans></p>
                 )}
             </div>
-            <button
-                type="button"
-                className="btn btn-outline btn-sm mt-3"
-                onClick={onAdd}
-                disabled={disabled}
-                aria-label={direction === 'expense' ? t`Ausgaben-Art hinzufügen` : t`Einnahmen-Art hinzufügen`}
-            >
-                <span className="iconify mdi--plus" aria-hidden="true"/> <Trans>Kategorie hinzufügen</Trans>
-            </button>
+            <div className="form-actions mt-3">
+                <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={onAdd}
+                    disabled={disabled}
+                    aria-label={direction === 'expense' ? t`Ausgaben-Art hinzufügen` : t`Einnahmen-Art hinzufügen`}
+                >
+                    <span className="iconify mdi--plus" aria-hidden="true"/> <Trans>Kategorie hinzufügen</Trans>
+                </button>
+            </div>
         </fieldset>
     );
 }
@@ -385,7 +387,7 @@ function EaKindsForm({initial, kzOptions, canEdit, lastPinnedYear, onSaved}: Kin
             noValidate
             onSubmit={handleSubmit(submit)}
             data-testid="ea-kinds-settings-panel"
-            className="rounded-box border border-base-300 bg-base-100 p-6 space-y-4"
+            className="grid grid-cols-1 gap-4 rounded-box border border-base-300 bg-base-100 p-6"
         >
             <div>
                 <h2 className="text-xl font-semibold"><Trans>Arten der Buchhaltung</Trans></h2>
@@ -439,10 +441,12 @@ function EaKindsForm({initial, kzOptions, canEdit, lastPinnedYear, onSaved}: Kin
                 </p>
             )}
 
-            <button type="submit" className="btn btn-primary btn-sm"
-                disabled={!canEdit || !isValid || hasDuplicates || isSaving}>
-                <Trans>Arten speichern</Trans>
-            </button>
+            <div className="form-actions">
+                <button type="submit" className="btn btn-primary btn-sm"
+                    disabled={!canEdit || !isValid || hasDuplicates || isSaving}>
+                    <Trans>Arten speichern</Trans>
+                </button>
+            </div>
         </form>
     );
 }

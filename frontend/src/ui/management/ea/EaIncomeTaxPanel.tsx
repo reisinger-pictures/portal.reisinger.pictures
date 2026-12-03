@@ -386,7 +386,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
             </fieldset>
 
             {/* #219: die einzige Berechnungsaktion steht nach allen Eingabefeldern. */}
-            <div className="mt-4">
+            <div className="form-actions mt-4">
                 <button type="button" className="btn btn-primary" onClick={submit} disabled={!isValid || isLoading}>
                     <Trans>Steuer berechnen</Trans>
                 </button>

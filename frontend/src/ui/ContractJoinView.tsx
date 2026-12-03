@@ -111,7 +111,7 @@ function ContractJoinTokenView({ token }: { token: string }) {
 
                         {error && <ErrorMessage message={error} className="mb-4" />}
 
-                        <form onSubmit={handleSubmit} className="space-y-4">
+                        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
                             <div className="form-control">
                                 <label className="label"><span className="label-text font-bold"><Trans>Dein Name</Trans></span></label>
                                 <input type="text" required value={name} onChange={e => setName(e.target.value)} className="input input-bordered" placeholder={t`z.B. Maria Muster`} />

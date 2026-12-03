@@ -39,7 +39,7 @@ test.describe('Model löschen (DSGVO)', () => {
         // violation on mobile.
         // The shell renders a labelled header close button and the footer has its
         // own, so an unscoped 'Schließen' matches two. Scope to the footer.
-        await page.getByRole('dialog').locator('.modal-action').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
         await auth.logout();
 
         // Super-admin: delete the model for good.
@@ -91,7 +91,7 @@ test.describe('Model löschen (DSGVO)', () => {
         await expect(page.getByTestId('model-delete-zone')).toBeVisible();
         // The shell renders a labelled header close button and the footer has its
         // own, so an unscoped 'Schließen' matches two. Scope to the footer.
-        await page.getByRole('dialog').locator('.modal-action').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
 
         // Server-side persistence: reload the filtered list — the model is still there.
         await page.reload();

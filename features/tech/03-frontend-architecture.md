@@ -15,7 +15,7 @@ status: active
 - **Error Boundaries:** Critical UI sections are wrapped in React `ErrorBoundary` components to prevent total application crashes on localized data errors.
 
 ## 3. UI/UX Rules
-- **Modal Actions (Mobile First):** Modal-Buttons im Fußbereich müssen auf mobilen Geräten die volle Breite einnehmen und vertikal gestapelt werden (`flex flex-col sm:flex-row gap-3 w-full`, Buttons mit `w-full sm:w-auto`).
+- **Modal Actions (Mobile First):** Modal-Buttons im Fußbereich liegen in einer gemeinsamen **Grid**-Aktionsleiste (`form-actions*`: `form-actions` und `form-actions-3` eine Spalte auf Mobilgeräten, `form-actions-4` zwei Spalten, `form-actions-5` zwei Spalten auf Mobilgeräten und fünf Spalten ab `sm`, damit die Fünf-Aktionen-Intake-Leiste ohne alleinstehende Aktion bleibt; zwei bis fünf Spalten ab `sm`); jeder Button nimmt seine Zelle voll ein (`w-full`). Flex-Reihen (`flex flex-col sm:flex-row gap-3 w-full`, `modal-action`, `flex justify-end gap-*`) sind damit ersetzt — [D-134](../owner-decisions.md#d-134-formulare-und-aktionsleisten-nutzen-grid).
   - **Dialog-Höhe:** daisyUI macht `.modal-box` zur Scrollregion (`max-height:100vh; overflow-y:auto`). Ein Dialog, dessen Inhalt eine Viewport-Höhe überschreiten kann, setzt `scrollableBody` auf `ModalShell`/`ModalDialogShell` — **opt-in, nicht Default**; Begründung und Regel: `features/tech/08-dialog-height-contract.md`.
   - **Form Standard Styling (STRICT):**
   - **Größen:** Alle Formularelemente (Inputs, Selects, Buttons) nutzen in regulären Formularen die Standardgröße 'md' (DaisyUI Default, kein `-sm` oder `-xs` Suffix). Dies sorgt für bessere Bedienbarkeit auf Touch-Geräten.

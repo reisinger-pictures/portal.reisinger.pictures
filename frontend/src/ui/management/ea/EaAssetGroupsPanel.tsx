@@ -201,7 +201,7 @@ export default function EaAssetGroupsPanel() {
                         </select>
                         {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
-                    <button type="submit" className="btn btn-primary" disabled={creating || !isValid}>
+                    <button type="submit" className="btn btn-primary w-full" disabled={creating || !isValid}>
                         <Trans>Gruppe anlegen</Trans>
                     </button>
                 </form>
@@ -221,7 +221,7 @@ export default function EaAssetGroupsPanel() {
                             return (
                                 <div key={group.id} className="rounded-box border border-base-300 p-4"
                                     data-testid={`ea-asset-group-${group.id}`}>
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="form-actions">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="font-semibold">{group.name}</span>
                                             <span className={group.scope === 'business'
@@ -238,14 +238,14 @@ export default function EaAssetGroupsPanel() {
                                                 <Trans>{memberCount} Anlagegüter</Trans>
                                             </span>
                                         </div>
-                                        <button type="button" className="btn btn-error btn-outline btn-sm"
+                                        <button type="button" className="btn btn-error btn-outline btn-sm w-full"
                                             disabled={busyId === group.id}
                                             onClick={() => void remove(group)}>
                                             <Trans>Gruppe löschen</Trans>
                                         </button>
                                     </div>
 
-                                    <div className="flex flex-wrap items-end gap-2 mt-3">
+                                    <div className="form-actions-3 mt-3">
                                         <label className="form-control">
                                             <span className="label-text"><Trans>Betriebsanteil ändern</Trans></span>
                                             <select className="select select-bordered select-sm"
@@ -271,7 +271,7 @@ export default function EaAssetGroupsPanel() {
                                                 ))}
                                             </select>
                                         </label>
-                                        <button type="button" className="btn btn-outline btn-sm"
+                                        <button type="button" className="btn btn-outline btn-sm w-full"
                                             disabled={busyId === group.id || (assignments[group.id] ?? '') === ''}
                                             onClick={() => void assign(group)}>
                                             <Trans>Zuordnen</Trans>

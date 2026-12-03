@@ -126,7 +126,7 @@ export default function EaVatPanel({year, month}: Props) {
                     Handy eine Spalte, auf dem Desktop ein Raster je Abschnitt. */}
                 <fieldset className="min-w-0 border-0 p-0 m-0 mt-2" data-testid="ea-vat-section-zeitraum">
                     <legend className="text-sm font-semibold text-primary"><Trans>Zeitraum</Trans></legend>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                    <div className="grid grid-cols-1 gap-4 mt-2">
                         <label className="form-control">
                             <span className="label-text"><Trans>Monat</Trans></span>
                             <select
@@ -214,7 +214,7 @@ export default function EaVatPanel({year, month}: Props) {
                     </div>
                 </fieldset>
 
-                <div className="mt-4">
+                <div className="form-actions mt-4">
                     <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={isLoading}>
                         <Trans>Kennzahlen berechnen</Trans>
                     </button>

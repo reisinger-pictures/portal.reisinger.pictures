@@ -472,7 +472,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
              * before React sees it — a silent no-op for the user and for tests.
              * The `required` attributes stay: they drive the label star.
              */}
-            <form onSubmit={handleSubmit(onSplit)} noValidate className="space-y-2">
+            <form onSubmit={handleSubmit(onSplit)} noValidate className="grid grid-cols-1 gap-4">
                 <fieldset disabled={alreadySplit || busy} className="space-y-2">
                     <label className="form-control">
                         <span className="label-text"><Trans>Belegbetrag (€)</Trans></span>
@@ -538,7 +538,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                             <Trans>Die Positionen überschreiten den Belegbetrag</Trans>
                         </p>
                     )}
-                    <div className="flex flex-wrap gap-2">
+                    <div className="form-actions">
                         <button type="button" className="btn btn-outline btn-sm"
                             onClick={() => append(emptySplitPosition())}>
                             <Trans>Position hinzufügen</Trans>
@@ -550,7 +550,7 @@ function DocumentPositions({doc, groups}: DocumentPositionsProps) {
                 </fieldset>
             </form>
 
-            <div className="flex flex-wrap items-end gap-2">
+            <div className="form-actions">
                 <label className="form-control">
                     <span className="label-text"><Trans>Beleg einer Gruppe zuordnen</Trans></span>
                     <select className="select select-bordered select-sm" value={groupSelection}
@@ -1222,7 +1222,7 @@ export default function EaDocumentsPanel({
                         <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                     )}
 
-                    <div className="mt-4">
+                    <div className="form-actions mt-4">
                         <button type="submit" data-testid="ea-document-upload-submit"
                                 className="btn btn-primary btn-sm"
                                 disabled={!uploadIsValid || file === null || isSaving}>
@@ -1270,7 +1270,7 @@ export default function EaDocumentsPanel({
                             {csvFile ? csvFile.name : <Trans>Keine CSV-Datei ausgewählt</Trans>}
                         </span>
                     </div>
-                    <div>
+                    <div className="form-actions">
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => void importCsv()}
                             disabled={!csvFile || isImporting}>
                             <Trans>CSV importieren</Trans>
@@ -1346,7 +1346,7 @@ export default function EaDocumentsPanel({
                             </span>
                         )}
                     </label>
-                    <div>
+                    <div className="form-actions">
                         <button type="button" className="btn btn-primary btn-sm"
                             onClick={() => void createCorrection()} disabled={isCreatingCorrection}>
                             <Trans>Korrektur-PDF erstellen</Trans>
@@ -1426,7 +1426,7 @@ export default function EaDocumentsPanel({
                                 </div>
                             )}
 
-                            <div className="modal-action">
+                            <div className="form-actions mt-6">
                                 <button type="button" className="btn btn-ghost btn-sm"
                                     onClick={cancelDelete} disabled={isDeleting}>
                                     <Trans>Abbrechen</Trans>

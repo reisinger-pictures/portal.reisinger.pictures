@@ -129,20 +129,24 @@ export default function EaDocumentIntakePreviewDialog({
                 {/* #304: sticky directly under the preview, so every action stays
                     reachable on a phone without scrolling past metadata and hints. */}
                 <div data-testid="ea-intake-actions"
-                     className="sticky top-0 z-10 mt-2 flex flex-wrap items-center gap-2 border-b border-base-300 bg-base-100 py-2">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={close}>
+                     className={isSigned
+                         ? 'form-actions sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'
+                         : 'form-actions-5 sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'}>
+                    {canUploadSignature && (
+                        <p className="col-span-full text-xs opacity-70" data-testid="ea-intake-signature-confirm">
+                            <Trans>Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload.</Trans>
+                        </p>
+                    )}
+                    <button type="button"
+                            className={isSigned ? 'btn btn-ghost btn-sm' : 'btn btn-ghost btn-sm col-span-2 sm:col-span-1'}
+                            onClick={close}>
                         <Trans>Abbrechen</Trans>
                     </button>
                     {canUploadSignature && (
-                        <>
-                            <p className="w-full text-xs opacity-70" data-testid="ea-intake-signature-confirm">
-                                <Trans>Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload.</Trans>
-                            </p>
-                            <button type="button" className="btn btn-secondary btn-sm" data-testid="ea-intake-action-signature"
-                                    onClick={chooseSignature}>
-                                <Trans>Signatur hochladen</Trans>
-                            </button>
-                        </>
+                        <button type="button" className="btn btn-secondary btn-sm" data-testid="ea-intake-action-signature"
+                                onClick={chooseSignature}>
+                            <Trans>Signatur hochladen</Trans>
+                        </button>
                     )}
                     {!isSigned && (
                         <>

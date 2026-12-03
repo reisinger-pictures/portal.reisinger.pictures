@@ -46,7 +46,7 @@ export default function EmailComposerModal({ isOpen, onClose, galleryId }: Email
             className="z-50"
             boxClassName="max-w-3xl"
             footer={
-                <div className="modal-action col-span-full">
+                <div className="form-actions col-span-full mt-6">
                     <button className="btn btn-ghost" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button className="btn btn-primary" disabled={sendingMail || !mailSubject || !mailBody} onClick={handleSendCustomMail}>
                         {sendingMail ? <span className="loading loading-spinner"></span> : <Trans>Nachricht Senden</Trans>}

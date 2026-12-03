@@ -329,10 +329,30 @@ describe('ModalDialogShell', () => {
         renderDialog();
 
         expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull();
-        // The footer still renders its submit/cancel pair and stays aligned
-        // through the left-hand placeholder.
+        // The footer still renders its submit/cancel pair without an empty cell.
         expect(screen.getByRole('button', { name: 'Speichern' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeInTheDocument();
+    });
+
+    it('renders the footer as a three-cell form-actions grid with onDelete (#306/D-134)', () => {
+        renderDialog(vi.fn(), { onDelete: vi.fn() });
+
+        const footer = screen.getByRole('button', { name: 'Speichern' }).parentElement as HTMLElement;
+        expect(footer).toHaveClass('form-actions-3');
+        expect(footer.childElementCount).toBe(3);
+        expect(footer.className).not.toContain('modal-action');
+        expect(footer.className).not.toContain('justify-between');
+    });
+
+    it('drops the empty footer cell without onDelete (#306/D-134)', () => {
+        renderDialog();
+
+        const footer = screen.getByTestId('modal-actions');
+        expect(footer).toHaveClass('form-actions');
+        expect(footer).not.toHaveClass('form-actions-3');
+        expect(footer.childElementCount).toBe(2);
+        expect(Array.from(footer.children).map((child) => child.tagName)).toEqual(['BUTTON', 'BUTTON']);
+        expect(footer.querySelector('[aria-hidden="true"]')).toBeNull();
     });
 
     it('routes the footer cancel button through the same dirty guard as the shell', async () => {

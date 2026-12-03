@@ -73,7 +73,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreate }: Props) {
             submitText={t`Nutzer anlegen & Einladen`}
         >
                 <p className="text-sm opacity-70 mb-4"><Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen.</Trans></p>
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4">
                     <div className="form-control">
                         <label className="label"><span className="label-text font-bold"><Trans>Name</Trans></span></label>
                         <input type="text" required {...register('name')} className={`input input-bordered ${errors.name ? 'input-error' : ''}`} />

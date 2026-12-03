@@ -1078,7 +1078,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                         </div>
                                     )}
 
-                                    <div className="mt-4 flex items-center gap-3">
+                                    <div className="form-actions mt-4">
                                         <button type="button" className="btn btn-primary min-h-11"
                                             onClick={() => void handleSubmit(save)()}
                                             disabled={!canSave || isSaving}

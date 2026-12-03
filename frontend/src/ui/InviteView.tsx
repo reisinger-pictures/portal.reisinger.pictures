@@ -230,7 +230,7 @@ export default function InviteView() {
                             </div>
                         </form>
                     ) : (
-                        <form onSubmit={handleSubmit} className="space-y-4">
+                        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
                             {!regSuccess && !inviteName && (
                                 <>
                                     <div className="form-control">

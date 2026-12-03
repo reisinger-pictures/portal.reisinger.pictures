@@ -116,12 +116,12 @@ export default function GalleryMetadataDefaultsModal({ isOpen, onClose, gallery,
                 // Three actions, so the two-button ModalDialogShell footer does
                 // not fit here: "KI generieren" opens a nested dialog and is not
                 // a submit. The footer markup is therefore kept verbatim.
-                <div className="mt-6 flex flex-col sm:flex-row justify-end gap-3 w-full">
-                    <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={requestClose}><Trans>Abbrechen</Trans></button>
-                    <button type="button" className="btn btn-outline btn-primary w-full sm:w-auto" onClick={() => setIsAiModalOpen(true)}>
+                <div className="form-actions-3 mt-6">
+                    <button type="button" className="btn btn-ghost" onClick={requestClose}><Trans>Abbrechen</Trans></button>
+                    <button type="button" className="btn btn-outline btn-primary" onClick={() => setIsAiModalOpen(true)}>
                         <span className="iconify mdi--auto-fix"></span> <Trans>KI generieren</Trans>
                     </button>
-                    <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={isSubmitting}>
+                    <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
                         {isSubmitting ? <span className="loading loading-spinner"></span> : <Trans>Speichern</Trans>}
                     </button>
                 </div>

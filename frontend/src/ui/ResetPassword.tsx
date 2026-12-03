@@ -99,7 +99,7 @@ export default function ResetPassword() {
 
                     {globalError && <ErrorMessage message={globalError} className="mb-4" />}
 
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                    <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4">
                         <div className="form-control">
                             <label className="label"><span className="label-text font-bold"><Trans>Neues Passwort</Trans></span></label>
                             <input 

@@ -91,7 +91,7 @@ test.describe('Model-Profil-Zugang (Magic Link)', () => {
         // violation on mobile.
         // The shell renders a labelled header close button and the footer has its
         // own, so an unscoped 'Schließen' matches two. Scope to the footer.
-        await page.getByRole('dialog').locator('.modal-action').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
         await auth.logout();
 
         // 4. Model öffnet den Profil-Link (Gast), aktualisiert und bestätigt.

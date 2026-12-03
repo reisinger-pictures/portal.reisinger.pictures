@@ -139,24 +139,24 @@ function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProp
                         {...register('amountEuro')} required/>
                     {errors.amountEuro && <span className="text-error-strong text-xs mt-1" role="alert">{errors.amountEuro.message}</span>}
                 </label>
-                <label className="form-control md:col-span-2">
+                <label className="form-control">
                     <span className="label-text"><Trans>Beschreibung</Trans></span>
                     <input type="text" className="input input-bordered"
                         {...register('description')} required/>
                     {errors.description && <span className="text-error-strong text-xs mt-1" role="alert">{errors.description.message}</span>}
                 </label>
-                <label className="form-control md:col-span-2">
+                <label className="form-control">
                     <span className="label-text"><Trans>Lieferant</Trans></span>
                     <input type="text" className="input input-bordered"
                         {...register('supplier')} required/>
                     {errors.supplier && <span className="text-error-strong text-xs mt-1" role="alert">{errors.supplier.message}</span>}
                 </label>
-                <label className="form-control md:col-span-2">
+                <label className="form-control">
                     <span className="label-text"><Trans>Belegnummer</Trans></span>
                     <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
                     {errors.receiptNo && <span className="text-error-strong text-xs mt-1" role="alert">{errors.receiptNo.message}</span>}
                 </label>
-                <label className="form-control md:col-span-2">
+                <label className="form-control">
                     <span className="label-text"><Trans>Ausgaben-Art</Trans></span>
                     <select className={errors.expenseKind ? 'select select-bordered select-error' : 'select select-bordered'}
                         {...register('expenseKind')} required
@@ -174,7 +174,7 @@ function EaWarehouseForm({year, month, entries, expenseKinds, onSaved}: FormProp
                 <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
             )}
 
-            <div className="mt-4">
+            <div className="form-actions mt-4">
                 <button type="button" className="btn btn-primary btn-sm"
                     onClick={() => void handleSubmit(submit)()} disabled={!isValid || isSaving}>
                     <Trans>Wareneingang speichern</Trans>

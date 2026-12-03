@@ -495,7 +495,7 @@ export default function ManagementModelsView() {
                     </div>
                 </div>
 
-                <div className="form-control max-w-sm">
+                <div className="form-control">
                     <label className="label" htmlFor="model-filter-sort"><span className="label-text font-bold"><Trans>Sortierung</Trans></span></label>
                     <select id="model-filter-sort" className="select select-bordered w-full" value={filters.sort ?? ''} onChange={event => update('sort', event.target.value)}>
                         <option value="">{t`Beste Übereinstimmung`}</option>
@@ -508,7 +508,7 @@ export default function ManagementModelsView() {
                     </span>
                 </div>
 
-                <div className="flex justify-end">
+                <div className="form-actions">
                     <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters}>
                         <span className="iconify mdi--filter-remove"></span>
                         <Trans>Filter zurücksetzen</Trans>

@@ -33,7 +33,7 @@ export default function SidebarLoginForm() {
     return (
         <div className="p-6 border-b border-base-300 bg-base-100">
             <h3 className="font-bold mb-3 flex items-center gap-2"><span className="iconify mdi--login"></span> <Trans>Anmelden</Trans></h3>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
+            <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4" noValidate>
                 <div className="form-control">
                     <label className="label py-1" htmlFor="sidebar-login-email">
                         <span className="label-text text-sm font-bold"><Trans>E-Mail Adresse</Trans></span>

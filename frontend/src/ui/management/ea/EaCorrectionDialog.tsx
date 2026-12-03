@@ -158,7 +158,7 @@ export default function EaCorrectionDialog({entry, onClose, onCreated}: Props) {
                         <div className="alert alert-error text-sm" role="alert"><span>{error}</span></div>
                     )}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="form-actions">
                         <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
                         <button type="submit" className="btn btn-primary" disabled={!isValid || !canCorrect || isSaving}>
                             <Trans>Rechnungskorrektur buchen</Trans>

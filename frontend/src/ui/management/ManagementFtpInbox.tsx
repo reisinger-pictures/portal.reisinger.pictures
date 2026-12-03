@@ -593,11 +593,11 @@ export default function ManagementFtpInbox() {
                         onFormSubmit={handleSubmit(handleChangePassword)}
                         noValidate
                         footer={
-                            <div className="mt-6 flex flex-col sm:flex-row justify-end gap-3 w-full">
-                                <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={requestCloseChange}><Trans>Abbrechen</Trans></button>
+                            <div className="form-actions mt-6">
+                                <button type="button" className="btn btn-ghost" onClick={requestCloseChange}><Trans>Abbrechen</Trans></button>
                                 <button
                                     type="submit"
-                                    className="btn btn-primary w-full sm:w-auto"
+                                    className="btn btn-primary"
                                     disabled={isChanging || resetting}
                                     data-testid="ftp-change-submit"
                                 >

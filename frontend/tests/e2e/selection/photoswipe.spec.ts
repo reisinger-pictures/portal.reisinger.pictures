@@ -52,7 +52,7 @@ test.describe('PhotoSwipe in Selection Gallery', () => {
         const inviteLink = await modal.activeModal.locator('input[readonly]').inputValue();
         // The header close and the footer's "Schließen" share a name, so scope to
         // the footer — see the InviteModal footer note.
-        await page.getByRole('dialog').locator('.modal-action').getByRole('button', { name: 'Schließen', exact: true }).click();
+        await page.getByRole('dialog').getByTestId('modal-actions').getByRole('button', { name: 'Schließen', exact: true }).click();
         await auth.logout();
 
         // 2. Client Interaction

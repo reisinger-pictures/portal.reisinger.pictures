@@ -214,7 +214,7 @@ export default function WatermarkSettingsCard() {
                     <span><Trans>Dein aktuelles Marken-Logo (<strong>{svgUrl}</strong>) wird automatisch als Basis für das Wasserzeichen verwendet.</Trans></span>
                 </div>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+                <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4">
                     <div className="form-control w-full max-w-xl">
                         <label className="label">
                             <span className="label-text font-bold"><Trans>Sichtbarkeit (Deckkraft)</Trans></span>

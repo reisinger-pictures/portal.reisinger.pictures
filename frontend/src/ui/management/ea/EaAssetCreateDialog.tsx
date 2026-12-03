@@ -611,7 +611,7 @@ export default function EaAssetCreateDialog({
                     <div className="alert alert-error mt-4" role="alert"><span>{createError}</span></div>
                 )}
 
-                <div className="mt-6 flex flex-wrap justify-end gap-2">
+                <div className="form-actions mt-6">
                     <button type="button" className="btn btn-primary" disabled={isCreating || !canCreate}
                         onClick={() => void handleSubmit((values) => submit(values, 'linear'))()}>
                         {isLand ? <Trans>Anlegen</Trans> : <Trans>Linear anlegen</Trans>}

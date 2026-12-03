@@ -465,7 +465,7 @@ export default function EaLeistungstauschDialog({
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                 )}
 
-                <div className="flex justify-end gap-2 mt-6">
+                <div className="form-actions mt-6">
                     <button type="button" className="btn btn-outline" onClick={close}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={!isValid || isSaving}>

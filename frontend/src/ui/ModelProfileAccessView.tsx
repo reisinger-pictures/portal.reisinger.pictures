@@ -166,7 +166,7 @@ function ProfileEditForm({ profile, onSave, photoError, ageProofError }: {
     );
 
     return (
-        <form onSubmit={handleSubmit(values => onSave(values.answers, buildProfilePhotoPayload(photos), ageProof))} className="space-y-6" noValidate>
+        <form onSubmit={handleSubmit(values => onSave(values.answers, buildProfilePhotoPayload(photos), ageProof))} className="grid grid-cols-1 gap-4" noValidate>
             {sections(catalog).map(section => {
                 const questions = section.questions.filter(question =>
                     question.scope === 'person' &&

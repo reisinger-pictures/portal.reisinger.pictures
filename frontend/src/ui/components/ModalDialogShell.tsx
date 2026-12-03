@@ -17,8 +17,8 @@ interface ModalDialogShellProps {
      * When provided, the footer renders a `Löschen` button wired to it. The
      * delete action follows this prop and nothing else (D-20): a dialog opened
      * on an existing record but with no delete path simply passes no
-     * `onDelete`, and the footer keeps the cancel/submit group right-aligned
-     * through the placeholder on the left.
+     * `onDelete`, and the footer keeps delete, cancel and submit. Without it the
+     * row holds only cancel and submit — no empty placeholder cell.
      */
     onDelete?: () => void;
     isSubmitting: boolean;
@@ -101,17 +101,24 @@ export default function ModalDialogShell({
     // wraps the footer in its own `shrink-0` region, so pinning the row is the
     // shell's job. That is what lets a bounded dialog use this footer verbatim
     // instead of hand-rolling one — which is what GalleryModal had to do.
-    const footer = (
-        <div className="modal-action col-span-full flex justify-between mt-8">
-            {onDelete ? (
-                <button type="button" className="btn btn-outline btn-error" onClick={onDelete}><Trans>Löschen</Trans></button>
-            ) : <div></div>}
-            <div>
-                <button type="button" className="btn btn-ghost mr-2" onClick={requestClose}>{cancelText}</button>
-                <button type="submit" className={`btn ${submitClassName}`} disabled={isSubmitting}>
-                    {isSubmitting ? <span className="loading loading-spinner"></span> : submitText}
-                </button>
-            </div>
+    const cancelButton = (
+        <button type="button" className="btn btn-ghost" onClick={requestClose}>{cancelText}</button>
+    );
+    const submitButton = (
+        <button type="submit" className={`btn ${submitClassName}`} disabled={isSubmitting}>
+            {isSubmitting ? <span className="loading loading-spinner"></span> : submitText}
+        </button>
+    );
+    const footer = onDelete ? (
+        <div className="form-actions-3 col-span-full mt-8" data-testid="modal-actions">
+            <button type="button" className="btn btn-outline btn-error" onClick={onDelete}><Trans>Löschen</Trans></button>
+            {cancelButton}
+            {submitButton}
+        </div>
+    ) : (
+        <div className="form-actions col-span-full mt-8" data-testid="modal-actions">
+            {cancelButton}
+            {submitButton}
         </div>
     );
 

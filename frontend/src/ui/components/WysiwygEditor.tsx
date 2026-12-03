@@ -284,7 +284,7 @@ export default function WysiwygEditor({ value, onChange }: Props) {
                                 <span className="text-sm opacity-70"><Trans>URL</Trans></span>
                                 <input aria-label={t`Link-Adresse`} value={linkHref} onChange={(event) => setLinkHref(event.target.value)} className="grow" placeholder="https://..." />
                             </label>
-                            <div className="flex justify-end gap-2">
+                            <div className="form-actions">
                                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setLinkPopoverOpen(false)}><Trans>Abbrechen</Trans></button>
                                 {toolbarUi.link && <button type="button" className="btn btn-sm btn-error btn-outline" onClick={() => { editor.chain().focus().unsetLink().run(); setLinkPopoverOpen(false); }}><Trans>Entfernen</Trans></button>}
                                 <button type="button" className="btn btn-sm btn-primary" onClick={() => {

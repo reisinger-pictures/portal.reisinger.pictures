@@ -187,13 +187,13 @@ export default function LicenseSelectorCard({photo}: LicenseSelectorCardProps) {
             )}
 
             <div
-                className="mt-2 pt-4 border-t border-base-300 flex flex-col md:flex-row items-center justify-between gap-4">
+                className="form-actions mt-2 pt-4 border-t border-base-300">
                 <div>
                     <div className="text-2xl font-mono font-bold text-primary">{formatMoney(finalPrice)}</div>
                     {isBaseCovered &&
                         <div className="text-sm text-success font-bold mt-1"><Trans>Grundhonorar durch Flatrate gedeckt</Trans></div>}
                 </div>
-                <div className="w-full md:w-auto flex flex-col gap-2">
+                <div className="form-actions">
                     {/* Primärer Aktions-Button */}
                     {finalPrice === 0 ? (
                         <a href={`/api/photos/${photo.id}/download?tier=${photo?.gallery?.effective_is_free_download ? 'original' : selectedUseCase?.flatrate_tier}`}

@@ -146,8 +146,8 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                             <div className="label">
                                 <span id={locationGroupLabelId} className="label-text font-bold"><Trans>PLZ & Stadt</Trans></span>
                             </div>
-                            <div className="flex gap-2">
-                                <div className="w-1/3 md:w-32">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <div className="sm:col-span-1">
                                     <AutocompleteInput<LocationResult>
                                         id={zipInputId}
                                         ariaLabel={t`PLZ`}
@@ -163,7 +163,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                         placeholder={t`PLZ`}
                                     />
                                 </div>
-                                <div className="flex-1">
+                                <div className="sm:col-span-2">
                                     <AutocompleteInput<LocationResult>
                                         id={cityInputId}
                                         ariaLabel={t`Stadt`}

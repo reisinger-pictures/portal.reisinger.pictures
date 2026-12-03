@@ -141,7 +141,7 @@ export default function OrgInviteView() {
                                 <Trans>Du bist dabei, <strong>{orgName}</strong> beizutreten. Erstelle deinen Account, um fortzufahren.</Trans>
                             </p>
                             {error && <ErrorMessage message={error} className="mb-4" />}
-                            <form onSubmit={e => { e.preventDefault(); handleJoin(); }} className="space-y-4">
+                            <form onSubmit={e => { e.preventDefault(); handleJoin(); }} className="grid grid-cols-1 gap-4">
                                 <div className="form-control">
                                     <label className="label"><span className="label-text font-bold"><Trans>Deine E-Mail</Trans></span></label>
                                     <input type="email" disabled value={email} className="input input-bordered opacity-70 cursor-not-allowed" />
