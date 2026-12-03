@@ -39,6 +39,13 @@ class CleanRoomFixtureIntegrityTest extends TestCase
         }
     }
 
+    /**
+     * Kopierte Artefakte unter `artifacts/` sind ein Byte-identischer Abzug der
+     * Quelle (MANIFEST.json). Abgeleitete Portal-Aussagen — etwa zu D-133 —
+     * gehören in die portal-eigenen Decision-/Verifikationsdokumente, nie in
+     * diese Dateien: sonst bricht die Herkunftsprüfung, ohne dass sich die
+     * Quelle geändert hat (Portal #302, CI-Lauf 47065549101).
+     */
     public function test_every_copied_artifact_matches_manifest_checksum_and_size(): void
     {
         $this->assertSame(2, $this->manifest['schema_version']);
