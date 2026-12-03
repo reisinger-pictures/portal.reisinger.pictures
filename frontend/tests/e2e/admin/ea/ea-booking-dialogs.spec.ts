@@ -143,35 +143,44 @@ test.describe('EA booking dialogs', () => {
     // bereits bei max-w-3xl; „Neue Ausgabe"/„Neue Einnahme" waren maximal
     // 672 px statt 768 px breit. Die unveränderten max-w-3xl-Dialoge teilen
     // exakt dieselbe Klasse und brauchen daher keinen eigenen Messlauf.
-    test('#303: Buchungsdialoge mit Beleg-Abschnitt sind gleich breit', { tag: ['@regression', '@feature:ea-booking-dialogs'] }, async ({ page }) => {
-        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
-        await new SidebarHelper(page).navigateTo('EA Rechnung');
+    // Die Viewports kommen aus test.use() statt page.setViewportSize(): CI lintet
+    // E2E-Specs mit `eslint --no-ignore tests/e2e` und verbietet den Laufzeit-Aufruf.
+    for (const viewport of [
+        { label: '1280 px', width: 1280, height: 900 },
+        { label: '768 px', width: 768, height: 900 },
+        { label: '390 px', width: 390, height: 844 },
+    ]) {
+        test.describe(`#303 Buchungsdialogbreite bei ${viewport.label}`, () => {
+            test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-        const main = page.getByRole('main');
-        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
-        await expect(main.getByRole('button', { name: '+ Ausgabe' })).toBeVisible({ timeout: 20_000 });
+            test('#303: Buchungsdialoge mit Beleg-Abschnitt sind gleich breit', { tag: ['@regression', '@feature:ea-booking-dialogs'] }, async ({ page }) => {
+                await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+                await new SidebarHelper(page).navigateTo('EA Rechnung');
 
-        const dialogs = [
-            { button: '+ Ausgabe', name: 'Neue Ausgabe' },
-            { button: '+ Einnahme', name: 'Neue Einnahme' },
-            { button: '+ Leistungstausch', name: 'Neuer Leistungstausch' },
-        ] as const;
+                const main = page.getByRole('main');
+                await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+                await expect(main.getByRole('button', { name: '+ Ausgabe' })).toBeVisible({ timeout: 20_000 });
 
-        for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 900 }, { width: 390, height: 844 }]) {
-            await page.setViewportSize(viewport);
-            const widths: number[] = [];
-            for (const { button, name } of dialogs) {
-                await main.getByRole('button', { name: button }).click();
-                const dialog = main.getByRole('dialog', { name });
-                await expect(dialog).toBeVisible();
-                const box = await dialog.boundingBox();
-                expect(box).not.toBeNull();
-                widths.push(Math.round(box!.width));
-                await dialog.getByRole('button', { name: 'Schließen' }).click();
-                await expect(dialog).toHaveCount(0);
-            }
-            expect(new Set(widths).size).toBe(1);
-            expect(widths[0]).toBe(Math.min(768, viewport.width - 32));
-        }
-    });
+                const dialogs = [
+                    { button: '+ Ausgabe', name: 'Neue Ausgabe' },
+                    { button: '+ Einnahme', name: 'Neue Einnahme' },
+                    { button: '+ Leistungstausch', name: 'Neuer Leistungstausch' },
+                ] as const;
+
+                const widths: number[] = [];
+                for (const { button, name } of dialogs) {
+                    await main.getByRole('button', { name: button }).click();
+                    const dialog = main.getByRole('dialog', { name });
+                    await expect(dialog).toBeVisible();
+                    const box = await dialog.boundingBox();
+                    expect(box).not.toBeNull();
+                    widths.push(Math.round(box!.width));
+                    await dialog.getByRole('button', { name: 'Schließen' }).click();
+                    await expect(dialog).toHaveCount(0);
+                }
+                expect(new Set(widths).size).toBe(1);
+                expect(widths[0]).toBe(Math.min(768, viewport.width - 32));
+            });
+        });
+    }
 });
