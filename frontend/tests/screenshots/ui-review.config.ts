@@ -147,7 +147,9 @@ export const uiReviewConfig: UiReviewConfig = {
         },
         {
             name: 'ea-buchung-bearbeiten-dialog',
-            path: '/steuern?bereich=buchungen',
+            // The seeded edit row lives in month 5; the default (current) month
+            // has no row, so the Bearbeiten action cannot be reached there.
+            path: '/steuern?bereich=buchungen&jahr=2026&monat=5',
             states: ['filled'],
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
@@ -172,8 +174,11 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/steuern?bereich=buchungen',
             states: ['filled'],
             auth: 'admin',
+            // No capture: issue #290 removed the launcher and no current UI
+            // state sets isInvoiceDialogOpen. Tracked as a separate #238 finding.
+            viewports: [],
             seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Dedicated invoice dialog: invoice number/date/amount, optional PDF upload, unpaid preparations and explicit payment-date transition.',
+            note: 'Dedicated invoice dialog: invoice number/date/amount, optional PDF upload, unpaid preparations and explicit payment-date transition. UNREACHABLE in the current UI — #290 removed the launcher; no screenshot is possible until the dead dialog is removed or an entry point is restored.',
             nav: [{kind: 'click', target: 'role=button[name="Rechnung vorbereiten"]', waitFor: 'role=dialog[name="Rechnung vorbereiten"]'}],
         },
         {

@@ -195,7 +195,7 @@ export async function seedRegisteredModel(request: APIRequestContext): Promise<R
         fields['persons[0][answers][willingness_stock]'] = 'nein';
 
         const response = await request.post(`/api/model-registration/${invite.token}`, {
-            headers: { Accept: 'application/json' },
+            headers: { Accept: 'application/json', ...await browserAuthHeadersFromRequest(request) },
             multipart: {
                 ...fields,
                 // `age_proof` is mandatory for every person in the current catalogue.
