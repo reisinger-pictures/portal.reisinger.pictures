@@ -141,7 +141,7 @@ export default function PhotoDetailView() {
                         <div className="bg-base-200 rounded-box flex items-center justify-center p-4 min-h-96 overflow-hidden">
                             <ResponsiveImage src={photo.url} alt={photo.title || t`Bild`} containerClassName="flex items-center justify-center w-full h-full min-h-96 bg-transparent" className="max-w-full h-auto max-h-screen object-contain rounded drop-shadow-xl" />
                         </div>
-                        {isPhotographerUser && (<div className="form-actions w-full bg-base-100 p-4 rounded-box border border-base-300 shadow-sm mt-2"><button onClick={handleDelete} className="btn btn-outline btn-error shrink-0 w-full sm:w-auto whitespace-nowrap"><span className="iconify mdi--trash-can"></span> <Trans>Bild löschen</Trans></button></div>)}
+                        {isPhotographerUser && (<div className="form-actions w-full bg-base-100 p-4 rounded-box border border-base-300 shadow-sm mt-2"><button onClick={handleDelete} className="btn btn-outline btn-error shrink-0 whitespace-nowrap"><span className="iconify mdi--trash-can"></span> <Trans>Bild löschen</Trans></button></div>)}
                     </div>
 
                     <div className="w-full grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">

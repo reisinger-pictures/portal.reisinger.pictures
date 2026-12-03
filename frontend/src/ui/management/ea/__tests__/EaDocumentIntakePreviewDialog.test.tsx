@@ -229,7 +229,6 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
 
         const actions = screen.getByTestId('ea-intake-actions');
         expect(actions).toHaveClass('form-actions');
-        expect(actions).not.toHaveClass('form-actions-4');
         expect(actions.className).not.toContain('flex');
         const hint = screen.getByTestId('ea-intake-signature-confirm');
         expect(hint).toHaveClass('col-span-full');

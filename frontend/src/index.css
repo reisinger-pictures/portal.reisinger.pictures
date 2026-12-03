@@ -242,17 +242,6 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
-@utility form-actions-4 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .5rem;
-    & > * {
-        width: 100%;
-    }
-    @media (min-width: 40rem) {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-}
 /* #306 / D-134: five actions stay in a balanced 2×n grid on a phone and use
    five equal columns from 40rem on, so no target is left alone in a row. */
 @utility form-actions-5 {

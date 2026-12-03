@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import WysiwygEditor from '../components/WysiwygEditor';
 
@@ -87,6 +87,7 @@ describe('WysiwygEditor', () => {
             }),
             isActive: vi.fn(() => false),
             getHTML: vi.fn(() => '<p>test content</p>'),
+            getAttributes: vi.fn(() => ({})),
             commands: { setContent: vi.fn(), focus: vi.fn() },
             view: { coordsAtPos: vi.fn(() => ({ left: 0, right: 0, top: 0, bottom: 0 })) },
             state: {
@@ -190,5 +191,32 @@ describe('WysiwygEditor', () => {
         expect(scroll.parentElement).toBe(charCount.parentElement?.parentElement ?? null);
         expect(scroll.contains(headingSelect)).toBe(false);
         expect(scroll.contains(charCount)).toBe(false);
+    });
+
+    it('uses the three-column action grid when the link popover has three buttons (#307/D-134)', () => {
+        // `link: true` enables the toolbar button and adds the "Entfernen"
+        // action, so the popover has three buttons — the case where plain
+        // `form-actions` produced only two columns and left the third alone.
+        vi.mocked(useEditorState).mockReturnValue({
+            bold: false,
+            italic: false,
+            underline: false,
+            link: true,
+            bulletList: false,
+            orderedList: false,
+            table: false,
+            heading: 0,
+        });
+
+        renderWithProviders(<WysiwygEditor value="" onChange={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Link einfügen' }));
+
+        const row = screen.getByRole('button', { name: 'Anwenden' }).parentElement as HTMLElement;
+        expect(row).toHaveClass('form-actions-3');
+        expect(row).not.toHaveClass('form-actions');
+        expect(row.querySelectorAll('button')).toHaveLength(3);
+        expect(row).toHaveTextContent('Abbrechen');
+        expect(row).toHaveTextContent('Entfernen');
+        expect(row).toHaveTextContent('Anwenden');
     });
 });
