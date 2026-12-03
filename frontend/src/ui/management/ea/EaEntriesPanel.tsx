@@ -1,7 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
-import { EA_INTAKE_ACCEPT, isAcceptedIntakeFile } from '../../../logic/useEaDocumentIntake';
+import {
+    EA_DOCUMENT_MAX_BYTES, EA_INTAKE_ACCEPT, isAcceptedIntakeFile, isEaDocumentTooLarge,
+} from '../../../logic/useEaDocumentIntake';
+import { documentTooLargeMessage } from '../../../logic/useDocumentDrop';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { useUI } from '../../components/UIContext';
@@ -426,6 +429,11 @@ export default function EaEntriesPanel({
         if (!file) return;
         if (!isAcceptedIntakeFile(file)) {
             showToast('error', t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`);
+            return;
+        }
+        // #298: die 10-MiB-Grenze gilt für den Picker genauso wie für den Drop.
+        if (isEaDocumentTooLarge(file)) {
+            showToast('error', documentTooLargeMessage(EA_DOCUMENT_MAX_BYTES));
             return;
         }
         onIntakeFile(file);

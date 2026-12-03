@@ -1,6 +1,7 @@
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import DocumentDropZone from '../components/DocumentDropZone';
+import {EA_DOCUMENT_MAX_BYTES} from '../../../logic/useEaDocumentIntake';
 
 interface Props {
     onFile: (file: File) => void;
@@ -19,6 +20,7 @@ export default function EaUploadDropZone({onFile, disabled = false}: Props) {
             accept={['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg']}
             onFile={onFile}
             disabled={disabled}
+            maxBytes={EA_DOCUMENT_MAX_BYTES}
             rejectMessage={t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`}
             hint={<Trans>PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht.</Trans>}
         />

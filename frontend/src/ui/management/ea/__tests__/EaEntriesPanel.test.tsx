@@ -11,6 +11,7 @@ import {
     type EaReference,
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
+import {EA_DOCUMENT_MAX_BYTES} from '../../../../logic/useEaDocumentIntake';
 import {UIContext, type UIContextType} from '../../../components/UIContext';
 import EaEntriesPanel from '../EaEntriesPanel';
 
@@ -760,6 +761,35 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         expect(within(entrySection('income')).getAllByRole('button', {name: 'Korrektur'}).length)
             .toBeGreaterThan(0);
         expect(within(entrySection('expense')).queryAllByRole('button', {name: 'Korrektur'})).toHaveLength(0);
+    });
+
+    it('lehnt eine über 10 MiB große Datei am Picker ohne Request ab (#298)', async () => {
+        const user = userEvent.setup();
+        const onIntakeFile = vi.fn();
+        vi.mocked(uiValue.showToast).mockClear();
+        renderWithProviders(
+            <EaPanel
+                data={data}
+                isLoading={false}
+                error={undefined}
+                onRetry={() => {}}
+                onCreateExpense={() => {}}
+                onCreateIncome={() => {}}
+                onCreateLeistungstausch={() => {}}
+                onIntakeFile={onIntakeFile}
+                onCorrect={() => {}}
+            />,
+        );
+
+        const tooLarge = new File(
+            [new Uint8Array(EA_DOCUMENT_MAX_BYTES + 1)], 'gross.pdf', {type: 'application/pdf'},
+        );
+        await user.upload(screen.getByLabelText('Datei auswählen'), tooLarge);
+
+        expect(onIntakeFile).not.toHaveBeenCalled();
+        expect(uiValue.showToast).toHaveBeenCalledWith(
+            'error', 'Die Datei ist zu groß. Maximal 10 MB erlaubt.',
+        );
     });
 
     it('zeigt jeden Abschnitt auch ohne Buchungen mit Summe Null', () => {

@@ -17,6 +17,9 @@ import { renderWithProviders } from '../../../../test-setup';
 import { UIContext, type UIContextType } from '../../../components/UIContext';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaEntryEditDialog from '../EaEntryEditDialog';
+import {stubPreviewUrls} from './previewUrlStub';
+
+stubPreviewUrls();
 
 const {confirmMock} = vi.hoisted(() => ({confirmMock: vi.fn()}));
 
@@ -414,6 +417,27 @@ describe('EaEntryEditDialog · Beleg im Dialog (#233)', () => {
         expect(frame).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
         expect(within(section).getByText('Beleg auswählen')).toBeVisible();
         expect(within(section).getByRole('checkbox', {name: 'Aktuellen Beleg löschen'})).not.toBeChecked();
+    });
+
+    it('zeigt eine neu gewählte Ersatzdatei zusätzlich zum aktuellen Beleg als Vorschau (#298)', async () => {
+        const user = userEvent.setup();
+        renderDocuments([receiptDocument()]);
+        const dialog = renderEdit();
+        const section = within(dialog).getByTestId('ea-entry-receipt-section');
+
+        await user.upload(within(dialog).getByLabelText('Beleg auswählen'), newPdf());
+
+        expect(within(section).getByTestId('ea-entry-edit-receipt-preview').querySelector('iframe'))
+            .toHaveAttribute('src', 'blob:ea-preview');
+        // Der gespeicherte Beleg bleibt weiterhin sichtbar.
+        expect(within(section).getByTitle('Vorschau alter-beleg.pdf'))
+            .toHaveAttribute('src', '/api/management/ea/documents/42/preview');
+        expect(within(section).getByText('neuer-beleg.pdf')).toBeInTheDocument();
+        expect(within(section).getByRole('button', {name: 'Auswahl entfernen'})).toBeInTheDocument();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+
+        await user.click(within(section).getByRole('button', {name: 'Auswahl entfernen'}));
+        expect(within(section).queryByTestId('ea-entry-edit-receipt-preview')).not.toBeInTheDocument();
     });
 
     it('zeigt Bildbelege als Bild statt als iframe', () => {

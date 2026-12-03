@@ -146,4 +146,40 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
             const entries = await entriesResponse.json() as { entries: Array<{ description?: string | null }> };
             expect(entries.entries.some((entry) => entry.description === filename.replace(/\.png$/, ''))).toBe(false);
         });
+
+    test('Drop außerhalb der kleinen Zone auf dem Buchungen-Tab öffnet die Vorschau',
+        { tag: ['@feature:document-drop-upload'] }, async ({ page }) => {
+            const main = await openBookings(page);
+            const filename = `flaeche-${Date.now()}.png`;
+            const buffer = unknownPng();
+
+            const classify = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().endsWith('/api/management/ea/documents/intake/classify'));
+
+            // Die Ausgaben-Überschrift liegt innerhalb der Buchungsfläche, aber
+            // außerhalb der kleinen `ea-upload-dropzone`. Der Drop muss dort
+            // trotzdem den Intake-Vorschau-Dialog öffnen.
+            await page.evaluate(({ selector, name, base64 }) => {
+                const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+                const file = new File([bytes], name, { type: 'image/png' });
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(file);
+                const target = document.querySelector(selector);
+                if (!target) throw new Error('Buchungsfläche nicht gefunden');
+                target.dispatchEvent(new DragEvent('dragover', { dataTransfer, bubbles: true, cancelable: true }));
+                target.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+            }, {
+                selector: 'main [data-testid="ea-entries-section-expense"]',
+                name: filename,
+                base64: buffer.toString('base64'),
+            });
+
+            const decision = await classify;
+            expect(decision.status()).toBe(200);
+            const preview = main.getByTestId('ea-intake-preview-dialog');
+            await expect(preview).toBeVisible();
+            await expect(preview.getByTestId('ea-intake-preview-filename')).toHaveText(filename);
+            await expect(main.getByTestId('ea-upload-dropzone')).toBeVisible();
+        });
 });

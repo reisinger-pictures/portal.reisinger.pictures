@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEaLeistungstausch, type EaEntry, type EaReference } from '../../../../logic/useEa';
+import {
+    createEaLeistungstausch, uploadEaDocument, type EaDocument, type EaEntry, type EaReference,
+} from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaLeistungstauschDialog from '../EaLeistungstauschDialog';
+import {stubPreviewUrls} from './previewUrlStub';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, createEaLeistungstausch: vi.fn()};
+    return {...actual, createEaLeistungstausch: vi.fn(), uploadEaDocument: vi.fn()};
 });
 
 /** D-114: Leistungstausch exists in both managed lists, expense with 60 %. */
@@ -56,6 +59,7 @@ const fillComplete = async (
 };
 
 describe('EaLeistungstauschDialog', () => {
+    stubPreviewUrls();
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(createEaLeistungstausch).mockResolvedValue({
@@ -210,6 +214,49 @@ describe('EaLeistungstauschDialog', () => {
             .toHaveTextContent('Der Leistungstausch konnte nicht gespeichert werden.');
         expect(screen.getByRole('dialog', {name: 'Neuer Leistungstausch'})).toBeVisible();
         expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('lädt genau einen Beleg mit der gemeinsamen Belegnummer hoch (#298)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'tausch.pdf', {type: 'application/pdf'});
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 12} as EaDocument, ocr: {} as never,
+        });
+        renderDialog();
+
+        expect(screen.getByTestId('ea-leistungstausch-receipt-section')).toBeInTheDocument();
+        await user.upload(screen.getByLabelText('Beleg auswählen'), file);
+        expect(screen.getByTestId('ea-leistungstausch-receipt-preview').querySelector('iframe'))
+            .toHaveAttribute('src', 'blob:ea-preview');
+        const receipt = screen.getByLabelText('Belegnummer');
+        await user.clear(receipt);
+        await user.type(receipt, 'LT-202605-001');
+        await fillComplete(user);
+        await user.click(saveButton());
+
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
+            file, year: 2026, month: 5, receipt_no: 'LT-202605-001',
+            expected_amount_cents: 25000, expected_date: '2026-05-01', draft_kind: null,
+        }));
+        expect(createEaLeistungstausch).toHaveBeenCalledTimes(1);
+    });
+
+    it('legt keine der beiden Buchungen an, wenn der Beleg-Upload scheitert (#298)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'tausch.pdf', {type: 'application/pdf'});
+        vi.mocked(uploadEaDocument).mockRejectedValue(new Error('upload failed'));
+        renderDialog();
+
+        await user.upload(screen.getByLabelText('Beleg auswählen'), file);
+        await fillComplete(user);
+        await user.click(saveButton());
+
+        expect(screen.getByRole('alert'))
+            .toHaveTextContent('Der Beleg konnte nicht hochgeladen werden.');
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(createEaLeistungstausch).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Tausch Fotoshooting');
     });
 });
 

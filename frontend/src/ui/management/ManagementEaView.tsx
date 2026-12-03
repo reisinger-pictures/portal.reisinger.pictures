@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -56,7 +56,8 @@ import EaTravelPanel from './ea/EaTravelPanel';
 import EaVatPanel from './ea/EaVatPanel';
 import EaWarehousePanel from './ea/EaWarehousePanel';
 
-import {readIntakeError, useEaDocumentIntake, type EaIntakePreviewPayload} from '../../logic/useEaDocumentIntake';
+import {EA_DOCUMENT_MAX_BYTES, readIntakeError, useEaDocumentIntake, type EaIntakePreviewPayload} from '../../logic/useEaDocumentIntake';
+import {useDocumentDrop} from '../../logic/useDocumentDrop';
 import { EA_TABS, normalizedEaSearch, type EaTabId } from './ea/eaUrlState';
 
 type TabId = EaTabId;
@@ -139,6 +140,51 @@ function signatureStatusLabel(status: string): string {
         case 'none': return t`keine`;
         default: return t`unbekannt`;
     }
+}
+
+/** #298: exactly the types the intake classifier accepts, for drag & drop too. */
+const EA_BOOKINGS_DROP_ACCEPT = [
+    'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
+] as const;
+
+const isInsideDialog = (target: EventTarget | null): boolean =>
+    target instanceof Element && target.closest('[role="dialog"]') !== null;
+
+/**
+ * #298: the whole bookings tab is a drop target, not only the small visible
+ * zone. An inner `DocumentDropZone` stops the event with `preventDefault`, and
+ * drops inside an open dialog are none of this area's business — neither must
+ * start a second intake.
+ */
+function EaBookingDropArea({onFile, children}: {onFile: (file: File) => void; children: ReactNode}) {
+    const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
+        accept: EA_BOOKINGS_DROP_ACCEPT,
+        onFile,
+        maxBytes: EA_DOCUMENT_MAX_BYTES,
+        rejectMessage: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
+    });
+
+    const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+        if (isInsideDialog(event.target)) return;
+        handleDragOver(event);
+    };
+    const onDrop = (event: DragEvent<HTMLDivElement>) => {
+        if (event.defaultPrevented || isInsideDialog(event.target)) return;
+        handleDrop(event);
+    };
+
+    return (
+        <div data-testid="ea-bookings-drop-area" className="space-y-6"
+             onDragOver={onDragOver} onDragLeave={handleDragLeave} onDrop={onDrop}>
+            {isDragging && (
+                <div role="status" data-testid="ea-bookings-drop-hint"
+                     className="rounded-box border-2 border-dashed border-primary bg-base-200 p-4 text-center">
+                    <Trans>Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht.</Trans>
+                </div>
+            )}
+            {children}
+        </div>
+    );
 }
 
 function CompanyCard({billing}: {billing: ReturnType<typeof useBillingDetails>['billingDetails']}) {
@@ -1051,7 +1097,7 @@ export default function ManagementEaView() {
                     </section>
 
                     {tab === 'buchungen' && (
-                        <>
+                        <EaBookingDropArea onFile={(file) => { void intake.start(file); }}>
                             <EaEntriesPanel
                                 data={scopedEntries}
                                 isLoading={entries.isLoading}
@@ -1074,7 +1120,7 @@ export default function ManagementEaView() {
                                 onRetry={() => void summary.mutate()}
                                 onPrepareSvBooking={prepareSvBooking}
                             />
-                        </>
+                        </EaBookingDropArea>
                     )}
 
                     {tab === 'wareneingang' && <EaWarehousePanel year={year} month={month}/>}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -7,14 +7,17 @@ import { z } from 'zod';
 import {
     createEaLeistungstausch,
     EUR_MONTHS as MONTHS,
+    uploadEaDocument,
     type EaEntry,
     type EaLeistungstauschPayload,
     type EaReference,
 } from '../../../logic/useEa';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { sortGerman } from '../../../logic/sortGerman';
+import { createPreviewUrl, revokePreviewUrl } from '../../../logic/useEaDocumentIntake';
 import { suggestReceiptNo } from './receiptSuggestion';
 import EaDialogHeader from './EaDialogHeader';
+import EaReceiptPicker from './EaReceiptPicker';
 
 interface Props {
     year: number;
@@ -131,9 +134,21 @@ const DEFAULT_MONTH = 1;
 export default function EaLeistungstauschDialog({
     year, month: selectedMonth, entries, reference, onClose, onCreated,
 }: Props) {
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // #298: exactly one optional receipt belongs to both bookings. The local
+    // file is only uploaded together with the shared save.
+    const [receiptSelection, setReceiptSelection] = useState<{file: File; previewUrl: string} | null>(null);
+    const receiptInputId = useId();
+    const chooseReceiptFile = (file: File | null) => {
+        if (receiptSelection !== null) revokePreviewUrl(receiptSelection.previewUrl);
+        setReceiptSelection(file === null ? null : {file, previewUrl: createPreviewUrl(file)});
+    };
+    const close = () => {
+        if (receiptSelection !== null) revokePreviewUrl(receiptSelection.previewUrl);
+        onClose();
+    };
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: close});
     const leistungstauschSchema = createEaLeistungstauschSchema();
     const incomeKinds = reference?.income_kinds ?? [];
     const expenseKinds = reference?.expense_kinds ?? [];
@@ -232,6 +247,32 @@ export default function EaLeistungstauschDialog({
             },
         };
 
+        // #298: der Beleg wird genau einmal hochgeladen, bevor eine der beiden
+        // Buchungen entsteht. Ein Fehler lässt das Formular stehen und legt
+        // keine der beiden Seiten an.
+        if (receiptSelection !== null) {
+            try {
+                const uploadedMonth = Number(values.date.slice(5, 7));
+                await uploadEaDocument({
+                    file: receiptSelection.file,
+                    year,
+                    month: Number.isInteger(uploadedMonth) && uploadedMonth >= 1 && uploadedMonth <= 12
+                        ? uploadedMonth
+                        : initialMonth,
+                    receipt_no: values.receiptNo.trim(),
+                    expected_amount_cents: incomeCents,
+                    expected_date: values.date,
+                    draft_kind: null,
+                });
+                revokePreviewUrl(receiptSelection.previewUrl);
+                setReceiptSelection(null);
+            } catch {
+                setSaveError(t`Der Beleg konnte nicht hochgeladen werden. Der Leistungstausch wurde nicht gespeichert.`);
+                setIsSaving(false);
+                return;
+            }
+        }
+
         try {
             await createEaLeistungstausch(payload);
             onCreated();
@@ -252,7 +293,7 @@ export default function EaLeistungstauschDialog({
                     titleId="ea-leistungstausch-dialog-title"
                     title={<Trans>Neuer Leistungstausch</Trans>}
                     intro={<Trans>Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt eine Einnahme und eine Ausgabe mit gemeinsamer Belegnummer.</Trans>}
-                    onClose={onClose}
+                    onClose={close}
                 />
 
                 {/* Error texts sit outside the <label> so the accessible name of
@@ -397,6 +438,24 @@ export default function EaLeistungstauschDialog({
                     </p>
                 </div>
 
+                <section className="rounded-box border border-base-300 p-3 mt-4 text-sm"
+                         data-testid="ea-leistungstausch-receipt-section">
+                    <p className="font-semibold"><Trans>Beleg</Trans></p>
+                    <p className="opacity-70">
+                        <Trans>Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern" unter der gemeinsamen Belegnummer hochgeladen.</Trans>
+                    </p>
+                    <EaReceiptPicker
+                        file={receiptSelection?.file ?? null}
+                        previewUrl={receiptSelection?.previewUrl ?? ''}
+                        inputId={receiptInputId}
+                        dropTestId="ea-leistungstausch-receipt-dropzone"
+                        onSelect={chooseReceiptFile}
+                        previewTestId="ea-leistungstausch-receipt-preview"
+                        hint={<Trans>PDF, PNG oder JPEG — die Vorschau erscheint vor dem Speichern.</Trans>}
+                        className="mt-2"
+                    />
+                </section>
+
                 {!isValid && (
                     <p className="text-sm opacity-70 mt-4">
                         <Trans>Datum, beide Kategorien, Beschreibung und Belegnummer angeben sowie Beträge und Betriebsanteile in 5-%-Schritten.</Trans>
@@ -407,7 +466,7 @@ export default function EaLeistungstauschDialog({
                 )}
 
                 <div className="flex justify-end gap-2 mt-6">
-                    <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
+                    <button type="button" className="btn btn-outline" onClick={close}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={!isValid || isSaving}>
                         <Trans>Leistungstausch speichern</Trans>

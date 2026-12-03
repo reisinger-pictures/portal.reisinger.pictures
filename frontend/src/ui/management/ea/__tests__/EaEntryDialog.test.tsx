@@ -1,10 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createEaEntry, uploadEaDocument, type EaDocument, type EaEntry, type EaReference } from '../../../../logic/useEa';
+import {EA_DOCUMENT_MAX_BYTES} from '../../../../logic/useEaDocumentIntake';
 import { renderWithProviders } from '../../../../test-setup';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
-import EaEntryDialog from '../EaEntryDialog';
+import EaEntryDialog, {type EaEntryDraft} from '../EaEntryDialog';
+import {stubPreviewUrls} from './previewUrlStub';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -70,6 +72,7 @@ const fillDescription = async (user: ReturnType<typeof userEvent.setup>, text = 
 };
 
 describe('EaEntryDialog', () => {
+    stubPreviewUrls();
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(createEaEntry).mockResolvedValue(undefined);
@@ -145,6 +148,21 @@ describe('EaEntryDialog', () => {
                 entries={[]}
                 reference={reference}
                 draft={svDraft}
+                onClose={() => {}}
+                onCreated={() => {}}
+            />,
+        );
+    }
+
+    function renderIntakeDialog(draft: EaEntryDraft) {
+        return renderWithProviders(
+            <EaEntryDialog
+                year={2026}
+                month={3}
+                direction="expense"
+                entries={[]}
+                reference={reference}
+                draft={draft}
                 onClose={() => {}}
                 onCreated={() => {}}
             />,
@@ -838,6 +856,9 @@ describe('EaEntryDialog', () => {
         expect(screen.getByLabelText('Betrag (€)')).toHaveValue('1.234,56');
         expect(screen.getByLabelText('Belegnummer')).toHaveValue('R-42');
         expect(screen.getByLabelText('Beschreibung')).toHaveValue('beleg-2026-04-14');
+        // #298: der mitgebrachte Beleg ist vor dem Speichern sichtbar.
+        expect(screen.getByTestId('ea-entry-receipt-preview').querySelector('img'))
+            .toHaveAttribute('src', 'blob:ea-preview');
 
         await user.selectOptions(categorySelect(), 'Bürobedarf');
         await user.clear(screen.getByLabelText('Betrag (€)'));
@@ -852,6 +873,7 @@ describe('EaEntryDialog', () => {
         expect(createEaEntry).not.toHaveBeenCalled();
         await user.click(saveButton());
 
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
         expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
             file, draft_kind: 'intake', receipt_no: 'EIGEN-1', year: 2026, month: 4,
         }));
@@ -950,12 +972,101 @@ describe('EaEntryDialog', () => {
         expect(saveButton()).toBeEnabled();
     });
 
-    it('zeigt den Beleg-Upload nur im SV-Entwurf (#180)', () => {
+    it('zeigt den Beleg-Abschnitt in jedem Modus (normal, Intake, SV)', () => {
+        renderDialog();
+        expect(screen.getByTestId('ea-entry-receipt-section')).toBeInTheDocument();
+        expect(screen.getByLabelText('Beleg auswählen')).toBeInTheDocument();
+        expect(screen.getByTestId('ea-sv-receipt-dropzone')).toBeInTheDocument();
+        expect(screen.queryByTestId('ea-sv-receipt')).not.toBeInTheDocument();
+        cleanup();
+
+        renderIntakeDialog({
+            kind: 'intake', kindType: '', amountCents: 500, businessShare: 100,
+            description: 'vorschlag', file: new File(['%PDF-1.4'], 'vorschlag.pdf', {type: 'application/pdf'}),
+        });
+        expect(screen.getByTestId('ea-entry-receipt-section')).toBeInTheDocument();
+        expect(screen.getByLabelText('Beleg auswählen')).toBeInTheDocument();
+        expect(screen.getByTestId('ea-entry-receipt-preview')).toBeInTheDocument();
+        cleanup();
+
+        renderSvDialog();
+        expect(screen.getByTestId('ea-entry-receipt-section')).toBeInTheDocument();
+        expect(screen.getByLabelText('Beleg auswählen')).toBeInTheDocument();
+        expect(screen.getByTestId('ea-sv-receipt')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Beleg prüfen'})).toBeInTheDocument();
+    });
+
+    it('lädt einen im normalen Dialog gewählten Beleg genau einmal hoch und bucht danach', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 91} as EaDocument,
+            ocr: analysis({status: 'ok'}) as never,
+        });
         renderDialog();
 
-        expect(screen.queryByTestId('ea-sv-receipt')).not.toBeInTheDocument();
-        renderSvDialog();
-        expect(screen.getByTestId('ea-sv-receipt')).toBeInTheDocument();
+        await user.upload(screen.getByLabelText('Beleg auswählen'), file);
+        expect(screen.getByTestId('ea-entry-receipt-preview').querySelector('iframe'))
+            .toHaveAttribute('src', 'blob:ea-preview');
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        await user.click(saveButton());
+
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).toHaveBeenCalledWith(expect.objectContaining({
+            file, year: 2026, month: 1, draft_kind: null, receipt_no: expect.stringMatching(/\S/),
+        }));
+        expect(createEaEntry).toHaveBeenCalledTimes(1);
+    });
+
+    it('verhindert die Buchung bei einem Upload-Fehler und lässt alle Werte stehen (#298)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'fehlerhaft.pdf', {type: 'application/pdf'});
+        vi.mocked(uploadEaDocument).mockRejectedValue(new Error('upload failed'));
+        renderDialog();
+
+        await user.upload(screen.getByLabelText('Beleg auswählen'), file);
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        const amount = screen.getByLabelText('Betrag (€)');
+        await user.type(amount, '50');
+        await fillDescription(user, 'Beleg bleibt erhalten');
+        await user.click(saveButton());
+
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(createEaEntry).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toHaveTextContent('Der Beleg konnte nicht hochgeladen werden.');
+        expect(amount).toHaveValue('50');
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Beleg bleibt erhalten');
+        expect(screen.getByText('fehlerhaft.pdf')).toBeInTheDocument();
+    });
+
+    it('lehnt eine über 10 MiB große Belegdatei am Picker ab (#298)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.upload(screen.getByLabelText('Beleg auswählen'), new File(
+            [new Uint8Array(EA_DOCUMENT_MAX_BYTES + 1)], 'gross.pdf', {type: 'application/pdf'},
+        ));
+
+        expect(screen.getByRole('alert'))
+            .toHaveTextContent('Die Datei ist zu groß. Maximal 10 MB erlaubt.');
+        expect(screen.queryByTestId('ea-entry-receipt-preview')).not.toBeInTheDocument();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('zeigt die Datei eines Intake-Entwurfs als Vorschau, ohne vorher hochzuladen (#298)', () => {
+        const file = new File(['%PDF-1.4'], 'vorschlag.pdf', {type: 'application/pdf'});
+        renderIntakeDialog({
+            kind: 'intake', kindType: '', amountCents: 500, businessShare: 100,
+            description: 'vorschlag', file, date: '2026-04-14', month: 4,
+        });
+
+        expect(screen.getByTestId('ea-entry-receipt-preview').querySelector('iframe'))
+            .toHaveAttribute('src', 'blob:ea-preview');
+        expect(screen.getByText('vorschlag.pdf')).toBeInTheDocument();
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(createEaEntry).not.toHaveBeenCalled();
     });
 });
 

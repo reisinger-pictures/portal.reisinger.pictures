@@ -1607,6 +1607,8 @@ msgid "Auswahl aufheben"
 msgstr "Auswahl aufheben"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+#: src/ui/management/ea/EaReceiptPicker.tsx
 msgid "Auswahl entfernen"
 msgstr "Auswahl entfernen"
 
@@ -1826,7 +1828,9 @@ msgstr "Beitreten & Fortfahren"
 #: src/ui/client/CheckoutReturnView.tsx
 #: src/ui/client/ClientOrdersView.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
+#: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
@@ -1886,8 +1890,8 @@ msgstr "Beleg anhängen"
 #~ msgid "Beleg aufteilen"
 #~ msgstr "Beleg aufteilen"
 
-#: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaReceiptPicker.tsx
 msgid "Beleg auswählen"
 msgstr "Beleg auswählen"
 
@@ -1928,6 +1932,10 @@ msgstr "Beleg einer Gruppe zuordnen"
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Beleg entfernen?"
 #~ msgstr "Beleg entfernen?"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht."
+msgstr "Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg hochladen"
@@ -3012,9 +3020,10 @@ msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
 
 #: src/logic/useEaDocumentIntake.ts
 #: src/ui/management/ea/EaEntriesPanel.tsx
-#: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaReceiptPicker.tsx
 #: src/ui/management/ea/EaUploadDropZone.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 msgstr "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 
@@ -3709,6 +3718,10 @@ msgstr "Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuc
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut."
 msgstr "Der Beleg konnte nicht gespeichert werden. Prüfen Sie die Datei und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Der Beleg konnte nicht hochgeladen werden. Der Leistungstausch wurde nicht gespeichert."
+msgstr "Der Beleg konnte nicht hochgeladen werden. Der Leistungstausch wurde nicht gespeichert."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert."
@@ -4953,6 +4966,10 @@ msgstr "Ein Fehler ist aufgetreten."
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
 msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo wirkt jede Seite mit ihrem eigenen betrieblichen Betrag."
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
+msgstr "Ein optionaler Beleg gilt für beide Buchungen. Er wird erst mit „Leistungstausch speichern\" unter der gemeinsamen Belegnummer hochgeladen."
 
 #: src/ui/components/ErrorBoundary.tsx
 msgid "Ein unerwarteter Fehler ist aufgetreten"
@@ -7483,7 +7500,6 @@ msgid "Keine CSV-Datei ausgewählt"
 msgstr "Keine CSV-Datei ausgewählt"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Keine Datei ausgewählt"
 msgstr "Keine Datei ausgewählt"
 
@@ -10028,12 +10044,20 @@ msgid "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine 
 msgstr "PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
+msgid "PDF, PNG oder JPEG — der Beleg wird erst mit „Buchung speichern\" hochgeladen."
+msgstr "PDF, PNG oder JPEG — der Beleg wird erst mit „Buchung speichern\" hochgeladen."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
 msgid "PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen\" geprüft."
 msgstr "PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen\" geprüft."
 
 #: src/ui/management/ea/EaUploadDropZone.tsx
 msgid "PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht."
 msgstr "PDF, PNG oder JPEG — die Datei wird zuerst geprüft, es wird nichts gebucht."
+
+#: src/ui/management/ea/EaLeistungstauschDialog.tsx
+msgid "PDF, PNG oder JPEG — die Vorschau erscheint vor dem Speichern."
+msgstr "PDF, PNG oder JPEG — die Vorschau erscheint vor dem Speichern."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "PDF, PNG oder JPEG, max. 10 MB — gespeichert wird erst über „Hochladen\"."
@@ -12633,13 +12657,32 @@ msgstr "Vorlage"
 msgid "Vorschau"
 msgstr "Vorschau"
 
+#. placeholder {0}: receiptFile.name
+#. placeholder {0}: selectedFileName ?? ''
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+#~ msgid "Vorschau {0}"
+#~ msgstr "Vorschau {0}"
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Vorschau {currentDocumentName}"
 msgstr "Vorschau {currentDocumentName}"
 
+#: src/ui/management/ea/EaReceiptPicker.tsx
+msgid "Vorschau {fileName}"
+msgstr "Vorschau {fileName}"
+
 #: src/ui/management/ea/EaDocumentPreviewDialog.tsx
 msgid "Vorschau {name}"
 msgstr "Vorschau {name}"
+
+#: src/ui/management/ea/EaInvoiceDialog.tsx
+msgid "Vorschau {previewTitleName}"
+msgstr "Vorschau {previewTitleName}"
+
+#: src/ui/management/ea/EaEntryEditDialog.tsx
+msgid "Vorschau {selectedReceiptFileName}"
+msgstr "Vorschau {selectedReceiptFileName}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Vorschau berechnen"
@@ -12681,6 +12724,10 @@ msgstr "Wähle deine Favoriten aus."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Wählen Sie eine Datei und tragen Sie Monat sowie Belegnummer ein."
 msgstr "Wählen Sie eine Datei und tragen Sie Monat sowie Belegnummer ein."
+
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Wählen Sie einen Beleg aus oder legen Sie ihn hier ab. Die Vorschau erscheint vor dem Speichern; hochgeladen wird erst mit „Buchung speichern\"."
+msgstr "Wählen Sie einen Beleg aus oder legen Sie ihn hier ab. Die Vorschau erscheint vor dem Speichern; hochgeladen wird erst mit „Buchung speichern\"."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Wählen Sie zuerst eine Datei aus. Die Belegnummer ist optional."

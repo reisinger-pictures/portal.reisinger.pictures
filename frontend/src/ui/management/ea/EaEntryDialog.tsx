@@ -22,10 +22,8 @@ import { OcrAnalysisCell } from './EaOcrAnalysisView';
 import { kzFromE1a } from './kindCode';
 import { CIRCLE_SCHEME_FROM_YEAR, suggestReceiptNo } from './receiptSuggestion';
 import EaDialogHeader from './EaDialogHeader';
-import DocumentDropZone from '../components/DocumentDropZone';
-
-/** #297: same types as the SV receipt picker's `accept`. */
-const SV_RECEIPT_ACCEPT = ['application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg'];
+import EaReceiptPicker from './EaReceiptPicker';
+import {createPreviewUrl, revokePreviewUrl} from '../../../logic/useEaDocumentIntake';
 
 interface Props {
     year: number;
@@ -161,20 +159,28 @@ export default function EaEntryDialog({
 }: Props) {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    // #180: Beleg-Upload im SV-Flow. Die Prüfung ist beratend; bei Abweichung
-    // verlangt das Speichern eine ausdrückliche Bestätigung.
-    const [svFile, setSvFile] = useState<File | null>(null);
+    // #298: in jedem Modus gibt es denselben lokalen Beleg; der Intake-Draft
+    // bringt ihn bereits mit. Das Formular ändert ihn erst beim Speichern.
+    const [receiptSelection, setReceiptSelection] = useState<{file: File; previewUrl: string} | null>(() => {
+        const file = draft?.kind === 'intake' ? draft.file : undefined;
+        return file === undefined ? null : {file, previewUrl: createPreviewUrl(file)};
+    });
+    const receiptInputId = useId();
+    // #180: die Prüfung ist beratend; bei Abweichung verlangt das Speichern
+    // eine ausdrückliche Bestätigung. Ein geprüfter Beleg wird nicht erneut
+    // hochgeladen.
     const [svAnalysis, setSvAnalysis] = useState<EaOcrAnalysis | null>(null);
-    const [svDocumentId, setSvDocumentId] = useState<number | null>(null);
+    const [receiptDocumentId, setReceiptDocumentId] = useState<number | null>(null);
     const [svUploading, setSvUploading] = useState(false);
     const [svError, setSvError] = useState<string | null>(null);
     const [deviationConfirmed, setDeviationConfirmed] = useState(false);
-    const svFileInputId = useId();
     /** Picker and drop share one path, including the reset of a previous check. */
-    const chooseSvFile = (file: File | null) => {
-        setSvFile(file);
+    const chooseReceiptFile = (file: File | null) => {
+        if (receiptSelection !== null) revokePreviewUrl(receiptSelection.previewUrl);
+        setReceiptSelection(file === null ? null : {file, previewUrl: createPreviewUrl(file)});
         setSvAnalysis(null);
         setSvError(null);
+        setReceiptDocumentId(null);
         setDeviationConfirmed(false);
     };
     // #170: sobald der Anteil selbst eingetragen wurde, überschreibt ihn eine
@@ -227,15 +233,17 @@ export default function EaEntryDialog({
         mode: 'onChange',
     });
 
-    const intakeFile = draft?.kind === 'intake' ? draft.file : undefined;
-
     // #221/#239: Escape, ✕ und „Abbrechen" verwerfen keine getippten Werte still.
-    // Ein bereits hochgeladener SV-Beleg gehört zum Entwurf, obwohl er nicht im
-    // Formularzustand liegt. Der gemeinsame Schutz von `ModalShell` liefert
-    // Wortlaut und den optionalen Provider-Fallback.
+    // Ein gewählter oder bereits geprüfter Beleg gehört zum Entwurf, obwohl er
+    // nicht im Formularzustand liegt. Der gemeinsame Schutz von `ModalShell`
+    // liefert Wortlaut und den optionalen Provider-Fallback.
+    const close = () => {
+        if (receiptSelection !== null) revokePreviewUrl(receiptSelection.previewUrl);
+        onClose();
+    };
     const requestClose = useGuardedClose(
-        onClose,
-        isDirty || svFile !== null || svDocumentId !== null || intakeFile !== undefined,
+        close,
+        isDirty || receiptSelection !== null || receiptDocumentId !== null,
     );
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: requestClose});
 
@@ -254,6 +262,10 @@ export default function EaEntryDialog({
     const codeText = selectedCode ?? t`ohne KZ`;
     const isSvDraft = draft?.draftKind === 'sv';
     const needsDeviationConfirmation = isSvDraft && svAnalysis?.status === 'deviation' && !deviationConfirmed;
+    const receiptNoValue = useWatch({control, name: 'receiptNo'}) ?? '';
+    const dateValue = useWatch({control, name: 'date'}) ?? '';
+    const canCheckReceipt = receiptSelection !== null && !svUploading
+        && receiptNoValue.trim() !== '' && isCalendarIsoDate(dateValue);
 
     // #80: live Privatanteil, derived from the business share during rendering.
     const businessShareValue = useWatch({control, name: 'businessShare'}) ?? '';
@@ -300,31 +312,36 @@ export default function EaEntryDialog({
     const dateField = register('date');
 
     /**
-     * #180: lädt die SV-Abbuchung als Beleg hoch und prüft sie im selben
-     * Request. Erwartet wird nur der Betrag des Entwurfs — der Buchungstag ist
-     * eine Eingabe des Benutzers und kein Belegdatum. Der Beleg trägt die
-     * Belegnummer des Formulars und belegt damit genau diese Buchung.
+     * #180/#298: lädt den gewählten Beleg hoch und prüft ihn im selben Request.
+     * Der Beleg trägt die Belegnummer und das Datum des Formulars; erwartet
+     * wird nur ein Betrag, wenn einer der Entwürfe ihn mitbringt. Nach einer
+     * erfolgreichen Prüfung bleibt der Beleg geprüft und wird nicht erneut
+     * hochgeladen.
      */
     const uploadSvReceipt = async () => {
-        if (svFile === null || svUploading || draft === undefined) return;
+        if (receiptSelection === null || !canCheckReceipt) return;
         setSvUploading(true);
         setSvError(null);
 
         try {
-            const receiptNo = getValues('receiptNo').trim();
-            const month = Number(getValues('date').slice(5, 7));
+            const date = getValues('date');
+            const month = Number(date.slice(5, 7));
             const {document, ocr} = await uploadEaDocument({
-                file: svFile,
+                file: receiptSelection.file,
                 year,
-                month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : draft.month,
-                receipt_no: receiptNo,
-                expected_amount_cents: draft.amountCents ?? null,
-                draft_kind: 'sv',
+                month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : (draft?.month ?? startMonth),
+                receipt_no: getValues('receiptNo').trim(),
+                expected_amount_cents: isSvDraft
+                    ? (draft?.amountCents ?? null)
+                    : (draft?.kind === 'intake' ? draft.amountCents : null),
+                expected_date: date,
+                draft_kind: isSvDraft ? 'sv' : (draft?.kind === 'intake' ? 'intake' : null),
             });
-            setSvDocumentId(document.id);
+            setReceiptDocumentId(document.id);
             setSvAnalysis(ocr);
             setDeviationConfirmed(false);
-            setSvFile(null);
+            revokePreviewUrl(receiptSelection.previewUrl);
+            setReceiptSelection(null);
         } catch {
             setSvError(t`Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut.`);
         } finally {
@@ -334,6 +351,9 @@ export default function EaEntryDialog({
 
     const submit = async (values: EaEntryFormValues) => {
         if (isSaving) return;
+        // #180: eine erkannte Abweichung blockiert das Speichern nur bis zur
+        // ausdrücklichen Bestätigung — die entgegengenommenen Werte bleiben.
+        if (needsDeviationConfirmation) return;
         setIsSaving(true);
         setSaveError(null);
 
@@ -341,9 +361,6 @@ export default function EaEntryDialog({
         const share = Number(values.businessShare);
         const kind = kinds.find((candidate) => candidate.type === values.kindType);
         const code = kzFromE1a(kind?.e1a);
-        // #180: eine erkannte Abweichung blockiert das Speichern nur bis zur
-        // ausdrücklichen Bestätigung — die entgegengenommenen Werte bleiben.
-        if (needsDeviationConfirmation) return;
 
         const payload: EaEntryPayload = {
             year,
@@ -371,22 +388,31 @@ export default function EaEntryDialog({
             vat_kind: values.vatKind === '' ? null : values.vatKind,
         };
 
-        // #296: der Upload-Vorschlag wird erst beim Bestätigen der Buchung als
-        // Beleg gespeichert. Ein Fehler verhindert die Buchung; alle Werte
-        // bleiben im Formular editierbar.
-        if (intakeFile !== undefined) {
+        // #296/#298: eine gewählte Datei wird genau einmal beim Speichern
+        // hochgeladen — ob aus dem aktiven Dialog oder aus einem Intake-/SV-
+        // Entwurf. Ein Fehler verhindert die Buchung und lässt alle Werte stehen.
+        // Ein bereits über „Beleg prüfen" hochgeladener Beleg wird nicht erneut
+        // gesendet; nach einem erfolgreichen Upload bleibt er für einen erneuten
+        // Speicherversuch unter seiner Dokument-ID erhalten.
+        if (receiptSelection !== null && receiptDocumentId === null) {
             try {
                 const uploadedMonth = Number(values.date.slice(5, 7));
-                await uploadEaDocument({
-                    file: intakeFile,
+                const uploaded = await uploadEaDocument({
+                    file: receiptSelection.file,
                     year,
                     month: Number.isInteger(uploadedMonth) && uploadedMonth >= 1 && uploadedMonth <= 12
                         ? uploadedMonth
                         : draft?.month ?? startMonth,
                     receipt_no: values.receiptNo.trim(),
-                    expected_amount_cents: draft?.amountCents ?? null,
-                    draft_kind: 'intake',
+                    expected_amount_cents: isSvDraft
+                        ? (draft?.amountCents ?? null)
+                        : (draft?.kind === 'intake' ? draft.amountCents : null),
+                    expected_date: values.date,
+                    draft_kind: isSvDraft ? 'sv' : (draft?.kind === 'intake' ? 'intake' : null),
                 });
+                setReceiptDocumentId(uploaded.document.id);
+                revokePreviewUrl(receiptSelection.previewUrl);
+                setReceiptSelection(null);
             } catch {
                 setSaveError(t`Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert.`);
                 setIsSaving(false);
@@ -544,60 +570,55 @@ export default function EaEntryDialog({
                     </p>
                 </div>
 
-                {isSvDraft && (
-                    <div className="rounded-box border border-base-300 p-3 mt-4 text-sm" data-testid="ea-sv-receipt">
-                        <p className="font-semibold"><Trans>SV-Abbuchung als Beleg</Trans></p>
-                        <p className="opacity-70">
-                            <Trans>Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert.</Trans>
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <input
-                                id={svFileInputId}
-                                type="file"
-                                accept=".pdf,image/png,image/jpeg"
-                                className="peer sr-only"
-                                onChange={(event) => chooseSvFile(event.target.files?.[0] ?? null)}
-                            />
-                            <label htmlFor={svFileInputId}
-                                   className="btn btn-outline btn-sm cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
-                                <Trans>Beleg auswählen</Trans>
-                            </label>
-                            <DocumentDropZone
-                                testId="ea-sv-receipt-dropzone"
-                                accept={SV_RECEIPT_ACCEPT}
-                                onFile={chooseSvFile}
-                                rejectMessage={t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`}
-                                hint={<Trans>PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen" geprüft.</Trans>}
-                                className="w-full"
-                            />
-                            <button type="button" className="btn btn-primary btn-sm"
+                <div className="rounded-box border border-base-300 p-3 mt-4 text-sm"
+                     data-testid="ea-entry-receipt-section">
+                    <p className="font-semibold"><Trans>Beleg</Trans></p>
+                    <p className="opacity-70">
+                        <Trans>Wählen Sie einen Beleg aus oder legen Sie ihn hier ab. Die Vorschau erscheint vor dem Speichern; hochgeladen wird erst mit „Buchung speichern".</Trans>
+                    </p>
+                    <EaReceiptPicker
+                        file={receiptSelection?.file ?? null}
+                        previewUrl={receiptSelection?.previewUrl ?? ''}
+                        inputId={receiptInputId}
+                        dropTestId="ea-sv-receipt-dropzone"
+                        onSelect={chooseReceiptFile}
+                        previewTestId="ea-entry-receipt-preview"
+                        hint={isSvDraft
+                            ? <Trans>PDF, PNG oder JPEG — der Beleg wird erst über „Beleg prüfen" geprüft.</Trans>
+                            : <Trans>PDF, PNG oder JPEG — der Beleg wird erst mit „Buchung speichern" hochgeladen.</Trans>}
+                        className="mt-2"
+                    />
+                    {isSvDraft && (
+                        <div className="mt-3 border-t border-base-300 pt-3" data-testid="ea-sv-receipt">
+                            <p className="font-semibold"><Trans>SV-Abbuchung als Beleg</Trans></p>
+                            <p className="opacity-70">
+                                <Trans>Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; sie bucht nichts und ändert keinen Wert.</Trans>
+                            </p>
+                            <button type="button" className="btn btn-primary btn-sm mt-2"
                                 onClick={() => void uploadSvReceipt()}
-                                disabled={svFile === null || svUploading}>
+                                disabled={!canCheckReceipt}>
                                 {svUploading ? <Trans>Prüfung läuft …</Trans> : <Trans>Beleg prüfen</Trans>}
                             </button>
-                            <span className="text-xs opacity-70" aria-live="polite">
-                                {svFile ? svFile.name : <Trans>Keine Datei ausgewählt</Trans>}
-                            </span>
+                            {svError && (
+                                <div className="alert alert-error mt-2" role="alert"><span>{svError}</span></div>
+                            )}
+                            {svAnalysis !== null && receiptDocumentId !== null && (
+                                <OcrAnalysisCell analysis={svAnalysis} documentId={receiptDocumentId} showText/>
+                            )}
+                            {svAnalysis?.status === 'deviation' && (
+                                <label className="label mt-2 cursor-pointer justify-start gap-2">
+                                    <input type="checkbox" className="checkbox checkbox-warning checkbox-sm"
+                                        checked={deviationConfirmed}
+                                        onChange={(event) => setDeviationConfirmed(event.target.checked)}/>
+                                    <span className="text-sm"><Trans>Abweichung geprüft — Buchung trotzdem speichern</Trans></span>
+                                </label>
+                            )}
                         </div>
-                        {svError && (
-                            <div className="alert alert-error mt-2" role="alert"><span>{svError}</span></div>
-                        )}
-                        {svAnalysis !== null && svDocumentId !== null && (
-                            <OcrAnalysisCell analysis={svAnalysis} documentId={svDocumentId} showText/>
-                        )}
-                        {svAnalysis?.status === 'deviation' && (
-                            <label className="label mt-2 cursor-pointer justify-start gap-2">
-                                <input type="checkbox" className="checkbox checkbox-warning checkbox-sm"
-                                    checked={deviationConfirmed}
-                                    onChange={(event) => setDeviationConfirmed(event.target.checked)}/>
-                                <span className="text-sm"><Trans>Abweichung geprüft — Buchung trotzdem speichern</Trans></span>
-                            </label>
-                        )}
-                        <p className="text-xs opacity-70 mt-2">
-                            <Trans>Der Beleg wird unter der oben eingetragenen Belegnummer gespeichert und belegt damit diese Buchung.</Trans>
-                        </p>
-                    </div>
-                )}
+                    )}
+                    <p className="text-xs opacity-70 mt-2">
+                        <Trans>Der Beleg wird unter der oben eingetragenen Belegnummer gespeichert und belegt damit diese Buchung.</Trans>
+                    </p>
+                </div>
 
                 {!isValid && (
                     <p className="text-sm opacity-70 mt-4">

@@ -12,6 +12,7 @@ import {
 } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaInvoiceDialog from '../EaInvoiceDialog';
+import {stubPreviewUrls} from './previewUrlStub';
 
 // Die drei API-Hooks bzw. Mutationsfunktionen werden vollständig gemockt: der
 // Dialog soll hier ohne Netzwerk und ohne echten SWR-Cache geprüft werden.
@@ -86,6 +87,7 @@ const paidPreparation: EaInvoicePreparation = {
 };
 
 describe('EaInvoiceDialog', () => {
+    stubPreviewUrls();
     beforeEach(() => {
         vi.clearAllMocks();
         previewMutate.mockResolvedValue(undefined);
@@ -112,6 +114,21 @@ describe('EaInvoiceDialog', () => {
 
         expect(screen.getByText('Ausgewählt: rechnung-drop.pdf')).toBeVisible();
         expect(screen.queryByText(/Ohne Datei wird nur die Rechnung vorbereitet/)).not.toBeInTheDocument();
+    });
+
+    it('zeigt das ausgewählte Rechnungs-PDF vor dem Speichern als Vorschau (#298)', () => {
+        renderDialog();
+
+        fireEvent.change(screen.getByLabelText('Rechnung (PDF)'), {
+            target: {files: [new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'})]},
+        });
+
+        const preview = screen.getByTestId('ea-invoice-dialog-preview');
+        expect(preview.querySelector('iframe')).toHaveAttribute('src', 'blob:ea-preview');
+        expect(screen.getByText('Ausgewählt: rechnung.pdf')).toBeVisible();
+        fireEvent.click(within(preview).getByRole('button', {name: 'Auswahl entfernen'}));
+        expect(screen.queryByTestId('ea-invoice-dialog-preview')).not.toBeInTheDocument();
+        expect(apiUpload).not.toHaveBeenCalled();
     });
 
     it('legt eine vorbereitete Rechnung ohne Upload mit der vorbelegten Nummer und dem Monatsersten an', async () => {

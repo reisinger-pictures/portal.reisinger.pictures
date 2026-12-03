@@ -8,7 +8,7 @@ import {
     type EaDocument,
     type EaIntakeDecision,
 } from '../useEa';
-import {useEaDocumentIntake} from '../useEaDocumentIntake';
+import {EA_DOCUMENT_MAX_BYTES, useEaDocumentIntake} from '../useEaDocumentIntake';
 import {I18nProvider} from '../I18nProvider';
 import {UIContext, type UIContextType} from '../../ui/components/UIContext';
 
@@ -199,6 +199,21 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         expect(onPreview).not.toHaveBeenCalled();
         expect(showToast).toHaveBeenCalledWith('error', 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.');
         await waitFor(() => expect(result.current.error).toBe('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.'));
+    });
+
+    it('lehnt eine Datei über 10 MiB vor dem Klassifikations-Request ab (#298)', async () => {
+        const {result, onPreview} = setup();
+        const tooLarge = new File(
+            [new Uint8Array(EA_DOCUMENT_MAX_BYTES + 1)], 'gross.pdf', {type: 'application/pdf'},
+        );
+
+        await result.current.start(tooLarge);
+
+        expect(classifyEaIntakeFile).not.toHaveBeenCalled();
+        expect(takeOverEaInvoice).not.toHaveBeenCalled();
+        expect(onPreview).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenCalledWith('error', 'Die Datei ist zu groß. Maximal 10 MB erlaubt.');
+        await waitFor(() => expect(result.current.error).toBe('Die Datei ist zu groß. Maximal 10 MB erlaubt.'));
     });
 
     it('cancel löscht nur lokalen Zustand und ruft keine API auf', async () => {

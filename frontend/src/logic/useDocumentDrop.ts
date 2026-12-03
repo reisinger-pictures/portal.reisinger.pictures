@@ -26,10 +26,19 @@ export function isAcceptedDocumentFile(file: File, accept: readonly string[]): b
     return mimes.includes(file.type.toLowerCase());
 }
 
-const formatMaxSize = (bytes: number): string => {
+export const formatDocumentMaxSize = (bytes: number): string => {
     if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} kB`;
     return `${Math.round(bytes / (1024 * 1024))} MB`;
 };
+
+/**
+ * One German message for picker and drop rejections. Called from a component
+ * body so the Lingui macro runs after i18n activation.
+ */
+export function documentTooLargeMessage(maxBytes: number): string {
+    const maxLabel = formatDocumentMaxSize(maxBytes);
+    return t`Die Datei ist zu groß. Maximal ${maxLabel} erlaubt.`;
+}
 
 /**
  * Shared drag & drop for document/file uploads. The native picker next to the
@@ -72,8 +81,7 @@ export function useDocumentDrop({
             return;
         }
         if (maxBytes !== undefined && file.size > maxBytes) {
-            const maxLabel = formatMaxSize(maxBytes);
-            showToast('error', t`Die Datei ist zu groß. Maximal ${maxLabel} erlaubt.`);
+            showToast('error', documentTooLargeMessage(maxBytes));
             return;
         }
         onFile(file);

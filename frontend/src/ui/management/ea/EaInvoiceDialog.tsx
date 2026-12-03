@@ -17,6 +17,10 @@ import {
 } from '../../../logic/useEa';
 import EaDialogHeader from './EaDialogHeader';
 import DocumentDropZone from '../components/DocumentDropZone';
+import {
+    createPreviewUrl, EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge, revokePreviewUrl,
+} from '../../../logic/useEaDocumentIntake';
+import {documentTooLargeMessage} from '../../../logic/useDocumentDrop';
 
 /** #297: same types as the invoice picker's `accept`. */
 const PDF_ACCEPT = ['application/pdf', '.pdf'];
@@ -96,8 +100,25 @@ const paidBadge = 'badge badge-success';
 const unpaidBadge = 'badge badge-warning';
 
 export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props) {
-    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
-    const [file, setFile] = useState<File | null>(null);
+    // #298: die ausgewählte Rechnung wird vor dem Speichern lokal angezeigt.
+    const [fileSelection, setFileSelection] = useState<{file: File; previewUrl: string} | null>(null);
+    const file = fileSelection?.file ?? null;
+    const [sizeError, setSizeError] = useState<string | null>(null);
+    const chooseFile = (file: File | null) => {
+        // #298: der Picker darf die 10-MiB-Grenze des Drops nicht umgehen.
+        if (file !== null && isEaDocumentTooLarge(file)) {
+            setSizeError(documentTooLargeMessage(EA_DOCUMENT_MAX_BYTES));
+            return;
+        }
+        setSizeError(null);
+        if (fileSelection !== null) revokePreviewUrl(fileSelection.previewUrl);
+        setFileSelection(file === null ? null : {file, previewUrl: createPreviewUrl(file)});
+    };
+    const close = () => {
+        if (fileSelection !== null) revokePreviewUrl(fileSelection.previewUrl);
+        onClose();
+    };
+    const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: close});
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [payingId, setPayingId] = useState<number | null>(null);
@@ -109,6 +130,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
     const {data, error, isLoading, mutate} = useEaInvoicePreparations(year);
     const preparations: EaInvoicePreparation[] = data?.preparations ?? [];
     const selectedFileName = file === null ? null : file.name;
+    const previewTitleName = selectedFileName ?? '';
 
     const {register, handleSubmit, control, formState: {errors}} = useForm<InvoiceFormValues>({
         resolver: zodResolver(createInvoiceSchema()),
@@ -172,7 +194,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
 
             await mutate();
             onCreated();
-            onClose();
+            close();
         } catch (cause) {
             // Ein Doppelbeleg lässt das Formular stehen und holt eine neue
             // Vorschau; der Nutzer verliert Datum, Betrag und Datei nicht.
@@ -243,7 +265,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                     titleId="ea-invoice-dialog-title"
                     title={<Trans>Rechnung vorbereiten</Trans>}
                     intro={<Trans>Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch.</Trans>}
-                    onClose={onClose}
+                    onClose={close}
                 />
 
                 <p className="alert alert-info mt-4 text-sm" role="note">
@@ -289,7 +311,7 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                             className="peer sr-only"
                             aria-label={t`Rechnung (PDF)`}
                             aria-describedby="ea-invoice-dialog-file-hint"
-                            onChange={(event) => setFile(event.target.files?.[0] ?? null)}/>
+                            onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}/>
                         <label htmlFor="ea-invoice-dialog-file"
                             className="btn btn-outline btn-sm w-fit cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                             <Trans>PDF auswählen</Trans>
@@ -297,7 +319,8 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                         <DocumentDropZone
                             testId="ea-invoice-dialog-dropzone"
                             accept={PDF_ACCEPT}
-                            onFile={setFile}
+                            onFile={chooseFile}
+                            maxBytes={EA_DOCUMENT_MAX_BYTES}
                             rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
                             hint={<Trans>PDF — die Datei wird erst mit „Rechnung vorbereiten" gespeichert.</Trans>}
                             className="mt-2"
@@ -307,9 +330,23 @@ export default function EaInvoiceDialog({year, month, onClose, onCreated}: Props
                                 ? <Trans>Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden.</Trans>
                                 : <Trans>Ausgewählt: {selectedFileName}</Trans>}
                         </span>
+                        {fileSelection !== null && (
+                            <div className="mt-2" data-testid="ea-invoice-dialog-preview">
+                                <iframe src={fileSelection.previewUrl}
+                                        title={t`Vorschau ${previewTitleName}`}
+                                        className="h-48 w-full rounded-box border border-base-300"/>
+                                <button type="button" className="btn btn-ghost btn-xs mt-1"
+                                        onClick={() => chooseFile(null)}>
+                                    <Trans>Auswahl entfernen</Trans>
+                                </button>
+                            </div>
+                        )}
+                        {sizeError && (
+                            <p className="alert alert-error mt-2 text-xs" role="alert">{sizeError}</p>
+                        )}
                     </div>
                     <div className="md:col-span-2 flex justify-end gap-2 mt-2">
-                        <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
+                        <button type="button" className="btn btn-outline" onClick={close}><Trans>Abbrechen</Trans></button>
                         <button type="submit" className="btn btn-primary" disabled={isSaving || invoiceNumber === ''}>
                             <Trans>Rechnung vorbereiten</Trans>
                         </button>
