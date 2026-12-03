@@ -93,6 +93,46 @@ class EaDocumentUploadValidationApiTest extends EaBookkeepingTestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
+    public function test_a_wrong_file_type_is_rejected_with_a_german_message(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->create('notizen.txt', 1, 'text/plain'),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-300',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('errors.file.0', 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.');
+        $this->assertStringContainsString('PDF-, PNG- oder JPEG', (string) $response->json('errors.file.0'));
+        $this->assertStringNotContainsString('The file field', (string) $response->json('message'));
+        $this->assertStringNotContainsString('(and ', (string) $response->json('message'));
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_an_oversized_file_is_rejected_with_a_german_message(): void
+    {
+        $token = $this->tokenFor();
+
+        $response = $this->withHeaders($this->uploadHeaders($token))->post('/api/management/ea/documents', [
+            'file' => UploadedFile::fake()->create('gross.pdf', 10241, 'application/pdf'),
+            'year' => 2026,
+            'month' => 5,
+            'receipt_no' => 'R-300',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('errors.file.0', 'Die Datei darf maximal 10 MB groß sein.');
+        $this->assertStringContainsString('maximal 10 MB', (string) $response->json('errors.file.0'));
+        $this->assertStringNotContainsString('The file field', (string) $response->json('message'));
+        $this->assertStringNotContainsString('(and ', (string) $response->json('message'));
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_a_valid_upload_keeps_month_and_trimmed_receipt_no_and_stays_ocr_capable(): void
     {
         $token = $this->tokenFor();

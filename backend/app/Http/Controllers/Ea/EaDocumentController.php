@@ -71,6 +71,14 @@ class EaDocumentController extends Controller
 
     private const SIGNED_MAX_KILOBYTES = 10240;
 
+    /** @var array<string, string> */
+    private const FILE_MESSAGES = [
+        'file.required' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+        'file.file' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+        'file.mimes' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+        'file.max' => 'Die Datei darf maximal 10 MB groß sein.',
+    ];
+
     public function __construct(
         private readonly BoundFileEncryption $encryption,
         private readonly EaPdfService $pdf,
@@ -175,11 +183,11 @@ class EaDocumentController extends Controller
     private function persistDocument(Request $request): EaDocument|JsonResponse
     {
         $data = $request->validate([
-            'file' => 'required|file|mimes:pdf,png,jpeg|max:10240',
+            'file' => 'bail|required|file|mimes:pdf,png,jpeg|max:10240',
             'year' => $this->yearRule(),
             'month' => 'nullable|integer|min:1|max:12',
             'receipt_no' => 'nullable|string|max:64',
-        ]);
+        ], self::FILE_MESSAGES);
 
         // #130/D-104: keinen Beleg ohne Zuordnung. Monat und Belegnummer sind
         // Pflicht (getrimmt nicht leer); ohne sie wäre der Beleg weder einer

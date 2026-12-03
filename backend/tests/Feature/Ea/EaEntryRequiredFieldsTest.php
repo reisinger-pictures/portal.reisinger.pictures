@@ -187,7 +187,7 @@ class EaEntryRequiredFieldsTest extends EaBookkeepingTestCase
         $errors = $response->json('errors');
         $this->assertCount(1, $errors);
         $this->assertSame(3, $errors[0]['line']);
-        $this->assertStringContainsString('receipt', mb_strtolower((string) $errors[0]['message']));
+        $this->assertStringContainsString('Belegnummer', (string) $errors[0]['message']);
 
         $entries = EaEntry::forCurrentBrand()->get();
         $this->assertCount(1, $entries);

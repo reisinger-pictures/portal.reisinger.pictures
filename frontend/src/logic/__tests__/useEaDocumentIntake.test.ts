@@ -8,7 +8,7 @@ import {
     type EaDocument,
     type EaIntakeDecision,
 } from '../useEa';
-import {EA_DOCUMENT_MAX_BYTES, useEaDocumentIntake} from '../useEaDocumentIntake';
+import {EA_DOCUMENT_MAX_BYTES, readIntakeError, useEaDocumentIntake} from '../useEaDocumentIntake';
 import {I18nProvider} from '../I18nProvider';
 import {UIContext, type UIContextType} from '../../ui/components/UIContext';
 
@@ -228,5 +228,44 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         expect(takeOverEaInvoice).not.toHaveBeenCalled();
         expect(revalidateEa).not.toHaveBeenCalled();
         expect(onPreview).not.toHaveBeenCalled();
+    });
+});
+
+describe('readIntakeError · deutsche Server-Validierung (#299/#300)', () => {
+    it('zieht die deutschen Feldfehler der Zusammenfassung vor', () => {
+        const cause = {
+            info: {
+                message: 'The file field must be a file of type: pdf, png, jpeg. (and 1 more error)',
+                errors: {
+                    file: [
+                        'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+                        'Die Datei darf maximal 10 MB groß sein.',
+                    ],
+                },
+            },
+        };
+
+        expect(readIntakeError(cause, 'Fallback')).toBe(
+            'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch. Die Datei darf maximal 10 MB groß sein.',
+        );
+    });
+
+    it('lässt einen typisierten info.error vor den Feldfehlern stehen', () => {
+        const cause = {
+            info: {
+                error: 'Diese Datei ist ein signiertes Portal-Dokument und keine Rechnung.',
+                message: 'The file field is invalid.',
+                errors: {file: ['Bitte laden Sie eine PDF-Datei hoch.']},
+            },
+        };
+
+        expect(readIntakeError(cause, 'Fallback'))
+            .toBe('Diese Datei ist ein signiertes Portal-Dokument und keine Rechnung.');
+    });
+
+    it('fällt ohne errors auf message und dann auf den Fallback zurück', () => {
+        expect(readIntakeError({info: {message: 'Der Monat ist abgeschlossen.'}}, 'Fallback'))
+            .toBe('Der Monat ist abgeschlossen.');
+        expect(readIntakeError({}, 'Fallback')).toBe('Fallback');
     });
 });

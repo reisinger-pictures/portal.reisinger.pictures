@@ -20,6 +20,14 @@ use InvalidArgumentException;
  */
 final class EaDocumentIntakeController extends Controller
 {
+    /** @var array<string, string> */
+    private const FILE_MESSAGES = [
+        'file.required' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+        'file.file' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+        'file.mimes' => 'Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.',
+        'file.max' => 'Die Datei darf maximal 10 MB groß sein.',
+    ];
+
     public function __construct(private readonly EaDocumentIntakeService $intake) {}
 
     public function classify(Request $request): JsonResponse
@@ -39,8 +47,8 @@ final class EaDocumentIntakeController extends Controller
     private function validatedFile(Request $request): UploadedFile
     {
         $data = $request->validate([
-            'file' => 'required|file|mimes:pdf,png,jpeg|max:10240',
-        ]);
+            'file' => 'bail|required|file|mimes:pdf,png,jpeg|max:10240',
+        ], self::FILE_MESSAGES);
 
         $file = $data['file'];
 

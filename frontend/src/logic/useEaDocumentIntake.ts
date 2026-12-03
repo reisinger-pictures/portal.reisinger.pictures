@@ -31,10 +31,22 @@ export function isAcceptedIntakeFile(file: File): boolean {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The server's German 422 reason lives on `ApiError.info.error` (or `.message`). */
+/**
+ * The server's German 422 reason lives on `ApiError.info.error` (or `.message`).
+ * A Laravel `validate()` response carries its German field messages in
+ * `info.errors`; they win over `message`, whose aggregate text ("and N more
+ * errors") is not a user-facing sentence. `info.error` keeps precedence for
+ * the typed 422 answers.
+ */
 export function readIntakeError(cause: unknown, fallback: string): string {
     const info = isRecord(cause) && 'info' in cause ? cause.info : cause;
     if (isRecord(info) && typeof info.error === 'string' && info.error.trim() !== '') return info.error;
+    if (isRecord(info) && isRecord(info.errors)) {
+        const messages = Object.values(info.errors)
+            .flatMap((value) => (Array.isArray(value) ? value : []))
+            .filter((value): value is string => typeof value === 'string' && value.trim() !== '');
+        if (messages.length > 0) return messages.join(' ');
+    }
     if (isRecord(info) && typeof info.message === 'string' && info.message.trim() !== '') return info.message;
     if (cause instanceof Error && cause.message.trim() !== '') return cause.message;
     return fallback;
