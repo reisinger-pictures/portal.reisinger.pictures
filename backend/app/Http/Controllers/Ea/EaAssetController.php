@@ -26,7 +26,7 @@ use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaNumberSequenceService;
-use App\Services\Ea\EaNutzungseinlageBelegService;
+use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Services\Ea\EaPdfService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
@@ -82,7 +82,7 @@ class EaAssetController extends Controller
     ];
 
     public function __construct(
-        private readonly EaNutzungseinlageBelegService $nutzungseinlageBelegService,
+        private readonly EaNutzungseinlageBookingService $nutzungseinlageBookingService,
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
         private readonly EaAssetCreationService $creationService,
@@ -821,8 +821,11 @@ class EaAssetController extends Controller
     }
 
     /**
-     * #34: Jahresabschlussbuchung der betrieblichen AfA eines Anlageguts.
-     * Idempotent über die Verknüpfung im AfA-Jahr.
+     * #34/D-133: Jahresabschlussbuchung der AfA eines Anlageguts. Betriebsgüter
+     * buchen ihren betrieblichen Jahresbetrag; Nutzungseinlagen buchen zusätzlich
+     * zum Beleg den gekappten Betriebsanteil, Einzelgüter über ihre Jahreszeile,
+     * Gruppenmitglieder über die eine Buchung ihres Gruppenjahrs. Idempotent
+     * über die Verknüpfung in der jeweiligen Jahreszeile.
      *
      * #96: Die Planzeile ist die fachliche Identität der Buchung. Sie wird
      * innerhalb der Transaktion gesperrt und danach autoritativ neu gelesen;
@@ -845,11 +848,35 @@ class EaAssetController extends Controller
         $year = (int) $data['year'];
         $plan = $asset->years()->where('year', $year)->firstOrFail();
 
-        // D-85: das private Verzeichnis dokumentiert die fiktive AfA in einem
-        // Beleg der Nutzungseinlage. Es entsteht keine Buchung und kein Aufwand, der den
-        // Gewinn mindert.
+        // D-133: die Nutzungseinlage behält ihren Beleg und bucht zusätzlich
+        // den gekappten Betriebsanteil. Ein Gruppenmitglied bucht über die
+        // Gruppenjahreszeile, damit je Gruppe und Jahr genau eine Ausgabe entsteht.
         if ($asset->isNutzungseinlage()) {
-            return $this->bookPrivateNutzungseinlageBeleg($asset, $plan, $year);
+            if ($asset->ea_asset_group_id === null) {
+                $result = $this->nutzungseinlageBookingService->bookAsset($asset, $year);
+            } else {
+                $group = EaAssetGroup::forCurrentBrand()->find($asset->ea_asset_group_id);
+                if ($group === null || ! $group->years()->where('year', $year)->exists()) {
+                    return response()->json(['error' => 'Für dieses Jahr ist keine betriebliche Abschreibung vorhanden.'], 422);
+                }
+
+                try {
+                    $result = $this->nutzungseinlageBookingService->bookGroup($group, $year);
+                } catch (InvalidArgumentException $exception) {
+                    return response()->json(['error' => $exception->getMessage()], 422);
+                }
+            }
+
+            if (! $result['entry'] instanceof EaEntry) {
+                return response()->json(['error' => 'Für dieses Jahr ist keine betriebliche Abschreibung vorhanden.'], 422);
+            }
+
+            return response()->json([
+                'entry' => $this->serializeEntry($result['entry']),
+                'already_booked' => $result['already_booked'],
+                'nutzungseinlage_beleg' => $result['nutzungseinlage_beleg'],
+                'already_created' => $result['already_created'] ?? true,
+            ], $result['already_booked'] ? 200 : 201);
         }
 
         if ($plan->ea_entry_id !== null) {
@@ -917,32 +944,6 @@ class EaAssetController extends Controller
             'entry' => $this->serializeEntry($result['entry']),
             'already_booked' => $result['already_booked'],
         ], $result['already_booked'] ? 200 : 201);
-    }
-
-    /**
-     * D-85: Dokumentation der fiktiven AfA im privaten Verzeichnis. Es wird
-     * ausschließlich die Jahreszeile ergänzt — keine EaEntry, kein Aufwand,
-     * keine Auswirkung auf den Gewinn. Idempotent über `nutzungseinlage_beleg_created_at`.
-     */
-    private function bookPrivateNutzungseinlageBeleg(EaAsset $asset, EaAssetYear $plan, int $year): JsonResponse
-    {
-        // Portal #57: in einer Gruppe entsteht der Beleg der Nutzungseinlage nur einmal für
-        // die gesamte Gruppe, nicht je Mitglied.
-        if ($asset->ea_asset_group_id !== null) {
-            return response()->json(['error' => 'Der Beleg der Nutzungseinlage wird für die Anlagegruppe erstellt.'], 422);
-        }
-
-        $result = $this->nutzungseinlageBelegService->createForYear($asset, $plan);
-
-        if (! $result['already_created']) {
-            $this->audit('nutzungseinlage_beleg_created', $asset, [
-                'year' => $year,
-                'nutzungseinlage_beleg_no' => $plan->nutzungseinlage_beleg_no,
-                'nutzungseinlage_beleg_cents' => $plan->nutzungseinlage_beleg_cents,
-            ]);
-        }
-
-        return response()->json($result, $result['already_created'] ? 200 : 201);
     }
 
     public function destroy(int $id): JsonResponse

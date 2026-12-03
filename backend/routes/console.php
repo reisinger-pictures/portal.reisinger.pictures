@@ -35,6 +35,10 @@ Schedule::command('mollie:reconcile-payments')->everyFiveMinutes()->withoutOverl
 // Model-Lifecycle: Reminder-Mails T+12/13/14 Monate (idempotent, brand-aware)
 Schedule::command('app:process-model-lifecycle')->dailyAt('07:00')->withoutOverlapping()->onOneServer();
 
+// D-133: Nutzungseinlagen buchen am 31.12.; täglich, damit ein verpasster
+// Silvester-Lauf am Folgetag nachgeholt wird. Das Kommando ist idempotent.
+Schedule::command('ea:book-nutzungseinlagen')->dailyAt('00:20')->withoutOverlapping()->onOneServer();
+
 // Automatische Sammelrechnungen (monatlich)
 Schedule::command('app:process-collective-invoices --frequency=monthly')->monthly()->withoutOverlapping()->onOneServer();
 

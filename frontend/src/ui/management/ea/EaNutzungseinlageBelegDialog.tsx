@@ -35,10 +35,10 @@ export interface EaNutzungseinlageBelegDialogProps {
 }
 
 /**
- * #89 / D-85: guided Beleg der Nutzungseinlage flow for a Nutzungseinlage year. The voucher is
- * documentation only — no expense, no journal entry, no profit effect. The
- * backend generates it in the background; the dialog explains, prefills and
- * shows the resulting split before the user confirms.
+ * #89 / D-133: geführter Buchungsdialog für eine Nutzungseinlage. Der Beleg
+ * dokumentiert die fiktive AfA und bleibt bestehen; dieselbe Aktion bucht den
+ * gekappten Betriebsanteil am 31.12. als AfA-Ausgabe. Der Aufruf
+ * `bookEaAssetDepreciation` erzeugt beides idempotent im Hintergrund.
  */
 export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onCreated }: EaNutzungseinlageBelegDialogProps) {
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
@@ -86,13 +86,13 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
             }
             const result = await bookEaAssetDepreciation(asset.id, plan.year);
             if (!result.nutzungseinlage_beleg) {
-                setSaveError(t`Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut.`);
+                setSaveError(t`Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut.`);
                 return;
             }
             onCreated(result.nutzungseinlage_beleg);
             onClose();
         } catch {
-            setSaveError(t`Der Beleg der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen.`);
+            setSaveError(t`Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen.`);
         } finally {
             setIsSaving(false);
         }
@@ -104,16 +104,16 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
                  className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-nutzungseinlage-beleg-dialog">
                 <EaDialogHeader
                     titleId="ea-nutzungseinlage-beleg-title"
-                    title={<Trans>Beleg der Nutzungseinlage erzeugen</Trans>}
+                    title={<Trans>AfA buchen</Trans>}
                     intro={<Trans>{assetName} · Jahr {planYear}</Trans>}
                     onClose={onClose}
                 />
 
                 <p className="text-sm mt-4">
-                    <Trans>Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht.</Trans>
+                    <Trans>Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-1">
-                    <Trans>Das System erzeugt den Beleg nach der Bestätigung automatisch im Hintergrund und verknüpft ihn mit dem Anlagegut und dem Jahr.</Trans>
+                    <Trans>Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr.</Trans>
                 </p>
 
                 <dl className="grid grid-cols-2 gap-2 mt-4 text-sm">
@@ -149,7 +149,7 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
                     <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={isSaving || !shareValid} data-testid="ea-nutzungseinlage-beleg-confirm">
-                        <Trans>Beleg der Nutzungseinlage erzeugen</Trans>
+                        <Trans>AfA buchen</Trans>
                     </button>
                 </div>
             </div>

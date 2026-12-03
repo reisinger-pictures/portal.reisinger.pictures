@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * `scope` folgt dem Stamm; `carry_over_from_year` hält die Herkunft eines
  * fortgeführten Jahres. Die Felder des Belegs der Nutzungseinlage dokumentieren im privaten
- * Verzeichnis die fiktive AfA zum Betriebsanteil — ohne Buchung (D-85).
+ * Verzeichnis die fiktive AfA zum Betriebsanteil; seit D-133 bucht das Jahr
+ * zusätzlich den gekappten Betriebsanteil als AfA-Ausgabe (`ea_entry_id`).
  */
 class EaAssetYear extends Model
 {
@@ -46,6 +47,12 @@ class EaAssetYear extends Model
     public function asset(): BelongsTo
     {
         return $this->belongsTo(EaAsset::class, 'ea_asset_id');
+    }
+
+    /** D-133: die AfA-Buchung des Jahres, auch für eine Nutzungseinlage. */
+    public function entry(): BelongsTo
+    {
+        return $this->belongsTo(EaEntry::class, 'ea_entry_id');
     }
 
     public function scopeForCurrentBrand(Builder $query): Builder

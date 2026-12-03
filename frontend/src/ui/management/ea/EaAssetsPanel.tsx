@@ -184,21 +184,26 @@ function AssetActions({
     return (
         <div className="flex flex-col items-stretch gap-1 hyphens-auto" data-testid="ea-asset-actions">
             <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
-            {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                    disabled={busy}
-                    aria-describedby={disabledDescription}
-                    onClick={() => onBook(plan)}>
-                    <Trans>AfA buchen</Trans>
-                </button>
-            )}
-            {istNutzungseinlage && plan && !(plan.nutzungseinlage_beleg_no != null || plan.nutzungseinlage_beleg_created_at != null) && (
-                <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                    disabled={busy}
-                    aria-describedby={disabledDescription}
-                    onClick={() => onCreateNutzungseinlageBeleg(plan)}>
-                    <Trans>Beleg der Nutzungseinlage erzeugen</Trans>
-                </button>
+            {plan && plan.ea_entry_id == null && (
+                istNutzungseinlage
+                    && !(plan.nutzungseinlage_beleg_no != null || plan.nutzungseinlage_beleg_created_at != null)
+                    ? (
+                        // Altjahr ohne Beleg: der geführte Dialog erzeugt Beleg
+                        // und Ausgabe-Buchung gemeinsam (D-133).
+                        <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                            disabled={busy}
+                            aria-describedby={disabledDescription}
+                            onClick={() => onCreateNutzungseinlageBeleg(plan)}>
+                            <Trans>Beleg der Nutzungseinlage erzeugen</Trans>
+                        </button>
+                    ) : (
+                        <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                            disabled={busy}
+                            aria-describedby={disabledDescription}
+                            onClick={() => onBook(plan)}>
+                            <Trans>AfA buchen</Trans>
+                        </button>
+                    )
             )}
             <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                 disabled={booked || busy}
@@ -308,8 +313,9 @@ function AssetFlags({ asset, scope, isGwg }: AssetFlagsProps) {
 
 // EUE-055 fires for a business asset with a private share above 0 %: the
 // backend derives scope from the share (> 50 % is business since D-130), and
-// a Nutzungseinlage (≤ 50 %) documents with an Beleg der Nutzungseinlage instead of a booking.
-// The hint is therefore scope-based, not a second share threshold.
+// a Nutzungseinlage (≤ 50 %) keeps its separate voucher plus the year-end
+// expense booking (D-133). The hint is therefore scope-based, not a second
+// share threshold.
 const withdrawalHint = (plan: EaPlanYear): boolean =>
     plan.private_use_percent > 0 && plan.private_use_percent < 100;
 
@@ -433,30 +439,28 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
 }
 
 /**
- * F12 (#201): the Beleg der Nutzungseinlage status badge keeps its numbers in the tooltip,
- * while the „reine Dokumentation" sentence above the table scrolls out of
- * view. A compact badge beside the AfA value marks the effect permanently.
- * Only Nutzungseinlage assets are documentation-only; booked business AfA changes the
- * profit and must not carry the same label.
+ * F12 (#201)/D-133: the AfA column keeps the booking date visible, since the
+ * sentence above the table scrolls out of view. A Nutzungseinlage books its
+ * capped business share as an expense on 31 December; the separate voucher
+ * documents the theoretical AfA. The badge therefore says „Ausgabe am 31.12.",
+ * never „Nur Dokumentation".
  *
- * The table header narrows the badge to „Doku" below `lg`: the long label
- * pushed the table 51 px past its scroll container at 864 px. Cards keep the
- * full label at every width, and from `lg` the header shows it again. The
- * title and the sentence above the table remain unchanged throughout.
+ * The table header narrows the badge to „31.12." below `lg` to keep the 864 px
+ * table inside its scroll container; cards keep the full label at every width.
  */
 function AfaDocumentationBadge({compactBelowLg = false}: {compactBelowLg?: boolean}) {
-    const title = t`Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht.`;
+    const title = t`Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA.`;
     return (
         <span className="badge badge-info badge-xs ml-1 whitespace-nowrap align-middle"
             title={title}
             data-testid="ea-afa-documentation-badge">
             {compactBelowLg ? (
                 <>
-                    <span className="lg:hidden"><Trans>Doku</Trans></span>
-                    <span className="hidden lg:inline"><Trans>Nur Dokumentation</Trans></span>
+                    <span className="lg:hidden"><Trans>31.12.</Trans></span>
+                    <span className="hidden lg:inline"><Trans>Ausgabe am 31.12.</Trans></span>
                 </>
             ) : (
-                <span><Trans>Nur Dokumentation</Trans></span>
+                <span><Trans>Ausgabe am 31.12.</Trans></span>
             )}
         </span>
     );
@@ -836,7 +840,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
             const receipt = result.entry?.receipt_no ?? '';
             setMessage(result.already_booked
                 ? t`AfA ${name} ${planYear} ist bereits gebucht.`
-                : t`AfA ${name} ${planYear} wurde gebucht (${receipt}).`);
+                : scopeOf(asset) === 'nutzungseinlage'
+                    ? t`AfA-Ausgabe ${name} ${planYear} wurde mit Beleg ${receipt} gebucht.`
+                    : t`AfA ${name} ${planYear} wurde gebucht (${receipt}).`);
             void assets.mutate();
         } catch {
             setMessage(t`Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.`);
@@ -851,9 +857,9 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
         const planYear = plan.year;
         const number = nutzungseinlageBeleg.nutzungseinlage_beleg_no ?? '';
         const name = asset.name;
-        // D-85: ein Beleg der Nutzungseinlage ist reine Dokumentation — keine Buchung,
-        // kein Aufwand, keine Auswirkung auf den Gewinn.
-        setMessage(t`Beleg der Nutzungseinlage ${number} für ${name} ${planYear} wurde erzeugt (${amount} bei ${usage} % Nutzung).`);
+        // D-133: der Beleg bleibt zusätzlich bestehen; dieselbe Aktion bucht
+        // den gekappten Betriebsanteil als AfA-Ausgabe am 31.12.
+        setMessage(t`Beleg ${number} und AfA-Ausgabe für ${name} ${planYear} wurden gebucht (${amount} bei ${usage} % Nutzung).`);
         void assets.mutate();
     };
 
@@ -1015,7 +1021,7 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                     {scope === 'business' ? (
                         <Trans>Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft.</Trans>
                     ) : (
-                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht.</Trans>
+                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen" gemeinsam mit der Buchung.</Trans>
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">

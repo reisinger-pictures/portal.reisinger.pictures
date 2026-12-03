@@ -44,8 +44,9 @@ class EaAssetAutoNutzungseinlageBelegTest extends EaBookkeepingTestCase
             );
         }
 
-        // #82: ein privates Gut erzeugt keine Entnahme-Buchung — der Beleg der Nutzungseinlage
-        // bleibt reine Dokumentation im privaten Anlageverzeichnis ("Private Güter").
+        // #82/D-133: ein privates Gut erzeugt keine Entnahme-Buchung; der Beleg
+        // der Nutzungseinlage dokumentiert die fiktive AfA, bis die Jahresbuchung
+        // den gekappten Betriebsanteil als Ausgabe bucht.
         $this->assertSame(0, EaEntry::forCurrentBrand()->count());
         $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('status', 'booked')->count());
     }
@@ -92,11 +93,14 @@ class EaAssetAutoNutzungseinlageBelegTest extends EaBookkeepingTestCase
             '/api/management/ea/assets/'.$id.'/book-depreciation',
             ['year' => 2026],
         );
-        $response->assertOk();
+        // D-133: der vorhandene Beleg bleibt, die Buchung entsteht zusätzlich.
+        $response->assertCreated();
         $response->assertJsonPath('already_created', true);
+        $response->assertJsonPath('already_booked', false);
+        $response->assertJsonPath('entry.amount_cents', (int) $row->nutzungseinlage_beleg_cents);
         $response->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', (int) $row->nutzungseinlage_beleg_cents);
         $this->assertSame($createdAt, $row->refresh()->nutzungseinlage_beleg_created_at?->toIso8601String());
-        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
     }
 
     public function test_carry_over_creates_a_private_nutzungseinlage_beleg_without_user_action(): void

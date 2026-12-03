@@ -17,6 +17,7 @@ import {
     useEaAssetGroups,
     useEaAssets,
     type EaAsset,
+    type EaAssetGroup,
 } from '../../../logic/useEa';
 
 const cents = (value: number): string => formatEuro(value / 100);
@@ -29,6 +30,12 @@ const BUSINESS_SHARES = Array.from({length: 21}, (_, index) => index * 5);
 // of the selection instead of answering with a 422.
 const hasBookedYear = (asset: EaAsset): boolean =>
     asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
+
+// D-133/V091: das Gruppenjahr trägt die eine AfA-Buchung. Das Feld ist im
+// geteilten Typ noch optional; ohne `any` strukturell prüfen.
+type GroupYear = EaAssetGroup['years'][number];
+const bookedEntryId = (year: GroupYear): number | null =>
+    'ea_entry_id' in year && typeof year.ea_entry_id === 'number' ? year.ea_entry_id : null;
 
 // Factory, called inside the component: a `t` macro at module scope would be
 // evaluated before i18n.activate() (see main.tsx).
@@ -171,7 +178,7 @@ export default function EaAssetGroupsPanel() {
             <div className="card-body p-6">
                 <h2 className="card-title text-primary"><Trans>Anlagegruppen</Trans></h2>
                 <p className="text-sm opacity-70">
-                    <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage. Belege bleiben an den einzelnen Anlagegütern.</Trans>
+                    <Trans>Eine Gruppe ist eine Abrechnungseinheit: Betriebliche Gruppen erzeugen eine Entnahme, private Gruppen je Jahr einen Beleg der Nutzungseinlage und genau eine AfA-Ausgabe-Buchung am 31.12. Belege bleiben an den einzelnen Anlagegütern.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-2">
                     <Trans>Anlagegüter mit einem gebuchten Jahr erscheinen nicht in der Zuordnung: Ihre Jahresbuchung ist abgeschlossen und die Zuordnung bleibt unveränderlich.</Trans>
@@ -317,9 +324,16 @@ export default function EaAssetGroupsPanel() {
                                                             ? '—' : cents(year.nutzungseinlage_beleg_cents);
                                                         const usage = year.usage_percent === null
                                                             ? '—' : `${year.usage_percent} %`;
+                                                        const entryId = bookedEntryId(year);
                                                         return (
                                                             <li key={year.year}>
                                                                 <Trans>Jahr {yearValue}: Beleg der Nutzungseinlage {nutzungseinlageBelegNo} · {amount} bei {usage} Nutzung</Trans>
+                                                                {entryId !== null && (
+                                                                    <span className="badge badge-success badge-xs ml-1"
+                                                                        data-testid={`ea-asset-group-year-booked-${yearValue}`}>
+                                                                        <Trans>Ausgabe gebucht (#{entryId})</Trans>
+                                                                    </span>
+                                                                )}
                                                             </li>
                                                         );
                                                     })}

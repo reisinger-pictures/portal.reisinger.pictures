@@ -13,10 +13,12 @@ use App\Support\BrandRegistry;
  * EAR · automatischer Beleg der Nutzungseinlage im privaten Anlagenverzeichnis (D-85, EUE-055).
  *
  * Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA des Jahres nur für den
- * betrieblichen Nutzungsanteil (`100 - private_use_percent`). Es entsteht
- * keine Journalbuchung, kein Aufwand und keine Gewinnminderung. Der Eigentümer
- * hat die Formel am 2026-11-24 ausdrücklich bestätigt: sein Beispiel
- * „5 Jahre, 30 % beruflich" ergibt 20 % × 30 % = 6 % des Anschaffungswerts.
+ * betrieblichen Nutzungsanteil (`100 - private_use_percent`). Er bleibt auch
+ * nach D-133 bestehen; die steuerliche Wirkung ist eine gesonderte
+ * AfA-Ausgabe-Buchung über `EaNutzungseinlageBookingService`. Dieser Service
+ * selbst schreibt keine `EaEntry`. Der Eigentümer hat die Formel am
+ * 2026-11-24 ausdrücklich bestätigt: sein Beispiel „5 Jahre, 30 % beruflich"
+ * ergibt 20 % × 30 % = 6 % des Anschaffungswerts.
  *
  * Der Service wird beim Anlegen des AfA-Plans und beim Jahreswechsel
  * aufgerufen, also ohne Benutzeraktion. Er ist über `nutzungseinlage_beleg_created_at`

@@ -110,6 +110,14 @@ book_value = max(cost − sum(afa bis inkl. Jahr), 0.01)
   - `category` / E1A-Kennzahl aus der Ausgaben-Art des Anlageguts
   - Beschreibung `AfA <Jahr>: <Name> (<Privatanteil> % privat)`
   - Verknüpfung `entry_id` ↔ `asset_years.entry_id`
+- **Abgeleitete Portal-Aussage (D-133, nicht ODS-Wortlaut):** Für eine Nutzungseinlage
+  (effektiver Betriebsanteil ≤ 50 %) bleibt der Beleg der Nutzungseinlage zusätzlich
+  bestehen; die Jahresbuchung bucht den gekappten Betriebsanteil
+  (`nutzungseinlage_beleg_cents`) am 31.12. als AfA-Ausgabe mit `e1a_code = 9130`
+  und der Belegnummer als `receipt_no`. Bei 0 % entsteht keine Buchung. Eine
+  private Gruppe bucht genau eine Ausgabe je Gruppe und Jahr. Der gepinnte
+  EUE-054/055-Wortlaut in `rules.json` beschreibt die Quelle und bleibt
+  unverändert; siehe [`features/owner-decisions.md`](../../../../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112).
 - Der Privatanteil mindert den Betriebsaufwand über den Betriebsanteil; eine zusätzliche
   Entnahme ist für die **laufende** Nutzung nicht nötig. Die Entnahme bei **Anschaffung**
   (`EUE-055`) bleibt eine eigene Buchung und wird im Anlagegut als erledigt/nicht erledigt

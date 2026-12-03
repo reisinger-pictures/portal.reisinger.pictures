@@ -78,8 +78,11 @@ describe('EaNutzungseinlageBelegDialog (#89)', () => {
         expect(within(dialog).getByLabelText(/Betriebsanteil/)).toHaveValue(30);
         expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-business')).toHaveTextContent(/60,00/);
         expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-private')).toHaveTextContent(/140,00/);
-        // Reine Dokumentation: kein Aufwand, keine Gewinnwirkung.
-        expect(dialog).toHaveTextContent(/keine Ausgabe und verändert den Gewinn nicht/);
+        // D-133: der Beleg dokumentiert, die Aktion bucht die Ausgabe am 31.12.
+        expect(dialog).toHaveTextContent(/AfA-Ausgabe/);
+        expect(dialog).toHaveTextContent(/31\.12\./);
+        expect(within(dialog).getByRole('heading', {name: 'AfA buchen'})).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'AfA buchen'})).toBeVisible();
     });
 
     it('aktualisiert die Vorschau live und erzeugt den Beleg im Hintergrund', async () => {
@@ -116,6 +119,17 @@ describe('EaNutzungseinlageBelegDialog (#89)', () => {
 
         await waitFor(() => expect(bookEaAssetDepreciation).toHaveBeenCalledWith(3, 2026));
         expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('meldet einen fehlgeschlagenen Buchungsaufruf als AfA-Buchungsfehler (#302)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(bookEaAssetDepreciation).mockRejectedValueOnce(new Error('422'));
+        renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
+
+        await user.click(screen.getByTestId('ea-nutzungseinlage-beleg-confirm'));
+
+        await waitFor(() => expect(screen.getByRole('alert'))
+            .toHaveTextContent(/Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden/));
     });
 
     it('weist mehr als 50 % im privaten Verzeichnis zurück (D-130)', async () => {

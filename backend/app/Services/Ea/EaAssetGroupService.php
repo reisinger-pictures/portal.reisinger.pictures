@@ -24,7 +24,8 @@ use Carbon\Carbon;
  * (KZ 9040, EUE-055) über die Summe der Anschaffungskosten; private Gruppen
  * erzeugen genau EINEN Beleg der Nutzungseinlage je Jahr über die summierten AfA-Beträge der
  * abschreibbaren Mitglieder (D-128: ohne Grund und Boden), kumuliert begrenzt
- * auf deren Anschaffungskosten.
+ * auf deren Anschaffungskosten. Seit D-133 trägt dieses Gruppenjahr zusätzlich
+ * die eine AfA-Ausgabe-Buchung (`ea_entry_id` aus V091).
  *
  * Belege bleiben an den einzelnen Gütern. Alle Beträge sind ganze Cent.
  */
@@ -95,9 +96,17 @@ final class EaAssetGroupService
      */
     public function hasBookedYear(EaAssetGroup $group): bool
     {
-        return $group->assets()
+        if ($group->assets()
             ->whereHas('years', static fn ($query) => $query->where('status', 'booked'))
-            ->exists();
+            ->exists()) {
+            return true;
+        }
+
+        // D-133: das Gruppenjahr selbst ist seit V091 Buchungsträger. Eine
+        // gebuchte Gruppe bleibt auch dann unveränderlich, wenn keines ihrer
+        // Mitglieder eine gebuchte Jahreszeile trägt.
+        return $group->years()->whereNotNull('ea_entry_id')->exists()
+            || $group->years()->where('status', 'booked')->exists();
     }
 
     public function assertGroupMutable(EaAssetGroup $group): void
@@ -294,6 +303,16 @@ final class EaAssetGroupService
             }
 
             $row = $existingByYear->get($year);
+            // D-133: ein gebuchtes Gruppenjahr ist final. Weder Beträge noch
+            // Belegnummer oder Buchungsverknüpfung werden bei einem späteren
+            // `sync()` neu berechnet; nur der Verbrauch zählt weiter mit.
+            if ($row !== null && ($row->ea_entry_id !== null || $row->status === 'booked')) {
+                $cumulative += (int) $row->nutzungseinlage_beleg_cents;
+                $keptIds[] = $row->id;
+
+                continue;
+            }
+
             if ($row === null) {
                 $row = EaAssetGroupYear::firstOrCreate(
                     ['ea_asset_group_id' => $group->id, 'year' => $year],

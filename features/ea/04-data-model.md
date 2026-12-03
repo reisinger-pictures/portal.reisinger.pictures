@@ -321,11 +321,12 @@ Betriebsanteil, Begründung und Dokument-ID. Der Beleg erzeugt keine
 `ea_entries` und keine neue Spalte; vorhandene Belegnummern werden nicht
 umgenummert.
 
-Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt, ersetzt
-die steuerlich absetzbare AfA-Buchung aber durch einen **Beleg der Nutzungseinlage**: Er
-dokumentiert die theoretische AfA des Jahres nur für den betrieblichen
-Nutzungsanteil dieses Jahres. Es entsteht dabei **keine Journalbuchung, kein
-Aufwand und keine Gewinnminderung**. Dafür trägt `ea_asset_years` die nullable
+Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt; zusätzlich
+zur steuerlich absetzbaren AfA-Buchung nach [D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+trägt es einen **Beleg der Nutzungseinlage**: Er dokumentiert die theoretische
+AfA des Jahres nur für den betrieblichen Nutzungsanteil dieses Jahres und bleibt
+unverändert bestehen; die Buchung des Betriebsanteils am 31.12. ist eine eigene
+`EaEntry`. Dafür trägt `ea_asset_years` die nullable
 Felder `nutzungseinlage_beleg_no` (vergebene `EB-…`-Nummern aus dem historischen
 Kreis `eb`; neue Nummern `NE-<Jahr>-<NNN>` aus dem Kreis `ne`),
 `theoretical_depreciation_cents` (geplante AfA des Jahres), `usage_percent`
@@ -338,11 +339,15 @@ Der Beleg wird **automatisch ohne
 Benutzeraktion** erzeugt — beim Anlegen des AfA-Plans und beim Jahreswechsel
 über `EaNutzungseinlageBelegService` — und ist über `nutzungseinlage_beleg_created_at`
 idempotent. Die bestehende Buchungsaktion des Jahres bleibt als Endpunkt
-erhalten, meldet bei einem bereits automatisch erzeugten Beleg der Nutzungseinlage aber
-`already_created` und schreibt kein zweites Mal. Der Eigentümer hat die Formel
-am 2026-11-24 bestätigt: maßgeblich ist der **betriebliche** Anteil
-(`100 - private_use_percent`), nicht der Privatanteil. Bei `scope = business`
-bleibt die bisherige AfA-Buchung mit `ea_entry_id` unverändert.
+erhalten und bucht zusätzlich genau eine `EaEntry` über
+`EaNutzungseinlageBookingService`; bei einem bereits automatisch erzeugten Beleg
+meldet sie `already_created: true`, bei einer vorhandenen Buchung
+`already_booked: true` und schreibt kein zweites Mal. Der Buchungsbetrag ist
+`nutzungseinlage_beleg_cents`; bei 0 Cent bleibt es bei der dokumentierten 422
+ohne 0-€-Eintrag. Der Eigentümer hat die Formel am 2026-11-24 bestätigt:
+maßgeblich ist der **betriebliche** Anteil (`100 - private_use_percent`), nicht
+der Privatanteil. Bei `scope = business` bleibt die bisherige AfA-Buchung mit
+`ea_entry_id` unverändert.
 
 Eine neue Tabelle `ea_asset_documents` verknüpft `ea_asset_id` und
 `ea_document_id` (beide FKs, `brand`, eindeutig je Paar). Sie hat **keine**
@@ -855,6 +860,33 @@ schreiben und #295 bliebe bestehen. Die JSON-Serialisierung bleibt unverändert:
 Nachkommastellen, die seit der Migration gespeichert wurden, gehen dabei
 verloren (gekürzt); dieser Datenverlust ist der Preis des Rollbacks und wird
 nicht gepuffert.
+
+### Schema-Entscheidung V091 (Buchungsverknüpfung am Gruppenjahr, D-133)
+
+**Entscheidung.** Eine private Anlagegruppe bucht seit
+[D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+genau eine AfA-Ausgabe je Gruppe und Jahr. Die Einzelgüter tragen ihre Buchung
+bereits in `ea_asset_years.ea_entry_id` (V063); für die Gruppe fehlte ein
+Äquivalent. Eine neue Migration ist hier unvermeidbar, weil die fachliche
+Identität der Gruppenbuchung wäre anderenfalls nur über die Belegnummer auffindbar
+wäre und eine Replay-Prüfung ohne gespeicherte Verknüpfung eine zweite Buchung
+zuließe.
+
+**Schema.** `ea_asset_group_years` erhält zwei nullable Spalten:
+`ea_entry_id` (`foreignId`, FK auf `ea_entries`, `nullOnDelete`) und
+`booked_at` (`timestamp`, nullable). Die Migration ist additiv und guardet
+beide Spalten mit `Schema::hasColumn`-Prüfungen; bestehende Tabellen, Indizes,
+Belegnummern, Beträge und Zeilen bleiben unverändert. Das Modell `EaAssetGroupYear`
+ergänzt Fillable/Casts und die Relation `entry()`; der Gruppenserializer liefert
+`ea_entry_id`/`booked_at` an die UI. `EaAssetGroupService::hasBookedYear()`
+erkennt die neue Verknüpfung zusätzlich zu gebuchten Mitgliedsjahren und sperrt
+damit Gruppenänderungen nach der Buchung.
+
+**Backfill.** Keiner. Bestandsgruppenjahre bleiben ohne Buchungsverknüpfung und
+werden nicht nachträglich gebucht; das Kommando und der Endpunkt buchen nur
+offene Jahre. **Rollback.** `down()` entfernt die beiden Spalten (FK zuerst),
+ohne `ea_entries` oder andere Daten anzutassen; die Buchungen bleiben als
+Journalzeilen erhalten, verlieren aber die Verknüpfung zum Gruppenjahr.
 
 ## Beziehungen
 

@@ -141,6 +141,6 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
             await expect(detail).toHaveCount(0);
             const edit = main.getByTestId('ea-nutzungseinlage-beleg-dialog');
             await expect(edit).toBeVisible();
-            await expect(edit.getByRole('heading', {name: 'Beleg der Nutzungseinlage erzeugen'})).toBeVisible();
+            await expect(edit.getByRole('heading', {name: 'AfA buchen'})).toBeVisible();
         });
 });

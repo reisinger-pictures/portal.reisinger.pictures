@@ -45,6 +45,9 @@ final class EaAssetGroupSerializer
                 'nutzungseinlage_beleg_no' => $year->nutzungseinlage_beleg_no,
                 'nutzungseinlage_beleg_cents' => $year->nutzungseinlage_beleg_cents === null ? null : (int) $year->nutzungseinlage_beleg_cents,
                 'usage_percent' => $year->usage_percent === null ? null : (int) $year->usage_percent,
+                // D-133/V091: die eine AfA-Buchung dieses Gruppenjahrs.
+                'ea_entry_id' => $year->ea_entry_id === null ? null : (int) $year->ea_entry_id,
+                'booked_at' => $year->booked_at?->toIso8601String(),
             ])->values()->all(),
         ];
     }

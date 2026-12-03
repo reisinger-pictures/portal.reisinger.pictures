@@ -5,17 +5,17 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * F12 (#201): the Beleg der Nutzungseinlage badge carries its numbers only in a tooltip, while
- * the „reine Dokumentation" sentence above the table scrolls out of view. The
- * AfA column must therefore carry a permanently visible, compact hint in the
- * private directory. The tooltip and the sentence stay; business books AfA and
- * must not claim documentation-only effect.
+ * F12 (#201)/D-133: the AfA column carries a permanently visible, compact hint
+ * in the private directory because the explanatory sentence above the table
+ * scrolls out of view. Since D-133 the hint names the booking date (the capped
+ * business share is booked as an expense on 31 December); business assets share
+ * the same AfA column but no longer need a separate documentation label.
  *
  * Locators stay scoped to <main> and the panel's own markup (D-10). The AfA
  * label is a table header from `md` and a card term below it, so the locator
  * follows the visible one instead of depending on a fixed viewport.
  */
-test.describe('EAR AfA-Spalte — dauerhafter Dokumentationshinweis (#201)', () => {
+test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-133)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -65,7 +65,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Dokumentationshinweis (#201)', () 
         return main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
     }
 
-    test('hält den Dokumentationshinweis an der AfA-Spalte sichtbar und lässt Tooltip und Kleinsatz stehen',
+    test('hält den Hinweis auf die Ausgabe an der AfA-Spalte sichtbar und lässt Tooltip und Kleinsatz stehen',
         {tag: ['@feature:ea-afa-documentation']}, async ({page}) => {
             const headers = await login(page);
             const privateName = `E2E-AfA-Doku-${Date.now()}`;
@@ -77,8 +77,8 @@ test.describe('EAR AfA-Spalte — dauerhafter Dokumentationshinweis (#201)', () 
                 .filter({hasText: 'AfA 2026'}).first();
             const badge = afaColumn.getByTestId('ea-afa-documentation-badge');
             await expect(badge).toBeVisible({timeout: 20_000});
-            await expect(badge).toContainText('Nur Dokumentation');
-            await expect(badge).toHaveAttribute('title', /reine Dokumentation/);
+            await expect(badge).toContainText('Ausgabe am 31.12.');
+            await expect(badge).toHaveAttribute('title', /AfA-Ausgabe gebucht/);
 
             // Der vorhandene Tooltip und der Kleinsatz bleiben erhalten.
             const row = panel.locator('article:visible, tr:visible')
@@ -86,8 +86,8 @@ test.describe('EAR AfA-Spalte — dauerhafter Dokumentationshinweis (#201)', () 
             await expect(row).toBeVisible({timeout: 20_000});
             await expect(row.getByTestId('ea-asset-status-badge'))
                 .toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Beleg der Nutzungseinlage/);
-            await expect(panel.getByText(/er ist reine Dokumentation und verändert den Gewinn nicht/))
-                .toBeVisible();
+            await expect(panel.getByText(/Nutzungseinlagen werden linear abgeschrieben/))
+                .toContainText('AfA-Ausgabe');
 
             // Gebuchte betriebliche AfA ist gewinnwirksam: dort steht der Hinweis nicht.
             await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();

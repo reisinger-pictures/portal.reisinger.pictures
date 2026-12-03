@@ -136,7 +136,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit').click();
             const dialog = main.getByTestId('ea-nutzungseinlage-beleg-dialog');
             await expect(dialog).toBeVisible();
-            await expect(dialog.getByRole('heading', {name: 'Beleg der Nutzungseinlage erzeugen'})).toBeVisible();
+            await expect(dialog.getByRole('heading', {name: 'AfA buchen'})).toBeVisible();
 
             // Ohne AfA-Zeile im Jahr bleibt es beim sachlichen Hinweis: kein
             // Badge, keine Handlungsaufforderung (Akzeptanz #245/#217).
@@ -146,7 +146,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
 
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             await expect(panel).not.toHaveText(/erzeugt das System automatisch/);
-            await expect(panel).toHaveText(/Beleg der Nutzungseinlage erzeugen/);
+            await expect(panel).toHaveText(/AfA buchen/);
         });
 
     test('deaktiviert „Jahr übernehmen" im leeren Verzeichnis und aktiviert es mit Gütern (#246)',

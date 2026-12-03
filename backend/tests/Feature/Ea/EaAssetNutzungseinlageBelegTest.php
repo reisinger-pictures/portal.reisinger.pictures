@@ -11,15 +11,16 @@ use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Support\BrandRegistry;
 
-/** D-85: privater Beleg der Nutzungseinlage dokumentiert die fiktive AfA ohne Buchung. */
+/** D-133: der Beleg der Nutzungseinlage bleibt bestehen und zusätzlich wird eine AfA-Ausgabe gebucht. */
 class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
 {
-    public function test_a_private_nutzungseinlage_beleg_creates_no_journal_entry_and_is_idempotent(): void
+    public function test_a_private_nutzungseinlage_keeps_its_beleg_and_books_the_capped_share_idempotently(): void
     {
         $token = $this->tokenFor();
         $asset = $this->asset('Privates Gut', 25);
         // 240000 ct / 3 = 80000 ct im ersten Jahr (Januar, keine Halbjahresregel).
         $expected = 80000;
+        $belegCents = Share::apply($expected, 25);
 
         $first = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$asset->id.'/book-depreciation',
@@ -27,22 +28,34 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         );
         $first->assertCreated();
         $first->assertJsonPath('already_created', false);
+        $first->assertJsonPath('already_booked', false);
         $first->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_no', 'NE-2026-001');
         $first->assertJsonPath('nutzungseinlage_beleg.theoretical_depreciation_cents', $expected);
         $first->assertJsonPath('nutzungseinlage_beleg.usage_percent', 25);
-        $first->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', Share::apply($expected, 25));
+        $first->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', $belegCents);
         $this->assertNotNull($first->json('nutzungseinlage_beleg.nutzungseinlage_beleg_created_at'));
+        // D-133: Betrag ist der gekappte Betriebsanteil, nicht business_use_cents (60000 ct).
+        $first->assertJsonPath('entry.amount_cents', $belegCents);
+        $first->assertJsonPath('entry.business_amount_cents', $belegCents);
+        $first->assertJsonPath('entry.receipt_no', 'NE-2026-001');
+        $entryId = (int) $first->json('entry.id');
 
-        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
-        $this->assertSame(0, EaAssetYear::forCurrentBrand()->whereNotNull('ea_entry_id')->count());
-        $this->assertSame(0, EaAssetYear::forCurrentBrand()->where('status', 'booked')->count());
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertSame(1, EaAssetYear::forCurrentBrand()->whereNotNull('ea_entry_id')->count());
+        $this->assertSame(1, EaAssetYear::forCurrentBrand()->where('status', 'booked')->count());
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'nutzungseinlage_beleg_created', 'subject_id' => $asset->id]);
+        $bookingAudit = EaAuditLog::where('action', 'booked_depreciation')
+            ->where('subject_id', $asset->id)->firstOrFail();
+        $this->assertSame(2026, $bookingAudit->payload['year']);
+        $this->assertSame($entryId, $bookingAudit->payload['entry_id']);
+        $this->assertSame('NE-2026-001', $bookingAudit->payload['nutzungseinlage_beleg_no']);
 
         $plan = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets/'.$asset->id.'/plan');
         $plan->assertOk();
         $plan->assertJsonPath('asset.years.0.nutzungseinlage_beleg_no', 'NE-2026-001');
-        $plan->assertJsonPath('asset.years.0.nutzungseinlage_beleg_cents', Share::apply($expected, 25));
-        $this->assertArrayNotHasKey('entry', $first->json());
+        $plan->assertJsonPath('asset.years.0.nutzungseinlage_beleg_cents', $belegCents);
+        $plan->assertJsonPath('asset.years.0.ea_entry_id', $entryId);
+        $plan->assertJsonPath('asset.years.0.status', 'booked');
 
         $row = EaAssetYear::where('ea_asset_id', $asset->id)->where('year', 2026)->firstOrFail();
         $createdAt = $row->nutzungseinlage_beleg_created_at?->toIso8601String();
@@ -53,10 +66,13 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         );
         $second->assertOk();
         $second->assertJsonPath('already_created', true);
-        $second->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', Share::apply($expected, 25));
+        $second->assertJsonPath('already_booked', true);
+        $second->assertJsonPath('nutzungseinlage_beleg.nutzungseinlage_beleg_cents', $belegCents);
+        $second->assertJsonPath('entry.id', $entryId);
         $this->assertSame($createdAt, $row->refresh()->nutzungseinlage_beleg_created_at?->toIso8601String());
-        $this->assertSame(0, EaEntry::count());
+        $this->assertSame(1, EaEntry::count());
         $this->assertSame(1, EaAuditLog::where('action', 'nutzungseinlage_beleg_created')->count());
+        $this->assertSame(1, EaAuditLog::where('action', 'booked_depreciation')->count());
     }
 
     public function test_a_business_asset_still_creates_a_deductible_journal_entry(): void

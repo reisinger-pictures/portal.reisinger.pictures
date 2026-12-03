@@ -988,10 +988,33 @@ Bei `scope = nutzungseinlage` erzeugt das Portal den Beleg der Nutzungseinlage *
 AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaNutzungseinlageBelegService`);
 die Jahreszeile trägt `nutzungseinlage_beleg_no` (V089), `theoretical_depreciation_cents`,
 `usage_percent` (`100 - private_use_percent`), `nutzungseinlage_beleg_cents` und
-`nutzungseinlage_beleg_created_at`. `POST /assets/{id}/book-depreciation` bleibt erhalten,
-meldet bei einem automatisch erzeugten Beleg aber `already_created: true`
-und schreibt kein zweites Mal. Es entsteht keine Journalbuchung und keine
-Gewinnminderung.
+`nutzungseinlage_beleg_created_at`. Der Beleg bleibt laut
+[D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+zusätzlich bestehen; `POST /assets/{id}/book-depreciation` bucht seither auch
+für Nutzungseinlagen genau eine `EaEntry` (`direction = expense`, `kind_type =
+AfA`, `category = AfA`, `e1a_code = 9130`, `month = 12`, `day = 31`,
+`business_share = 100`, `amount_cents = business_amount_cents =
+nutzungseinlage_beleg_cents`, `receipt_no = nutzungseinlage_beleg_no`,
+deutsche `note`). Die Antwort enthält `entry`, `already_booked`,
+`nutzungseinlage_beleg` und `already_created`; ein vorhandener Beleg wird nicht
+neu geschrieben, eine vorhandene Buchung nicht verdoppelt. Bei 0 Cent
+betriebslichem Betrag antwortet der Endpunkt mit der deutschen 422 „Für dieses
+Jahr ist keine betriebliche Abschreibung vorhanden." — ohne 0-€-Buchung.
+
+Ein **Gruppenmitglied** bucht über denselben Endpunkt die eine Buchung seiner
+Gruppe und Jahr (`EaNutzungseinlageBookingService::bookGroup()`), verankert in
+`ea_asset_group_years.ea_entry_id`/`booked_at` (V091); fehlt die Gruppenjahreszeile,
+gibt es dieselbe 422. Ein gebuchtes Gruppenjahr macht die Gruppe unveränderlich
+(`EaAssetGroupService::hasBookedYear()`).
+
+Zusätzlich bucht der tägliche Befehl `ea:book-nutzungseinlagen` automatisch am
+**31.12.** (`month = 12`, `day = 31`) für alle Marken: ohne `--year` das
+abgelaufene Jahr und am 31.12. zusätzlich das laufende, mit `--year` genau das
+angegebene Nachholjahr, mit `--dry-run` nur eine Kandidatenliste. Ein
+abgeschlossener oder signierter Dezember (`EaMonthLockService::lockReason($year,
+12)`) wird mit Grund übersprungen. Der Scheduler läuft täglich um 00:20 Uhr,
+damit ein verpasster Silvester-Lauf am Folgetag nachgeholt wird; Buchungen sind
+über die Jahreszeilen idempotent.
 
 Die lineare Fortführung im privaten Verzeichnis ist nicht an die
 `useful_life_years` gebunden: die Jahresrate bleibt

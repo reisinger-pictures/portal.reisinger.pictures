@@ -211,15 +211,20 @@ acht Kennzahlen und die Zahllast:
   Buchungswirkung folgt aus dem Zielverzeichnis. Gebuchte Jahreszeilen bleiben
   byte-identisch, offene Jahre werden für das Ziel neu geplant. Eine Gruppe
   bleibt bei 50 % eine Nutzungseinlage (D-89); degressiv ist bei genau 50 %
-  weiterhin unzulässig (D-93/D-130). Die Jahresabschlussbuchung bucht
-  ausschließlich die bereits im AfA-Plan enthaltenen `business_use_cents` und
-  ist über `ea_asset_years.ea_entry_id` idempotent (P5.5).
+  weiterhin unzulässig (D-93/D-130). Die Jahresabschlussbuchung eines
+  Betriebsguts bucht die bereits im AfA-Plan enthaltenen `business_use_cents`
+  und ist über `ea_asset_years.ea_entry_id` idempotent (P5.5). Für eine
+  Nutzungseinlage bucht sie nach
+  [D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+  zusätzlich zum Beleg den gekappten Betriebsanteil
+  (`nutzungseinlage_beleg_cents`) am 31.12.; bei 0 Cent bleibt es ohne Buchung.
 
 ## Interne Belege: Bezeichner und Nummernkreise (D-131/#289)
 
 „Eigenbeleg" ist ein historischer Sammelbegriff. Der Rechenkern und die
-Schreibpfade unterscheiden drei Belege, die keine Buchung erzeugen oder nur
-ihre Zielverzeichnis-Wirkung entfalten:
+Schreibpfade unterscheiden drei Belege. Sie bleiben Dokumente; die
+Buchungswirkung entsteht in den Buchungspfaden (bei der Nutzungseinlage nach
+D-133 zusätzlich zum Beleg, beim Verzeichniswechsel aus dem Zielverzeichnis):
 
 | Beleg | Technischer Name | UI-Begriff | Kreis / Format |
 |---|---|---|---|

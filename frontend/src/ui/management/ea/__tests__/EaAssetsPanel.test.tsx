@@ -329,7 +329,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
     // F12 (#201): der Hinweis bleibt an der AfA-Spalte sichtbar, während
     // Tooltip und Kleinsatz unverändert weitergelten.
-    it('kennzeichnet die AfA-Spalte in Privat dauerhaft als reine Dokumentation (#201)', () => {
+    it('kennzeichnet die AfA-Spalte in Privat dauerhaft als Ausgabe am 31.12. (#201, D-133)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
@@ -352,9 +352,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const header = desktopTable().getByRole('columnheader', {name: /AfA 2026/});
         const badge = within(header).getByTestId('ea-afa-documentation-badge');
         expect(badge).toBeVisible();
-        expect(badge).toHaveTextContent('Nur Dokumentation');
+        expect(badge).toHaveTextContent('Ausgabe am 31.12.');
         expect(badge).toHaveAttribute('title',
-            'Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht.');
+            'Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA.');
 
         // Der Tooltip des Status-Badges bleibt unverändert.
         const status = desktopTable().getByTestId('ea-asset-status-badge');
@@ -363,15 +363,15 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             /Beleg der Nutzungseinlage EB-2026-003 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Beleg der Nutzungseinlage 0,00\s€/,
         ));
         // Der Kleinsatz über der Tabelle bleibt erhalten.
-        expect(screen.getByText(/er ist reine Dokumentation und verändert den Gewinn nicht/))
-            .toBeVisible();
+        expect(screen.getByText(/Nutzungseinlagen werden linear abgeschrieben/))
+            .toHaveTextContent(/AfA-Ausgabe/);
         // Die Karte unter md trägt denselben Hinweis an ihrem AfA-Feld.
         expect(within(assetCards().getByRole('article')).getByTestId('ea-afa-documentation-badge'))
             .toBeVisible();
     });
 
     // #101/#201: die lange Badge-Beschriftung im Tabellenkopf sprengte bei
-    // 864 px den Scroll-Container. Unter lg genügt „Doku"; die Karten behalten
+    // 864 px den Scroll-Container. Unter lg genügt „31.12."; die Karten behalten
     // den vollen Text, und der vollständige Satz bleibt im title.
     it('verdichtet den AfA-Hinweis im Kopf unter lg, nicht in den Karten (#201)', () => {
         setAssets(asset({
@@ -385,16 +385,16 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const headerBadge = within(desktopTable().getByRole('columnheader', {name: /AfA 2026/}))
             .getByTestId('ea-afa-documentation-badge');
-        expect(within(headerBadge).getByText('Doku')).toHaveClass('lg:hidden');
+        expect(within(headerBadge).getByText('31.12.')).toHaveClass('lg:hidden');
         // jsdom kennt keine Media Queries: beide Varianten liegen im textContent.
-        expect(headerBadge).toHaveTextContent('Nur Dokumentation');
-        const fullHeaderText = within(headerBadge).getByText('Nur Dokumentation');
+        expect(headerBadge).toHaveTextContent('Ausgabe am 31.12.');
+        const fullHeaderText = within(headerBadge).getByText('Ausgabe am 31.12.');
         expect(fullHeaderText).toHaveClass('hidden', 'lg:inline');
 
         const cardBadge = within(assetCards().getByRole('article'))
             .getByTestId('ea-afa-documentation-badge');
-        expect(within(cardBadge).queryByText('Doku')).not.toBeInTheDocument();
-        expect(cardBadge).toHaveTextContent('Nur Dokumentation');
+        expect(within(cardBadge).queryByText('31.12.')).not.toBeInTheDocument();
+        expect(cardBadge).toHaveTextContent('Ausgabe am 31.12.');
     });
 
     it('kennzeichnet die AfA-Spalte im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
@@ -677,6 +677,102 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(bookEaAssetDepreciation).toHaveBeenCalledWith(1, 2026);
         await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent(/EB-2026-001/));
         expect(within(panel).getByRole('status')).toHaveTextContent(/80,00/);
+    });
+
+    // D-133: der vorhandene Beleg ist die Grundlage der Buchung; die Aktion
+    // heißt jetzt „AfA buchen" und nennt die Belegnummer in der Meldung.
+    it('bucht eine Nutzungseinlage mit vorhandenem Beleg über „AfA buchen" (#302)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            id: 5,
+            name: 'NE-Buchgut',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 10,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                theoretical_depreciation_cents: 20000,
+                usage_percent: 10,
+                nutzungseinlage_beleg_no: 'NE-2026-007',
+                nutzungseinlage_beleg_cents: 2000,
+                nutzungseinlage_beleg_created_at: '2026-01-01T00:00:00Z',
+            })],
+        }));
+        vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
+            entry: {id: 11, receipt_no: 'NE-2026-007', business_amount_cents: 2000},
+            already_booked: false,
+            nutzungseinlage_beleg: {
+                year: 2026,
+                nutzungseinlage_beleg_no: 'NE-2026-007',
+                theoretical_depreciation_cents: 20000,
+                usage_percent: 10,
+                nutzungseinlage_beleg_cents: 2000,
+                nutzungseinlage_beleg_created_at: '2026-01-01T00:00:00Z',
+            },
+            already_created: true,
+        });
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+        const row = desktopTable().getByText('NE-Buchgut').closest('tr') as HTMLElement;
+
+        await user.click(within(row).getByRole('button', {name: 'AfA buchen'}));
+
+        expect(bookEaAssetDepreciation).toHaveBeenCalledWith(5, 2026);
+        await waitFor(() => expect(screen.getByRole('status'))
+            .toHaveTextContent('AfA-Ausgabe NE-Buchgut 2026 wurde mit Beleg NE-2026-007 gebucht.'));
+    });
+
+    it('bleibt bei 0 % Betriebsanteil ohne Buchung fehlerhaft (#302)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({
+            id: 6,
+            name: 'NE-Null',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 0,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                theoretical_depreciation_cents: 20000,
+                usage_percent: 0,
+                nutzungseinlage_beleg_no: 'NE-2026-009',
+                nutzungseinlage_beleg_cents: 0,
+                nutzungseinlage_beleg_created_at: '2026-01-01T00:00:00Z',
+            })],
+        }));
+        vi.mocked(bookEaAssetDepreciation).mockRejectedValueOnce(new Error('422'));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+        const row = desktopTable().getByText('NE-Null').closest('tr') as HTMLElement;
+
+        await user.click(within(row).getByRole('button', {name: 'AfA buchen'}));
+
+        await waitFor(() => expect(screen.getByRole('status'))
+            .toHaveTextContent('Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.'));
+    });
+
+    it('bietet nach einer Buchung keine AfA-Aktion mehr an (#302)', () => {
+        setAssets(asset({
+            id: 7,
+            name: 'NE-Gebucht',
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            business_share: 10,
+            years: [plan({
+                scope: 'nutzungseinlage',
+                ea_entry_id: 42,
+                status: 'booked',
+                nutzungseinlage_beleg_no: 'NE-2026-010',
+                nutzungseinlage_beleg_cents: 2000,
+                nutzungseinlage_beleg_created_at: '2026-01-01T00:00:00Z',
+            })],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+        const row = desktopTable().getByText('NE-Gebucht').closest('tr') as HTMLElement;
+
+        expect(within(row).queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
+        expect(within(row).queryByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'}))
+            .not.toBeInTheDocument();
     });
 
     // #171: der Hinweis nennt jetzt, welche Werte das Übernehmen kopiert.
