@@ -34,7 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Bewusst nicht gesperrt:
  *  - Monatsverwaltung (`close`, `reopen`, `month/create*`, `months*`),
  *  - Signatur-Erfassung (`signatures`, `signatures/sign-all`) und die
- *    signierte Fassung (`documents/{id}/signed`) — sie sind der Nachweis,
+ *    signierte Fassung (`documents/{id}/signed`, `documents/monthly-signed`) —
+ *    sie sind der Nachweis,
  *  - Berichtigungs-PDFs (`documents/corrections`) — der Weg, einen Monat zu
  *    korrigieren statt ihn zu verändern,
  *  - reine Berechnungen (`vat/calc`, `travel/calc`, `est/calc`), Einstellungen,
@@ -70,6 +71,8 @@ final class EnsureEaMonthWritable
         'api.management.ea.signatures.store',
         'api.management.ea.signatures.sign-all',
         'api.management.ea.documents.signed',
+        // #311: der Upload der signierten Monatsfassung ist der Nachweis selbst.
+        'api.management.ea.documents.monthly-signed',
         // Berichtigung ist der Weg, einen abgeschlossenen Monat zu korrigieren.
         'api.management.ea.documents.corrections',
         // Die Rechnungskorrektur prüft die Sperre selbst (EaInvoiceCorrectionService).

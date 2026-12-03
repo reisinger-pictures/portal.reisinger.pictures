@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Ea;
+
+use App\Services\Ea\EaPdfTextService;
+use Tests\TestCase;
+
+/**
+ * Issue #311: `pdftotext -layout` ist der primäre Extraktor, der reine
+ * PHP-Pfad ist der Fallback für Hosts ohne poppler. Beide Pfade werden hier
+ * ohne echte PDF-Abhängigkeit geprüft; der Stub liegt im Repository.
+ */
+class EaPdfTextServiceTest extends TestCase
+{
+    private EaPdfTextService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->service = app(EaPdfTextService::class);
+        // Auf macOS fehlt poppler; die Fallback-Tests müssen unabhängig davon
+        // immer denselben Pfad nehmen. Ein Nicht-Pfad lässt den Process Aufruf
+        // scheitern, ohne eine echte Binary-Installation zu verlangen.
+        config(['ea.pdf_text_binary' => '/nonexistent/eu-pdftotext']);
+    }
+
+    public function test_pdftotext_layout_is_the_primary_extractor_when_available(): void
+    {
+        config(['ea.pdf_text_binary' => base_path('tests/Fixtures/pdftotext-stub.php')]);
+
+        $text = $this->service->extractText("%PDF-1.4\n%%EOF");
+
+        $this->assertSame('Zeitraum: 11/2026', $this->service->normalize($text));
+    }
+
+    public function test_literal_strings_and_tj_arrays_are_unescaped_in_stream_order(): void
+    {
+        $stream = "BT [(A\\(B\\))] TJ ET\nBT [(x)-120(y)] TJ ET\nBT (C\\nD) Tj ET";
+        $compressed = gzcompress($stream);
+        $pdf = "%PDF-1.4\n1 0 obj<</Length ".strlen($compressed).">>stream\n"
+            .$compressed."\nendstream\nendobj\n%%EOF";
+
+        $text = $this->service->extractText($pdf);
+
+        $this->assertNotNull($text);
+        $this->assertSame('A(B) x y C D', $this->service->normalize($text));
+    }
+
+    public function test_unreadable_or_streamless_pdfs_are_never_a_match(): void
+    {
+        $this->assertNull($this->service->extractText(''));
+        $this->assertNull($this->service->extractText('not a pdf at all'));
+        $this->assertNull($this->service->extractText("%PDF-1.4\n%%EOF"));
+    }
+
+    public function test_normalize_keeps_single_byte_euro_text_instead_of_failing_on_utf8_validation(): void
+    {
+        // dompdf schreibt den Euro als WinAnsi-Byte 0x80; ein `u`-Modifier
+        // würde preg_split hier false liefern und alles gleich machen.
+        $this->assertSame("a\x80 b", $this->service->normalize("  a\x80 \n b  "));
+        $this->assertSame('', $this->service->normalize(null));
+    }
+}

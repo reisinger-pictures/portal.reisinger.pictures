@@ -109,6 +109,41 @@ that may be missing or repeated (for example a correction carrying the original
 invoice number), never the key to a booking and never compared against
 `receipt_no`.
 
+## Monthly signed PDF: content check, not origin check (#311)
+
+`POST /api/management/ea/documents/monthly-signed` accepts the externally
+signed **standard** monthly PDF from `GET /api/management/ea/pdf/month`. No
+hidden marker is added to the download, no unsigned template is stored, and no
+stored original bytes are compared with the upload. The server checks the CMS
+signature against the uploaded PDF's own `/ByteRange` and compares the
+extracted text with the monthly report computed at upload time.
+
+Boundaries and residual risks:
+
+- **Content check, not origin check.** A content-identical signed PDF produced
+  outside the portal is accepted by design. The check proves "these values
+  still fit the current report", not "this file was downloaded from us".
+- **No QES claim.** Signet's `isValid()` is a cryptographic check of the CMS
+  block only: no certificate chain, trust store or revocation check. A
+  self-signed certificate is sufficient for the test path.
+- **Staleness is the threat that matters.** Changing a booking or receipt after
+  the download changes the rendered text (amount, description, receipt number,
+  totals, E1/USt values) and rejects the upload with `stale_content`, even when
+  its signature is valid. Shared full-text equality avoids maintaining a
+  partial list of "important" values.
+- **`pdftotext` extraction scope.** Poppler extracts text regardless of its
+  render mode (it is routinely used for invisible OCR layers), so extra hidden
+  text makes the full-text comparison fail rather than being ignored. Text
+  drawn only as vector outlines or embedded in an image is not extracted;
+  such a PDF can pass if its extracted text matches. Both cases stay inside
+  the accepted content-not-origin boundary; the comparison is paired with the
+  CMS ByteRange check and is not an authenticity proof. The pure-PHP fallback
+  reads the dompdf text operators of the page streams for hosts without
+  poppler; both sides of one comparison always use the same extractor.
+- **Tenant isolation is unchanged.** The document row, the stored ciphertext
+  and `downloadSigned()` are brand-scoped and bound to the document ID; the
+  content check adds no cross-brand read path.
+
 ## Gates
 
 - Unit tests: `backend/tests/Unit/Support/BoundFileEncryptionTest.php`. They

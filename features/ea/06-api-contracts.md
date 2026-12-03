@@ -634,15 +634,15 @@ Endpunkts. Siehe
   extern signierte Fassung wird über `GET /ea/documents/{id}/signed/download`
   ausgeliefert.
 
-  #309: die UI prüft vor diesem POST die bereits geladene Jahresliste
-  (`GET /ea/documents?year=`) auf ein unsigniertes Dokument mit demselben
-  monatsbezogenen Dateinamen und verwendet es wieder. Es gibt dafür **keinen**
-  neuen Endpunkt und keine serverseitige Idempotenz: die Wiederverwendung ist
-  eine clientseitige Entscheidung aus vorhandenen, brand-scoped Daten, und
-  wiederholte Klicks teilen einen laufenden Erzeugungsvorgang. Der Upload
-  bleibt der unveränderte `POST /ea/documents/{id}/signed`-Pfad mit derselben
-  dreistufigen Prüfung; die reguläre `GET /ea/pdf/month`-Antwort bleibt
-  nebenwirkungsfrei.
+  **Superseded für `kind = "monthly"` (#311):** die UI prüfte vor diesem POST
+  die bereits geladene Jahresliste (`GET /ea/documents?year=`) auf ein
+  unsigniertes Dokument mit demselben monatsbezogenen Dateinamen und
+  verwendete es wieder; der Upload lief über `POST /ea/documents/{id}/signed`
+  mit Byte-Präfix und `%EURDOC:`-Marker. Für den Monatsbericht ist dieser Weg
+  ersetzt durch `POST /ea/documents/monthly-signed` (siehe unten): der Download
+  kommt aus dem nebenwirkungsfreien `GET /ea/pdf/month`, es gibt keinen Marker
+  und keine Wiederverwendung. Für alle anderen `kind`-Werte bleibt der
+  beschriebene Marker-/Upload-Weg unverändert.
 
   `berichtigung` (#268) erzeugt ein PDF ausschließlich aus den brand-scoped
   Audit-Zeilen mit `subject_type = ea_entry`, `action ∈ {created, updated,
@@ -741,6 +741,40 @@ Endpunkts. Siehe
   gelesene `/ByteRange` der Signatur (`coversWholeDocument`, `byteRangeSound`,
   `coverageEnd`), kein Texttreffer in der Datei
   ([Issue #278](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/278)).
+
+- `POST /ea/documents/monthly-signed` (#311) — eigenständiger Upload des extern
+  signierten **Standard-Monatsberichts**. Multipart-Felder: `year` (buchbares
+  Jahr), `month` (1–12), `file` (PDF, maximal 10 MiB). Der Client lädt die
+  PDF vorher über `GET /ea/pdf/month?year=&month=`; es gibt keinen Marker und
+  keinen vorher angelegten Dokumenteintrag. Prüfreihenfolge: bereits signierter
+  Monat → `409` mit `reason: already_signed`; unvollständige Beleglage →
+  dieselbe deutsche 422 wie der PDF-Endpunkt mit `reason: missing_receipts`;
+  ungültige Datei → `reason: invalid_file`; unlesbares PDF oder Textabweichung
+  → `reason: stale_content` mit deutscher Meldung und dem Hinweis, den
+  Monatsbericht neu zu erzeugen und zu signieren; ungültige CMS-Signatur →
+  `reason: invalid_signature`. `error` und `action` sind je Fall deutsch.
+  Der Inhaltsvergleich nutzt `pdftotext -layout` (primär; im Deployment-Image,
+  in CI und im E2E-Image vorhanden) mit einem reinen-PHP-Fallback für Hosts
+  ohne poppler. Verglichen wird die normalisierte **Volltextgleichheit** mit
+  dem jetzt aus `EaMonthlyReportService::statement()` gerenderten Bericht:
+  jede Buchungszeile, jeder Betrag, jede Belegnummer und jede Kennzahl ist
+  enthalten, ohne eine eigene Werteliste. Zwei Renderings desselben
+  Statements liefern identischen Text; CreationDate/ModDate bleiben außen vor.
+  Eine Änderung an einer im Bericht dargestellten Buchung oder an einem
+  dargestellten Beleg nach dem Download führt zur Ablehnung, auch wenn die
+  CMS-Signatur gültig ist. Nicht im Bericht dargestellte Buchungsfelder
+  (z. B. `note`, `payment_method`, `ea_project_id`, `external_id`) verändern
+  den verglichenen Text nicht. Die Signatur wird
+  über den `/ByteRange` der hochgeladenen Datei selbst geprüft, ohne gespeicherte
+  Ursprungsbytes; es gibt keine Trust-, Ketten- oder Revocation-Prüfung und
+  keine QES-Behauptung. Bei Erfolg entsteht genau eine brand-scoped
+  `EaDocument`-Zeile mit `original_name = Monatsbericht-<Jahr>-<MM>.pdf`,
+  `sha256`, `status = signed` und gefüllten `signed_*`-Feldern; die signierten
+  Bytes liegen nur einmal im verschlüsselten Pfad, den auch
+  `GET /ea/documents/{id}/signed/download` mit derselben Dokument-ID liest.
+  Audit: `signed_uploaded`. Die Endpunkte `POST /ea/documents/{id}/signed`
+  (andere Dokumentarten) und `GET /ea/documents/{id}/signed/download` bleiben
+  unverändert.
 
 ### Dokumenten-Intake und Rechnungsübernahme (D-132)
 

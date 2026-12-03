@@ -47,6 +47,8 @@ class ProtectApiMutations
         // Dokumenten selbst — Klassifikation und manuelle Rechnungsübernahme.
         'api/management/ea/documents/intake/*',
         'api/management/ea/documents/*/signed',
+        // #311: gleicher Multipart-Upload wie der Dokumentpfad, nur ohne ID.
+        'api/management/ea/documents/monthly-signed',
         'api/management/ea/entries/import',
         'api/management/settings/watermark',
         'api/management/invoices/extract-offer',

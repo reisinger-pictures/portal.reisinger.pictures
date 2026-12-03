@@ -1814,6 +1814,23 @@ export function uploadSignedEaDocument(id: number, file: File): Promise<EaDocume
 }
 
 /**
+ * #311: `POST /ea/documents/monthly-signed` — the externally signed standard
+ * monthly PDF is bound to the current report content, not to a stored marker.
+ * On 422 the parsed JSON body carries `error` and `action` on `ApiError.info`.
+ */
+export function uploadSignedMonthlyEaDocument(payload: {
+    year: number;
+    month: number;
+    file: File;
+}): Promise<EaDocumentResponse> {
+    const body = new FormData();
+    body.append('year', String(payload.year));
+    body.append('month', String(payload.month));
+    body.append('file', payload.file);
+    return apiUpload<EaDocumentResponse>('/api/management/ea/documents/monthly-signed', body);
+}
+
+/**
  * #183: re-run the analysis of an uploaded receipt. The backend keeps exactly
  * one analysis row per document, so a repeated call updates instead of adding.
  * Without new expectations the stored ones stay in effect.

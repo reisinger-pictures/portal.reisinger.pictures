@@ -4,21 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Ea;
 
-use App\Ea\Domain\MonthStatement;
 use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaAsset;
-use App\Models\EaEntry;
-use App\Models\EaHour;
-use App\Models\EaMonthlyReport;
-use App\Models\EaSignature;
-use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaAusfuellhilfeService;
 use App\Services\Ea\EaMonthCompletenessService;
+use App\Services\Ea\EaMonthlyReportService;
 use App\Services\Ea\EaPdfService;
-use App\Services\Ea\EaReceiptDirectoryService;
 use App\Services\Ea\EaYearStatementService;
-use App\Services\SettingResolver;
 use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -41,8 +34,7 @@ class EaPdfController extends Controller
     public function __construct(
         private readonly EaPdfService $pdf,
         private readonly EaMonthCompletenessService $completeness,
-        private readonly SettingResolver $settings,
-        private readonly EaReceiptDirectoryService $receiptDirectory,
+        private readonly EaMonthlyReportService $monthlyReport,
         private readonly EaYearStatementService $yearStatement,
     ) {}
 
@@ -75,36 +67,9 @@ class EaPdfController extends Controller
             ], 422);
         }
 
-        $entries = EaEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
-        $warehouse = EaWarehouseEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
-        $hours = EaHour::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
-        $report = EaMonthlyReport::forCurrentBrand()->where('year', $year)->where('month', $month)->first();
-        $signature = EaSignature::forCurrentBrand()->where('year', $year)->where('month', $month)->first();
-
-        $statement = MonthStatement::build(
-            $year,
-            $month,
-            $entries->map(static function (EaEntry $entry): array {
-                $row = $entry->toArray();
-                $row['kind'] = $entry->direction;
-
-                return $row;
-            })->all(),
-            $warehouse->toArray(),
-            $hours->toArray(),
-            [
-                'report_status' => $report?->status,
-                'closed_at' => $report?->closed_at?->toIso8601String(),
-                'signature_status' => $signature?->status,
-                'signature_provider' => $signature?->provider,
-                // D-117: dieselbe Prüfquelle wie die Monatsansicht.
-                'sv_mode' => (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg'),
-            ],
-        );
-
-        // #269: nur die PDF-Vorlage bekommt das Belegverzeichnis; der
-        // JSON-Vertrag von MonthStatement bleibt unverändert.
-        $statement['receipt_documents'] = $this->receiptDirectory->forMonth($year, $month);
+        // #311: dieselbe Statement-Quelle wie die Inhaltsprüfung des
+        // signierten Uploads — der Download darf nicht anderes enthalten.
+        $statement = $this->monthlyReport->statement($year, $month);
 
         return $this->response(
             $this->pdf->monthly($statement),

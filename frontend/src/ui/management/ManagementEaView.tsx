@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiDownload, type ApiError } from '../../api';
 import { isCalendarIsoDate } from '../../logic/eaInputGuards';
 import { formatEuro } from '../../logic/formatCurrency';
+import { saveDownloadedFile } from '../../logic/saveDownloadedFile';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
 import { usePermissions } from '../../logic/usePermissions';
@@ -393,17 +394,7 @@ export function EaMonthPdfButton({year, month}: {year: number; month: number}) {
         setFailure(null);
         try {
             const {blob, filename} = await apiDownload(eaPdfMonthUrl(year, month));
-            const objectUrl = URL.createObjectURL(blob);
-            try {
-                const link = document.createElement('a');
-                link.href = objectUrl;
-                link.download = filename ?? `Monatsbericht-${year}-${month}.pdf`;
-                document.body.append(link);
-                link.click();
-                link.remove();
-            } finally {
-                URL.revokeObjectURL(objectUrl);
-            }
+            saveDownloadedFile(blob, filename, `Monatsbericht-${year}-${month}.pdf`);
             showToast('success', t`Monatsbericht heruntergeladen.`);
         } catch (cause) {
             setFailure(monthPdfFailure(
@@ -1389,7 +1380,6 @@ export default function ManagementEaView() {
                         <EaMonthlySignatureUploadDialog
                             year={year}
                             month={month}
-                            documents={documents.data?.documents ?? []}
                             onClose={() => setIsMonthlySignatureDialogOpen(false)}
                             onRevalidated={reloadAll}
                         />

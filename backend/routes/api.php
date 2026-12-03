@@ -402,6 +402,10 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // Berichtigungs-PDFs: unsigned erzeugen, extern signieren, mit Inhaltsbindung
     // wieder einliefern. Content-Identity, keine QES (kein CMS/PAdES, kein pdfsig).
     Route::post('/management/ea/documents/corrections', [EaDocumentController::class, 'createCorrection'])->name('api.management.ea.documents.corrections');
+    // #311: der Standard-Monatsbericht wird ohne Marker extern signiert und direkt
+    // gegen den aktuellen Berichtsinhalt geprüft. Die Literal-Route steht vor
+    // `/{id}/signed`, damit `monthly-signed` nicht als ID gelesen wird.
+    Route::post('/management/ea/documents/monthly-signed', [EaDocumentController::class, 'storeSignedMonthly'])->name('api.management.ea.documents.monthly-signed');
     Route::post('/management/ea/documents/{id}/signed', [EaDocumentController::class, 'storeSigned'])->name('api.management.ea.documents.signed');
     Route::get('/management/ea/documents/{id}/signed/download', [EaDocumentController::class, 'downloadSigned'])->name('api.management.ea.documents.signed.download');
     Route::get('/management/ea/documents/{id}/download', [EaDocumentController::class, 'download'])->name('api.management.ea.documents.download');

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Ea;
 
-use App\Ea\Domain\MonthStatement;
 use App\Ea\Reference\EaYear;
 use App\Exceptions\DocumentContextMismatchException;
 use App\Http\Controllers\Controller;
@@ -12,21 +11,17 @@ use App\Models\EaAsset;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
-use App\Models\EaHour;
-use App\Models\EaMonthlyReport;
-use App\Models\EaSignature;
-use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaCorrectionAuditService;
 use App\Services\Ea\EaDocumentOcrService;
 use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaMonthLockService;
+use App\Services\Ea\EaMonthlyReportService;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaPdfService;
 use App\Services\Ea\EaPdfSignatureService;
-use App\Services\Ea\EaReceiptDirectoryService;
+use App\Services\Ea\EaPdfTextService;
 use App\Services\Ea\EaYearStatementService;
-use App\Services\SettingResolver;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
 use Closure;
@@ -34,6 +29,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -56,6 +53,13 @@ use Throwable;
  * vorhandene CMS-/PAdES-Signatur über diese Bytes (D-84, PHP-Bibliothek). Das
  * ist weiterhin keine qualifizierte elektronische Signatur: keine Trust-,
  * Ketten- oder Revocation-Prüfung und kein `pdfsig` im Deployment-Image.
+ *
+ * Issue #311: der monatliche Regelfall läuft über `storeSignedMonthly()` ohne
+ * Marker und ohne gespeicherten unsigned Beleg. Dort bindet der Vergleich des
+ * extrahierten Textes die hochgeladene PDF an den aktuellen Monatsbericht;
+ * eine inhaltlich identische, extern signierte PDF ist zulässig (kein
+ * Ursprungsnachweis). Der alte Dokumentpfad bleibt für alle anderen
+ * Dokumentarten unverändert.
  */
 class EaDocumentController extends Controller
 {
@@ -87,11 +91,11 @@ class EaDocumentController extends Controller
         private readonly EaDocumentPositionService $positions,
         private readonly EaMonthCompletenessService $completeness,
         private readonly EaDocumentOcrService $documentOcr,
-        private readonly EaReceiptDirectoryService $receiptDirectory,
         private readonly EaYearStatementService $yearStatement,
+        private readonly EaMonthlyReportService $monthlyReport,
+        private readonly EaPdfTextService $pdfText,
         private readonly EaCorrectionAuditService $correctionAudit = new EaCorrectionAuditService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
-        private readonly SettingResolver $settings = new SettingResolver,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -582,6 +586,122 @@ class EaDocumentController extends Controller
         return response()->json(['document' => $this->serialize($document, [])]);
     }
 
+    /**
+     * Issue #311: eigenständiger Upload des extern signierten **standard**
+     * Monatsberichts (`GET /ea/pdf/month`). Es gibt keinen Marker und keinen
+     * gespeicherten unsigned Beleg: geprüft werden die CMS-Signatur über den
+     * ByteRange der hochgeladenen Datei und der Textvergleich mit dem jetzt
+     * berechneten Monatsbericht. Geänderte Buchungen oder Belege führen zur
+     * deutschen Ablehnung. Erst bei Erfolg entsteht die Dokumentzeile.
+     */
+    public function storeSignedMonthly(Request $request): JsonResponse
+    {
+        try {
+            $data = Validator::make($request->all(), [
+                'year' => ['required', 'integer', function (string $attribute, mixed $value, Closure $fail): void {
+                    try {
+                        EaYear::assertBookable((int) $value);
+                    } catch (InvalidArgumentException $exception) {
+                        $fail($exception->getMessage());
+                    }
+                }],
+                'month' => 'required|integer|min:1|max:12',
+            ], [
+                'year.required' => 'Das Buchungsjahr ist erforderlich.',
+                'year.integer' => 'Das Buchungsjahr muss eine ganze Zahl sein.',
+                'month.required' => 'Der Monat ist erforderlich.',
+                'month.integer' => 'Der Monat muss eine ganze Zahl sein.',
+                'month.min' => 'Der Monat muss zwischen 1 und 12 liegen.',
+                'month.max' => 'Der Monat muss zwischen 1 und 12 liegen.',
+            ])->validate();
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => 'Die Angaben für den Monatsbericht sind ungültig.',
+                'errors' => $exception->errors(),
+                'reason' => 'invalid_request',
+            ], 422);
+        }
+
+        $year = (int) $data['year'];
+        $month = (int) $data['month'];
+
+        // D-124: die signierte Fassung ist unveränderlich, unabhängig davon,
+        // ob sie über den alten Dokumentpfad oder diesen Endpunkt entstand.
+        if ($this->monthLock->signedMonthlyPdf($year, $month) !== null) {
+            return $this->rejection(
+                'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.',
+                'Eine weitere Signatur entsteht ausschließlich über eine Berichtigung mit eigener PDF.',
+                'already_signed',
+                409,
+            );
+        }
+
+        $incomplete = $this->incompleteMonthRejection($year, $month);
+        if ($incomplete !== null) {
+            return $incomplete;
+        }
+
+        $file = $request->file('file');
+
+        if (! $file instanceof UploadedFile || ! $file->isValid()
+            || $file->getMimeType() !== 'application/pdf'
+            || $file->getSize() > self::SIGNED_MAX_KILOBYTES * 1024) {
+            return $this->rejection(
+                'Bitte laden Sie eine gültige PDF-Datei mit maximal 10 MB hoch.',
+                'Prüfen Sie Dateityp und Dateigröße und wählen Sie die extern signierte Monats-PDF erneut aus.',
+                'invalid_file',
+            );
+        }
+
+        $uploadedBytes = $file->getContent();
+
+        if (! $this->pdfText->matchesCurrentReport($uploadedBytes, $year, $month)) {
+            // Ein unlesbares PDF und eine abweichende Fassung teilen sich den
+            // Grund: der Client soll in beiden Fällen die aktuelle Fassung
+            // erzeugen und erneut signieren.
+            return $this->rejection(
+                sprintf('Die hochgeladene PDF entspricht nicht dem aktuellen Monatsbericht für %02d/%d.', $month, $year),
+                'Erzeugen Sie den Monatsbericht neu, signieren Sie die aktuelle Fassung und laden Sie sie erneut hoch.',
+                'stale_content',
+            );
+        }
+
+        if (! $this->signatures->verifyStandalone($uploadedBytes)) {
+            return $this->rejection(
+                'Die hochgeladene PDF-Datei enthält keine gültige Signatur über ihren eigenen Inhalt.',
+                'Signieren Sie den aktuellen Monatsbericht extern und laden Sie das signierte Ergebnis erneut hoch. Es wird keine qualifizierte elektronische Signatur geprüft.',
+                'invalid_signature',
+            );
+        }
+
+        $signedSha256 = hash('sha256', $uploadedBytes);
+        $brand = BrandRegistry::currentId();
+        $document = $this->storeDocument([
+            'year' => $year,
+            'month' => $month,
+            'original_name' => sprintf('Monatsbericht-%d-%02d.pdf', $year, $month),
+            'mime_type' => 'application/pdf',
+            'sha256' => $signedSha256,
+            'status' => 'signed',
+        ], $uploadedBytes, $brand, 'pdf');
+
+        // Die signierten Bytes liegen nur einmal: derselbe verschlüsselte Pfad
+        // dient als Ursprung und als signierte Fassung. `downloadSigned()`
+        // entschlüsselt mit Brand und Dokument-ID und liefert genau diese
+        // Bytes aus — der Kontext bleibt der gleiche wie beim Schreiben.
+        $document->update([
+            'signed_storage_path' => $document->storage_path,
+            'signed_sha256' => $signedSha256,
+            'signed_mime_type' => 'application/pdf',
+            'signed_size_bytes' => strlen($uploadedBytes),
+            'signed_at' => now(),
+        ]);
+
+        $this->audit('signed_uploaded', $document);
+
+        return response()->json(['document' => $this->serialize($document, [])]);
+    }
+
     /** Signierte Fassung brand-scoped ausliefern (Content-Identity, keine QES). */
     public function downloadSigned(int $id): StreamedResponse
     {
@@ -758,40 +878,15 @@ class EaDocumentController extends Controller
         };
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * #311: das Statement kommt aus derselben Quelle wie der Download und die
+     * Inhaltsprüfung; die alte Methode bleibt als dünne Delegation erhalten.
+     *
+     * @return array<string, mixed>
+     */
     private function monthStatement(int $year, int $month): array
     {
-        $entries = EaEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
-        $warehouse = EaWarehouseEntry::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
-        $hours = EaHour::forCurrentBrand()->where('year', $year)->where('month', $month)->get();
-        $report = EaMonthlyReport::forCurrentBrand()->where('year', $year)->where('month', $month)->first();
-        $signature = EaSignature::forCurrentBrand()->where('year', $year)->where('month', $month)->first();
-
-        $statement = MonthStatement::build(
-            $year,
-            $month,
-            $entries->map(static function (EaEntry $entry): array {
-                $row = $entry->toArray();
-                $row['kind'] = $entry->direction;
-
-                return $row;
-            })->all(),
-            $warehouse->toArray(),
-            $hours->toArray(),
-            [
-                'report_status' => $report?->status,
-                'closed_at' => $report?->closed_at?->toIso8601String(),
-                'signature_status' => $signature?->status,
-                'signature_provider' => $signature?->provider,
-                // D-117: dieselbe Prüfquelle wie die Monatsansicht.
-                'sv_mode' => (string) ($this->settings->get('ea_sv_mode', 'gsvg') ?? 'gsvg'),
-            ],
-        );
-
-        // #269: nur die PDF-Vorlage bekommt das Belegverzeichnis.
-        $statement['receipt_documents'] = $this->receiptDirectory->forMonth($year, $month);
-
-        return $statement;
+        return $this->monthlyReport->statement($year, $month);
     }
 
     /** @return list<array<string, mixed>> */
@@ -824,6 +919,36 @@ class EaDocumentController extends Controller
             'interne_ausgabe' => sprintf('Eigenbeleg-%d-%s.pdf', $year, $mm),
             'berichtigung' => sprintf('Berichtigung-%d-%s.pdf', $year, $mm),
         };
+    }
+
+    /**
+     * #91: derselbe Vollständigkeits-Gate und dieselbe deutsche 422 wie
+     * `GET /ea/pdf/month` — nur mit einem maschinenlesbaren Grund für den
+     * Upload-Dialog.
+     */
+    private function incompleteMonthRejection(int $year, int $month): ?JsonResponse
+    {
+        $missing = $this->completeness->missingReceipts($year, $month);
+
+        if ($missing === []) {
+            return null;
+        }
+
+        $count = count($missing);
+
+        return response()->json([
+            'message' => sprintf(
+                'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Monatsbericht.',
+                $month,
+                $year,
+                $count,
+            ),
+            'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
+            'action' => 'missing_receipts',
+            'reason' => 'missing_receipts',
+            'missing_receipts' => $missing,
+            'count' => $count,
+        ], 422);
     }
 
     private function rejection(string $error, string $action, ?string $reason = null, int $status = 422): JsonResponse
