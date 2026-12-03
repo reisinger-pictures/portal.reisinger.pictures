@@ -511,16 +511,19 @@ Endpunkts. Siehe
   für die Übernachtung. Die Belegnummer der Buchung entspricht der Reise
   (EUE-077), `external_id = travel:<id>` bzw. `travel:<id>:night` macht den
   Vorgang idempotent. `DELETE` entfernt Reise, Buchungen und interne Ausgaben; der
-  Monats-Guard (D-97) gilt für beide Schreibwege. Antwort `{receipt_no, trip,
+  Monats-Guard (D-97) gilt für alle Schreibwege. Antwort `{receipt_no, trip,
   entries, documents}` beim Anlegen, `{trips, total_cents, business_cents}`
   beim Lesen. #305: `POST` akzeptiert optional `document_id` einer bereits
   hochgeladenen Belegdatei; `PUT /ea/travel/{id}/document` setzt, ersetzt oder
   entfernt die Verknüpfung nur mit ausdrücklich im Body enthaltenem
   `document_id` (`null` entfernt). Serverseitig geprüft werden Brand, Existenz,
   Jahr und Monat, MIME-Typ (`pdf|png|jpeg`) und dass der Beleg nicht bereits an
-  eine andere Reise desselben Brands gebunden ist. Antwort und Liste tragen
-  `document_id`/`document_name`; `receipt_no` bleibt die eigene Referenz der
-  Reise und wird nie aus einer OCR-Nummer vorbelegt.
+  eine andere Reise desselben Brands gebunden ist. Der Monats-Guard (D-97) gilt
+  auch für `PUT`: Zielmonat ist der der Reise, und Setzen, Ersetzen und Entfernen
+  der Verknüpfung in einem abgeschlossenen oder signierten Monat sind eine
+  deutsche 422. Antwort und Liste tragen `document_id`/`document_name`;
+  `receipt_no` bleibt die eigene Referenz der Reise und wird nie aus einer
+  OCR-Nummer vorbelegt.
   Die FR-Zeile bleibt sichtbar, zählt aber nicht doppelt.
   **SUPERSEDED durch Issue #285:** der folgende Absatz über BT/PT-Zeiten und
   den Prozent-Input beschreibt den früheren Vertrag. `business_share` wird

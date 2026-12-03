@@ -212,6 +212,10 @@ final class EnsureEaMonthWritable
                 break;
 
             case 'api.management.ea.travel.destroy':
+            case 'api.management.ea.travel.document.update':
+                // #305: das Setzen, Ersetzen und Entfernen der Belegdatei ändert
+                // die Reise; der Zielmonat kommt aus der Reise, nicht aus dem
+                // Body (dort steht nur `document_id`).
                 $trip = $this->findForCurrentBrand(EaTravelTrip::class, $request->route()?->parameter('id'));
                 if ($trip instanceof EaTravelTrip) {
                     $this->add($targets, (int) $trip->year, $trip->month);

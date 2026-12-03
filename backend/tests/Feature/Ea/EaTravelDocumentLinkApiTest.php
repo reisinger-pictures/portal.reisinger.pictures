@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Ea;
 
 use App\Models\EaDocument;
+use App\Models\EaMonthlyReport;
+use App\Models\EaSignature;
 use App\Models\EaTravelTrip;
 use App\Support\BrandRegistry;
 use Illuminate\Testing\TestResponse;
@@ -16,6 +18,8 @@ use Illuminate\Testing\TestResponse;
  */
 class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
 {
+    private const LOCKED = 'Der Monat %02d/%d ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.';
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
@@ -62,6 +66,18 @@ class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
     {
         return $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/travel', $this->payload($overrides));
+    }
+
+    private function assertLocked(TestResponse $response, int $year, int $month, string $reason): void
+    {
+        $message = sprintf(self::LOCKED, $month, $year);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('message', $message)
+            ->assertJsonPath('error', $message)
+            ->assertJsonPath('locked', $reason)
+            ->assertJsonPath('year', $year)
+            ->assertJsonPath('month', $month);
     }
 
     public function test_store_links_an_uploaded_document_only_when_explicitly_supplied(): void
@@ -277,6 +293,117 @@ class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
             'receipt_no' => 'R-REISE-LINK-REUSE',
             'document_id' => $second->id,
         ])->assertCreated();
+    }
+
+    public function test_a_closed_or_signed_month_blocks_linking_relinking_and_clearing_the_trip_document(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $linkedDocument = $this->document();
+        $freeDocument = $this->document();
+        $replacementDocument = $this->document();
+        $juneDocument = $this->document(['month' => 6]);
+
+        // Eine Reise ohne und eine mit bestehender Verknüpfung: der Guard muss
+        // beide Richtungen aus der Reise auflösen, nicht aus dem Body.
+        $unlinked = $this->store($token, ['receipt_no' => 'R-LOCK-DOC-UNLINKED'])
+            ->assertCreated()->json('trip');
+        $linked = $this->store($token, [
+            'receipt_no' => 'R-LOCK-DOC-LINKED',
+            'document_id' => $linkedDocument->id,
+        ])->assertCreated()->json('trip');
+        $signedTrip = $this->store($token, [
+            'month' => 6,
+            'receipt_no' => 'R-LOCK-DOC-SIGNED',
+        ])->assertCreated()->json('trip');
+
+        EaMonthlyReport::create([
+            'brand' => $brand,
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+        EaSignature::create([
+            'brand' => $brand,
+            'year' => 2026,
+            'month' => 6,
+            'provider' => 'TestSign',
+            'status' => 'signed',
+        ]);
+
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))->putJson(
+                "/api/management/ea/travel/{$unlinked['id']}/document",
+                ['document_id' => $freeDocument->id],
+            ),
+            2026,
+            5,
+            'closed',
+        );
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))->putJson(
+                "/api/management/ea/travel/{$linked['id']}/document",
+                ['document_id' => $replacementDocument->id],
+            ),
+            2026,
+            5,
+            'closed',
+        );
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))->putJson(
+                "/api/management/ea/travel/{$linked['id']}/document",
+                ['document_id' => null],
+            ),
+            2026,
+            5,
+            'closed',
+        );
+        $this->assertLocked(
+            $this->withHeaders($this->bearer($token))->putJson(
+                "/api/management/ea/travel/{$signedTrip['id']}/document",
+                ['document_id' => $juneDocument->id],
+            ),
+            2026,
+            6,
+            'signed',
+        );
+
+        $this->assertNull(EaTravelTrip::findOrFail($unlinked['id'])->document_id);
+        $this->assertSame($linkedDocument->id, EaTravelTrip::findOrFail($linked['id'])->document_id);
+        $this->assertNull(EaTravelTrip::findOrFail($signedTrip['id'])->document_id);
+    }
+
+    public function test_an_open_month_still_allows_linking_relinking_and_clearing_the_trip_document(): void
+    {
+        $token = $this->tokenFor();
+
+        EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'open',
+        ]);
+
+        $first = $this->document();
+        $second = $this->document();
+        $trip = $this->store($token, ['receipt_no' => 'R-LOCK-DOC-OPEN'])
+            ->assertCreated()->json('trip');
+
+        $linked = $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/travel/{$trip['id']}/document", ['document_id' => $first->id])
+            ->assertOk()->json('trip');
+        $this->assertSame($first->id, $linked['document_id']);
+
+        $replaced = $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/travel/{$trip['id']}/document", ['document_id' => $second->id])
+            ->assertOk()->json('trip');
+        $this->assertSame($second->id, $replaced['document_id']);
+
+        $cleared = $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/travel/{$trip['id']}/document", ['document_id' => null])
+            ->assertOk()->json('trip');
+        $this->assertNull($cleared['document_id']);
     }
 
     public function test_receipt_number_semantics_are_unchanged_when_a_document_is_linked(): void
