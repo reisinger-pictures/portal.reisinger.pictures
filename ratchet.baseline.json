@@ -21,7 +21,8 @@
       "value": 0
     },
     "rule-file-max-lines": {
-      "value": 121
+      "value": 122,
+      "reason": "Owner rule 2026-12-03: flaky tests must always be fixed and documented in the spec header; the one durable line this adds to the root AGENTS.md moves the rule-file ceiling from 121 to 122. The limit is now fixed so it cannot drift again. No product code is involved."
     },
     "rule-file-name": {
       "value": 0

@@ -10,6 +10,27 @@
   {
     "name": "portal",
     "rules": {
+      // 2026-12-03: the owner rule "flaky tests are always fixed" added one
+      // durable line to the root AGENTS.md. The limit becomes a deliberate
+      // constant instead of an auto baseline so it cannot silently rise again.
+      "rule-file-max-lines": {
+        "class": "a rule file drifting into a specification",
+        "incident": "LuminaRust/Agents.md reached 623 lines and open-accreditation 380: architecture, stack and release runbook in the file every session loads",
+        "unit": "lines in the longest rule file",
+        "direction": "ceiling",
+        "baseline": "fixed",
+        "tier": "fast",
+        "count": {
+          "file_metrics": {
+            "files": ["**/AGENTS.md"],
+            "metric": "line_count",
+            "respect_gitignore": true,
+            "exclude": []
+          }
+        },
+        "description": "the largest `AGENTS.md` in the tree, measured in lines; the paydown is a module-local `AGENTS.md` next to the code it describes",
+        "aggregate": "max"
+      },
       "open-security-findings": {
         "class": "a security finding that is still open",
         "incident": "SEC-01: org admins reassign foreign users — closed in 488a17f and 5e4c615 (verify round 3 APPROVED)",

@@ -53,6 +53,7 @@
 - For test fixes, document the intended contract first, then fix/write backend tests, frontend unit tests, and E2E tests in that order where applicable.
 - Stop after three unsuccessful attempts to fix a failing test. Return the evidence and root-cause analysis instead of continuing a retry loop.
 - Keep E2E locators scoped to semantic landmarks such as `<main>`. If a dialog is outside the scoped landmark, fix the rendered structure; do not weaken the scope. See [owner decision D-10](features/owner-decisions.md#d-10-main-scoped-e2e-dialogs).
+- Flaky Tests sind immer zu beheben und werden nie als akzeptiertes Risiko übernommen. Ein Flake wird im Spec-Header mit Datei, Testname und Ursache dokumentiert; nach drei erfolglosen Fixversuchen folgt die Root-Cause-Analyse statt eines weiteren Retry-Loops. Eine durch eine Regeländerung nötige Ratchet-Anhebung erfolgt bewusst mit `ratchet baseline raise --reason` und wird im Commit begründet.
 
 ## 8. Module instructions
 
