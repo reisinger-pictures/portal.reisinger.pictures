@@ -1318,8 +1318,9 @@ export function eaNutzungseinlageBelegPdfUrl(
     return `/api/management/ea/pdf/nutzungseinlage_beleg?${query.toString()}`;
 }
 
-export function eaPdfAssetsUrl(year: number): string {
-    return `/api/management/ea/pdf/assets?year=${year}`;
+/** D-85/D-131: jedes Verzeichnis hat seinen eigenen PDF-Pflicht-Parameter. */
+export function eaPdfAssetsUrl(year: number, scope: 'business' | 'nutzungseinlage'): string {
+    return `/api/management/ea/pdf/assets?year=${year}&scope=${scope}`;
 }
 
 /** D-91: druckbare Ausfüllhilfe; kein ELSTER/FinanzOnline-Client. */

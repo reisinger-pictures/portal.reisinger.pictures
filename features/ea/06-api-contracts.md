@@ -683,6 +683,23 @@ Endpunkts. Siehe
   Für Buchungsjahre ohne eigene gepinnte Regelbasis (2027 und später) nennt
   das PDF sichtbar `Regelbasis: <Jahr>`; ein leeres PDF sagt zusätzlich
   `Keine Buchungen im Zeitraum.` ([Issue #273](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/273)).
+- `GET /ea/pdf/assets?year=&scope=business|nutzungseinlage` — zwei getrennte
+  Verzeichnisse als `inline`-PDF, je genau ein Tab-Link im Cockpit ([Issue #301](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/301)).
+  `scope` ist **Pflicht**; ein fehlender oder unbekannter Wert antwortet mit
+  deutscher 422 `application/json`, unabhängig vom `Accept`-Header (UI und
+  Backend werden gemeinsam deployt, es gibt keinen stillen Default). Jedes Gut
+  erscheint genau in dem Verzeichnis, das `EaAsset::resolvedScope()` ergibt:
+  bei genau 50 % entscheidet der gespeicherte Scope (D-131), Altzeilen ohne
+  Scope werden aus dem effektiven Anteil abgeleitet; die Marke bleibt über
+  `forCurrentBrand()` isoliert und Gruppen sind nicht Teil des Verzeichnisses.
+  Das betriebliche PDF behält Spalten und Summen unverändert
+  (`Anlagenverzeichnis-<Jahr>.pdf`). Das Nutzungseinlagen-PDF
+  (`Nutzungseinlagen-<Jahr>.pdf`) zeigt Anlagegut, Rechnungsnummer,
+  Anschaffung, Kosten, Theoretische AfA, Nutzungsanteil, Belegnummer der
+  Nutzungseinlage, Beleg-Betrag und Restbuchwert sowie Summen über Kosten,
+  Theoretische AfA, Beleg-Betrag und Restbuchwert — ohne betriebliche AfA und
+  ohne Privatanteil. Alle Beträge bleiben ganze Cent und werden erst im PDF in
+  deutscher Euro-Schreibweise ausgegeben.
 - `GET /ea/pdf/annual?year=` — Jahresübersicht als PDF (`attachment`), erzeugt
   aus demselben `EaYearStatementService` wie das Berichtigungs-PDF. Es entsteht
   **keine** Dokumentzeile und keine Signatur; der Download ist der reguläre,

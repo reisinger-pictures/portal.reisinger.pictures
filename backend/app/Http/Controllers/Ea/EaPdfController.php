@@ -29,7 +29,8 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * EAR · PDF-Ausgaben (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis).
+ * EAR · PDF-Ausgaben (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis,
+ * Nutzungseinlagen).
  *
  * Alle Abfragen laufen über die brand-scoped Scopes; ein fremder Datensatz
  * erscheint nie im PDF. Der Controller liefert ausschließlich PDF-Bytes mit
@@ -171,14 +172,23 @@ class EaPdfController extends Controller
         );
     }
 
+    /**
+     * D-85/D-131: zwei getrennte Verzeichnisse. Der Scope ist Pflicht; ein
+     * Gut erscheint genau in dem Verzeichnis, das `resolvedScope()` ergibt —
+     * auch Altzeilen ohne gespeicherten Scope und 50-%-Güter mit gespeicherter
+     * Wahl. Die Brand-Isolation bleibt vor dem Filtern wirksam.
+     */
     public function assets(Request $request): Response
     {
         $data = $this->validatePdfRequest($request, [
             'year' => ['required', 'integer', ...$this->yearRule()],
+            'scope' => 'required|in:business,nutzungseinlage',
         ]);
 
         $year = (int) $data['year'];
-        $assets = EaAsset::forCurrentBrand()->with('years')->orderBy('name')->get();
+        $scope = (string) $data['scope'];
+        $assets = EaAsset::forCurrentBrand()->with('years')->orderBy('name')->get()
+            ->filter(static fn (EaAsset $asset): bool => $asset->resolvedScope() === $scope);
 
         $rows = $assets->map(static function (EaAsset $asset): array {
             $row = $asset->toArray();
@@ -187,10 +197,9 @@ class EaPdfController extends Controller
             return $row;
         })->all();
 
-        return $this->response(
-            $this->pdf->assets($year, $rows),
-            'Anlagenverzeichnis-'.$year.'.pdf',
-        );
+        return $scope === 'business'
+            ? $this->response($this->pdf->assets($year, $rows), 'Anlagenverzeichnis-'.$year.'.pdf')
+            : $this->response($this->pdf->nutzungseinlagen($year, $rows), 'Nutzungseinlagen-'.$year.'.pdf');
     }
 
     public function ausfuellhilfe(Request $request, EaAusfuellhilfeService $service): Response

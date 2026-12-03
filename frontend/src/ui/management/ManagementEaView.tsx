@@ -1151,7 +1151,7 @@ export default function ManagementEaView() {
                                 <p className="opacity-70">
                                     <Trans>Betriebliche Anlagen ab 50 % Betriebsanteil; bei genau 50 % kann das Gut in beiden Verzeichnissen geführt werden. Die AfA wird je Jahr direkt gebucht; Nutzungseinlagen haben eine eigene Ansicht.</Trans>
                                 </p>
-                                <a href={eaPdfAssetsUrl(year)} className="btn btn-outline btn-sm mt-3" download>
+                                <a href={eaPdfAssetsUrl(year, 'business')} className="btn btn-outline btn-sm mt-3" download>
                                     <Trans>Anlagenverzeichnis als PDF</Trans>
                                 </a>
                             </div>
@@ -1167,13 +1167,20 @@ export default function ManagementEaView() {
                     )}
 
                     {tab === 'nutzungseinlagen' && (
-                        <EaAssetsPanel
-                            key={`nutzungseinlage-${assetDraft?.version ?? 0}`}
-                            year={year}
-                            scope="nutzungseinlage"
-                            prefill={assetDraft?.scope === 'nutzungseinlage' ? assetDraft.payload : undefined}
-                            onSwitchScope={switchAssetScope}
-                        />
+                        <>
+                            <div className="rounded-box border border-base-300 bg-base-100 p-5">
+                                <a href={eaPdfAssetsUrl(year, 'nutzungseinlage')} className="btn btn-outline btn-sm" download>
+                                    <Trans>Nutzungseinlagen als PDF</Trans>
+                                </a>
+                            </div>
+                            <EaAssetsPanel
+                                key={`nutzungseinlage-${assetDraft?.version ?? 0}`}
+                                year={year}
+                                scope="nutzungseinlage"
+                                prefill={assetDraft?.scope === 'nutzungseinlage' ? assetDraft.payload : undefined}
+                                onSwitchScope={switchAssetScope}
+                            />
+                        </>
                     )}
 
                     {tab === 'monat' && (

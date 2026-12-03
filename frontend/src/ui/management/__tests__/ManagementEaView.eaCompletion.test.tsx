@@ -507,13 +507,20 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(saveEaSettings).not.toHaveBeenCalled();
     });
 
-    it('links the asset list PDF and passes month E1A/E1B rows to the tax panel', async () => {
+    it('links one PDF per directory with its own scope and passes month E1A/E1B rows to the tax panel', async () => {
         mockHooks();
         renderView();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Anlagenverzeichnis'}));
         expect(screen.getByRole('link', {name: 'Anlagenverzeichnis als PDF'}))
-            .toHaveAttribute('href', '/api/management/ea/pdf/assets?year=2026');
+            .toHaveAttribute('href', '/api/management/ea/pdf/assets?year=2026&scope=business');
+        expect(screen.getAllByRole('link', {name: /als PDF/})).toHaveLength(1);
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Nutzungseinlagen'}));
+        expect(screen.getByRole('link', {name: 'Nutzungseinlagen als PDF'}))
+            .toHaveAttribute('href', '/api/management/ea/pdf/assets?year=2026&scope=nutzungseinlage');
+        expect(screen.getAllByRole('link', {name: /als PDF/})).toHaveLength(1);
+        expect(screen.queryByRole('link', {name: 'Anlagenverzeichnis als PDF'})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('tab', {name: 'Steuer'}));
         expect(screen.getByRole('heading', {name: 'E1A/E1B je Kennzahl'})).toBeVisible();

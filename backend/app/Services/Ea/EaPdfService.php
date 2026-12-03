@@ -11,7 +11,8 @@ use App\Ea\Support\EaReceiptNumberGuard;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
- * EAR · PDF-Erzeugung (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis).
+ * EAR · PDF-Erzeugung (Monatsbericht, Jahresbericht, Interne Ausgabe, Anlagenverzeichnis,
+ * Nutzungseinlagen).
  *
  * Die Daten liegen bereits als ganze Cent vor; die Umrechnung in eine
  * Euro-Anzeige passiert ausschließlich hier an der Lesegrenze. Der Dienst
@@ -351,6 +352,85 @@ final class EaPdfService
                 .'<tr><td>Privatanteil</td><td>'.$this->euro($private).'</td></tr>'
                 .'<tr><td>Restbuchwert</td><td>'.$this->euro($residual).'</td></tr>',
             ])
+        );
+
+        return $this->render($html);
+    }
+
+    /**
+     * D-85/D-131: das eigene Verzeichnis der Nutzungseinlagen. Die Werte
+     * kommen aus dem Jahresplan: die theoretische AfA ist fiktiv, der Beleg
+     * der Nutzungseinlage hat einen eigenen Betrag. Bewusst fehlen die
+     * Spalten „AfA betrieblich" und „Privatanteil" — im privaten Verzeichnis
+     * entstehen diese Werte nicht.
+     *
+     * @param  list<array<string, mixed>>  $assets
+     */
+    public function nutzungseinlagen(int $year, array $assets): string
+    {
+        $rows = '';
+        $cost = 0;
+        $theoretical = 0;
+        $receipt = 0;
+        $residual = 0;
+
+        foreach ($assets as $asset) {
+            if (! is_array($asset)) {
+                continue;
+            }
+
+            $plan = [];
+
+            foreach (is_array($asset['years'] ?? null) ? $asset['years'] : [] as $row) {
+                if (is_array($row) && (int) ($row['year'] ?? 0) === $year) {
+                    $plan = $row;
+
+                    break;
+                }
+            }
+
+            $costCents = (int) ($asset['cost_cents'] ?? 0);
+            $theoreticalCents = (int) ($plan['theoretical_depreciation_cents'] ?? 0);
+            $usagePercent = (int) ($plan['usage_percent'] ?? 0);
+            $receiptNo = (string) ($plan['nutzungseinlage_beleg_no'] ?? '');
+            $receiptCents = (int) ($plan['nutzungseinlage_beleg_cents'] ?? 0);
+            $rest = (int) ($plan['book_value_cents'] ?? 0);
+
+            $cost += $costCents;
+            $theoretical += $theoreticalCents;
+            $receipt += $receiptCents;
+            $residual += $rest;
+
+            $rows .= '<tr>'
+                .'<td>'.$this->text($asset['name'] ?? '').'</td>'
+                .'<td>'.$this->text($this->supplierInvoiceNumber($asset)).'</td>'
+                .'<td>'.$this->text($asset['purchase_date'] ?? '').'</td>'
+                .'<td>'.$this->euro($costCents).'</td>'
+                .'<td>'.$this->euro($theoreticalCents).'</td>'
+                .'<td>'.$this->text($usagePercent).' %</td>'
+                .'<td>'.$this->text($receiptNo).'</td>'
+                .'<td>'.$this->euro($receiptCents).'</td>'
+                .'<td>'.$this->euro($rest).'</td>'
+                .'</tr>';
+        }
+
+        $rows .= '<tr><td>Summe</td><td></td><td></td>'
+            .'<td>'.$this->euro($cost).'</td>'
+            .'<td>'.$this->euro($theoretical).'</td>'
+            .'<td></td><td></td>'
+            .'<td>'.$this->euro($receipt).'</td>'
+            .'<td>'.$this->euro($residual).'</td></tr>';
+
+        $html = $this->document('Nutzungseinlagen '.$year,
+            '<h1>Nutzungseinlagen</h1>'
+            .'<p>Jahr: '.$this->text($year).'</p>'
+            .$this->table(
+                [
+                    'Anlagegut', 'Rechnungsnummer', 'Anschaffung', 'Kosten', 'Theoretische AfA',
+                    'Nutzungsanteil', 'Beleg der Nutzungseinlage (Nummer)', 'Beleg-Betrag', 'Restbuchwert',
+                ],
+                $rows,
+            )
         );
 
         return $this->render($html);

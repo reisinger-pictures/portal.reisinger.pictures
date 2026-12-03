@@ -116,7 +116,7 @@ describe('apiDownload', () => {
             headers: { 'Content-Type': 'image/png' },
         })));
 
-        await expect(apiDownload('/api/management/ea/pdf/assets?year=2025'))
+        await expect(apiDownload('/api/management/ea/pdf/assets?year=2025&scope=business'))
             .rejects.toThrow('kein PDF');
     });
 

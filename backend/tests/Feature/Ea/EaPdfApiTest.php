@@ -218,41 +218,215 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringContainsString('42,73', $text);
     }
 
-    public function test_assets_pdf_contains_own_asset_and_no_foreign_asset(): void
+    public function test_assets_pdf_contains_own_business_asset_and_no_private_or_foreign_asset(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
 
-        $own = EaAsset::create([
-            'brand' => $brand, 'name' => 'OWN_ASSET_XYZ', 'invoice_no' => 'RE-1',
-            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 100000,
-            'useful_life_years' => 3, 'business_share' => 100, 'method' => 'linear',
+        $this->assetWithPlan($brand, [
+            'name' => 'OWN_ASSET_XYZ', 'invoice_no' => 'RE-1', 'scope' => 'business', 'business_share' => 70,
+        ], [
+            'business_use_cents' => 20000, 'private_use_cents' => 3000, 'book_value_cents' => 80000,
         ]);
-        EaAssetYear::create([
-            'brand' => $brand, 'ea_asset_id' => $own->id, 'year' => 2026, 'method' => 'linear',
-            'depreciation_cents' => 20000, 'book_value_cents' => 80000,
-            'private_use_percent' => 0, 'private_use_cents' => 0, 'business_use_cents' => 20000,
+        $private = $this->assetWithPlan($brand, [
+            'name' => 'PRIVATE_ASSET_XYZ', 'invoice_no' => 'RE-2', 'scope' => 'nutzungseinlage', 'business_share' => 30,
+        ], [
+            'theoretical_depreciation_cents' => 12345, 'usage_percent' => 30,
+            'nutzungseinlage_beleg_no' => 'NE-2026-001', 'nutzungseinlage_beleg_cents' => 4321,
+            'book_value_cents' => 50000,
         ]);
-        $foreign = EaAsset::create([
-            'brand' => self::OTHER_BRAND, 'name' => 'FOREIGN_ASSET_XYZ', 'invoice_no' => 'RE-2',
-            'supplier' => 'Lieferant', 'purchase_date' => '2026-01-15', 'cost_cents' => 500000,
-            'useful_life_years' => 3, 'business_share' => 100, 'method' => 'linear',
-        ]);
-        EaAssetYear::create([
-            'brand' => self::OTHER_BRAND, 'ea_asset_id' => $foreign->id, 'year' => 2026, 'method' => 'linear',
-            'depreciation_cents' => 100000, 'book_value_cents' => 400000,
-            'private_use_percent' => 0, 'private_use_cents' => 0, 'business_use_cents' => 100000,
+        $this->assertSame('nutzungseinlage', $private->resolvedScope());
+        $this->assetWithPlan(self::OTHER_BRAND, [
+            'name' => 'FOREIGN_ASSET_XYZ', 'invoice_no' => 'RE-3', 'scope' => 'business', 'business_share' => 100,
+        ], [
+            'business_use_cents' => 100000, 'book_value_cents' => 400000,
         ]);
 
-        $response = $this->withHeaders($this->bearer($token))->get('/api/management/ea/pdf/assets?year=2026');
+        $response = $this->withHeaders($this->bearer($token))->get('/api/management/ea/pdf/assets?year=2026&scope=business');
 
         $response->assertOk();
+        $this->assertStringStartsWith(
+            'inline; filename="Anlagenverzeichnis-2026.pdf"',
+            (string) $response->headers->get('Content-Disposition'),
+        );
         $bytes = (string) $response->getContent();
         $this->assertStringStartsWith('%PDF', $bytes);
         $text = $this->pdfText($bytes);
         $this->assertStringContainsString('Anlagenverzeichnis', $text);
         $this->assertStringContainsString('OWN_ASSET_XYZ', $text);
+        $this->assertStringContainsString('Betriebliche AfA', $text);
+        $this->assertStringContainsString('Privatanteil', $text);
+        $this->assertStringContainsString('200,00', $text);
+        $this->assertStringContainsString('30,00', $text);
+        $this->assertStringContainsString('800,00', $text);
+        $this->assertStringNotContainsString('PRIVATE_ASSET_XYZ', $text);
         $this->assertStringNotContainsString('FOREIGN_ASSET_XYZ', $text);
+        $this->assertStringNotContainsString('Theoretische', $text);
+    }
+
+    /** D-85/D-131: ohne oder mit unbekanntem Scope gibt es kein Verzeichnis-PDF. */
+    public function test_assets_pdf_requires_a_known_scope(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+
+        $missing = $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2026');
+        $missing->assertUnprocessable()->assertJsonValidationErrors('scope');
+        $this->assertStringContainsString('erforderlich', (string) $missing->json('errors.scope.0'));
+
+        $unknown = $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2026&scope=privat');
+        $unknown->assertUnprocessable()->assertJsonValidationErrors('scope');
+        $this->assertStringContainsString('ungültig', (string) $unknown->json('errors.scope.0'));
+    }
+
+    /**
+     * D-85/D-131: das private Verzeichnis führt die Werte des Jahresplans und
+     * hat eigene Spalten und Summen. Eine Altzeile ohne `scope` folgt dem
+     * effektiven Anteil; ein Betriebsgut erscheint nicht in diesem PDF.
+     */
+    public function test_nutzungseinlagen_pdf_shows_only_private_assets_with_plan_columns_and_sums(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+
+        $this->assetWithPlan($brand, [
+            'name' => 'PRIVATE_ASSET_XYZ', 'invoice_no' => 'LIEF-PRIVAT',
+            'scope' => 'nutzungseinlage', 'business_share' => 30, 'cost_cents' => 123456,
+        ], [
+            'theoretical_depreciation_cents' => 12345, 'usage_percent' => 30,
+            'nutzungseinlage_beleg_no' => 'NE-2026-007', 'nutzungseinlage_beleg_cents' => 4321,
+            'book_value_cents' => 70000,
+        ]);
+        $this->assetWithPlan($brand, [
+            'name' => 'FIFTY_PRIVATE_ASSET_XYZ', 'invoice_no' => 'LIEF-FIFTY',
+            'scope' => 'nutzungseinlage', 'business_share' => 50, 'cost_cents' => 50000,
+        ], [
+            'theoretical_depreciation_cents' => 10000, 'usage_percent' => 50,
+            'nutzungseinlage_beleg_no' => 'NE-2026-008', 'nutzungseinlage_beleg_cents' => 2500,
+            'book_value_cents' => 40000,
+        ]);
+        $legacy = $this->assetWithPlan($brand, [
+            'name' => 'LEGACY_PRIVATE_ASSET_XYZ', 'invoice_no' => 'LIEF-LEGACY',
+            'business_share' => 20, 'cost_cents' => 20000,
+        ], [
+            'theoretical_depreciation_cents' => 4000, 'usage_percent' => 20,
+            'nutzungseinlage_beleg_no' => 'NE-2026-009', 'nutzungseinlage_beleg_cents' => 1000,
+            'book_value_cents' => 16000,
+        ]);
+        $this->assertNull($legacy->fresh()->scope);
+        $this->assetWithPlan($brand, [
+            'name' => 'BUSINESS_IN_PRIVATE_XYZ', 'invoice_no' => 'LIEF-BUSINESS',
+            'scope' => 'business', 'business_share' => 100,
+        ]);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->get('/api/management/ea/pdf/assets?year=2026&scope=nutzungseinlage');
+
+        $response->assertOk();
+        $this->assertStringStartsWith(
+            'inline; filename="Nutzungseinlagen-2026.pdf"',
+            (string) $response->headers->get('Content-Disposition'),
+        );
+        $bytes = (string) $response->getContent();
+        $this->assertStringStartsWith('%PDF', $bytes);
+        $text = $this->pdfText($bytes);
+        $this->assertStringContainsString('Nutzungseinlagen', $text);
+        $this->assertStringContainsString('PRIVATE_ASSET_XYZ', $text);
+        $this->assertStringContainsString('FIFTY_PRIVATE_ASSET_XYZ', $text);
+        $this->assertStringContainsString('LEGACY_PRIVATE_ASSET_XYZ', $text);
+        $this->assertStringContainsString('LIEF-PRIVAT', $text);
+        $this->assertStringContainsString('Theoretische', $text);
+        $this->assertStringContainsString('Nutzungsanteil', $text);
+        // Die schmale Spalte bricht „Beleg-Betrag" im PDF in zwei Zeilen um.
+        $this->assertStringContainsString('Beleg-', $text);
+        $this->assertStringContainsString('Betrag', $text);
+        $this->assertStringContainsString('Restbuchwert', $text);
+        $this->assertStringContainsString('NE-2026-007', $text);
+        $this->assertStringContainsString('30 %', $text);
+        $this->assertStringContainsString('50 %', $text);
+        $this->assertStringContainsString('20 %', $text);
+        // Summen über Kosten, theoretische AfA, Beleg-Betrag und Restbuchwert.
+        $this->assertStringContainsString('1.234,56', $text);
+        $this->assertStringContainsString('1.934,56', $text);
+        $this->assertStringContainsString('123,45', $text);
+        $this->assertStringContainsString('263,45', $text);
+        $this->assertStringContainsString('43,21', $text);
+        $this->assertStringContainsString('78,21', $text);
+        $this->assertStringContainsString('700,00', $text);
+        $this->assertStringContainsString('1.260,00', $text);
+        $this->assertStringNotContainsString('BUSINESS_IN_PRIVATE_XYZ', $text);
+        $this->assertStringNotContainsString('AfA betrieblich', $text);
+        $this->assertStringNotContainsString('Betriebliche AfA', $text);
+        $this->assertStringNotContainsString('Privatanteil', $text);
+    }
+
+    /** D-131: bei genau 50 % entscheidet der gespeicherte Scope — keine Doppelung. */
+    public function test_fifty_percent_assets_appear_in_exactly_one_directory_pdf(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $brand = BrandRegistry::currentId();
+
+        $this->assetWithPlan($brand, [
+            'name' => 'FIFTY_BUSINESS_XYZ', 'invoice_no' => 'LIEF-50-B',
+            'scope' => 'business', 'business_share' => 50,
+        ]);
+        $this->assetWithPlan($brand, [
+            'name' => 'FIFTY_PRIVATE_XYZ', 'invoice_no' => 'LIEF-50-P',
+            'scope' => 'nutzungseinlage', 'business_share' => 50,
+        ]);
+
+        $business = $this->pdfText((string) $this->withHeaders($headers)
+            ->get('/api/management/ea/pdf/assets?year=2026&scope=business')
+            ->assertOk()->getContent());
+        $this->assertStringContainsString('FIFTY_BUSINESS_XYZ', $business);
+        $this->assertStringNotContainsString('FIFTY_PRIVATE_XYZ', $business);
+
+        $private = $this->pdfText((string) $this->withHeaders($headers)
+            ->get('/api/management/ea/pdf/assets?year=2026&scope=nutzungseinlage')
+            ->assertOk()->getContent());
+        $this->assertStringContainsString('FIFTY_PRIVATE_XYZ', $private);
+        $this->assertStringNotContainsString('FIFTY_BUSINESS_XYZ', $private);
+    }
+
+    /** Die Marke bleibt auch bei zwei Verzeichnissen und zwei Scopes getrennt. */
+    public function test_foreign_brand_assets_are_absent_from_both_directory_pdfs(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $brand = BrandRegistry::currentId();
+
+        $this->assetWithPlan($brand, [
+            'name' => 'OWN_BUSINESS_XYZ', 'invoice_no' => 'LIEF-OWN-B', 'scope' => 'business',
+        ]);
+        $this->assetWithPlan($brand, [
+            'name' => 'OWN_PRIVATE_XYZ', 'invoice_no' => 'LIEF-OWN-P', 'scope' => 'nutzungseinlage', 'business_share' => 25,
+        ], [
+            'theoretical_depreciation_cents' => 5000, 'usage_percent' => 25,
+            'nutzungseinlage_beleg_no' => 'NE-2026-100', 'nutzungseinlage_beleg_cents' => 1250,
+        ]);
+        $this->assetWithPlan(self::OTHER_BRAND, [
+            'name' => 'FOREIGN_BUSINESS_XYZ', 'invoice_no' => 'LIEF-FOREIGN-B', 'scope' => 'business',
+        ]);
+        $this->assetWithPlan(self::OTHER_BRAND, [
+            'name' => 'FOREIGN_PRIVATE_XYZ', 'invoice_no' => 'LIEF-FOREIGN-P', 'scope' => 'nutzungseinlage', 'business_share' => 25,
+        ], [
+            'theoretical_depreciation_cents' => 9000, 'usage_percent' => 25,
+            'nutzungseinlage_beleg_no' => 'NE-2026-900', 'nutzungseinlage_beleg_cents' => 2250,
+        ]);
+
+        $business = $this->pdfText((string) $this->withHeaders($headers)
+            ->get('/api/management/ea/pdf/assets?year=2026&scope=business')
+            ->assertOk()->getContent());
+        $this->assertStringContainsString('OWN_BUSINESS_XYZ', $business);
+        $this->assertStringNotContainsString('OWN_PRIVATE_XYZ', $business);
+        $this->assertStringNotContainsString('FOREIGN_BUSINESS_XYZ', $business);
+        $this->assertStringNotContainsString('FOREIGN_PRIVATE_XYZ', $business);
+
+        $private = $this->pdfText((string) $this->withHeaders($headers)
+            ->get('/api/management/ea/pdf/assets?year=2026&scope=nutzungseinlage')
+            ->assertOk()->getContent());
+        $this->assertStringContainsString('OWN_PRIVATE_XYZ', $private);
+        $this->assertStringNotContainsString('OWN_BUSINESS_XYZ', $private);
+        $this->assertStringNotContainsString('FOREIGN_BUSINESS_XYZ', $private);
+        $this->assertStringNotContainsString('FOREIGN_PRIVATE_XYZ', $private);
     }
 
     /**
@@ -291,7 +465,7 @@ class EaPdfApiTest extends EaBookkeepingTestCase
             ]);
         }
 
-        $response = $this->withHeaders($this->bearer($token))->get('/api/management/ea/pdf/assets?year=2026');
+        $response = $this->withHeaders($this->bearer($token))->get('/api/management/ea/pdf/assets?year=2026&scope=business');
         $response->assertOk();
         $text = $this->pdfText((string) $response->getContent());
 
@@ -392,12 +566,48 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         $this->assertStringStartsWith('inline; filename="Eigenbeleg-2026-01.pdf"', (string) $interne_ausgabe->headers->get('Content-Disposition'));
 
         foreach ([
-            '/api/management/ea/pdf/assets?year=2026',
+            '/api/management/ea/pdf/assets?year=2026&scope=business',
             '/api/management/ea/pdf/ausfuellhilfe?year=2026',
         ] as $url) {
             $response = $this->withHeaders($headers)->get($url)->assertOk();
             $this->assertStringStartsWith('inline;', (string) $response->headers->get('Content-Disposition'));
         }
+    }
+
+    /**
+     * Ein Anlagegut mit Jahresplan für 2026. Ohne `scope`-Schlüssel bleibt die
+     * Spalte NULL — so sehen Altzeilen aus, die `resolvedScope()` ableitet.
+     *
+     * @param  array<string, mixed>  $assetOverrides
+     * @param  array<string, mixed>  $planOverrides
+     */
+    private function assetWithPlan(string $brand, array $assetOverrides, array $planOverrides = []): EaAsset
+    {
+        $asset = EaAsset::create(array_merge([
+            'brand' => $brand,
+            'name' => 'ASSET',
+            'invoice_no' => null,
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2026-01-15',
+            'cost_cents' => 100000,
+            'useful_life_years' => 5,
+            'business_share' => 100,
+            'method' => 'linear',
+        ], $assetOverrides));
+
+        EaAssetYear::create(array_merge([
+            'brand' => $brand,
+            'ea_asset_id' => $asset->id,
+            'year' => 2026,
+            'method' => 'linear',
+            'depreciation_cents' => 20000,
+            'book_value_cents' => 80000,
+            'private_use_percent' => 0,
+            'private_use_cents' => 0,
+            'business_use_cents' => 20000,
+        ], $planOverrides));
+
+        return $asset;
     }
 
     /**
@@ -426,8 +636,12 @@ class EaPdfApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($headers)->get('/api/management/ea/pdf/month?year=2025&month=5')
             ->assertUnprocessable()->assertJsonValidationErrors('year');
-        $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2023')
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2023&scope=business')
             ->assertUnprocessable()->assertJsonValidationErrors('year');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2026')
+            ->assertUnprocessable()->assertJsonValidationErrors('scope');
+        $this->withHeaders($headers)->get('/api/management/ea/pdf/assets?year=2026&scope=unknown')
+            ->assertUnprocessable()->assertJsonValidationErrors('scope');
         $this->withHeaders($headers)->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=13&description=x&amount_cents=1')
             ->assertUnprocessable()->assertJsonValidationErrors('month');
         $this->withHeaders($headers)->get('/api/management/ea/pdf/interne-ausgabe?year=2026&month=5&amount_cents=1')
@@ -457,7 +671,9 @@ class EaPdfApiTest extends EaBookkeepingTestCase
         return [
             'month' => ['/api/management/ea/pdf/month?year=2025&month=12'],
             'ausfuellhilfe' => ['/api/management/ea/pdf/ausfuellhilfe?year=2023'],
-            'assets' => ['/api/management/ea/pdf/assets?year=2023'],
+            'assets year' => ['/api/management/ea/pdf/assets?year=2023&scope=business'],
+            'assets scope missing' => ['/api/management/ea/pdf/assets?year=2026'],
+            'assets scope unknown' => ['/api/management/ea/pdf/assets?year=2026&scope=privat'],
             'interne_ausgabe' => ['/api/management/ea/pdf/interne-ausgabe?year=2026&month=13&description=x&amount_cents=1'],
             'nutzungseinlage_beleg_year' => ['/api/management/ea/pdf/nutzungseinlage_beleg?year=2025&month=5&description=x&amount_cents=1'],
             'nutzungseinlage_beleg_month' => ['/api/management/ea/pdf/nutzungseinlage_beleg?year=2026&month=13&description=x&amount_cents=1'],
@@ -487,13 +703,17 @@ class EaPdfApiTest extends EaBookkeepingTestCase
      */
     public function test_pdf_validation_without_accept_header_stays_json_422(): void
     {
-        $response = $this->withHeaders([
+        $headers = $this->withHeaders([
             'Authorization' => 'Bearer '.$this->tokenFor(),
-        ])->get('/api/management/ea/pdf/assets?year=abc');
+        ]);
 
-        $response->assertStatus(422);
-        $this->assertStringContainsString('application/json', (string) $response->headers->get('Content-Type'));
-        $response->assertJsonStructure(['message', 'errors']);
-        $this->assertNull($response->headers->get('Location'));
+        foreach (['/api/management/ea/pdf/assets?year=abc', '/api/management/ea/pdf/assets?year=2026'] as $url) {
+            $response = $headers->get($url);
+
+            $response->assertStatus(422);
+            $this->assertStringContainsString('application/json', (string) $response->headers->get('Content-Type'));
+            $response->assertJsonStructure(['message', 'errors']);
+            $this->assertNull($response->headers->get('Location'));
+        }
     }
 }
