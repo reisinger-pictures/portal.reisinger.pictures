@@ -434,7 +434,7 @@ export default function EaEntryDialog({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-entry-dialog-title"
-                 className="max-h-dvh w-full max-w-2xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                 className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
                 <EaDialogHeader
                     titleId="ea-entry-dialog-title"
                     title={direction === 'income' ? <Trans>Neue Einnahme</Trans> : <Trans>Neue Ausgabe</Trans>}

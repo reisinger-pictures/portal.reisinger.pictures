@@ -137,4 +137,41 @@ test.describe('EA booking dialogs', () => {
             await expect(dialog.getByText(`Privatanteil: ${100 - settings.default_business_share} %`, { exact: true }))
                 .toBeVisible();
         });
+
+    // #303: alle Buchungsdialoge mit Beleg-Abschnitt haben dieselbe Breite.
+    // Der Intake-Dialog, die Bearbeiten-Dialoge und der Leistungstausch lagen
+    // bereits bei max-w-3xl; „Neue Ausgabe"/„Neue Einnahme" waren maximal
+    // 672 px statt 768 px breit. Die unveränderten max-w-3xl-Dialoge teilen
+    // exakt dieselbe Klasse und brauchen daher keinen eigenen Messlauf.
+    test('#303: Buchungsdialoge mit Beleg-Abschnitt sind gleich breit', { tag: ['@regression', '@feature:ea-booking-dialogs'] }, async ({ page }) => {
+        await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+
+        const main = page.getByRole('main');
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        await expect(main.getByRole('button', { name: '+ Ausgabe' })).toBeVisible({ timeout: 20_000 });
+
+        const dialogs = [
+            { button: '+ Ausgabe', name: 'Neue Ausgabe' },
+            { button: '+ Einnahme', name: 'Neue Einnahme' },
+            { button: '+ Leistungstausch', name: 'Neuer Leistungstausch' },
+        ] as const;
+
+        for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 900 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(viewport);
+            const widths: number[] = [];
+            for (const { button, name } of dialogs) {
+                await main.getByRole('button', { name: button }).click();
+                const dialog = main.getByRole('dialog', { name });
+                await expect(dialog).toBeVisible();
+                const box = await dialog.boundingBox();
+                expect(box).not.toBeNull();
+                widths.push(Math.round(box!.width));
+                await dialog.getByRole('button', { name: 'Schließen' }).click();
+                await expect(dialog).toHaveCount(0);
+            }
+            expect(new Set(widths).size).toBe(1);
+            expect(widths[0]).toBe(Math.min(768, viewport.width - 32));
+        }
+    });
 });
