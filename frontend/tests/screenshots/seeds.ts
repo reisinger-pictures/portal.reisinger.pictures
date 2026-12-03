@@ -10,7 +10,8 @@
 // the :4322 Vite proxy). QUEUE_CONNECTION=sync there, so invite mails reach
 // Mailpit immediately; MailpitHelper polls up to 10 s for the message.
 
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { APIRequestContext } from '@playwright/test';
 import { E2ESessionHelper } from '../e2e/helpers/E2ESessionHelper';
@@ -98,6 +99,7 @@ type SeededEaBookkeeping = {
 };
 let eaBookkeepingCache: SeededEaBookkeeping | null = null;
 let eaAssetDocumentPreviewCache = false;
+let eaIntakePdfPathCache: string | null = null;
 
 /**
  * Create one admin invite and resolve its magic-link token from Mailpit. The
@@ -662,4 +664,34 @@ export async function seedEaAssetDocumentPreview(request: APIRequestContext): Pr
 
     eaAssetDocumentPreviewCache = true;
     return {};
+}
+
+/**
+ * #304: a real A4 PDF on disk for the manifest's `upload` nav step.
+ * `setInputFiles` takes a path, so the bytes of the app's own asset directory
+ * PDF are written to a private temp dir instead of a repository fixture. The
+ * seeded admin is the same one the bookings UI uses; the cached bookkeeping
+ * seed guarantees the asset directory exists in a focused screenshot run.
+ */
+export async function seedEaIntakePdf(request: APIRequestContext): Promise<Record<string, unknown>> {
+    if (eaIntakePdfPathCache !== null) return { intakePdfPath: eaIntakePdfPathCache };
+
+    await seedEaBookkeeping(request);
+    const helper = new E2ESessionHelper(request);
+    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const headers = {
+        'Accept': 'application/pdf',
+        'Cookie': cookie,
+        ...await browserAuthHeadersFromRequest(request),
+    };
+    const response = await request.get('/api/management/ea/pdf/assets?year=2026&scope=business', {headers});
+    if (!response.ok()) {
+        throw new Error(`UI-review EA seed: A4-PDF konnte nicht geladen werden / could not load the A4 PDF (${response.status()}): ${await response.text()}`);
+    }
+
+    const directory = mkdtempSync(path.join(tmpdir(), 'ea-intake-preview-'));
+    const file = path.join(directory, 'intake-vorschau.pdf');
+    writeFileSync(file, await response.body());
+    eaIntakePdfPathCache = file;
+    return { intakePdfPath: file };
 }

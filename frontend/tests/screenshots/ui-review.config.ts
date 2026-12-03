@@ -11,7 +11,7 @@
 
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
-import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
+import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedEaIntakePdf, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -25,14 +25,14 @@ export interface UiReviewSeedContext {
 export type UiReviewSeed = (context: UiReviewSeedContext) => Promise<Record<string, unknown>>;
 
 export interface UiReviewNavStep {
-    kind: 'goto' | 'fill' | 'click';
+    kind: 'goto' | 'fill' | 'click' | 'upload';
     /** `goto`: route pattern; `:param` tokens are resolved from the seed result. */
     path?: string;
     /** `fill`: why this UI step is needed (documentation). */
     reason?: string;
     /** `fill`: label of the input scoped to <main>. */
     label?: string;
-    /** `fill`: seed key providing the value. */
+    /** `fill`/`upload`: seed key providing the value / the local file path. */
     valueKey?: string;
     /**
      * `click`: locator (scoped to <main>) of the element to activate.
@@ -46,6 +46,10 @@ export interface UiReviewNavStep {
      * `/admin-models` three controls are called "Suche" (global search input,
      * global search submit button, model filter input), so a label-only step
      * there is a Playwright strict-mode violation.
+     *
+     * `upload`: the file input scoped to <main>, defaulting to the EA bookings
+     * picker `input[aria-label="Datei auswählen"]`. A dialog cannot be reached
+     * by URL — the upload is the activation that opens the intake preview.
      */
     target?: string;
     /**
@@ -110,6 +114,27 @@ export const uiReviewConfig: UiReviewConfig = {
             auth: 'admin',
             seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Einnahmen Ausgaben Rechnung cockpit: month rail, month KPIs, year overview and the Buchungen tab with three dedicated entry buttons (Ausgabe, Einnahme, Rechnung). No generic booking form.',
+        },
+        {
+            name: 'ea-intake-preview-dialog',
+            path: '/steuern?bereich=buchungen',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {
+                filled: async context => ({
+                    ...(await seedEaBookkeeping(context.request)),
+                    ...(await seedEaIntakePdf(context.request)),
+                }),
+            },
+            // A dialog leaves the URL untouched: the `upload` step is the
+            // activation that opens the intake preview on the bookings tab.
+            nav: [{
+                kind: 'upload',
+                target: 'input[aria-label="Datei auswählen"]',
+                valueKey: 'intakePdfPath',
+                waitFor: '[data-testid="ea-intake-preview-dialog"]',
+            }],
+            note: 'Upload-Intake-Vorschau (#296/#304) on the Buchungen tab: the A4-portrait preview, the compact metadata row and the sticky target-action bar (Reisekosten, Anlagegut, Einnahme, Ausgabe). The seed shares the EA bookkeeping data with the other EA routes and downloads the app-generated A4 asset-directory PDF into a private temp dir; classification only previews and writes nothing.',
         },
         {
             name: 'ea-ausgabe-dialog',

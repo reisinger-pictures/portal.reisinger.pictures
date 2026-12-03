@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiDownload, type ApiError } from '../../api';
+import { isCalendarIsoDate } from '../../logic/eaInputGuards';
 import { formatEuro } from '../../logic/formatCurrency';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
@@ -56,7 +57,13 @@ import EaTravelPanel from './ea/EaTravelPanel';
 import EaVatPanel from './ea/EaVatPanel';
 import EaWarehousePanel from './ea/EaWarehousePanel';
 
-import {EA_DOCUMENT_MAX_BYTES, readIntakeError, useEaDocumentIntake, type EaIntakePreviewPayload} from '../../logic/useEaDocumentIntake';
+import {
+    EA_DOCUMENT_MAX_BYTES,
+    findSignedDocumentForFingerprint,
+    readIntakeError,
+    useEaDocumentIntake,
+    type EaIntakePreviewPayload,
+} from '../../logic/useEaDocumentIntake';
 import {useDocumentDrop} from '../../logic/useDocumentDrop';
 import { EA_TABS, normalizedEaSearch, type EaTabId } from './ea/eaUrlState';
 
@@ -460,10 +467,14 @@ export default function ManagementEaView() {
      */
     const [assetDraft, setAssetDraft] = useState<{
         scope: 'business' | 'nutzungseinlage';
-        payload: EaCreateAssetPayload;
+        payload: Partial<EaCreateAssetPayload>;
+        /** #304: attached only after the user confirms asset creation in the target dialog. */
+        intakeFile?: File;
         version: number;
     } | null>(null);
     const switchAssetScope = (scope: 'business' | 'nutzungseinlage', payload: EaCreateAssetPayload) => {
+        // A directory hand-off carries the form values, never the intake file:
+        // the file belongs to the draft the user is actually saving.
         setAssetDraft((previous) => ({scope, payload, version: (previous?.version ?? 0) + 1}));
     };
 
@@ -785,11 +796,58 @@ export default function ManagementEaView() {
         onBooked: reloadAll,
     });
 
+    // #304: the preview names the document a signature would be uploaded to.
+    // The client match stays advisory; the server verifies the signature bytes
+    // again at upload.
+    const signedIntakeDocument = findSignedDocumentForFingerprint(
+        documents.data?.documents ?? [],
+        intakePreview?.fingerprint ?? null,
+    );
+
     /** #296: only the preview closes; the booking dialog still needs a confirm. */
     const openIntakeTarget = (direction: 'expense' | 'income', draft: EaEntryDraft) => {
         setIntakePreview(null);
         setEntryDraft(draft);
         setEntryDialogDirection(direction);
+    };
+
+    /**
+     * #304: a trip's receipt number is the trip's own unique reference, never
+     * the supplier's OCR number. The file is therefore not prefilled into the
+     * trip and nothing is uploaded here — the toast says what is still missing.
+     */
+    const openIntakeTravel = (payload: EaIntakePreviewPayload) => {
+        setIntakePreview(null);
+        selectTab('reisen');
+        const fileName = payload.file.name;
+        showToast('info', t`Die Datei ${fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege" hoch.`);
+    };
+
+    /**
+     * #304: hand an editable prefill and the file to the asset dialog. Nothing
+     * is uploaded before the user confirms there; the dialog uses the
+     * server-assigned invoice number as the receipt number of the upload.
+     */
+    const openIntakeAsset = (payload: EaIntakePreviewPayload) => {
+        setIntakePreview(null);
+        const suggestions = payload.suggestions;
+        const date = suggestions?.date;
+        const amountCents = suggestions?.amount_cents ?? 0;
+        // The OCR receipt number is a supplier number, not a Belegnummer.
+        const prefill: Partial<EaCreateAssetPayload> = {
+            name: payload.file.name.replace(/\.[^.]+$/, ''),
+            ...(amountCents > 0 ? {cost_cents: amountCents} : {}),
+            ...(date !== null && date !== undefined && isCalendarIsoDate(date)
+                ? {purchase_date: date}
+                : {}),
+        };
+        setAssetDraft((previous) => ({
+            scope: 'business',
+            payload: prefill,
+            intakeFile: payload.file,
+            version: (previous?.version ?? 0) + 1,
+        }));
+        selectTab('anlagen');
     };
 
     const uploadIntakeSignature = (documentId: number, file: File) => {
@@ -1160,6 +1218,9 @@ export default function ManagementEaView() {
                                 year={year}
                                 scope="business"
                                 prefill={assetDraft?.scope === 'business' ? assetDraft.payload : undefined}
+                                intakeFile={assetDraft?.scope === 'business' ? assetDraft.intakeFile : undefined}
+                                onIntakeConsumed={() => setAssetDraft(null)}
+                                onDraftHandled={() => setAssetDraft(null)}
                                 onSwitchScope={switchAssetScope}
                             />
                             <EaAssetGroupsPanel/>
@@ -1178,6 +1239,9 @@ export default function ManagementEaView() {
                                 year={year}
                                 scope="nutzungseinlage"
                                 prefill={assetDraft?.scope === 'nutzungseinlage' ? assetDraft.payload : undefined}
+                                intakeFile={assetDraft?.scope === 'nutzungseinlage' ? assetDraft.intakeFile : undefined}
+                                onIntakeConsumed={() => setAssetDraft(null)}
+                                onDraftHandled={() => setAssetDraft(null)}
                                 onSwitchScope={switchAssetScope}
                             />
                         </>
@@ -1254,6 +1318,9 @@ export default function ManagementEaView() {
                             onClose={() => setIntakePreview(null)}
                             onTarget={openIntakeTarget}
                             onSignature={uploadIntakeSignature}
+                            onTravel={openIntakeTravel}
+                            onAsset={openIntakeAsset}
+                            signedDocumentName={signedIntakeDocument?.original_name ?? null}
                         />
                     )}
                     {entryDialogDirection !== null && (

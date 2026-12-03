@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
@@ -146,6 +146,98 @@ test.describe('EAR Upload-Intake (#290/#296)', () => {
             const entries = await entriesResponse.json() as { entries: Array<{ description?: string | null }> };
             expect(entries.entries.some((entry) => entry.description === filename.replace(/\.png$/, ''))).toBe(false);
         });
+
+    /** POSTs after the classifying request would mean an unintended write. */
+    function recordWrites(page: Page): { urls: string[]; stop: () => void } {
+        const urls: string[] = [];
+        const listener = (request: { method: () => string; url: () => string }) => {
+            if (request.method() === 'POST' && !request.url().endsWith('/intake/classify')) {
+                urls.push(request.url());
+            }
+        };
+        page.on('request', listener);
+        return {urls, stop: () => page.off('request', listener)};
+    }
+
+    /** Selects an unknown PNG through the real input; the classify response is the gate. */
+    async function openPreviewViaPicker(page: Page, main: Locator): Promise<void> {
+        const classify = page.waitForResponse((response) =>
+            response.request().method() === 'POST'
+            && response.url().endsWith('/api/management/ea/documents/intake/classify'));
+        await main.getByLabel('Datei auswählen').setInputFiles({
+            name: `aktion-${Date.now()}-${Math.random()}.png`,
+            mimeType: 'image/png',
+            buffer: unknownPng(),
+        });
+        const response = await classify;
+        expect(response.status()).toBe(200);
+        expect((await response.json() as { kind: string }).kind).toBe('preview');
+        await expect(main.getByTestId('ea-intake-preview-dialog')).toBeVisible();
+    }
+
+    test('Vorschau bietet Reisekosten und Anlagegut; Reisekosten schreibt nichts',
+        { tag: ['@regression', '@feature:ea-upload-intake'] }, async ({ page }) => {
+            const main = await openBookings(page);
+            await openPreviewViaPicker(page, main);
+            const preview = main.getByTestId('ea-intake-preview-dialog');
+
+            await expect(preview.getByTestId('ea-intake-action-travel')).toBeVisible();
+            await expect(preview.getByTestId('ea-intake-action-asset')).toBeVisible();
+            await expect(preview.getByTestId('ea-intake-action-income')).toBeVisible();
+            await expect(preview.getByTestId('ea-intake-action-expense')).toBeVisible();
+
+            const writes = recordWrites(page);
+            await preview.getByTestId('ea-intake-action-travel').click();
+
+            await expect(preview).toHaveCount(0);
+            await expect(main.getByRole('heading', {name: 'Reisekosten'})).toBeVisible();
+            expect(writes.urls).toEqual([]);
+            writes.stop();
+        });
+
+    test('Anlagegut-Aktion öffnet den Ziel-Dialog ohne vorherigen Schreibzugriff',
+        { tag: ['@regression', '@feature:ea-upload-intake'] }, async ({ page }) => {
+            const main = await openBookings(page);
+            await openPreviewViaPicker(page, main);
+            const preview = main.getByTestId('ea-intake-preview-dialog');
+
+            const writes = recordWrites(page);
+            await preview.getByTestId('ea-intake-action-asset').click();
+
+            await expect(preview).toHaveCount(0);
+            const dialog = main.getByTestId('ea-asset-create-dialog');
+            await expect(dialog).toBeVisible();
+            expect(writes.urls).toEqual([]);
+            writes.stop();
+        });
+
+    test.describe('mobil (390 px)', () => {
+        test.use({viewport: {width: 390, height: 844}});
+
+        test('A4-Vorschau und alle Zielaktionen bleiben ohne Scrollen erreichbar',
+            { tag: ['@regression', '@feature:ea-upload-intake', '@mobile'] }, async ({ page }, testInfo) => {
+                test.skip(testInfo.project.name !== 'Mobile Chrome', 'nur der Telefon-Project rendert 390 px');
+                const main = await openBookings(page);
+                await openPreviewViaPicker(page, main);
+                const preview = main.getByTestId('ea-intake-preview-dialog');
+
+                for (const testid of [
+                    'ea-intake-action-travel', 'ea-intake-action-asset',
+                    'ea-intake-action-income', 'ea-intake-action-expense',
+                ]) {
+                    const button = preview.getByTestId(testid);
+                    await expect(button).toBeVisible();
+                    const box = await button.boundingBox();
+                    expect(box).not.toBeNull();
+                    expect(box?.y).toBeGreaterThanOrEqual(0);
+                    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+                }
+
+                const a4 = await preview.getByTestId('ea-intake-preview-a4').boundingBox();
+                expect(a4).not.toBeNull();
+                expect(Math.abs((a4?.width ?? 0) / (a4?.height ?? 1) - 210 / 297)).toBeLessThan(0.02);
+            });
+    });
 
     test('Drop außerhalb der kleinen Zone auf dem Buchungen-Tab öffnet die Vorschau',
         { tag: ['@feature:document-drop-upload'] }, async ({ page }) => {

@@ -5,7 +5,15 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import useSWR from 'swr';
-import { createEaAsset, useEaKinds, type EaAssetComparison, type EaAssetKind, type EaCreateAssetPayload } from '../../../logic/useEa';
+import {
+    attachEaAssetDocument,
+    createEaAsset,
+    uploadEaDocument,
+    useEaKinds,
+    type EaAssetComparison,
+    type EaAssetKind,
+    type EaCreateAssetPayload,
+} from '../../../logic/useEa';
 import {
     DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
     eaProjectionKey,
@@ -15,6 +23,7 @@ import {
 import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { afaCategoryOptions } from '../../../logic/eaAfaKinds';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
+import { useUI } from '../../components/UIContext';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import EaDepreciationPanel from './EaDepreciationPanel';
@@ -47,6 +56,33 @@ const todayIso = (): string => {
 };
 
 const monthOf = (isoDate: string): number => Number(isoDate.slice(5, 7));
+
+/**
+ * #304: the intake file is uploaded and attached ONLY after the user has
+ * confirmed the asset. The receipt number is the one the server assigned to
+ * the new asset — never an OCR number. Module-level and effect-free: the
+ * try/catch stays outside the component so the React Compiler keeps the dialog
+ * compilable. Returns null on success or the German error to show; the asset
+ * itself stays created when the attachment fails.
+ */
+async function attachIntakeReceipt(
+    file: File,
+    year: number,
+    month: number,
+    assetId: number,
+    invoiceNo: string,
+): Promise<string | null> {
+    if (invoiceNo.trim() === '') {
+        return t`Das Anlagegut wurde angelegt, erhielt aber keine Belegnummer. Bitte laden Sie die Datei später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut.`;
+    }
+    try {
+        const uploaded = await uploadEaDocument({file, year, month, receipt_no: invoiceNo});
+        await attachEaAssetDocument(assetId, uploaded.document.id);
+        return null;
+    } catch {
+        return t`Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut.`;
+    }
+}
 
 const createSchema = () => {
     const today = todayIso();
@@ -126,6 +162,10 @@ export interface EaAssetCreateDialogProps {
     scope: EaAssetScope;
     /** Draft taken over from the other directory (wrong-directory hand-off). */
     prefill?: Partial<EaCreateAssetPayload>;
+    /** #304: intake file, uploaded and attached only after this save is confirmed. */
+    intakeFile?: File;
+    /** #304: tells the owner to drop the consumed draft (including its file). */
+    onIntakeConsumed?: () => void;
     onClose: () => void;
     /** Called after a successful create so the owning directory can refresh and report. */
     onCreated: () => void;
@@ -143,10 +183,13 @@ export default function EaAssetCreateDialog({
     year,
     scope,
     prefill,
+    intakeFile,
+    onIntakeConsumed,
     onClose,
     onCreated,
     onSwitchScope,
 }: EaAssetCreateDialogProps) {
+    const {showToast} = useUI();
     const [isCreating, setIsCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
     // #121: the catalogue suggestion prefills the AfA category — until the user
@@ -362,7 +405,19 @@ export default function EaAssetCreateDialog({
                 // derived by the server and a conflicting value is a 422.
                 ...(Number(values.businessShare) === 50 ? {scope} : {}),
             };
-            await createEaAsset(payload);
+            const created = await createEaAsset(payload);
+            const intakeError = intakeFile === undefined
+                ? null
+                : await attachIntakeReceipt(
+                    intakeFile, year, month, created.asset.id, created.asset.invoice_no,
+                );
+            // The file is consumed either way: no later manual create may reuse
+            // it, even when the attachment failed and the asset still exists.
+            if (intakeFile !== undefined) onIntakeConsumed?.();
+            if (intakeError !== null) {
+                setCreateError(intakeError);
+                showToast('error', intakeError);
+            }
             onCreated();
         } catch {
             setCreateError(t`Das Anlagegut konnte nicht angelegt werden. Prüfen Sie die Angaben und versuchen Sie es erneut.`);

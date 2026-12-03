@@ -73,6 +73,12 @@ export interface EaAssetsPanelProps {
     onSwitchScope?: (scope: EaAssetScope, draft: EaCreateAssetPayload) => void;
     /** Draft taken over from the other directory's form. */
     prefill?: Partial<EaCreateAssetPayload>;
+    /** #304: intake file attached only after the create dialog is confirmed. */
+    intakeFile?: File;
+    /** #304: the owner drops the consumed draft so no later create reuses its file. */
+    onIntakeConsumed?: () => void;
+    /** #304: every terminal path of the create dialog hands back the intake draft. */
+    onDraftHandled?: () => void;
 }
 
 /**
@@ -589,7 +595,9 @@ interface ShareDraftState {
 
 const EMPTY_SHARE_DRAFTS: Record<number, string> = {};
 
-export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: EaAssetsPanelProps) {
+export default function EaAssetsPanel({
+    year, scope, onSwitchScope, prefill, intakeFile, onIntakeConsumed, onDraftHandled,
+}: EaAssetsPanelProps) {
     const assets = useEaAssets();
     const documents = useEaDocuments(year);
     const reference = useEaReference();
@@ -1595,15 +1603,22 @@ export default function EaAssetsPanel({ year, scope, onSwitchScope, prefill }: E
                         year={year}
                         scope={scope}
                         prefill={prefill}
-                        onClose={() => setIsCreateOpen(false)}
+                        intakeFile={intakeFile}
+                        onIntakeConsumed={onIntakeConsumed}
+                        onClose={() => {
+                            setIsCreateOpen(false);
+                            onDraftHandled?.();
+                        }}
                         onSwitchScope={onSwitchScope
                             ? (target, draft) => {
                                 setIsCreateOpen(false);
+                                onDraftHandled?.();
                                 onSwitchScope(target, draft);
                             }
                             : undefined}
                         onCreated={() => {
                             setIsCreateOpen(false);
+                            onDraftHandled?.();
                             setMessage(scope === 'nutzungseinlage'
                                 ? t`Das Anlagegut wurde angelegt. Den Beleg der Nutzungseinlage erzeugt das System im Hintergrund automatisch.`
                                 : t`Das Anlagegut wurde angelegt.`);

@@ -1136,6 +1136,7 @@ msgstr "Anlagegut"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Anlagegut anlegen"
 msgstr "Anlagegut anlegen"
 
@@ -3326,6 +3327,14 @@ msgstr "Das Anlagegut konnte nicht gespeichert werden. Gebuchte Jahre bleiben un
 msgid "Das Anlagegut konnte nicht zugeordnet werden."
 msgstr "Das Anlagegut konnte nicht zugeordnet werden."
 
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut."
+msgstr "Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden. Bitte laden Sie sie unter „Belege“ nachträglich hoch und verknüpfen Sie sie mit dem Gut."
+
+#: src/ui/management/ea/EaAssetCreateDialog.tsx
+msgid "Das Anlagegut wurde angelegt, erhielt aber keine Belegnummer. Bitte laden Sie die Datei später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
+msgstr "Das Anlagegut wurde angelegt, erhielt aber keine Belegnummer. Bitte laden Sie die Datei später unter „Belege“ hoch und verknüpfen Sie sie mit dem Gut."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Das Anlagegut wurde angelegt."
 msgstr "Das Anlagegut wurde angelegt."
@@ -3681,6 +3690,10 @@ msgstr "Delivery (Downloads)"
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Delta (Aufpreis):"
 msgstr "Delta (Aufpreis):"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "dem passenden Beleg"
+msgstr "dem passenden Beleg"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 msgid "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
@@ -4237,6 +4250,10 @@ msgstr "Die Buchungen konnten nicht geladen werden."
 msgid "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 
+#: src/ui/management/ManagementEaView.tsx
+msgid "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
+msgstr "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Datei ist größer als 10 MB."
 msgstr "Die Datei ist größer als 10 MB."
@@ -4487,6 +4504,10 @@ msgstr "Die Signatur konnte nicht erfasst werden. Prüfen Sie Anbieter und Beleg
 msgid "Die Signatur konnte nicht hochgeladen werden."
 msgstr "Die Signatur konnte nicht hochgeladen werden."
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload."
+msgstr "Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload."
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Signatur wurde hochgeladen."
 msgstr "Die Signatur wurde hochgeladen."
@@ -4578,6 +4599,10 @@ msgstr "Die Zahlungsseite konnte nicht sicher geöffnet werden. Bitte wende dich
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Die Zugangsdaten konnten nicht erneuert werden."
 msgstr "Die Zugangsdaten konnten nicht erneuert werden."
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Dies ist ein signiertes Portal-Dokument. Dafür werden keine Buchungsvorschläge gelesen. Bitte prüfen Sie die Signatur und laden Sie die Datei über den passenden Beleg hoch."
+msgstr "Dies ist ein signiertes Portal-Dokument. Dafür werden keine Buchungsvorschläge gelesen. Bitte prüfen Sie die Signatur und laden Sie die Datei über den passenden Beleg hoch."
 
 #: src/ui/management/ManagementGalleryView.tsx
 msgid "Dies ist eine LIVE Galerie. Diese Ansicht aktualisiert sich automatisch alle 10 Sekunden."
@@ -10807,6 +10832,10 @@ msgstr "Reisekosten"
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Reisekosten berechnen"
 msgstr "Reisekosten berechnen"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Reisekosten erfassen"
+msgstr "Reisekosten erfassen"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Reisen"

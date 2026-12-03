@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
     attachEaAssetDocument,
     bookEaAssetDepreciation,
@@ -15,6 +15,7 @@ import {
     switchEaAssetDirectory,
     switchEaAssetToLinear,
     updateEaAsset,
+    uploadEaDocument,
     useEaAssets,
     useEaDocuments,
     useEaReference,
@@ -54,6 +55,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         deleteEaAsset: vi.fn(),
         createEaAsset: vi.fn(),
         fetchEaComparison: vi.fn(),
+        uploadEaDocument: vi.fn(),
         switchEaAssetToLinear: vi.fn(),
         carryOverEaAssets: vi.fn(),
         attachEaAssetDocument: vi.fn(),
@@ -140,6 +142,25 @@ function renderPanel(node: ReactElement) {
     return renderWithProviders(panelTree(node));
 }
 
+/** Mimics ManagementEaView dropping its whole draft when the panel reports it handled. */
+function IntakeDraftHarness() {
+    const [intakeFile, setIntakeFile] = useState<File | undefined>(
+        () => new File(['%PDF-1.4'], 'intake.pdf', {type: 'application/pdf'}),
+    );
+    return (
+        <EaAssetsPanel
+            year={2026}
+            scope="business"
+            prefill={{
+                name: 'Intake Gut', supplier: 'Händler', purchase_date: '2026-02-15',
+                cost_cents: 10000, useful_life_years: 5, business_share: 100, category: 'Kamera',
+            }}
+            intakeFile={intakeFile}
+            onDraftHandled={() => setIntakeFile(undefined)}
+        />
+    );
+}
+
 /**
  * #154: the panel renders the table from `md` upwards and the cards below it;
  * jsdom applies no media query, so both markups are in the DOM and a test
@@ -186,6 +207,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(switchEaAssetToLinear).mockReset();
         vi.mocked(switchEaAssetDirectory).mockReset();
         vi.mocked(attachEaAssetDocument).mockReset();
+        vi.mocked(uploadEaDocument).mockReset();
         vi.mocked(detachEaAssetDocument).mockReset();
         vi.mocked(carryOverEaAssets).mockReset();
         vi.mocked(simulateEaAssetShares).mockReset();
@@ -419,6 +441,34 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         await user.click(screen.getByRole('button', {name: 'Schließen'}));
         expect(screen.queryByTestId('ea-asset-create-dialog')).not.toBeInTheDocument();
+    });
+
+    // #304: cancelling the intake dialog consumes the hand-off too; the next
+    // manual create must not upload/attach the cancelled file.
+    it('verbraucht den Entwurf beim Abbrechen: die nächste manuelle Anlage lädt keine Datei', async () => {
+        const user = userEvent.setup();
+        setAssets(asset());
+        vi.mocked(createEaAsset).mockResolvedValue({asset: asset({id: 77, invoice_no: 'ANG-2026-9'})});
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}} as never);
+        vi.mocked(attachEaAssetDocument).mockResolvedValue({
+            document: {id: 12}, already_linked: false,
+        } as never);
+
+        renderPanel(<IntakeDraftHarness/>);
+
+        const first = screen.getByTestId('ea-asset-create-dialog');
+        await user.click(within(first).getByRole('button', {name: 'Schließen'}));
+        expect(screen.queryByTestId('ea-asset-create-dialog')).not.toBeInTheDocument();
+
+        await user.click(screen.getByTestId('ea-asset-create-open'));
+        const second = screen.getByTestId('ea-asset-create-dialog');
+        const save = within(second).getByRole('button', {name: 'Linear anlegen'});
+        await waitFor(() => expect(save).toBeEnabled());
+        await user.click(save);
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledTimes(1));
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
     });
 
     it('öffnet beim Wechsel des Verzeichnisses den Dialog mit dem übernommenen Entwurf (D-85)', () => {

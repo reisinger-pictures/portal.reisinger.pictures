@@ -2,16 +2,41 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
-import { createEaAsset, fetchEaComparison, useEaKinds, type EaAssetComparison } from '../../../../logic/useEa';
+import {
+    attachEaAssetDocument,
+    createEaAsset,
+    fetchEaComparison,
+    uploadEaDocument,
+    useEaKinds,
+    type EaAssetComparison,
+} from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import { ModalConfirmContext } from '../../../components/ModalConfirmContext';
 import EaAssetCreateDialog, { type EaAssetCreateDialogProps } from '../EaAssetCreateDialog';
+
+// The dialog reports an intake-attachment failure through a toast; the plain
+// render helper does not mount a UI provider, so supply the same context the
+// enclosing panel mocks (see EaAssetsPanel.test.tsx).
+vi.mock('../../../components/UIContext', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../components/UIContext')>();
+    return {
+        ...actual,
+        useUI: () => ({
+            confirm: vi.fn(),
+            showToast: vi.fn(),
+            hasUnsavedChanges: false,
+            setUnsavedChanges: vi.fn(),
+        }),
+    };
+});
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
     return {
         ...actual,
         createEaAsset: vi.fn(),
+        uploadEaDocument: vi.fn(),
+        attachEaAssetDocument: vi.fn(),
         fetchEaComparison: vi.fn(),
         useEaKinds: vi.fn(),
     };
@@ -81,6 +106,8 @@ async function fillIdentity(user: ReturnType<typeof userEvent.setup>) {
 describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
     beforeEach(() => {
         vi.mocked(createEaAsset).mockReset();
+        vi.mocked(uploadEaDocument).mockReset();
+        vi.mocked(attachEaAssetDocument).mockReset();
         vi.mocked(fetchEaComparison).mockReset();
         vi.mocked(useEaKinds).mockReset();
         // Ohne Art-Vorgabe bleibt die Nutzungsdauer beim Standardwert 10.
@@ -719,5 +746,78 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
 
         await waitFor(() => expect(createEaAsset).toHaveBeenCalledTimes(1));
         expect(vi.mocked(createEaAsset).mock.calls[0][0]).not.toHaveProperty('scope');
+    });
+
+    // #304: drei Schreibvorgänge erst nach dem einen ausdrücklichen Speichern,
+    // und als Belegnummer ausschließlich die vom Server vergebene Nummer.
+    it('lädt die Intake-Datei erst nach dem Speichern mit der vergebenen Belegnummer hoch', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: 'ANG-2026-7'}} as never);
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 123}} as never);
+        vi.mocked(attachEaAssetDocument).mockResolvedValue({
+            document: {id: 123}, already_linked: false,
+        } as never);
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        const order: string[] = [];
+        const onIntakeConsumed = vi.fn(() => order.push('consumed'));
+        const onCreated = vi.fn(() => order.push('created'));
+        renderDialog({intakeFile: file, onIntakeConsumed, onCreated});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        expect(createEaAsset).not.toHaveBeenCalled();
+
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(attachEaAssetDocument).toHaveBeenCalledTimes(1));
+        expect(createEaAsset).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).toHaveBeenCalledWith({
+            file, year: 2026, month: 1, receipt_no: 'ANG-2026-7',
+        });
+        expect(attachEaAssetDocument).toHaveBeenCalledWith(77, 123);
+        expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(['consumed', 'created']);
+    });
+
+    it('meldet einen Belegfehler sichtbar und sagt, dass das Gut angelegt wurde', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaAsset).mockResolvedValue({asset: {id: 77, invoice_no: 'ANG-2026-7'}} as never);
+        vi.mocked(uploadEaDocument).mockRejectedValue(new Error('Upload fehlgeschlagen'));
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        const onIntakeConsumed = vi.fn();
+        renderDialog({intakeFile: file, onIntakeConsumed});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        expect(await within(dialog).findByRole('alert'))
+            .toHaveTextContent('Das Anlagegut wurde angelegt, aber die Datei konnte nicht als Beleg zugeordnet werden');
+        expect(createEaAsset).toHaveBeenCalledTimes(1);
+        expect(uploadEaDocument).toHaveBeenCalledTimes(1);
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        // Even a failed attachment consumes the file: it must never reappear
+        // in the next, unrelated create dialog.
+        expect(onIntakeConsumed).toHaveBeenCalledTimes(1);
+    });
+
+    it('verbraucht nichts ohne Intake-Datei – eine spätere manuelle Anlage bleibt ohne Datei', async () => {
+        const user = userEvent.setup();
+        const onIntakeConsumed = vi.fn();
+        renderDialog({onIntakeConsumed});
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        await fillIdentity(user);
+        await waitFor(() => expect(within(dialog).getByLabelText(/AfA-Kategorie/)).toHaveValue('Laptop'));
+        await user.click(within(dialog).getByRole('button', {name: 'Linear anlegen'}));
+
+        await waitFor(() => expect(createEaAsset).toHaveBeenCalledTimes(1));
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+        expect(onIntakeConsumed).not.toHaveBeenCalled();
     });
 });

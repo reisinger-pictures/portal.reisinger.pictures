@@ -30,11 +30,31 @@ const payload = (overrides: Partial<EaIntakePreviewPayload> = {}): EaIntakePrevi
     ...overrides,
 });
 
+const signedPayload = (overrides: Partial<EaIntakePreviewPayload> = {}): EaIntakePreviewPayload => payload({
+    decision: {
+        kind: 'signed_document',
+        reason: 'signiertes Portal-Dokument',
+        fingerprint: {
+            kind: 'monthly', year: 2026, month: 4,
+            sha256: 'abc', pre_marker_sha256: 'def',
+        },
+    },
+    fingerprint: {
+        kind: 'monthly', year: 2026, month: 4,
+        sha256: 'abc', pre_marker_sha256: 'def',
+    },
+    suggestions: null,
+    ...overrides,
+});
+
 function renderDialog(
     value: EaIntakePreviewPayload,
     onClose = vi.fn(),
     onTarget = vi.fn(),
     onSignature = vi.fn(),
+    onTravel = vi.fn(),
+    onAsset = vi.fn(),
+    signedDocumentName: string | null = null,
 ) {
     renderWithProviders(
         <EaDocumentIntakePreviewDialog
@@ -42,9 +62,12 @@ function renderDialog(
             onClose={onClose}
             onTarget={onTarget}
             onSignature={onSignature}
+            onTravel={onTravel}
+            onAsset={onAsset}
+            signedDocumentName={signedDocumentName}
         />,
     );
-    return {onClose, onTarget, onSignature};
+    return {onClose, onTarget, onSignature, onTravel, onAsset};
 }
 
 beforeEach(() => {
@@ -52,7 +75,7 @@ beforeEach(() => {
     Object.defineProperty(URL, 'revokeObjectURL', {value: vi.fn(), configurable: true});
 });
 
-describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296)', () => {
+describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', () => {
     it('zeigt die echte Dateivorschau samt Name, Größe und Typ', () => {
         renderDialog(payload());
 
@@ -61,6 +84,19 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296)', () => 
         expect(screen.getByTestId('ea-intake-preview-filename')).toHaveTextContent('beleg-2026-04-14.png');
         expect(screen.getByTestId('ea-intake-preview-meta')).toHaveTextContent('2 KB');
         expect(screen.getByTestId('ea-intake-preview-meta')).toHaveTextContent('image/png');
+    });
+
+    it('rendert die Vorschau im echten A4-Seitenverhältnis und kompakte Metadaten', () => {
+        const longName = 'sehr-langer-dateiname-der-im-feld-gekuerzt-wird-2026-04-14.png';
+        renderDialog(payload({file: new File([new Uint8Array(2048)], longName, {type: 'image/png'})}));
+
+        expect(screen.getByTestId('ea-intake-preview-a4')).toHaveClass('a4-portrait-preview');
+        const meta = screen.getByTestId('ea-intake-preview-meta');
+        expect(meta).toHaveClass('text-xs');
+        const filename = screen.getByTestId('ea-intake-preview-filename');
+        expect(filename).toHaveClass('truncate');
+        expect(filename).toHaveAttribute('title', longName);
+        expect(filename).toHaveTextContent(longName);
     });
 
     it('rendert ein PDF im iframe', () => {
@@ -116,46 +152,89 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296)', () => 
         expect(onTarget.mock.calls[0][1].kind).toBe('intake');
     });
 
+    it('Reisekosten erfassen reicht die Datei weiter, ohne zu buchen oder zu schließen', async () => {
+        const user = userEvent.setup();
+        const value = payload();
+        const {onClose, onTarget, onTravel, onAsset, onSignature} = renderDialog(value);
+
+        await user.click(screen.getByTestId('ea-intake-action-travel'));
+
+        expect(onTravel).toHaveBeenCalledTimes(1);
+        expect(onTravel).toHaveBeenCalledWith(value);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onTarget).not.toHaveBeenCalled();
+        expect(onAsset).not.toHaveBeenCalled();
+        expect(onSignature).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    });
+
+    it('Anlagegut anlegen reicht die Datei weiter, ohne zu buchen oder zu schließen', async () => {
+        const user = userEvent.setup();
+        const value = payload();
+        const {onClose, onTarget, onTravel, onAsset, onSignature} = renderDialog(value);
+
+        await user.click(screen.getByTestId('ea-intake-action-asset'));
+
+        expect(onAsset).toHaveBeenCalledTimes(1);
+        expect(onAsset).toHaveBeenCalledWith(value);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onTarget).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onSignature).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    });
+
     it('Abbrechen hat keine Zielaktion und keinen Schreibzugriff', async () => {
         const user = userEvent.setup();
-        const {onClose, onTarget, onSignature} = renderDialog(payload());
+        const {onClose, onTarget, onSignature, onTravel, onAsset} = renderDialog(payload());
 
         await user.click(screen.getByRole('button', {name: 'Abbrechen'}));
 
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(onTarget).not.toHaveBeenCalled();
         expect(onSignature).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onAsset).not.toHaveBeenCalled();
     });
 
-    it('bietet Signatur hochladen nur bei einem passenden Beleg an', async () => {
+    it('bietet für ein signiertes Portal-Dokument nur die ausdrückliche Signaturaktion an', async () => {
         const user = userEvent.setup();
-        const signedPayload = payload({
-            fingerprint: {
-                kind: 'monthly', year: 2026, month: 4,
-                sha256: 'abc', pre_marker_sha256: 'def',
-            },
-            signedDocumentId: 42,
-            suggestions: null,
-        });
-        const {onSignature, onTarget} = renderDialog(signedPayload, undefined, undefined, undefined);
+        const value = signedPayload({signedDocumentId: 42});
+        const {onClose, onTarget, onSignature, onTravel, onAsset} = renderDialog(
+            value, undefined, undefined, undefined, undefined, undefined, 'Monatsbericht-2026-04.pdf',
+        );
+
+        expect(screen.queryByTestId('ea-intake-action-income')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-expense')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-travel')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-asset')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-intake-signature-confirm'))
+            .toHaveTextContent('Monatsbericht-2026-04.pdf');
+        expect(screen.getByTestId('ea-intake-suggestions-signed'))
+            .toHaveTextContent('keine Buchungsvorschläge gelesen');
+        expect(screen.queryByTestId('ea-intake-suggestions-empty')).not.toBeInTheDocument();
 
         await user.click(screen.getByTestId('ea-intake-action-signature'));
 
-        expect(onSignature).toHaveBeenCalledWith(42, signedPayload.file);
+        expect(onSignature).toHaveBeenCalledTimes(1);
+        expect(onSignature).toHaveBeenCalledWith(42, value.file);
+        expect(onClose).not.toHaveBeenCalled();
         expect(onTarget).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onAsset).not.toHaveBeenCalled();
     });
 
-    it('erklärt eine signierte Datei ohne passenden Beleg und bleibt in der Vorschau', () => {
-        const signedPayload = payload({
-            fingerprint: {
-                kind: 'monthly', year: 2026, month: 4,
-                sha256: 'abc', pre_marker_sha256: 'def',
-            },
-            signedDocumentId: null,
-        });
-        renderDialog(signedPayload);
+    it('erklärt eine signierte Datei ohne passenden Beleg und bietet nur Abbrechen an', () => {
+        renderDialog(signedPayload({signedDocumentId: null}));
 
-        expect(screen.getByTestId('ea-intake-signature-hint')).toHaveTextContent('kein passender, noch nicht signierter Beleg');
+        expect(screen.getByTestId('ea-intake-signature-hint'))
+            .toHaveTextContent('kein passender, noch nicht signierter Beleg');
+        expect(screen.getByTestId('ea-intake-suggestions-signed')).toBeVisible();
         expect(screen.queryByTestId('ea-intake-action-signature')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-income')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-expense')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-travel')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-asset')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Abbrechen'})).toBeVisible();
     });
 });

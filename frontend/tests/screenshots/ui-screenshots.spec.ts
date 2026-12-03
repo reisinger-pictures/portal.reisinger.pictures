@@ -197,6 +197,22 @@ async function applyNavStep(page: Page, step: UiReviewNavStep, seed: Record<stri
         return;
     }
 
+    if (step.kind === 'upload') {
+        if (!step.valueKey) throw new Error('nav step "upload" requires valueKey');
+        const filePath = String(seed[step.valueKey] ?? '');
+        if (filePath === '') throw new Error(`nav step "upload": seed key "${step.valueKey}" is empty`);
+        // A file input is scoped to <main> like every other manifest target.
+        const input = page.locator('main').locator(
+            step.target ?? 'input[aria-label="Datei auswählen"]',
+        );
+        await input.setInputFiles(filePath);
+        if (step.waitFor) {
+            await expect(page.locator('main').locator(step.waitFor)).toBeVisible({ timeout: 10000 });
+        }
+        await waitForAppSettled(page);
+        return;
+    }
+
     if (!step.valueKey) throw new Error('nav step "fill" requires valueKey');
     if (step.target) {
         // Explicit locator wins over `label`: several controls can share one

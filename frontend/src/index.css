@@ -196,6 +196,25 @@
 @utility max-h-90dvh {
     max-height: 90dvh;
 }
+/**
+ * #304: the real A4-portrait ratio for the upload-intake preview, as large as
+ * the dialog allows. `max-height` is the cap the dialog leaves for the preview;
+ * the matching `max-width` is what keeps the ratio when that cap applies —
+ * capping the height alone would flatten the box. `dvh` shrinks with the soft
+ * keyboard on a phone, `vh` is the fallback for browsers that do not know it;
+ * the two live in separate rules so the minifier cannot drop the fallback as
+ * an overridden declaration (see the dialog-cap comment above).
+ */
+@utility a4-portrait-preview {
+    width: 100%;
+    aspect-ratio: 210 / 297;
+    max-height: 80vh;
+    max-width: calc(80vh * 210 / 297);
+    @supports (height: 100dvh) {
+        max-height: 80dvh;
+        max-width: calc(80dvh * 210 / 297);
+    }
+}
 @utility bg-checkerboard {
     background-image: radial-gradient(circle, var(--color-base-content) 1px, transparent 1px);
     background-size: 20px 20px;
