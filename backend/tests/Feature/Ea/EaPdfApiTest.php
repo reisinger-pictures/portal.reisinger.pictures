@@ -617,9 +617,18 @@ class EaPdfApiTest extends EaBookkeepingTestCase
     private function pdfText(string $bytes): string
     {
         $text = $bytes;
-        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $bytes, $matches);
+        // Ein Flate-Stream darf mit \r oder \n enden; eine regex-\r?\n vor
+        // endstream verschluckt sonst Datenbytes. /Length ist die exakte
+        // Byte-Anzahl des Streams und liegt im Wörterbuch direkt davor.
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $bytes, $matches, PREG_OFFSET_CAPTURE);
 
-        foreach ($matches[1] ?? [] as $stream) {
+        foreach ($matches[1] ?? [] as [$stream, $offset]) {
+            $dictionary = substr($bytes, max(0, $offset - 200), 200);
+
+            if (preg_match('/\/Length\s+(\d+)/', $dictionary, $length) === 1) {
+                $stream = substr($bytes, $offset, (int) $length[1]);
+            }
+
             $decoded = @gzuncompress($stream);
 
             if ($decoded !== false) {
