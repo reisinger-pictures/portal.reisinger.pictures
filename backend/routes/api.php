@@ -362,6 +362,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/travel', [EaTravelController::class, 'index'])->name('api.management.ea.travel.index');
     Route::post('/management/ea/travel', [EaTravelController::class, 'store'])->name('api.management.ea.travel.store');
     Route::delete('/management/ea/travel/{id}', [EaTravelController::class, 'destroy'])->name('api.management.ea.travel.destroy');
+    // #305: ausdrückliches Setzen/Ersetzen/Entfernen der Belegdatei einer Reise.
+    Route::put('/management/ea/travel/{id}/document', [EaTravelController::class, 'updateDocument'])->name('api.management.ea.travel.document.update');
     Route::post('/management/ea/est/calc', [EaIncomeTaxController::class, 'calculate'])->name('api.management.ea.est.calc');
     Route::post('/management/ea/assets', [EaAssetController::class, 'store'])->name('api.management.ea.assets.store');
     Route::put('/management/ea/assets/{id}', [EaAssetController::class, 'update'])->name('api.management.ea.assets.update');

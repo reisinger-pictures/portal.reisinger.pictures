@@ -50,6 +50,12 @@ class EaTravelController extends Controller
     /** EUE-081: Ist-Kosten sind optionale ganze Cent mit fester Obergrenze. */
     private const MAX_ACTUAL_COST_CENTS = 1000000000;
 
+    /**
+     * Issue #305: genau die MIME-Typen, die auch der Beleg-Upload akzeptiert.
+     * Eine Verknüpfung darf nur auf eine hochgeladene PDF-/Bilddatei zeigen.
+     */
+    private const DOCUMENT_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+
     /** EUE-011b: ein nicht definiertes Transportmittel erhält keinen Kilometersatz. */
     private const UNKNOWN_VEHICLE_MESSAGE = 'Transportmittel ist im Katalog nicht definiert';
 
@@ -112,7 +118,7 @@ class EaTravelController extends Controller
             'month' => 'nullable|integer|min:1|max:12',
         ]);
 
-        $query = EaTravelTrip::forCurrentBrand();
+        $query = EaTravelTrip::forCurrentBrand()->with('document');
 
         if (isset($data['year'])) {
             $query->where('year', (int) $data['year']);
@@ -176,6 +182,9 @@ class EaTravelController extends Controller
             // fachlich möglich ist, entscheidet die berechnete Nächtigung.
             'night_receipt_no' => ['nullable', 'string', 'max:64', EaReceiptNumberGuard::rule()],
             'note' => 'nullable|string|max:500',
+            // Issue #305: nur eine ausdrücklich übermittelte, bereits
+            // vorhandene Belegdatei wird verknüpft. Die Nummer bleibt frei.
+            'document_id' => ['nullable', 'integer', 'min:1'],
         ]), array_merge($this->validationMessages(), [
             'month.required' => 'Bitte den Monat der Reise angeben.',
             'month.integer' => 'Der Monat der Reise muss eine Zahl sein.',
@@ -196,6 +205,19 @@ class EaTravelController extends Controller
 
         if ($gate !== null) {
             return $gate;
+        }
+
+        // #305: die Belegdatei ist eine optionale, ausdrücklich gesetzte
+        // Verknüpfung — kein Ersatz für die eigene Belegnummer der Reise und
+        // kein Ziel für OCR-Vorschläge.
+        [$documentId, $documentError] = $this->resolveDocumentLink(
+            $data['document_id'] ?? null,
+            (int) $data['year'],
+            (int) $data['month'],
+        );
+
+        if ($documentError !== null) {
+            return $documentError;
         }
 
         // #212: fehlt die Nummer (oder ist sie leer), vergibt der Server genau
@@ -256,7 +278,7 @@ class EaTravelController extends Controller
         $storagePaths = [];
 
         try {
-            [$trip, $entries, $documents] = DB::transaction(function () use ($data, $result, $tripReceiptNo, $nightReceiptNo, &$storagePaths): array {
+            [$trip, $entries, $documents] = DB::transaction(function () use ($data, $result, $tripReceiptNo, $nightReceiptNo, $documentId, &$storagePaths): array {
                 $trip = EaTravelTrip::create([
                     'brand' => BrandRegistry::currentId(),
                     'year' => $result['year'],
@@ -288,6 +310,7 @@ class EaTravelController extends Controller
                     'actual_drive_cents' => $result['actual_drive_cents'],
                     'actual_night_cents' => $result['actual_night_cents'],
                     'note' => $data['note'] ?? null,
+                    'document_id' => $documentId,
                 ]);
 
                 $booked = $this->booking->book(
@@ -371,6 +394,40 @@ class EaTravelController extends Controller
         $this->audit('deleted', $trip);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Issue #305: ausdrückliches Setzen, Ersetzen oder Entfernen der
+     * Belegdatei einer bereits gespeicherten Reise. `document_id` muss im
+     * Body stehen — ein leerer Body darf keine bestehende Verknüpfung
+     * stillschweigend löschen. `null` ist das ausdrückliche Entfernen.
+     */
+    public function updateDocument(Request $request, int $id): JsonResponse
+    {
+        $trip = EaTravelTrip::forCurrentBrand()->findOrFail($id);
+        $data = $request->validate([
+            'document_id' => ['present', 'nullable', 'integer', 'min:1'],
+        ], [
+            'document_id.present' => 'Bitte die Belegzuordnung ausdrücklich setzen oder entfernen.',
+            'document_id.integer' => 'Die Belegdatei muss eine gültige ID sein.',
+            'document_id.min' => 'Die Belegdatei muss eine gültige ID sein.',
+        ]);
+
+        [$documentId, $documentError] = $this->resolveDocumentLink(
+            $data['document_id'],
+            (int) $trip->year,
+            (int) $trip->month,
+            (int) $trip->id,
+        );
+
+        if ($documentError !== null) {
+            return $documentError;
+        }
+
+        $trip->update(['document_id' => $documentId]);
+        $this->audit('document_link_changed', $trip);
+
+        return response()->json(['trip' => $this->serialize($trip->fresh()->load('document'))]);
     }
 
     /**
@@ -595,6 +652,58 @@ class EaTravelController extends Controller
             'actual_drive_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_ACTUAL_COST_CENTS],
             'actual_night_cents' => ['nullable'],
         ];
+    }
+
+    /**
+     * Issue #305: Resolver für die optionale Belegdatei. Die Prüfung läuft vor
+     * jedem Schreiben: nur ein vorhandener Beleg desselben Brands, Jahres und
+     * Monats mit erlaubtem MIME-Typ darf verknüpft werden. Ein bereits an eine
+     * andere Reise gebundener Beleg wird nie stillschweigend umgehängt.
+     *
+     * @return array{0: int|null, 1: JsonResponse|null}
+     */
+    private function resolveDocumentLink(
+        mixed $documentId,
+        int $year,
+        ?int $month,
+        ?int $tripId = null,
+    ): array {
+        if ($documentId === null) {
+            return [null, null];
+        }
+
+        $document = EaDocument::forCurrentBrand()->find((int) $documentId);
+
+        if ($document === null) {
+            return $this->documentLinkError('Die Belegdatei wurde nicht gefunden.');
+        }
+
+        if ($month === null || (int) $document->year !== $year || (int) $document->month !== $month) {
+            return $this->documentLinkError('Die Belegdatei muss aus demselben Jahr und Monat wie die Reise stammen.');
+        }
+
+        if (! in_array($document->mime_type, self::DOCUMENT_MIME_TYPES, true)) {
+            return $this->documentLinkError('Für die Verknüpfung sind nur PDF-, PNG- und JPEG-Belege zulässig.');
+        }
+
+        $taken = EaTravelTrip::forCurrentBrand()
+            ->where('document_id', (int) $document->id)
+            ->when($tripId !== null, static fn ($query) => $query->where('id', '!=', $tripId))
+            ->exists();
+
+        if ($taken) {
+            return $this->documentLinkError('Diese Belegdatei ist bereits einer anderen Reise zugeordnet.');
+        }
+
+        return [(int) $document->id, null];
+    }
+
+    /**
+     * @return array{0: null, 1: JsonResponse}
+     */
+    private function documentLinkError(string $message): array
+    {
+        return [null, response()->json(['message' => $message, 'error' => $message], 422)];
     }
 
     /**
@@ -850,6 +959,10 @@ class EaTravelController extends Controller
             'actual_drive_cents' => $trip->actual_drive_cents === null ? null : (int) $trip->actual_drive_cents,
             'actual_night_cents' => $trip->actual_night_cents === null ? null : (int) $trip->actual_night_cents,
             'note' => $trip->note,
+            // Issue #305: die optionale Belegdatei ist eine eigene Spalte,
+            // keine Umlutung der Reise-Belegnummer.
+            'document_id' => $trip->document_id === null ? null : (int) $trip->document_id,
+            'document_name' => $trip->document?->original_name,
         ];
     }
 

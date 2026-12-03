@@ -9,6 +9,7 @@ import { usePermissions, type Permissions } from '../../../logic/usePermissions'
 import {
     classifyEaIntakeFile,
     createEaEntry,
+    uploadEaDocument,
     createEaLeistungstausch,
     useEaAnalytics,
     useEaIncomeTypeAnalytics,
@@ -1241,5 +1242,31 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
         await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
         expect(screen.getByTestId('ea-intake-preview-dialog')).toBeInTheDocument();
         expect(main().queryByTestId('ea-fullpage-drop-overlay')).not.toBeInTheDocument();
+    });
+});
+
+describe('Reisekosten-Ziel aus dem Upload-Intake (#305)', () => {
+    it('reicht die geprüfte Datei an den Reisen-Tab weiter, ohne vorher zu schreiben', async () => {
+        vi.mocked(createEaEntry).mockClear();
+        vi.mocked(uploadEaDocument).mockClear();
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'preview', filename: 'reise-beleg.pdf', mime: 'application/pdf',
+            size: 8, booking_source: null,
+        });
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const file = new File(['%PDF-1.4'], 'reise-beleg.pdf', {type: 'application/pdf'});
+        fireEvent.change(main().getByLabelText('Datei auswählen'), {target: {files: [file]}});
+
+        await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
+        const preview = screen.getByTestId('ea-intake-preview-dialog');
+        await userEvent.click(within(preview).getByTestId('ea-intake-action-travel'));
+
+        await waitFor(() => expect(main().getByTestId('ea-travel-intake-file'))
+            .toHaveTextContent('reise-beleg.pdf'));
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(createEaEntry).not.toHaveBeenCalled();
     });
 });

@@ -16,12 +16,10 @@ test.describe('Grid polish (#307 / D-134)', () => {
         await helper.teardown();
     });
 
-    test('Wysiwyg link popover balances three actions in a three-column grid at desktop width', { tag: ['@feature:grid-polish'] }, async ({ page }) => {
-        // The contract is the desktop branch at >= 40rem. Force that geometry in
-        // both Playwright projects: Mobile Chrome's default 360px viewport would
-        // take the single-column branch and prove nothing about the fix.
-        await page.setViewportSize({ width: 1280, height: 900 });
-
+    test('Wysiwyg link popover grid matches its viewport branch', { tag: ['@feature:grid-polish'] }, async ({ page }) => {
+        // Viewport geometry belongs to the Playwright projects: Desktop Chrome
+        // covers the >= 40rem branch, Mobile Chrome the phone branch. Do not
+        // resize the page here (eslint no-restricted-syntax).
         await new AuthHelper(page).login(user.email, user.password);
         await new SidebarHelper(page).navigateTo('Manuelles Angebot');
 
@@ -48,9 +46,10 @@ test.describe('Grid polish (#307 / D-134)', () => {
         await expect(main.getByRole('button', { name: 'Entfernen', exact: true })).toBeVisible();
         await expect(row.locator('button')).toHaveCount(3);
 
-        // Assert computed geometry, not the class: three equal tracks, all
-        // buttons on one row and each one filling its cell. Plain `form-actions`
-        // produced two tracks here and pushed "Anwenden" onto a second row.
+        // Assert computed geometry, not the class: three equal tracks in one
+        // row from 40rem on, one full-width track per button on a phone. Plain
+        // `form-actions` produced two tracks here and pushed "Anwenden" onto a
+        // second row.
         const geometry = await row.evaluate((element) => {
             const tracks = getComputedStyle(element).gridTemplateColumns
                 .split(' ')
@@ -64,11 +63,16 @@ test.describe('Grid polish (#307 / D-134)', () => {
             };
         });
 
-        expect(geometry.tracks).toHaveLength(3);
         expect(geometry.tracks[0]).toBeGreaterThan(0);
         expect(new Set(geometry.tracks).size).toBe(1);
-        expect(new Set(geometry.tops).size).toBe(1);
         expect(new Set(geometry.widths).size).toBe(1);
         expect(geometry.widths[0]).toBe(geometry.tracks[0]);
+        if ((page.viewportSize()?.width ?? 0) >= 640) {
+            expect(geometry.tracks).toHaveLength(3);
+            expect(new Set(geometry.tops).size).toBe(1);
+        } else {
+            expect(geometry.tracks).toHaveLength(1);
+            expect(new Set(geometry.tops).size).toBe(3);
+        }
     });
 });

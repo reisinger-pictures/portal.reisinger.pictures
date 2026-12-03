@@ -448,6 +448,9 @@ export default function ManagementEaView() {
     const [isLeistungstauschOpen, setIsLeistungstauschOpen] = useState(false);
     /** #296: an intake preview never writes; it only offers target actions. */
     const [intakePreview, setIntakePreview] = useState<EaIntakePreviewPayload | null>(null);
+    // #305: der im Intake geprüfte Beleg wird erst vom Reisen-Tab beim
+    // ausdrücklichen Speichern hochgeladen und per document_id verknüpft.
+    const [intakeTravelFile, setIntakeTravelFile] = useState<File | null>(null);
     /** Older prepared invoices stay usable without a launcher (#290). */
     const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
@@ -742,6 +745,9 @@ export default function ManagementEaView() {
     // clicked in quick succession (CI showed a tab staying unselected under
     // load). Updating from `prev` makes each write independent of render timing.
     const selectTab = (id: TabId) => {
+        // #305: ein geprüfter Beleg gehört nur zum Reisen-Tab. Verlässt man ihn
+        // ohne zu speichern, darf keine alte Datei in eine spätere Reise rutschen.
+        if (id !== 'reisen') setIntakeTravelFile(null);
         setSearchParams((previous) => {
             const next = new URLSearchParams(previous);
             next.set('bereich', id);
@@ -808,15 +814,17 @@ export default function ManagementEaView() {
     };
 
     /**
-     * #304: a trip's receipt number is the trip's own unique reference, never
-     * the supplier's OCR number. The file is therefore not prefilled into the
-     * trip and nothing is uploaded here — the toast says what is still missing.
+     * #304/#305: a trip's receipt number is the trip's own unique reference,
+     * never the supplier's OCR number. The target only carries the checked
+     * file into the travel tab: nothing is uploaded, prefilled or booked here.
+     * The explicit save uploads it and sends its id as `document_id`.
      */
     const openIntakeTravel = (payload: EaIntakePreviewPayload) => {
         setIntakePreview(null);
+        setIntakeTravelFile(payload.file);
         selectTab('reisen');
         const fileName = payload.file.name;
-        showToast('info', t`Die Datei ${fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege" hoch.`);
+        showToast('info', t`Die Datei ${fileName} wird erst beim Speichern der Reise als Beleg hochgeladen und verknüpft.`);
     };
 
     /**
@@ -1269,7 +1277,10 @@ export default function ManagementEaView() {
                         </>
                     )}
 
-                    {tab === 'reisen' && <EaTravelPanel reference={reference.data} year={year} month={month}/>}
+                    {tab === 'reisen' && (
+                        <EaTravelPanel reference={reference.data} year={year} month={month}
+                                       intakeFile={intakeTravelFile}/>
+                    )}
 
                     {tab === 'steuer' && (
                         <>

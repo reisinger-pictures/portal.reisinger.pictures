@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
     calculateEaTravel,
+    uploadEaDocument,
     type EaReference,
     type EaTravelDayRow,
     type EaTravelNightRow,
@@ -34,6 +35,7 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
     return {
         ...actual,
         calculateEaTravel: vi.fn(),
+        uploadEaDocument: vi.fn(),
     };
 });
 
@@ -150,6 +152,8 @@ const savedTrip = (overrides: Partial<EaTravelTrip> = {}): EaTravelTrip => ({
     actual_drive_cents: null,
     actual_night_cents: null,
     note: null,
+    document_id: null,
+    document_name: null,
     ...overrides,
 });
 
@@ -157,6 +161,7 @@ function renderPanel(
     trips: EaTravelTrip[],
     mutate: () => Promise<unknown> = vi.fn(),
     ref: EaReference = reference,
+    intakeFile: File | null = null,
 ) {
     vi.mocked(useEaTravelTrips).mockReturnValue(swrResult<ReturnType<typeof useEaTravelTrips>>(
         {
@@ -166,7 +171,7 @@ function renderPanel(
         },
         mutate,
     ));
-    return renderWithProviders(<EaTravelPanel reference={ref} year={2026} month={3}/>);
+    return renderWithProviders(<EaTravelPanel reference={ref} year={2026} month={3} intakeFile={intakeFile}/>);
 }
 
 async function calculate(user: ReturnType<typeof userEvent.setup>) {
@@ -896,5 +901,89 @@ describe('EaTravelPanel Fahrzeug-Select (#248)', () => {
         await user.click(button);
 
         expect(calculateEaTravel).toHaveBeenCalledWith(expect.objectContaining({vehicle: 'Pkw'}));
+    });
+});
+
+/** #305: der geprüfte Beleg wird erst beim ausdrücklichen Speichern verknüpft. */
+describe('EaTravelPanel Belegverknüpfung (#305)', () => {
+    const intakeFile = (): File => new File(
+        ['%PDF-1.4'], 'gepruefter-beleg.pdf', {type: 'application/pdf'},
+    );
+
+    beforeEach(() => {
+        vi.restoreAllMocks();
+        vi.mocked(calculateEaTravel).mockReset();
+        vi.mocked(calculateEaTravel).mockResolvedValue(calculated);
+        vi.mocked(createEaTravelTrip).mockReset();
+        vi.mocked(createEaTravelTrip).mockResolvedValue({
+            trip: savedTrip({document_id: 42, document_name: 'gepruefter-beleg.pdf'}),
+        });
+        vi.mocked(deleteEaTravelTrip).mockReset();
+        vi.mocked(deleteEaTravelTrip).mockResolvedValue(undefined);
+        vi.mocked(uploadEaDocument).mockReset();
+        vi.mocked(uploadEaDocument).mockResolvedValue({
+            document: {id: 42, original_name: 'gepruefter-beleg.pdf'},
+        } as unknown as Awaited<ReturnType<typeof uploadEaDocument>>);
+        vi.mocked(useEaTravelTrips).mockReset();
+        confirmMock.mockReset();
+    });
+
+    it('lädt den geprüften Beleg nicht ohne ausdrückliches Speichern', async () => {
+        const user = userEvent.setup();
+        renderPanel([], vi.fn(), reference, intakeFile());
+
+        expect(screen.getByTestId('ea-travel-intake-file')).toHaveTextContent('gepruefter-beleg.pdf');
+        await calculate(user);
+
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(createEaTravelTrip).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Belegnummer', {exact: true})).toHaveValue('');
+    });
+
+    it('verknüpft den Beleg erst beim Speichern, ohne die Belegnummer vorzubelegen', async () => {
+        const user = userEvent.setup();
+        renderPanel([], vi.fn(), reference, intakeFile());
+        await calculate(user);
+
+        await user.click(screen.getByRole('button', {name: /^Reise speichern$/}));
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledWith({
+            file: expect.objectContaining({name: 'gepruefter-beleg.pdf'}),
+            year: 2026,
+            month: 3,
+            // Eigene Referenz der Belegdatei, nicht die Reise-Belegnummer.
+            receipt_no: expect.stringMatching(/^BD-2026-03-/),
+        }));
+        await waitFor(() => expect(createEaTravelTrip).toHaveBeenCalledWith(
+            expect.objectContaining({document_id: 42, receipt_no: null}),
+        ));
+        expect(screen.getByTestId('ea-travel-save-message'))
+            .toHaveTextContent('Beleg gepruefter-beleg.pdf verknüpft.');
+        // Der Beleg ist verbraucht; ein zweites Speichern darf ihn nicht erneut hochladen.
+        expect(screen.queryByTestId('ea-travel-intake-file')).not.toBeInTheDocument();
+    });
+
+    it('speichert keine Reise, wenn der Beleg-Upload scheitert', async () => {
+        const user = userEvent.setup();
+        vi.mocked(uploadEaDocument).mockRejectedValue(new Error('Upload fehlgeschlagen'));
+        renderPanel([], vi.fn(), reference, intakeFile());
+        await calculate(user);
+
+        await user.click(screen.getByRole('button', {name: /^Reise speichern$/}));
+
+        await waitFor(() => expect(screen.getByRole('alert'))
+            .toHaveTextContent('Der geprüfte Beleg konnte nicht hochgeladen werden.'));
+        expect(createEaTravelTrip).not.toHaveBeenCalled();
+    });
+
+    it('zeigt eine gespeicherte Belegverknüpfung in der Reiseliste', () => {
+        renderPanel([savedTrip({
+            id: 8,
+            receipt_no: 'R-LINK',
+            document_id: 42,
+            document_name: 'beleg.pdf',
+        })]);
+
+        expect(screen.getByTestId('ea-travel-trip-document-8')).toHaveTextContent('Beleg: beleg.pdf');
     });
 });

@@ -1872,6 +1872,10 @@ msgstr "Beleg — · nicht zugeordnet"
 msgid "Beleg {documentLabel}"
 msgstr "Beleg {documentLabel}"
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beleg {linkedFileName} verknüpft."
+msgstr "Beleg {linkedFileName} verknüpft."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
 msgstr "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
@@ -1991,6 +1995,10 @@ msgstr "Beleg prüfen"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg zum Anhängen wählen"
 msgstr "Beleg zum Anhängen wählen"
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Beleg: {documentName}"
+msgstr "Beleg: {documentName}"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Belegbetrag (€)"
@@ -3923,6 +3931,14 @@ msgstr "Der FTPS-Verschlüsselungsmodus"
 msgid "Der Gast wird direkt ohne Anmeldung durchgewunken."
 msgstr "Der Gast wird direkt ohne Anmeldung durchgewunken."
 
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Der geprüfte Beleg {intakeFileName} wird erst beim ausdrücklichen Speichern der Reise hochgeladen und verknüpft."
+msgstr "Der geprüfte Beleg {intakeFileName} wird erst beim ausdrücklichen Speichern der Reise hochgeladen und verknüpft."
+
+#: src/ui/management/ea/EaTravelPanel.tsx
+msgid "Der geprüfte Beleg konnte nicht hochgeladen werden. Die Reise wurde nicht gespeichert."
+msgstr "Der geprüfte Beleg konnte nicht hochgeladen werden. Die Reise wurde nicht gespeichert."
+
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Der Import konnte nicht abgeschlossen werden."
 msgstr "Der Import konnte nicht abgeschlossen werden."
@@ -4272,8 +4288,12 @@ msgid "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar.
 msgstr "Die Darstellung der Produkte im Portal stellt kein bindendes Angebot dar. Mit dem Klicken auf „Zahlungspflichtig bestellen“ gibt der Kunde ein bindendes Angebot zum Abschluss des Vertrages ab. Der Vertrag kommt mit der Bestätigung der Bestellung durch den Fotografen bzw. mit der Aussendung der Bestellbestätigung zustande."
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
-msgstr "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
+#~ msgid "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
+#~ msgstr "Die Datei {fileName} ist noch nicht gespeichert. Laden Sie den Beleg nach dem Anlegen der Reise unter „Belege\" hoch."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Die Datei {fileName} wird erst beim Speichern der Reise als Beleg hochgeladen und verknüpft."
+msgstr "Die Datei {fileName} wird erst beim Speichern der Reise als Beleg hochgeladen und verknüpft."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Datei ist größer als 10 MB."

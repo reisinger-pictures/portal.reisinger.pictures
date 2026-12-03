@@ -49,6 +49,10 @@ export interface EaTravelTrip {
     actual_drive_cents: number | null;
     actual_night_cents: number | null;
     note: string | null;
+    /** #305: optionale Belegdatei — eigene Spalte, nicht die Belegnummer. */
+    document_id: number | null;
+    /** Dateiname der verknüpften Belegdatei, nur für die Anzeige. */
+    document_name: string | null;
 }
 
 export interface EaTravelTripsResponse {
@@ -105,6 +109,11 @@ export interface EaTravelTripPayload {
     /** D-126: own receipt for the overnight part; omitted/`null` keeps it in the trip booking. */
     night_receipt_no?: string | null;
     note?: string | null;
+    /**
+     * #305: ID einer bereits hochgeladenen Belegdatei. Wird nur beim
+     * ausdrücklichen Speichern gesetzt; die Belegnummer bleibt unberührt.
+     */
+    document_id?: number | null;
 }
 
 /** `POST /ea/travel` answer: the assigned number is returned at both levels. */

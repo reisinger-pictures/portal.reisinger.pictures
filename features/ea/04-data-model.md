@@ -888,6 +888,34 @@ offene Jahre. **Rollback.** `down()` entfernt die beiden Spalten (FK zuerst),
 ohne `ea_entries` oder andere Daten anzutassen; die Buchungen bleiben als
 Journalzeilen erhalten, verlieren aber die Verknüpfung zum Gruppenjahr.
 
+### Schema-Entscheidung V092 (Belegdatei an der Reise, #305)
+
+**Entscheidung.** Eine Reise kann seit Issue #305 ausdrücklich eine bereits
+hochgeladene Belegdatei tragen. Es gibt keine bestehende Tabelle dafür: die
+Pivot `ea_asset_documents` verknüpft Belege ausschließlich mit Anlagegütern,
+und `ea_entries.external_id = travel:<id>` verknüpft die Reise mit ihren
+Buchungen, nicht mit einem Upload. Eine neue Migration ist daher unvermeidbar.
+Alternativ verworfen: die Belegnummer der Reise als Verknüpfung umzunutzen —
+deren Wert ist die eigene, brand-weite eindeutige Referenz der Reise, während
+die OCR-Nummer des Uploads die Lieferanten-Rechnungsnummer ist; eine
+Vorbelegung daraus erzeugt fachlich falsche und kollidierende Werte.
+
+**Schema.** `ea_travel_trips` erhält eine nullable Spalte `document_id`
+(`foreignId`, FK `ea_documents`, `nullOnDelete`) und den Unique-Index
+`(brand, document_id)`. Der Index verhindert, dass ein Beleg zwei Reisen
+desselben Brands gleichzeitig zugeordnet ist; mehrere NULL-Werte sind zulässig.
+Serverseitig prüft `EaTravelController::resolveDocumentLink()` vor jedem
+Schreiben: Brand, Existenz, Jahr und Monat der Reise, MIME-Typ aus
+`application/pdf|image/png|image/jpeg` und keine bereits bestehende
+Zuordnung zu einer anderen Reise. Das Setzen erfolgt nur über `document_id`
+beim ausdrücklichen `POST /ea/travel` oder über `PUT /ea/travel/{id}/document`
+(mit Pflichtschlüssel; `null` entfernt die Verknüpfung ausdrücklich). Die
+Antwort trägt `document_id` und `document_name`; Geldbeträge bleiben ganze Cent.
+
+**Backfill.** Keiner. Bestandsreisen behalten `null`; es wird kein Beleg aus
+einer Belegnummer oder einem Dateinamen erfunden. **Rollback.** `down()` entfernt
+Index und FK-Spalte; Belegzeilen und alle Beträge bleiben unverändert.
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.
@@ -902,6 +930,9 @@ Journalzeilen erhalten, verlieren aber die Verknüpfung zum Gruppenjahr.
   eine eigene Fremdschlüsselspalte braucht es dafür nicht. Dieselbe
   Belegnummer verbindet Reise, Buchung und Beleg für die
   Vollständigkeitsprüfung, ohne sie doppelt zu zählen.
+- Reise → optional genau ein hochgeladener Beleg (#305) über
+  `ea_travel_trips.document_id`; die Verknüpfung ist brand-, jahres- und
+  monatsgebunden und ersetzt nicht die eigene `receipt_no` der Reise.
 - Ein Reiseteil mit `0` Cent (etwa eine Reise ohne Kilometer, Tage und
   Nächtigung) erzeugt weder Buchung noch interne Ausgabe; die Reise bleibt mit
   ihren 0-Cent-Summen gespeichert und löschbar.
@@ -923,8 +954,9 @@ brand-scoped; ein fremder Datensatz liefert 404, eine ungültige Eingabe 422.
   assets/{id}/book-depreciation` erzeugt bei `scope = nutzungseinlage` einen
   Beleg der Nutzungseinlage ohne Journalbuchung.
 - `POST vat/calc`, `POST travel/calc`, `POST est/calc`
-- `GET/POST travel`, `DELETE travel/{id}` (D-83a, brand-scoped, Cent-Beträge
-  serverseitig berechnet und gespeichert); der Reisen-Tab erzeugt daraus
+- `GET/POST travel`, `DELETE travel/{id}`, `PUT travel/{id}/document`
+  (#305: Belegdatei explizit setzen/ersetzen/entfernen; `document_id` muss im
+  Body stehen, `null` entfernt die Verknüpfung); der Reisen-Tab erzeugt daraus
   interne Ausgaben und die zugehörigen Buchungen
   ([D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen))
 - `GET/POST warehouse` (D-83b, Pflichtfelder validiert, `expense_kind` seit

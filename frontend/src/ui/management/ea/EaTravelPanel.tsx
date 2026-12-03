@@ -9,6 +9,7 @@ import { parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { sortGerman } from '../../../logic/sortGerman';
 import {
     calculateEaTravel,
+    uploadEaDocument,
     EUR_MONTHS,
     type EaReference,
     type EaTravelDayRow,
@@ -50,6 +51,12 @@ interface Props {
     year?: number;
     /** Month from the cockpit — the saved trip belongs to it (FR line). */
     month?: number;
+    /**
+     * #305: ein im Intake geprüfter Beleg. Er wird erst beim ausdrücklichen
+     * Speichern hochgeladen und per `document_id` verknüpft; ein Drop allein
+     * schreibt nichts und füllt keine Belegnummer vor.
+     */
+    intakeFile?: File | null;
 }
 
 // Factory, called inside the component: a `t` macro at module scope would be
@@ -328,8 +335,9 @@ function TravelOverview({result, dayPlan, nightPlan, days, nights, businessDays,
     );
 }
 
-export default function EaTravelPanel({reference, year = 2026, month = 1}: Props) {
+export default function EaTravelPanel({reference, year = 2026, month = 1, intakeFile = null}: Props) {
     const trips = useEaTravelTrips(year, month);
+    const [pendingIntakeFile, setPendingIntakeFile] = useState<File | null>(intakeFile);
     const [result, setResult] = useState<EaTravelResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -580,7 +588,30 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
         setSaveError(null);
         setSaveMessage(null);
 
+        const file = pendingIntakeFile;
+
         try {
+            // #305: der geprüfte Beleg wird erst hier, als Teil des
+            // ausdrücklichen Speicherns, hochgeladen. Scheitert der Upload,
+            // entsteht keine Reise — ein halb verknüpfter Datensatz bleibt aus.
+            let documentId: number | null = null;
+
+            if (file !== null) {
+                // Der Upload verlangt eine eigene Belegnummer. Das ist die
+                // Referenz der DATEI — weder die A-Nummer der Reise noch die
+                // Lieferanten-Rechnungsnummer aus dem OCR.
+                const documentReceiptNo = `BD-${year}-${String(month).padStart(2, '0')}-${Date.now().toString(36)}`;
+                try {
+                    const stored = await uploadEaDocument({
+                        file, year, month, receipt_no: documentReceiptNo,
+                    });
+                    documentId = stored.document.id;
+                } catch {
+                    setSaveError(t`Der geprüfte Beleg konnte nicht hochgeladen werden. Die Reise wurde nicht gespeichert.`);
+                    return;
+                }
+            }
+
             const response = await createEaTravelTrip({
                 ...travelInput(values),
                 receipt_no: values.receiptNo.trim() || null,
@@ -591,6 +622,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                 night_receipt_no: result.night_cents > 0 && values.nightOwnReceipt
                     ? values.nightReceiptNo.trim()
                     : null,
+                ...(documentId === null ? {} : {document_id: documentId}),
             });
             setResult(null);
             setIsStale(false);
@@ -599,7 +631,14 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
             resetField('nightOwnReceipt');
             // The number comes from the save response — never invent one here.
             const savedReceiptNo = response.trip.receipt_no ?? response.receipt_no ?? '';
-            setSaveMessage(t`Reise gespeichert und gebucht. Belegnummer: ${savedReceiptNo}.`);
+            const savedMessage = t`Reise gespeichert und gebucht. Belegnummer: ${savedReceiptNo}.`;
+            const linkedFileName = file?.name ?? '';
+            setSaveMessage(documentId === null
+                ? savedMessage
+                : `${savedMessage} ${t`Beleg ${linkedFileName} verknüpft.`}`);
+            // Der Beleg ist verbraucht: ein zweites Speichern darf ihn nicht
+            // erneut hochladen oder eine zweite Verknüpfung anlegen.
+            if (documentId !== null) setPendingIntakeFile(null);
             await trips.mutate();
         } catch {
             setSaveError(t`Die Reise konnte nicht gespeichert werden. Prüfen Sie die Belegnummer – sie darf nur einmal vergeben sein – und versuchen Sie es erneut.`);
@@ -617,6 +656,8 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
     const ruleStatus = result?.status?.trim()
         ? result.status
         : t`Innerhalb der Grenzen von 5 Tagen und 15 Nächten.`;
+    // #305: Lingui verlangt eine Variable statt eines Property-Zugriffs im Text.
+    const intakeFileName = pendingIntakeFile?.name ?? '';
 
     const remove = async (trip: EaTravelTrip) => {
         if (deletingId !== null) return;
@@ -657,6 +698,12 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                     <p className="text-sm opacity-70">
                         <Trans>Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Private Einheiten erzeugen keinen Abzug.</Trans>
                     </p>
+
+                    {pendingIntakeFile !== null && (
+                        <p className="alert alert-info mt-3" role="status" data-testid="ea-travel-intake-file">
+                            <Trans>Der geprüfte Beleg {intakeFileName} wird erst beim ausdrücklichen Speichern der Reise hochgeladen und verknüpft.</Trans>
+                        </p>
+                    )}
 
                     {/* #206: the fields are grouped by what the user is
                         describing. Each section keeps a four-column grid on
@@ -1098,7 +1145,7 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                         )}
 
                         {saveMessage && (
-                            <div className="alert alert-success mt-4" role="status">
+                            <div className="alert alert-success mt-4" role="status" data-testid="ea-travel-save-message">
                                 <span>{saveMessage}</span>
                             </div>
                         )}
@@ -1155,13 +1202,22 @@ export default function EaTravelPanel({reference, year = 2026, month = 1}: Props
                                 <tbody>
                                     {trips.data.trips.map((trip) => {
                                         const tripLabel = trip.receipt_no ?? String(trip.id);
+                                        const documentName = trip.document_name;
                                         const noSplit = trip.day_plan === null || trip.day_plan.length === 0;
                                         const splitDays = trip.business_days ?? 0;
                                         const splitNights = trip.business_nights ?? 0;
                                         const splitLabel = t`${splitDays} Geschäftstage · ${splitNights} Geschäftsnächte`;
                                         return (
                                         <tr key={trip.id} data-testid={`ea-travel-trip-${trip.id}`}>
-                                            <td>{trip.receipt_no ?? '—'}</td>
+                                            <td>
+                                                {trip.receipt_no ?? '—'}
+                                                {documentName !== null && (
+                                                    <span className="block text-xs opacity-70"
+                                                          data-testid={`ea-travel-trip-document-${trip.id}`}>
+                                                        {t`Beleg: ${documentName}`}
+                                                    </span>
+                                                )}
+                                            </td>
                                             <td>{trip.vehicle}</td>
                                             <td>{trip.country}</td>
                                             <td className="text-right">{trip.days}</td>
