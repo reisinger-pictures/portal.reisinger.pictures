@@ -57,14 +57,15 @@ const unlinkedProject = {
     package: null,
     price_cents: 0,
     payment_status: 'open',
-    linked_photo_job_id: null,
+    other_track_status: null,
+    events: [],
     notes: null,
 };
-const linkedProject = {
+const handedOffProject = {
     ...unlinkedProject,
     id: 'p2',
     client_name: 'Beispiel AG',
-    linked_photo_job_id: 'pj-1',
+    other_track_status: 'nicht_importiert',
 };
 
 function setupMocks(overrides: Record<string, unknown> = {}) {
@@ -79,7 +80,7 @@ function setupMocks(overrides: Record<string, unknown> = {}) {
     } as never);
 
     vi.mocked(useProjectsBoard).mockReturnValue({
-        projects: [unlinkedProject, linkedProject],
+        projects: [unlinkedProject, handedOffProject],
         isLoading: false,
         error: undefined,
         create: vi.fn(),
@@ -106,8 +107,10 @@ describe('ManagementProjectsBoard', () => {
         setupMocks();
     });
 
-    it('renders the Storniert column', () => {
+    it('renders the Veröffentlicht, Abgeschlossen and Storniert columns', () => {
         renderWithProviders(<ManagementProjectsBoard />);
+        expect(screen.getByText('Veröffentlicht', { selector: 'div' })).toBeInTheDocument();
+        expect(screen.getByText('Abgeschlossen', { selector: 'div' })).toBeInTheDocument();
         expect(screen.getByText('Storniert', { selector: 'div' })).toBeInTheDocument();
     });
 
@@ -116,7 +119,7 @@ describe('ManagementProjectsBoard', () => {
         expect(screen.getByText('In Bildbearbeitung übernehmen')).toBeInTheDocument();
     });
 
-    it('renders the Übernommen badge when the project is already linked', () => {
+    it('renders the Übernommen badge when other_track_status is set', () => {
         renderWithProviders(<ManagementProjectsBoard />);
         expect(screen.getByText('Übernommen')).toBeInTheDocument();
     });

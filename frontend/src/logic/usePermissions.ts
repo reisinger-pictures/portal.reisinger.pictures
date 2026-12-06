@@ -72,7 +72,7 @@ export function computePermissions(user: AuthMeUser | null | undefined): Permiss
         canEditMetadata,
         isPowerUser,
         canAccessB2BFeatures,
-        canAccessProjectsBoard: isAdmin,
+        canAccessProjectsBoard: isAdmin || isSuperAdmin,
         canAccessProductionBoard: isPhotographer || isSuperAdmin,
         showOrgsSection: canAccessB2BFeatures,
         showCRM: canAccessB2BFeatures,

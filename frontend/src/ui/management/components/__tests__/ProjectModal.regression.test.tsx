@@ -43,7 +43,8 @@ const editingProject: Project = {
     package: null,
     price_cents: 12345,
     payment_status: 'open',
-    linked_photo_job_id: null,
+    other_track_status: null,
+    events: [],
     notes: null,
 };
 

@@ -18,6 +18,8 @@ const createProjectColumns = (): KanbanColumnDef[] => [
     { status: 'beauftragt', label: t`Beauftragt` },
     { status: 'rechnung', label: t`Rechnung` },
     { status: 'bezahlt', label: t`Bezahlt` },
+    { status: 'veröffentlicht', label: t`Veröffentlicht` },
+    { status: 'abgeschlossen', label: t`Abgeschlossen` },
     { status: 'storniert', label: t`Storniert` },
 ];
 
@@ -178,7 +180,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
             </select>
             <div className="flex flex-wrap items-center gap-2 mt-2">
                 <button type="button" onClick={() => openEdit(item)} className="btn btn-xs btn-outline"><Trans>Details</Trans></button>
-                {isSuperAdmin && (item.linked_photo_job_id
+                {isSuperAdmin && (item.other_track_status !== null
                     ? <span className="badge badge-success"><Trans>Übernommen</Trans></span>
                     : (
                         <button type="button" onClick={() => handleHandoff(item)} className="btn btn-xs btn-outline btn-success">

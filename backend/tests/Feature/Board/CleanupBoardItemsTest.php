@@ -3,11 +3,10 @@
 namespace Tests\Feature\Board;
 
 use App\Enums\Brand;
-use App\Enums\PhotoJobStatus;
 use App\Enums\ProjectStatus;
-use App\Models\PhotoJob;
-use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkflowEvent;
+use App\Models\WorkflowItem;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,126 +25,190 @@ class CleanupBoardItemsTest extends TestCase
     private function backdate(Model $model, int $days): void
     {
         $model->updated_at = now()->subDays($days);
-        $model->save();
+        $model->saveQuietly();
     }
 
-    public function test_old_terminal_project_is_deleted(): void
+    public function test_old_completed_project_is_deleted(): void
     {
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::BEZAHLT->value]);
-        $this->backdate($project, 40);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
+        ]);
+        $this->backdate($item, 40);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('projects', ['id' => $project->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
     }
 
     public function test_old_storniert_project_is_deleted(): void
     {
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::STORNIERT->value]);
-        $this->backdate($project, 40);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::STORNIERT->value,
+        ]);
+        $this->backdate($item, 40);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('projects', ['id' => $project->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_old_terminal_photo_job_is_deleted(): void
+    public function test_bezahlt_is_not_a_cleanup_candidate(): void
     {
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($photoJob, 40);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::BEZAHLT->value,
+        ]);
+        $this->backdate($item, 100);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_old_abgebrochen_photo_job_is_deleted(): void
+    public function test_old_exportiert_photo_track_is_deleted(): void
     {
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::ABGEBROCHEN->value]);
-        $this->backdate($photoJob, 40);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+        ]);
+        $this->backdate($item, 40);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_old_terminal_photo_job_referenced_by_project_is_kept(): void
+    public function test_old_abgebrochen_photo_track_is_deleted(): void
     {
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($photoJob, 40);
-
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::RECHNUNG->value, 'linked_photo_job_id' => $photoJob->id]);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'abgebrochen',
+        ]);
+        $this->backdate($item, 40);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseHas('photo_jobs', ['id' => $photoJob->id]);
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'linked_photo_job_id' => $photoJob->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_old_abgebrochen_photo_job_referenced_by_project_is_kept(): void
+    public function test_item_final_on_both_tracks_is_deleted_once(): void
     {
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::ABGEBROCHEN->value]);
-        $this->backdate($photoJob, 40);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
+            'photo_status' => 'exportiert',
+        ]);
+        $this->backdate($item, 40);
 
-        Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::ANFRAGE->value, 'linked_photo_job_id' => $photoJob->id]);
+        $this->artisan('app:cleanup-board-items')
+            ->expectsOutputToContain('1 Workflow-Einträge')
+            ->assertSuccessful();
 
-        $this->artisan('app:cleanup-board-items')->assertSuccessful();
-
-        $this->assertDatabaseHas('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_referenced_terminal_job_is_kept_while_unreferenced_terminal_job_is_deleted(): void
+    public function test_cleanup_keeps_workflow_events_after_hard_delete(): void
     {
-        $referenced = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($referenced, 40);
-
-        $orphaned = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($orphaned, 40);
-
-        Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::RECHNUNG->value, 'linked_photo_job_id' => $referenced->id]);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::ANFRAGE->value,
+        ]);
+        WorkflowEvent::create([
+            'track' => 'project',
+            'item_id' => $item->id,
+            'from_status' => null,
+            'to_status' => ProjectStatus::ANFRAGE->value,
+            'user_id' => null,
+        ]);
+        $item->project_status = ProjectStatus::ABGESCHLOSSEN->value;
+        $item->saveQuietly();
+        $this->backdate($item, 40);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseHas('photo_jobs', ['id' => $referenced->id]);
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $orphaned->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('workflow_events', [
+            'item_id' => $item->id,
+            'track' => 'project',
+            'to_status' => ProjectStatus::ANFRAGE->value,
+        ]);
     }
 
     public function test_cleanup_reindexes_remaining_rows_after_deleting_holes(): void
     {
         $owner = User::factory()->create();
 
-        $deletedProject = Project::factory()->create([
+        $deletedProject = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 4,
         ]);
         $this->backdate($deletedProject, 40);
 
-        $remainingProject = Project::factory()->create([
+        $remainingProject = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 9,
         ]);
 
-        $deletedPhotoJob = PhotoJob::factory()->create([
+        $deletedPhoto = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
-            'status' => PhotoJobStatus::EXPORTIERT->value,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
             'position' => 7,
         ]);
-        $this->backdate($deletedPhotoJob, 40);
+        $this->backdate($deletedPhoto, 40);
 
-        $remainingPhotoJob = PhotoJob::factory()->create([
+        $remainingPhoto = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
-            'status' => PhotoJobStatus::EXPORTIERT->value,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
             'position' => 12,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('projects', ['id' => $deletedProject->id]);
-        $this->assertDatabaseHas('projects', ['id' => $remainingProject->id, 'position' => 0]);
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $deletedPhotoJob->id]);
-        $this->assertDatabaseHas('photo_jobs', ['id' => $remainingPhotoJob->id, 'position' => 0]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedProject->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'position' => 0]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedPhoto->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'position' => 0]);
+    }
+
+    public function test_cleanup_reindexes_the_active_project_column_of_a_final_photo_item(): void
+    {
+        $owner = User::factory()->create();
+        $deleted = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => ProjectStatus::BEAUFTRAGT->value,
+            'photo_status' => 'exportiert',
+            'position' => 1,
+        ]);
+        $this->backdate($deleted, 40);
+
+        $remainingProject = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => ProjectStatus::BEAUFTRAGT->value,
+            'photo_status' => null,
+            'position' => 6,
+        ]);
+        $remainingPhoto = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+            'position' => 9,
+        ]);
+
+        $this->artisan('app:cleanup-board-items')
+            ->expectsOutputToContain('1 Workflow-Einträge')
+            ->assertSuccessful();
+
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'position' => 0]);
     }
 
     public function test_cleanup_does_not_renumber_another_owner_s_board(): void
@@ -154,25 +217,25 @@ class CleanupBoardItemsTest extends TestCase
         $otherOwner = User::factory()->create();
         $assignee = User::factory()->create();
 
-        $deleted = Project::factory()->create([
+        $deleted = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'assignee_id' => $assignee->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 4,
         ]);
         $this->backdate($deleted, 40);
 
-        $otherRemaining = Project::factory()->create([
+        $otherRemaining = WorkflowItem::factory()->create([
             'owner_id' => $otherOwner->id,
             'assignee_id' => $assignee->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 9,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('projects', ['id' => $deleted->id]);
-        $this->assertDatabaseHas('projects', ['id' => $otherRemaining->id, 'position' => 9]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $otherRemaining->id, 'position' => 9]);
     }
 
     public function test_cleanup_reindexes_only_deleted_owner_status_pairs(): void
@@ -180,241 +243,231 @@ class CleanupBoardItemsTest extends TestCase
         $ownerA = User::factory()->create();
         $ownerB = User::factory()->create();
 
-        $deletedAPaid = Project::factory()->create([
+        $deletedACompleted = WorkflowItem::factory()->create([
             'owner_id' => $ownerA->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 4,
         ]);
-        $this->backdate($deletedAPaid, 40);
+        $this->backdate($deletedACompleted, 40);
 
-        $deletedBCancelled = Project::factory()->create([
+        $deletedBCancelled = WorkflowItem::factory()->create([
             'owner_id' => $ownerB->id,
-            'status' => ProjectStatus::STORNIERT->value,
+            'project_status' => ProjectStatus::STORNIERT->value,
             'position' => 8,
         ]);
         $this->backdate($deletedBCancelled, 40);
 
         $crossTimestamp = now()->subDays(2)->startOfSecond();
-        $ownerACancelled = Project::factory()->create([
+        $ownerACancelled = WorkflowItem::factory()->create([
             'owner_id' => $ownerA->id,
-            'status' => ProjectStatus::STORNIERT->value,
+            'project_status' => ProjectStatus::STORNIERT->value,
             'position' => 11,
         ]);
-        $ownerBPaid = Project::factory()->create([
+        $ownerBCompleted = WorkflowItem::factory()->create([
             'owner_id' => $ownerB->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 13,
         ]);
         $ownerACancelled->updated_at = $crossTimestamp;
         $ownerACancelled->saveQuietly();
-        $ownerBPaid->updated_at = $crossTimestamp;
-        $ownerBPaid->saveQuietly();
+        $ownerBCompleted->updated_at = $crossTimestamp;
+        $ownerBCompleted->saveQuietly();
         $ownerACancelledTimestamp = $ownerACancelled->fresh()->updated_at->toDateTimeString();
-        $ownerBPaidTimestamp = $ownerBPaid->fresh()->updated_at->toDateTimeString();
+        $ownerBCompletedTimestamp = $ownerBCompleted->fresh()->updated_at->toDateTimeString();
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('projects', ['id' => $deletedAPaid->id]);
-        $this->assertDatabaseMissing('projects', ['id' => $deletedBCancelled->id]);
-        $this->assertDatabaseHas('projects', ['id' => $ownerACancelled->id, 'position' => 11]);
-        $this->assertDatabaseHas('projects', ['id' => $ownerBPaid->id, 'position' => 13]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedACompleted->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedBCancelled->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $ownerACancelled->id, 'position' => 11]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $ownerBCompleted->id, 'position' => 13]);
         $this->assertSame(
             $ownerACancelledTimestamp,
             $ownerACancelled->fresh()->updated_at->toDateTimeString(),
         );
         $this->assertSame(
-            $ownerBPaidTimestamp,
-            $ownerBPaid->fresh()->updated_at->toDateTimeString(),
+            $ownerBCompletedTimestamp,
+            $ownerBCompleted->fresh()->updated_at->toDateTimeString(),
         );
     }
 
     public function test_cleanup_handles_legacy_null_brand_rows_without_widening_the_active_board(): void
     {
         $owner = User::factory()->create();
-        $deleted = Project::factory()->create([
+        $deleted = WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $owner->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 5,
         ]);
         $this->backdate($deleted, 40);
-        $remaining = Project::factory()->create([
+        $remaining = WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $owner->id,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 9,
         ]);
-        $deletedPhotoJob = PhotoJob::factory()->create([
+        $deletedPhoto = WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $owner->id,
-            'status' => PhotoJobStatus::EXPORTIERT->value,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
             'position' => 7,
         ]);
-        $this->backdate($deletedPhotoJob, 40);
-        $remainingPhotoJob = PhotoJob::factory()->create([
+        $this->backdate($deletedPhoto, 40);
+        $remainingPhoto = WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $owner->id,
-            'status' => PhotoJobStatus::EXPORTIERT->value,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
             'position' => 12,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('projects', ['id' => $deleted->id]);
-        $this->assertDatabaseHas('projects', ['id' => $remaining->id, 'position' => 0]);
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $deletedPhotoJob->id]);
-        $this->assertDatabaseHas('photo_jobs', ['id' => $remainingPhotoJob->id, 'position' => 0]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remaining->id, 'position' => 0]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedPhoto->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'position' => 0]);
     }
 
     public function test_cleanup_reindexes_only_the_affected_brand(): void
     {
-        $activeProject = Project::factory()->create([
+        $activeProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 8,
         ]);
         $this->backdate($activeProject, 40);
-        $remainingProject = Project::factory()->create([
+        $remainingProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 11,
         ]);
 
-        $foreignProject = Project::factory()->create([
+        $foreignProject = WorkflowItem::factory()->create([
             'brand' => 'othr',
-            'status' => ProjectStatus::ANFRAGE->value,
+            'project_status' => ProjectStatus::ANFRAGE->value,
             'position' => 8,
         ]);
-        $foreignRemainingProject = Project::factory()->create([
+        $foreignRemainingProject = WorkflowItem::factory()->create([
             'brand' => 'othr',
-            'status' => ProjectStatus::BEZAHLT->value,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
             'position' => 11,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseHas('projects', ['id' => $remainingProject->id, 'position' => 11]);
-        $this->assertDatabaseHas('projects', ['id' => $foreignProject->id, 'position' => 8]);
-        $this->assertDatabaseHas('projects', ['id' => $foreignRemainingProject->id, 'position' => 11]);
-    }
-
-    public function test_cleanup_rechecks_cross_brand_references_after_all_project_phases(): void
-    {
-        $photoJob = PhotoJob::factory()->create([
-            'brand' => 'othr',
-            'status' => PhotoJobStatus::EXPORTIERT->value,
-            'position' => 4,
-        ]);
-        $this->backdate($photoJob, 40);
-
-        // Insert the foreign-brand project first so the old per-brand
-        // project-then-job loop would visit othr before rp and miss the
-        // newly-unreferenced job until the next run.
-        Project::factory()->create([
-            'brand' => 'othr',
-            'status' => ProjectStatus::ANFRAGE->value,
-        ]);
-        $project = Project::factory()->create([
-            'brand' => Brand::B2B,
-            'status' => ProjectStatus::BEZAHLT->value,
-            'linked_photo_job_id' => $photoJob->id,
-        ]);
-        $this->backdate($project, 40);
-
-        $this->artisan('app:cleanup-board-items')->assertSuccessful();
-
-        $this->assertDatabaseMissing('projects', ['id' => $project->id]);
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $photoJob->id]);
-    }
-
-    public function test_cleanup_can_release_a_job_after_its_referencing_project_is_deleted(): void
-    {
-        $photoJob = PhotoJob::factory()->create([
-            'status' => PhotoJobStatus::EXPORTIERT->value,
-            'position' => 4,
-        ]);
-        $this->backdate($photoJob, 40);
-
-        $project = Project::factory()->create([
-            'status' => ProjectStatus::BEZAHLT->value,
-            'linked_photo_job_id' => $photoJob->id,
-        ]);
-        $this->backdate($project, 40);
-
-        $this->artisan('app:cleanup-board-items')->assertSuccessful();
-
-        $this->assertDatabaseMissing('projects', ['id' => $project->id]);
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $activeProject->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'position' => 11]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $foreignProject->id, 'position' => 8]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $foreignRemainingProject->id, 'position' => 11]);
     }
 
     public function test_young_terminal_item_is_kept(): void
     {
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::BEZAHLT->value]);
+        $project = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
+        ]);
         $this->backdate($project, 5);
 
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($photoJob, 5);
+        $photo = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+        ]);
+        $this->backdate($photo, 5);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseHas('projects', ['id' => $project->id]);
-        $this->assertDatabaseHas('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $photo->id]);
     }
 
     public function test_exportiert_photo_job_older_than_grace_is_deleted(): void
     {
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($photoJob, 10);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+        ]);
+        $this->backdate($item, 10);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
     }
 
     public function test_young_exportiert_photo_job_is_kept(): void
     {
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::EXPORTIERT->value]);
-        $this->backdate($photoJob, 5);
+        $item = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+        ]);
+        $this->backdate($item, 5);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseHas('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $item->id]);
     }
 
     public function test_old_active_status_item_is_kept(): void
     {
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'status' => ProjectStatus::ANFRAGE->value]);
+        $project = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::ANFRAGE->value,
+        ]);
         $this->backdate($project, 100);
 
-        $photoJob = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => PhotoJobStatus::IMPORTIERT->value]);
-        $this->backdate($photoJob, 100);
+        $photo = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'nicht_importiert',
+        ]);
+        $this->backdate($photo, 100);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseHas('projects', ['id' => $project->id]);
-        $this->assertDatabaseHas('photo_jobs', ['id' => $photoJob->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $photo->id]);
     }
 
     public function test_command_prints_correct_counts(): void
     {
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'status' => 'bezahlt']);
-        $this->backdate($project, 40);
-        $storniert = Project::factory()->create(['brand' => Brand::B2B, 'status' => 'storniert']);
-        $this->backdate($storniert, 40);
-        $published = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => 'exportiert']);
-        $this->backdate($published, 40);
-        $active = PhotoJob::factory()->create(['brand' => Brand::B2B, 'status' => 'importiert']);
+        $completed = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
+        ]);
+        $this->backdate($completed, 40);
+        $cancelled = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => ProjectStatus::STORNIERT->value,
+        ]);
+        $this->backdate($cancelled, 40);
+        $exported = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+        ]);
+        $this->backdate($exported, 40);
+        $active = WorkflowItem::factory()->create([
+            'brand' => Brand::B2B,
+            'project_status' => null,
+            'photo_status' => 'nicht_importiert',
+        ]);
         $this->backdate($active, 40);
 
         $this->artisan('app:cleanup-board-items')
-            ->expectsOutputToContain('2 Projekte und 1 Photo-Jobs')
+            ->expectsOutputToContain('3 Workflow-Einträge')
             ->assertSuccessful();
     }
 
     public function test_command_runs_successfully_with_no_data(): void
     {
         $this->artisan('app:cleanup-board-items')
-            ->expectsOutputToContain('0 Projekte und 0 Photo-Jobs')
+            ->expectsOutputToContain('0 Workflow-Einträge')
             ->assertSuccessful();
     }
 }

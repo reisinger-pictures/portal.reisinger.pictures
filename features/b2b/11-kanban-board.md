@@ -1,357 +1,176 @@
-# Kanban-Board (Projekte & Bildbearbeitung) — SOLL-Zustands-Dokumentation
+# Kanban-Board (Projekte & Bildbearbeitung) — verbindlicher Vertrag
 
-Status: SOLL (Target State)
-Stand: 2026-09-24
-Autor: Florian Reisinger (Senior Architekt)
+Status: SOLL (Target State), gültig ab V094
+Stand: 2026-12-06
 
-Diese Datei ist die verbindliche Referenz für die Implementierung des Kanban-Features. Backend und Frontend müssen exakt gegen diese Definition alignen.
+Dieses Dokument ist die verbindliche Referenz für das vereinheitlichte
+Workflow-Modell. Die vorherige Fassung mit zwei Entitäten ist als
+[superseded](11-kanban-board.legacy.md) markiert und beschreibt nur noch die
+Altdaten, die in Issue #323 übernommen werden. Umsetzung und offene Punkte:
+Issue #322; Owner-Entscheidung [D-137](../owner-decisions.md#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks).
 
----
+## 1. Überblick
 
-## 1. Überblick & Zweck
+Es gibt **eine Entität** `workflow_items` mit **zwei optionalen
+Status-Tracks**: `project_status` (kaufmännisch) und `photo_status`
+(Produktion). Mindestens ein Track ist immer gesetzt. `null` bedeutet: die
+Karte erscheint in diesem Board nicht.
 
-Zwei kanban-ähnliche Boards für Workflow-Transparenz im B2B-Bereich:
+Die zwei Boards bleiben bestehen und sind zwei gefilterte Views auf dieselbe
+Entität. Es gibt keine dritte Ansicht und keine gemischte Spalte. Drag &
+Drop, Tabs, Rollen und Wegfall-/Hinzufügen-Dialoge bleiben unverändert; die
+Spaltenlisten folgen den Enums und enthalten die neuen Zustände aus §4.
 
-- **Projekte-Board** (kaufmännisch): `anfrage → angebot → beauftragt → rechnung → bezahlt` (+ terminal `storniert`).
-- **Bildbearbeitungs-Board** (Produktion): `importiert → culling → bearbeitung → exportiert` (+ terminal `abgebrochen`).
+## 2. Rollen, Sichtbarkeit und Gates
 
-Terminale Status (`storniert` / `abgebrochen`) und Endstatus (`bezahlt` / `exportiert`) unterliegen der Auto-Cleanup-Policy (§7).
-
-Die Boards visualisieren den Fortschritt von eingehender Anfrage bis zur Auslieferung. Sie sind der zentrale operative Überblick für Admin (kaufmännisch) und Fotograf (Produktion).
-
----
-
-## 2. Rollen- & Sichtbarkeits-Matrix (verbindlich)
-
-| Board | Zugriff-Rollen | Sichtbarkeit |
+| Board | Zugriff | Sichtbarkeit |
 |---|---|---|
-| Projekte | `super_admin`, `admin` | Super-Admin: alle; Admin: nur eigene |
-| Bildbearbeitung | `super_admin`, `photographer` | Super-Admin: alle; Fotograf: nur eigene |
+| Projekte | `admin`, `super_admin` | Super-Admin: alle; Admin: eigene oder zugewiesene |
+| Bildbearbeitung | `photographer`, `super_admin` | Super-Admin: alle; Fotograf: eigene oder zugewiesene |
 
-### Owner-Modell
+`owner_id` wird beim Anlegen aus dem aktuellen User gesetzt und ist nicht
+client-wählbar; `assignee_id` ist optional. Positionsoperationen sind immer
+ owner-scoped: die Zuweisung eines fremden Items erlaubt keine Umnummerierung
+ fremder Spalten. Die Brand-Isolation gilt unverändert; nur der explizit
+ vertrauenswürdige Null-Brand-Super-Admin darf brandsübergreifend arbeiten.
+Die Frontend-Berechtigung `canAccessProjectsBoard` ist
+`isAdmin || isSuperAdmin` und damit mit dem Backend-Gate identisch.
 
-- `owner_id` = Ersteller beim Anlegen; wird **automatisch** auf den aktuellen User gesetzt (nicht client-wählbar).
-- Optionales `assignee_id` für Reassign / Zuweisung.
-- Die Position ist owner-scoped: Reindex-/Cleanup-Operationen verändern nur die
-  Status-Spalte des betroffenen Eigentümers und niemals die Positionen eines
-  fremden Eigentümers.
+## 3. Datenmodell (V094)
 
-### Sichtbarkeits-Query (Backend)
+V094 ist **schema-only**: `workflow_items` und `workflow_events` werden
+angelegt, es gibt **keinen Daten-Backfill**. `projects`, `photo_jobs` und
+`workflow_logs` bleiben physisch liegen, damit die Produktionsübernahme in
+#323 nachgelesen werden kann. Ein späteres Ticket entfernt sie erst nach
+erfolgreicher Übernahme. Die Migrationsnummer steht nur in
+[AD-2](../tech/07-architectural-decisions.md#ad-2).
 
-- `super_admin` → alle Datensätze.
-- sonst → `WHERE owner_id = me OR assignee_id = me`.
+`workflow_items`:
+- `id` UUID (Primärschlüssel), `brand` (indexiert, nullable), `owner_id`,
+  `assignee_id` (nullable), `project_status` (nullable), `photo_status`
+  (nullable), `position` (eine Spalte pro Zeile, pro Owner und Track dicht
+  `0..n-1`), Timestamps. Da beide Tracks dieselbe Zeile teilen, wird nach
+  einer Positionsänderung die Owner-Spalte des jeweils anderen gesetzten
+  Tracks ebenfalls dicht reindexiert; dessen Reihenfolge folgt dann dem
+  aktuellen Positionswert.
+- Projekt-Domäne: `client_name`, `email`, `phone`, `package`, `price_cents`
+  (ganze Cent, integer), `payment_status`.
+- Foto-Domäne: `title`, `lightroom_catalog` (weiterhin String, kein FK),
+  `total_count`, `selected_count`, `target_gallery_id` (nullable).
+- `notes` ist gemeinsam und wird in beiden Views angezeigt.
 
-### Board-Gate
+`workflow_events`: `id`, `track` (`project`|`photo`), `item_id` (UUID,
+**bewusst ohne FK**, damit Ereignisse nach hartem Löschen erhalten bleiben),
+`from_status` und `to_status` (nullable), `user_id` (nullable), Timestamps.
+`workflow_logs` bleibt historischer Bestand und wird von neuen Schreibpfaden
+nicht mehr beschrieben.
 
-- **Projekte**: nur `admin` / `super_admin`.
-- **Bildbearbeitung**: nur `photographer` / `super_admin` (Super-Admin greift immer durch).
+## 4. Statuswerte
 
----
+`ProjectStatus`: `anfrage`, `angebot`, `beauftragt`, `rechnung`, `bezahlt`,
+`veröffentlicht`, `abgeschlossen`, `storniert`. `anfrage` ist der Initialwert.
+`bezahlt` ist **kein Endstatus** mehr und löst keinen Cleanup aus; die
+kaufmännische Wahrheit bleibt `payment_status`. Es gibt keinen State
+`blogbeitrag` — der redaktionelle Lebenszyklus ist eine Notiz/Checkliste
+zwischen `bezahlt` und `veröffentlicht` und keine Board-Spalte. Der
+Portfolio-Value ist `veröffentlicht` (nicht `portfolio_veroeffentlicht`).
 
-## 3. Datenmodell (historische V025–V027)
+`PhotoJobStatus`: `nicht_importiert`, `importiert`, `culling`, `bearbeitung`,
+`exportiert`, `abgebrochen`. `nicht_importiert` ist der Initialwert. Es gibt
+keine neuen States `freigabe`, `geliefert` oder `nachbesserung`.
 
-`V025__consolidated_after_v024.php` is the historical migration that creates
-the board tables (`photo_jobs`, `projects`, `workflow_logs`, and
-`lightroom_catalogs`). `V026` adds the board notes and removes the obsolete
-`is_private` flag; `V027` migrates the photo-job workflow to the current status
-values in §4. These migrations are historical/deployed inputs and are not
-rewritten. The current migration state — including which number a new migration
-takes — is stated in exactly one place, `features/tech/07-architectural-decisions.md`
-(AD-2); this document deliberately does not repeat it. No already deployed
-migration may be amended.
+Die Enum-Konstanten sind die einzige Quelle der Wahrheit für Board-Spalten
+und erlaubte Statuswerte. Ein unbekannter Wert wird beim Schreiben mit 422
+abgewiesen; ein bereits persistierter Legacy-Wert bleibt lesbar.
 
-The board tables use UUID primary keys (`HasUuids`), `foreignUuid` foreign keys,
-and an indexed `brand` column (`string(4)`). The current status enums, including
-`storniert` and `abgebrochen`, are the result of the V025 schema plus the V027
-photo-job status migration.
+## 5. Cross-Track-Regeln und Chronik
 
-### 3.1. `projects`
+- `project_status = storniert` ⇒ `photo_status = null`.
+- `photo_status = abgebrochen` ⇒ `project_status = null`.
+- `project_status = abgeschlossen` deaktiviert den Foto-Track: vorhandenes
+  `photo_status` wird gelöscht, weitere Foto-Statuswechsel werden mit 422
+  abgewiesen.
+- `DELETE` entfernt die Zeile aus beiden Boards. Die Ereignisse bleiben in
+  `workflow_events` erhalten.
+- Nach jeder Mutation muss mindestens ein Track gesetzt sein.
 
-| Feld | Typ | Hinweis |
+Jeder Statuswechsel schreibt **genau ein** `workflow_events`-Ereignis mit
+korrektem `track`. Das explizite Setzen und das implizite Leeren des anderen
+Tracks sind je ein Ereignis. Ein Positions-only Move schreibt keins. Die
+Chronik wird im Detail-Dialog der jeweiligen Karte angezeigt, nicht als
+eigene Board-Ansicht; sie enthält nur die Ereignisse des eigenen Tracks.
+
+Der Handoff ist die Äquivalenz zum alten Projekt-zu-Foto-Übergang: Ein
+Super-Admin setzt `photo_status` auf `nicht_importiert` **desselben Items**.
+Ein zweites Item entsteht nicht; ein bereits gesetzter Foto-Track führt zu
+422 `already_handed_off`.
+
+## 6. API-Vertrag
+
+Alle Routen liegen in der Gruppe `auth:api` + `management` unter
+`/api/management`:
+
+| Board | Kanonische Basis | Alias (eine Version) |
 |---|---|---|
-| `id` | uuid PK | `HasUuids` |
-| `brand` | string(4), indexiert | über `BrandRegistry` gesetzt |
-| `owner_id` | foreignUuid → users | Ersteller, Pflicht |
-| `assignee_id` | foreignUuid → users, nullable | Reassign |
-| `client_name` | string | |
-| `email` | string | |
-| `phone` | string, nullable | |
-| `package` | string, nullable | |
-| `price_cents` | int | Preis in Cent |
-| `payment_status` | enum(`open\|partly_paid\|paid`) | |
-| `status` | enum(`ProjectStatus`) | inkl. terminal `storniert` |
-| `position` | int | Spalten-Position/Reihenfolge |
-| `notes` | text, nullable | interne Notiz |
-| `linked_photo_job_id` | foreignUuid → photo_jobs, nullable | Verknüpfung zur Produktion (Handoff, §5.1) |
-| `created_at`, `updated_at` | timestamps | |
-
-### 3.2 `photo_jobs`
-
-| Feld | Typ | Hinweis |
-|---|---|---|
-| `id` | uuid PK | `HasUuids` |
-| `brand` | string(4), indexiert |
-| `owner_id` | foreignUuid → users | Pflicht |
-| `assignee_id` | foreignUuid → users, nullable | |
-| `title` | string | |
-| `lightroom_catalog` | string, nullable | **bleibt ein String** — kein FK; Auswahl aus den eigenen Katalogen des Users (siehe §7.1) |
-| `total_count` | int | Gesamtanzahl Bilder |
-| `selected_count` | int | selektierte Anzahl |
-| `target_gallery_id` | foreignUuid → galleries, nullable | Ziel-Galerie |
-| `notes` | text, nullable | interne Notiz |
-| `status` | enum(`PhotoJobStatus`) | inkl. terminal `abgebrochen` |
-| `position` | int | |
-| `created_at`, `updated_at` | timestamps | |
-
-### 3.3 `workflow_logs`
-
-| Feld | Typ | Hinweis |
-|---|---|---|
-| `id` | integer PK (auto-increment) | Workflow-Log-ID |
-| `item_type` | enum(`project` \| `photo_job`) | polimorphe Referenz |
-| `item_id` | uuid | **ohne** FK-Constraint |
-| `from_status` | string | Quell-Status |
-| `to_status` | string | Ziel-Status |
-| `user_id` | foreignUuid → users, nullable | wer hat gewechselt |
-| `created_at` | timestamps | |
-
-> **Item-Id ohne FK-Constraint**: bewusst, damit ein gelöschter Datensatz keinen Fehlschlag der Logschreibung verursacht. Die Log-Daten bleiben als Historie bestehen.
-
----
-
-## 4. Enums
-
-Alle als **PHP backed enums**, Namespace `App\Enums`. Das Board-Spalten-Layout ist stabil aus diesen Enums abgeleitet (eine Enum-Konstante = eine Spalte).
-
-```php
-enum ProjectStatus: string
-{
-    case ANFRAGE        = 'anfrage';
-    case ANGEBOT        = 'angebot';
-    case BEAUFTRAGT     = 'beauftragt';
-    case RECHNUNG       = 'rechnung';
-    case BEZAHLT        = 'bezahlt';
-    case STORNIERT      = 'storniert';
-}
-
-enum PhotoJobStatus: string
-{
-    case IMPORTIERT      = 'importiert';
-    case CULLING         = 'culling';
-    case BEARBEITUNG     = 'bearbeitung';
-    case EXPORTIERT      = 'exportiert';
-    case ABGEBROCHEN     = 'abgebrochen';
-
-    public static function initial(): self
-    {
-        return self::IMPORTIERT;
-    }
-}
-
-enum PaymentStatus: string
-{
-    case OPEN         = 'open';
-    case PARTLY_PAID  = 'partly_paid';
-    case PAID         = 'paid';
-}
-```
-
-### 4.1 Status-Validierung (Übergang, nicht Zustand)
-
-Die Enum-Listen sind die einzige Quelle der Wahrheit; `ModelStatusGuard::assertTransitionAllowed()` validiert **ausschließlich ein tatsächlich geschriebenes Attribut**:
-
-- Ein **unberührter** Status wird nie validiert. Eine Zeile mit einem Legacy-Wert (vor dem Enum geschrieben, per Import, direktes SQL) bleibt damit über Notes/Position/Uploads hinweg speicherbar, statt jeden Save mit `InvalidArgumentException` (HTTP 500) abzubrechen.
-- Ein **geschriebener** Wert außerhalb der Enum-Liste — inklusive `null` — bleibt verboten. Der Guard erzeugt also nie einen neuen ungültigen Zustand; er schützt nur den Übergang.
-- Erlaubnislisten: `Project::allowedStatuses()` / `allowedPaymentStatuses()` bzw. `PhotoJob::allowedStatuses()` (enum-abgeleitet). `orders.status` nutzt `Order::ALLOWED_STATUSES` (kein Enum, siehe [Galerie-/Core-Architektur](../gallery/01-core-architecture.md#7-status-column-guard-transition-only-validation)).
-
----
-
-## 5. API-Vertrag (verbindlich — Backend & Frontend MÜSSEN alignen)
-
-Alle Routen liegen in der Gruppe `['auth:api', 'management']`, Präfix `/api/management`. JSON-Item (beide Boards):
-
-```json
-{
-  "id": "uuid",
-  "status": "string",
-  "position": "int",
-  "owner": { "id": "uuid", "name": "string" },
-  "assignee": { "id": "uuid", "name": "string" } | null,
-  "created_at": "ISO-8601",
-  "...board-spezifische Felder"
-}
-```
-
-### Projekte
-
-Route-Basis `/api/management/projects` (nur `admin` / `super_admin`):
-
-| Methode | Pfad | Body / Verhalten | Status |
-|---|---|---|---|
-| GET | `/projects` | → `{ "projects": [] }` (visibilty-scoped, §2) | 200 |
-| POST | `/projects` | `owner` = current User, `brand` via `BrandRegistry`, `status` = `anfrage`, `position` = dichtes Ende der owner-scoped Spalte (`0..n-1`) | 201 |
-| PUT | `/projects/{id}` | Update | 200 |
-| PATCH | `/projects/{id}/move` | body `{ status, position }`; **neu ≠ alt-status** → schreibt `workflow_logs` | 200 |
-| POST | `/projects/{id}/handoff` | **nur `super_admin`**; erzeugt `photo_job` und setzt `linked_photo_job_id` (§5.1) | 201 / 403 / 422 |
-| DELETE | `/projects/{id}` | Löschen | 200/204 |
-
-### Produktion / Bildbearbeitung
-
-Route-Basis `/api/management/photo-jobs` (nur `super_admin` / `photographer`):
-
-| Methode | Pfad | Verhalten |
-|---|---|---|
-| GET | `/api/management/photo-jobs` | → `{ "photo_jobs": [] }`, visibility-scoped |
-| POST | `/api/management/photo-jobs` | anlegen |
-| PUT | `/api/management/photo-jobs/{id}` | Update |
-| PATCH | `/api/management/photo-jobs/{id}/move` | Status/Position, `workflow_logs` |
-| DELETE | `/api/management/photo-jobs/{id}` | löschen |
-
-### Middleware & Scoping
-
-- **ManagementMiddleware / Gates:** Die Produktions-Endpoints unter `api/management/photo-jobs*` sind für `photographer` zugänglich; die Sichtbarkeit bleibt zusätzlich auf den jeweiligen Owner/Assignee-Scope begrenzt.
-- Sichtbarkeits-Scoping: wie §6 (Owner nein → alle; sonst `owner_id`/`assignee_id`).
-
-### 5.1 Projekt → Bildbearbeitung-Übernahme (Handoff)
-
-`POST /api/management/projects/{id}/handoff` — **nur `super_admin`**.
-
-- Erzeugt einen `photo_job`: `brand` = Project-Brand, `owner_id` = aktueller User, `title` = `client_name`, `status` = `PhotoJobStatus::initial()` (`importiert`), `position` = dichtes Ende der owner-scoped Spalte.
-- Setzt `project.linked_photo_job_id` auf die neue Photo-Job-ID.
-- Ist bereits ein `linked_photo_job_id` gesetzt → **422** (`already_handed_off`, kein Doppel-Handoff).
-- Antwort: `{ "photo_job": {...} }` (201).
-- Der Projekt-Status wird beim Handoff **nicht** verändert.
-
----
-
-## 6. Frontend
-
-### View & Routing
-
-- Zwei Board-Ansichten:
-  - `ui/management/ManagementProjectsBoard.tsx` → `/admin-projects` bzw. eingebettet unter `/boards?tab=projects`
-  - `ui/photographer/PhotographerProductionBoard.tsx` → eingebettet unter `/boards?tab=production`
-- Routing via `App.tsx`: lazy-loaded + `ProtectedRoute` mit `requiredFeature: 'b2b'`; die Board-Seite wählt den Tab über die URL, die ältere Projekt-View bleibt unter `/admin-projects` erreichbar.
-
-### Sidebar
-
-- Projekte-Eintrag unter Sichtbarkeit `{isAdmin}`.
-- Produktion-Eintrag unter Sichtbarkeit `{isPhotographer}`.
-
-### Drag & Drop (DnD)
-
-- Paket: **`@atlaskit/pragmatic-drag-and-drop` (NUR dieses Paket)** — migriert von `@dnd-kit/react` am 2026-08-04.
-- `draggable()` + `dropTargetForElements()` (`/element/adapter`) für Karten, `dropTargetForElements()` für Spalten (Empty-State / Append), `monitorForElements()` als zentraler Drop-Handler im Board.
-- Karten sind `draggable` UND Drop-Target (HitBox: Drop oberhalb/unterhalb der Zielkarte → exakte `position`). Spalten-Drop → Append ans Ende. `combine()` bündelt Cleanups; `disableNativeDragPreview()` unterdrückt das native Drag-Preview (Quelle wird per `opacity-30` gedimmt, wie bisher).
-- Native-HTML5-DnD-Events (`dragstart`/`dragover`/`drop`) — kein DOM-Moving durch die Library (der dnd-kit `removeChild`-Workaround entfällt).
-- Bei Status-/Positionsänderung → `PATCH .../move`.
-
-### UX: Geräte- & Rollen-Support (SOLL)
-
-- **Drag & Drop nur am Desktop (≥768px) und nur für `super_admin`.** `disallowDrag = !isSuperAdmin || !useIsDesktop()` (beide Boards). Auf Mobilgeräten (Viewport < 768px, `window.matchMedia('(min-width: 768px)')`) und für alle anderen Rollen werden Karten ohne Drag-Handler gerendert.
-- **Status-Select in der Karte als Fallback (alle Geräte & Rollen):** Jede Karte trägt ein kompaktes `<select aria-label="Status ändern">` mit allen Spalten-Status. Die Auswahl ruft `move(id, status, position)` mit `position = Anzahl der Items der Zielspalte (ohne das verschobene Item)` auf → die Karte wird ans Ende der Zielspalte verschoben. Fehler → Toast. Dadurch bleibt die Statusänderung auch auf Mobile und für Nicht-Super-Admins vollständig nutzbar.
-
-### Formulare
-
-- `react-hook-form` + `@hookform/resolvers/zod`.
-- Pflichtfelder tragen `required`-Attribut; keine `(Optional)`-Labels (§3 Field-Label-Policy).
-
-### Phase-2-UI
-
-- **Handoff (Projekte-Karte, nur `super_admin`):** Button „In Bildbearbeitung übernehmen" → `handoff`-API → Toast + `mutate()`. Bei gesetztem `linked_photo_job_id` stattdessen Badge („Übernommen" / Link zur Produktion).
-- **Lightroom-Katalog-Select (Photo-Job-Formular):** Optionen = **eigene** Kataloge des Users (`useLightroomCatalogs`). Beim Editieren fremder Kataloge bleibt der Rohwert erhalten (kein Clearen).
-- **Katalog-Anzeige (Produktions-Board-Karte):** Katalogzeile rendern, wenn `lightroom_catalog_is_mine` **oder** Viewer ist `super_admin`; sonst nur die Personenzeile (owner/assignee). Super-Admin hat als übergreifender Overseer immer die Katalog-Info sichtbar.
-- **Profil:** Card „Lightroom-Kataloge" in `UserProfileView` (nur Fotograf/Super-Admin) — add/edit/delete der eigenen Liste.
-
-### Hooks & Permissions
-
-- Hooks `useProjectsBoard` / `useProductionBoard` nach dem `usePayouts`-Pattern (SWR + `fetcher`/`apiMutate`).
-- `usePermissions` erweitern:
-  - `canAccessProjectsBoard = isAdmin`
-  - `canAccessProductionBoard = isPhotographer`
-
----
-
-## 7. Auto-Cleanup (Terminale Status + 7d-Grace)
-
-Abgeschlossene oder abgebrochene Items werden **automatisch hart gelöscht**, um Board-Hygiene zu gewährleisten (freigegeben 2026-08-02).
-
-**Command:** `app:cleanup-board-items` (registriert in `routes/console.php` via `->dailyAt('06:00')`).
-
-**Lösch-Regeln:**
-
-| Tabelle | Status (terminal/End) | Bedingung |
-|---|---|---|
-| `projects` | `bezahlt`, `storniert` | `updated_at` älter als Grace |
-| `photo_jobs` | `exportiert`, `abgebrochen` | `updated_at` älter als Grace |
-
-- **Grace:** `env('BOARD_CLEANUP_GRACE_DAYS', 7)` Tage.
-- Löschung ist **hart** (kein Soft-Delete), mit `Log::info`-Eintrag pro Item + Konsolen-Zählung.
-- Nur Items in den gelisteten Status sind betroffen — aktive Items bleiben unabhängig vom Alter erhalten.
-- **Referenzschutz (Handoff):** `photo_jobs`, die von einem noch existierenden Projekt via `linked_photo_job_id` referenziert werden (§5.1), werden **übersprungen** — die Handoff-Referenz schützt den Job vor hartem Löschen, auch wenn er bereits `exportiert`/`abgebrochen` ist und die Grace überschritten hat. Erst wenn das referenzierende Projekt selbst (z.B. via Cleanup oder manuell) gelöscht wurde, ist der Job wieder ein Kandidat.
-- **Positions-Cleanup:** Nach jeder Löschung werden die betroffenen owner-scoped Statusspalten unter dem Board-Lock auf `0..n-1` reindexiert. Projekte aller Brands werden vor Photo-Jobs geprüft, damit eine freigegebene Cross-Brand-Handoff-Referenz im selben Lauf konsistent berücksichtigt wird.
-- **Semantik von `updated_at`:** Ein position-only Move speichert die verschobene Karte mit einem normalen Model-Save und aktualisiert damit `updated_at`; die Cleanup-Grace misst daher die letzte Board-Mutation, nicht ausschließlich den letzten Statuswechsel. Reindex-Schreibvorgänge auf nicht betroffenen Karten verwenden dagegen `saveQuietly` und verändern deren Zeitstempel nicht. Eine business-age-treue Reihenfolge-Semantik wäre eine separate Vertragsentscheidung.
-- Brand-Isolation gilt: Es werden Items aller Brands bereinigt (Command ist nicht user-/brand-gebunden).
-
-> **Wichtig für Datenkonsistenz:** Terminale Status (`storniert`, `abgebrochen`) UND Endstatus (`bezahlt`, `exportiert`) sind deshalb **nicht** für längere Retrospektiven verfügbar. `workflow_logs` bleiben als Historie erhalten (§9).
-
----
-
-## 8. Lightroom-Kataloge pro Fotograf (NICHT globale Settings)
-
-Lightroom-Kataloge sind **pro Fotograf** verwaltet — kein Brand-Scope, keine globalen Settings. Pattern-Doku: `features/infrastructure/26-per-user-settings.md` (Per-User-Settings-Pattern; `SettingResolver` bleibt Brand-Achse).
-
-### 8.1 Tabelle & API
-
-- `lightroom_catalogs(id, user_id → users, name, position)`, Unique `(user_id, name)`.
-- Endpoints `/api/management/lightroom-catalogs` (Gate: `super_admin` + `photographer`):
-  - **Self-Only:** `scopedQuery = where('user_id', auth)` — jeder User liest/schreibt **nur eigene** Kataloge.
-  - `GET` → `{ lightroom_catalogs: [...] }` (eigene, nach `position`).
-  - `POST`: `user_id` = aktueller User, Unique pro User, `position = max+1` (eigener Scope).
-  - `PUT`/`DELETE`: self-only — fremde IDs → 404 (auch für `super_admin`).
-- Verwaltung in **„Mein Profil"** (`UserProfileView`, Card „Lightroom-Kataloge"): add/edit/delete der eigenen Liste. Die Photo-Job-Formular-Selectbox liest aus den **eigenen** Katalogen des Users.
-
-### 8.2 Katalog-Anzeigeregel (Display-Layer Convenience — keine Server-Secrecy)
-
-- `photo_jobs.lightroom_catalog` **bleibt ein String** (kein FK, kein Schema-Change) und wird **immer** im Payload serialisiert — für den Form-Roundtrip des Edit-Modals (Select-Optionen).
-- Der Server setzt pro Photo-Job-Serialisierung (index/store/update/move) `lightroom_catalog_is_mine` = (Job-Katalog ∈ eigene Katalog-Namen des Viewers). Das Flag ist ein **Display-Convenience-Flag**, keine Sicherheitsgrenze: Es entscheidet nur, was die UI standardmäßig ausgibt.
-- Die **UI** rendert die Katalogzeile für Fotografen nur bei `is_mine` (Fremdkataloge ausgeblendet); **`super_admin` sieht die Katalogzeile immer** (übergreifender Overseer, besitzt i.d.R. keine eigenen Kataloge).
-- **Keine Server-Secrecy:** Da der Rohwert im Payload liegt, ist die Anzeigeregel nicht als Schutz vor Datenausleitung zu verstehen (ein modifizierter Client könnte den Namen stets auslesen) — sie ist reine UX-Konvention, damit fremde Katalog-Namen nicht ungewollt prominent auf der Karte erscheinen.
-
----
-
-## 9. Phase 2 (Ausblick — wichtig für Datenkonsistenz)
-
-Die gesammelten `workflow_logs` ermöglichen langfristig:
-
-- **durchschnittliche Bearbeitungszeit** pro Board & Status,
-- **Engpass-Analyse** (wo bleiben Items hängen),
-- **Umsatz-Pipeline** (kaufmännische Auswertung).
-
-**Regel:** Neue Board-Spalten dürfen nur über die Enums erweitert werden. **Kein Status-Freeze** und keine freien Status-Spalten außerhalb der Enums.
-
----
-
-## 10. Konventionen & Achtung (verbindlich)
-
-- **Feld-Label-Policy** (siehe `frontend/AGENTS.md`): Pflichtfelder tragen `required`; der `*` wird via `index.css` angehängt; `(Optional)` ist verboten.
-- **Kein `any` / `@ts-ignore` / `eslint-disable`**.
-- **Keine Tailwind-Dynamic-Classes** (z.B. `btn-${color}`), statischer Tailwind-Only-Einsatz.
-- **Kein `.style`-Attribut** für statische Werte (nur dynamische Laufzeitwerte).
-- **DnD:** File-Drop (Invoice/Upload) bleibt **native `dataTransfer`** — wird **nicht** mit `@dnd-kit/react` gelöst.
-
-## 11. Verification boundary
-
-Diese Datei definiert den SOLL-Vertrag, nicht den Abschlussstatus der
-Implementierung. Ein grüner Teil-Lauf (beispielsweise `@smoke`) ist keine
-Aussage, dass alle Board-Pfade oder Rollen vollständig verifiziert sind.
-
-Die vorhandenen Board-Specs (`frontend/tests/e2e/admin/boards/projects-board.spec.ts`
-und `frontend/tests/e2e/photographer/production-board.spec.ts`) verwenden wegen
-ihres gemeinsamen dirty Board-Zustands einen seriellen Testmodus. Zusätzlich
-laufen `project-clear-fields` und `brand-settings` seriell, während
-`billing-details` wegen der globalen Settings im dedizierten CI-Shard isoliert
-wird. Die Tests erzeugen und räumen ihre eigenen Fixtures dennoch in
-`beforeEach`/`afterEach` auf. Neue Tests dürfen diese Ausnahme nicht als
-Abhängigkeit zwischen Tests verstehen; die vollständige Auswahl steht in
-`features/e2e-test-strategy.md`.
+| Projekte | `/workflow/projects` | `/projects` |
+| Fotoaufträge | `/workflow/photo-jobs` | `/photo-jobs` |
+
+Beide Basis-Pfade unterstützen `GET` (Liste), `POST` (Anlegen),
+`PUT /{id}` (Update), `PATCH /{id}/move` mit `{status, position}`,
+`DELETE /{id}`; die Projekte-Basis zusätzlich `POST /{id}/handoff`.
+Die Antwortschlüssel bleiben `projects`/`project` bzw.
+`photo_jobs`/`photo_job`. Die alte Route-Kennung bleibt für Bookmarks
+erhalten; die neuen Pfade tragen `api.management.workflow.*`.
+
+### Feldmaskierung (Sicherheitsgrenze)
+
+Die Antworten sind explizite Allow-Listen, niemals ein vollständiges Model.
+
+- Projekte-Response: `id`, `status`, `position`, `owner`, `assignee`,
+  `created_at`, `other_track_status`, `notes`, `client_name`, `email`,
+  `phone`, `package`, `price_cents`, `payment_status`, `events` (nur
+  `track=project`). Keine Foto-Domänenfelder.
+- Foto-Response: `id`, `status`, `position`, `owner`, `assignee`,
+  `created_at`, `other_track_status`, `notes`, `title`,
+  `lightroom_catalog`, `lightroom_catalog_is_mine`, `total_count`,
+  `selected_count`, `target_gallery_id`, `events` (nur `track=photo`).
+  **Nie** `client_name`, `email`, `phone`, `package`, `price_cents` oder
+  `payment_status`. `other_track_status` ist ausschließlich der Statuswert
+  des anderen Tracks, ohne Domänendaten.
+
+`lightroom_catalog_is_mine` bleibt eine Anzeige-Convenience, keine
+Serversecrecy: der Rohwert gehört zum Form-Roundtrip und liegt im Payload.
+Die UI blendet fremde Kataloge für Fotografen aus; Super-Admins sehen sie.
+Kataloge werden weiterhin pro User verwaltet
+(`features/infrastructure/26-per-user-settings.md`).
+
+## 7. Frontend
+
+`useProjectsBoard` und `useProductionBoard` lesen und schreiben die kanonischen
+`/workflow/*`-Endpunkte. Die Boards unverändert zu halten heißt: gleiche
+Karten, gleicher DnD-Adapter (`@atlaskit/pragmatic-drag-and-drop`), gleicher
+Status-Select-Fallback auf Mobile und für Nicht-Super-Admins, gleiche Tabs,
+gleiche Rollen-Gates. Neu sind nur die Spalten für die neuen Statuswerte,
+das Badge für den anderen Track (`other_track_status`) und der Chronik-
+Abschnitt im Detail-Dialog.
+
+## 8. Auto-Cleanup
+
+`app:cleanup-board-items` (täglich 06:00) löscht hart nach Grace
+`BOARD_CLEANUP_GRACE_DAYS` (Standard 7 Tage), markenweit, mit Log pro Item.
+Die Finalzustände sind jetzt Projekte `abgeschlossen|storniert` und Fotos
+`exportiert|abgebrochen`; `bezahlt` ist kein Kandidat mehr. Nach jeder
+Löschung werden **beide** gesetzten Owner-/Track-Spalten des Items — auch
+der nicht finale Track — unter dem Board-Lock auf `0..n-1` reindexiert. Ein
+Item, das in beiden Tracks qualifiziert, wird nur einmal gelöscht. `workflow_events` bleiben auch nach dem Löschen erhalten.
+Die `updated_at`-Semantik (position-only Move zählt als Board-Aktivität,
+Reindex per `saveQuietly`) bleibt unverändert.
+
+## 9. Verifikationsgrenze
+
+Dieses Dokument definiert den SOLL-Vertrag, nicht den Abschlussstatus der
+Implementierung. Ein grüner Teil-Lauf (zum Beispiel `@smoke`) ist keine
+Aussage, dass alle Board-Pfade oder Rollen verifiziert sind. Die Board-Specs
+laufen wegen ihres gemeinsamen dirty Zustands serial; das ist eine
+Test-isolationseigenschaft, keine Abhängigkeit zwischen Tests. Die
+vollständige Auswahl steht in `features/e2e-test-strategy.md`.

@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import { fetcher, apiMutate } from '../api';
+import type { WorkflowEvent } from './workflowEvents';
 
 export interface BoardUser { id: string; name: string; }
 
@@ -10,6 +11,8 @@ export interface PhotoJob {
     owner: BoardUser;
     assignee: BoardUser | null;
     created_at: string;
+    other_track_status: string | null;
+    events: WorkflowEvent[];
     title: string;
     lightroom_catalog: string | null;
     lightroom_catalog_is_mine: boolean;
@@ -30,26 +33,26 @@ export interface PhotoJobInput {
 }
 
 export function useProductionBoard() {
-    const { data, isLoading, error, mutate } = useSWR<{ photo_jobs: PhotoJob[] }>('/api/management/photo-jobs', fetcher);
+    const { data, isLoading, error, mutate } = useSWR<{ photo_jobs: PhotoJob[] }>('/api/management/workflow/photo-jobs', fetcher);
 
     const create = async (input: PhotoJobInput) => {
-        const res = await apiMutate<{ photo_job: PhotoJob }>('/api/management/photo-jobs', 'POST', input);
+        const res = await apiMutate<{ photo_job: PhotoJob }>('/api/management/workflow/photo-jobs', 'POST', input);
         await mutate();
         return res.photo_job.id;
     };
 
     const update = async (id: string, input: PhotoJobInput) => {
-        await apiMutate(`/api/management/photo-jobs/${id}`, 'PUT', input);
+        await apiMutate(`/api/management/workflow/photo-jobs/${id}`, 'PUT', input);
         await mutate();
     };
 
     const move = async (id: string, status: string, position: number) => {
-        await apiMutate(`/api/management/photo-jobs/${id}/move`, 'PATCH', { status, position });
+        await apiMutate(`/api/management/workflow/photo-jobs/${id}/move`, 'PATCH', { status, position });
         await mutate();
     };
 
     const remove = async (id: string) => {
-        await apiMutate(`/api/management/photo-jobs/${id}`, 'DELETE');
+        await apiMutate(`/api/management/workflow/photo-jobs/${id}`, 'DELETE');
         await mutate();
     };
 

@@ -22,7 +22,7 @@ test.describe('Project board clear-field regression', () => {
     test('Admin kann Preis und Zuweisung im Projekt explizit leeren', { tag: ['@regression', '@feature:kanban'] }, async ({ page, request }) => {
         const clientName = `Clear Projekt ${Math.random().toString(36).substring(2, 8)}`;
         const cookie = await helper.loginAs(admin.email, admin.password);
-        const createResponse = await request.post('/api/management/projects', {
+        const createResponse = await request.post('/api/management/workflow/projects', {
             data: {
                 client_name: clientName,
                 assignee_id: admin.id,
@@ -53,7 +53,7 @@ test.describe('Project board clear-field regression', () => {
         await assigneeSelect.selectOption('');
 
         const responsePromise = page.waitForResponse(response =>
-            response.url().includes(`/api/management/projects/${project.id}`)
+            response.url().includes(`/api/management/workflow/projects/${project.id}`)
             && response.request().method() === 'PUT',
         );
         await modal.getByRole('button', { name: 'Speichern' }).click();

@@ -42,6 +42,8 @@ const job = {
     owner,
     assignee: null,
     created_at: '2026-08-02T10:00:00Z',
+    other_track_status: null,
+    events: [],
     title: 'Hochzeit Sommer',
     lightroom_catalog: null,
     lightroom_catalog_is_mine: false,
@@ -77,8 +79,9 @@ describe('PhotographerProductionBoard', () => {
         expect(screen.getByText('Bildbearbeitung')).toBeInTheDocument();
     });
 
-    it('renders the Importiert, Culling, Bearbeitung, Exportiert and Abgebrochen columns', () => {
+    it('renders the Nicht importiert, Importiert, Culling, Bearbeitung, Exportiert and Abgebrochen columns', () => {
         renderWithProviders(<PhotographerProductionBoard />);
+        expect(screen.getByText('Nicht importiert', { selector: 'div' })).toBeInTheDocument();
         expect(screen.getByText('Importiert', { selector: 'div' })).toBeInTheDocument();
         expect(screen.getByText('Culling', { selector: 'div' })).toBeInTheDocument();
         expect(screen.getByText('Bearbeitung', { selector: 'div' })).toBeInTheDocument();

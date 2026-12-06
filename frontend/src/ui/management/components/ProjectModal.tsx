@@ -10,6 +10,7 @@ import ModalDialogShell from '../../components/ModalDialogShell';
 import { Customer } from '../../../api';
 import { Project, ProjectInput } from '../../../logic/useProjectsBoard';
 import { useUsers } from '../../../logic/useUsers';
+import WorkflowEventHistory from '../../components/WorkflowEventHistory';
 
 export interface BoardStatusOption { value: string; label: string; }
 
@@ -200,6 +201,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
                             </select>
                         </div>
                 </div>
+                {project?.events && project.events.length > 0 && <WorkflowEventHistory events={project.events} />}
         </ModalDialogShell>
     );
 }

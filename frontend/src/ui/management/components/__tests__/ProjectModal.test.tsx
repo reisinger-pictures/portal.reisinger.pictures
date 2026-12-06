@@ -55,7 +55,8 @@ const editingProject: Project = {
     package: null,
     price_cents: 250000,
     payment_status: 'paid',
-    linked_photo_job_id: null,
+    other_track_status: null,
+    events: [],
     notes: null,
 };
 
@@ -208,5 +209,57 @@ describe('ProjectModal', () => {
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
         expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ status: 'beauftragt' }));
+    });
+
+    it('shows the chronik with German track name, transitions, user and timestamp while editing', () => {
+        renderWithProviders(
+            <ProjectModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="anfrage"
+                statusOptions={statusOptions}
+                editing={{
+                    ...editingProject,
+                    events: [
+                        { id: 1, track: 'project', from_status: null, to_status: 'anfrage', user_name: 'E2E Admin', created_at: '2026-01-01T00:00:00Z' },
+                        { id: 2, track: 'project', from_status: 'anfrage', to_status: 'bezahlt', user_name: 'E2E Admin', created_at: '2026-01-02T10:30:00Z' },
+                    ],
+                }}
+                onSave={vi.fn()}
+            />,
+        );
+
+        const chronik = screen.getByTestId('workflow-event-history');
+        expect(within(chronik).getByText('Chronik')).toBeInTheDocument();
+        expect(within(chronik).getAllByText('Projekt')).toHaveLength(2);
+        expect(within(chronik).getByText('– → Anfrage')).toBeInTheDocument();
+        expect(within(chronik).getByText('Anfrage → Bezahlt')).toBeInTheDocument();
+        expect(within(chronik).getAllByText('E2E Admin')).toHaveLength(2);
+        expect(within(chronik).getByText('02.01.2026 10:30')).toBeInTheDocument();
+    });
+
+    it('does not show a chronik when creating or when there are no events', () => {
+        const { rerender } = renderWithProviders(
+            <ProjectModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="anfrage"
+                statusOptions={statusOptions}
+                onSave={vi.fn()}
+            />,
+        );
+        expect(screen.queryByTestId('workflow-event-history')).not.toBeInTheDocument();
+
+        rerender(
+            <ProjectModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="anfrage"
+                statusOptions={statusOptions}
+                editing={editingProject}
+                onSave={vi.fn()}
+            />,
+        );
+        expect(screen.queryByTestId('workflow-event-history')).not.toBeInTheDocument();
     });
 });

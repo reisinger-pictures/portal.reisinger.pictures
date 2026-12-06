@@ -50,13 +50,14 @@ test.describe('Bildbearbeitungs-Board (Photographer)', () => {
      */
     function submitAndAwaitCreate(kanban: KanbanHelper) {
         return Promise.all([
-            kanban.waitForCreate('/api/management/photo-jobs'),
+            kanban.waitForCreate('/api/management/workflow/photo-jobs'),
             kanban.submit(),
         ]);
     }
 
     test('Photographer wird das Bildbearbeitungs-Board mit allen Spalten angezeigt', { tag: ['@smoke'] }, async ({ page }) => {
         const { kanban } = await setup(page, photographer);
+        await kanban.expectColumn('Nicht importiert');
         await kanban.expectColumn('Importiert');
         await kanban.expectColumn('Culling');
         await kanban.expectColumn('Bearbeitung');
@@ -84,7 +85,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', () => {
         // Job per API anlegen: Super-Admin besitzt keinen Katalog → Flag muss false bleiben
         // (Display-Convenience, keine Server-Secrecy), der Rohwert bleibt im Payload erhalten.
         const adminCookie = await helper.loginAs(superAdmin.email, superAdmin.password);
-        const createRes = await request.post('/api/management/photo-jobs', {
+        const createRes = await request.post('/api/management/workflow/photo-jobs', {
             data: { title, lightroom_catalog: catalogName },
             headers: { 'Accept': 'application/json', 'Cookie': adminCookie, ...browserAuthHeaders(adminCookie)},
         });
@@ -129,7 +130,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', () => {
     test('Photographer kann Bildzahlen und Zuweisung im Auftrag explizit leeren', { tag: ['@regression', '@feature:kanban'] }, async ({ page, request }) => {
         const title = `Clear Auftrag ${Math.random().toString(36).substring(2, 8)}`;
         const cookie = await helper.loginAs(photographer.email, photographer.password);
-        const createResponse = await request.post('/api/management/photo-jobs', {
+        const createResponse = await request.post('/api/management/workflow/photo-jobs', {
             data: {
                 title,
                 assignee_id: photographer.id,
@@ -159,7 +160,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', () => {
         await assigneeSelect.selectOption('');
 
         const responsePromise = page.waitForResponse(response =>
-            response.url().includes(`/api/management/photo-jobs/${photoJob.id}`)
+            response.url().includes(`/api/management/workflow/photo-jobs/${photoJob.id}`)
             && response.request().method() === 'PUT',
         );
         await modal.getByRole('button', { name: 'Speichern' }).click();
@@ -233,7 +234,7 @@ test.describe('Bildbearbeitungs-Board (Photographer)', () => {
         await expect(confirmModal).toBeVisible();
         // Promise VOR dem Klick registrieren (Race: DELETE-Response schneller als
         // Listener -> waitForResponse Timeout). Analog projects-board.spec.ts.
-        const deletePromise = kanban.waitForDelete('/api/management/photo-jobs');
+        const deletePromise = kanban.waitForDelete('/api/management/workflow/photo-jobs');
         await confirmModal.getByRole('button', { name: 'Löschen' }).click();
         await deletePromise;
         await expect(page.locator('.toast')).toContainText('Auftrag gelöscht');

@@ -66,9 +66,7 @@ use App\Http\Controllers\OrgInviteController;
 use App\Http\Controllers\PayoutController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PhotoDownloadController;
-use App\Http\Controllers\PhotoJobBoardController;
 use App\Http\Controllers\ProductController;
-use App\Http\Controllers\ProjectBoardController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
@@ -77,6 +75,8 @@ use App\Http\Controllers\StatsController;
 use App\Http\Controllers\TextSnippetController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VolumePresetController;
+use App\Http\Controllers\WorkflowPhotoJobBoardController;
+use App\Http\Controllers\WorkflowProjectBoardController;
 use App\Http\Middleware\AtomicThrottleRequests;
 use App\Models\DownloadLog;
 use App\Models\InvoiceSnapshot;
@@ -583,18 +583,33 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/stats', [StatsController::class, 'index'])->name('api.management.stats');
     Route::get('/management/logs', [StatsController::class, 'logs'])->name('api.management.logs');
 
-    Route::get('/management/projects', [ProjectBoardController::class, 'index'])->name('api.management.projects.index');
-    Route::post('/management/projects', [ProjectBoardController::class, 'store'])->name('api.management.projects.store');
-    Route::put('/management/projects/{id}', [ProjectBoardController::class, 'update'])->name('api.management.projects.update');
-    Route::patch('/management/projects/{id}/move', [ProjectBoardController::class, 'move'])->name('api.management.projects.move');
-    Route::post('/management/projects/{id}/handoff', [ProjectBoardController::class, 'handoff'])->name('api.management.projects.handoff');
-    Route::delete('/management/projects/{id}', [ProjectBoardController::class, 'destroy'])->name('api.management.projects.destroy');
+    // Unified workflow boards. The old paths stay available as aliases for one
+    // version, with their original route names unchanged.
+    Route::get('/management/workflow/projects', [WorkflowProjectBoardController::class, 'index'])->name('api.management.workflow.projects.index');
+    Route::post('/management/workflow/projects', [WorkflowProjectBoardController::class, 'store'])->name('api.management.workflow.projects.store');
+    Route::put('/management/workflow/projects/{id}', [WorkflowProjectBoardController::class, 'update'])->name('api.management.workflow.projects.update');
+    Route::patch('/management/workflow/projects/{id}/move', [WorkflowProjectBoardController::class, 'move'])->name('api.management.workflow.projects.move');
+    Route::post('/management/workflow/projects/{id}/handoff', [WorkflowProjectBoardController::class, 'handoff'])->name('api.management.workflow.projects.handoff');
+    Route::delete('/management/workflow/projects/{id}', [WorkflowProjectBoardController::class, 'destroy'])->name('api.management.workflow.projects.destroy');
 
-    Route::get('/management/photo-jobs', [PhotoJobBoardController::class, 'index'])->name('api.management.photo-jobs.index');
-    Route::post('/management/photo-jobs', [PhotoJobBoardController::class, 'store'])->name('api.management.photo-jobs.store');
-    Route::put('/management/photo-jobs/{id}', [PhotoJobBoardController::class, 'update'])->name('api.management.photo-jobs.update');
-    Route::patch('/management/photo-jobs/{id}/move', [PhotoJobBoardController::class, 'move'])->name('api.management.photo-jobs.move');
-    Route::delete('/management/photo-jobs/{id}', [PhotoJobBoardController::class, 'destroy'])->name('api.management.photo-jobs.destroy');
+    Route::get('/management/workflow/photo-jobs', [WorkflowPhotoJobBoardController::class, 'index'])->name('api.management.workflow.photo-jobs.index');
+    Route::post('/management/workflow/photo-jobs', [WorkflowPhotoJobBoardController::class, 'store'])->name('api.management.workflow.photo-jobs.store');
+    Route::put('/management/workflow/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'update'])->name('api.management.workflow.photo-jobs.update');
+    Route::patch('/management/workflow/photo-jobs/{id}/move', [WorkflowPhotoJobBoardController::class, 'move'])->name('api.management.workflow.photo-jobs.move');
+    Route::delete('/management/workflow/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'destroy'])->name('api.management.workflow.photo-jobs.destroy');
+
+    Route::get('/management/projects', [WorkflowProjectBoardController::class, 'index'])->name('api.management.projects.index');
+    Route::post('/management/projects', [WorkflowProjectBoardController::class, 'store'])->name('api.management.projects.store');
+    Route::put('/management/projects/{id}', [WorkflowProjectBoardController::class, 'update'])->name('api.management.projects.update');
+    Route::patch('/management/projects/{id}/move', [WorkflowProjectBoardController::class, 'move'])->name('api.management.projects.move');
+    Route::post('/management/projects/{id}/handoff', [WorkflowProjectBoardController::class, 'handoff'])->name('api.management.projects.handoff');
+    Route::delete('/management/projects/{id}', [WorkflowProjectBoardController::class, 'destroy'])->name('api.management.projects.destroy');
+
+    Route::get('/management/photo-jobs', [WorkflowPhotoJobBoardController::class, 'index'])->name('api.management.photo-jobs.index');
+    Route::post('/management/photo-jobs', [WorkflowPhotoJobBoardController::class, 'store'])->name('api.management.photo-jobs.store');
+    Route::put('/management/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'update'])->name('api.management.photo-jobs.update');
+    Route::patch('/management/photo-jobs/{id}/move', [WorkflowPhotoJobBoardController::class, 'move'])->name('api.management.photo-jobs.move');
+    Route::delete('/management/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'destroy'])->name('api.management.photo-jobs.destroy');
 
     Route::get('/management/lightroom-catalogs', [LightroomCatalogController::class, 'index'])->name('api.management.lightroom-catalogs.index');
     Route::post('/management/lightroom-catalogs', [LightroomCatalogController::class, 'store'])->name('api.management.lightroom-catalogs.store');

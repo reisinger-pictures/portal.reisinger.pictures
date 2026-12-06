@@ -81,7 +81,8 @@ const project: Project = {
     package: 'hochzeit',
     price_cents: 150000,
     payment_status: 'bezahlt',
-    linked_photo_job_id: null,
+    other_track_status: null,
+    events: [],
     notes: null,
 };
 

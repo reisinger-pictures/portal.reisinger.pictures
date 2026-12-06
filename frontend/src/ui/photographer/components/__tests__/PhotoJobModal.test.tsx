@@ -46,6 +46,8 @@ const editingPhotoJob: PhotoJob = {
     owner: { id: 'o1', name: 'Owner' },
     assignee: null,
     created_at: '2026-01-01T00:00:00.000Z',
+    other_track_status: null,
+    events: [],
     title: 'Hochzeit Sommer',
     lightroom_catalog: null,
     lightroom_catalog_is_mine: false,
@@ -300,5 +302,57 @@ describe('PhotoJobModal', () => {
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
         expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ status: 'bearbeitung' }));
+    });
+
+    it('shows the chronik with German track name, transitions, user and timestamp while editing', () => {
+        renderWithProviders(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                editing={{
+                    ...editingPhotoJob,
+                    events: [
+                        { id: 7, track: 'photo', from_status: 'nicht_importiert', to_status: 'importiert', user_name: 'E2E Fotograf', created_at: '2026-01-01T08:15:00Z' },
+                        { id: 8, track: 'photo', from_status: 'importiert', to_status: 'exportiert', user_name: 'E2E Fotograf', created_at: '2026-01-03T09:45:00Z' },
+                    ],
+                }}
+                onSave={vi.fn()}
+            />,
+        );
+
+        const chronik = screen.getByTestId('workflow-event-history');
+        expect(within(chronik).getByText('Chronik')).toBeInTheDocument();
+        expect(within(chronik).getAllByText('Bildbearbeitung')).toHaveLength(2);
+        expect(within(chronik).getByText('Nicht importiert → Importiert')).toBeInTheDocument();
+        expect(within(chronik).getByText('Importiert → Exportiert')).toBeInTheDocument();
+        expect(within(chronik).getAllByText('E2E Fotograf')).toHaveLength(2);
+        expect(within(chronik).getByText('03.01.2026 09:45')).toBeInTheDocument();
+    });
+
+    it('does not show a chronik when creating or when there are no events', () => {
+        const { rerender } = renderWithProviders(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                onSave={vi.fn()}
+            />,
+        );
+        expect(screen.queryByTestId('workflow-event-history')).not.toBeInTheDocument();
+
+        rerender(
+            <PhotoJobModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="importiert"
+                statusOptions={statusOptions}
+                editing={editingPhotoJob}
+                onSave={vi.fn()}
+            />,
+        );
+        expect(screen.queryByTestId('workflow-event-history')).not.toBeInTheDocument();
     });
 });

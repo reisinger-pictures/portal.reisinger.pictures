@@ -149,9 +149,10 @@ describe('computePermissions', () => {
             expect(computePermissions(user({})).canAccessProductionBoard).toBe(false);
         });
 
-        it('canAccessProjectsBoard is true for admin (incl super admin) only', () => {
+        it('canAccessProjectsBoard is true for admin or super admin', () => {
             expect(computePermissions(user({ is_admin: true })).canAccessProjectsBoard).toBe(true);
             expect(computePermissions(user({ is_super_admin: true, is_admin: true })).canAccessProjectsBoard).toBe(true);
+            expect(computePermissions(user({ is_super_admin: true })).canAccessProjectsBoard).toBe(true);
             expect(computePermissions(user({ is_photographer: true })).canAccessProjectsBoard).toBe(false);
             expect(computePermissions(user({})).canAccessProjectsBoard).toBe(false);
         });
@@ -162,9 +163,9 @@ describe('computePermissions', () => {
             expect(p.canAccessProductionBoard).toBe(true);
         });
 
-        it('super admin without the is_admin flag loses projects board access', () => {
+        it('super admin without the is_admin flag keeps projects board access', () => {
             const p = computePermissions(user({ is_super_admin: true, is_admin: false }));
-            expect(p.canAccessProjectsBoard).toBe(false);
+            expect(p.canAccessProjectsBoard).toBe(true);
             expect(p.canAccessProductionBoard).toBe(true);
         });
 

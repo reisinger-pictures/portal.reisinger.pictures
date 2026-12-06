@@ -51,7 +51,7 @@ test.describe('Projekte-Board (Admin)', () => {
      */
     function submitAndAwaitCreate(kanban: KanbanHelper) {
         return Promise.all([
-            kanban.waitForCreate('/api/management/projects'),
+            kanban.waitForCreate('/api/management/workflow/projects'),
             kanban.submit(),
         ]);
     }
@@ -63,6 +63,8 @@ test.describe('Projekte-Board (Admin)', () => {
         await kanban.expectColumn('Beauftragt');
         await kanban.expectColumn('Rechnung');
         await kanban.expectColumn('Bezahlt');
+        await kanban.expectColumn('Veröffentlicht');
+        await kanban.expectColumn('Abgeschlossen');
         await kanban.expectColumn('Storniert');
     });
 
@@ -143,7 +145,7 @@ test.describe('Projekte-Board (Admin)', () => {
         await expect(confirmModal).toBeVisible();
         // Promise VOR dem Klick registrieren — sonst verpasst waitForResponse die
         // (schnelle) DELETE-Response (Race: Board leer, aber Response schon weg).
-        const deletePromise = kanban.waitForDelete('/api/management/projects');
+        const deletePromise = kanban.waitForDelete('/api/management/workflow/projects');
         await confirmModal.getByRole('button', { name: 'Löschen' }).click();
         await deletePromise;
 
@@ -220,7 +222,7 @@ test.describe('Projekte-Board (Admin)', () => {
         const confirmModal = page.locator('.modal-global');
         await expect(confirmModal).toBeVisible();
         // Promise VOR dem Klick registrieren (Race: DELETE-Response schneller als Listener).
-        const deletePromise = kanban.waitForDelete('/api/management/projects');
+        const deletePromise = kanban.waitForDelete('/api/management/workflow/projects');
         await confirmModal.getByRole('button', { name: 'Löschen' }).click();
         await deletePromise;
 

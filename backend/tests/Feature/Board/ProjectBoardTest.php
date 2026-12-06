@@ -5,9 +5,9 @@ namespace Tests\Feature\Board;
 use App\Enums\Brand;
 use App\Enums\PaymentStatus;
 use App\Enums\ProjectStatus;
-use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WorkflowItem;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -64,10 +64,10 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($superAdmin);
 
         $otherUser = User::factory()->create();
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $superAdmin->id]);
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $superAdmin->id]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
 
-        $response = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $response = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $response->assertStatus(200);
         $this->assertCount(2, $response->json('projects'));
     }
@@ -78,11 +78,11 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
         $otherUser = User::factory()->create();
 
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id, 'assignee_id' => $admin->id]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id, 'assignee_id' => $admin->id]);
 
-        $response = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $response = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $response->assertStatus(200);
         $this->assertCount(2, $response->json('projects'));
     }
@@ -92,18 +92,18 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $response = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
             'email' => 'kunde@example.com',
         ]);
 
         $response->assertStatus(201);
-        $response->assertJsonPath('project.owner_id', $admin->id);
+        $response->assertJsonPath('project.owner.id', $admin->id);
         $response->assertJsonPath('project.status', ProjectStatus::ANFRAGE->value);
-        $response->assertJsonPath('project.brand', Brand::B2B->value);
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
+            'brand' => Brand::B2B->value,
             'owner_id' => $admin->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 0,
         ]);
     }
@@ -113,14 +113,14 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $response = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
             'notes' => 'Erste interne Notiz',
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('project.notes', 'Erste interne Notiz');
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
             'client_name' => 'Testkunde',
             'notes' => 'Erste interne Notiz',
         ]);
@@ -130,42 +130,42 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create([
+        $project = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
             'notes' => 'Alte Notiz',
         ]);
 
-        $overwrite = $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $overwrite = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'notes' => 'Neue Notiz',
         ]);
         $overwrite->assertStatus(200);
         $overwrite->assertJsonPath('project.notes', 'Neue Notiz');
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'notes' => 'Neue Notiz']);
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'notes' => 'Neue Notiz']);
 
-        $clear = $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $clear = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'notes' => null,
         ]);
         $clear->assertStatus(200);
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'notes' => null]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'notes' => null]);
     }
 
-    public function test_move_changes_status_and_logs_workflow(): void
+    public function test_move_changes_status_and_records_workflow_event(): void
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $response = $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $response = $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => ProjectStatus::ANGEBOT->value,
             'position' => 1,
         ]);
 
         $response->assertStatus(200);
         $response->assertJsonPath('project.status', 'angebot');
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status' => 'angebot']);
-        $this->assertDatabaseHas('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'project_status' => 'angebot']);
+        $this->assertDatabaseHas('workflow_events', [
+            'track' => 'project',
             'item_id' => $project->id,
             'from_status' => 'anfrage',
             'to_status' => 'angebot',
@@ -173,22 +173,22 @@ class ProjectBoardTest extends TestCase
         ]);
     }
 
-    public function test_move_with_position_only_does_not_log_workflow(): void
+    public function test_move_with_position_only_does_not_record_workflow_event(): void
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage']);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage']);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => 'anfrage',
             'position' => 5,
         ])->assertStatus(200);
 
-        $this->assertDatabaseMissing('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseMissing('workflow_events', [
+            'track' => 'project',
             'item_id' => $project->id,
         ]);
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'position' => 0]);
     }
 
     public function test_photographer_cannot_access_projects(): void
@@ -196,7 +196,7 @@ class ProjectBoardTest extends TestCase
         $photographer = $this->createPhotographer();
         $headers = $this->authHeaders($photographer);
 
-        $this->withHeaders($headers)->getJson('/api/management/projects')->assertStatus(403);
+        $this->withHeaders($headers)->getJson('/api/management/workflow/projects')->assertStatus(403);
     }
 
     public function test_brand_isolation_excludes_other_brand_items(): void
@@ -204,26 +204,26 @@ class ProjectBoardTest extends TestCase
         $superAdmin = $this->createSuperAdmin();
         $headers = $this->authHeaders($superAdmin);
 
-        Project::factory()->create(['brand' => Brand::B2B]);
-        Project::factory()->create(['brand' => 'othr']);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B]);
+        WorkflowItem::factory()->create(['brand' => 'othr']);
 
-        $response = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $response = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $response->assertStatus(200);
         $this->assertCount(1, $response->json('projects'));
     }
 
     public function test_unauthenticated_gets_401(): void
     {
-        $this->getJson('/api/management/projects')->assertStatus(401);
+        $this->getJson('/api/management/workflow/projects')->assertStatus(401);
     }
 
-    public function test_update_changes_fields_and_keeps_owner_without_workflow_log(): void
+    public function test_update_changes_fields_and_keeps_owner_without_workflow_event(): void
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'price_cents' => 0]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'price_cents' => 0]);
 
-        $response = $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $response = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'client_name' => 'Neuer Kunde',
             'price_cents' => 99900,
         ]);
@@ -231,15 +231,15 @@ class ProjectBoardTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('project.client_name', 'Neuer Kunde');
         $response->assertJsonPath('project.price_cents', 99900);
-        $response->assertJsonPath('project.owner_id', $admin->id);
-        $this->assertDatabaseHas('projects', [
+        $response->assertJsonPath('project.owner.id', $admin->id);
+        $this->assertDatabaseHas('workflow_items', [
             'id' => $project->id,
             'client_name' => 'Neuer Kunde',
             'price_cents' => 99900,
             'owner_id' => $admin->id,
         ]);
-        $this->assertDatabaseMissing('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseMissing('workflow_events', [
+            'track' => 'project',
             'item_id' => $project->id,
         ]);
     }
@@ -249,9 +249,9 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
         $otherUser = User::factory()->create();
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
 
-        $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'client_name' => 'Hijack',
         ])->assertStatus(404);
     }
@@ -260,29 +260,29 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'price_cents' => -5,
         ])->assertStatus(422);
     }
 
-    public function test_destroy_removes_item_but_keeps_workflow_log(): void
+    public function test_destroy_removes_item_but_keeps_workflow_event(): void
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage']);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage']);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => 'angebot',
             'position' => 0,
         ])->assertStatus(200);
 
-        $this->withHeaders($headers)->deleteJson("/api/management/projects/{$project->id}")->assertStatus(200);
+        $this->withHeaders($headers)->deleteJson("/api/management/workflow/projects/{$project->id}")->assertStatus(200);
 
-        $this->assertDatabaseMissing('projects', ['id' => $project->id]);
-        $this->assertDatabaseHas('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseMissing('workflow_items', ['id' => $project->id]);
+        $this->assertDatabaseHas('workflow_events', [
+            'track' => 'project',
             'item_id' => $project->id,
             'to_status' => 'angebot',
         ]);
@@ -293,41 +293,41 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
         $otherUser = User::factory()->create();
-        $project = Project::factory()->create([
+        $project = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $otherUser->id,
             'assignee_id' => $admin->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
         ]);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => 'angebot',
             'position' => 0,
         ])->assertStatus(200);
 
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
             'id' => $project->id,
-            'status' => 'angebot',
+            'project_status' => 'angebot',
             'owner_id' => $otherUser->id,
         ]);
     }
 
-    public function test_move_to_storniert_is_accepted_and_logged(): void
+    public function test_move_to_storniert_is_accepted_and_recorded(): void
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $response = $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $response = $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => 'storniert',
             'position' => 3,
         ]);
 
         $response->assertStatus(200);
         $response->assertJsonPath('project.status', 'storniert');
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status' => 'storniert']);
-        $this->assertDatabaseHas('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'project_status' => 'storniert']);
+        $this->assertDatabaseHas('workflow_events', [
+            'track' => 'project',
             'item_id' => $project->id,
             'from_status' => 'anfrage',
             'to_status' => 'storniert',
@@ -339,9 +339,9 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => 'garbage',
             'position' => 0,
         ])->assertStatus(422);
@@ -351,9 +351,9 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$project->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$project->id}/move", [
             'status' => 'angebot',
         ])->assertStatus(422);
     }
@@ -362,11 +362,11 @@ class ProjectBoardTest extends TestCase
     {
         $id = (string) Str::uuid();
 
-        $this->getJson('/api/management/projects')->assertStatus(401);
-        $this->postJson('/api/management/projects', ['client_name' => 'X'])->assertStatus(401);
-        $this->putJson("/api/management/projects/{$id}", ['client_name' => 'X'])->assertStatus(401);
-        $this->patchJson("/api/management/projects/{$id}/move", ['status' => 'anfrage', 'position' => 0])->assertStatus(401);
-        $this->deleteJson("/api/management/projects/{$id}")->assertStatus(401);
+        $this->getJson('/api/management/workflow/projects')->assertStatus(401);
+        $this->postJson('/api/management/workflow/projects', ['client_name' => 'X'])->assertStatus(401);
+        $this->putJson("/api/management/workflow/projects/{$id}", ['client_name' => 'X'])->assertStatus(401);
+        $this->patchJson("/api/management/workflow/projects/{$id}/move", ['status' => 'anfrage', 'position' => 0])->assertStatus(401);
+        $this->deleteJson("/api/management/workflow/projects/{$id}")->assertStatus(401);
     }
 
     public function test_store_accepts_custom_status_and_positions_per_status_column(): void
@@ -374,7 +374,7 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $first = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $first = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'A',
             'status' => ProjectStatus::ANGEBOT->value,
         ]);
@@ -382,7 +382,7 @@ class ProjectBoardTest extends TestCase
         $first->assertJsonPath('project.status', 'angebot');
         $first->assertJsonPath('project.position', 0);
 
-        $second = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $second = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'B',
             'status' => ProjectStatus::ANGEBOT->value,
         ]);
@@ -390,7 +390,7 @@ class ProjectBoardTest extends TestCase
         $second->assertJsonPath('project.status', 'angebot');
         $second->assertJsonPath('project.position', 1);
 
-        $other = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $other = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'C',
             'status' => ProjectStatus::ANFRAGE->value,
         ]);
@@ -404,7 +404,7 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $response = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
         ]);
 
@@ -418,20 +418,20 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $p1 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 0]);
-        $p2 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 0]);
-        $p3 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 5]);
-        $p4 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'angebot', 'position' => 0]);
-        $p5 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'angebot', 'position' => 0]);
+        $p1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
+        $p2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
+        $p3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 5]);
+        $p4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
+        $p5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$p4->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$p4->id}/move", [
             'status' => 'anfrage',
             'position' => 1,
         ])->assertStatus(200);
 
-        $first = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $first = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $first->assertStatus(200);
-        $second = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $second = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $second->assertStatus(200);
 
         $this->assertColumnDense($first->json('projects'), 'anfrage');
@@ -444,16 +444,16 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 0]);
-        Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 1]);
-        $target = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 2]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 1]);
+        $target = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 2]);
 
-        $this->withHeaders($headers)->patchJson("/api/management/projects/{$target->id}/move", [
+        $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$target->id}/move", [
             'status' => 'anfrage',
             'position' => 99,
         ])->assertStatus(200);
 
-        $response = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $response = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $response->assertStatus(200);
 
         $this->assertColumnDense($response->json('projects'), 'anfrage');
@@ -461,22 +461,24 @@ class ProjectBoardTest extends TestCase
         $this->assertSame(2, $targetPosition);
     }
 
-    public function test_update_accepts_status_without_workflow_log(): void
+    public function test_update_accepts_status_and_records_workflow_event(): void
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $response = $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $response = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'status' => 'bezahlt',
         ]);
 
         $response->assertStatus(200);
         $response->assertJsonPath('project.status', 'bezahlt');
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status' => 'bezahlt']);
-        $this->assertDatabaseMissing('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'project_status' => 'bezahlt']);
+        $this->assertDatabaseHas('workflow_events', [
+            'track' => 'project',
             'item_id' => $project->id,
+            'from_status' => 'anfrage',
+            'to_status' => 'bezahlt',
         ]);
     }
 
@@ -485,19 +487,19 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $p1 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 0]);
-        $p2 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 0]);
-        $p3 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'anfrage', 'position' => 5]);
-        $p4 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'angebot', 'position' => 0]);
-        $p5 = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'status' => 'angebot', 'position' => 0]);
+        $p1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
+        $p2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
+        $p3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 5]);
+        $p4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
+        $p5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
 
-        $this->withHeaders($headers)->putJson("/api/management/projects/{$p2->id}", [
+        $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$p2->id}", [
             'status' => 'angebot',
         ])->assertStatus(200);
 
-        $first = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $first = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $first->assertStatus(200);
-        $second = $this->withHeaders($headers)->getJson('/api/management/projects');
+        $second = $this->withHeaders($headers)->getJson('/api/management/workflow/projects');
         $second->assertStatus(200);
 
         $this->assertColumnDense($first->json('projects'), 'anfrage');
@@ -507,9 +509,11 @@ class ProjectBoardTest extends TestCase
         $angebotColumn = array_values(array_filter($first->json('projects'), fn ($project) => $project['status'] === 'angebot'));
         $this->assertSame($p2->id, end($angebotColumn)['id']);
         $this->assertSame(count($angebotColumn) - 1, end($angebotColumn)['position']);
-        $this->assertDatabaseMissing('workflow_logs', [
-            'item_type' => 'project',
+        $this->assertDatabaseHas('workflow_events', [
+            'track' => 'project',
             'item_id' => $p2->id,
+            'from_status' => 'anfrage',
+            'to_status' => 'angebot',
         ]);
     }
 
@@ -518,14 +522,14 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $response = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
             'payment_status' => PaymentStatus::PAID->value,
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('project.payment_status', PaymentStatus::PAID->value);
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
             'client_name' => 'Testkunde',
             'payment_status' => PaymentStatus::PAID->value,
         ]);
@@ -536,13 +540,13 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $response = $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('project.payment_status', PaymentStatus::OPEN->value);
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
             'client_name' => 'Testkunde',
             'payment_status' => PaymentStatus::OPEN->value,
         ]);
@@ -552,23 +556,23 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'payment_status' => 'open']);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'payment_status' => 'open']);
 
-        $response = $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $response = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'payment_status' => PaymentStatus::PARTLY_PAID->value,
         ]);
         $response->assertStatus(200);
         $response->assertJsonPath('project.payment_status', PaymentStatus::PARTLY_PAID->value);
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
             'id' => $project->id,
             'payment_status' => PaymentStatus::PARTLY_PAID->value,
         ]);
 
-        $override = $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $override = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'payment_status' => PaymentStatus::PAID->value,
         ]);
         $override->assertStatus(200);
-        $this->assertDatabaseHas('projects', [
+        $this->assertDatabaseHas('workflow_items', [
             'id' => $project->id,
             'payment_status' => PaymentStatus::PAID->value,
         ]);
@@ -578,9 +582,9 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'payment_status' => 'bezahlt',
         ])->assertStatus(422);
     }
@@ -590,7 +594,7 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
             'payment_status' => 'bezahlt',
         ])->assertStatus(422);
@@ -600,9 +604,9 @@ class ProjectBoardTest extends TestCase
     {
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
-        $project = Project::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
+        $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id]);
 
-        $this->withHeaders($headers)->putJson("/api/management/projects/{$project->id}", [
+        $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
             'payment_status' => null,
         ])->assertStatus(422);
     }
@@ -612,7 +616,7 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $this->withHeaders($headers)->postJson('/api/management/projects', [
+        $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
             'client_name' => 'Testkunde',
             'payment_status' => null,
         ])->assertStatus(422);

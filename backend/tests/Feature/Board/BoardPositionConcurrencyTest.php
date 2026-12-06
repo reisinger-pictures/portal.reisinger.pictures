@@ -3,10 +3,9 @@
 namespace Tests\Feature\Board;
 
 use App\Enums\Brand;
-use App\Models\PhotoJob;
-use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WorkflowItem;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,16 +27,16 @@ class BoardPositionConcurrencyTest extends TestCase
     public function test_project_mutations_reindex_legacy_holes_and_keep_positions_dense(): void
     {
         $admin = $this->userWithRole('admin', Brand::B2B->value);
-        Project::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 0,
         ]);
-        $second = Project::factory()->create([
+        $second = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 5,
         ]);
 
@@ -45,117 +44,117 @@ class BoardPositionConcurrencyTest extends TestCase
         // and could collide with a concurrent store.  The serialized append
         // path must normalize the column before inserting.
         $created = $this->withHeaders($this->headers($admin))
-            ->postJson('/api/management/projects', [
+            ->postJson('/api/management/workflow/projects', [
                 'client_name' => 'Neuer Eintrag',
                 'status' => 'anfrage',
             ]);
         $created->assertStatus(201);
 
-        $this->assertDensePositions(Project::query()->where('brand', Brand::B2B->value)->where('status', 'anfrage'), 3);
+        $this->assertDensePositions(WorkflowItem::query()->where('brand', Brand::B2B->value)->where('project_status', 'anfrage'), 3);
 
         // Two independent move requests model the ordering that previously
         // interleaved between the read/count and reindex phases.
         $this->withHeaders($this->headers($admin))
-            ->patchJson("/api/management/projects/{$created->json('project.id')}/move", [
+            ->patchJson("/api/management/workflow/projects/{$created->json('project.id')}/move", [
                 'status' => 'anfrage',
                 'position' => 1,
             ])
             ->assertStatus(200);
         $this->withHeaders($this->headers($admin))
-            ->patchJson("/api/management/projects/{$second->id}/move", [
+            ->patchJson("/api/management/workflow/projects/{$second->id}/move", [
                 'status' => 'anfrage',
                 'position' => 0,
             ])
             ->assertStatus(200);
 
-        $this->assertDensePositions(Project::query()->where('brand', Brand::B2B->value)->where('status', 'anfrage'), 3);
+        $this->assertDensePositions(WorkflowItem::query()->where('brand', Brand::B2B->value)->where('project_status', 'anfrage'), 3);
 
-        $removed = Project::query()
+        $removed = WorkflowItem::query()
             ->where('brand', Brand::B2B->value)
-            ->where('status', 'anfrage')
+            ->where('project_status', 'anfrage')
             ->orderBy('id')
             ->firstOrFail();
         $this->withHeaders($this->headers($admin))
-            ->deleteJson("/api/management/projects/{$removed->id}")
+            ->deleteJson("/api/management/workflow/projects/{$removed->id}")
             ->assertStatus(200);
-        $this->assertDensePositions(Project::query()->where('brand', Brand::B2B->value)->where('status', 'anfrage'), 2);
+        $this->assertDensePositions(WorkflowItem::query()->where('brand', Brand::B2B->value)->where('project_status', 'anfrage'), 2);
     }
 
     public function test_photo_job_mutations_reindex_legacy_holes_and_keep_positions_dense(): void
     {
         $photographer = $this->userWithRole('photographer', Brand::B2B->value);
-        PhotoJob::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $photographer->id,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 0,
         ]);
-        PhotoJob::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $photographer->id,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 9,
         ]);
 
         $created = $this->withHeaders($this->headers($photographer))
-            ->postJson('/api/management/photo-jobs', [
+            ->postJson('/api/management/workflow/photo-jobs', [
                 'title' => 'Neuer Auftrag',
                 'status' => 'importiert',
             ]);
         $created->assertStatus(201);
 
-        $this->assertDensePositions(PhotoJob::query()->where('brand', Brand::B2B->value)->where('status', 'importiert'), 3);
+        $this->assertDensePositions(WorkflowItem::query()->where('brand', Brand::B2B->value)->where('photo_status', 'importiert'), 3);
 
         $this->withHeaders($this->headers($photographer))
-            ->patchJson("/api/management/photo-jobs/{$created->json('photo_job.id')}/move", [
+            ->patchJson("/api/management/workflow/photo-jobs/{$created->json('photo_job.id')}/move", [
                 'status' => 'importiert',
                 'position' => 0,
             ])
             ->assertStatus(200);
 
-        $this->assertDensePositions(PhotoJob::query()->where('brand', Brand::B2B->value)->where('status', 'importiert'), 3);
+        $this->assertDensePositions(WorkflowItem::query()->where('brand', Brand::B2B->value)->where('photo_status', 'importiert'), 3);
     }
 
     public function test_reindex_does_not_change_positions_in_another_brand(): void
     {
         $admin = $this->userWithRole('admin', Brand::B2B->value);
-        $active = Project::factory()->create([
+        $active = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 0,
         ]);
-        $foreign = Project::factory()->create([
+        $foreign = WorkflowItem::factory()->create([
             'brand' => self::OTHER_BRAND,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 7,
         ]);
 
         $this->withHeaders($this->headers($admin))
-            ->patchJson("/api/management/projects/{$active->id}/move", [
+            ->patchJson("/api/management/workflow/projects/{$active->id}/move", [
                 'status' => 'anfrage',
                 'position' => 99,
             ])
             ->assertStatus(200);
 
         $this->assertSame(7, (int) $foreign->fresh()->position);
-        $this->assertDensePositions(Project::query()->where('brand', Brand::B2B->value)->where('status', 'anfrage'), 1);
+        $this->assertDensePositions(WorkflowItem::query()->where('brand', Brand::B2B->value)->where('project_status', 'anfrage'), 1);
 
-        $foreignPhotoJob = PhotoJob::factory()->create([
+        $foreignPhotoJob = WorkflowItem::factory()->create([
             'brand' => self::OTHER_BRAND,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 8,
         ]);
         $photographer = $this->userWithRole('photographer', Brand::B2B->value);
-        $activePhotoJob = PhotoJob::factory()->create([
+        $activePhotoJob = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $photographer->id,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 0,
         ]);
 
         $this->withHeaders($this->headers($photographer))
-            ->patchJson("/api/management/photo-jobs/{$activePhotoJob->id}/move", [
+            ->patchJson("/api/management/workflow/photo-jobs/{$activePhotoJob->id}/move", [
                 'status' => 'importiert',
                 'position' => 99,
             ])
@@ -169,21 +168,21 @@ class BoardPositionConcurrencyTest extends TestCase
         $admin = $this->userWithRole('admin', Brand::B2B->value);
         $otherOwner = $this->userWithRole('admin', Brand::B2B->value);
 
-        $otherProject = Project::factory()->create([
+        $otherProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $otherOwner->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 7,
         ]);
-        $ownProject = Project::factory()->create([
+        $ownProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 9,
         ]);
 
         $this->withHeaders($this->headers($admin))
-            ->patchJson("/api/management/projects/{$ownProject->id}/move", [
+            ->patchJson("/api/management/workflow/projects/{$ownProject->id}/move", [
                 'status' => 'anfrage',
                 'position' => 0,
             ])
@@ -194,21 +193,21 @@ class BoardPositionConcurrencyTest extends TestCase
 
         $photographer = $this->userWithRole('photographer', Brand::B2B->value);
         $otherPhotographer = $this->userWithRole('photographer', Brand::B2B->value);
-        $otherJob = PhotoJob::factory()->create([
+        $otherJob = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $otherPhotographer->id,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 8,
         ]);
-        $ownPhotoJob = PhotoJob::factory()->create([
+        $ownPhotoJob = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $photographer->id,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 10,
         ]);
 
         $this->withHeaders($this->headers($photographer))
-            ->patchJson("/api/management/photo-jobs/{$ownPhotoJob->id}/move", [
+            ->patchJson("/api/management/workflow/photo-jobs/{$ownPhotoJob->id}/move", [
                 'status' => 'importiert',
                 'position' => 0,
             ])
@@ -223,14 +222,14 @@ class BoardPositionConcurrencyTest extends TestCase
         $superAdmin = $this->userWithRole('super_admin', null);
         $otherOwner = $this->userWithRole('admin', Brand::B2B->value);
 
-        $otherProject = Project::factory()->create([
+        $otherProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $otherOwner->id,
-            'status' => 'anfrage',
+            'project_status' => 'anfrage',
             'position' => 7,
         ]);
         $project = $this->withHeaders($this->headers($superAdmin))
-            ->postJson('/api/management/projects', [
+            ->postJson('/api/management/workflow/projects', [
                 'client_name' => 'Super-Admin-Projekt',
                 'status' => 'anfrage',
             ]);
@@ -238,14 +237,14 @@ class BoardPositionConcurrencyTest extends TestCase
         $project->assertJsonPath('project.position', 0);
         $this->assertSame(7, (int) $otherProject->fresh()->position);
 
-        $otherJob = PhotoJob::factory()->create([
+        $otherJob = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $otherOwner->id,
-            'status' => 'importiert',
+            'photo_status' => 'importiert',
             'position' => 8,
         ]);
         $photoJob = $this->withHeaders($this->headers($superAdmin))
-            ->postJson('/api/management/photo-jobs', [
+            ->postJson('/api/management/workflow/photo-jobs', [
                 'title' => 'Super-Admin-Auftrag',
                 'status' => 'importiert',
             ]);
@@ -257,32 +256,33 @@ class BoardPositionConcurrencyTest extends TestCase
     public function test_handoff_positions_are_serialized_and_dense_for_multiple_projects(): void
     {
         $superAdmin = $this->userWithRole('super_admin', null);
-        PhotoJob::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
+            'photo_status' => 'nicht_importiert',
             'position' => 4,
         ]);
-        $firstProject = Project::factory()->create([
+        $firstProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
         ]);
-        $secondProject = Project::factory()->create([
+        $secondProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
         ]);
 
         $first = $this->withHeaders($this->headers($superAdmin))
-            ->postJson("/api/management/projects/{$firstProject->id}/handoff");
+            ->postJson("/api/management/workflow/projects/{$firstProject->id}/handoff");
         $first->assertStatus(201);
         $second = $this->withHeaders($this->headers($superAdmin))
-            ->postJson("/api/management/projects/{$secondProject->id}/handoff");
+            ->postJson("/api/management/workflow/projects/{$secondProject->id}/handoff");
         $second->assertStatus(201);
 
         $this->assertSame(1, $first->json('photo_job.position'));
         $this->assertSame(2, $second->json('photo_job.position'));
         $this->assertSame(
             [0, 1, 2],
-            PhotoJob::query()->where('brand', Brand::B2B->value)->orderBy('position')->pluck('position')->map(static fn ($position): int => (int) $position)->all(),
+            WorkflowItem::query()->where('brand', Brand::B2B->value)->where('photo_status', 'nicht_importiert')->orderBy('position')->pluck('position')->map(static fn ($position): int => (int) $position)->all(),
         );
     }
 

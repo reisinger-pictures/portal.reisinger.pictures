@@ -6,9 +6,9 @@ use App\Enums\Brand;
 use App\Models\Gallery;
 use App\Models\GalleryGroup;
 use App\Models\PhotoJob;
-use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WorkflowItem;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\AuthTokenFactory;
@@ -27,7 +27,7 @@ class BoardRelationshipIsolationTest extends TestCase
         BrandRegistry::set(Brand::B2B);
     }
 
-    public function test_project_assignee_and_linked_job_are_brand_scoped(): void
+    public function test_project_assignee_is_brand_scoped(): void
     {
         $admin = $this->userWithRole('admin', Brand::B2B->value);
         $foreignAssignee = User::factory()->create(['brand' => self::OTHER_BRAND]);
@@ -35,7 +35,7 @@ class BoardRelationshipIsolationTest extends TestCase
 
         foreach ([$foreignAssignee->id, $brandlessAssignee->id] as $assigneeId) {
             $this->withHeaders($this->headers($admin))
-                ->postJson('/api/management/projects', [
+                ->postJson('/api/management/workflow/projects', [
                     'client_name' => 'Nicht erlaubt',
                     'assignee_id' => $assigneeId,
                 ])
@@ -43,48 +43,7 @@ class BoardRelationshipIsolationTest extends TestCase
                 ->assertJsonValidationErrors('assignee_id');
         }
 
-        $this->assertDatabaseCount('projects', 0);
-
-        $foreignJob = PhotoJob::factory()->create([
-            'brand' => self::OTHER_BRAND,
-            'owner_id' => $admin->id,
-        ]);
-        $brandlessJob = PhotoJob::factory()->create([
-            'brand' => null,
-            'owner_id' => $admin->id,
-        ]);
-
-        foreach ([$foreignJob->id, $brandlessJob->id] as $photoJobId) {
-            $this->withHeaders($this->headers($admin))
-                ->postJson('/api/management/projects', [
-                    'client_name' => 'Nicht erlaubt',
-                    'linked_photo_job_id' => $photoJobId,
-                ])
-                ->assertStatus(422)
-                ->assertJsonValidationErrors('linked_photo_job_id');
-        }
-
-        $this->assertDatabaseCount('projects', 0);
-    }
-
-    public function test_project_link_requires_a_job_visible_to_the_actor(): void
-    {
-        $admin = $this->userWithRole('admin', Brand::B2B->value);
-        $otherOwner = User::factory()->create(['brand' => Brand::B2B->value]);
-        $photoJob = PhotoJob::factory()->create([
-            'brand' => Brand::B2B->value,
-            'owner_id' => $otherOwner->id,
-        ]);
-
-        $this->withHeaders($this->headers($admin))
-            ->postJson('/api/management/projects', [
-                'client_name' => 'Nicht sichtbarer Auftrag',
-                'linked_photo_job_id' => $photoJob->id,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('linked_photo_job_id');
-
-        $this->assertDatabaseCount('projects', 0);
+        $this->assertDatabaseCount('workflow_items', 0);
     }
 
     public function test_photo_job_assignee_and_target_gallery_are_brand_and_access_scoped(): void
@@ -95,7 +54,7 @@ class BoardRelationshipIsolationTest extends TestCase
 
         foreach ([$foreignAssignee->id, $brandlessAssignee->id] as $assigneeId) {
             $this->withHeaders($this->headers($photographer))
-                ->postJson('/api/management/photo-jobs', [
+                ->postJson('/api/management/workflow/photo-jobs', [
                     'title' => 'Nicht erlaubt',
                     'assignee_id' => $assigneeId,
                 ])
@@ -112,7 +71,7 @@ class BoardRelationshipIsolationTest extends TestCase
 
         foreach ([$foreignGallery->id, $brandlessGallery->id, $restrictedGallery->id] as $galleryId) {
             $this->withHeaders($this->headers($photographer))
-                ->postJson('/api/management/photo-jobs', [
+                ->postJson('/api/management/workflow/photo-jobs', [
                     'title' => 'Nicht erlaubt',
                     'target_gallery_id' => $galleryId,
                 ])
@@ -120,19 +79,19 @@ class BoardRelationshipIsolationTest extends TestCase
                 ->assertJsonValidationErrors('target_gallery_id');
         }
 
-        $this->assertDatabaseCount('photo_jobs', 0);
+        $this->assertDatabaseCount('workflow_items', 0);
 
         $sameBrandAssignee = User::factory()->create(['brand' => Brand::B2B->value]);
         $sameBrandGallery = Gallery::factory()->create(['brand' => Brand::B2B->value]);
         $response = $this->withHeaders($this->headers($photographer))
-            ->postJson('/api/management/photo-jobs', [
+            ->postJson('/api/management/workflow/photo-jobs', [
                 'title' => 'Erlaubt',
                 'assignee_id' => $sameBrandAssignee->id,
                 'target_gallery_id' => $sameBrandGallery->id,
             ]);
 
         $response->assertStatus(201);
-        $response->assertJsonPath('photo_job.assignee_id', $sameBrandAssignee->id);
+        $response->assertJsonPath('photo_job.assignee.id', $sameBrandAssignee->id);
         $response->assertJsonPath('photo_job.target_gallery_id', $sameBrandGallery->id);
     }
 
@@ -149,7 +108,7 @@ class BoardRelationshipIsolationTest extends TestCase
             ]);
 
             $this->withHeaders($this->headers($photographer))
-                ->postJson('/api/management/photo-jobs', [
+                ->postJson('/api/management/workflow/photo-jobs', [
                     'title' => 'Fremder Galeriebaum',
                     'target_gallery_id' => $gallery->id,
                 ])
@@ -157,7 +116,7 @@ class BoardRelationshipIsolationTest extends TestCase
                 ->assertJsonValidationErrors('target_gallery_id');
         }
 
-        $this->assertDatabaseCount('photo_jobs', 0);
+        $this->assertDatabaseCount('workflow_items', 0);
     }
 
     public function test_photo_job_count_null_is_rejected_but_explicit_zero_and_relationship_clearing_work(): void
@@ -167,7 +126,7 @@ class BoardRelationshipIsolationTest extends TestCase
         $gallery = Gallery::factory()->create(['brand' => Brand::B2B->value]);
 
         $this->withHeaders($this->headers($photographer))
-            ->postJson('/api/management/photo-jobs', [
+            ->postJson('/api/management/workflow/photo-jobs', [
                 'title' => 'Null zählt nicht',
                 'total_count' => null,
                 'selected_count' => null,
@@ -176,7 +135,7 @@ class BoardRelationshipIsolationTest extends TestCase
             ->assertJsonValidationErrors(['total_count', 'selected_count']);
 
         $created = $this->withHeaders($this->headers($photographer))
-            ->postJson('/api/management/photo-jobs', [
+            ->postJson('/api/management/workflow/photo-jobs', [
                 'title' => 'Null wird zu null',
                 'total_count' => 0,
                 'selected_count' => 0,
@@ -192,7 +151,7 @@ class BoardRelationshipIsolationTest extends TestCase
         $id = $created->json('photo_job.id');
 
         $this->withHeaders($this->headers($photographer))
-            ->putJson("/api/management/photo-jobs/{$id}", [
+            ->putJson("/api/management/workflow/photo-jobs/{$id}", [
                 'total_count' => 10,
                 'selected_count' => 5,
             ])
@@ -201,7 +160,7 @@ class BoardRelationshipIsolationTest extends TestCase
             ->assertJsonPath('photo_job.selected_count', 5);
 
         $this->withHeaders($this->headers($photographer))
-            ->putJson("/api/management/photo-jobs/{$id}", [
+            ->putJson("/api/management/workflow/photo-jobs/{$id}", [
                 'total_count' => null,
                 'selected_count' => null,
             ])
@@ -209,7 +168,7 @@ class BoardRelationshipIsolationTest extends TestCase
             ->assertJsonValidationErrors(['total_count', 'selected_count']);
 
         $cleared = $this->withHeaders($this->headers($photographer))
-            ->putJson("/api/management/photo-jobs/{$id}", [
+            ->putJson("/api/management/workflow/photo-jobs/{$id}", [
                 'total_count' => 0,
                 'selected_count' => 0,
                 'assignee_id' => null,
@@ -219,7 +178,7 @@ class BoardRelationshipIsolationTest extends TestCase
             ]);
 
         $cleared->assertStatus(200);
-        $this->assertDatabaseHas('photo_jobs', [
+        $this->assertDatabaseHas('workflow_items', [
             'id' => $id,
             'total_count' => 0,
             'selected_count' => 0,
@@ -230,7 +189,7 @@ class BoardRelationshipIsolationTest extends TestCase
         ]);
     }
 
-    public function test_photo_job_model_also_rejects_null_counters_outside_http_validation(): void
+    public function test_legacy_photo_job_model_still_rejects_null_counters_outside_http_validation(): void
     {
         $owner = $this->userWithRole('photographer', Brand::B2B->value);
 
@@ -246,113 +205,102 @@ class BoardRelationshipIsolationTest extends TestCase
     public function test_relationship_updates_are_scoped_without_blocking_explicit_null_clearing(): void
     {
         $admin = $this->userWithRole('admin', Brand::B2B->value);
-        $project = Project::factory()->create([
+        $item = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
         ]);
         $foreignAssignee = User::factory()->create(['brand' => self::OTHER_BRAND]);
-        $foreignJob = PhotoJob::factory()->create([
-            'brand' => self::OTHER_BRAND,
-            'owner_id' => $admin->id,
-        ]);
 
         $this->withHeaders($this->headers($admin))
-            ->putJson("/api/management/projects/{$project->id}", [
+            ->putJson("/api/management/workflow/projects/{$item->id}", [
                 'assignee_id' => $foreignAssignee->id,
-                'linked_photo_job_id' => $foreignJob->id,
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['assignee_id', 'linked_photo_job_id']);
+            ->assertJsonValidationErrors('assignee_id');
 
-        $this->assertDatabaseHas('projects', [
-            'id' => $project->id,
-            'assignee_id' => null,
-            'linked_photo_job_id' => null,
-        ]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $item->id, 'assignee_id' => null]);
 
         $this->withHeaders($this->headers($admin))
-            ->putJson("/api/management/projects/{$project->id}", [
+            ->putJson("/api/management/workflow/projects/{$item->id}", [
                 'assignee_id' => null,
-                'linked_photo_job_id' => null,
             ])
             ->assertStatus(200);
 
         $photographer = $this->userWithRole('photographer', Brand::B2B->value);
-        $photoJob = PhotoJob::factory()->create([
+        $photoItem = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $photographer->id,
+            'photo_status' => 'importiert',
         ]);
         $foreignGallery = Gallery::factory()->create(['brand' => self::OTHER_BRAND]);
 
         $this->withHeaders($this->headers($photographer))
-            ->putJson("/api/management/photo-jobs/{$photoJob->id}", [
+            ->putJson("/api/management/workflow/photo-jobs/{$photoItem->id}", [
                 'target_gallery_id' => $foreignGallery->id,
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('target_gallery_id');
 
-        $this->assertNull($photoJob->fresh()->target_gallery_id);
+        $this->assertNull($photoItem->fresh()->target_gallery_id);
     }
 
-    public function test_handoff_rejects_an_existing_foreign_link_without_creating_a_job(): void
+    public function test_handoff_rejects_an_already_handed_off_item_without_creating_another(): void
     {
         $superAdmin = $this->userWithRole('super_admin', null);
-        $foreignJob = PhotoJob::factory()->create([
-            'brand' => self::OTHER_BRAND,
-            'owner_id' => $superAdmin->id,
-        ]);
-        $project = Project::factory()->create([
+        $item = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
-            'linked_photo_job_id' => $foreignJob->id,
+            'photo_status' => 'importiert',
         ]);
 
         $this->withHeaders($this->headers($superAdmin))
-            ->postJson("/api/management/projects/{$project->id}/handoff")
+            ->postJson("/api/management/workflow/projects/{$item->id}/handoff")
             ->assertStatus(422);
 
-        $this->assertDatabaseCount('photo_jobs', 1);
-        $this->assertDatabaseHas('projects', [
-            'id' => $project->id,
-            'linked_photo_job_id' => $foreignJob->id,
-        ]);
+        $this->assertDatabaseCount('workflow_items', 1);
     }
 
     public function test_boards_exclude_foreign_and_null_brand_items_from_cross_brand_reads(): void
     {
         $superAdmin = $this->userWithRole('super_admin', null);
-        $activeProject = Project::factory()->create([
+        $activeProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
         ]);
-        Project::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => self::OTHER_BRAND,
             'owner_id' => $superAdmin->id,
         ]);
-        Project::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $superAdmin->id,
         ]);
 
-        $activeJob = PhotoJob::factory()->create([
+        $activeJob = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
+            'project_status' => null,
+            'photo_status' => 'importiert',
         ]);
-        PhotoJob::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => self::OTHER_BRAND,
             'owner_id' => $superAdmin->id,
+            'project_status' => null,
+            'photo_status' => 'importiert',
         ]);
-        PhotoJob::factory()->create([
+        WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $superAdmin->id,
+            'project_status' => null,
+            'photo_status' => 'importiert',
         ]);
 
         $projects = $this->withHeaders($this->headers($superAdmin))
-            ->getJson('/api/management/projects')
+            ->getJson('/api/management/workflow/projects')
             ->assertOk()
             ->json('projects');
         $photoJobs = $this->withHeaders($this->headers($superAdmin))
-            ->getJson('/api/management/photo-jobs')
+            ->getJson('/api/management/workflow/photo-jobs')
             ->assertOk()
             ->json('photo_jobs');
 
@@ -368,23 +316,23 @@ class BoardRelationshipIsolationTest extends TestCase
         // guard, so legacy reaches the middleware (403). Sanctum resolves from
         // the token and refuses the actor at guard level (401). Both deny.
         $this->withHeaders($this->headers($admin))
-            ->getJson('/api/management/projects')
+            ->getJson('/api/management/workflow/projects')
             ->assertStatus(config('auth.migration.driver') === 'sanctum' ? 401 : 403);
     }
 
     public function test_brand_bound_actor_cannot_use_a_board_for_another_brand(): void
     {
         $admin = $this->userWithRole('admin', self::OTHER_BRAND);
-        $project = Project::factory()->create([
+        $item = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $admin->id,
         ]);
 
         $this->withHeaders($this->headers($admin))
-            ->getJson('/api/management/projects')
+            ->getJson('/api/management/workflow/projects')
             ->assertStatus(403);
 
-        $this->assertDatabaseHas('projects', ['id' => $project->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $item->id]);
     }
 
     private function userWithRole(string $role, ?string $brand): User

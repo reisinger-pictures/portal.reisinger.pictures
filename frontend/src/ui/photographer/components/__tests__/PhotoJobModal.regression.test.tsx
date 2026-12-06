@@ -35,6 +35,8 @@ const editingJob: PhotoJob = {
     owner: { id: 'owner', name: 'Owner' },
     assignee,
     created_at: '2026-01-01T00:00:00.000Z',
+    other_track_status: null,
+    events: [],
     title: 'Auftrag',
     lightroom_catalog: null,
     lightroom_catalog_is_mine: false,

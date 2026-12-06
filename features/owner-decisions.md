@@ -589,3 +589,36 @@ Steuerlich relevant sind insbesondere Buchungen und Belege aller Monate sowie An
 Die zuvor signierte Monats-PDF bleibt als historischer Nachweis gespeichert und herunterladbar, schließt den dirty gewordenen Monat aber nicht mehr. Die Oberfläche zeigt den Zustand „Änderungen nach Signatur" und bietet statt des ersten Signierlaufs eine **Berichtigung** an. Das Berichtigungs-PDF listet **alle** steuerlich relevanten Audit-Änderungen seit dem letzten wirksamen Nachweis – auch eine reine Anteilsänderung einer Privatanlage mit Dezember-Wirkung und eine Anteilsänderung im AV mit Januar-Wirkung – mit Zeitpunkt, Aktion, Belegnummer, Richtung, Betrag, Betriebsanteil und Beschreibung, sodass der Inhalt inhaltlich prüfbar ist.
 
 Der Upload der signierten Berichtigung schließt den Monat atomar wieder und setzt eine neue Nachweis-Grenze; jede spätere Änderung macht ihn erneut dirty und verlangt eine neue Berichtigung. Damit ersetzt die signierte Berichtigung für einen dirty gewesenen Monat die Klausel aus D-124, dass die gesonderte Berichtigung kein Abschlussnachweis sei; der getrennte bestätigungspflichtige Schließ-Schritt entfällt entsprechend D-135 auch hier. Der Export-Vertrag (`scope=signed` nur aus lesbaren gespeicherten Bytes) bleibt unverändert. Issue [#321](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/321).
+
+### D-137: Einheitlicher Workflow: eine Entität, zwei Status-Tracks
+
+Die zwei Boards werden zu zwei gefilterten Views auf **eine** Entität
+`workflow_items`: `project_status` und `photo_status` sind beide nullable,
+mindestens einer ist gesetzt, `null` blendet die Karte im jeweiligen Board
+aus. Es gibt keine dritte Ansicht, keine gemischte Spalte und kein zweites
+Schreibpfad-Paar; Boards, Drag & Drop, Tabs und Rollen bleiben unverändert.
+`storniert` löscht den Foto-Track, `abgebrochen` den Projekt-Track,
+`abgeschlossen` deaktiviert den Foto-Track und `DELETE` entfernt die Zeile aus
+beiden Boards; die Ereignisse bleiben in `workflow_events` erhalten. Jeder
+Statuswechsel schreibt genau ein Ereignis mit korrektem `track`, die Chronik
+erscheint im Detail-Dialog der Karte. `veröffentlicht` ist der Portfolio-Value
+(nicht `portfolio_veroeffentlicht`); ein State `blogbeitrag` gibt es nicht,
+der redaktionelle Lebenszyklus bleibt eine Notiz/Checkliste. `bezahlt` ist
+kein Endstatus und löst keinen Cleanup mehr aus; Finalzustände sind
+`abgeschlossen|storniert` bzw. `exportiert|abgebrochen`.
+
+Track-scoped DTOs sind die Sicherheitsgrenze: der Foto-Endpoint liefert nie
+`client_name`, `email`, `phone`, `package`, `price_cents` oder
+`payment_status`, der Projekte-Endpoint keine Foto-Domänenfelder. Die
+Frontend-Berechtigung `canAccessProjectsBoard` wird auf
+`isAdmin || isSuperAdmin` korrigiert und entspricht damit dem Backend-Gate
+(Projekte Admin + Super-Admin, Fotos Fotograf + Super-Admin). Die alten
+Routen `/api/management/projects` und `/api/management/photo-jobs` bleiben
+für eine Version als Aliase der kanonischen `/api/management/workflow/*`-
+Pfade erhalten. V094 ist schema-only und ohne Backfill; `projects`,
+`photo_jobs` und `workflow_logs` bleiben physisch liegen und werden erst
+nach der verifizierten Produktionsübernahme in Issue
+[#323](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/323)
+in einem eigenen Change entfernt. Vertrag:
+[`features/b2b/11-kanban-board.md`](b2b/11-kanban-board.md). Issue
+[#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322).

@@ -13,6 +13,8 @@ enum ProjectStatus: string
     case BEAUFTRAGT = 'beauftragt';
     case RECHNUNG = 'rechnung';
     case BEZAHLT = 'bezahlt';
+    case VEROEFFENTLICHT = 'veröffentlicht';
+    case ABGESCHLOSSEN = 'abgeschlossen';
     case STORNIERT = 'storniert';
 
     /** The status a new project is created in. */

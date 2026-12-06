@@ -10,6 +10,7 @@ import ErrorMessage from '../components/ErrorMessage';
 import PhotoJobModal from './components/PhotoJobModal';
 
 const createProductionColumns = (): KanbanColumnDef[] => [
+    { status: 'nicht_importiert', label: t`Nicht importiert` },
     { status: 'importiert', label: t`Importiert` },
     { status: 'culling', label: t`Culling` },
     { status: 'bearbeitung', label: t`Bearbeitung` },

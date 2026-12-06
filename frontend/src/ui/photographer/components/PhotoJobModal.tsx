@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useUI } from '../../components/UIContext';
 import ModalDialogShell from '../../components/ModalDialogShell';
+import WorkflowEventHistory from '../../components/WorkflowEventHistory';
 import { BoardUser, PhotoJob, PhotoJobInput } from '../../../logic/useProductionBoard';
 import { useUsers } from '../../../logic/useUsers';
 import { useProtectedGalleries } from '../../../logic/useGalleries';
@@ -200,6 +201,7 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
                     <textarea {...register('notes')} rows={3} className="textarea textarea-bordered w-full" />
                 </div>
             </div>
+            {photoJob?.events && photoJob.events.length > 0 && <WorkflowEventHistory events={photoJob.events} />}
         </ModalDialogShell>
     );
 }

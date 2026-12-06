@@ -15,10 +15,13 @@ import useSWR from 'swr';
 import { apiMutate, fetcher } from '../../api';
 
 const owner = { id: 'u1', name: 'Florian' };
+const events = [
+    { id: 1, track: 'project', from_status: null, to_status: 'anfrage', user_name: 'Florian', created_at: '2026-08-02T10:00:00Z' },
+];
 const mockProjects = {
     projects: [
-        { id: 'p1', status: 'anfrage', position: 0, owner, assignee: null, created_at: '2026-08-02T10:00:00Z', client_name: 'Muster GmbH', email: 'info@muster.de', phone: null, package: null, price_cents: 0, payment_status: 'open', linked_photo_job_id: null },
-        { id: 'p2', status: 'beauftragt', position: 0, owner, assignee: { id: 'u2', name: 'Max' }, created_at: '2026-08-01T10:00:00Z', client_name: 'Beispiel AG', email: '', phone: '0123', package: 'Hochzeit', price_cents: 150000, payment_status: 'paid', linked_photo_job_id: 'pj-1' },
+        { id: 'p1', status: 'anfrage', position: 0, owner, assignee: null, created_at: '2026-08-02T10:00:00Z', other_track_status: null, events, client_name: 'Muster GmbH', email: 'info@muster.de', phone: null, package: null, price_cents: 0, payment_status: 'open' },
+        { id: 'p2', status: 'beauftragt', position: 0, owner, assignee: { id: 'u2', name: 'Max' }, created_at: '2026-08-01T10:00:00Z', other_track_status: 'nicht_importiert', events: [], client_name: 'Beispiel AG', email: '', phone: '0123', package: 'Hochzeit', price_cents: 150000, payment_status: 'paid' },
     ],
 };
 
@@ -36,9 +39,12 @@ describe('useProjectsBoard', () => {
         } as never);
 
         const { result } = renderHook(() => useProjectsBoard());
-        expect(useSWR).toHaveBeenCalledWith('/api/management/projects', fetcher);
+        expect(useSWR).toHaveBeenCalledWith('/api/management/workflow/projects', fetcher);
         expect(result.current.projects).toHaveLength(2);
         expect(result.current.projects?.[0].client_name).toBe('Muster GmbH');
+        expect(result.current.projects?.[0].other_track_status).toBeNull();
+        expect(result.current.projects?.[0].events).toEqual(events);
+        expect(result.current.projects?.[1].other_track_status).toBe('nicht_importiert');
     });
 
     it('shows loading state', () => {
@@ -66,7 +72,7 @@ describe('useProjectsBoard', () => {
 
         const { result } = renderHook(() => useProjectsBoard());
         await result.current.create({ client_name: 'Neu GmbH' });
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/projects', 'POST', { client_name: 'Neu GmbH' });
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/projects', 'POST', { client_name: 'Neu GmbH' });
         expect(mutate).toHaveBeenCalled();
     });
 
@@ -81,7 +87,7 @@ describe('useProjectsBoard', () => {
 
         const { result } = renderHook(() => useProjectsBoard());
         await result.current.move('p1', 'angebot', 0);
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/projects/p1/move', 'PATCH', { status: 'angebot', position: 0 });
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/projects/p1/move', 'PATCH', { status: 'angebot', position: 0 });
         expect(mutate).toHaveBeenCalled();
     });
 
@@ -96,10 +102,10 @@ describe('useProjectsBoard', () => {
 
         const { result } = renderHook(() => useProjectsBoard());
         await result.current.update('p1', { client_name: 'X' });
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/projects/p1', 'PUT', { client_name: 'X' });
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/projects/p1', 'PUT', { client_name: 'X' });
 
         await result.current.remove('p1');
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/projects/p1', 'DELETE');
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/projects/p1', 'DELETE');
     });
 
     it('move propagates api errors and does not reload', async () => {
@@ -144,7 +150,7 @@ describe('useProjectsBoard', () => {
 
         const { result } = renderHook(() => useProjectsBoard());
         await result.current.handoff('p1');
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/projects/p1/handoff', 'POST', {});
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/projects/p1/handoff', 'POST', {});
         expect(mutate).toHaveBeenCalled();
     });
 

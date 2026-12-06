@@ -14,7 +14,7 @@
 
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
-import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedEaIntakePdf, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery } from './seeds';
+import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedEaIntakePdf, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery, seedWorkflowBoards } from './seeds';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -348,10 +348,24 @@ export const uiReviewConfig: UiReviewConfig = {
             note: 'Umsatzsteuer panel (#220): its "Wirtschaftsjahr" line shows the cockpit year passed in from the EA header selector, the seven inputs are grouped into three fieldsets (Zeitraum, Umsatz, IG-Erwerb), and the Kennzahlen/Zahllast table warns when inputs or the year changed.',
         },
         {
+            // WF-1: one seeded project with a status change and a Handoff.
             name: 'projects-board',
             path: '/admin-projects',
             states: ['filled'],
             auth: 'admin',
+            seeds: {filled: context => seedWorkflowBoards(context.request)},
+            note: 'Projekte-Board (WF-1) mit allen acht Spalten: Anfrage, Angebot, Beauftragt, Rechnung, Bezahlt, Veröffentlicht, Abgeschlossen, Storniert. Zu prüfen: Spaltenüberschriften mit Count-Badges, Kartenlayout und Status-Auswahl. Die geseedete Karte „UIReview Workflow Projekt“ wurde von Anfrage auf Angebot verschoben und per Handoff in den Foto-Track übernommen — sie zeigt daher den grünen Badge „Übernommen“ statt der Handoff-Schaltfläche; die Chronik selbst ist erst im Detail-Dialog sichtbar.',
+        },
+        {
+            // WF-1: same seed, other track. Admin auth because the items were
+            // created in the admin session; a photographer only sees items it
+            // owns or is assigned to.
+            name: 'production-board',
+            path: '/boards?tab=production',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedWorkflowBoards(context.request)},
+            note: 'Bildbearbeitungs-Board (WF-1) mit allen sechs Spalten, darunter neu „Nicht importiert“, gefolgt von Importiert, Culling, Bearbeitung, Exportiert und Abgebrochen. Zu prüfen: Spaltenüberschriften mit Counts, der Status-Auswahl und den Karten (Titel, Bilderzähler, Zuständigkeit). Die geseedete Karte „UIReview Workflow Auftrag“ liegt in Importiert (der Schritt Nicht importiert → Importiert steht in ihrer Chronik); Kundendaten wie Name, E-Mail oder Preis dürfen auf diesem Board nicht erscheinen.',
         },
         {
             name: 'settings',
@@ -466,6 +480,37 @@ export const uiReviewConfig: UiReviewConfig = {
                 { kind: 'click', target: 'role=button[name="Neuer Auftrag"] >> nth=0', waitFor: 'role=dialog[name="Neuen Auftrag anlegen"]' },
             ],
             note: 'The new photo-job form as a dialog. The trigger is an icon-only button whose accessible name comes from its title, hence the role/name locator.',
+        },
+        {
+            // Flow: an admin opens the seeded project card's detail dialog.
+            name: 'project-detail-dialog-chronik',
+            path: '/admin-projects',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedWorkflowBoards(context.request)},
+            nav: [{
+                // Several cards exist on a shared dev backend; the stable seed
+                // name plus nth=0 pins the seeded one deterministically.
+                kind: 'click',
+                target: '[data-testid="kanban-card"]:has-text("UIReview Workflow Projekt") >> nth=0 >> role=button[name="Details"]',
+                waitFor: '[data-testid="workflow-event-history"]',
+            }],
+            note: 'Detail-Dialog der geseedeten Projektkarte (WF-1): Kundendaten und Statusfelder oben, darunter die Chronik. Zu prüfen: der Eintrag „Projekt · Anfrage → Angebot“ mit Benutzername und UTC-Zeitstempel, die deutsche Statusbezeichnung und dass die Chronik erst nach dem Seed-Statuswechsel erscheint. Der Handoff hat zusätzlich den Badge „Übernommen“ auf der Karte erzeugt, aber keinen Projekt-Chronik-Eintrag.',
+        },
+        {
+            // Flow: an admin opens the seeded photo job's detail dialog. Same
+            // auth choice as `production-board`: the seed uses the admin session.
+            name: 'photo-detail-dialog-chronik',
+            path: '/boards?tab=production',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: {filled: context => seedWorkflowBoards(context.request)},
+            nav: [{
+                kind: 'click',
+                target: '[data-testid="kanban-card"]:has-text("UIReview Workflow Auftrag") >> nth=0 >> role=button[name="Details"]',
+                waitFor: '[data-testid="workflow-event-history"]',
+            }],
+            note: 'Detail-Dialog des geseedeten Foto-Auftrags (WF-1): Titel, Lightroom-Katalog, Zielgalerie, Bilderzähler, Zuständigkeit, Status und Notiz, darunter die Chronik mit „Bildbearbeitung · Nicht importiert → Importiert“. Zu prüfen: deutsche Statusnamen, Benutzer und UTC-Zeitstempel in der Chronik und dass der Foto-Dialog keine Kundendaten des gemeinsamen Workflow-Items (Kundenname, E-Mail, Telefon, Preis) enthält.',
         },
         {
             // Flow: an admin switches to the Volume-Pricing tab and creates a

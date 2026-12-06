@@ -590,6 +590,7 @@ msgstr "Abbuchung von deinem Konto per Mandat."
 #~ msgid "Abflüsse"
 #~ msgstr "Abflüsse"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Abgebrochen"
 msgstr "Abgebrochen"
@@ -602,6 +603,11 @@ msgstr "Abgelaufen"
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "abgeschlossen"
 msgstr "abgeschlossen"
+
+#: src/ui/components/WorkflowEventHistory.tsx
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Abgeschlossen"
+msgstr "Abgeschlossen"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Abgleich"
@@ -1065,6 +1071,7 @@ msgid "Anforderungen des Kunden:"
 msgstr "Anforderungen des Kunden:"
 
 #: src/ui/client/ClientOrdersView.tsx
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Anfrage"
 msgstr "Anfrage"
@@ -1073,6 +1080,7 @@ msgstr "Anfrage"
 msgid "Angaben für die Buchhaltung (EAR)"
 msgstr "Angaben für die Buchhaltung (EAR)"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Angebot"
@@ -1778,10 +1786,12 @@ msgstr "Baustein gelöscht"
 msgid "Bearbeiten"
 msgstr "Bearbeiten"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Bearbeitung"
 msgstr "Bearbeitung"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Beauftragt"
 msgstr "Beauftragt"
@@ -2572,6 +2582,7 @@ msgstr "Bewertungen..."
 msgid "Bewertungs-Galerien sind zwingend privat."
 msgstr "Bewertungs-Galerien sind zwingend privat."
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
@@ -2642,6 +2653,7 @@ msgid "Bild öffnen"
 msgstr "Bild öffnen"
 
 #: src/ui/components/Sidebar.tsx
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementBoardsView.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Bildbearbeitung"
@@ -3233,6 +3245,10 @@ msgstr "Canon EOS R1 / R6 Mark II → Portal. Menüpfade und Nummerierung aus de
 #~ msgid "Cent pro Minute"
 #~ msgstr "Cent pro Minute"
 
+#: src/ui/components/WorkflowEventHistory.tsx
+msgid "Chronik"
+msgstr "Chronik"
+
 #: src/ui/client/components/TurnstileWidget.tsx
 msgid "Cloudflare Turnstile"
 msgstr "Cloudflare Turnstile"
@@ -3319,6 +3335,7 @@ msgstr "CSV-Import"
 msgid "CSV, max. 2 MB — importiert wird erst über „CSV importieren\"."
 msgstr "CSV, max. 2 MB — importiert wird erst über „CSV importieren\"."
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Culling"
 msgstr "Culling"
@@ -5806,6 +5823,7 @@ msgstr "Es wurde nichts belastet. Du kannst die Bestellung erneut bezahlen."
 msgid "Euro pro Stunde"
 msgstr "Euro pro Stunde"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Exportiert"
 msgstr "Exportiert"
@@ -7214,6 +7232,7 @@ msgstr "Import abgeschlossen. {processedCount} Bilder wurden verschoben."
 msgid "Importfehler"
 msgstr "Importfehler"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Importiert"
 msgstr "Importiert"
@@ -9492,6 +9511,11 @@ msgstr "Nicht geprüft werden der gerenderte Inhalt und eine Vertrauens- oder Ze
 msgid "Nicht hinterlegt"
 msgstr "Nicht hinterlegt"
 
+#: src/ui/components/WorkflowEventHistory.tsx
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Nicht importiert"
+msgstr "Nicht importiert"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "nicht konfiguriert"
@@ -10700,6 +10724,7 @@ msgstr "Prognose des Vermietungsergebnisses (€)"
 msgid "Prognosewerte"
 msgstr "Prognosewerte"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaHoursPanel.tsx
@@ -10868,6 +10893,7 @@ msgid "Rechenmodus"
 msgstr "Rechenmodus"
 
 #: src/ui/client/ClientOrdersView.tsx
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Rechnung"
 msgstr "Rechnung"
@@ -11860,6 +11886,7 @@ msgstr "Steuernummer"
 msgid "Stock-Fotos"
 msgstr "Stock-Fotos"
 
+#: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
@@ -12710,6 +12737,11 @@ msgstr "Vermietungsanteil"
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Vermietungsergebnis (E1B)"
 msgstr "Vermietungsergebnis (E1B)"
+
+#: src/ui/components/WorkflowEventHistory.tsx
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Veröffentlicht"
+msgstr "Veröffentlicht"
 
 #: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx

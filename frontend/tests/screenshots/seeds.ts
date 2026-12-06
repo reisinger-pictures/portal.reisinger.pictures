@@ -13,7 +13,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, APIResponse } from '@playwright/test';
 import { E2ESessionHelper } from '../e2e/helpers/E2ESessionHelper';
 import { browserAuthHeadersFromRequest } from '../e2e/helpers/BrowserAuthHeaders';
 import { MailpitHelper } from '../e2e/helpers/MailpitHelper';
@@ -85,6 +85,7 @@ let galleryWithPhotoCache: SeededGallery | null = null;
 let selectionGalleryCache: SeededGallery | null = null;
 let notifiedGalleryCache: SeededGallery | null = null;
 let galleryGroupCache: SeededGalleryGroup | null = null;
+let workflowBoardsCache: SeededWorkflowBoards | null = null;
 
 /** Representative EA bookkeeping data for the full UI/UX review. */
 type SeededEaBookkeeping = {
@@ -694,4 +695,139 @@ export async function seedEaIntakePdf(request: APIRequestContext): Promise<Recor
     writeFileSync(file, await response.body());
     eaIntakePdfPathCache = file;
     return { intakePdfPath: file };
+}
+
+/**
+ * WF-1: one project and one photo job for the two workflow boards, each with a
+ * real status transition so both detail dialogs show a populated Chronik.
+ *
+ * The harness admin is a super admin (every role via the seeder): that is what
+ * the Handoff endpoint requires, and unlike a photographer it sees every item
+ * in the active brand — a photographer would only see items it owns or is
+ * assigned to. The Handoff is what puts the green "Übernommen" badge on the
+ * project card; it also gives that same item a photo track (a title-less card
+ * on the production board), which is expected, not a second seed.
+ *
+ * Names are stable so the manifest's nav locators find the cards on repeated
+ * runs; the per-worker cache keeps one login and one seed for all four WF-1
+ * manifest entries.
+ */
+type SeededWorkflowBoards = {
+    /** client_name of the seeded project card, used by the manifest nav. */
+    projectName: string;
+    /** title of the seeded photo-job card, used by the manifest nav. */
+    photoJobName: string;
+    /** Why the project card carries the track badge rather than a Handoff button. */
+    badgeHint: string;
+};
+
+type WorkflowItemPayload = {
+    id?: unknown;
+    events?: unknown;
+};
+
+export async function seedWorkflowBoards(request: APIRequestContext): Promise<SeededWorkflowBoards> {
+    if (workflowBoardsCache) return workflowBoardsCache;
+
+    const projectName = 'UIReview Workflow Projekt';
+    const photoJobName = 'UIReview Workflow Auftrag';
+
+    const helper = new E2ESessionHelper(request);
+    const cookie = await helper.loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const headers = {
+        'Accept': 'application/json',
+        'Cookie': cookie,
+        ...await browserAuthHeadersFromRequest(request),
+    };
+
+    const send = async (label: string, call: () => Promise<APIResponse>): Promise<Record<string, unknown>> => {
+        const response = await call();
+        if (!response.ok()) {
+            throw new Error(`UI-review workflow seed: ${label} failed (${response.status()}): ${await response.text()}`);
+        }
+        return (await response.json()) as Record<string, unknown>;
+    };
+
+    const itemFrom = (payload: Record<string, unknown>, key: 'project' | 'photo_job', label: string): WorkflowItemPayload => {
+        const item = payload[key];
+        if (typeof item !== 'object' || item === null) {
+            throw new Error(`UI-review workflow seed: ${label} returned no ${key}: ${JSON.stringify(payload)}`);
+        }
+        const result = item as WorkflowItemPayload;
+        if (result.id === undefined || result.id === null) {
+            throw new Error(`UI-review workflow seed: ${label} returned no ${key} id: ${JSON.stringify(payload)}`);
+        }
+        return result;
+    };
+
+    const assertChronik = (item: WorkflowItemPayload, label: string): void => {
+        if (!Array.isArray(item.events) || item.events.length === 0) {
+            throw new Error(`UI-review workflow seed: ${label} produced no Chronik event, so the detail dialog would stay empty.`);
+        }
+    };
+
+    const project = itemFrom(
+        await send('project creation', () => request.post('/api/management/workflow/projects', {
+            data: {
+                client_name: projectName,
+                email: 'ui-review-workflow@example.com',
+                package: 'UI Review Paket',
+                price_cents: 14900,
+                payment_status: 'open',
+            },
+            headers,
+        })),
+        'project',
+        'project creation',
+    );
+    const projectId = String(project.id);
+
+    assertChronik(itemFrom(
+        await send('project status change', () => request.patch(`/api/management/workflow/projects/${projectId}/move`, {
+            data: { status: 'angebot', position: 0 },
+            headers,
+        })),
+        'project',
+        'project status change',
+    ), 'project');
+
+    itemFrom(
+        await send('project handoff', () => request.post(`/api/management/workflow/projects/${projectId}/handoff`, {
+            data: {},
+            headers,
+        })),
+        'photo_job',
+        'project handoff',
+    );
+
+    const photoJob = itemFrom(
+        await send('photo-job creation', () => request.post('/api/management/workflow/photo-jobs', {
+            data: {
+                title: photoJobName,
+                total_count: 12,
+                selected_count: 8,
+                notes: 'UI Review Auftrag mit Chronik',
+            },
+            headers,
+        })),
+        'photo_job',
+        'photo-job creation',
+    );
+    const photoJobId = String(photoJob.id);
+
+    assertChronik(itemFrom(
+        await send('photo-job status change', () => request.patch(`/api/management/workflow/photo-jobs/${photoJobId}/move`, {
+            data: { status: 'importiert', position: 0 },
+            headers,
+        })),
+        'photo_job',
+        'photo-job status change',
+    ), 'photo job');
+
+    workflowBoardsCache = {
+        projectName,
+        photoJobName,
+        badgeHint: 'Der Badge „Übernommen“ auf der Projektkarte entsteht durch den Handoff in den Foto-Track; er ersetzt die Handoff-Schaltfläche.',
+    };
+    return workflowBoardsCache;
 }

@@ -8,6 +8,7 @@ namespace App\Enums;
  */
 enum PhotoJobStatus: string
 {
+    case NICHT_IMPORTIERT = 'nicht_importiert';
     case IMPORTIERT = 'importiert';
     case CULLING = 'culling';
     case BEARBEITUNG = 'bearbeitung';
@@ -16,6 +17,6 @@ enum PhotoJobStatus: string
 
     public static function initial(): self
     {
-        return self::IMPORTIERT;
+        return self::NICHT_IMPORTIERT;
     }
 }
