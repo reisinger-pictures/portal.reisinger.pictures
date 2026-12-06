@@ -230,7 +230,9 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // `active_years` an, sobald die erste Buchung steht.
         const headers = await login(page);
         const year = 3200 + (Math.floor(Date.now() / 1000) % 400);
-        const month = 6;
+        // Kein Quartalsmonat (SV-9225): die D-135-Vorprüfung würde die
+        // Monatsbericht-Signatur sonst vor der Inhaltsprüfung blockieren.
+        const month = 8;
         const mm = String(month).padStart(2, '0');
 
         /** Beleg zur Buchung hochladen, damit der Monat vollständig ist. */
@@ -292,6 +294,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             const response = await page.request.get(`/api/management/ea/month?year=${year}&month=${month}`, { headers });
             expect(response.ok()).toBeTruthy();
             return await response.json() as {
+                report: { status: string };
                 signature: { signed_pdf: boolean };
                 close: { blockers: Array<{ code: string; message: string }> };
             };
@@ -308,7 +311,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // Korrektur-Monat ist ein eigenes Feld: die Monatsleiste allein setzt
         // ihn nicht, sonst nimmt der Cockpit-Monat (Dezember) den PDF-Namen.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Monatsbericht' });
-        await main.getByLabel('Monat des Korrektur-PDF').selectOption('6');
+        await main.getByLabel('Monat des Korrektur-PDF').selectOption(String(month));
         // `createCorrection` ruft nach dem POST `documents.mutate()` auf. Der
         // Refresh-GET muss vor dem Klick registriert werden, sonst ist er schon
         // vorbei, wenn die 201-Antwort gelesen ist.
@@ -370,6 +373,18 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         }
 
         await sign(monthlyId);
+
+        // D-135: der Upload hat den Monat geschlossen. Die Änderung nach der
+        // Signatur, die das Berichtigungs-PDF dokumentieren soll, setzt den
+        // auditierten Wiederöffnungs-Sonderweg voraus (D-124/D-135).
+        const reopened = await page.request.post('/api/management/ea/month/reopen', {
+            headers,
+            data: {year, month},
+        });
+        expect(reopened.status(), await reopened.text()).toBe(200);
+        const reopenedState = await monthPayload();
+        expect(reopenedState.report.status).toBe('open');
+        expect(reopenedState.signature.signed_pdf).toBe(true);
 
         // Ohne nachträgliche Änderung gibt es keine Berichtigung (422).
         const empty = await page.request.post('/api/management/ea/documents/corrections', {

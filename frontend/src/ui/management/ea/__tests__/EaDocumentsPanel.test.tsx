@@ -287,6 +287,9 @@ describe('EaDocumentsPanel signed upload', () => {
         await userEvent.upload(within(row).getByLabelText('Signiertes PDF hochladen'), chosen);
 
         expect(uploadSignedEaDocument).toHaveBeenCalledWith(42, chosen);
+        // D-135: der Upload schließt den Monat, daher muss die Monatsansicht
+        // neu laden und den Download statt des Signier-Knopfs anbieten.
+        expect(revalidateEa).toHaveBeenCalledTimes(1);
         const link = await within(row).findByRole('link', {name: 'Signiertes PDF herunterladen'});
         expect(link).toHaveAttribute('href', '/api/management/ea/documents/42/signed/download');
         // #232: the same external-link marking as the row's "Öffnen" action.

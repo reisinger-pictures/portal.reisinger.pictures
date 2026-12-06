@@ -4,22 +4,24 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 
 /**
- * #129 / D-105: „Monat abschließen" prüft dieselbe Belegvollständigkeit wie
- * die Signatur. Ein Monat mit einer Buchung ohne Beleg bleibt offen und die
+ * #129 / D-105: der Abschluss prüft dieselbe Belegvollständigkeit wie die
+ * Signatur. Ein Monat mit einer Buchung ohne Beleg bleibt offen und die
  * Oberfläche nennt die fehlende Belegnummer auf Deutsch; sobald der Beleg
- * existiert, schließt derselbe Ablauf den Monat ab.
+ * existiert, schließt derselbe Ablauf den Monat ab. D-135 lässt den Upload der
+ * signierten Fassung selbst schließen; für eine Änderung danach wird der
+ * auditierte Wiederöffnungs-Sonderweg benutzt.
  *
  * Die Buchung und ihr Beleg entstehen über die echten API-Endpunkte, weil das
  * Subjekt des Specs der Abschluss ist, nicht der Buchungsdialog. Bestätigt
  * wird der globale UIContext-Dialog; alle Panel-Locators bleiben auf <main>
  * gescoped (D-10).
  *
- * D-124 stellt eine Vorbedingung: der Knopf bleibt gesperrt, bis die
- * signierte Monatsfassung hochgeladen ist, und das Berichtigungs-PDF entsteht
- * seinerseits nur für einen vollständigen Monat. Der Beleg-Gate wird deshalb
- * an einem zunächst vollständigen Monat geprüft, dem danach eine zweite,
- * beleglose Buchung hinzugefügt wird; `ea-month-close.spec.ts` pinnt die
- * Signatur-Sperre selbst.
+ * D-124/D-135 stellen die Vorbedingung: erst die signierte Monatsfassung
+ * macht den Abschluss möglich, und das Berichtigungs-PDF entsteht seinerseits
+ * nur für einen vollständigen Monat. Der Beleg-Gate wird an einem zunächst
+ * vollständigen, signiert und damit geschlossenen Monat geprüft, der über
+ * `/ea/month/reopen` wieder geöffnet und um eine beleglose Buchung ergänzt
+ * wird; `ea-month-close.spec.ts` pinnt die Signatur-Sperre selbst.
  *
  * Das Wirtschaftsjahr ist pro Lauf eindeutig (2100 + Sekundenmodulo), weil ein
  * abgeschlossener Monat brandweit sperrt und ein früherer Lauf den Test sonst
@@ -161,8 +163,15 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             await uploadReceipt(page, headers, month, receipt);
             await signMonthPdf(page, headers, month);
 
-            // Die beleglose Zeile kommt nach der signierten Fassung: der
-            // Abschluss ist damit erreichbar und die Belegprüfung antwortet.
+            // D-135: der Upload schließt den Monat. Die beleglose Zeile kommt
+            // erst nach dem auditierten Wiederöffnen hinzu; der Abschluss ist
+            // damit erreichbar und die Belegprüfung antwortet.
+            const reopened = await page.request.post('/api/management/ea/month/reopen', {
+                headers,
+                data: {year: uniqueYear, month},
+            });
+            expect(reopened.status(), await reopened.text()).toBe(200);
+
             const missingReceipt = `E2E-CLOSE-MISSING-${Date.now()}`;
             await createEntry(page, headers, month, missingReceipt);
 
@@ -186,6 +195,16 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             );
             expect(report.ok()).toBe(true);
             expect((await report.json() as {report: {status: string}}).report.status).toBe('open');
+
+            // Reparatur: mit dem nachgereichten Beleg schließt derselbe Ablauf.
+            await uploadReceipt(page, headers, month, missingReceipt);
+            await confirmClose(main, page);
+            const closedReport = await page.request.get(
+                `/api/management/ea/month?year=${uniqueYear}&month=${month}`,
+                {headers},
+            );
+            expect(closedReport.ok()).toBe(true);
+            expect((await closedReport.json() as {report: {status: string}}).report.status).toBe('closed');
         });
 
     test('schließt den Monat ab, sobald jeder Beleg vorhanden ist',
@@ -195,13 +214,16 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             const receipt = `E2E-CLOSE-DOC-${Date.now()}`;
             await createEntry(page, headers, month, receipt);
             await uploadReceipt(page, headers, month, receipt);
+
+            // D-135: der Upload der signierten Fassung schließt den Monat; ein
+            // separater bestätigungspflichtiger Schritt entfällt.
             await signMonthPdf(page, headers, month);
 
             const main = await openMonth(page, month);
-            await confirmClose(main, page);
-
-            await expect(main.getByText('Der Monat ist abgeschlossen. Der Vorgang ist im Prüfprotokoll dokumentiert.'))
-                .toBeVisible();
+            // Der Erfolgstext des Abschluss-Dialogs ist lokal und nach dem
+            // frischen Seitenaufruf nicht mehr da; Status und Reopen-Button
+            // tragen den persistierten Zustand.
+            await expect(main.getByText(/Status: abgeschlossen/)).toBeVisible();
             await expect(main.getByTestId('ea-month-reopen')).toBeVisible();
             await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
 

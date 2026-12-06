@@ -12,13 +12,13 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
  * eindeutiges Buchungsjahr, damit ein früherer Lauf (der den Monat
  * abgeschlossen hat) den Test nicht sperrt. Der Ablauf ist der dokumentierte
  * Weg: Buchung mit Beleg → Monatsbericht als Korrektur-PDF → extern
- * signieren (Testroute, echte PAdES-Signatur) → signierte Fassung hochladen →
- * abschließen.
+ * signieren (Testroute, echte PAdES-Signatur) → signierte Fassung hochladen.
+ * D-135: der Upload schließt den Monat selbst, der gesonderte
+ * Bestätigungsdialog entfällt auf diesem Pfad.
  *
- * Ohne die signierte Fassung bleibt der Knopf gesperrt und nennt den Grund auf
- * Deutsch; die API bleibt die harte Grenze. Alle Ansichts-Lokatoren sind auf
- * `<main>` beschränkt (D-10); der globale Bestätigungsdialog liegt außerhalb
- * und wird wie in den übrigen Specs über `.modal-global` adressiert.
+ * Ohne die signierte Fassung bleibt der Abschluss gesperrt und nennt den Grund
+ * auf Deutsch; die API bleibt die harte Grenze. Alle Ansichts-Lokatoren sind
+ * auf `<main>` beschränkt (D-10).
  */
 test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () => {
     let helper: E2ESessionHelper;
@@ -140,14 +140,11 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () 
         });
         expect(signedUpload.status()).toBe(200);
 
-        // --- Freigegeben: die Ansicht liest den Nachweis neu ein ------------
-        // Der Upload lief out-of-band über `page.request` und hat damit kein
-        // `revalidateEa()` der Ansicht ausgelöst. Ein Monatswechsel im SPA
-        // landet wieder auf demselben SWR-Key (`useEaMonth(year, month)`) und
-        // liest innerhalb des Dedupe-Fensters die Antwort von vor dem Upload
-        // (`close.allowed: false`, Blocker `SIGNED_PDF`). Der harte Reload
-        // leert den Cache; die Ansicht stellt Tab, Jahr und Monat aus der URL
-        // wieder her (`ManagementEaView`, `searchParams`). Kein `page.goto`:
+        // --- Abgeschlossen: der Upload selbst hat den Monat geschlossen -----
+        // D-135 ersetzt den separaten Bestätigungsschritt. Der Upload lief
+        // out-of-band über `page.request` und hat damit kein `revalidateEa()`
+        // ausgelöst; der harte Reload leert den SWR-Cache und die Ansicht
+        // stellt Tab, Jahr und Monat aus der URL wieder her. Kein `page.goto`:
         // ein SPA-Navigationsziel würde den Cache nicht zurücksetzen.
         await page.reload();
         await expect(page.getByRole('heading', {name: 'Monatsabschluss', exact: true}))
@@ -155,22 +152,16 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () 
         await expect(page.getByRole('combobox', {name: 'Jahr', exact: true}))
             .toHaveValue(String(uniqueYear));
 
-        await expect(closeButton).toBeEnabled();
+        await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
         await expect(main.getByTestId('ea-month-close-blocked')).toHaveCount(0);
-
-        const closed = page.waitForResponse((response) =>
-            response.request().method() === 'POST'
-            && new URL(response.url()).pathname === '/api/management/ea/month/close');
-
-        await closeButton.click();
-        // Der globale Bestätigungsdialog liegt außerhalb von <main> (.modal-global).
-        await page.locator('.modal-global').getByRole('button', {name: 'Abschließen', exact: true}).click();
-
-        const closedResponse = await closed;
-        expect(closedResponse.status()).toBe(200);
-        expect((await closedResponse.json() as {report: {status: string}}).report.status).toBe('closed');
-
         await expect(main.getByTestId('ea-month-reopen')).toBeVisible();
-        await expect(main.getByText(/Der Monat ist abgeschlossen/)).toBeVisible();
+        // `closeMessage` ist lokal und verschwindet beim Reload; der
+        // persistente Status ist die belastbare UI-Evidenz.
+        await expect(main.getByText(/Status: abgeschlossen/)).toBeVisible();
+
+        const report = await page.request.get(
+            `/api/management/ea/month?year=${uniqueYear}&month=${month}`, {headers});
+        expect(report.ok()).toBe(true);
+        expect((await report.json() as {report: {status: string}}).report.status).toBe('closed');
     });
 });

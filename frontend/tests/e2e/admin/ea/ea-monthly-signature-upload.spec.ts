@@ -173,7 +173,10 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
         {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
             const headers = await login(page);
             const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
-            const month = 6;
+            // Kein Quartalsmonat und kein Monat der anderen Fälle dieses
+            // Specs: die D-135-Vorprüfung würde sonst den SV-9225-Check vor der
+            // Signaturprüfung melden bzw. eine fremde Buchung den Text alt.
+            const month = 10;
             await completeMonth(page, headers, year, month);
             const main = await openMonth(page, year, month);
 

@@ -914,6 +914,11 @@ export default function EaDocumentsPanel({
             const {document} = await uploadSignedEaDocument(id, fileToUpload);
             setSignedDocs((previous) => ({...previous, [id]: document}));
             void documents.mutate();
+            // D-135: der Upload schließt den Monat; die Monatsübersicht muss
+            // denselben SWR-Stand sehen und bietet dann den Download statt des
+            // Signier-Knopfs an. Ein fehlgeschlagenes Nachladen darf den
+            // erfolgreichen Upload nicht als Fehler ausgeben.
+            await revalidateEa().catch(() => undefined);
         } catch (cause) {
             setSignedErrors((previous) => ({
                 ...previous,
