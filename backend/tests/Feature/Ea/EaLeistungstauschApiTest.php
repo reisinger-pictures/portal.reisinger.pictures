@@ -217,9 +217,11 @@ class EaLeistungstauschApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 0);
     }
 
-    public function test_a_closed_month_blocks_the_barter_booking(): void
+    /** D-136: die Buchung bleibt möglich und macht den abgeschlossenen Monat dirty. */
+    public function test_a_closed_month_allows_the_barter_booking_and_marks_it_dirty(): void
     {
         $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 3);
 
         EaMonthlyReport::create([
             'brand' => BrandRegistry::currentId(),
@@ -231,12 +233,13 @@ class EaLeistungstauschApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/leistungstausch', $this->payload())
-            ->assertUnprocessable()
-            ->assertJsonPath('locked', 'closed')
-            ->assertJsonPath('year', 2026)
-            ->assertJsonPath('month', 3);
+            ->assertCreated();
 
-        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_entries', 2);
+        $report = EaMonthlyReport::forCurrentBrand()->where('year', 2026)->where('month', 3)->firstOrFail();
+        $this->assertSame('open', (string) $report->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 3], $dirtied->payload['affected_months']);
     }
 
     /**

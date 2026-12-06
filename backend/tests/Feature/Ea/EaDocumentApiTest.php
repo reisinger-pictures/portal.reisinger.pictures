@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
@@ -246,40 +247,44 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
     }
 
     /**
-     * D-97/#94: Der zentrale Schreibschutz antwortet vor dem Controller. Der
-     * Upload muss deshalb vor dem Abschluss passieren; der Beleg selbst bleibt
-     * als Nachweis erhalten.
+     * D-136: ein Beleg ohne signierte Fassung ist auch im abgeschlossenen
+     * Monat löschbar. Das Löschen ist steuerlich relevant und macht den Monat
+     * automatisch dirty; die 422-Schreibsperre aus D-97/#94 entfällt.
      */
-    public function test_document_for_a_booking_in_a_closed_month_cannot_be_deleted(): void
+    public function test_document_for_a_booking_in_a_closed_month_is_deleted_and_marks_it_dirty(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
         $this->createEntry($brand, 'R-21', 2026, 5);
         $id = $this->uploadedDocumentId($token, 2026, 5, 'R-21');
+        $this->signedMonthlyPdf(2026, 5);
         EaMonthlyReport::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5,
             'status' => 'closed', 'closed_at' => now(),
         ]);
 
-        $response = $this->withHeaders($this->bearer($token))
-            ->deleteJson("/api/management/ea/documents/{$id}");
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson("/api/management/ea/documents/{$id}")
+            ->assertOk()
+            ->assertJsonPath('success', true);
 
-        $response->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Monat 05/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.')
-            ->assertJsonPath('locked', 'closed');
-        $this->assertDatabaseHas('ea_documents', ['id' => $id]);
+        $this->assertDatabaseMissing('ea_documents', ['id' => $id]);
+        $this->assertSame('open', (string) EaMonthlyReport::forCurrentBrand()
+            ->where('year', 2026)->where('month', 5)->firstOrFail()->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 5], $dirtied->payload['affected_months']);
     }
 
     /**
-     * D-97/#94: Ein signierter Monat ist ebenso gesperrt; der Guard antwortet
-     * vor dem Controller, der Beleg bleibt als Nachweis erhalten.
+     * D-136: eine reine Signaturerfassung ohne gespeicherte signierte
+     * Monats-PDF ist kein Nachweis. Der Beleg bleibt löschbar, der offene
+     * Monat wird nicht dirty markiert.
      */
-    public function test_document_for_a_booking_in_a_signed_open_month_cannot_be_deleted(): void
+    public function test_document_in_a_signature_only_month_is_deleted_without_dirtying(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
         $this->createEntry($brand, 'R-24', 2026, 5);
-        // Der Monat ist offen, aber bereits als extern signiert erfasst.
         EaMonthlyReport::create([
             'brand' => $brand, 'year' => 2026, 'month' => 5, 'status' => 'open',
         ]);
@@ -290,14 +295,12 @@ class EaDocumentApiTest extends EaBookkeepingTestCase
             'provider' => 'Externe Signatur', 'status' => 'signed', 'signed_at' => now(),
         ]);
 
-        $response = $this->withHeaders($this->bearer($token))
-            ->deleteJson("/api/management/ea/documents/{$id}");
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson("/api/management/ea/documents/{$id}")
+            ->assertOk();
 
-        $response->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Monat 05/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.')
-            ->assertJsonPath('locked', 'signed');
-        $this->assertDatabaseHas('ea_documents', ['id' => $id]);
-        Storage::disk('local')->assertExists($document->storage_path);
+        $this->assertDatabaseMissing('ea_documents', ['id' => $id]);
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     public function test_linked_document_in_an_open_month_is_deleted_with_audit_and_storage_cleanup(): void

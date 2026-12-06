@@ -7,21 +7,18 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
  * #129 / D-105: der Abschluss prüft dieselbe Belegvollständigkeit wie die
  * Signatur. Ein Monat mit einer Buchung ohne Beleg bleibt offen und die
  * Oberfläche nennt die fehlende Belegnummer auf Deutsch; sobald der Beleg
- * existiert, schließt derselbe Ablauf den Monat ab. D-135 lässt den Upload der
- * signierten Fassung selbst schließen; für eine Änderung danach wird der
- * auditierte Wiederöffnungs-Sonderweg benutzt.
+ * existiert, schließt derselbe Ablauf den Monat ab.
+ *
+ * D-124/D-135: der Upload der signierten Monatsfassung schließt den Monat
+ * selbst. D-136: eine anschließende steuerlich relevante Änderung macht ihn
+ * automatisch dirty (`status='open'`, `dirty=true`, `closed_at=null`,
+ * `signature.required='correction'`); es gibt keinen Wiederöffnungs-Endpunkt.
+ * Der D-105-Beleggate wird deshalb beim Upload der signierten Berichtigung
+ * geprüft — nur mit vollständiger Beleglage schließt dieser den Monat wieder.
  *
  * Die Buchung und ihr Beleg entstehen über die echten API-Endpunkte, weil das
- * Subjekt des Specs der Abschluss ist, nicht der Buchungsdialog. Bestätigt
- * wird der globale UIContext-Dialog; alle Panel-Locators bleiben auf <main>
- * gescoped (D-10).
- *
- * D-124/D-135 stellen die Vorbedingung: erst die signierte Monatsfassung
- * macht den Abschluss möglich, und das Berichtigungs-PDF entsteht seinerseits
- * nur für einen vollständigen Monat. Der Beleg-Gate wird an einem zunächst
- * vollständigen, signiert und damit geschlossenen Monat geprüft, der über
- * `/ea/month/reopen` wieder geöffnet und um eine beleglose Buchung ergänzt
- * wird; `ea-month-close.spec.ts` pinnt die Signatur-Sperre selbst.
+ * Subjekt des Specs der Abschluss ist, nicht der Buchungsdialog. Alle
+ * Panel-Locators bleiben auf <main> gescoped (D-10).
  *
  * Das Wirtschaftsjahr ist pro Lauf eindeutig (2100 + Sekundenmodulo), weil ein
  * abgeschlossener Monat brandweit sperrt und ein früherer Lauf den Test sonst
@@ -98,7 +95,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
         expect([200, 201]).toContain(response.status());
     }
 
-    /** D-124: Berichtigungs-PDF erzeugen, extern signieren, signiert hochladen. */
+    /** D-135: Berichtigungs-PDF (Monatsbericht) erzeugen, signieren, hochladen. */
     async function signMonthPdf(page: Page, headers: Record<string, string>, month: number): Promise<void> {
         const correction = await page.request.post('/api/management/ea/documents/corrections', {
             headers,
@@ -116,7 +113,44 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
                 file: {name: 'signiert.pdf', mimeType: 'application/pdf', buffer: await signed.body()},
             },
         });
-        expect(upload.status()).toBe(200);
+        expect(upload.status(), await upload.text()).toBe(200);
+    }
+
+    /**
+     * D-136: signierte Berichtigung erzeugen und hochladen. Der Upload ist der
+     * einzige Abschlussweg für einen dirty gewordenen Monat und prüft dabei
+     * dieselbe Beleglage (D-105).
+     */
+    async function uploadSignedBerichtigung(page: Page, headers: Record<string, string>, month: number) {
+        const correction = await page.request.post('/api/management/ea/documents/corrections', {
+            headers,
+            data: {kind: 'berichtigung', year: uniqueYear, month},
+        });
+        expect(correction.status(), await correction.text()).toBe(201);
+        const documentId = (await correction.json() as {document: {id: number}}).document.id;
+
+        const signed = await page.request.post(`/api/test/ea/sign-document/${documentId}`, {headers});
+        expect(signed.status()).toBe(200);
+
+        return page.request.post(`/api/management/ea/documents/${documentId}/signed`, {
+            headers,
+            multipart: {
+                file: {name: 'berichtigung-signiert.pdf', mimeType: 'application/pdf', buffer: await signed.body()},
+            },
+        });
+    }
+
+    /** D-136: `GET /ea/month` ist die harte Evidenz für Status und Dirty-Flag. */
+    async function monthState(page: Page, headers: Record<string, string>, month: number) {
+        const response = await page.request.get(
+            `/api/management/ea/month?year=${uniqueYear}&month=${month}`,
+            {headers},
+        );
+        expect(response.ok()).toBe(true);
+        return await response.json() as {
+            report: {status: string; dirty?: boolean; closed_at: string | null};
+            signature: {signed_pdf: boolean; required?: 'initial' | 'correction' | null};
+        };
     }
 
     /** Öffnet den Abschluss-Panel des gepinnten Monats in einem Schritt. */
@@ -136,24 +170,6 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
         return main;
     }
 
-    async function confirmClose(main: Locator, page: Page): Promise<void> {
-        const close = main.getByTestId('ea-month-close');
-        await expect(close).toBeEnabled();
-        await close.click();
-
-        // Der Bestätigungsdialog ist der app-weite UIContext-Dialog. Er wird am
-        // Anwendungs-Root gerendert, nicht im Panel; eine Verlagerung wäre ein
-        // app-weiter Umbau und ist nicht Teil dieses Specs. D-10 gilt für die
-        // Panel-Dialoge, die auf <main> liegen; der globale Confirm wird
-        // deshalb über seine eigene Struktur (`ModalDialogShell` mit
-        // `modal-global`) statt über einen beliebigen `page`-Dialog adressiert.
-        const confirm = page.locator('.modal-global[role="dialog"]');
-        await expect(confirm).toBeVisible();
-        await expect(confirm).toContainText('Monat abschließen?');
-        await confirm.locator('form button[type="submit"]').click();
-        await expect(confirm).toHaveCount(0);
-    }
-
     test('sperrt den Abschluss ohne Beleg und nennt die fehlende Belegnummer',
         {tag: ['@feature:ea-month-close']}, async ({page}) => {
             const month = 4;
@@ -161,50 +177,69 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             const receipt = `E2E-CLOSE-${Date.now()}`;
             await createEntry(page, headers, month, receipt);
             await uploadReceipt(page, headers, month, receipt);
+            // D-135: der Upload der signierten Fassung schließt den Monat.
             await signMonthPdf(page, headers, month);
 
-            // D-135: der Upload schließt den Monat. Die beleglose Zeile kommt
-            // erst nach dem auditierten Wiederöffnen hinzu; der Abschluss ist
-            // damit erreichbar und die Belegprüfung antwortet.
-            const reopened = await page.request.post('/api/management/ea/month/reopen', {
-                headers,
-                data: {year: uniqueYear, month},
-            });
-            expect(reopened.status(), await reopened.text()).toBe(200);
+            const clean = await monthState(page, headers, month);
+            expect(clean.report.status).toBe('closed');
+            expect(clean.report.dirty).toBe(false);
 
+            // D-136: echte Buchung in den geschlossenen Monat — der Audit-
+            // Schreibpfad markiert ihn dirty, es gibt kein Wiederöffnen.
             const missingReceipt = `E2E-CLOSE-MISSING-${Date.now()}`;
             await createEntry(page, headers, month, missingReceipt);
 
-            const main = await openMonth(page, month);
-            await confirmClose(main, page);
+            const dirty = await monthState(page, headers, month);
+            expect(dirty.report.status).toBe('open');
+            expect(dirty.report.dirty).toBe(true);
+            expect(dirty.report.closed_at).toBeNull();
+            expect(dirty.signature.required).toBe('correction');
+            expect(dirty.signature.signed_pdf).toBe(true);
 
-            const error = main.getByTestId('ea-month-close-error');
-            await expect(error).toBeVisible();
-            await expect(error).toContainText('unvollständig');
-            await expect(error).toContainText('1 Beleg(e) fehlen');
-            await expect(error).toContainText(`Fehlende Belege: ${missingReceipt}`);
+            const main = await openMonth(page, month);
+            await expect(main.getByTestId('ea-month-dirty-notice')).toBeVisible();
+            await expect(main.getByTestId('ea-month-sign-correction')).toContainText('Berichtigung signieren');
+            await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
+
+            // D-105 bleibt der harte Gate des D-136-Abschlusswegs: die
+            // signierte Berichtigung wird wegen der fehlenden Beleglage
+            // abgewiesen, bevor der Monat geschlossen wird.
+            const blocked = await uploadSignedBerichtigung(page, headers, month);
+            expect(blocked.status()).toBe(422);
+            const blockedBody = await blocked.json() as Record<string, unknown>;
+            // Die Upload-Vorprüfung antwortet mit `reason`, der manuelle
+            // Abschluss-Endpunkt mit `blocked` — beide tragen denselben Code.
+            expect(blockedBody.reason ?? blockedBody.blocked).toBe('missing_receipts');
+            expect(blockedBody.missing_receipts).toEqual(expect.arrayContaining([missingReceipt]));
+            expect(blockedBody.count).toBe(1);
+            const blockedMessage = String(blockedBody.action ?? blockedBody.message);
+            expect(blockedMessage).toContain('unvollständig');
+            expect(blockedMessage).toContain('1 Beleg(e) fehlen');
 
             // Kein Statuswechsel: der Abschluss bleibt reparierbar, sobald der
             // Beleg existiert.
-            await expect(main.getByTestId('ea-month-close')).toBeVisible();
-            await expect(main.getByTestId('ea-month-reopen')).toHaveCount(0);
+            const stillDirty = await monthState(page, headers, month);
+            expect(stillDirty.report.status).toBe('open');
+            expect(stillDirty.report.dirty).toBe(true);
 
-            const report = await page.request.get(
-                `/api/management/ea/month?year=${uniqueYear}&month=${month}`,
-                {headers},
-            );
-            expect(report.ok()).toBe(true);
-            expect((await report.json() as {report: {status: string}}).report.status).toBe('open');
-
-            // Reparatur: mit dem nachgereichten Beleg schließt derselbe Ablauf.
+            // Reparatur: mit dem nachgereichten Beleg schließt die signierte
+            // Berichtigung den Monat erneut (neue Nachweisgrenze).
             await uploadReceipt(page, headers, month, missingReceipt);
-            await confirmClose(main, page);
-            const closedReport = await page.request.get(
-                `/api/management/ea/month?year=${uniqueYear}&month=${month}`,
-                {headers},
-            );
-            expect(closedReport.ok()).toBe(true);
-            expect((await closedReport.json() as {report: {status: string}}).report.status).toBe('closed');
+            const closedUpload = await uploadSignedBerichtigung(page, headers, month);
+            expect(closedUpload.status(), await closedUpload.text()).toBe(200);
+            expect((await closedUpload.json() as {closed: boolean}).closed).toBe(true);
+
+            await page.reload();
+            await expect(page.getByRole('heading', {name: 'Monatsabschluss', exact: true}))
+                .toBeVisible({timeout: 30_000});
+            await expect(main.getByText(/Status: abgeschlossen/)).toBeVisible();
+            await expect(main.getByTestId('ea-month-dirty-notice')).toHaveCount(0);
+
+            const closed = await monthState(page, headers, month);
+            expect(closed.report.status).toBe('closed');
+            expect(closed.report.dirty).toBe(false);
+            expect(closed.report.closed_at).not.toBeNull();
+            expect(closed.signature.required).toBeNull();
         });
 
     test('schließt den Monat ab, sobald jeder Beleg vorhanden ist',
@@ -220,18 +255,20 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
             await signMonthPdf(page, headers, month);
 
             const main = await openMonth(page, month);
-            // Der Erfolgstext des Abschluss-Dialogs ist lokal und nach dem
-            // frischen Seitenaufruf nicht mehr da; Status und Reopen-Button
-            // tragen den persistierten Zustand.
+            // Der Erfolgstext des Uploads ist lokal und nach dem frischen
+            // Seitenaufruf nicht mehr da; Status und Download-Link tragen den
+            // persistierten Zustand.
             await expect(main.getByText(/Status: abgeschlossen/)).toBeVisible();
-            await expect(main.getByTestId('ea-month-reopen')).toBeVisible();
+            await expect(main.getByTestId('ea-export-month-signed')).toBeVisible();
+            await expect(main.getByTestId('ea-month-dirty-notice')).toHaveCount(0);
+            await expect(main.getByTestId('ea-month-sign-correction')).toHaveCount(0);
             await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
 
-            const report = await page.request.get(
-                `/api/management/ea/month?year=${uniqueYear}&month=${month}`,
-                {headers},
-            );
-            expect(report.ok()).toBe(true);
-            expect((await report.json() as {report: {status: string}}).report.status).toBe('closed');
+            const report = await monthState(page, headers, month);
+            expect(report.report.status).toBe('closed');
+            expect(report.report.dirty).toBe(false);
+            expect(report.report.closed_at).not.toBeNull();
+            expect(report.signature.signed_pdf).toBe(true);
+            expect(report.signature.required).toBeNull();
         });
 });

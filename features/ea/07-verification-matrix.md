@@ -267,7 +267,7 @@ Regel-IDs.
 | D-100 (#98) | Wareneingang unterliegt derselben Belegpflicht wie Journalbuchungen; Systembuchungen `AV-…`/`GR-…` bleiben ausgenommen | `EaWarehouseCompletenessApiTest.php` |
 | #96 | AfA-Buchung ist idempotent (Row-Lock + Transaktion) | `EaAssetDepreciationBookingTest.php` |
 | #73 | Rechnungskorrektur ist parallelitätssicher | `EaInvoiceCorrectionTest.php` |
-| D-97 (#94) | Abgeschlossene/signierte Monate sind schreibgeschützt; Wiederöffnen ist auditiert; Guard deckt Buchungen, Belege, Stunden, Wareneingang, Reisen, Anlagen, Gruppen und Rechnungsvorbereitung ab | `EaMonthWriteLockApiTest.php` (12 Tests) plus bestehende Controller-Tests |
+| D-136 (#321) | Steuerlich relevante Änderungen an einem abgeschlossenen Monat machen ihn automatisch dirty, auditieren Ursache und betroffene Monate und verlangen eine signierte Berichtigung als neuen Nachweis; kein Wiederöffnungs-Endpunkt; Berichtigung listet alle Änderungen inkl. Anteile (NV Dezember, AV Januar) | `EaMonthWriteLockApiTest.php`, `EaDocumentCorrectionTest.php`, Vitest `EaMonthPanel.test.tsx`, E2E `ea-signature-upload.spec.ts` |
 | D-102 (#114) | Sammelsignatur für alle offenen Monate bis zum aktuellen; unvollständige Monate `skipped`, Replay no-op, Brand-Isolation | `EaSignatureSignAllApiTest.php` (5 Tests), `EaSignatureBatch.test.tsx`, E2E `ea-signature-batch.spec.ts` |
 | D-103 (#115) | Signatur-PDFs schlank (< 12 KB, kein CSS-Block), Fachinhalt unverändert | `EaPdfServiceSizeTest.php` (3 Tests, gemessen 1474 B interner Ausgabe-Beleg (traditioneller PDF-Inhalt)) |
 | #105 | Negative ganze Cent als Korrekturbuchung, ohne Vorzeichenverlust im Betriebsanteil | `EaEntryNegativeAmountTest.php` (5 Tests), `EaEntryDialog.test.tsx` (26 Tests) |

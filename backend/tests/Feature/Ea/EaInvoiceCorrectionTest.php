@@ -313,9 +313,11 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 1);
     }
 
-    public function test_closed_month_cannot_be_corrected(): void
+    /** D-136: die Korrektur bleibt möglich und markiert den Monat dirty. */
+    public function test_a_closed_month_can_be_corrected_and_marks_it_dirty(): void
     {
         $this->bookInvoice();
+        $this->signedMonthlyPdf(2026, 5);
         EaMonthlyReport::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,
@@ -325,10 +327,14 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($this->tokenFor()))
             ->postJson(self::URL, $this->payload())
-            ->assertUnprocessable();
+            ->assertCreated();
 
-        $this->assertDatabaseCount('ea_entries', 1);
-        $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
+        $this->assertDatabaseCount('ea_entries', 2);
+        $this->assertSame(1, EaAuditLog::where('action', 'invoice_correction_created')->count());
+        $this->assertSame('open', (string) EaMonthlyReport::forCurrentBrand()
+            ->where('year', 2026)->where('month', 5)->firstOrFail()->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 5], $dirtied->payload['affected_months']);
     }
 
     public function test_unauthenticated_request_is_rejected(): void

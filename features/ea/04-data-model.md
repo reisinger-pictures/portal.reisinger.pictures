@@ -924,7 +924,7 @@ Index und FK-Spalte; Belegzeilen und alle Beträge bleiben unverändert.
 
 **Backfill.** Ausgewählt werden nur bestehende `ea_monthly_reports`-Zeilen mit `status <> 'closed'`, zu denen `ea_documents` im selben Brand, Jahr und Monat eine signierte Monatsfassung trägt: `Monatsbericht-<J>-<MM>.pdf` oder der Altname `Berichtigung-monthly-<J>-<MM>.pdf`, `signed_storage_path` nicht null, neueste Zeile zuerst (höchste `id`) — dieselbe Regel wie `EaMonthLockService::signedMonthlyPdf()`. Diese Zeilen werden auf `status=closed` und `closed_at = signed_at` der neuesten Fassung gesetzt (bei null auf den Migrationszeitpunkt). Fremde Brands, andere Monate, die gesonderte `Berichtigung-<J>-<MM>.pdf` und unsignierte Fassungen schließen nichts; ohne Nachweis bleibt die Zeile `open`, bereits geschlossene Zeilen behalten ihren `closed_at`. Es werden keine Monatszeilen erfunden, kein `note` beschrieben; der Lauf ist idempotent.
 
-**Rollback.** `down()` ist leer; einen Rückwärts-Backfill gibt es nicht. Wiederöffnen bleibt der eigene, auditierte Weg (D-97/D-135).
+**Rollback.** `down()` ist leer; einen Rückwärts-Backfill gibt es nicht. Für Änderungen nach dem Abschluss gibt es kein Wiederöffnen mehr: Der Monat wird automatisch dirty und eine signierte Berichtigung schließt ihn erneut (D-136). Der Backfill selbst bleibt unverändert.
 
 ## Beziehungen
 

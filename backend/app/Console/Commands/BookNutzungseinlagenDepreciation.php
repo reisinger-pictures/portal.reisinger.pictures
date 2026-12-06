@@ -7,7 +7,7 @@ namespace App\Console\Commands;
 use App\Enums\Brand;
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
-use App\Services\Ea\EaMonthLockService;
+use App\Services\Ea\EaMonthDirtyService;
 use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Support\BrandRegistry;
 use Illuminate\Console\Command;
@@ -28,7 +28,7 @@ final class BookNutzungseinlagenDepreciation extends Command
 
     public function __construct(
         private readonly EaNutzungseinlageBookingService $booking = new EaNutzungseinlageBookingService,
-        private readonly EaMonthLockService $monthLock = new EaMonthLockService,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {
         parent::__construct();
     }
@@ -49,25 +49,33 @@ final class BookNutzungseinlagenDepreciation extends Command
                 BrandRegistry::set($brand);
 
                 foreach ($years as $year) {
-                    $reason = $this->monthLock->lockReason($year, 12);
-                    if ($reason !== null) {
-                        $counts['skipped']++;
-                        $this->line(sprintf(
-                            '%s: Dezember %d ist %s — Buchungen übersprungen.',
-                            $brand->id(),
-                            $year,
-                            $reason === 'closed' ? 'abgeschlossen' : 'signiert',
-                        ));
-
-                        continue;
-                    }
-
                     $targets = $this->booking->bookableTargets($year);
+                    $wrote = false;
+
                     foreach ($targets['assets'] as $asset) {
-                        $counts[$this->processAsset($asset, $year, $dryRun)]++;
+                        $result = $this->processAsset($asset, $year, $dryRun);
+                        $counts[$result]++;
+                        $wrote = $wrote || $result === 'booked';
                     }
                     foreach ($targets['groups'] as $group) {
-                        $counts[$this->processGroup($group, $year, $dryRun)]++;
+                        $result = $this->processGroup($group, $year, $dryRun);
+                        $counts[$result]++;
+                        $wrote = $wrote || $result === 'booked';
+                    }
+
+                    // D-136: AfA-Buchungen landen am 31.12. Ein bereits
+                    // abgeschlossener Dezember wird nicht übersprungen; neue
+                    // Buchungen markieren ihn auditiert als dirty. Replays
+                    // ohne Buchung und Trockenläufe bleiben ohne Wirkung.
+                    if ($wrote) {
+                        $this->dirty->markDirty(
+                            $year,
+                            12,
+                            'ea_book_nutzungseinlagen',
+                            null,
+                            null,
+                            [['year' => $year, 'month' => 12]],
+                        );
                     }
                 }
             }

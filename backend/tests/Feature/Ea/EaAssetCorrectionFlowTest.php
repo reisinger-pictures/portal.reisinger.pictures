@@ -7,8 +7,11 @@ namespace Tests\Feature\Ea;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetYear;
+use App\Models\EaAuditLog;
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Services\Ea\EaNutzungseinlageBelegService;
+use App\Support\BrandRegistry;
 
 /**
  * #82–#85: das private Verzeichnis bucht keine Entnahme, 0 % ist ein
@@ -272,7 +275,7 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
                 'name' => 'Umbenannt',
                 'invoice_no' => 'CORR-BOOKED-1',
                 'cost_cents' => 300000,
-                'business_share' => 0,
+                'business_share' => 100,
             ]),
         );
 
@@ -297,6 +300,147 @@ class EaAssetCorrectionFlowTest extends EaBookkeepingTestCase
             'action' => 'updated',
             'subject_id' => $asset->id,
         ]);
+    }
+
+    /**
+     * D-136: die reine Anteilsänderung bleibt nach gebuchten Jahren möglich.
+     * Nur offene Jahreszeilen werden neu geplant; gebuchte Zeilen und die
+     * vorhandene Entnahme bleiben byte-identisch. Der Audit trägt bereits die
+     * alten Werte und die Monatszuordnung für die spätere Berichtigung.
+     */
+    public function test_a_pure_share_change_with_a_booked_year_is_allowed_and_audited(): void
+    {
+        $this->travelTo('2026-05-10 09:00:00');
+
+        $asset = $this->createAsset([
+            'name' => 'Anteils-Gut',
+            'invoice_no' => 'CORR-SHARE-1',
+            'business_share' => 70,
+        ]);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => 2026])
+            ->assertCreated();
+
+        $booked = EaAssetYear::forCurrentBrand()
+            ->where('ea_asset_id', $asset->id)
+            ->where('year', 2026)
+            ->firstOrFail();
+        $bookedBefore = $booked->toArray();
+        $entriesBefore = EaEntry::forCurrentBrand()->get()->toArray();
+
+        $response = $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'Anteils-Gut',
+                'invoice_no' => 'CORR-SHARE-1',
+                'business_share' => 80,
+            ]),
+        );
+
+        $response->assertOk()->assertJsonPath('asset.business_share', 80);
+
+        $this->assertSame($bookedBefore, $booked->fresh()->toArray());
+        $this->assertSame($entriesBefore, EaEntry::forCurrentBrand()->get()->toArray());
+
+        $audit = EaAuditLog::forCurrentBrand()
+            ->where('action', 'updated')
+            ->where('subject_type', 'ea_asset')
+            ->where('subject_id', $asset->id)
+            ->firstOrFail();
+        $payload = $audit->payload;
+
+        $this->assertSame(70, (int) $payload['previous_business_share']);
+        $this->assertSame(70, (int) $payload['previous_effective_share']);
+        $this->assertSame(80, (int) $payload['effective_share']);
+        $this->assertSame('business', $payload['previous_scope']);
+        $this->assertSame('business', $payload['scope']);
+        $this->assertSame(2026, (int) $payload['change_year']);
+        $this->assertSame(5, (int) $payload['change_month']);
+        $this->assertSame('CORR-SHARE-1', $payload['receipt_no']);
+        $this->assertIsInt($payload['amount_delta_cents']);
+        $this->assertStringContainsString('70 % auf 80 %', (string) $payload['description']);
+        $this->assertContains(['year' => 2027, 'month' => 1], $payload['affected_months']);
+        $this->assertContains(['year' => 2026, 'month' => 5], $payload['affected_months']);
+    }
+
+    /**
+     * D-136: die Anteilsänderung eines Betriebsguts markiert den Januar des
+     * Folgejahres, nicht den Dezember der gebuchten AfA. Der Guard ist für
+     * diesen Pfad ausgenommen; der Controller markiert mit den Monaten seines
+     * Audit-Payloads.
+     */
+    public function test_a_share_change_dirties_the_effective_january_and_not_the_booked_december(): void
+    {
+        $this->travelTo('2026-05-10 09:00:00');
+
+        $asset = $this->createAsset([
+            'name' => 'AV-Gut',
+            'invoice_no' => 'CORR-AV-JAN',
+            'purchase_date' => '2025-01-15',
+            'business_share' => 70,
+        ]);
+
+        // Buchungsjahre beginnen erst 2026; die 2025er AfA wird deshalb wie
+        // ein bereits gebuchter Altbestand direkt in der Jahreszeile fixiert.
+        $entry = EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2025,
+            'month' => 12,
+            'day' => 31,
+            'direction' => 'expense',
+            'kind_type' => 'AfA',
+            'category' => 'AfA',
+            'description' => 'Jahresabschluss AV 2025',
+            'e1a_code' => '9130',
+            'business_share' => 100,
+            'amount_cents' => 10000,
+            'business_amount_cents' => 10000,
+            'receipt_no' => 'CORR-AV-BUCHUNG-2025',
+        ]);
+        $asset->years()->where('year', 2025)->firstOrFail()->forceFill([
+            'ea_entry_id' => $entry->id,
+            'status' => 'booked',
+            'booked_at' => now(),
+        ])->save();
+
+        // Beide Monate sind geschlossen und haben einen Nachweis: der
+        // Dezember der Buchung und der Januar ihrer betrieblichen Wirkung.
+        foreach ([[2025, 12], [2026, 1]] as [$year, $month]) {
+            $this->signedMonthlyPdf($year, $month);
+            EaMonthlyReport::create([
+                'brand' => BrandRegistry::currentId(),
+                'year' => $year,
+                'month' => $month,
+                'status' => 'closed',
+                'closed_at' => now(),
+            ]);
+        }
+
+        $this->withHeaders($this->bearer($this->token))->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->payload([
+                'name' => 'AV-Gut',
+                'invoice_no' => 'CORR-AV-JAN',
+                'purchase_date' => '2025-01-15',
+                'business_share' => 80,
+            ]),
+        )->assertOk();
+
+        $january = EaMonthlyReport::forCurrentBrand()->where('year', 2026)->where('month', 1)->firstOrFail();
+        $december = EaMonthlyReport::forCurrentBrand()->where('year', 2025)->where('month', 12)->firstOrFail();
+        $this->assertSame('open', (string) $january->status);
+        $this->assertNull($january->closed_at);
+        $this->assertSame('closed', (string) $december->status);
+        $this->assertNotNull($december->closed_at);
+
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->get();
+        $this->assertCount(1, $dirtied);
+        $payload = $dirtied->firstOrFail()->payload;
+        $this->assertSame(2026, (int) $payload['year']);
+        $this->assertSame(1, (int) $payload['month']);
+        $this->assertContains(['year' => 2026, 'month' => 1], $payload['affected_months']);
+        $this->assertNotContains(['year' => 2025, 'month' => 12], $payload['affected_months']);
     }
 
     public function test_updating_an_asset_of_another_brand_is_not_found(): void

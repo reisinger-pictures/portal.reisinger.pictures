@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { apiMutate } from '../../../../api';
 import { closeEaMonth, useEaMonth, type EaMonthData } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaMonthPanel from '../EaMonthPanel';
 
-const { confirmMock } = vi.hoisted(() => ({confirmMock: vi.fn()}));
+const {confirmMock, signCorrectionMock} = vi.hoisted(() => ({
+    confirmMock: vi.fn(),
+    signCorrectionMock: vi.fn(),
+}));
 
 vi.mock('../../../components/UIContext', () => ({
     useUI: () => ({
@@ -16,11 +18,6 @@ vi.mock('../../../components/UIContext', () => ({
         setUnsavedChanges: vi.fn(),
     }),
 }));
-
-vi.mock('../../../../api', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../../../api')>();
-    return {...actual, apiMutate: vi.fn()};
-});
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
@@ -55,8 +52,8 @@ const monthData: EaMonthData = {
         },
     },
     income_tax: {profit_cents: 85000, tax_cents: 0},
-    report: {status: 'open', closed_at: null},
-    signature: {status: 'none', provider: null, is_test: false, signed_pdf: true},
+    report: {status: 'open', dirty: false, closed_at: null},
+    signature: {status: 'none', provider: null, is_test: false, signed_pdf: true, required: 'initial'},
     // D-124: die Vorbedingung des Abschlusses kommt aus der API; die Tests zur
     // Bestätigung laufen im freigegebenen Zustand.
     close: {allowed: true, blockers: []},
@@ -85,7 +82,8 @@ const rawKeys = [
 
 function renderPanel(data: EaMonthData = monthData) {
     vi.mocked(useEaMonth).mockReturnValue(swrResult<ReturnType<typeof useEaMonth>>(data));
-    return renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}/>);
+    return renderWithProviders(<EaMonthPanel year={2026} month={5} onMonthChange={vi.fn()}
+                                             onSignCorrection={signCorrectionMock}/>);
 }
 
 describe('EaMonthPanel social-insurance labels', () => {
@@ -202,17 +200,25 @@ describe('EaMonthPanel status values', () => {
     });
 });
 
-describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
+describe('EaMonthPanel Monatsabschluss (D-97, #94, D-136)', () => {
     beforeEach(() => {
         confirmMock.mockReset();
+        signCorrectionMock.mockReset();
         vi.mocked(closeEaMonth).mockReset();
-        vi.mocked(apiMutate).mockReset();
     });
 
     const closedData: EaMonthData = {
         ...monthData,
-        report: {status: 'closed', closed_at: '2026-05-31T00:00:00+02:00'},
-        signature: {status: 'signed', provider: 'Signaturdienst', is_test: false},
+        report: {status: 'closed', dirty: false, closed_at: '2026-05-31T00:00:00+02:00'},
+        signature: {status: 'signed', provider: 'Signaturdienst', is_test: false, required: 'initial'},
+    };
+
+    const dirtyData: EaMonthData = {
+        ...closedData,
+        // D-136: der Monat ist wieder offen, aber dirty; die historisch
+        // signierte PDF bleibt als Nachweis erhalten.
+        report: {status: 'open', dirty: true, closed_at: null},
+        signature: {...closedData.signature, required: 'correction'},
     };
 
     it('schließt den Monat erst nach einer Bestätigung', async () => {
@@ -242,67 +248,64 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94)', () => {
         expect(screen.getByRole('status')).toHaveTextContent(/abgeschlossen/);
     });
 
-    it('bietet für einen geschlossenen Monat nur Wiederöffnen an', () => {
+    it('bietet für einen geschlossenen Monat weder Abschluss noch Wiederöffnen an', () => {
         renderPanel(closedData);
 
-        expect(screen.getByTestId('ea-month-reopen')).toHaveTextContent('Wiederöffnen');
+        expect(screen.queryByTestId('ea-month-reopen')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-month-sign-correction')).not.toBeInTheDocument();
+        expect(screen.getByText(/Der Monat ist abgeschlossen/)).toBeVisible();
     });
 
-    it('bietet für einen offenen Monat kein Wiederöffnen an', () => {
+    it('bietet für einen offenen Monat den Abschluss, aber kein Wiederöffnen an', () => {
         renderPanel();
 
         expect(screen.getByTestId('ea-month-close')).toBeVisible();
         expect(screen.queryByTestId('ea-month-reopen')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-month-sign-correction')).not.toBeInTheDocument();
     });
 
-    it('öffnet einen geschlossenen Monat nach Bestätigung über den Reopen-Endpunkt', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(apiMutate).mockResolvedValue({});
-        renderPanel(closedData);
+    it('zeigt bei einem dirty Monat „Änderungen nach Signatur" und bietet die Berichtigung statt des Abschlusses an', () => {
+        renderPanel(dirtyData);
 
-        await user.click(screen.getByTestId('ea-month-reopen'));
-
-        expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
-            title: 'Monat wieder öffnen?',
-            confirmColor: 'error',
-        }));
-        await waitFor(() => expect(apiMutate).toHaveBeenCalledWith(
-            '/api/management/ea/month/reopen',
-            'POST',
-            {year: 2026, month: 5},
-        ));
-        expect(screen.getByRole('status')).toHaveTextContent(/wieder geöffnet/);
+        expect(screen.getByText(/Status: Änderungen nach Signatur · Signatur: vorhanden/)).toBeVisible();
+        expect(screen.getByTestId('ea-month-sign-correction')).toHaveTextContent('Berichtigung signieren');
+        expect(screen.getByTestId('ea-month-dirty-notice')).toHaveTextContent(/historisch signierte PDF bleibt/);
+        expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-month-reopen')).not.toBeInTheDocument();
     });
 
-    it('meldet einen Fehler beim Wiederöffnen auf Deutsch', async () => {
+    it('öffnet beim Klick auf „Berichtigung signieren" den Signierweg, ohne den Monat zu schließen', async () => {
         const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(apiMutate).mockRejectedValue(new Error('nope'));
-        renderPanel(closedData);
+        renderPanel(dirtyData);
 
-        await user.click(screen.getByTestId('ea-month-reopen'));
+        await user.click(screen.getByTestId('ea-month-sign-correction'));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.',
-        );
+        expect(signCorrectionMock).toHaveBeenCalledOnce();
+        expect(confirmMock).not.toHaveBeenCalled();
+        expect(vi.mocked(closeEaMonth)).not.toHaveBeenCalled();
     });
 
-    it('zeigt die deutsche Serverbegründung, wenn ein signierter Monat geschlossen bleibt', async () => {
-        const user = userEvent.setup();
-        confirmMock.mockResolvedValue(true);
-        vi.mocked(apiMutate).mockRejectedValue(Object.assign(
-            new Error('Der Monat 05/2026 ist signiert und kann nicht wieder geöffnet werden; die Signatur bleibt als Nachweis bestehen.'),
-            {status: 422},
-        ));
-        renderPanel(closedData);
+    it('erkennt die Berichtigung auch ohne dirty-Flag an signature.required', () => {
+        renderPanel({
+            ...monthData,
+            signature: {...monthData.signature, required: 'correction'},
+        });
 
-        await user.click(screen.getByTestId('ea-month-reopen'));
+        expect(screen.getByTestId('ea-month-sign-correction')).toBeVisible();
+        expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
+    });
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Der Monat 05/2026 ist signiert und kann nicht wieder geöffnet werden',
-        );
+    it('behandelt einen älteren Cache ohne dirty/required als ersten Signierlauf', () => {
+        renderPanel({
+            ...monthData,
+            report: {status: 'open', closed_at: null},
+            signature: {status: 'none', provider: null, is_test: false},
+        });
+
+        expect(screen.getByText(/Status: offen · Signatur: keine/)).toBeVisible();
+        expect(screen.getByTestId('ea-month-close')).toBeVisible();
+        expect(screen.queryByTestId('ea-month-sign-correction')).not.toBeInTheDocument();
     });
 
     it('nennt bei unvollständiger Beleglage die fehlenden Belegnummern (#129)', async () => {

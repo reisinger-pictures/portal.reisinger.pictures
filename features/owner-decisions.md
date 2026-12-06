@@ -400,9 +400,11 @@ There is **no generic „Neue Buchung" form**: each booking type has its own but
 
 Am 2026-11-29 durch D-123 abgelöst: der SHA-Wert unterdrückt keinen Upload mehr und erzeugt keinen Konflikt; der bisherige Vertrag antwortete auf identische Bytes mit abweichendem Monat oder abweichender Belegnummer mit **409** und nannte die vorhandene Dokument-ID samt Monat/Belegnummer, war nie eine stille Umwidmung und blieb bei identischen Metadaten idempotent. Issue [#92](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/92).
 
-### D-97: „Monat abschließen" ist ein echter Schreibschutz
+### D-97: „Monat abschließen" ist ein echter Schreibschutz (teilweise superseded by D-136)
 
 Ein abgeschlossener oder signierter Monat ist serverseitig gegen weitere Buchungen, Belege, Stunden, Wareneingänge, Anlagen und Gruppenänderungen gesperrt, der Abschluss verlangt eine Bestätigung, das Wiederöffnen ist ein eigener auditierter Endpunkt, und die bestehenden Sperrprüfungen laufen über denselben zentralen Guard; nach D-124 tritt der echte Abschluss erst nach dem Upload des signierten PDFs ein. Issue [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94).
+
+Die Schreibsperre und der eigene Wiederöffnungs-Endpunkt sind durch [D-136](#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) superseded: steuerlich relevante Änderungen öffnen den Monat automatisch auditiert, und eine signierte Berichtigung schließt ihn wieder. Der zentrale Guard bleibt bestehen, wird aber vom Ablehnen auf das Markieren umgestellt.
 
 ### D-98: Die Rolle `accounting` nutzt den EA-Bereich
 
@@ -434,7 +436,9 @@ Fachliche Prüfungen gehören in das Eingabeformular und müssen dort das Speich
 
 ### D-105: Monatsabschluss mit unvollständiger Beleglage blockieren
 
-`POST /ea/month/close` weist einen Monat mit fehlenden Belegen mit 422 und `missing_receipts`/`count` zurück, **bevor** der Status auf `closed` wechselt; bereits geschlossene Monate bleiben idempotent abschließbar, das Wiederöffnen bleibt der auditierte Weg aus D-97, und das ist gegenüber dem ODS bewusst strenger — D-118 erweitert die Sperre von fehlenden Belegen auf jeden fehlgeschlagenen Check. Issue [#125](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/125).
+`POST /ea/month/close` weist einen Monat mit fehlenden Belegen mit 422 und `missing_receipts`/`count` zurück, **bevor** der Status auf `closed` wechselt; bereits geschlossene Monate bleiben idempotent abschließbar, und das ist gegenüber dem ODS bewusst strenger — D-118 erweitert die Sperre von fehlenden Belegen auf jeden fehlgeschlagenen Check. Issue [#125](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/125).
+
+[D-136](#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) superseded den Wiederöffnungsweg aus D-97: Nach einer Änderung wird der Monat automatisch dirty und die Belegprüfung gilt erneut beim Upload der signierten Berichtigung.
 
 ### D-106: Kein Beleg-Upload ohne Monat und Belegnummer
 
@@ -512,6 +516,8 @@ Die SHA-basierte Unterdrückung entfällt ganz: dasselbe PDF darf mehrfach impor
 
 Der **echte** Abschluss tritt nach dem Upload des signierten PDFs ein: die Schreibpfade des Monats sind serverseitig gesperrt, das Schließen verlangt eine Bestätigung, und das Wiederöffnen ist ein definierter, auditierter Weg — das präzisiert D-97. Nachweis ist die signierte Monatsbericht-PDF (`Monatsbericht-<Jahr>-<MM>.pdf`) oder der Altname `Berichtigung-monthly-<Jahr>-<MM>.pdf`; die gesonderte Berichtigung (`Berichtigung-<Jahr>-<MM>.pdf`) dokumentiert Änderungen nach der Signatur, wird nicht umgeschrieben/backgefillt und ist selbst kein Abschlussnachweis. Issue [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94), [#268](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/268).
 
+[D-136](#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) präzisiert D-124: Der Wiederöffnungsweg entfällt, und die signierte gesonderte Berichtigung ist für einen zuvor dirty gewordenen Monat der neue Abschlussnachweis; die Klausel „selbst kein Abschlussnachweis" ist insoweit superseded.
+
 ### D-125: `accounting` erhält Navigation und `/steuern`
 
 Die Rolle `accounting` erhält Navigation und `/steuern` samt den im Issue benannten EA-Schreibpfaden, ohne fremde Brands und ohne Admin-Funktionen — das bestätigt D-98. Issue [#95](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/95).
@@ -571,3 +577,15 @@ Begründung: gleiche Feld- und Buttonbreiten sowie identischer Umbruch bei 390, 
 ### D-135: Signierte Monats-PDF schließt den Monat
 
 Eine gespeicherte signierte Monatsbericht-PDF bedeutet fachlich: **der Monat ist abgeschlossen**. Der erfolgreiche Upload setzt deshalb atomar `ea_monthly_reports.status=closed` und `closed_at` und schreibt den `month_closed`-Audit; bereits geschlossene Monate behalten ihren Abschlusszeitpunkt. Die Regeln aus D-124 bleiben (Nachweis ist weiterhin die signierte Monatsbericht-PDF bzw. der Altname, die gesonderte Berichtigung ist kein Nachweis, Wiederöffnen bleibt ein auditierter Sonderweg), aber der getrennte bestätigungspflichtige Schließ-Schritt entfällt für den Upload-Pfad: **diese Klausel von D-124 ist hiermit superseded**. Ein Upload wird abgelehnt, solange die Beleglage unvollständig ist oder Prüfungen offen sind; damit kann eine signierte Fassung nicht mit einem offenen Monat auseinanderlaufen. Bestehende Monate mit einer qualifizierten signierten PDF werden einmalig per V093 nachgezogen (kein Backfill anderer Zeilen, `down()` leer). Die Monatsübersicht bietet vor dem Upload nur „Monat signieren" und danach den Download der signierten Fassung; der Export-Vertrag (`scope=signed` nur mit lesbaren gespeicherten Bytes, keine 200 aus dem Abschlussstatus) bleibt unverändert. Issue [#320](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/320).
+
+[D-136](#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) superseded die Klausel „Wiederöffnen bleibt ein auditierter Sonderweg": es gibt keinen Wiederöffnungs-Endpunkt mehr; eine nachträgliche Änderung macht den Monat automatisch dirty, und die signierte Berichtigung schließt ihn erneut.
+
+### D-136: Automatisch dirty nach Signatur, Berichtigung wird neuer Nachweis
+
+Nachdem ein Monat durch eine signierte Monatsbericht-PDF abgeschlossen ist, macht **jede steuerlich relevante EA-Änderung** den Monat automatisch „dirty": `ea_monthly_reports.status` wird wieder `open`, `closed_at` wird gelöscht und ein auditierter `month_dirtied`-Eintrag hält Ursache, betroffene (Jahr, Monat)-Paare und den auslösenden Datensatz fest. Die harte 422-Schreibsperre aus D-97/D-124 entfällt für diese Pfade; ein explizites Wiederöffnen gibt es nicht mehr (`POST /ea/month/reopen` und der UI-Knopf entfallen). Ein fehlgeschlagener Schreibversuch markiert nicht dirty, und der zentrale Guard bleibt als Ort der Monatsauflösung erhalten, wird aber vom Ablehnen auf das Markieren umgestellt.
+
+Steuerlich relevant sind insbesondere Buchungen und Belege aller Monate sowie Anlagen- und Gruppenänderungen mit Buchungswirkung. Die Monatszuordnung folgt der Buchungswirkung, nicht dem Datum der Änderung: bei einer Nutzungseinlage ist der **Dezember** jedes betroffenen Jahres maßgeblich (D-133, Buchung am 31.12.), bei einem Betriebsgut im AV der **Januar** der Folgejahre für die Buchungen auf Vorjahre; Anteile können auch unterjährig wechseln und werden dem jeweiligen Buchungsmonat zugeordnet. Eine Änderung, die mehrere Monate betrifft, markiert jeden dieser Monate dirty.
+
+Die zuvor signierte Monats-PDF bleibt als historischer Nachweis gespeichert und herunterladbar, schließt den dirty gewordenen Monat aber nicht mehr. Die Oberfläche zeigt den Zustand „Änderungen nach Signatur" und bietet statt des ersten Signierlaufs eine **Berichtigung** an. Das Berichtigungs-PDF listet **alle** steuerlich relevanten Audit-Änderungen seit dem letzten wirksamen Nachweis – auch eine reine Anteilsänderung einer Privatanlage mit Dezember-Wirkung und eine Anteilsänderung im AV mit Januar-Wirkung – mit Zeitpunkt, Aktion, Belegnummer, Richtung, Betrag, Betriebsanteil und Beschreibung, sodass der Inhalt inhaltlich prüfbar ist.
+
+Der Upload der signierten Berichtigung schließt den Monat atomar wieder und setzt eine neue Nachweis-Grenze; jede spätere Änderung macht ihn erneut dirty und verlangt eine neue Berichtigung. Damit ersetzt die signierte Berichtigung für einen dirty gewesenen Monat die Klausel aus D-124, dass die gesonderte Berichtigung kein Abschlussnachweis sei; der getrennte bestätigungspflichtige Schließ-Schritt entfällt entsprechend D-135 auch hier. Der Export-Vertrag (`scope=signed` nur aus lesbaren gespeicherten Bytes) bleibt unverändert. Issue [#321](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/321).

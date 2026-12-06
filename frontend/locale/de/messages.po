@@ -1034,6 +1034,15 @@ msgstr "Anbieter"
 msgid "Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. {lastPinnedYear} ist die gepinnte Regelbasis für die Buchungsjahre."
 msgstr "Änderungen gelten für neue Buchungen; bestehende Buchungen behalten ihre gespeicherten Werte. {lastPinnedYear} ist die gepinnte Regelbasis für die Buchungsjahre."
 
+#: src/ui/management/ea/EaMonthPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Änderungen nach Signatur"
+msgstr "Änderungen nach Signatur"
+
+#: src/ui/management/ea/EaMonthPanel.tsx
+msgid "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen."
+msgstr "Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen."
+
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Änderungen speichern"
@@ -2197,6 +2206,16 @@ msgstr "Bereitschaftsstufe"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Berichtigung"
 msgstr "Berichtigung"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Berichtigung herunterladen"
+msgstr "Berichtigung herunterladen"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+#: src/ui/management/ea/EaMonthPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Berichtigung signieren"
+msgstr "Berichtigung signieren"
 
 #: src/ui/client/components/CartItemList.tsx
 msgid "Beschreibe deine speziellen Nutzungsanforderungen (z.B. Weltweite Rechte, Exklusivität)..."
@@ -3994,8 +4013,8 @@ msgid "Der Monat ist abgeschlossen. Der Vorgang ist im Prüfprotokoll dokumentie
 msgstr "Der Monat ist abgeschlossen. Der Vorgang ist im Prüfprotokoll dokumentiert."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Der Monat ist wieder geöffnet. Der Vorgang ist im Prüfprotokoll dokumentiert."
-msgstr "Der Monat ist wieder geöffnet. Der Vorgang ist im Prüfprotokoll dokumentiert."
+msgid "Der Monat ist abgeschlossen. Nachträgliche Änderungen erscheinen als „Änderungen nach Signatur“ und verlangen eine signierte Berichtigung."
+msgstr "Der Monat ist abgeschlossen. Nachträgliche Änderungen erscheinen als „Änderungen nach Signatur“ und verlangen eine signierte Berichtigung."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut."
@@ -4004,10 +4023,6 @@ msgstr "Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise un
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Der Monat konnte nicht angelegt werden. Versuchen Sie es erneut."
 #~ msgstr "Der Monat konnte nicht angelegt werden. Versuchen Sie es erneut."
-
-#: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut."
-msgstr "Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut."
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Der Monatsbericht benötigt eine vollständige Beleglage."
@@ -4260,9 +4275,33 @@ msgstr "Die Belegnummer wird beim Speichern automatisch vergeben (ANG-Jahr-Numme
 msgid "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
 msgstr "Die Belegnummer wird vom Server vergeben und kann nicht geändert werden."
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die Berichtigung enthält alle Audit-Änderungen seit dem letzten wirksamen Nachweis. Signieren Sie genau diese Datei."
+msgstr "Die Berichtigung enthält alle Audit-Änderungen seit dem letzten wirksamen Nachweis. Signieren Sie genau diese Datei."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Die Berichtigung konnte nicht erstellt werden. Prüfen Sie die Hinweise und versuchen Sie es erneut."
+msgstr "Die Berichtigung konnte nicht erstellt werden. Prüfen Sie die Hinweise und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die Berichtigung konnte nicht heruntergeladen werden."
+msgstr "Die Berichtigung konnte nicht heruntergeladen werden."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die Berichtigung listet alle steuerlich relevanten Änderungen seit dem letzten Nachweis. Der Monat wird erst mit dem Upload der signierten Berichtigung wieder abgeschlossen."
+msgstr "Die Berichtigung listet alle steuerlich relevanten Änderungen seit dem letzten Nachweis. Der Monat wird erst mit dem Upload der signierten Berichtigung wieder abgeschlossen."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Berichtigung listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus."
 msgstr "Die Berichtigung listet Änderungen an Buchungen nach der Signatur auf und setzt einen signierten Monatsbericht voraus."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die Berichtigung wird heruntergeladen …"
+msgstr "Die Berichtigung wird heruntergeladen …"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die Berichtigung wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab."
+msgstr "Die Berichtigung wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
@@ -4583,6 +4622,18 @@ msgstr "Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Die signierbare Monats-PDF wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 #~ msgstr "Die signierbare Monats-PDF wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierte Berichtigung konnte nicht hochgeladen werden."
+msgstr "Die signierte Berichtigung konnte nicht hochgeladen werden."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierte Berichtigung wird hochgeladen."
+msgstr "Die signierte Berichtigung wird hochgeladen."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierte Berichtigung wurde hochgeladen. Der Monat ist wieder abgeschlossen."
+msgstr "Die signierte Berichtigung wurde hochgeladen. Der Monat ist wieder abgeschlossen."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Die signierte Monats-PDF wird hochgeladen."
@@ -8164,12 +8215,20 @@ msgid "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
 msgstr "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Laden Sie die Berichtigung über „Berichtigung herunterladen\" in diesem Dialog neu herunter, signieren Sie sie und laden Sie sie erneut hoch."
+msgstr "Laden Sie die Berichtigung über „Berichtigung herunterladen\" in diesem Dialog neu herunter, signieren Sie sie und laden Sie sie erneut hoch."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Laden Sie die signierbare Monats-PDF über „Signierbares Monats-PDF herunterladen\" in diesem Dialog herunter und signieren Sie diese Datei."
 #~ msgstr "Laden Sie die signierbare Monats-PDF über „Signierbares Monats-PDF herunterladen\" in diesem Dialog herunter und signieren Sie diese Datei."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
 msgstr "Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Laden Sie zuerst die Berichtigung mit allen Änderungen seit der Signatur herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit der Berichtigung. Es wird keine qualifizierte elektronische Signatur geprüft."
+msgstr "Laden Sie zuerst die Berichtigung mit allen Änderungen seit der Signatur herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit der Berichtigung. Es wird keine qualifizierte elektronische Signatur geprüft."
 
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Lädt..."
@@ -8944,10 +9003,6 @@ msgstr "Monat signieren"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Monat und Belegnummer sind Pflichtfelder. Ohne Belegnummer kann der Beleg keine Buchung belegen."
 msgstr "Monat und Belegnummer sind Pflichtfelder. Ohne Belegnummer kann der Beleg keine Buchung belegen."
-
-#: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Monat wieder öffnen?"
-msgstr "Monat wieder öffnen?"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
@@ -10256,6 +10311,10 @@ msgid "PDF, max. 10 MB, aktueller Monatsbericht aus diesem Portal. Nach einer Ä
 msgstr "PDF, max. 10 MB, aktueller Monatsbericht aus diesem Portal. Nach einer Änderung der Buchungen muss die Datei neu erzeugt und signiert werden."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "PDF, max. 10 MB, aktuelles Berichtigungs-PDF aus diesem Portal. Nach weiteren Änderungen muss eine neue Berichtigung erzeugt und signiert werden."
+msgstr "PDF, max. 10 MB, aktuelles Berichtigungs-PDF aus diesem Portal. Nach weiteren Änderungen muss eine neue Berichtigung erzeugt und signiert werden."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "PDF, max. 10 MB, exakt die aus diesem Portal heruntergeladene Datei."
 #~ msgstr "PDF, max. 10 MB, exakt die aus diesem Portal heruntergeladene Datei."
 
@@ -11384,6 +11443,10 @@ msgid "Signiert am"
 msgstr "Signiert am"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Signierte Berichtigung auswählen"
+msgstr "Signierte Berichtigung auswählen"
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Signierte Monats-PDF auswählen"
 msgstr "Signierte Monats-PDF auswählen"
 
@@ -11447,12 +11510,12 @@ msgstr "Sofortige Bezahlung über dein Online-Banking."
 #~ msgstr "SOLL"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Soll {monthLabel} {year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt."
-msgstr "Soll {monthLabel} {year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt."
+#~ msgid "Soll {monthLabel} {year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt."
+#~ msgstr "Soll {monthLabel} {year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Soll {monthLabel} {year} wieder geöffnet werden? Der Vorgang wird im Prüfprotokoll dokumentiert und der Schreibschutz endet."
-msgstr "Soll {monthLabel} {year} wieder geöffnet werden? Der Vorgang wird im Prüfprotokoll dokumentiert und der Schreibschutz endet."
+msgid "Soll {monthLabel} {year} abgeschlossen werden? Nachträgliche steuerlich relevante Änderungen werden als „Änderungen nach Signatur“ markiert und verlangen eine signierte Berichtigung."
+msgstr "Soll {monthLabel} {year} abgeschlossen werden? Nachträgliche steuerlich relevante Änderungen werden als „Änderungen nach Signatur“ markiert und verlangen eine signierte Berichtigung."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Soll {name} wirklich gelöscht werden? Das Anlagegut und seine AfA-Jahre werden entfernt."
@@ -13193,17 +13256,9 @@ msgstr "Widerrufsbelehrung"
 msgid "Widerrufsrecht"
 msgstr "Widerrufsrecht"
 
-#: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Wieder öffnen"
-msgstr "Wieder öffnen"
-
 #: src/ui/components/PhotoHistoryModal.tsx
 msgid "Wiederherstellen"
 msgstr "Wiederherstellen"
-
-#: src/ui/management/ea/EaMonthPanel.tsx
-msgid "Wiederöffnen"
-msgstr "Wiederöffnen"
 
 #: src/ui/InviteView.tsx
 msgid "Willkommen zur Fotoauswahl"

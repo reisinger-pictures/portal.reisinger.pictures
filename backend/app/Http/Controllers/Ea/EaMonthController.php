@@ -9,7 +9,6 @@ use App\Ea\Domain\MonthStatement;
 use App\Ea\Parity\Money;
 use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
-use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaHour;
 use App\Models\EaMonthlyReport;
@@ -17,6 +16,7 @@ use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
 use App\Services\Ea\EaMonthCloseResult;
 use App\Services\Ea\EaMonthCloseService;
+use App\Services\Ea\EaMonthDirtyService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaSvBookingReminder;
 use App\Services\SettingResolver;
@@ -41,6 +41,7 @@ class EaMonthController extends Controller
         private readonly EaMonthLockService $monthLock,
         private readonly EaMonthCloseService $monthClose,
         private readonly SettingResolver $settings,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -59,6 +60,10 @@ class EaMonthController extends Controller
         // beanspruchbar; die Ansicht sperrt den Abschluss entsprechend und
         // nennt den Grund auf Deutsch.
         $payload['signature']['signed_pdf'] = $this->monthLock->hasSignedMonthPdf($year, $month);
+        // D-136: der Zustand „Änderungen nach Signatur“ kommt aus derselben
+        // Auditkette wie der dirt-Marker der Schreibpfade.
+        $payload['report']['dirty'] = $this->dirty->isDirty($year, $month);
+        $payload['signature']['required'] = $this->signatureRequirement($year, $month, $payload);
         $payload['close'] = $this->closeReadiness($year, $month, $payload);
 
         return response()->json(array_replace($this->defaults($year, $month), $payload));
@@ -154,6 +159,12 @@ class EaMonthController extends Controller
                     $year,
                 ),
             ];
+        } elseif (($payload['report']['dirty'] ?? false) === true) {
+            $stale = EaMonthCloseResult::blockedStaleProof($year, $month);
+            $blockers[] = [
+                'code' => $stale->blocked,
+                'message' => $stale->message,
+            ];
         }
 
         foreach ($this->monthClose->failedChecks($payload) as $check) {
@@ -169,6 +180,22 @@ class EaMonthController extends Controller
         }
 
         return ['allowed' => $blockers === [], 'blockers' => $blockers];
+    }
+
+    /**
+     * D-136: ohne gespeicherte signierte Monats-PDF beginnt der erste
+     * Signierlauf; nach einer Änderung an einem signierten Monat ist die
+     * signierte Berichtigung der nächste Nachweis.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function signatureRequirement(int $year, int $month, array $payload): ?string
+    {
+        if (! $this->monthLock->hasSignedMonthPdf($year, $month)) {
+            return 'initial';
+        }
+
+        return ($payload['report']['dirty'] ?? false) === true ? 'correction' : null;
     }
 
     /**
@@ -260,6 +287,16 @@ class EaMonthController extends Controller
             ], 422);
         }
 
+        if ($result->blocked === EaMonthCloseResult::BLOCK_STALE_PROOF) {
+            return response()->json([
+                'message' => $result->message,
+                'error' => $result->error,
+                'blocked' => $result->blocked,
+                'year' => $year,
+                'month' => $month,
+            ], 422);
+        }
+
         if ($result->blocked === EaMonthCloseResult::BLOCK_CHECKS) {
             return response()->json([
                 'message' => $result->message,
@@ -287,74 +324,6 @@ class EaMonthController extends Controller
     }
 
     /**
-     * D-97: Wiederöffnen ist ein eigener, auditierter Vorgang — kein
-     * stiller Statuswechsel. Er hebt ausschließlich den Abschluss auf; eine
-     * Signatur bleibt als Nachweis bestehen und sperrt den Monat weiter
-     * (siehe {@see EaMonthLockService}). Ist der Monat nicht geschlossen,
-     * ist der Aufruf idempotent und schreibt keinen Audit.
-     */
-    public function reopen(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'year' => $this->yearRule(),
-            'month' => 'required|integer|min:1|max:12',
-        ]);
-
-        $year = (int) ($data['year'] ?? EaYear::currentOrLast());
-        $month = (int) $data['month'];
-
-        if ($this->monthLock->isSigned($year, $month)) {
-            $message = sprintf(
-                'Der Monat %02d/%d ist signiert und kann nicht wieder geöffnet werden; die Signatur bleibt als Nachweis bestehen.',
-                $month,
-                $year,
-            );
-
-            return response()->json([
-                'message' => $message,
-                'error' => $message,
-                'locked' => 'signed',
-                'year' => $year,
-                'month' => $month,
-            ], 422);
-        }
-
-        $report = EaMonthlyReport::forCurrentBrand()
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
-
-        $reopened = false;
-
-        if ($report !== null && $report->status === 'closed') {
-            $report->update([
-                'status' => 'open',
-                'closed_at' => null,
-            ]);
-            $reopened = true;
-
-            EaAuditLog::create([
-                'brand' => BrandRegistry::currentId(),
-                'user_id' => auth('api')->id(),
-                'action' => 'month_reopened',
-                'subject_type' => 'ea_monthly_report',
-                'subject_id' => $report->id,
-                'payload' => [
-                    'year' => $report->year,
-                    'month' => $report->month,
-                    'status' => $report->status,
-                    'previous_status' => 'closed',
-                ],
-            ]);
-        }
-
-        return response()->json([
-            'reopened' => $reopened,
-            'report' => $report === null ? null : $this->serializeReport($report->refresh()),
-        ]);
-    }
-
-    /**
      * @return array{brand: string, year: int, month: int}
      */
     private function reportKeys(int $year, int $month): array
@@ -378,6 +347,7 @@ class EaMonthController extends Controller
             'status' => $report->status,
             'note' => $report->note,
             'closed_at' => $report->closed_at?->toIso8601String(),
+            'dirty' => $this->dirty->isDirty((int) $report->year, (int) $report->month),
         ];
     }
 
@@ -404,8 +374,8 @@ class EaMonthController extends Controller
             'checks' => [],
             'social_insurance' => ['amounts_cents' => [], 'rates_per_10000' => []],
             'income_tax' => ['profit_cents' => 0, 'tax_cents' => 0],
-            'report' => ['status' => 'open', 'closed_at' => null],
-            'signature' => ['status' => 'none', 'provider' => null, 'is_test' => false],
+            'report' => ['status' => 'open', 'closed_at' => null, 'dirty' => false],
+            'signature' => ['status' => 'none', 'provider' => null, 'is_test' => false, 'required' => null],
         ];
     }
 

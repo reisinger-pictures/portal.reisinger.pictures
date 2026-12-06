@@ -415,8 +415,19 @@ final class EaDocumentPositionService
             'subject_type' => 'ea_document',
             'subject_id' => $document->id,
             'payload' => array_merge([
+                // Der Buchungsmonat kommt vom Beleg, nicht vom Änderungsdatum:
+                // Positions- und Gruppenaktionen tragen sonst kein Datum.
+                'year' => $document->year === null ? null : (int) $document->year,
+                'month' => $document->month === null ? null : (int) $document->month,
                 'receipt_no' => $document->receipt_no,
                 'total_cents' => $document->total_cents,
+                'description' => match ($action) {
+                    'positions_created' => 'Belegpositionen angelegt.',
+                    'position_deleted' => 'Belegposition gelöscht.',
+                    'group_assigned' => 'Anlagegruppe zugeordnet.',
+                    'group_detached' => 'Anlagegruppe getrennt.',
+                    default => '',
+                },
             ], $extra),
         ]);
     }

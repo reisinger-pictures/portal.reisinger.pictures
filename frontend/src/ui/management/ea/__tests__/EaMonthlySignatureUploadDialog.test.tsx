@@ -2,7 +2,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {apiDownload} from '../../../../api';
-import {revalidateEa, uploadSignedMonthlyEaDocument} from '../../../../logic/useEa';
+import {
+    revalidateEa,
+    uploadSignedEaDocument,
+    uploadSignedMonthlyEaDocument,
+} from '../../../../logic/useEa';
+import {monthPdfFailure, type MonthPdfFailure} from '../../../../logic/eaMonthlySignatureUpload';
 import UIProvider from '../../../components/UIProvider';
 import {renderWithProviders} from '../../../../test-setup';
 import EaMonthlySignatureUploadDialog from '../EaMonthlySignatureUploadDialog';
@@ -14,7 +19,12 @@ vi.mock('../../../../api', async (importOriginal) => {
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, revalidateEa: vi.fn(), uploadSignedMonthlyEaDocument: vi.fn()};
+    return {
+        ...actual,
+        revalidateEa: vi.fn(),
+        uploadSignedMonthlyEaDocument: vi.fn(),
+        uploadSignedEaDocument: vi.fn(),
+    };
 });
 
 function renderDialog() {
@@ -59,6 +69,7 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         vi.mocked(apiDownload).mockReset();
         vi.mocked(revalidateEa).mockReset().mockResolvedValue(undefined);
         vi.mocked(uploadSignedMonthlyEaDocument).mockReset();
+        vi.mocked(uploadSignedEaDocument).mockReset();
     });
 
     afterEach(() => {
@@ -273,5 +284,166 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         expect(alert).toHaveTextContent('keine gültige Signatur');
         expect(alert).not.toHaveTextContent('Aktuellen Monatsbericht herunterladen');
         expect(globalAlert()).toBeEmptyDOMElement();
+    });
+});
+
+describe('EaMonthlySignatureUploadDialog — Berichtigung mode (D-136)', () => {
+    function renderCorrection(
+        documentId: number | null = 42,
+        preparationError: MonthPdfFailure | null = null,
+    ) {
+        const onClose = vi.fn();
+        const onRevalidated = vi.fn();
+        renderWithProviders(
+            <UIProvider>
+                <EaMonthlySignatureUploadDialog
+                    year={2026}
+                    month={5}
+                    mode="correction"
+                    documentId={documentId}
+                    preparationError={preparationError}
+                    onClose={onClose}
+                    onRevalidated={onRevalidated}
+                />
+            </UIProvider>,
+        );
+        return {onClose, onRevalidated};
+    }
+
+    beforeEach(() => {
+        vi.mocked(apiDownload).mockReset();
+        vi.mocked(revalidateEa).mockReset().mockResolvedValue(undefined);
+        vi.mocked(uploadSignedEaDocument).mockReset();
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset();
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('names the Berichtigung and downloads its unsigned document, not the month report', async () => {
+        const user = userEvent.setup();
+        const blob = new Blob(['%PDF-1.4 berichtigung'], {type: 'application/pdf'});
+        vi.mocked(apiDownload).mockResolvedValue({blob, filename: null});
+        const createObjectURL = vi.fn(() => 'blob:berichtigung');
+        const revokeObjectURL = vi.fn();
+        vi.stubGlobal('URL', Object.assign(URL, {createObjectURL, revokeObjectURL}));
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        renderCorrection();
+
+        expect(screen.getByRole('dialog', {name: 'Berichtigung signieren'})).toBeVisible();
+        expect(screen.getByTestId('ea-monthly-signature-download')).toHaveTextContent('Berichtigung herunterladen');
+        expect(screen.getByTestId('ea-monthly-signature-source-hint')).toHaveTextContent('alle steuerlich relevanten Änderungen');
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/documents/42/download');
+        expect(apiDownload).not.toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
+        expect(click).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
+            'Die Berichtigung wurde heruntergeladen.',
+        );
+    });
+
+    it('uploads the signed Berichtigung to its document, revalidates, toasts and closes', async () => {
+        const signed = new File(['%PDF-1.4 signed berichtigung'], 'signiert.pdf', {type: 'application/pdf'});
+        const {onClose, onRevalidated} = renderCorrection();
+
+        chooseFile(signed);
+
+        await waitFor(() => expect(uploadSignedEaDocument).toHaveBeenCalledWith(42, signed));
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+        await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
+        expect(onRevalidated).toHaveBeenCalledOnce();
+        expect(globalAlert().querySelector('.alert-success')).toHaveTextContent(
+            'Die signierte Berichtigung wurde hochgeladen. Der Monat ist wieder abgeschlossen.',
+        );
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('takes the same correction upload path for a dropped file', async () => {
+        const signed = new File(['%PDF-1.4 dropped berichtigung'], 'signiert.pdf', {type: 'application/pdf'});
+        renderCorrection();
+        const dialogElement = screen.getByTestId('ea-monthly-signature-dialog');
+        const dataTransfer = {files: [signed]};
+
+        fireEvent.dragOver(dialogElement, {dataTransfer});
+        fireEvent.drop(dialogElement, {dataTransfer});
+
+        await waitFor(() => expect(uploadSignedEaDocument).toHaveBeenCalledWith(42, signed));
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('shows the German 422 reason when no changes happened after the signature', () => {
+        const preparationError = monthPdfFailure(
+            Object.assign(new Error('Keine Änderungen seit der Signatur.'), {
+                status: 422,
+                info: {
+                    message: 'Seit der Signatur gibt es keine Änderungen. Es wird kein Berichtigungs-PDF erzeugt.',
+                    error: 'Keine Änderungen seit der Signatur.',
+                },
+            }),
+            'Die Berichtigung konnte nicht erstellt werden.',
+        );
+        renderCorrection(42, preparationError);
+
+        const alert = screen.getByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent('Seit der Signatur gibt es keine Änderungen.');
+        expect(alert).not.toHaveTextContent('and 1 more error');
+        expect(screen.getByTestId('ea-monthly-signature-download')).toBeEnabled();
+        expect(uploadSignedEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('lists every missing receipt of a German 422 correction PDF download', async () => {
+        vi.mocked(apiDownload).mockRejectedValue(Object.assign(
+            new Error('Unvollständige Beleglage'),
+            {
+                status: 422,
+                info: {
+                    message: 'Der Monat ist unvollständig.',
+                    missing_receipts: ['R-1', 'R-2'],
+                    count: 2,
+                },
+            },
+        ));
+        const user = userEvent.setup();
+        renderCorrection();
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        const alert = await screen.findByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent('Der Monat ist unvollständig.');
+        expect(alert).toHaveTextContent('Fehlende Belege: R-1, R-2');
+    });
+
+    it('shows a German upload failure without closing or revalidating', async () => {
+        vi.mocked(uploadSignedEaDocument).mockRejectedValue({
+            info: {
+                error: 'Die hochgeladene Berichtigung entspricht nicht dem aktuellen Nachweis.',
+                reason: 'stale_content',
+            },
+        });
+        const {onClose, onRevalidated} = renderCorrection();
+
+        chooseFile(new File(['%PDF-1.4 stale'], 'alt.pdf', {type: 'application/pdf'}));
+
+        const alert = await screen.findByTestId('ea-monthly-signature-error');
+        expect(alert).toHaveTextContent('Die hochgeladene Berichtigung entspricht nicht dem aktuellen Nachweis.');
+        expect(alert).toHaveTextContent('Berichtigung herunterladen');
+        expect(revalidateEa).not.toHaveBeenCalled();
+        expect(onRevalidated).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(globalAlert()).toBeEmptyDOMElement();
+    });
+
+    it('disables the download when the caller could not create a Berichtigung', () => {
+        renderCorrection(null, {
+            message: 'Keine Änderungen seit der Signatur.',
+            missingReceipts: [],
+            missingCount: null,
+        });
+
+        expect(screen.getByTestId('ea-monthly-signature-download')).toBeDisabled();
     });
 });

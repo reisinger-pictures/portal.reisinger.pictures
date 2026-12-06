@@ -3,11 +3,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import UIProvider from '../../components/UIProvider';
+import { apiUpload } from '../../../api';
 import { useBrand } from '../../../logic/useBrand';
 import { useBillingDetails } from '../../../logic/useLicenseTerms';
 import { usePermissions, type Permissions } from '../../../logic/usePermissions';
 import {
     classifyEaIntakeFile,
+    createEaCorrectionDocument,
     createEaEntry,
     uploadEaDocument,
     createEaLeistungstausch,
@@ -26,7 +28,10 @@ import {
     useEaSignatures,
     useEaSummary,
     useEaWarehouse,
+    uploadSignedMonthlyEaDocument,
     useEaYears,
+    type EaDocument,
+    type EaDocumentResponse,
     type EaEntry,
 } from '../../../logic/useEa';
 import { renderWithProviders } from '../../../test-setup';
@@ -46,6 +51,13 @@ vi.mock('../../../logic/usePermissions', () => ({
 vi.mock('../../../logic/useLicenseTerms', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../logic/useLicenseTerms')>();
     return {...actual, useBillingDetails: vi.fn()};
+});
+
+// D-136: the signed Berichtigung must hit its document endpoint, never the
+// monthly-signed one. `uploadSignedEaDocument` stays real and is observed here.
+vi.mock('../../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../api')>();
+    return {...actual, apiUpload: vi.fn()};
 });
 
 vi.mock('../../../logic/useEa', async (importOriginal) => {
@@ -71,9 +83,11 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaPaymentReconciliation: vi.fn(),
         createEaEntry: vi.fn(),
         createEaLeistungstausch: vi.fn(),
+        createEaCorrectionDocument: vi.fn(),
         closeEaMonth: vi.fn(),
         uploadEaDocument: vi.fn(),
         deleteEaDocument: vi.fn(),
+        uploadSignedMonthlyEaDocument: vi.fn(),
         eaDocumentDownloadUrl: vi.fn(() => '/api/management/ea/documents/1/download'),
         createEaHour: vi.fn(),
         createEaWarehouse: vi.fn(),
@@ -1245,19 +1259,27 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
     });
 });
 
-describe('ManagementEaView Monats-Export-Links (#317/#320, D-135)', () => {
-    /** Der Download braucht den Abschlussstatus und lesbare signierte Bytes. */
-    function mockMonthState(status: string, signedPdf: boolean | undefined) {
+describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () => {
+    /**
+     * D-136: der Download hängt an lesbaren signierten Bytes, nicht am Status —
+     * eine nach der Signatur geänderte Monatsfassung bleibt downloadbar.
+     */
+    function mockMonthState(
+        status: string,
+        signedPdf: boolean | undefined,
+        dirty = false,
+        required: 'initial' | 'correction' | null = null,
+    ) {
         vi.mocked(useEaMonth).mockReturnValue(swrResult<ReturnType<typeof useEaMonth>>({
             ...monthData,
-            report: {...monthData.report, status},
-            signature: {...monthData.signature, signed_pdf: signedPdf},
+            report: {...monthData.report, status, dirty, closed_at: dirty ? null : monthData.report.closed_at},
+            signature: {...monthData.signature, signed_pdf: signedPdf, required},
         }));
     }
 
-    it('bietet bei offenen Monat ohne signierte Fassung nur den Signier-Knopf', () => {
+    it('bietet bei offenen Monat ohne signierte Fassung nur den initialen Signier-Knopf', () => {
         mockHooks();
-        mockMonthState('open', false);
+        mockMonthState('open', false, false, 'initial');
 
         renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
 
@@ -1265,6 +1287,7 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135)', () => {
         const sign = view.getByTestId('ea-month-sign');
         expect(sign).toBeVisible();
         expect(sign).toBeEnabled();
+        expect(sign).toHaveTextContent('Monat signieren');
         expect(view.queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
 
         const all = view.getByRole('link', {name: 'Alles als ZIP herunterladen'});
@@ -1301,14 +1324,37 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135)', () => {
             .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=all');
     });
 
-    it('bietet den Download-Link nicht, solange der Monat offen ist, auch wenn Bytes signiert sind (D-135)', () => {
+    it('bietet bei einem dirty Monat sowohl die historisch signierte PDF als auch die Berichtigung an (D-136)', () => {
+        mockHooks();
+        mockMonthState('open', true, true, 'correction');
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const view = main();
+        expect(view.getByTestId('ea-export-month-signed')).toHaveAttribute(
+            'href', '/api/management/ea/export/month?year=2026&month=5&scope=signed');
+        expect(view.getByTestId('ea-month-sign')).toHaveTextContent('Berichtigung signieren');
+        expect(view.getByText('Änderungen nach Signatur')).toBeVisible();
+        expect(view.queryByText('Monat nicht signiert')).not.toBeInTheDocument();
+    });
+
+    it('erkennt die Berichtigung an signature.required, auch wenn dirty noch nicht gesetzt ist', () => {
+        mockHooks();
+        mockMonthState('open', true, false, 'correction');
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(main().getByTestId('ea-month-sign')).toHaveTextContent('Berichtigung signieren');
+        expect(main().getByTestId('ea-export-month-signed')).toBeVisible();
+    });
+
+    it('bietet den Download bei lesbaren signierten Bytes auch ohne abgeschlossenen Status an (D-136)', () => {
         mockHooks();
         mockMonthState('open', true);
 
         renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
 
-        expect(main().getByTestId('ea-month-sign')).toBeVisible();
-        expect(main().queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
+        expect(main().getByTestId('ea-export-month-signed')).toBeVisible();
     });
 
     it('bietet den Download-Link nicht, solange keine lesbare signierte Fassung vorliegt (D-135)', () => {
@@ -1319,6 +1365,89 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135)', () => {
 
         expect(main().getByTestId('ea-month-sign')).toBeVisible();
         expect(main().queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
+    });
+
+    it('erzeugt beim Berichtigung-Knopf die Audit-PDF und öffnet den Korrektur-Dialog (D-136)', async () => {
+        mockHooks();
+        mockMonthState('open', true, true, 'correction');
+        vi.mocked(createEaCorrectionDocument).mockReset().mockResolvedValue({
+            document: {id: 42} as unknown as EaDocument,
+        });
+
+        renderView('/steuern?bereich=monat&jahr=2026&monat=5');
+
+        await userEvent.click(main().getByTestId('ea-month-sign-correction'));
+
+        expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'berichtigung', year: 2026, month: 5});
+        expect(await screen.findByRole('dialog', {name: 'Berichtigung signieren'})).toBeVisible();
+        expect(screen.getByTestId('ea-monthly-signature-download')).toHaveTextContent('Berichtigung herunterladen');
+    });
+
+    it('lässt den Header-Knopf bei dirty Monat die Berichtigung erzeugen und auf /documents/{id}/signed hochladen (D-136)', async () => {
+        mockHooks();
+        mockMonthState('open', true, true, 'correction');
+        vi.mocked(createEaCorrectionDocument).mockReset().mockResolvedValue({
+            document: {id: 42} as unknown as EaDocument,
+        });
+        vi.mocked(apiUpload).mockReset().mockResolvedValue({
+            document: {id: 42} as unknown as EaDocument,
+        } as EaDocumentResponse);
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset();
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const headerButton = main().getByTestId('ea-month-sign');
+        expect(headerButton).toHaveTextContent('Berichtigung signieren');
+        await userEvent.click(headerButton);
+
+        expect(createEaCorrectionDocument).toHaveBeenCalledWith({kind: 'berichtigung', year: 2026, month: 5});
+        const dialog = await screen.findByRole('dialog', {name: 'Berichtigung signieren'});
+        const signed = new File(['%PDF-1.4 signed'], 'berichtigung.pdf', {type: 'application/pdf'});
+        fireEvent.change(within(dialog).getByTestId('ea-monthly-signature-file'), {target: {files: [signed]}});
+
+        await waitFor(() => expect(apiUpload).toHaveBeenCalledWith(
+            '/api/management/ea/documents/42/signed',
+            expect.any(FormData),
+        ));
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+    });
+
+    it('lässt den Header-Knopf im Initialfall den Monatsbericht-Signierpfad aufrufen', async () => {
+        mockHooks();
+        mockMonthState('open', false, false, 'initial');
+        vi.mocked(createEaCorrectionDocument).mockReset();
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        await userEvent.click(main().getByTestId('ea-month-sign'));
+
+        expect(await screen.findByRole('dialog', {name: 'Monat signieren'})).toBeVisible();
+        expect(createEaCorrectionDocument).not.toHaveBeenCalled();
+    });
+
+    it('zeigt die deutsche 422 des Berichtigungs-Aufbaus im geöffneten Dialog (D-136)', async () => {
+        mockHooks();
+        mockMonthState('open', true, true, 'correction');
+        vi.mocked(createEaCorrectionDocument).mockReset().mockRejectedValue(Object.assign(
+            new Error('Keine Änderungen seit der Signatur.'),
+            {
+                status: 422,
+                info: {
+                    message: 'Seit der Signatur des Monatsberichts gibt es keine Änderungen. Es wird kein Berichtigungs-PDF erzeugt.',
+                    error: 'Keine Änderungen seit der Signatur.',
+                },
+            },
+        ));
+
+        renderView('/steuern?bereich=monat&jahr=2026&monat=5');
+
+        await userEvent.click(main().getByTestId('ea-month-sign-correction'));
+
+        const dialog = await screen.findByRole('dialog', {name: 'Berichtigung signieren'});
+        expect(within(dialog).getByTestId('ea-monthly-signature-download-error')).toHaveTextContent(
+            'Seit der Signatur des Monatsberichts gibt es keine Änderungen.',
+        );
+        expect(within(dialog).getByTestId('ea-monthly-signature-download')).toBeDisabled();
     });
 });
 

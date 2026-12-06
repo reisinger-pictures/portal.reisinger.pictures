@@ -12,8 +12,10 @@ import {documentTooLargeMessage, isAcceptedDocumentFile} from '../../../logic/us
 import {saveDownloadedFile} from '../../../logic/saveDownloadedFile';
 import {useUI} from '../../components/UIContext';
 import {
+    eaDocumentDownloadUrl,
     eaPdfMonthUrl,
     revalidateEa,
+    uploadSignedEaDocument,
     uploadSignedMonthlyEaDocument,
 } from '../../../logic/useEa';
 import {EA_DOCUMENT_MAX_BYTES} from '../../../logic/useEaDocumentIntake';
@@ -23,18 +25,30 @@ import EaDialogHeader from './EaDialogHeader';
 interface Props {
     year: number;
     month: number;
+    /**
+     * D-136: `initial` signs the ordinary Monatsbericht; `correction` signs the
+     * audit Berichtigung, whose upload closes the month again. Defaults to
+     * `initial` so the original entry point keeps its behaviour.
+     */
+    mode?: 'initial' | 'correction';
+    /** Unsigned Berichtigung created by the caller when the dialog was opened. */
+    documentId?: number | null;
+    /** German 422 of the Berichtigung creation, shown in the download slot. */
+    preparationError?: MonthPdfFailure | null;
     onClose: () => void;
-    /** Refreshes the cockpit after a signed monthly PDF was stored. */
+    /** Refreshes the cockpit after a signed PDF was stored. */
     onRevalidated: () => void;
 }
 
 /**
- * #311/#316: the single entry point for closing a month's signature. The
- * current Monatsbericht is downloaded from the side-effect-free endpoint, the
- * user signs that exact file with an external provider and either drops it
- * anywhere on this dialog or picks it with the native input. The server
- * compares the extracted text with the report computed at upload time, so a
- * signed stale PDF is rejected when bookings changed after the download.
+ * #311/#316/D-136: the single entry point for closing a month's signature.
+ * In `initial` mode the current Monatsbericht comes from the side-effect-free
+ * endpoint; in `correction` mode the unsigned audit Berichtigung created when
+ * the dialog was opened comes from its document download endpoint. The user
+ * signs that exact file externally and either drops it anywhere on this dialog
+ * or picks it with the native input. The server compares the extracted text
+ * with the file computed at upload time, so a stale signed PDF is rejected.
+ * Uploading the signed Berichtigung closes the month again.
  *
  * The full-page drop (useEaFullPageDrop) deliberately ignores targets inside a
  * `[role="dialog"]`, so this dialog owns its drag events. A depth counter keeps
@@ -43,9 +57,13 @@ interface Props {
 export default function EaMonthlySignatureUploadDialog({
     year,
     month,
+    mode = 'initial',
+    documentId = null,
+    preparationError = null,
     onClose,
     onRevalidated,
 }: Props) {
+    const isCorrection = mode === 'correction';
     const [activeAction, setActiveAction] = useState<'download' | 'upload' | null>(null);
     const [error, setError] = useState<MonthlySignatureFailure | null>(null);
     const [downloadFailure, setDownloadFailure] = useState<MonthPdfFailure | null>(null);
@@ -56,24 +74,40 @@ export default function EaMonthlySignatureUploadDialog({
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const {showToast} = useUI();
     const isWorking = activeAction !== null;
-    const missingReceiptsText = downloadFailure?.missingReceipts.join(', ') ?? '';
-    const missingCount = downloadFailure?.missingCount ?? null;
+    const shownDownloadFailure = downloadFailure ?? preparationError;
+    const missingReceiptsText = shownDownloadFailure?.missingReceipts.join(', ') ?? '';
+    const missingCount = shownDownloadFailure?.missingCount ?? null;
 
     const download = async () => {
         if (isWorking) return;
+        let url: string;
+        let fallbackFilename: string;
+        if (isCorrection) {
+            // The caller created the unsigned Berichtigung when opening.
+            if (documentId === null) return;
+            url = eaDocumentDownloadUrl(documentId);
+            fallbackFilename = `Berichtigung-${year}-${String(month).padStart(2, '0')}.pdf`;
+        } else {
+            url = eaPdfMonthUrl(year, month);
+            fallbackFilename = `Monatsbericht-${year}-${String(month).padStart(2, '0')}.pdf`;
+        }
+
         setActiveAction('download');
         setError(null);
         setDownloadFailure(null);
         setMessage(null);
         try {
-            const {blob, filename} = await apiDownload(eaPdfMonthUrl(year, month));
-            const fallbackFilename = `Monatsbericht-${year}-${String(month).padStart(2, '0')}.pdf`;
+            const {blob, filename} = await apiDownload(url);
             saveDownloadedFile(blob, filename, fallbackFilename);
-            setMessage(t`Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab.`);
+            setMessage(isCorrection
+                ? t`Die Berichtigung wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab.`
+                : t`Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab.`);
         } catch (cause) {
             setDownloadFailure(monthPdfFailure(
                 cause,
-                t`Der Monatsbericht konnte nicht heruntergeladen werden.`,
+                isCorrection
+                    ? t`Die Berichtigung konnte nicht heruntergeladen werden.`
+                    : t`Der Monatsbericht konnte nicht heruntergeladen werden.`,
             ));
         } finally {
             setActiveAction(null);
@@ -94,17 +128,28 @@ export default function EaMonthlySignatureUploadDialog({
             return;
         }
 
+        if (isCorrection && documentId === null) return;
         setActiveAction('upload');
         try {
-            await uploadSignedMonthlyEaDocument({year, month, file});
+            if (isCorrection && documentId !== null) {
+                // D-136: der Upload der signierten Berichtigung schließt den
+                // Monat atomar und setzt eine neue Nachweisgrenze.
+                await uploadSignedEaDocument(documentId, file);
+            } else {
+                await uploadSignedMonthlyEaDocument({year, month, file});
+            }
             await revalidateEa().catch(() => undefined);
             onRevalidated();
-            showToast('success', t`Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.`);
+            showToast('success', isCorrection
+                ? t`Die signierte Berichtigung wurde hochgeladen. Der Monat ist wieder abgeschlossen.`
+                : t`Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.`);
             onClose();
         } catch (cause) {
             setError(readMonthlySignatureFailure(
                 cause,
-                t`Die Signatur konnte nicht hochgeladen werden.`,
+                isCorrection
+                    ? t`Die signierte Berichtigung konnte nicht hochgeladen werden.`
+                    : t`Die Signatur konnte nicht hochgeladen werden.`,
             ));
         } finally {
             setActiveAction(null);
@@ -150,7 +195,7 @@ export default function EaMonthlySignatureUploadDialog({
     return (
         <div className="modal modal-open" role="presentation">
             <div className="modal-box max-w-2xl relative" role="dialog" aria-modal="true"
-                 aria-label={t`Monat signieren`} ref={dialogRef}
+                 aria-label={isCorrection ? t`Berichtigung signieren` : t`Monat signieren`} ref={dialogRef}
                  data-testid="ea-monthly-signature-dialog"
                  onDragEnter={onDragEnter} onDragOver={onDragOver}
                  onDragLeave={onDragLeave} onDrop={onDrop}>
@@ -160,13 +205,19 @@ export default function EaMonthlySignatureUploadDialog({
                         <div className="text-center text-primary">
                             <span className="iconify mdi--upload text-6xl mb-2" aria-hidden="true"/>
                             <p className="text-2xl font-bold"><Trans>Datei hier ablegen</Trans></p>
-                            <p><Trans>Die signierte Monats-PDF wird hochgeladen.</Trans></p>
+                            <p>{isCorrection
+                                ? <Trans>Die signierte Berichtigung wird hochgeladen.</Trans>
+                                : <Trans>Die signierte Monats-PDF wird hochgeladen.</Trans>}</p>
                         </div>
                     </div>
                 )}
                 <EaDialogHeader
-                    title={<Trans>Monat signieren</Trans>}
-                    intro={<Trans>Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft.</Trans>}
+                    title={isCorrection
+                        ? <Trans>Berichtigung signieren</Trans>
+                        : <Trans>Monat signieren</Trans>}
+                    intro={isCorrection
+                        ? <Trans>Laden Sie zuerst die Berichtigung mit allen Änderungen seit der Signatur herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit der Berichtigung. Es wird keine qualifizierte elektronische Signatur geprüft.</Trans>
+                        : <Trans>Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft.</Trans>}
                     onClose={onClose}
                     closeDisabled={isWorking}
                 />
@@ -174,19 +225,25 @@ export default function EaMonthlySignatureUploadDialog({
                 <div className="mt-4 space-y-3">
                     <p className="alert alert-info text-sm" role="note"
                        data-testid="ea-monthly-signature-source-hint">
-                        <Trans>Es entsteht kein Dokument, solange keine gültige signierte Monats-PDF hochgeladen wird. Ändern Sie nach dem Download Buchungen oder Belege, wird der Upload abgelehnt.</Trans>
+                        {isCorrection
+                            ? <Trans>Die Berichtigung listet alle steuerlich relevanten Änderungen seit dem letzten Nachweis. Der Monat wird erst mit dem Upload der signierten Berichtigung wieder abgeschlossen.</Trans>
+                            : <Trans>Es entsteht kein Dokument, solange keine gültige signierte Monats-PDF hochgeladen wird. Ändern Sie nach dem Download Buchungen oder Belege, wird der Upload abgelehnt.</Trans>}
                     </p>
 
                     <ol className="list-decimal list-inside space-y-4 text-sm">
                         <li>
                             <button type="button" className="btn btn-outline btn-sm"
                                     data-testid="ea-monthly-signature-download"
-                                    disabled={isWorking}
+                                    disabled={isWorking || (isCorrection && documentId === null)}
                                     onClick={() => void download()}>
-                                <Trans>Aktuellen Monatsbericht herunterladen</Trans>
+                                {isCorrection
+                                    ? <Trans>Berichtigung herunterladen</Trans>
+                                    : <Trans>Aktuellen Monatsbericht herunterladen</Trans>}
                             </button>
                             <p className="opacity-70 mt-1">
-                                <Trans>Dies ist der gewöhnliche Monatsbericht aus diesem Portal – ohne verborgenen Marker. Signieren Sie genau diese Datei.</Trans>
+                                {isCorrection
+                                    ? <Trans>Die Berichtigung enthält alle Audit-Änderungen seit dem letzten wirksamen Nachweis. Signieren Sie genau diese Datei.</Trans>
+                                    : <Trans>Dies ist der gewöhnliche Monatsbericht aus diesem Portal – ohne verborgenen Marker. Signieren Sie genau diese Datei.</Trans>}
                             </p>
                         </li>
                         <li>
@@ -201,12 +258,16 @@ export default function EaMonthlySignatureUploadDialog({
                                 <span className="font-medium block"><Trans>Datei hierher ziehen</Trans></span>
                                 <span className="opacity-70 block"><Trans>Oder klicken, um die signierte PDF auszuwählen.</Trans></span>
                                 <input ref={fileInputRef} type="file" accept="application/pdf,.pdf"
-                                       aria-label={t`Signierte Monats-PDF auswählen`}
+                                       aria-label={isCorrection
+                                           ? t`Signierte Berichtigung auswählen`
+                                           : t`Signierte Monats-PDF auswählen`}
                                        data-testid="ea-monthly-signature-file"
                                        className="hidden" onChange={chooseFile}/>
                             </label>
                             <p className="opacity-70 mt-1">
-                                <Trans>PDF, max. 10 MB, aktueller Monatsbericht aus diesem Portal. Nach einer Änderung der Buchungen muss die Datei neu erzeugt und signiert werden.</Trans>
+                                {isCorrection
+                                    ? <Trans>PDF, max. 10 MB, aktuelles Berichtigungs-PDF aus diesem Portal. Nach weiteren Änderungen muss eine neue Berichtigung erzeugt und signiert werden.</Trans>
+                                    : <Trans>PDF, max. 10 MB, aktueller Monatsbericht aus diesem Portal. Nach einer Änderung der Buchungen muss die Datei neu erzeugt und signiert werden.</Trans>}
                             </p>
                         </li>
                     </ol>
@@ -216,7 +277,7 @@ export default function EaMonthlySignatureUploadDialog({
                            data-testid="ea-monthly-signature-working">
                             <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
                             <span>{activeAction === 'download'
-                                ? t`Der Monatsbericht wird heruntergeladen …`
+                                ? (isCorrection ? t`Die Berichtigung wird heruntergeladen …` : t`Der Monatsbericht wird heruntergeladen …`)
                                 : t`Die signierte PDF wird hochgeladen …`}</span>
                         </p>
                     )}
@@ -228,17 +289,19 @@ export default function EaMonthlySignatureUploadDialog({
                         <div className="alert alert-error text-sm" role="alert"
                              data-testid="ea-monthly-signature-error">
                             <span>{error.message}</span>
-                            {error.needsCurrentDownload && (
-                                <span>
-                                    <Trans>Laden Sie den aktuellen Monatsbericht über „Aktuellen Monatsbericht herunterladen" in diesem Dialog neu herunter, signieren Sie ihn und laden Sie ihn erneut hoch.</Trans>
+                            {error.needsCurrentDownload && (isCorrection
+                                ? <span>
+                                    <Trans>Laden Sie die Berichtigung über „Berichtigung herunterladen" in diesem Dialog neu herunter, signieren Sie sie und laden Sie sie erneut hoch.</Trans>
                                 </span>
-                            )}
+                                : <span>
+                                    <Trans>Laden Sie den aktuellen Monatsbericht über „Aktuellen Monatsbericht herunterladen" in diesem Dialog neu herunter, signieren Sie ihn und laden Sie ihn erneut hoch.</Trans>
+                                </span>)}
                         </div>
                     )}
-                    {downloadFailure && (
+                    {shownDownloadFailure && (
                         <div className="alert alert-warning text-sm" role="alert"
                              data-testid="ea-monthly-signature-download-error">
-                            <span>{downloadFailure.message}</span>
+                            <span>{shownDownloadFailure.message}</span>
                             {missingReceiptsText !== '' ? (
                                 <span className="break-words">
                                     <Trans>Fehlende Belege: {missingReceiptsText}</Trans>

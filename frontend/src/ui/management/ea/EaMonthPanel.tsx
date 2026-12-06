@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { apiMutate } from '../../../api';
 import { formatEuro, formatPercent } from '../../../logic/formatCurrency';
 import { useUI } from '../../components/UIContext';
 import {
@@ -18,6 +17,12 @@ interface Props {
     year: number;
     month: number;
     onMonthChange: (month: number) => void;
+    /**
+     * D-136: ein dirty Monat wird nicht mehr über einen eigenen Knopf wieder
+     * geöffnet, sondern mit einer signierten Berichtigung neu abgeschlossen.
+     * Der Callback öffnet den vorhandenen Signier-Dialog der Monatsübersicht.
+     */
+    onSignCorrection?: () => void;
 }
 
 function lineTypeLabel(type: EaMonthLine['type']): ReactNode {
@@ -47,8 +52,13 @@ function svLabel(key: string): ReactNode {
     }
 }
 
-/** `report.status` is `open` or `closed` (DB default `open`). */
-function reportStatusLabel(status: string): string {
+/**
+ * `report.status` is `open` or `closed` (DB default `open`). D-136: a month
+ * changed after its signature stays `open`, but `report.dirty` carries the
+ * distinct state shown to the user.
+ */
+function reportStatusLabel(status: string, dirty: boolean): string {
+    if (dirty) return t`Änderungen nach Signatur`;
     switch (status) {
         case 'open': return t`offen`;
         case 'closed': return t`abgeschlossen`;
@@ -129,11 +139,10 @@ const readCloseCompletenessFailure = (cause: unknown): CloseCompletenessFailure 
     return {message, missing};
 };
 
-export default function EaMonthPanel({year, month, onMonthChange}: Props) {
+export default function EaMonthPanel({year, month, onMonthChange, onSignCorrection}: Props) {
     const monthData = useEaMonth(year, month);
     const { confirm } = useUI();
     const [isClosing, setIsClosing] = useState(false);
-    const [isReopening, setIsReopening] = useState(false);
     const [closeMessage, setCloseMessage] = useState<string | null>(null);
     const [closeError, setCloseError] = useState<string | null>(null);
     const [closeMissing, setCloseMissing] = useState<string[]>([]);
@@ -144,7 +153,7 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
     const close = async () => {
         const confirmed = await confirm({
             title: t`Monat abschließen?`,
-            message: t`Soll ${monthLabel} ${year} abgeschlossen werden? Danach sind Buchungen, Belege, Stunden, Wareneingänge und Anlagen für diesen Monat gesperrt.`,
+            message: t`Soll ${monthLabel} ${year} abgeschlossen werden? Nachträgliche steuerlich relevante Änderungen werden als „Änderungen nach Signatur“ markiert und verlangen eine signierte Berichtigung.`,
             confirmText: t`Abschließen`,
             // #231: both month-lock actions are destructive, so the
             // confirmation button uses the error colour.
@@ -173,40 +182,6 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
             }
         } finally {
             setIsClosing(false);
-        }
-    };
-
-    // D-97: Wiederöffnen ist ein eigener, auditierter Vorgang.
-    const reopen = async () => {
-        const confirmed = await confirm({
-            title: t`Monat wieder öffnen?`,
-            message: t`Soll ${monthLabel} ${year} wieder geöffnet werden? Der Vorgang wird im Prüfprotokoll dokumentiert und der Schreibschutz endet.`,
-            confirmText: t`Wieder öffnen`,
-            confirmColor: 'error',
-        });
-        if (!confirmed) return;
-
-        setIsReopening(true);
-        setCloseMessage(null);
-        setCloseError(null);
-        setCloseMissing([]);
-
-        try {
-            await apiMutate('/api/management/ea/month/reopen', 'POST', {year, month});
-            setCloseMessage(t`Der Monat ist wieder geöffnet. Der Vorgang ist im Prüfprotokoll dokumentiert.`);
-            void monthData.mutate();
-        } catch (error) {
-            // Der Server begründet eine Ablehnung auf Deutsch (z. B. ein
-            // signierter Monat bleibt geschlossen). Netzwerkfehler haben keine
-            // statusbehaftete Serverantwort und bekommen den generischen Satz.
-            const rejection = error as {status?: number; message?: string};
-            setCloseError(
-                typeof rejection.status === 'number' && typeof rejection.message === 'string' && rejection.message.length > 0
-                    ? rejection.message
-                    : t`Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.`,
-            );
-        } finally {
-            setIsReopening(false);
         }
     };
 
@@ -243,7 +218,13 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
     const totals = data.totals;
     const amounts = Object.entries(data.social_insurance.amounts_cents);
     const rates = Object.entries(data.social_insurance.rates_per_10000);
-    const reportStatus = reportStatusLabel(data.report.status);
+    // D-136: eine nach der Signatur geänderte Monatsfassung bleibt `open`,
+    // ist aber dirty. Sie wird nicht geschlossen, sondern mit einer signierten
+    // Berichtigung neu abgeschlossen; ein Wiederöffnen gibt es nicht mehr.
+    const isDirty = data.report.dirty === true;
+    const needsCorrection = isDirty || data.signature.required === 'correction';
+    const isClosed = data.report.status === 'closed' && !isDirty;
+    const reportStatus = reportStatusLabel(data.report.status, isDirty);
     const signatureStatus = signatureStatusLabel(data.signature.status);
     const missingList = closeMissing.join(', ');
     // D-124/D-118: der Abschluss ist erst nach der signierten Monatsfassung
@@ -493,10 +474,14 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                 <div className="divider my-4"/>
 
                 <div className="form-actions mt-4">
-                    {data.report.status === 'closed' ? (
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => void reopen()}
-                            disabled={isReopening} data-testid="ea-month-reopen">
-                            <Trans>Wiederöffnen</Trans>
+                    {isClosed ? (
+                        <span className="text-sm opacity-70">
+                            <Trans>Der Monat ist abgeschlossen. Nachträgliche Änderungen erscheinen als „Änderungen nach Signatur“ und verlangen eine signierte Berichtigung.</Trans>
+                        </span>
+                    ) : needsCorrection ? (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onSignCorrection?.()}
+                            data-testid="ea-month-sign-correction">
+                            <Trans>Berichtigung signieren</Trans>
                         </button>
                     ) : (
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => void close()}
@@ -508,7 +493,14 @@ export default function EaMonthPanel({year, month, onMonthChange}: Props) {
                         <Trans>Status: {reportStatus} · Signatur: {signatureStatus}</Trans>
                     </span>
                 </div>
-                {data.report.status !== 'closed' && closeBlockers.length > 0 && (
+                {needsCorrection && (
+                    <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-dirty-notice">
+                        <p>
+                            <Trans>Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen.</Trans>
+                        </p>
+                    </div>
+                )}
+                {!isClosed && !needsCorrection && closeBlockers.length > 0 && (
                     <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-close-blocked">
                         <div>
                             {closeBlockers.map((blocker) => (

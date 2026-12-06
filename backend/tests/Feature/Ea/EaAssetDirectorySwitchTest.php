@@ -262,7 +262,7 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
     }
 
-    public function test_group_members_and_locked_months_are_rejected(): void
+    public function test_group_members_are_rejected_but_signature_only_months_allow_the_switch(): void
     {
         $token = $this->tokenFor();
         $group = EaAssetGroup::create([
@@ -291,13 +291,17 @@ class EaAssetDirectorySwitchTest extends EaBookkeepingTestCase
             'status' => 'signed',
         ]);
 
-        $locked = $this->withHeaders($this->bearer($token))->postJson(
+        // D-136: die harte 422-Schreibsperre entfällt. Ein Scope-Wechsel ist
+        // kein reiner Anteilswechsel, bleibt aber zulässig; ohne gespeicherte
+        // Monats-PDF gibt es auch keinen Dirty-Eintrag.
+        $switched = $this->withHeaders($this->bearer($token))->postJson(
             '/api/management/ea/assets/'.$standalone['id'].'/switch-directory',
             ['reason' => 'Die Zuordnung soll zum neuen Jahr korrigiert werden.'],
         );
-        $locked->assertUnprocessable();
-        $this->assertStringContainsString('signiert', (string) $locked->json('error'));
-        $this->assertSame(0, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
+        $switched->assertOk();
+        $this->assertSame('nutzungseinlage', (string) $switched->json('asset.scope'));
+        $this->assertSame(1, EaDocument::forCurrentBrand()->where('receipt_no', 'like', 'WECHSEL-%')->count());
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     public function test_the_reason_is_mandatory_and_must_have_ten_characters(): void

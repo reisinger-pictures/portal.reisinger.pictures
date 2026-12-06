@@ -63,6 +63,11 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $this->assertSame(2000, (int) $fresh->nutzungseinlage_beleg_cents);
         $this->assertSame($belegCreatedAt, $fresh->nutzungseinlage_beleg_created_at?->toIso8601String());
         $this->assertSame(1, EaAuditLog::where('action', 'booked_depreciation')->count());
+        $audit = EaAuditLog::where('action', 'booked_depreciation')->firstOrFail();
+        $this->assertSame(12, $audit->payload['month']);
+        $this->assertSame([['year' => 2026, 'month' => 12]], $audit->payload['affected_months']);
+        $this->assertSame(2000, (int) $audit->payload['amount_cents']);
+        $this->assertSame($belegNo, $audit->payload['receipt_no']);
 
         $second = $this->withHeaders($this->bearer($token))->postJson($this->bookUrl($asset), ['year' => 2026]);
         $second->assertOk()
@@ -145,6 +150,10 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $this->assertSame('ea_asset_group', $audit->subject_type);
         $this->assertSame($groupId, (int) $audit->subject_id);
         $this->assertSame($entryId, $audit->payload['entry_id']);
+        $this->assertSame(12, $audit->payload['month']);
+        $this->assertSame([['year' => 2026, 'month' => 12]], $audit->payload['affected_months']);
+        $this->assertSame(4000, (int) $audit->payload['amount_cents']);
+        $this->assertSame($belegNo, $audit->payload['receipt_no']);
 
         $secondBooking = $this->withHeaders($this->bearer($token))->postJson($this->bookUrl($second), ['year' => 2026]);
         $secondBooking->assertOk()
@@ -210,7 +219,7 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'AfA')->count());
     }
 
-    public function test_a_dry_run_writes_nothing_and_a_locked_december_is_skipped(): void
+    public function test_a_dry_run_writes_nothing_and_a_closed_december_no_longer_blocks_the_booking(): void
     {
         $this->travelTo('2026-08-15 12:00:00');
         $token = $this->tokenFor();
@@ -230,11 +239,16 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
             'closed_at' => now(),
         ]);
 
+        // D-136: der abgeschlossene Dezember wird nicht mehr übersprungen.
+        // Die Buchung kommt zustande und trägt die Dezember-Wirkung im Audit;
+        // ohne signierten Nachweis gibt es noch kein Dirty-Flag.
         $this->artisan('ea:book-nutzungseinlagen', ['--year' => 2025])
-            ->expectsOutputToContain('Dezember 2025 ist abgeschlossen')
+            ->expectsOutputToContain('1 gebucht')
             ->assertExitCode(0);
-        $this->assertSame(0, EaEntry::count());
-        $this->assertNull($this->planRow($asset, 2025)->ea_entry_id);
+        $this->assertSame(1, EaEntry::forCurrentBrand()->count());
+        $this->assertNotNull($this->planRow($asset, 2025)->ea_entry_id);
+        $bookingAudit = EaAuditLog::where('action', 'booked_depreciation')->firstOrFail();
+        $this->assertSame([['year' => 2025, 'month' => 12]], $bookingAudit->payload['affected_months']);
     }
 
     public function test_the_group_booking_columns_exist_and_accept_model_writes(): void
@@ -268,6 +282,35 @@ class EaNutzungseinlageDepreciationBookingTest extends EaBookkeepingTestCase
         $this->assertSame($entry->id, (int) $row->fresh()->ea_entry_id);
         $this->assertSame($entry->id, (int) $row->fresh()->entry->id);
         $this->assertNotNull($row->fresh()->booked_at);
+    }
+
+    public function test_group_audit_carries_old_and_new_share_months_delta_and_receipt(): void
+    {
+        $token = $this->tokenFor();
+        $groupId = $this->createGroup($token, 'Anteile-Gruppe', 25);
+        $asset = $this->createAsset($token, 'Anteile-Gut', 10, 100000);
+        $this->assign($token, $groupId, $asset);
+
+        $this->withHeaders($this->bearer($token))->putJson('/api/management/ea/asset-groups/'.$groupId, [
+            'name' => 'Anteile-Gruppe (geändert)', 'business_share' => 75,
+        ])->assertOk();
+
+        $audit = EaAuditLog::where('action', 'group_updated')
+            ->where('subject_id', $groupId)->firstOrFail();
+        $payload = $audit->payload;
+        $this->assertSame(25, $payload['previous_business_share']);
+        $this->assertSame(75, $payload['business_share']);
+        $this->assertSame(75, $payload['new_business_share']);
+        $this->assertSame(50000, (int) $payload['amount_delta_cents']);
+        $this->assertSame('GR-'.$groupId, $payload['receipt_no']);
+        $this->assertSame((int) now()->format('Y'), $payload['change_year']);
+        $this->assertSame((int) now()->format('n'), $payload['change_month']);
+        $this->assertStringContainsString('Betriebsanteil von 25 % auf 75 %', (string) $payload['description']);
+
+        $year = (int) now()->format('Y');
+        $this->assertContains(['year' => $year, 'month' => 12], $payload['affected_months']);
+        $this->assertContains(['year' => $year + 1, 'month' => 1], $payload['affected_months']);
+        $this->assertContains(['year' => $year, 'month' => (int) now()->format('n')], $payload['affected_months']);
     }
 
     private function createAsset(

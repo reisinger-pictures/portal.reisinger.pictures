@@ -9,7 +9,6 @@ use App\Ea\Reference\ReferenceTables;
 use App\Ea\Support\Share;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
-use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +32,10 @@ class EaInvoiceCorrectionService
     private const BUSINESS_SHARE = 100;
 
     private const DESCRIPTION_PREFIX = 'Rechnungskorrektur: ';
+
+    public function __construct(
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
+    ) {}
 
     public function correct(
         string $invoiceNumber,
@@ -119,16 +122,9 @@ class EaInvoiceCorrectionService
                 throw new InvalidArgumentException('Bitte einen Grund für die Rechnungskorrektur angeben.');
             }
 
-            // D-58: ein abgeschlossener Monat bleibt unveränderlich, auch für
-            // eine nachträgliche Korrektur mit Datum im abgeschlossenen Monat.
-            $closed = EaMonthlyReport::forCurrentBrand()
-                ->where('year', $year)
-                ->where('month', $month)
-                ->where('status', 'closed')
-                ->exists();
-            if ($closed) {
-                throw new InvalidArgumentException('Der Monat ist abgeschlossen und kann nicht korrigiert werden.');
-            }
+            // D-136: eine nachträgliche Korrektur ist erlaubt; der betroffene
+            // Monat wird danach automatisch dirty (siehe unten). Der Replay
+            // Early-Return oben bleibt ohne jeden Schreibzugriff.
 
             $entry = EaEntry::create([
                 'brand' => BrandRegistry::currentId(),
@@ -163,6 +159,15 @@ class EaInvoiceCorrectionService
                     'business_share' => self::BUSINESS_SHARE,
                 ],
             ]);
+
+            $this->dirty->markDirty(
+                $year,
+                $month,
+                'invoice_correction_created',
+                'ea_entry',
+                (int) $entry->id,
+                [['year' => $year, 'month' => $month]],
+            );
 
             return $entry;
         });

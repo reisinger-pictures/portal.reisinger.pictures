@@ -18,6 +18,7 @@ use App\Services\Ea\EaDocumentPositionService;
 use App\Services\Ea\EaMonthCloseResult;
 use App\Services\Ea\EaMonthCloseService;
 use App\Services\Ea\EaMonthCompletenessService;
+use App\Services\Ea\EaMonthDirtyService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaMonthlyReportService;
 use App\Services\Ea\EaPdfFingerprintService;
@@ -27,10 +28,12 @@ use App\Services\Ea\EaPdfTextService;
 use App\Services\Ea\EaYearStatementService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -100,6 +103,7 @@ class EaDocumentController extends Controller
         private readonly EaMonthCloseService $monthClose,
         private readonly EaCorrectionAuditService $correctionAudit = new EaCorrectionAuditService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -428,13 +432,16 @@ class EaDocumentController extends Controller
                 ], 422);
             }
 
-            $changes = $this->correctionAudit->changesAfterSignature($year, (int) $month, $report->signed_at);
+            // D-136: die Grenze ist der letzte wirksame Nachweis, nicht
+            // zwingend die erste signierte Monats-PDF.
+            $proofAt = $this->dirty->resolveEffectiveProofAt($year, (int) $month) ?? $report->signed_at;
+            $changes = $this->correctionAudit->changesAfterSignature($year, (int) $month, $proofAt);
 
             if ($changes === []) {
                 return response()->json([
                     'message' => sprintf(
                         'Seit der Signatur des Monatsberichts am %s gibt es keine Änderungen an Buchungen des Monats %02d/%d. Es wird kein Berichtigungs-PDF erzeugt.',
-                        $report->signed_at->format('d.m.Y H:i'),
+                        $proofAt->format('d.m.Y H:i'),
                         (int) $month,
                         $year,
                     ),
@@ -500,12 +507,55 @@ class EaDocumentController extends Controller
         // Monat bleibt nach D-124 signierbar (Berichtigung) und verändert seinen
         // Abschlusszeitpunkt nicht.
         $period = $this->monthLock->monthlyReportPeriod($document);
+        // D-136: die gesonderte signierte Berichtigung ist der neue Nachweis
+        // eines dirty gewordenen Monats und schließt ihn beim Upload.
+        $berichtigung = $this->berichtigungPeriod($document);
+        $target = $period ?? $berichtigung;
 
-        if ($period !== null && ! $this->monthLock->isClosed($period['year'], $period['month'])) {
-            $blocked = $this->monthClose->blockingClose($period['year'], $period['month']);
+        if ($target !== null && ! $this->monthLock->isClosed($target['year'], $target['month'])) {
+            $blocked = $this->monthClose->blockingClose($target['year'], $target['month']);
 
             if ($blocked !== null) {
                 return $this->blockedCloseRejection($blocked);
+            }
+        }
+
+        // D-136: die unsignierte Berichtigung listet die Änderungen bis zu
+        // ihrer Erzeugung. Kam danach eine weitere steuerlich relevante
+        // Änderung hinzu, wäre die signierte Fassung unvollständig. Als Grenze
+        // dient die ID der `correction_created`-Audit der Berichtigung — ein
+        // Zeitvergleich wäre bei Sekundenpräzision nicht trennscharf. Die
+        // Grenze ist zwingend: ohne sie ist die Vollständigkeit nicht bewiesen.
+        if ($berichtigung !== null) {
+            $audit = EaAuditLog::forCurrentBrand()
+                ->where('subject_type', 'ea_document')
+                ->where('subject_id', $document->id)
+                ->where('action', 'correction_created')
+                ->orderByDesc('id')
+                ->first();
+
+            $laterChanges = $audit === null
+                ? null
+                : array_values(array_filter(
+                    $this->correctionAudit->changesAfterSignature(
+                        $berichtigung['year'],
+                        $berichtigung['month'],
+                        $document->created_at,
+                        (int) $audit->id,
+                    ),
+                    static fn (array $change): bool => ($change['action'] ?? '') !== 'correction_created',
+                ));
+
+            if ($audit === null || $laterChanges !== []) {
+                return $this->rejection(
+                    sprintf(
+                        'Die Berichtigung für %02d/%d enthält nicht alle Änderungen: seit ihrer Erzeugung wurde der Monat erneut geändert.',
+                        $berichtigung['month'],
+                        $berichtigung['year'],
+                    ),
+                    'Erzeugen Sie eine neue Berichtigung und signieren Sie deren aktuelle Fassung.',
+                    'stale_content',
+                );
             }
         }
 
@@ -592,26 +642,67 @@ class EaDocumentController extends Controller
         }
 
         // Die Ursprungszeile (Bytes, Pfad, Prüfsumme) bleibt unverändert.
-        $document->update([
-            'signed_storage_path' => $signedPath,
-            'signed_sha256' => $signedSha256,
-            'signed_mime_type' => 'application/pdf',
-            'signed_size_bytes' => strlen($uploadedBytes),
-            'signed_at' => now(),
-            'status' => 'signed',
-        ]);
+        // D-136: bei einer Berichtigung gehören signierte Bytes, Audit und
+        // Abschluss in eine Transaktion — kein Nachweis ohne `closed`.
+        $signedAt = now();
+        $closeResult = null;
 
-        $this->audit('signed_uploaded', $document);
+        try {
+            DB::transaction(function () use (
+                $document,
+                $signedPath,
+                $signedSha256,
+                $uploadedBytes,
+                $signedAt,
+                $berichtigung,
+                &$closeResult,
+            ): void {
+                $document->update([
+                    'signed_storage_path' => $signedPath,
+                    'signed_sha256' => $signedSha256,
+                    'signed_mime_type' => 'application/pdf',
+                    'signed_size_bytes' => strlen($uploadedBytes),
+                    'signed_at' => $signedAt,
+                    'status' => 'signed',
+                ]);
 
-        $payload = ['document' => $this->serialize($document, [])];
+                $this->audit('signed_uploaded', $document);
+
+                if ($berichtigung !== null) {
+                    $closeResult = $this->monthClose->close(
+                        $berichtigung['year'],
+                        $berichtigung['month'],
+                        null,
+                        $signedAt,
+                        'berichtigung',
+                    );
+
+                    if (! $closeResult->closed) {
+                        throw new InvalidArgumentException(
+                            $closeResult->message ?? 'Der Monat konnte nicht abgeschlossen werden.',
+                        );
+                    }
+                }
+            });
+        } catch (Throwable $exception) {
+            if (Storage::disk('local')->exists($signedPath)) {
+                Storage::disk('local')->delete($signedPath);
+            }
+
+            throw $exception;
+        }
+
+        $payload = ['document' => $this->serialize($document->fresh(), [])];
 
         // Issue #320: auch der klassische Pfad kann die signierte
         // Monatsbericht-PDF eines Monats sein (alter Name eingeschlossen).
         // Nur dann wird der Monat geschlossen; alle anderen Belege bleiben
-        // unberührt und behalten ihre bisherige Antwort. Die Periode stammt
-        // aus der D-135-Vorprüfung oben und bleibt für den Abschlusspfad unverändert.
-        if ($period !== null) {
-            $payload = $this->withMonthClose($payload, $period['year'], $period['month']);
+        // unberührt und behalten ihre bisherige Antwort.
+        if ($berichtigung !== null && $closeResult !== null) {
+            $payload['closed'] = true;
+            $payload['report'] = $closeResult->reportPayload();
+        } elseif ($period !== null) {
+            $payload = $this->withMonthClose($payload, $period['year'], $period['month'], $signedAt);
         }
 
         return response()->json($payload);
@@ -656,9 +747,28 @@ class EaDocumentController extends Controller
         $year = (int) $data['year'];
         $month = (int) $data['month'];
 
-        // D-124: die signierte Fassung ist unveränderlich, unabhängig davon,
-        // ob sie über den alten Dokumentpfad oder diesen Endpunkt entstand.
-        if ($this->monthLock->signedMonthlyPdf($year, $month) !== null) {
+        // D-136: ein dirty gewordener Monat braucht die signierte
+        // Berichtigung als neuen Nachweis. Die alte Monats-PDF bleibt zwar
+        // gespeichert und herunterladbar, darf den Monat aber nicht erneut
+        // schließen. Die Prüfung läuft vor jedem Schreibzugriff.
+        if ($this->dirty->isDirty($year, $month)) {
+            return $this->rejection(
+                sprintf(
+                    'Für %02d/%d liegen Änderungen nach der Signatur vor. Bitte die Berichtigung signieren und hochladen, statt die Monats-PDF erneut zu signieren.',
+                    $month,
+                    $year,
+                ),
+                'Erzeugen Sie die Berichtigung mit allen Änderungen seit dem letzten Nachweis und laden Sie die signierte Fassung hoch.',
+                'correction_required',
+                409,
+            );
+        }
+
+        // Die alte signierte PDF bleibt als Nachweis gespeichert und
+        // herunterladbar. Ein sauber geschlossener Monat ist unveränderlich.
+        if ($this->monthLock->hasSignedMonthPdf($year, $month)
+            && $this->monthLock->isClosed($year, $month)
+            && ! $this->dirty->isDirty($year, $month)) {
             return $this->rejection(
                 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.',
                 'Eine weitere Signatur entsteht ausschließlich über eine Berichtigung mit eigener PDF.',
@@ -730,12 +840,13 @@ class EaDocumentController extends Controller
         // dient als Ursprung und als signierte Fassung. `downloadSigned()`
         // entschlüsselt mit Brand und Dokument-ID und liefert genau diese
         // Bytes aus — der Kontext bleibt der gleiche wie beim Schreiben.
+        $signedAt = now();
         $document->update([
             'signed_storage_path' => $document->storage_path,
             'signed_sha256' => $signedSha256,
             'signed_mime_type' => 'application/pdf',
             'signed_size_bytes' => strlen($uploadedBytes),
-            'signed_at' => now(),
+            'signed_at' => $signedAt,
         ]);
 
         $this->audit('signed_uploaded', $document);
@@ -745,9 +856,10 @@ class EaDocumentController extends Controller
         // bleibt nur der Erfolgsfall. Der defensive blockierte Pfad in
         // `withMonthClose()` fängt Änderungen zwischen Vorprüfung und Abschluss.
         return response()->json($this->withMonthClose(
-            ['document' => $this->serialize($document, [])],
+            ['document' => $this->serialize($document->fresh(), [])],
             $year,
             $month,
+            $signedAt,
         ));
     }
 
@@ -862,30 +974,10 @@ class EaDocumentController extends Controller
             );
         }
 
-        $blockingEntry = $this->protectedMonthEvidence($document);
-
-        if ($blockingEntry !== null) {
-            if ($blockingEntry['reason'] === 'signed') {
-                return $this->rejection(
-                    sprintf(
-                        'Der Beleg ist Nachweis für eine Buchung im signierten Monat %02d/%d.',
-                        $blockingEntry['month'],
-                        $blockingEntry['year'],
-                    ),
-                    'Ein signierter Monat bleibt als Nachweis erhalten; sein Beleg kann nicht gelöscht werden.',
-                );
-            }
-
-            return $this->rejection(
-                sprintf(
-                    'Der Beleg ist Nachweis für eine Buchung im abgeschlossenen Monat %02d/%d.',
-                    $blockingEntry['month'],
-                    $blockingEntry['year'],
-                ),
-                'Ein abgeschlossener Monat bleibt unverändert; seine Belege bleiben als Nachweis erhalten. Der Beleg kann nicht gelöscht werden.',
-            );
-        }
-
+        // D-136: ein Löschen ist eine steuerlich relevante Änderung. Sie wird
+        // zugelassen; der zentrale Guard markiert den Buchungsmonat danach
+        // automatisch dirty. Nur die signierte Fassung selbst bleibt wegen des
+        // Nachweises unantastbar (Prüfung oben).
         $path = $document->storage_path;
         $document->delete();
 
@@ -921,6 +1013,13 @@ class EaDocumentController extends Controller
             'berichtigung' => $this->pdf->berichtigung([
                 'year' => $year,
                 'month' => (int) $month,
+                // D-136: nach einer signierten Berichtigung ist deren
+                // `signed_at` der neue wirksame Nachweis und steht im PDF.
+                'proof_at' => ($month === null
+                    ? null
+                    : $this->dirty->resolveEffectiveProofAt($year, $month))?->format('d.m.Y H:i')
+                    ?? $report?->signed_at?->format('d.m.Y H:i')
+                    ?? '',
                 'signed_at' => $report?->signed_at?->format('d.m.Y H:i') ?? '',
                 'changes' => $changes,
             ]),
@@ -1009,6 +1108,29 @@ class EaDocumentController extends Controller
         ], $status);
     }
 
+    /**
+     * D-136: die gesonderte Berichtigung (`Berichtigung-<Jahr>-<MM>.pdf`) ist
+     * der Nachweis für einen zuvor dirty gewordenen Monat — im Gegensatz zu
+     * den Monatsbericht-Namen, die {@see EaMonthLockService} erkennt.
+     *
+     * @return array{year: int, month: int}|null
+     */
+    private function berichtigungPeriod(EaDocument $document): ?array
+    {
+        $name = (string) $document->original_name;
+
+        if (preg_match('/^Berichtigung-(\d{4})-(\d{2})\.pdf\z/D', $name, $matches) !== 1) {
+            return null;
+        }
+
+        $month = (int) $matches[2];
+        if ($month < 1 || $month > 12) {
+            return null;
+        }
+
+        return ['year' => (int) $matches[1], 'month' => $month];
+    }
+
     /** D-135: die Vorprüfung blockiert vor jedem Schreibzugriff. */
     private function blockedCloseRejection(EaMonthCloseResult $blocked): JsonResponse
     {
@@ -1041,12 +1163,14 @@ class EaDocumentController extends Controller
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function withMonthClose(array $payload, int $year, int $month): array
+    private function withMonthClose(array $payload, int $year, int $month, ?CarbonInterface $proofAt = null): array
     {
-        // Ein bereits geschlossener Monat bleibt geschlossen — auch wenn
+        // Ein sauber geschlossener Monat bleibt geschlossen — auch wenn
         // nachträglich Prüfungen offen sind (D-118 guard order im manuellen
-        // Endpunkt). Die Upload-Antwort darf ihn nicht als offen melden.
-        if ($this->monthLock->isClosed($year, $month)) {
+        // Endpunkt). D-136: ein dirty gewordener Monat darf hier nicht als
+        // geschlossen gemeldet werden, selbst wenn der Status noch `closed`
+        // steht; der Abschluss braucht den neuen Nachweis.
+        if ($this->monthLock->isClosed($year, $month) && ! $this->dirty->isDirty($year, $month)) {
             $report = EaMonthlyReport::forCurrentBrand()
                 ->where('year', $year)
                 ->where('month', $month)
@@ -1058,7 +1182,7 @@ class EaDocumentController extends Controller
             return $payload;
         }
 
-        $result = $this->monthClose->close($year, $month);
+        $result = $this->monthClose->close($year, $month, null, $proofAt);
         $payload['closed'] = $result->closed;
         $payload['report'] = $result->reportPayload();
 
@@ -1157,39 +1281,6 @@ class EaDocumentController extends Controller
         }
 
         return $linked;
-    }
-
-    /**
-     * Eine Buchung, für die dieser Beleg der Nachweis in einem geschützten
-     * Monat ist: gleiche Belegnummer, gleiches Jahr und gleicher Monat wie der
-     * Beleg. Geschützt ist ein abgeschlossener **oder** signierter Monat; in
-     * beiden Fällen bleibt der Beleg als Nachweis erhalten. Ein Beleg ohne
-     * Monat oder für einen offenen, unsignierten Monat blockiert das Löschen
-     * nicht. Der abgeschlossene Monat hat Vorrang, damit die Meldung stabil
-     * bleibt, wenn beide Zustände gleichzeitig vorliegen.
-     *
-     * @return array{id: int, year: int, month: int, own_receipt_no: string|null, reason: 'closed'|'signed'}|null
-     */
-    private function protectedMonthEvidence(EaDocument $document): ?array
-    {
-        if ($document->receipt_no === null || $document->month === null) {
-            return null;
-        }
-
-        $linked = $this->linkedEntriesByReceipt([$document->receipt_no])[trim($document->receipt_no)] ?? [];
-
-        foreach ($linked as $entry) {
-            if ($entry['year'] !== (int) $document->year || $entry['month'] !== (int) $document->month) {
-                continue;
-            }
-
-            $reason = $this->monthLock->lockReason($entry['year'], $entry['month']);
-            if ($reason !== null) {
-                return [...$entry, 'reason' => $reason];
-            }
-        }
-
-        return null;
     }
 
     /**

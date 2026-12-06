@@ -26,7 +26,7 @@
         </include>
     </source>
     <php>
-        <ini name="memory_limit" value="256M"/>
+        <ini name="memory_limit" value="1024M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_KEY" value="base64:dGVzdC1vbmx5LXBocHVuaXQta2V5LTMyLWJ5dGUhISE=" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

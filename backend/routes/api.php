@@ -382,7 +382,6 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/years', [EaYearsController::class, 'index'])->name('api.management.ea.years');
     Route::get('/management/ea/month', [EaMonthController::class, 'show'])->name('api.management.ea.month.show');
     Route::post('/management/ea/month/close', [EaMonthController::class, 'close'])->name('api.management.ea.month.close');
-    Route::post('/management/ea/month/reopen', [EaMonthController::class, 'reopen'])->name('api.management.ea.month.reopen');
     Route::post('/management/ea/months', [EaMonthController::class, 'store'])->name('api.management.ea.months.store');
     Route::post('/management/ea/months/year', [EaMonthController::class, 'createYear'])->name('api.management.ea.months.year');
     Route::post('/management/ea/month/create', [EaMonthController::class, 'store'])->name('api.management.ea.month.store');

@@ -52,16 +52,21 @@ final class EaAssetGroupService
     public function sync(EaAssetGroup $group, ?int $horizon = null): void
     {
         $members = $group->assets()->get()->all();
+        // D-136: gebuchte Gruppenjahre und ihre Buchungen sind Nachweis und
+        // bleiben byte-identisch. Neu geplant werden nur offene Jahre.
+        $preserveBooked = $this->hasBookedYear($group);
 
         // Eine geleerte Gruppe ist keine Abrechnungseinheit mehr: sonst
         // verbliebe nach einem Gruppenwechsel eine 0-Cent-Entnahme der alten
         // Gruppe (Regressionsfall Portal #59).
         if ($members === []) {
-            EaEntry::forCurrentBrand()
-                ->where('receipt_no', self::RECEIPT_PREFIX.$group->id)
-                ->where('kind_type', 'Entnahme')
-                ->delete();
-            $group->years()->delete();
+            if (! $preserveBooked) {
+                EaEntry::forCurrentBrand()
+                    ->where('receipt_no', self::RECEIPT_PREFIX.$group->id)
+                    ->where('kind_type', 'Entnahme')
+                    ->delete();
+            }
+            $this->deleteUnbookedYears($group);
 
             return;
         }
@@ -70,8 +75,19 @@ final class EaAssetGroupService
         $businessPercent = (int) $group->business_share;
         $privatePercent = 100 - $businessPercent;
 
-        $this->syncEntnahme($group, $totalCost, $businessPercent, $privatePercent);
+        $this->syncEntnahme($group, $totalCost, $businessPercent, $privatePercent, $preserveBooked);
         $this->syncNutzungseinlageBelege($group, $members, $businessPercent, $horizon);
+    }
+
+    /** Gebuchte Jahre bleiben als Nachweis stehen; nur offene Zeilen weichen. */
+    private function deleteUnbookedYears(EaAssetGroup $group): void
+    {
+        $group->years()
+            ->whereNull('ea_entry_id')
+            ->where(static function ($query): void {
+                $query->whereNull('status')->orWhere('status', '!=', 'booked');
+            })
+            ->delete();
     }
 
     /**
@@ -89,9 +105,11 @@ final class EaAssetGroupService
     }
 
     /**
-     * D-89 (fail closed): eine Änderung des Gruppenanteils oder der
-     * Mitgliedschaft ist unzulässig, sobald ein aktuelles Mitglied ein
-     * gebuchtes Jahr hat. `assertAssignable` schützt nur die Zuordnung
+     * D-89/D-136 (fail closed): eine Änderung der Mitgliedschaft oder des
+     * Namens ist unzulässig, sobald ein aktuelles Mitglied ein gebuchtes Jahr
+     * hat. Eine reine Anteilsänderung ist dagegen erlaubt; sie schreibt keine
+     * gebuchten Zeilen um, sondern wird nur auditiert und macht die Monate
+     * ihrer Buchungswirkung dirty. `assertAssignable` schützt nur die Zuordnung
      * einzelner Güter; dieser Guard schützt die Gruppe selbst.
      */
     public function hasBookedYear(EaAssetGroup $group): bool
@@ -114,6 +132,73 @@ final class EaAssetGroupService
         if ($this->hasBookedYear($group)) {
             throw new \InvalidArgumentException(self::BOOKED_GROUP_MESSAGE);
         }
+    }
+
+    /**
+     * D-136: die Monate der Buchungswirkung einer Anteilsänderung. Nutzungseinlage
+     * wirkt im Dezember des Buchungsjahrs, Betriebsgut im AV im Januar des
+     * Folgejahrs; ein unterjähriger Wechsel trifft zusätzlich den laufenden
+     * Monat. Ein Wechsel zwischen beiden Welten erzeugt beide Folgen.
+     *
+     * Diese Zuordnung ist die einzige Quelle für den Audit-Payload und für die
+     * Dirty-Markierung des zentralen Monats-Guards.
+     *
+     * @return list<array{year: int, month: int}>
+     */
+    public function affectedMonths(EaAssetGroup $group, ?int $oldShare, int $newShare): array
+    {
+        $months = [];
+        $add = static function (int $year, int $month) use (&$months): void {
+            foreach ($months as $existing) {
+                if ($existing['year'] === $year && $existing['month'] === $month) {
+                    return;
+                }
+            }
+            $months[] = ['year' => $year, 'month' => $month];
+        };
+
+        $group->loadMissing('years', 'assets');
+        $bookedYears = [];
+        foreach ($group->years as $row) {
+            if ($row->ea_entry_id !== null || $row->status === 'booked') {
+                $bookedYears[] = (int) $row->year;
+            }
+        }
+        foreach ($group->assets as $asset) {
+            foreach ($asset->years as $row) {
+                if ($row->ea_entry_id !== null || $row->status === 'booked') {
+                    $bookedYears[] = (int) $row->year;
+                }
+            }
+        }
+        $bookedYears = array_values(array_unique($bookedYears));
+
+        $nowYear = (int) now()->format('Y');
+        $nowMonth = (int) now()->format('n');
+        $shares = array_unique(array_filter(
+            [$oldShare, $newShare],
+            static fn (?int $share): bool => $share !== null,
+        ));
+
+        // Der laufende Monat ist immer dabei: Anteile können unterjährig
+        // wechseln und werden dem jeweiligen Buchungsmonat zugeordnet.
+        $add($nowYear, $nowMonth);
+
+        foreach ($shares as $share) {
+            if ((int) $share <= 50) {
+                foreach ($bookedYears as $year) {
+                    $add($year, 12);
+                }
+                $add($nowYear, 12);
+            } else {
+                foreach ($bookedYears as $year) {
+                    $add($year + 1, 1);
+                }
+                $add($nowYear + 1, 1);
+            }
+        }
+
+        return $months;
     }
 
     public function detach(EaAsset $asset): void
@@ -173,8 +258,13 @@ final class EaAssetGroupService
         }
     }
 
-    private function syncEntnahme(EaAssetGroup $group, int $totalCost, int $businessPercent, int $privatePercent): void
-    {
+    private function syncEntnahme(
+        EaAssetGroup $group,
+        int $totalCost,
+        int $businessPercent,
+        int $privatePercent,
+        bool $preserveBooked,
+    ): void {
         $receiptNo = self::RECEIPT_PREFIX.$group->id;
         $query = EaEntry::forCurrentBrand()
             ->where('receipt_no', $receiptNo)
@@ -183,7 +273,9 @@ final class EaAssetGroupService
         // Nur betriebliche Gruppen buchen die EUE-055-Entnahme. Private
         // Gruppen (≤ 50 % betrieblich, D-130) dokumentieren mit dem Beleg der Nutzungseinlage.
         if ($businessPercent <= 50 || $privatePercent <= 0) {
-            $query->delete();
+            if (! $preserveBooked) {
+                $query->delete();
+            }
 
             return;
         }
@@ -192,7 +284,11 @@ final class EaAssetGroupService
         $existing = $query->first();
 
         if ($existing !== null) {
-            $existing->update(['amount_cents' => $cents, 'business_amount_cents' => $cents]);
+            // D-136: eine bereits gebuchte Entnahme ist Nachweis; ihr Betrag
+            // wird nicht nachträglich auf den neuen Anteil umgerechnet.
+            if (! $preserveBooked) {
+                $existing->update(['amount_cents' => $cents, 'business_amount_cents' => $cents]);
+            }
 
             return;
         }
@@ -239,7 +335,9 @@ final class EaAssetGroupService
         // (z. B. wenn das einzige Mitglied zu Grund und Boden wird). D-130:
         // 50 % ist eine Nutzungseinlage; erst > 50 % ist die Gruppe betrieblich.
         if ($businessPercent > 50 || $depreciable === []) {
-            $group->years()->delete();
+            // D-136: gebuchte Gruppenjahre samt Buchungsverknüpfung bleiben
+            // byte-identisch; nur offene Zeilen weichen dem neuen Scope.
+            $this->deleteUnbookedYears($group);
 
             return;
         }
@@ -350,7 +448,14 @@ final class EaAssetGroupService
 
         // Nur echte Scope-Wechsel und Gruppen ohne abschreibbares Mitglied
         // entfernen Zeilen (siehe Guard oben); die Obergrenze tut es nicht.
-        $group->years()->whereNotIn('id', $keptIds)->delete();
+        // Gebuchte Zeilen sind immer dabei und bleiben unangetastet.
+        $group->years()
+            ->whereNotIn('id', $keptIds)
+            ->whereNull('ea_entry_id')
+            ->where(static function ($query): void {
+                $query->whereNull('status')->orWhere('status', '!=', 'booked');
+            })
+            ->delete();
     }
 
     /**

@@ -270,24 +270,31 @@ class EaManualInvoiceIntakeApiTest extends EaBookkeepingTestCase
         ]);
     }
 
-    public function test_a_closed_month_rejects_the_takeover_before_storing_a_document(): void
+    /** D-136: die Übernahme bleibt möglich und markiert den Monat dirty. */
+    public function test_a_closed_month_accepts_the_takeover_and_marks_it_dirty(): void
     {
         $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 4);
         EaMonthlyReport::create([
             'brand' => BrandRegistry::currentId(), 'year' => 2026, 'month' => 4,
             'status' => 'closed', 'closed_at' => now(),
         ]);
 
         $this->postFile(self::TAKEOVER, $token, $this->markedInvoice('R-2026-207', '2026-04-14', 14900))
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Monat 04/2026 ist abgeschlossen und kann keine neue Rechnungsbuchung aufnehmen.');
+            ->assertOk()
+            ->assertJsonPath('status', 'booked');
 
-        $this->assertDatabaseCount('ea_documents', 0);
-        $this->assertDatabaseCount('ea_entries', 0);
-        $this->assertSame([], Storage::disk('local')->allFiles());
+        // Ein Dokument ist die Nachweis-PDF, eines die übernommene Rechnung.
+        $this->assertDatabaseCount('ea_documents', 2);
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame('open', (string) EaMonthlyReport::forCurrentBrand()
+            ->where('year', 2026)->where('month', 4)->firstOrFail()->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 4], $dirtied->payload['affected_months']);
     }
 
-    public function test_a_signed_month_rejects_the_takeover_before_storing_a_document(): void
+    /** D-136: eine Signaturerfassung ohne Nachweis-PDF sperrt nicht und markiert nicht dirty. */
+    public function test_a_signature_only_month_allows_the_takeover_without_dirtying(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
@@ -300,21 +307,23 @@ class EaManualInvoiceIntakeApiTest extends EaBookkeepingTestCase
         ]);
 
         $this->postFile(self::TAKEOVER, $token, $this->markedInvoice('R-2026-208', '2026-04-14', 14900))
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Monat 04/2026 ist signiert und kann keine neue Rechnungsbuchung aufnehmen.');
+            ->assertOk()
+            ->assertJsonPath('status', 'booked');
 
-        $this->assertDatabaseCount('ea_documents', 0);
-        $this->assertDatabaseCount('ea_entries', 0);
-        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertDatabaseCount('ea_documents', 1);
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
-    public function test_a_replay_into_a_newly_closed_month_is_rejected_without_a_second_document(): void
+    /** D-136: ein Replay ist weiterhin ein No-Op ohne Neubuchung — auch im geschlossenen Monat. */
+    public function test_a_replay_into_a_newly_closed_month_stays_a_no_op(): void
     {
         $token = $this->tokenFor();
         $bytes = $this->markedInvoice('R-2026-209', '2026-04-14', 14900);
+        $this->signedMonthlyPdf(2026, 4);
 
         $this->postFile(self::TAKEOVER, $token, $bytes)->assertOk()->assertJsonPath('status', 'booked');
-        $document = EaDocument::forCurrentBrand()->firstOrFail();
+        $document = EaDocument::forCurrentBrand()->where('receipt_no', 'R-2026-209')->firstOrFail();
 
         EaMonthlyReport::create([
             'brand' => BrandRegistry::currentId(), 'year' => 2026, 'month' => 4,
@@ -322,12 +331,14 @@ class EaManualInvoiceIntakeApiTest extends EaBookkeepingTestCase
         ]);
 
         $this->postFile(self::TAKEOVER, $token, $bytes)
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Monat 04/2026 ist abgeschlossen und kann keine neue Rechnungsbuchung aufnehmen.');
+            ->assertOk()
+            ->assertJsonPath('status', 'replay');
 
         $this->assertDatabaseCount('ea_entries', 1);
-        $this->assertDatabaseCount('ea_documents', 1);
-        $this->assertDatabaseHas('ea_documents', ['id' => $document->id]);
+        // Nachweis-PDF und Rechnungsbeleg bleiben unverändert erhalten.
+        $this->assertDatabaseCount('ea_documents', 2);
+        $this->assertDatabaseHas('ea_documents', ['id' => $document->id, 'receipt_no' => 'R-2026-209']);
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     /** Symfony 8 setzt bei Test-Uploads keinen Multipart-Content-Type mehr. */

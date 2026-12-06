@@ -44,9 +44,21 @@ class EaAssetNutzungseinlageBelegTest extends EaBookkeepingTestCase
         $this->assertSame(1, EaAssetYear::forCurrentBrand()->whereNotNull('ea_entry_id')->count());
         $this->assertSame(1, EaAssetYear::forCurrentBrand()->where('status', 'booked')->count());
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'nutzungseinlage_beleg_created', 'subject_id' => $asset->id]);
+        $belegAudit = EaAuditLog::where('action', 'nutzungseinlage_beleg_created')
+            ->where('subject_id', $asset->id)->firstOrFail();
+        $this->assertSame(2026, $belegAudit->payload['year']);
+        $this->assertSame(12, $belegAudit->payload['month']);
+        $this->assertSame([['year' => 2026, 'month' => 12]], $belegAudit->payload['affected_months']);
+        $this->assertSame($belegCents, (int) $belegAudit->payload['amount_cents']);
+        $this->assertSame('NE-2026-001', $belegAudit->payload['receipt_no']);
+
         $bookingAudit = EaAuditLog::where('action', 'booked_depreciation')
             ->where('subject_id', $asset->id)->firstOrFail();
         $this->assertSame(2026, $bookingAudit->payload['year']);
+        $this->assertSame(12, $bookingAudit->payload['month']);
+        $this->assertSame([['year' => 2026, 'month' => 12]], $bookingAudit->payload['affected_months']);
+        $this->assertSame($belegCents, (int) $bookingAudit->payload['amount_cents']);
+        $this->assertSame('NE-2026-001', $bookingAudit->payload['receipt_no']);
         $this->assertSame($entryId, $bookingAudit->payload['entry_id']);
         $this->assertSame('NE-2026-001', $bookingAudit->payload['nutzungseinlage_beleg_no']);
 

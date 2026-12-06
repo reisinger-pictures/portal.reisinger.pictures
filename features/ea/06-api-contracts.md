@@ -685,9 +685,17 @@ Endpunkts. Siehe
   Die Felder der 422-Antworten stehen in der Beschreibung der Monatsansicht
   (`blocked: "signed_pdf"` bzw. `blocked: "checks"`, `failed_checks`,
   `signature.signed_pdf`, `close: {allowed, blockers}`).
-  `POST /ea/month/reopen` öffnet den Monat mit `month_reopened`-Audit wieder
-  ([D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)).
-  Beide Endpunkte liegen außerhalb des Schreib-Guards.
+  Ein explizites `POST /ea/month/reopen` gibt es nicht mehr; eine steuerlich
+  relevante Änderung macht den Monat automatisch dirty und auditiert
+  `month_dirtied` mit Ursache und betroffenen (Jahr, Monat)-Paaren
+  ([D-136](../owner-decisions.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis)).
+  Der Schreib-Guard löst die Monate weiterhin zentral auf, lehnt aber nicht
+  mehr ab, sondern markiert nach erfolgreichem Schreibvorgang. `GET /ea/month`
+  liefert zusätzlich `report.dirty` und `signature.required`
+  (`initial` ohne gespeicherte signierte Fassung, `correction` bei dirty Monat
+  mit historischer Fassung). Ein veralteter Nachweis blockiert den Abschluss;
+  der Upload der signierten Berichtigung schließt den Monat atomar und setzt
+  eine neue Nachweisgrenze.
 - `GET /ea/pdf/month?year=&month=` — Monatsbericht als PDF, ausgeliefert als
   `attachment`. `#91`: dieselbe
   jahr-/monatsbezogene Beleg-Vollständigkeitsprüfung wie bei der Signatur;

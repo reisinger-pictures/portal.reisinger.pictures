@@ -6,7 +6,7 @@ namespace Tests\Feature\Ea;
 
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
-use App\Models\EaAssetYear;
+use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaSignature;
 use App\Support\BrandRegistry;
@@ -172,13 +172,13 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Portal #91: eine signierte Monatsangabe ist Nachweis. Die automatische
-     * Entnahme darf weder ersetzt noch mit dem Stamm gelöscht werden.
+     * D-136: eine reine Signaturerfassung ohne gespeicherte Monats-PDF ist kein
+     * Nachweis. Der Stamm bleibt änderbar; die unveränderliche Belegnummer
+     * hält die automatische Entnahme, und es gibt keine Dirty-Markierung.
      */
-    public function test_a_signed_month_blocks_changing_or_deleting_the_automatic_entnahme(): void
+    public function test_a_signature_only_month_allows_master_changes_and_deleting_the_automatic_entnahme(): void
     {
         $asset = $this->createAsset('Signiertes Gut', 70, '2026-05-04', 'LIFE-SIGN-1');
-        $entry = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail();
 
         EaSignature::create([
             'brand' => BrandRegistry::currentId(),
@@ -188,7 +188,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
             'status' => 'signed',
         ]);
 
-        $update = $this->withHeaders($this->bearer($this->token))->putJson(
+        $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$asset->id,
             $this->payload([
                 'name' => 'Umbenannt',
@@ -196,44 +196,39 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
                 'purchase_date' => '2026-05-04',
                 'business_share' => 70,
             ]),
-        );
-
-        $update->assertUnprocessable();
-        $this->assertStringContainsString('abgeschlossen oder signiert', (string) $update->json('error'));
+        )->assertOk();
 
         $fresh = $asset->refresh();
-        $this->assertSame('Signiertes Gut', $fresh->name);
+        $this->assertSame('Umbenannt', $fresh->name);
+        // Die Rechnungsnummer ist auf dem Stamm unveränderlich; die Entnahme
+        // bleibt deshalb an LIFE-SIGN-1 hängen.
         $this->assertSame('LIFE-SIGN-1', $fresh->invoice_no);
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
-        $this->assertSame('LIFE-SIGN-1', $entry->fresh()->receipt_no);
+        $this->assertSame('LIFE-SIGN-1', EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail()->receipt_no);
 
-        $delete = $this->withHeaders($this->bearer($this->token))
-            ->deleteJson('/api/management/ea/assets/'.$asset->id);
+        $this->withHeaders($this->bearer($this->token))
+            ->deleteJson('/api/management/ea/assets/'.$asset->id)
+            ->assertOk()
+            ->assertJsonPath('success', true);
 
-        $delete->assertUnprocessable();
-        $this->assertStringContainsString('abgeschlossen oder signiert', (string) $delete->json('error'));
-
-        $this->assertDatabaseHas('ea_assets', ['id' => $asset->id]);
-        $this->assertDatabaseHas('ea_entries', ['id' => $entry->id, 'receipt_no' => 'LIFE-SIGN-1']);
+        $this->assertDatabaseMissing('ea_assets', ['id' => $asset->id]);
+        $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     /**
-     * #241/P1-3: eine Entnahme im gesperrten Monat verhindert das Löschen und
-     * lässt Stamm, Jahreszeilen und Entnahme unverändert. Der HTTP-Guard
-     * `EnsureEaMonthWritable` greift vor `EaAssetController::destroy`, deshalb
-     * trägt die 422 dessen MESSAGE statt des eng gefassten
-     * `MONTH_LOCK_MESSAGE` aus dem Controller. Beide sperren denselben Monat;
-     * die hier festgehaltene Antwort ist die tatsächlich client-sichtbare.
+     * D-136: eine Entnahme im signierten Monat verhindert das Löschen nicht
+     * mehr. Stamm, Jahreszeilen und Entnahme werden zusammen entfernt; der
+     * Abschluss bleibt unangetastet, weil ohne Nachweis-PDF kein Dirty-Eintrag
+     * entsteht. Die gebuchten-Jahre-Sperre des Controllers bleibt davon
+     * unberührt.
      */
-    public function test_deleting_an_asset_with_an_entnahme_in_a_signed_month_is_refused(): void
+    public function test_deleting_an_asset_with_an_entnahme_in_a_signature_only_month_is_allowed(): void
     {
         // Ungebuchtes Gut mit Entnahme im Juni; der Juni wird erst danach
         // signiert, damit der Anlagepfad selbst noch läuft.
         $asset = $this->createAsset('Löschsperre-Gut', 70, '2026-06-10', 'LIFE-DEL-LOCK-JUNI');
-        $assetBefore = $asset->fresh()->toArray();
-        $yearsBefore = EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->get()->toArray();
         $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-DEL-LOCK-JUNI')->firstOrFail();
-        $entryBefore = $entry->toArray();
 
         EaSignature::create([
             'brand' => BrandRegistry::currentId(),
@@ -243,23 +238,20 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
             'status' => 'signed',
         ]);
 
-        $response = $this->withHeaders($this->bearer($this->token))
-            ->deleteJson('/api/management/ea/assets/'.$asset->id);
+        $this->withHeaders($this->bearer($this->token))
+            ->deleteJson('/api/management/ea/assets/'.$asset->id)
+            ->assertOk()
+            ->assertJsonPath('success', true);
 
-        $response->assertUnprocessable()
-            ->assertJsonPath('locked', 'signed')
-            ->assertJsonPath('year', 2026)
-            ->assertJsonPath('month', 6)
-            ->assertJsonPath('error', 'Der Monat 06/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.');
-
-        $this->assertSame($assetBefore, $asset->fresh()->toArray());
-        $this->assertSame($yearsBefore, EaAssetYear::forCurrentBrand()->where('ea_asset_id', $asset->id)->get()->toArray());
-        $this->assertSame($entryBefore, $entry->fresh()->toArray());
-        $this->assertDatabaseMissing('ea_audit_logs', [
+        $this->assertDatabaseMissing('ea_assets', ['id' => $asset->id]);
+        $this->assertDatabaseMissing('ea_asset_years', ['ea_asset_id' => $asset->id]);
+        $this->assertDatabaseMissing('ea_entries', ['id' => $entry->id]);
+        $this->assertDatabaseHas('ea_audit_logs', [
             'action' => 'deleted',
             'subject_type' => 'ea_asset',
             'subject_id' => $asset->id,
         ]);
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     /**
@@ -329,11 +321,11 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     }
 
     /**
-     * Review-Runde 2/F2: die Monatssperre darf nicht nur die vorhandene
-     * Entnahme prüfen. Weder ein Neueintrag noch eine Anteilserhöhung oder
-     * eine Verschiebung des Kaufdatums darf in einen signierten Monat buchen.
+     * D-136: die Monatssperre entfällt auch für neue und umgezielte Entnahmen.
+     * Der Guard löst den Zielmonat weiterhin über den Anlagepfad auf; ohne
+     * gespeicherte Nachweis-PDF markiert er ihn jedoch nicht dirty.
      */
-    public function test_signed_month_blocks_creating_or_retargeting_an_entnahme(): void
+    public function test_a_signature_only_month_allows_creating_or_retargeting_an_entnahme(): void
     {
         EaSignature::create([
             'brand' => BrandRegistry::currentId(),
@@ -343,7 +335,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
             'status' => 'signed',
         ]);
 
-        $created = $this->withHeaders($this->bearer($this->token))->postJson(
+        $this->withHeaders($this->bearer($this->token))->postJson(
             '/api/management/ea/assets',
             $this->payload([
                 'name' => 'Neues Gut im signierten Monat',
@@ -351,15 +343,15 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
                 'purchase_date' => '2026-06-10',
                 'business_share' => 70,
             ]),
-        );
-        $created->assertUnprocessable();
-        $this->assertStringContainsString('abgeschlossen oder signiert', (string) $created->json('error'));
-        $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+        )->assertCreated();
+        $newEntry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-LOCK-NEW')->firstOrFail();
+        $this->assertSame(6, (int) $newEntry->month);
 
-        // Ein reines Privatgut hat keine Entnahme; der Anteil-Wechsel erzeugt
-        // eine neue Einnahme — die Sperre muss den Zielmonat des Guts prüfen.
+        // Ein reines Privatgut hat keine Entnahme. Der Sprung auf 70 % würde
+        // das Verzeichnis wechseln; das bleibt über den Update-Pfad gesperrt —
+        // jetzt aber wegen des Scope-Guards, nicht wegen der Monatssperre.
         $private = $this->createAsset('Privatgut', 0, '2026-05-04', 'LIFE-LOCK-0');
-        $increased = $this->withHeaders($this->bearer($this->token))->putJson(
+        $privateUpdate = $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$private->id,
             $this->payload([
                 'name' => 'Privatgut',
@@ -368,14 +360,15 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
                 'business_share' => 70,
             ]),
         );
-        $increased->assertUnprocessable();
+        $privateUpdate->assertUnprocessable();
+        $this->assertStringContainsString('Verzeichnis', (string) $privateUpdate->json('error'));
         $this->assertSame(0, (int) $private->refresh()->business_share);
-        $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+        $this->assertSame(0, EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-LOCK-0')->count());
 
         // Die vorhandene Entnahme liegt im offenen Mai; das neue Kaufdatum
-        // zielt auf den signierten Juni und darf nicht unbemerkt buchen.
+        // zielt auf den signierten Juni und wird dorthin umgeplant.
         $business = $this->createAsset('Mischgut', 70, '2026-05-04', 'LIFE-LOCK-MAY');
-        $moved = $this->withHeaders($this->bearer($this->token))->putJson(
+        $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$business->id,
             $this->payload([
                 'name' => 'Mischgut',
@@ -383,10 +376,10 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
                 'purchase_date' => '2026-06-10',
                 'business_share' => 70,
             ]),
-        );
-        $moved->assertUnprocessable();
+        )->assertOk();
         $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-LOCK-MAY')->firstOrFail();
-        $this->assertSame(5, (int) $entry->month);
+        $this->assertSame(6, (int) $entry->month);
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     private function groupEntnahme(int $groupId): EaEntry

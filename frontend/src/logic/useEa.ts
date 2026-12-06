@@ -582,8 +582,24 @@ export interface EaMonthData {
     checks: EaMonthCheck[];
     social_insurance: {amounts_cents: Record<string, number>; rates_per_10000: Record<string, number>};
     income_tax: {profit_cents: number; tax_cents: number};
-    report: {status: string; closed_at: string | null};
-    signature: {status: string; provider: string | null; is_test: boolean; signed_pdf?: boolean};
+    /**
+     * D-136: `status` bleibt `open`, sobald der Monat nach der Signatur geändert
+     * wurde; `dirty` markiert diesen Fall, `closed_at` ist dann null. Optional,
+     * damit ältere SWR-Caches weiterhin darstellbar bleiben.
+     */
+    report: {status: string; dirty?: boolean; closed_at: string | null};
+    signature: {
+        status: string;
+        provider: string | null;
+        is_test: boolean;
+        signed_pdf?: boolean;
+        /**
+         * D-136: `initial` ohne gespeicherte signierte Fassung, `correction`
+         * für einen dirty Monat mit historisch signierter PDF. Optional für
+         * ältere Caches.
+         */
+        required?: 'initial' | 'correction' | null;
+    };
     /**
      * D-124/D-118: Vorbedingungen des Monatsabschlusses. `allowed` ist false,
      * solange die signierte Monatsfassung fehlt oder eine Prüfung

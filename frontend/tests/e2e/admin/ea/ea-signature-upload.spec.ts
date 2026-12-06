@@ -12,6 +12,11 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   POST /api/management/ea/documents/{id}/signed            → 200 / 422
  *   GET  /api/management/ea/documents/{id}/signed/download   → PDF bytes
  *
+ * D-136 (#321): a tax-relevant write after the signed month PDF makes the month
+ * dirty; the signed Berichtigung becomes the new proof and its upload closes
+ * the month again. The Berichtigung test below drives that full cycle through
+ * real writes — the former reopen endpoint no longer exists.
+ *
  * Navigation is SPA-only (sidebar + tabs). All views are scoped to <main>
  * (owner decision D-10). This spec was written by inspection: Playwright cannot
  * run on the development host, so its gates belong to CI.
@@ -207,10 +212,12 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
     });
 
     /**
-     * #268: die Berichtigung ist ein eigenes Dokument, das erst nach der
+     * #268/D-136: die Berichtigung ist ein eigenes Dokument, das erst nach der
      * Signatur des Monatsberichts und nur bei danach geänderten Buchungen
-     * entsteht. Sie ist signierbar, ersetzt aber nicht den Monatsbericht als
-     * Nachweis des Abschlusses (D-124).
+     * entsteht. Der Upload der signierten Berichtigung schließt den durch
+     * diese Änderung dirty gewordenen Monat atomar und setzt eine neue
+     * Nachweisgrenze; die D-124-Klausel „kein Abschlussnachweis" ist dafür
+     * superseded. Der Test deckt den vollständigen Zyklus ab.
      */
     test('Berichtigung nach der Signatur erzeugen, signieren und Monatsabschluss-Prüfung', { tag: ['@feature:ea-signature'] }, async ({ page }) => {
         // Der Monatsbericht verlangt eine vollständige Beleglage: jede Buchung
@@ -294,8 +301,8 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
             const response = await page.request.get(`/api/management/ea/month?year=${year}&month=${month}`, { headers });
             expect(response.ok()).toBeTruthy();
             return await response.json() as {
-                report: { status: string };
-                signature: { signed_pdf: boolean };
+                report: { status: string; dirty?: boolean; closed_at: string | null };
+                signature: { signed_pdf: boolean; required?: 'initial' | 'correction' | null };
                 close: { blockers: Array<{ code: string; message: string }> };
             };
         };
@@ -374,19 +381,18 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
 
         await sign(monthlyId);
 
-        // D-135: der Upload hat den Monat geschlossen. Die Änderung nach der
-        // Signatur, die das Berichtigungs-PDF dokumentieren soll, setzt den
-        // auditierten Wiederöffnungs-Sonderweg voraus (D-124/D-135).
-        const reopened = await page.request.post('/api/management/ea/month/reopen', {
-            headers,
-            data: {year, month},
-        });
-        expect(reopened.status(), await reopened.text()).toBe(200);
-        const reopenedState = await monthPayload();
-        expect(reopenedState.report.status).toBe('open');
-        expect(reopenedState.signature.signed_pdf).toBe(true);
+        // D-135/D-136: der Upload hat den Monat sauber geschlossen. Erst eine
+        // echte Buchung danach wird ihn dirty machen.
+        const signedState = await monthPayload();
+        expect(signedState.report.status).toBe('closed');
+        expect(signedState.report.dirty).toBe(false);
+        expect(signedState.report.closed_at).not.toBeNull();
+        expect(signedState.signature.signed_pdf).toBe(true);
+        expect(signedState.signature.required).toBeNull();
 
-        // Ohne nachträgliche Änderung gibt es keine Berichtigung (422).
+        // Ohne nachträgliche Änderung gibt es keine Berichtigung (422). Die
+        // Prüfung läuft vor dem ersten Schreibvorgang, damit der leere Fall
+        // weiterhin geprüft wird.
         const empty = await page.request.post('/api/management/ea/documents/corrections', {
             headers,
             data: { kind: 'berichtigung', year, month },
@@ -398,8 +404,15 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // Signatur- und Auditzeit speichern Mikrosekunden und werden strikt
         // verglichen — ein Warten auf die nächste Sekunde entfällt.
 
-        // Nach der Signatur wird eine weitere Buchung erfasst.
+        // Nach der Signatur wird eine weitere Buchung erfasst. Der echte
+        // Schreibvorgang macht den Monat dirty; es gibt kein Wiederöffnen.
         await book(`E2E-BERICHTIGUNG-NACH-${Date.now()}`, 'E2E Berichtigung — nach Signatur');
+        const dirtyState = await monthPayload();
+        expect(dirtyState.report.status).toBe('open');
+        expect(dirtyState.report.dirty).toBe(true);
+        expect(dirtyState.report.closed_at).toBeNull();
+        expect(dirtyState.signature.required).toBe('correction');
+        expect(dirtyState.signature.signed_pdf).toBe(true);
 
         // Berichtigung über die UI erzeugen: Monat ist Pflicht, Hinweis sichtbar.
         await main.getByLabel(/Art des Korrektur-PDF/).selectOption({ label: 'Berichtigung' });
@@ -424,10 +437,26 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
 
         await sign(correctionBody.document.id);
 
-        // Die signierte Berichtigung ist zusätzlich signierbar, ändert aber
-        // nicht den Nachweis des Abschlusses: der bleibt die Monatsbericht-PDF.
+        // D-136: die signierte Berichtigung ist der neue Nachweis und schließt
+        // den Monat atomar; die historische Monats-PDF bleibt downloadbar.
         const after = await monthPayload();
+        expect(after.report.status).toBe('closed');
+        expect(after.report.dirty).toBe(false);
+        expect(after.report.closed_at).not.toBeNull();
+        expect(after.signature.required).toBeNull();
         expect(after.signature.signed_pdf).toBe(true);
         expect(after.close.blockers.map((blocker) => blocker.code)).not.toContain('SIGNED_PDF');
+        const signedBerichtigung = await page.request.get(
+            `/api/management/ea/documents/${correctionBody.document.id}/signed/download`, {headers});
+        expect(signedBerichtigung.status()).toBe(200);
+        expect((await signedBerichtigung.body()).subarray(0, 5).toString()).toBe('%PDF-');
+
+        // Neue Nachweisgrenze: jede spätere Änderung macht ihn erneut dirty.
+        await book(`E2E-BERICHTIGUNG-NACH-SIGN-${Date.now()}`, 'E2E Berichtigung — nach signierter Berichtigung');
+        const redirtied = await monthPayload();
+        expect(redirtied.report.status).toBe('open');
+        expect(redirtied.report.dirty).toBe(true);
+        expect(redirtied.report.closed_at).toBeNull();
+        expect(redirtied.signature.required).toBe('correction');
     });
 });

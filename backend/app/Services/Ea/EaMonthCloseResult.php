@@ -23,6 +23,9 @@ final readonly class EaMonthCloseResult
 
     public const BLOCK_MISSING_RECEIPTS = 'missing_receipts';
 
+    /** D-136: der gespeicherte Nachweis ist älter als die letzte Änderung. */
+    public const BLOCK_STALE_PROOF = 'stale_proof';
+
     /**
      * @param  list<array{code: string, ok: bool, message: string, hint: string}>  $failedChecks
      * @param  list<string|int>  $missingReceipts
@@ -59,6 +62,27 @@ final readonly class EaMonthCloseResult
                 $year,
             ),
             'Ohne signierte PDF-Fassung ist kein Monatsabschluss möglich.',
+            [],
+            [],
+            null,
+        );
+    }
+
+    /**
+     * D-136: der alte Nachweis schließt einen dirty gewordenen Monat nicht
+     * mehr. Die deutsche Meldung nennt den Ausweg ausdrücklich.
+     */
+    public static function blockedStaleProof(int $year, int $month): self
+    {
+        return new self(
+            false,
+            self::BLOCK_STALE_PROOF,
+            sprintf(
+                'Der Monat %02d/%d wurde nach der Signatur geändert. Die bisherige PDF ist kein wirksamer Nachweis mehr. Bitte erzeugen Sie eine Berichtigung mit allen Änderungen seit der Signatur, signieren Sie sie extern und laden Sie die signierte Berichtigung hoch.',
+                $month,
+                $year,
+            ),
+            'Der gespeicherte Nachweis ist veraltet; eine signierte Berichtigung ist erforderlich.',
             [],
             [],
             null,

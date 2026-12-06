@@ -13,46 +13,35 @@ use App\Models\EaInvoicePreparation;
 use App\Models\EaTravelTrip;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaEntnahmeService;
-use App\Services\Ea\EaMonthLockService;
+use App\Services\Ea\EaMonthDirtyService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * EAR · serverseitiger Schreibschutz für abgeschlossene und signierte Monate
- * (Owner-Entscheidung D-97, Issue #94).
+ * EAR · zentrale Monatsauflösung für steuerlich relevante EA-Schreibzugriffe
+ * (D-136, Issue #321; früher D-97/#94 als harte 422-Sperre).
  *
  * Der Guard sitzt auf der Management-Gruppe in `routes/api.php` und greift
  * ausschließlich für mutierende Requests unter `/api/management/ea/*`. Er löst
  * den Zielmonat auf — aus `year`/`month` des Requests oder brand-scoped aus der
- * Ressourcen-ID — und antwortet mit 422, sobald der Monat abgeschlossen oder
- * signiert ist. Damit sind Buchungen, Belege, Stunden, Wareneingänge,
- * Anlagen und Gruppenänderungen zentral gesperrt; die fachlichen Prüfungen in
- * `EaAssetController` und `EaDocumentController` bleiben unverändert erhalten
- * und decken zusätzlich die Fälle ab, die der Guard nicht auflösen kann.
+ * Ressourcen-ID — und markiert nach einem erfolgreichen Request (>= 200, < 300)
+ * die betroffenen Monate über {@see EaMonthDirtyService} als dirty. Ein
+ * fehlgeschlagener Schreibversuch oder ein idempotentes Replay ohne Status-
+ * änderung hinterlässt keine Verunreinigung.
  *
- * Bewusst nicht gesperrt:
- *  - Monatsverwaltung (`close`, `reopen`, `month/create*`, `months*`),
- *  - Signatur-Erfassung (`signatures`, `signatures/sign-all`) und die
- *    signierte Fassung (`documents/{id}/signed`, `documents/monthly-signed`) —
- *    sie sind der Nachweis,
- *  - Berichtigungs-PDFs (`documents/corrections`) — der Weg, einen Monat zu
- *    korrigieren statt ihn zu verändern,
- *  - reine Berechnungen (`vat/calc`, `travel/calc`, `est/calc`), Einstellungen,
- *    Kinds, Referenzwerte, OCR-Hinweise (ändert nichts am Beleg) und die
- *    Rechnungskorrektur, deren Sperre der `EaInvoiceCorrectionService` bereits
- *    selbst prüft (inklusive des idempotenten Replays).
- *
- * Für Anlagegüter und Gruppen werden alle berührten Monate geprüft: der
+ * Für Anlagegüter und Gruppen werden alle berührten Monate markiert: der
  * Anschaffungsmonat, eine vorhandene automatische Entnahme und gebuchte
  * AfA-Buchungen (Anlagegut) bzw. die Gruppen-Entnahme und die Monate der
  * Mitglieder (Gruppe).
+ *
+ * Bewusst ausgenommen bleiben Endpunkte ohne Monatsbezug oder mit eigenem
+ * Nachweis-/Sperrpfad (siehe `EXEMPT_ROUTES`), darunter die Rechnungskorrektur,
+ * die ihren Replay selbst prüft und selbst markiert.
  */
 final class EnsureEaMonthWritable
 {
     private const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
-
-    private const MESSAGE = 'Der Monat %02d/%d ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.';
 
     /**
      * Endpunkte ohne Monatsbezug oder mit eigener, härterer Grenze.
@@ -60,9 +49,8 @@ final class EnsureEaMonthWritable
      * @var list<string>
      */
     private const EXEMPT_ROUTES = [
-        // Monatsverwaltung: Schließen und Wiederöffnen sind selbst die Grenze.
+        // Monatsverwaltung: der Abschluss ist selbst die Grenze.
         'api.management.ea.month.close',
-        'api.management.ea.month.reopen',
         'api.management.ea.month.store',
         'api.management.ea.month.create-year',
         'api.management.ea.months.store',
@@ -85,11 +73,17 @@ final class EnsureEaMonthWritable
         'api.management.ea.est.calc',
         // #113: die Anteils-Vorschau ist reine Berechnung und schreibt nichts.
         'api.management.ea.assets.share-simulation',
+        // D-136: Anteils- und Gruppenänderungen markieren selbst mit der
+        // fachlichen Monatszuordnung aus ihrem Audit-Payload (Nutzungseinlage
+        // Dezember, Betriebsgut Januar des Folgejahres) statt der Kauf-/Entnahme-
+        // monate des Guard. Der Schreibvorgang bleibt erlaubt.
+        'api.management.ea.assets.update',
+        'api.management.ea.asset-groups.update',
         // OCR liefert nur beratende Hinweise und ändert den Beleg nicht.
         'api.management.ea.documents.ocr',
     ];
 
-    public function __construct(private readonly EaMonthLockService $lock) {}
+    public function __construct(private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -103,25 +97,78 @@ final class EnsureEaMonthWritable
             return $next($request);
         }
 
-        foreach ($this->targetMonths($request, $name) as [$year, $month]) {
-            $reason = $this->lock->lockReason($year, $month);
+        $targets = $this->targetMonths($request, $name);
+        $response = $next($request);
 
-            if ($reason === null) {
-                continue;
-            }
-
-            $message = sprintf(self::MESSAGE, $month, $year);
-
-            return response()->json([
-                'message' => $message,
-                'error' => $message,
-                'locked' => $reason,
-                'year' => $year,
-                'month' => $month,
-            ], 422);
+        if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+            return $response;
         }
 
-        return $next($request);
+        [$subjectType, $subjectId] = $this->subject($request, $name, $response);
+
+        foreach ($targets as [$year, $month]) {
+            $this->dirty->markDirty(
+                $year,
+                $month,
+                $name,
+                $subjectType,
+                $subjectId,
+                $targets,
+            );
+        }
+
+        return $response;
+    }
+
+    /**
+     * Fachlicher Auslöser des Audit-Eintrags. Nur für die Diagnose; ein
+     * unbekannter Endpunkt bleibt mit `null` zulässig.
+     *
+     * @return array{0: ?string, 1: ?int}
+     */
+    private function subject(Request $request, string $name, Response $response): array
+    {
+        $types = [
+            'entries' => 'ea_entry',
+            'documents' => 'ea_document',
+            'hours' => 'ea_hour',
+            'warehouse' => 'ea_warehouse_entry',
+            'travel' => 'ea_travel_trip',
+            'assets' => 'ea_asset',
+            'asset-groups' => 'ea_asset_group',
+            'invoice-preparations' => 'ea_invoice_preparation',
+        ];
+
+        $subjectType = null;
+        foreach ($types as $prefix => $type) {
+            if (str_starts_with($name, 'api.management.ea.'.$prefix.'.')) {
+                $subjectType = $type;
+                break;
+            }
+        }
+
+        foreach (['id', 'documentId', 'positionId', 'assetId'] as $parameter) {
+            $value = $request->route()?->parameter($parameter);
+            if (is_numeric($value)) {
+                return [$subjectType, (int) $value];
+            }
+        }
+
+        // Create-Pfade haben noch keine Ressourcen-ID im Route; der
+        // auslösende Datensatz steht in der erfolgreichen JSON-Antwort.
+        $content = $response->getContent();
+        $body = is_string($content) ? json_decode($content, true) : null;
+
+        if (is_array($body)) {
+            foreach (['entry', 'document', 'asset', 'group', 'trip', 'hour', 'warehouse', 'preparation'] as $key) {
+                $record = $body[$key] ?? null;
+                if (is_array($record) && is_numeric($record['id'] ?? null)) {
+                    return [$subjectType, (int) $record['id']];
+                }
+            }
+        }
+
+        return [$subjectType, null];
     }
 
     private function appliesTo(Request $request): bool
@@ -157,6 +204,17 @@ final class EnsureEaMonthWritable
                 if ($position instanceof EaAssetDocument) {
                     $this->addDocumentTarget($targets, $position->ea_document_id);
                 }
+                break;
+
+            case 'api.management.ea.assets.store':
+                // Das Anlegen bucht die Entnahme im Kaufmonat; eine
+                // betriebliche Gruppe bucht im Monat ihrer Anlage.
+                $purchaseDate = $request->input('purchase_date');
+                if (is_string($purchaseDate)
+                    && preg_match('/^(\d{4})-(\d{2})-\d{2}/', $purchaseDate, $matches) === 1) {
+                    $this->add($targets, (int) $matches[1], (int) $matches[2]);
+                }
+                $this->addGroupTarget($targets, $request->input('ea_asset_group_id'));
                 break;
 
             case 'api.management.ea.assets.update':

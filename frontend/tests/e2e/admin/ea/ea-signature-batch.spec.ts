@@ -23,10 +23,12 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * 2027, because `sign-all` signs every complete month `1…current month` of the
  * selected year — an empty month included — and `EaMonthLockService` locks
  * those months brand-wide for `POST /ea/entries` (`EnsureEaMonthWritable`).
- * A signature cannot be lifted (`POST /ea/month/reopen` refuses a signed
- * month), so the batch must not run on 2026: it would close June, where
- * `ea-sv-booking.spec.ts` saves its prepared draft (422, the dialog stays
- * open). 2025 cannot carry it either — it is not a booking year
+ * There is no endpoint to lift a signature: a tax-relevant write into a
+ * signed month marks it dirty and needs a signed Berichtigung to close it
+ * again (D-136). The batch must not run on 2026 either: it would sign June,
+ * where `ea-sv-booking.spec.ts` saves its prepared draft, leaving that month
+ * dirty for the rest of the run. 2025 cannot carry it either — it is not a
+ * booking year
  * (`EaYear::BOOKING_FROM = 2026`), so `sign-all` rejects it and
  * `ManagementEaView` never offers it. 2027 is bookable and becomes selectable
  * through `active_years`, which the document-less fixture entry below feeds.

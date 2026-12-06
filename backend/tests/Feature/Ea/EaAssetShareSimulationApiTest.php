@@ -167,14 +167,18 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             ->assertJsonPath('assets.0.afa_delta_cents', 6790 - 12345);
     }
 
-    public function test_a_locked_entnahme_month_blocks_the_simulation(): void
+    /**
+     * D-136: die Vorschau ist strikt lesend und bleibt auch in signierten
+     * Monaten verfügbar. Das Übernehmen der Anteile markiert den Monat über
+     * den zentralen Guard dirty; die Simulation selbst schreibt nichts.
+     */
+    public function test_a_signed_entnahme_month_does_not_block_the_simulation(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
         $headers = $this->bearer($token);
 
-        // 100 → 55 würde die Entnahme im Kaufmonat anlegen; der Monat ist
-        // signiert, also lehnt auch der PUT sie ab.
+        // 100 → 55 würde die Entnahme im Kaufmonat anlegen.
         $target = $this->createAssetWithYear($brand, 'Kaufmonat', 100, 20000);
         EaSignature::create([
             'brand' => $brand, 'year' => 2026, 'month' => 1,
@@ -184,10 +188,11 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
             'changes' => [['id' => $target->id, 'business_share' => 55]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+        ])->assertOk()
+            ->assertJsonPath('assets.0.simulated_business_use_cents', self::businessUseFor(20000, 55));
 
         // 55 → 100 würde die vorhandene Entnahme in einem signierten Monat
-        // ersetzen; auch dieser Fall ist gesperrt.
+        // ersetzen; auch dieser Fall bleibt nur eine Vorschau.
         $existing = $this->createAssetWithYear($brand, 'Bestehende Entnahme', 55, 20000);
         $this->createEntnahme($existing, 2026, 3, Share::apply(240000, 45));
         EaSignature::create([
@@ -201,30 +206,34 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
             'changes' => [['id' => $existing->id, 'business_share' => 100]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+        ])->assertOk()
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 20000);
 
         $this->assertSame($entriesBefore, EaEntry::query()->count());
         $this->assertSame($auditBefore, EaAuditLog::query()->count());
         $this->assertSame(Share::apply(240000, 45), (int) $this->entnahmeEntry($existing)->amount_cents);
+        $this->assertSame(100, (int) $target->refresh()->business_share);
+        $this->assertSame(55, (int) $existing->refresh()->business_share);
     }
 
-    public function test_a_locked_purchase_month_blocks_private_and_single_business_assets(): void
+    public function test_a_closed_purchase_month_does_not_block_the_simulation(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
         $headers = $this->bearer($token);
 
-        // Der PUT prüft den Anschaffungsmonat für JEDES Gut
-        // (EnsureEaMonthWritable::monthsOfAsset). Ein abgeschlossener Monat
-        // sperrt damit auch das private Verzeichnis, das keine Entnahme bucht.
+        // Der PUT prüft den Anschaffungsmonat für JEDES Gut. Ein abgeschlossener
+        // Monat ist seit D-136 kein Hindernis mehr — auch nicht für das private
+        // Verzeichnis, das keine Entnahme bucht.
         $private = $this->createAssetWithYear($brand, 'Privat ohne Entnahme', 30, 12000);
+        $this->signedMonthlyPdf(2026, 1);
         EaMonthlyReport::create([
             'brand' => $brand, 'year' => 2026, 'month' => 1,
             'status' => 'closed', 'closed_at' => now(),
         ]);
 
         // 95 → 100 legt keine Entnahme an (100 % betrieblich), der Monat ist
-        // trotzdem Teil des Schreibziels und deshalb gesperrt.
+        // trotzdem Teil des Schreibziels.
         $single = $this->createAssetWithYear($brand, 'Fast voll betrieblich', 95, 20000);
         EaSignature::create([
             'brand' => $brand, 'year' => 2026, 'month' => 1,
@@ -237,19 +246,21 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
             'changes' => [['id' => $private->id, 'business_share' => 45]],
-        ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['changes.0.id' => 'Anschaffungsmonat (01/2026)']);
+        ])->assertOk()
+            ->assertJsonPath('assets.0.simulated_business_use_cents', self::businessUseFor(12000, 45));
 
         $this->withHeaders($headers)->postJson(self::URL, [
             'year' => 2026,
             'changes' => [['id' => $single->id, 'business_share' => 100]],
-        ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['changes.0.id' => 'Anschaffungsmonat (01/2026)']);
+        ])->assertOk()
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 20000);
 
         $this->assertSame($entriesBefore, EaEntry::query()->count());
         $this->assertSame($auditBefore, EaAuditLog::query()->count());
         $this->assertSame(30, (int) $private->refresh()->business_share);
         $this->assertSame(95, (int) $single->refresh()->business_share);
+        // Die Simulation ist von der Dirty-Markierung ausgenommen.
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }
 
     public function test_the_simulation_uses_the_same_profit_rule_as_the_summary(): void

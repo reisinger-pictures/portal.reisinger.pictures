@@ -6,21 +6,28 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 
 /**
  * D-124 (#94) — der echte Monatsabschluss tritt nach dem Upload der signierten
- * Monatsfassung ein.
+ * Monatsfassung ein. D-135 lässt den Upload selbst schließen; der separate
+ * Bestätigungsdialog entfällt auf diesem Pfad.
+ *
+ * D-136 (#321): danach macht jede steuerlich relevante Änderung den Monat
+ * automatisch dirty (`status='open'`, `dirty=true`, `closed_at=null`,
+ * `signature.required='correction'`). Es gibt keinen Wiederöffnungs-Endpunkt;
+ * die historisch signierte PDF bleibt downloadbar und die signierte
+ * Berichtigung schließt den Monat erneut. Der Test erzeugt den Dirty-Zustand
+ * deshalb über eine echte Buchung und prüft ihn an der API sowie an der
+ * persistenten UI-Meldung.
  *
  * Die Spezifikation setzt ihren Monat selbst auf: ein eigenes, pro Lauf
  * eindeutiges Buchungsjahr, damit ein früherer Lauf (der den Monat
  * abgeschlossen hat) den Test nicht sperrt. Der Ablauf ist der dokumentierte
  * Weg: Buchung mit Beleg → Monatsbericht als Korrektur-PDF → extern
  * signieren (Testroute, echte PAdES-Signatur) → signierte Fassung hochladen.
- * D-135: der Upload schließt den Monat selbst, der gesonderte
- * Bestätigungsdialog entfällt auf diesem Pfad.
  *
  * Ohne die signierte Fassung bleibt der Abschluss gesperrt und nennt den Grund
  * auf Deutsch; die API bleibt die harte Grenze. Alle Ansichts-Lokatoren sind
  * auf `<main>` beschränkt (D-10).
  */
-test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () => {
+test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)', () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -70,13 +77,25 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () 
         await expect(main.getByRole('heading', { name: 'Monatsabschluss', exact: true })).toBeVisible();
     }
 
+    /** D-136: der persistierte Zustand steht in `GET /ea/month`. */
+    async function monthState(page: Page, headers: Record<string, string>) {
+        const report = await page.request.get(
+            `/api/management/ea/month?year=${uniqueYear}&month=${month}`, {headers});
+        expect(report.ok()).toBe(true);
+        return await report.json() as {
+            report: {status: string; dirty?: boolean; closed_at: string | null};
+            signature: {signed_pdf: boolean; required?: 'initial' | 'correction' | null};
+        };
+    }
+
     /** Ein PNG mit eigenem Nonce; die Bytes sind pro Lauf eindeutig. */
     function pngBytes(): Buffer {
         const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
         return Buffer.concat([Buffer.from(png, 'base64'), Buffer.from(`\nnonce-${Date.now()}-${Math.random()}`)]);
     }
 
-    test('sperrt den Abschluss ohne signierte Fassung und gibt ihn nach dem Upload frei', {tag: ['@feature:ea-month-close']}, async ({page}) => {
+    test('sperrt den Abschluss ohne signierte Fassung, gibt ihn nach dem Upload frei und markiert danach jede Änderung dirty',
+        {tag: ['@feature:ea-month-close']}, async ({page}) => {
         // --- Setup über dieselbe Browser-Sitzung (Cookie + CSRF) -------------
         await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
@@ -154,14 +173,58 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124)', () 
 
         await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
         await expect(main.getByTestId('ea-month-close-blocked')).toHaveCount(0);
-        await expect(main.getByTestId('ea-month-reopen')).toBeVisible();
+        await expect(main.getByTestId('ea-month-dirty-notice')).toHaveCount(0);
         // `closeMessage` ist lokal und verschwindet beim Reload; der
         // persistente Status ist die belastbare UI-Evidenz.
         await expect(main.getByText(/Status: abgeschlossen/)).toBeVisible();
 
-        const report = await page.request.get(
-            `/api/management/ea/month?year=${uniqueYear}&month=${month}`, {headers});
-        expect(report.ok()).toBe(true);
-        expect((await report.json() as {report: {status: string}}).report.status).toBe('closed');
+        const closed = await monthState(page, headers);
+        expect(closed.report.status).toBe('closed');
+        expect(closed.report.dirty).toBe(false);
+        expect(closed.report.closed_at).not.toBeNull();
+        expect(closed.signature.signed_pdf).toBe(true);
+        expect(closed.signature.required).toBeNull();
+
+        // --- D-136: echte steuerlich relevante Änderung im geschlossenen Monat
+        // Kein gesonderter Wiederöffnungs-Aufruf: der Schreibvorgang selbst
+        // macht den Monat dirty und auditiert die Ursache.
+        const afterEntry = await page.request.post('/api/management/ea/entries', {
+            headers,
+            data: {
+                year: uniqueYear,
+                month,
+                day: 16,
+                direction: 'expense',
+                kind_type: 'Software',
+                category: 'Software',
+                description: 'E2E Änderung nach Signatur',
+                business_share: 100,
+                amount_cents: 1290,
+                receipt_no: `E2E-CLOSE-DIRTY-${Date.now()}`,
+            },
+        });
+        expect(afterEntry.status()).toBe(201);
+
+        // Der Schreibvorgang lief out-of-band; erst der Reload zeigt den
+        // persistierten Dirty-Zustand in der Oberfläche.
+        await page.reload();
+        await expect(page.getByRole('heading', {name: 'Monatsabschluss', exact: true}))
+            .toBeVisible({timeout: 30_000});
+        await expect(main).toContainText('Status: Änderungen nach Signatur');
+        await expect(main.getByTestId('ea-month-dirty-notice')).toBeVisible();
+        await expect(main.getByTestId('ea-month-sign-correction')).toContainText('Berichtigung signieren');
+        await expect(main.getByTestId('ea-month-close')).toHaveCount(0);
+
+        const dirty = await monthState(page, headers);
+        expect(dirty.report.status).toBe('open');
+        expect(dirty.report.dirty).toBe(true);
+        expect(dirty.report.closed_at).toBeNull();
+        expect(dirty.signature.required).toBe('correction');
+        // Die alte signierte Fassung bleibt als historischer Nachweis lesbar.
+        expect(dirty.signature.signed_pdf).toBe(true);
+        const historic = await page.request.get(
+            `/api/management/ea/documents/${documentId}/signed/download`, {headers});
+        expect(historic.status()).toBe(200);
+        expect((await historic.body()).subarray(0, 5).toString()).toBe('%PDF-');
     });
 });

@@ -39,7 +39,7 @@ final class EaDocumentIntakeService
         private readonly EaInvoiceMarkerService $markers,
         private readonly EaPdfFingerprintService $fingerprints,
         private readonly EaReceiptOcrService $ocr,
-        private readonly EaMonthLockService $monthLock,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
     /**
@@ -140,21 +140,14 @@ final class EaDocumentIntakeService
         $amountCents = (int) $decision['amount_cents'];
         $brand = (string) $decision['brand'];
 
-        // D-97: Der globale `ea_month_writable`-Guard sieht an diesem Endpunkt
-        // kein year/month im Request und greift deshalb nicht. Die zentrale
-        // Sperrprüfung muss daher hier, vor dem ersten Schreibzugriff, laufen —
-        // auch bei einem Replay in einen zwischenzeitlich gesperrten Monat.
-        $lockReason = $this->monthLock->lockReason($year, $month);
-        if ($lockReason !== null) {
-            throw new InvalidArgumentException(sprintf(
-                'Der Monat %02d/%d ist %s und kann keine neue Rechnungsbuchung aufnehmen.',
-                $month,
-                $year,
-                $lockReason === 'closed' ? 'abgeschlossen' : 'signiert',
-            ));
-        }
-
-        $document = $this->storeInvoiceDocument($file, $year, $month, $invoiceNumber);
+        // D-136: ein Replay ohne neue Buchung schreibt keinen Beleg und
+        // markiert den Monat nicht dirty. Der globale Guard sieht an diesem
+        // Endpunkt kein year/month und markiert deshalb nicht selbst.
+        $externalId = 'invoice:'.$invoiceNumber;
+        $existing = EaEntry::forCurrentBrand()->where('external_id', $externalId)->first();
+        $document = $existing instanceof EaEntry
+            ? $this->linkedDocument($invoiceNumber)
+            : $this->storeInvoiceDocument($file, $year, $month, $invoiceNumber);
 
         $auditBefore = (int) EaAuditLog::query()->where('brand', $brand)->max('id');
 
@@ -190,10 +183,21 @@ final class EaDocumentIntakeService
             );
         }
 
+        if ($entry->wasRecentlyCreated) {
+            $this->dirty->markDirty(
+                $year,
+                $month,
+                'invoice_intake_takeover',
+                'ea_entry',
+                (int) $entry->id,
+                [['year' => $year, 'month' => $month]],
+            );
+        }
+
         return [
             'status' => $entry->wasRecentlyCreated ? 'booked' : 'replay',
             'entry_id' => (int) $entry->id,
-            'document_id' => (int) $document->id,
+            'document_id' => (int) ($document?->id ?? 0),
             'invoice_number' => $invoiceNumber,
             'amount_cents' => $amountCents,
             'year' => $year,
@@ -351,6 +355,15 @@ final class EaDocumentIntakeService
                 ? $analysis['external_receipt_no']
                 : null,
         ];
+    }
+
+    /** Der schon vorhandene Beleg eines Replays (brand-scoped, kein neuer Upload). */
+    private function linkedDocument(string $invoiceNumber): ?EaDocument
+    {
+        return EaDocument::forCurrentBrand()
+            ->where('receipt_no', $invoiceNumber)
+            ->orderByDesc('id')
+            ->first();
     }
 
     /**

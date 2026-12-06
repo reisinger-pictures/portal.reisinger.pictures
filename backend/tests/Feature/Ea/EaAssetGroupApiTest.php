@@ -8,6 +8,7 @@ use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
 use App\Models\EaAssetGroupYear;
 use App\Models\EaAssetYear;
+use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaNumberSequence;
 use App\Services\Ea\EaAssetCreationService;
@@ -338,22 +339,35 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertNull($asset->fresh()->ea_asset_group_id);
     }
 
-    public function test_changing_a_group_share_with_a_booked_member_is_refused(): void
+    public function test_changing_a_group_share_with_a_booked_member_replans_only_open_years(): void
     {
         $token = $this->tokenFor();
         $asset = $this->createAsset($token, 'Gebucht', 80, 240000);
         $groupId = $this->createGroup($token, 'Gesperrt', 60);
         $this->assign($token, $groupId, $asset);
-        $asset->years()->first()->update(['status' => 'booked']);
+        $booked = $asset->years()->first();
+        $booked->update(['status' => 'booked']);
+        $bookedBefore = $booked->fresh()->toArray();
+        $open = $asset->years()->where('id', '!=', $booked->id)->firstOrFail();
+        $openBefore = $open->fresh()->toArray();
 
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/asset-groups/{$groupId}", [
                 'name' => 'Gesperrt', 'business_share' => 70,
             ])
-            ->assertUnprocessable()
-            ->assertJsonPath('error', EaAssetGroupService::BOOKED_GROUP_MESSAGE);
+            ->assertOk()
+            ->assertJsonPath('group.business_share', 70);
 
-        $this->assertSame(60, (int) EaAssetGroup::findOrFail($groupId)->business_share);
+        $this->assertSame(70, (int) EaAssetGroup::findOrFail($groupId)->business_share);
+        $this->assertSame($bookedBefore, $booked->fresh()->toArray());
+        $this->assertNotSame($openBefore, $open->fresh()->toArray());
+
+        $audit = EaAuditLog::where('action', 'group_updated')
+            ->where('subject_id', $groupId)->firstOrFail();
+        $this->assertSame(60, $audit->payload['previous_business_share']);
+        $this->assertSame(70, $audit->payload['business_share']);
+        $this->assertContains(['year' => (int) now()->format('Y'), 'month' => 12], $audit->payload['affected_months']);
+        $this->assertContains(['year' => (int) now()->format('Y'), 'month' => (int) now()->format('n')], $audit->payload['affected_months']);
     }
 
     public function test_unassigning_a_booked_member_is_refused(): void
@@ -550,20 +564,28 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
             $this->assertSame(32000, (int) $year->nutzungseinlage_beleg_cents);
         }
 
-        // Gebuchte Jahre bleiben final: der bestehende Guard sperrt die Änderung.
+        // D-136: auch mit gebuchtem Jahr ist die reine Anteilsänderung erlaubt.
+        // Die gebuchte Zeile bleibt byte-identisch; nur der Anteil der Gruppe
+        // wechselt und wird mit Dezember-Wirkung auditiert.
         $booked = $fresh->years()->orderBy('year')->first();
         $booked->forceFill(['status' => 'booked'])->save();
+        $before = $booked->fresh()->toArray();
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/asset-groups/{$groupId}", [
                 'name' => 'Wechsel-Privat', 'business_share' => 30,
             ])
-            ->assertUnprocessable()
-            ->assertJsonPath('error', EaAssetGroupService::BOOKED_GROUP_MESSAGE);
+            ->assertOk();
 
         $after = $asset->fresh();
-        $this->assertSame(40, $after->effectiveBusinessShare());
+        $this->assertSame(30, $after->effectiveBusinessShare());
         $this->assertSame('linear', $after->method);
+        $this->assertSame($before, $booked->fresh()->toArray());
         $this->assertSame(80000, (int) $booked->fresh()->depreciation_cents);
+        $audit = EaAuditLog::where('action', 'group_updated')
+            ->where('subject_id', $groupId)->latest('id')->firstOrFail();
+        $this->assertSame(40, $audit->payload['previous_business_share']);
+        $this->assertSame(30, $audit->payload['business_share']);
+        $this->assertContains(['year' => 2024, 'month' => 12], $audit->payload['affected_months']);
     }
 
     /**
@@ -654,27 +676,77 @@ class EaAssetGroupApiTest extends EaBookkeepingTestCase
         $this->assertSame(1, (int) $years->last()->book_value_cents);
     }
 
-    public function test_a_booked_member_prevents_both_share_and_scope_changes(): void
+    public function test_a_booked_member_allows_a_pure_share_change_but_still_refuses_a_name_change(): void
     {
         $token = $this->tokenFor();
         $asset = $this->createAsset($token, 'Gebucht', 80, 240000);
         $groupId = $this->createGroup($token, 'Gesperrt', 60);
         $this->assign($token, $groupId, $asset);
         $this->assertSame('business', $asset->fresh()->scope);
-        $asset->years()->first()->update(['status' => 'booked']);
+        $booked = $asset->years()->first();
+        $booked->update(['status' => 'booked']);
+        $bookedBefore = $booked->fresh()->toArray();
 
         $this->withHeaders($this->bearer($token))
             ->putJson("/api/management/ea/asset-groups/{$groupId}", [
                 'name' => 'Gesperrt', 'business_share' => 30,
             ])
+            ->assertOk();
+
+        $this->assertSame(30, (int) EaAssetGroup::findOrFail($groupId)->business_share);
+        $this->assertSame($bookedBefore, $booked->fresh()->toArray());
+        $this->assertSame($groupId, (int) $asset->fresh()->ea_asset_group_id);
+
+        // Der Guard bleibt für jede andere Änderung an einer gebuchten Gruppe.
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/asset-groups/{$groupId}", [
+                'name' => 'Gesperrt (neu)', 'business_share' => 30,
+            ])
             ->assertUnprocessable()
             ->assertJsonPath('error', EaAssetGroupService::BOOKED_GROUP_MESSAGE);
 
-        $this->assertSame(60, (int) EaAssetGroup::findOrFail($groupId)->business_share);
-        $fresh = $asset->fresh();
-        $this->assertSame(60, $fresh->effectiveBusinessShare());
-        $this->assertSame('business', $fresh->scope);
-        $this->assertSame($groupId, (int) $fresh->ea_asset_group_id);
+        $group = EaAssetGroup::findOrFail($groupId);
+        $this->assertSame('Gesperrt', (string) $group->name);
+        $this->assertSame(30, (int) $group->business_share);
+    }
+
+    public function test_a_business_group_share_change_keeps_booked_entries_and_audits_january(): void
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $token = $this->tokenFor();
+        $asset = $this->createAsset($token, 'AV-Gut', 80, 240000);
+        $groupId = $this->createGroup($token, 'AV-Gruppe', 60);
+        $this->assign($token, $groupId, $asset);
+
+        $booked = $asset->years()->first();
+        $afA = EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026, 'month' => 12, 'day' => 31,
+            'direction' => 'expense', 'kind_type' => 'AfA', 'category' => 'AfA',
+            'description' => 'Jahresabschluss AV-Gut', 'e1a_code' => '9130',
+            'business_share' => 100, 'amount_cents' => 48000, 'business_amount_cents' => 48000,
+            'receipt_no' => 'AV-'.$asset->id.'-2026',
+        ]);
+        $booked->forceFill(['ea_entry_id' => $afA->id, 'status' => 'booked'])->save();
+        $entnahme = EaEntry::forCurrentBrand()
+            ->where('receipt_no', 'GR-'.$groupId)->where('kind_type', 'Entnahme')->firstOrFail();
+        $before = [$booked->fresh()->toArray(), $entnahme->fresh()->toArray()];
+
+        $this->withHeaders($this->bearer($token))
+            ->putJson("/api/management/ea/asset-groups/{$groupId}", [
+                'name' => 'AV-Gruppe', 'business_share' => 70,
+            ])
+            ->assertOk();
+
+        $audit = EaAuditLog::where('action', 'group_updated')
+            ->where('subject_id', $groupId)->firstOrFail();
+        $this->assertSame(60, $audit->payload['previous_business_share']);
+        $this->assertSame(70, $audit->payload['business_share']);
+        $this->assertSame(24000, (int) $audit->payload['amount_delta_cents']);
+        $this->assertContains(['year' => 2027, 'month' => 1], $audit->payload['affected_months']);
+        $this->assertContains(['year' => 2026, 'month' => 6], $audit->payload['affected_months']);
+        $this->assertSame($before[0], $booked->fresh()->toArray());
+        $this->assertSame($before[1], $entnahme->fresh()->toArray());
     }
 
     public function test_unassign_restores_the_individual_entnahme(): void

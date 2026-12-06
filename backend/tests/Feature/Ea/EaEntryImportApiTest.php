@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
@@ -99,9 +100,16 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseCount('ea_entries', 0);
     }
 
-    public function test_import_into_a_closed_month_is_rejected(): void
+    /**
+     * D-136: der Import ist nach dem Abschluss weiterhin möglich. Er macht den
+     * Monat automatisch dirty statt mit 422 abzubrechen. Ohne wirksamen
+     * Nachweis (hier: signierte Monats-PDF) gibt es keinen Audit — der Guard
+     * markiert nur abgeschlossene Monate mit Nachweis.
+     */
+    public function test_import_into_a_closed_month_is_allowed_and_marks_it_dirty(): void
     {
         $token = $this->tokenFor();
+        $this->signedMonthlyPdf(2026, 5);
         EaMonthlyReport::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,
@@ -120,13 +128,15 @@ class EaEntryImportApiTest extends EaBookkeepingTestCase
             'year' => 2026,
             'month' => 5,
         ])
-            ->assertUnprocessable()
-            ->assertJsonPath('error', 'Der Monat 05/2026 ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.')
-            ->assertJsonPath('locked', 'closed')
-            ->assertJsonPath('year', 2026)
-            ->assertJsonPath('month', 5);
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('skipped', 0);
 
-        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame('open', (string) EaMonthlyReport::forCurrentBrand()
+            ->where('year', 2026)->where('month', 5)->firstOrFail()->status);
+        $dirtied = EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->firstOrFail();
+        $this->assertContains(['year' => 2026, 'month' => 5], $dirtied->payload['affected_months']);
     }
 
     public function test_import_is_brand_scoped(): void

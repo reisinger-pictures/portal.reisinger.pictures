@@ -256,7 +256,11 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
         $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
     }
 
-    public function test_a_blocked_close_leaves_reopen_unchanged(): void
+    /**
+     * D-136: es gibt keinen Wiederöffnungs-Endpunkt mehr. Ein blockierter
+     * Abschluss hinterlässt keinen Bericht und keinen Reopen-Audit.
+     */
+    public function test_a_blocked_close_has_no_reopen_endpoint(): void
     {
         $this->entry('R-BLOCK');
         $token = $this->tokenFor();
@@ -265,9 +269,7 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
 
         $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/month/reopen', ['year' => 2026, 'month' => 5])
-            ->assertOk()
-            ->assertJsonPath('reopened', false)
-            ->assertJsonPath('report', null);
+            ->assertNotFound();
 
         $this->assertSame(0, EaAuditLog::where('action', 'month_reopened')->count());
         $this->assertSame(0, EaMonthlyReport::forCurrentBrand()->count());

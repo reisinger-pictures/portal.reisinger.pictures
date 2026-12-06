@@ -63,6 +63,7 @@ vi.mock('../../../logic/useEa', async (importOriginal) => {
         useEaExpenseTypeAnalytics: vi.fn(),
         useEaPaymentReconciliation: vi.fn(),
         createEaEntry: vi.fn(),
+        createEaCorrectionDocument: vi.fn(),
         closeEaMonth: vi.fn(),
         uploadEaDocument: vi.fn(),
         deleteEaDocument: vi.fn(),

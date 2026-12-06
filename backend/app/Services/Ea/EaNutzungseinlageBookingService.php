@@ -221,8 +221,16 @@ final class EaNutzungseinlageBookingService
             'subject_id' => $asset->id,
             'payload' => [
                 'year' => $year,
+                // D-133: die Buchungswirkung liegt am 31.12., nicht am
+                // Datum des Belegs. Nur die Monatszuordnung des Audits ändert
+                // sich; der Beleg selbst bleibt byte-identisch.
+                'month' => 12,
+                'affected_months' => [['year' => $year, 'month' => 12]],
                 'nutzungseinlage_beleg_no' => $beleg['nutzungseinlage_beleg_no'],
                 'nutzungseinlage_beleg_cents' => $beleg['nutzungseinlage_beleg_cents'],
+                'amount_cents' => (int) $beleg['nutzungseinlage_beleg_cents'],
+                'receipt_no' => (string) $beleg['nutzungseinlage_beleg_no'],
+                'description' => sprintf('Beleg der Nutzungseinlage %s für %d erstellt.', $asset->name, $year),
             ],
         ]);
     }
@@ -237,8 +245,13 @@ final class EaNutzungseinlageBookingService
             'subject_id' => $subjectId,
             'payload' => [
                 'year' => $year,
+                'month' => 12,
+                'affected_months' => [['year' => $year, 'month' => 12]],
                 'entry_id' => $entry->id,
                 'nutzungseinlage_beleg_no' => $belegNo,
+                'receipt_no' => (string) ($belegNo ?? ''),
+                'amount_cents' => (int) $entry->amount_cents,
+                'description' => sprintf('Abschreibung (Nutzungseinlage) für %d gebucht.', $year),
             ],
         ]);
     }

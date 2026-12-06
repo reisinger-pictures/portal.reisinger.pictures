@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
+import {monthPdfFailure, type MonthPdfFailure} from '../../logic/eaMonthlySignatureUpload';
 import { isCalendarIsoDate } from '../../logic/eaInputGuards';
 import { formatEuro } from '../../logic/formatCurrency';
 import { useBrand } from '../../logic/useBrand';
@@ -10,6 +11,7 @@ import { usePermissions } from '../../logic/usePermissions';
 import { useUI } from '../components/UIContext';
 import {
     EUR_MONTHS as MONTHS,
+    createEaCorrectionDocument,
     eaExportMonthUrl,
     eaPdfAssetsUrl,
     saveEaSettings,
@@ -357,8 +359,15 @@ export default function ManagementEaView() {
     } | null>(null);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
     const [isMonthInterneAusgabeOpen, setIsMonthInterneAusgabeOpen] = useState(false);
-    /** #309: explicit signature path, separate from the side-effect-free month PDF download. */
-    const [isMonthlySignatureDialogOpen, setIsMonthlySignatureDialogOpen] = useState(false);
+    /**
+     * #309/D-136: explicit signature path, separate from the side-effect-free
+     * month PDF download. A correction opens with its unsigned Berichtigung
+     * already created by the click handler; a 422 is carried into the dialog so
+     * the German reason stays visible in context.
+     */
+    const [monthSignatureMode, setMonthSignatureMode] = useState<'initial' | 'correction' | null>(null);
+    const [correctionDocumentId, setCorrectionDocumentId] = useState<number | null>(null);
+    const [correctionPreparationError, setCorrectionPreparationError] = useState<MonthPdfFailure | null>(null);
     /**
      * A wrong-share entry in one directory hands its draft to the other one.
      * The version forces a remount so the target form picks up the prefill.
@@ -608,11 +617,14 @@ export default function ManagementEaView() {
     const hoursText = `${Math.floor(totalMinutes / 60)} h ${totalMinutes % 60} min`;
     const openDocuments = summary.data?.open_documents ?? 0;
     const signatureStatus = summary.data?.signature_status ?? monthData.data?.signature.status ?? 'none';
-    // D-135: der erfolgreiche Upload schließt den Monat. Der Status aus
-    // GET /ea/month ist maßgeblich; `signed_pdf` belegt zusätzlich lesbare
-    // gespeicherte Bytes und bleibt die direkte Bedingung für den Download.
-    const signedPdfAvailable = monthData.data?.report?.status === 'closed'
-        && monthData.data?.signature?.signed_pdf === true;
+    // D-135/D-136: der erfolgreiche Upload schließt den Monat; eine spätere
+    // Änderung macht ihn dirty, lässt die historisch signierte PDF aber
+    // downloadbar. `signed_pdf` belegt lesbare gespeicherte Bytes und bleibt
+    // die direkte Bedingung für den Download — der Status allein nicht.
+    const isDirty = monthData.data?.report?.dirty === true;
+    const signatureRequired = monthData.data?.signature?.required ?? null;
+    const needsCorrection = isDirty || signatureRequired === 'correction';
+    const signedPdfAvailable = monthData.data?.signature?.signed_pdf === true;
     const isSigned = signatureStatus === 'signed';
     const monthIncomeLabel = euro(monthIncome);
     const monthExpenseLabel = euro(monthExpense);
@@ -694,6 +706,28 @@ export default function ManagementEaView() {
         void monthData.mutate();
         void documents.mutate();
         void hours.mutate();
+    };
+
+    /**
+     * D-136: the correction path creates its unsigned audit PDF before the
+     * dialog opens, so the dialog only has to download and upload that exact
+     * document. The POST lives in this click handler, not in an effect.
+     */
+    const openMonthSignature = async (mode: 'initial' | 'correction') => {
+        setCorrectionDocumentId(null);
+        setCorrectionPreparationError(null);
+        if (mode === 'correction') {
+            try {
+                const {document} = await createEaCorrectionDocument({kind: 'berichtigung', year, month});
+                setCorrectionDocumentId(document.id);
+            } catch (cause) {
+                setCorrectionPreparationError(monthPdfFailure(
+                    cause,
+                    t`Die Berichtigung konnte nicht erstellt werden. Prüfen Sie die Hinweise und versuchen Sie es erneut.`,
+                ));
+            }
+        }
+        setMonthSignatureMode(mode);
     };
 
     const intake = useEaDocumentIntake({
@@ -1038,18 +1072,21 @@ export default function ManagementEaView() {
                                     onClick={() => setIsMonthInterneAusgabeOpen(true)}>
                                     <Trans>+ Interne Ausgabe</Trans>
                                 </button>
-                                {signedPdfAvailable ? (
+                                {signedPdfAvailable && (
                                     <a href={eaExportMonthUrl(year, month, 'signed')}
                                        className="btn btn-outline btn-sm"
                                        data-testid="ea-export-month-signed"
                                        title={t`Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
                                         <Trans>Signiertes PDF herunterladen</Trans>
                                     </a>
-                                ) : (
+                                )}
+                                {(!signedPdfAvailable || needsCorrection) && (
                                     <button type="button" className="btn btn-primary btn-sm"
                                             data-testid="ea-month-sign"
-                                            onClick={() => setIsMonthlySignatureDialogOpen(true)}>
-                                        <Trans>Monat signieren</Trans>
+                                            onClick={() => void openMonthSignature(needsCorrection ? 'correction' : 'initial')}>
+                                        {needsCorrection
+                                            ? <Trans>Berichtigung signieren</Trans>
+                                            : <Trans>Monat signieren</Trans>}
                                     </button>
                                 )}
                                 <a href={eaExportMonthUrl(year, month, 'all')}
@@ -1098,7 +1135,8 @@ export default function ManagementEaView() {
                                 names the year explicitly. */}
                             <span><Trans>Offene Belege im Jahr {year}: {openDocuments}</Trans></span>
                             <span><Trans>Signatur: {signatureStatusText}</Trans></span>
-                            {!isSigned && <span className="text-warning-strong"><Trans>Monat nicht signiert</Trans></span>}
+                            {isDirty && <span className="text-warning-strong"><Trans>Änderungen nach Signatur</Trans></span>}
+                            {!isSigned && !isDirty && <span className="text-warning-strong"><Trans>Monat nicht signiert</Trans></span>}
                         </footer>
                     </section>
 
@@ -1188,7 +1226,8 @@ export default function ManagementEaView() {
 
                     {tab === 'monat' && (
                         <>
-                            <EaMonthPanel year={year} month={month} onMonthChange={selectMonth}/>
+                            <EaMonthPanel year={year} month={month} onMonthChange={selectMonth}
+                                          onSignCorrection={() => void openMonthSignature('correction')}/>
                             <EaHoursPanel year={year} month={month}/>
                         </>
                     )}
@@ -1304,11 +1343,14 @@ export default function ManagementEaView() {
                             onCreated={reloadAll}
                         />
                     )}
-                    {isMonthlySignatureDialogOpen && (
+                    {monthSignatureMode !== null && (
                         <EaMonthlySignatureUploadDialog
                             year={year}
                             month={month}
-                            onClose={() => setIsMonthlySignatureDialogOpen(false)}
+                            mode={monthSignatureMode}
+                            documentId={correctionDocumentId}
+                            preparationError={correctionPreparationError}
+                            onClose={() => setMonthSignatureMode(null)}
                             onRevalidated={reloadAll}
                         />
                     )}

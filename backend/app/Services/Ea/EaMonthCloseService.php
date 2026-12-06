@@ -8,6 +8,7 @@ use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Support\BrandRegistry;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,6 +28,7 @@ final class EaMonthCloseService
         private readonly EaMonthCompletenessService $completeness,
         private readonly EaMonthlyReportService $monthlyReport,
         private readonly EaSvBookingReminder $svReminder,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
     ) {}
 
     /**
@@ -53,12 +55,36 @@ final class EaMonthCloseService
         return null;
     }
 
-    public function close(int $year, int $month, ?string $note = null): EaMonthCloseResult
-    {
+    /**
+     * D-136: ein Upload liefert seinen Nachweis explizit mit (`$proofAt`), der
+     * manuelle Endpunkt liest ihn aus den gespeicherten Dokumenten. Ein
+     * Nachweis vor der letzten `month_dirtied`-Audit schließt den Monat nicht
+     * mehr — dann ist eine signierte Berichtigung nötig.
+     */
+    public function close(
+        int $year,
+        int $month,
+        ?string $note = null,
+        ?CarbonInterface $proofAt = null,
+        ?string $proofKind = null,
+    ): EaMonthCloseResult {
         // D-124: der Nachweis steht vor dem idempotenten Early-Return, damit
         // ein Altbestand mit `closed` ohne signierte PDF nicht bestätigt wird.
-        if (! $this->monthLock->hasSignedMonthPdf($year, $month)) {
+        // Ein explizit mitgelieferter Nachweis (Berichtigung) braucht keine
+        // gespeicherte Monats-PDF.
+        $effectiveAt = $proofAt ?? $this->dirty->resolveEffectiveProofAt($year, $month);
+
+        if ($proofAt === null && ! $this->monthLock->hasSignedMonthPdf($year, $month)) {
             return EaMonthCloseResult::blockedSignedPdf($year, $month);
+        }
+
+        if ($effectiveAt === null) {
+            return EaMonthCloseResult::blockedSignedPdf($year, $month);
+        }
+
+        $dirtiedAt = $this->dirty->lastDirtiedAt($year, $month);
+        if ($dirtiedAt !== null && $dirtiedAt->greaterThan($effectiveAt)) {
+            return EaMonthCloseResult::blockedStaleProof($year, $month);
         }
 
         // D-118: dieselbe Prüfquelle wie `GET /ea/month`; ebenfalls vor dem
@@ -100,7 +126,7 @@ final class EaMonthCloseService
 
         // D-135: Statuswechsel und Audit gehören zusammen — kein `closed` ohne
         // Nachweis in der Auditkette, wenn ein Schreiben mittendrin scheitert.
-        $report = DB::transaction(function () use ($year, $month, $attributes): EaMonthlyReport {
+        $report = DB::transaction(function () use ($year, $month, $attributes, $proofKind): EaMonthlyReport {
             $report = EaMonthlyReport::updateOrCreate($this->reportKeys($year, $month), $attributes);
 
             if ($report->wasRecentlyCreated || $report->wasChanged('status')) {
@@ -114,6 +140,7 @@ final class EaMonthCloseService
                         'year' => $report->year,
                         'month' => $report->month,
                         'status' => $report->status,
+                        'proof_kind' => $proofKind ?? 'monthly',
                     ],
                 ]);
             }

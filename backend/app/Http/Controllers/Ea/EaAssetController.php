@@ -24,7 +24,7 @@ use App\Services\Ea\EaAssetCreationService;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
-use App\Services\Ea\EaMonthLockService;
+use App\Services\Ea\EaMonthDirtyService;
 use App\Services\Ea\EaNumberSequenceService;
 use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Services\Ea\EaPdfService;
@@ -56,13 +56,6 @@ class EaAssetController extends Controller
     /** #84: ein gebuchtes AfA-Jahr hängt an einer Buchung und darf nicht verwaisen. */
     private const BOOKED_ASSET_DELETE_MESSAGE = 'Ein Anlagegut mit gebuchtem AfA-Jahr kann nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.';
 
-    /**
-     * Portal #91: die automatische Entnahme ist in einem abgeschlossenen oder
-     * signierten Monat Teil des Nachweises; sie darf nicht ersetzt oder
-     * gelöscht werden.
-     */
-    private const MONTH_LOCK_MESSAGE = 'Der Monat ist abgeschlossen oder signiert; in diesem Monat darf die automatische Entnahme des Anlageguts nicht neu angelegt, geändert oder gelöscht werden.';
-
     /** D-131/#289: der Verzeichniswechsel ist bewusst der einzige Wechselpfad. */
     private const SCOPE_CHANGE_MESSAGE = 'Eine Änderung, die das Anlagegut in das andere Verzeichnis stellen würde, ist über „Bearbeiten" nicht zulässig. Nutzen Sie „Verzeichnis wechseln" mit einem Verzeichniswechsel-Beleg und einer Begründung.';
 
@@ -87,10 +80,10 @@ class EaAssetController extends Controller
         private readonly EaAssetGroupService $groupService,
         private readonly EaAssetCreationService $creationService,
         private readonly EaKindService $kindService,
+        private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
         private readonly EaPdfService $pdf = new EaPdfService,
         private readonly BoundFileEncryption $encryption = new BoundFileEncryption,
         private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
-        private readonly EaMonthLockService $monthLock = new EaMonthLockService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -141,19 +134,6 @@ class EaAssetController extends Controller
         $data['scope'] = $scope;
         $data['is_nutzungseinlage'] = $scope === 'nutzungseinlage';
 
-        // Portal #91: auch das Anlegen darf nicht in einen abgeschlossenen
-        // oder signierten Monat buchen. Die Zielmonate hängen vom effektiven
-        // Anteil ab: ein Einzelgut bucht im Kaufmonat, eine betriebliche
-        // Gruppe im Monat ihrer Anlage (sofern noch keine Buchung existiert).
-        [$targetYear, $targetMonth] = $this->entnahmeTargetMonth($data, $group);
-        if ($this->entnahmeMonthLocked(
-            targetYear: $targetYear,
-            targetMonth: $targetMonth,
-            currentGroupId: $groupId,
-        )) {
-            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
-        }
-
         // Portal #59: derselbe Anlagepfad wie beim Beleg-Split (AfA-Plan,
         // Entnahme, Belege der Nutzungseinlage, Gruppenbuchung) — nur eine Regelquelle.
         $asset = $this->creationService->create($data, $group);
@@ -180,10 +160,6 @@ class EaAssetController extends Controller
         $asset = EaAsset::forCurrentBrand()->findOrFail($id);
 
         $data = $this->validateAsset($request, $asset);
-
-        if ($this->hasBookedYear($asset)) {
-            return response()->json(['error' => self::BOOKED_ASSET_MESSAGE], 422);
-        }
 
         // DEG-013/014: der Wechsel zur linearen AfA ist dauerhaft — es gibt
         // keinen Schreibpfad zurück auf degressiv. Ein rein lineares Gut ohne
@@ -236,7 +212,7 @@ class EaAssetController extends Controller
         $purchaseDate = Carbon::parse($data['purchase_date']);
         $month = (int) $purchaseDate->format('n');
 
-        // Portal #57/#91: die Vorwerte bestimmen, welche Buchungen der
+        // Portal #57: die Vorwerte bestimmen, welche Buchungen der
         // Aufräumschritt findet und welche Gruppe neu gerechnet werden muss.
         $previousGroupId = $asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id;
         $previousCostCents = (int) $asset->cost_cents;
@@ -245,32 +221,57 @@ class EaAssetController extends Controller
         $previousPurchaseDate = $asset->purchase_date?->toDateString();
         $previousKind = $asset->asset_kind ?? EaAsset::KIND_MOVABLE;
         $previousBuildingRate = $asset->building_rate_per_10000 === null ? null : (int) $asset->building_rate_per_10000;
+        $previousEffectiveShare = $asset->effectiveBusinessShare();
+        $previousScope = $asset->resolvedScope();
+        $changeYear = (int) now()->format('Y');
+        $changeMonth = (int) now()->format('n');
 
-        // Portal #91: eine Entnahme in einem abgeschlossenen oder signierten
-        // Monat ist Nachweis. Die Änderung ersetzt sie, deshalb wird fail
-        // closed vor jedem Schreiben abgelehnt. Geprüft werden die alte
-        // Buchung, die betroffenen Gruppenbuchungen UND der Monat, in den die
-        // geänderte Anschaffung neu buchen würde — sonst entstünde z. B. beim
-        // Anteil-Wechsel von 0 auf 70 % eine Einnahme im signierten Monat.
-        [$targetYear, $targetMonth] = $this->entnahmeTargetMonth($data, $group);
-        if ($this->entnahmeMonthLocked(
-            asset: $asset,
-            targetYear: $targetYear,
-            targetMonth: $targetMonth,
-            currentGroupId: $groupId,
-            previousGroupId: $previousGroupId,
-        )) {
-            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
+        // D-136: eine reine Anteilsänderung innerhalb desselben Verzeichnisses
+        // ist auch nach gebuchten Jahren zulässig; alle anderen Änderungen
+        // bleiben fail closed gesperrt.
+        $pureShareChange = $this->isPureShareChange(
+            $asset,
+            $data,
+            $groupId,
+            $scope,
+            $previousShare,
+            $previousCostCents,
+            $previousUsefulLife,
+            $previousPurchaseDate,
+            $previousKind,
+            $previousBuildingRate,
+        );
+
+        if ($this->hasBookedYear($asset) && ! $pureShareChange) {
+            return response()->json(['error' => self::BOOKED_ASSET_MESSAGE], 422);
         }
 
-        DB::transaction(function () use ($asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare, $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate): void {
+        // Der Audit-Satz wird VOR dem Löschen offener Zeilen und vor dem
+        // Überschreiben des Anteils berechnet (D-136/Berichtigungs-PDF).
+        $auditExtra = $this->shareChangePayload(
+            $asset,
+            $previousShare,
+            $previousEffectiveShare,
+            $previousScope,
+            $effectiveShare,
+            $scope,
+            $changeYear,
+            $changeMonth,
+        );
+
+        DB::transaction(function () use ($asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare, $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate, $pureShareChange, $auditExtra): void {
             // Portal #59: zuerst mit den ALTEN Werten aufräumen — die Entnahme
             // wird über Belegnummer und Positionsschlüssel gefunden. Nach dem
             // Speichern einer neuen Belegnummer wäre die alte Buchung nicht
             // mehr auffindbar und bliebe als zweite Einnahme stehen.
             $warNutzungseinlage = $asset->isNutzungseinlage();
 
-            $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage);
+            // Bei gebuchten Jahren bleibt die vorhandene Entnahme (und damit
+            // jede `ea_entries`-Zeile) byte-identisch; nur der offene Plan wird
+            // neu geschrieben.
+            if (! $pureShareChange) {
+                $this->groupService->removeIndividualBookkeeping($asset, $warNutzungseinlage);
+            }
 
             $asset->fill($data)->save();
 
@@ -291,7 +292,7 @@ class EaAssetController extends Controller
 
             $this->creationService->writePlan($asset, $calculator, $month);
 
-            if ($asset->ea_asset_group_id === null && $asset->scope === 'business') {
+            if (! $pureShareChange && $asset->ea_asset_group_id === null && $asset->scope === 'business') {
                 // Der Positionsschlüssel hält die Entnahme je Belegposition
                 // getrennt (Portal #59/D-90).
                 $this->entnahmeService->createForAsset($asset, EaAssetPositionKey::forAsset($asset));
@@ -313,8 +314,25 @@ class EaAssetController extends Controller
                 $previousBuildingRate,
             );
 
-            $this->audit('updated', $asset);
+            $this->audit('updated', $asset, $auditExtra);
         });
+
+        // D-136: der zentrale Guard lässt diesen Pfad aus — die fachliche
+        // Monatszuordnung steht im Audit-Payload und nicht in den Kauf-/AfA-
+        // Monaten des Guard. Erst nach dem erfolgreichen Write markieren.
+        /** @var list<array{year: int, month: int}> $affectedMonths */
+        $affectedMonths = $auditExtra['affected_months'];
+
+        foreach ($affectedMonths as $affected) {
+            $this->dirty->markDirty(
+                (int) $affected['year'],
+                (int) $affected['month'],
+                'assets.update',
+                'ea_asset',
+                (int) $asset->id,
+                $affectedMonths,
+            );
+        }
 
         return response()->json(['asset' => $this->serialize($asset->refresh())]);
     }
@@ -370,113 +388,127 @@ class EaAssetController extends Controller
         }
     }
 
-    /**
-     * Portal #91: in welchen Monat schreibt diese Anschaffung eine automatische
-     * Entnahme? Ein Einzelgut bucht im Kaufmonat (nur betrieblich und nur mit
-     * privatem Anteil, und nur in Buchungsjahren). Eine betriebliche Gruppe
-     * bucht ihre Entnahme am Anlagedatum der Gruppe, nicht am Kaufdatum eines
-     * Mitglieds; existiert die Buchung schon, bleibt ihr Monat maßgeblich.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array{int|null, int|null}
-     */
-    private function entnahmeTargetMonth(array $data, ?EaAssetGroup $group): array
-    {
-        $date = Carbon::parse($data['purchase_date']);
-        $year = (int) $date->format('Y');
-        $month = (int) $date->format('n');
-
-        if ($group === null) {
-            if (! EaYear::accepts($year) || $data['scope'] !== 'business' || (int) $data['business_share'] >= 100) {
-                return [null, null];
-            }
-
-            return [$year, $month];
-        }
-
-        $share = (int) $group->business_share;
-        // D-130: erst über 50 % ist eine Gruppe betrieblich und bucht die
-        // EUE-055-Entnahme; genau 50 % ist eine Nutzungseinlage.
-        if ($share <= 50 || $share >= 100) {
-            return [null, null];
-        }
-
-        $existing = EaEntry::forCurrentBrand()
-            ->where('receipt_no', EaAssetGroupService::RECEIPT_PREFIX.$group->id)
-            ->where('kind_type', EaEntnahmeService::KIND)
-            ->first();
-        if ($existing !== null) {
-            return [(int) $existing->year, (int) $existing->month];
-        }
-
-        $created = Carbon::parse($group->created_at ?? now());
-
-        return [(int) $created->format('Y'), (int) $created->format('n')];
-    }
-
-    /**
-     * Portal #91: liegt eine der Monatsangaben, in die dieses Gut eine
-     * Entnahme schreibt oder ersetzt, in einem abgeschlossenen oder signierten
-     * Monat? Geprüft werden die vorhandene Einzelbuchung, jede betroffene
-     * Gruppenbuchung (alt und neu) und der Zielmonat der Anschaffung. Alle
-     * Abfragen sind brand-scoped.
-     */
-    private function entnahmeMonthLocked(
-        ?EaAsset $asset = null,
-        ?int $targetYear = null,
-        ?int $targetMonth = null,
-        ?int $currentGroupId = null,
-        ?int $previousGroupId = null,
-    ): bool {
-        $months = [];
-
-        if ($asset !== null) {
-            $entryId = $this->entnahmeService->status($asset)['entry_id'];
-            if ($entryId !== null) {
-                $entry = EaEntry::forCurrentBrand()->find($entryId);
-                if ($entry !== null) {
-                    $months[] = [(int) $entry->year, (int) $entry->month];
-                }
-            }
-        }
-
-        $groupIds = [];
-        if ($asset?->ea_asset_group_id !== null) {
-            $groupIds[] = (int) $asset->ea_asset_group_id;
-        }
-        if ($currentGroupId !== null) {
-            $groupIds[] = $currentGroupId;
-        }
-        if ($previousGroupId !== null) {
-            $groupIds[] = $previousGroupId;
-        }
-
-        foreach (array_unique($groupIds) as $groupId) {
-            $groupEntry = EaEntry::forCurrentBrand()
-                ->where('receipt_no', EaAssetGroupService::RECEIPT_PREFIX.$groupId)
-                ->where('kind_type', EaEntnahmeService::KIND)
-                ->first();
-            if ($groupEntry !== null) {
-                $months[] = [(int) $groupEntry->year, (int) $groupEntry->month];
-            }
-        }
-
-        if ($targetYear !== null && $targetMonth !== null) {
-            $months[] = [$targetYear, $targetMonth];
-        }
-
-        foreach ($months as [$year, $month]) {
-            if ($this->monthLock->lockReason($year, $month) !== null) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private function hasBookedYear(EaAsset $asset): bool
     {
         return $asset->years()->where('status', 'booked')->exists();
+    }
+
+    /**
+     * D-136: nur die reine Anteilsänderung innerhalb desselben Verzeichnisses
+     * darf auch nach gebuchten Jahren noch geschrieben werden. Alles, was die
+     * Berechnungsgrundlage oder die Abrechnungseinheit verändert, bleibt
+     * gesperrt. Die Werte stammen aus dem validierten Request und den Vorwerten
+     * des noch unveränderten Stamms.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function isPureShareChange(
+        EaAsset $asset,
+        array $data,
+        ?int $groupId,
+        string $scope,
+        int $previousShare,
+        int $previousCostCents,
+        int $previousUsefulLife,
+        ?string $previousPurchaseDate,
+        string $previousKind,
+        ?int $previousBuildingRate,
+    ): bool {
+        $newKind = (string) ($data['asset_kind'] ?? $previousKind);
+        $newBuildingRate = $data['building_rate_per_10000'] === null
+            ? null
+            : (int) $data['building_rate_per_10000'];
+
+        return (int) $data['business_share'] !== $previousShare
+            && $groupId === ($asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id)
+            && $scope === $asset->resolvedScope()
+            && (int) $data['cost_cents'] === $previousCostCents
+            && (int) ($data['useful_life_years'] ?? 0) === $previousUsefulLife
+            && (string) $data['purchase_date'] === $previousPurchaseDate
+            && $newKind === $previousKind
+            && $newBuildingRate === $previousBuildingRate
+            && (string) $data['method'] === (string) $asset->method
+            && (int) ($data['degressive_rate'] ?? 0) === (int) ($asset->degressive_rate ?? 0);
+    }
+
+    /**
+     * Audit-Zusatz für die Berichtigung (D-136). Alle Werte werden vor dem
+     * Löschen offener Jahreszeilen und vor `fill()` berechnet. Gebuchte Zeilen
+     * fließen nur in die Monatszuordnung ein, nicht in den Betragsdelta.
+     *
+     * @return array<string, mixed>
+     */
+    private function shareChangePayload(
+        EaAsset $asset,
+        int $previousShare,
+        int $previousEffectiveShare,
+        string $previousScope,
+        int $effectiveShare,
+        string $scope,
+        int $changeYear,
+        int $changeMonth,
+    ): array {
+        $months = [];
+        $bookingYears = $asset->years()->pluck('year')
+            ->map(static fn (mixed $year): int => (int) $year)
+            ->all();
+
+        foreach ($bookingYears as $year) {
+            // D-133: die Nutzungseinlage bucht am 31.12.; die betriebliche
+            // AfA eines Vorjahres bucht im Januar des Folgejahres.
+            $months[] = $scope === 'nutzungseinlage' || $previousScope === 'nutzungseinlage'
+                ? ['year' => $year, 'month' => 12]
+                : ['year' => $year + 1, 'month' => 1];
+        }
+
+        // Eine unterjährige Änderung betrifft zusätzlich ihren eigenen Monat.
+        $months[] = ['year' => $changeYear, 'month' => $changeMonth];
+
+        if ($asset->invoice_no !== null && $asset->invoice_no !== '') {
+            $entnahme = EaEntry::forCurrentBrand()
+                ->where('receipt_no', $asset->invoice_no)
+                ->where('kind_type', EaEntnahmeService::KIND)
+                ->first();
+
+            if ($entnahme instanceof EaEntry) {
+                $months[] = ['year' => (int) $entnahme->year, 'month' => (int) $entnahme->month];
+            }
+        }
+
+        $unique = [];
+        foreach ($months as $entry) {
+            $unique[$entry['year'].'-'.$entry['month']] = $entry;
+        }
+
+        $deltaCents = 0;
+        $openYears = $asset->years()
+            ->whereNull('ea_entry_id')
+            ->where('status', '!=', 'booked')
+            ->get(['depreciation_cents', 'business_use_cents']);
+
+        foreach ($openYears as $year) {
+            $depreciationCents = (int) $year->depreciation_cents;
+            $newBusinessCents = $depreciationCents - Share::apply($depreciationCents, 100 - $effectiveShare);
+            $deltaCents += $newBusinessCents - (int) $year->business_use_cents;
+        }
+
+        return [
+            'previous_business_share' => $previousShare,
+            'previous_scope' => $previousScope,
+            'previous_effective_share' => $previousEffectiveShare,
+            'effective_share' => $effectiveShare,
+            'scope' => $scope,
+            'affected_months' => array_values($unique),
+            'change_year' => $changeYear,
+            'change_month' => $changeMonth,
+            'receipt_no' => $asset->invoice_no,
+            'amount_delta_cents' => $deltaCents,
+            'description' => sprintf(
+                'Betriebsanteil von %d %% auf %d %% geändert',
+                $previousEffectiveShare,
+                $effectiveShare,
+            ),
+        ];
     }
 
     public function plan(int $id): JsonResponse
@@ -613,6 +645,11 @@ class EaAssetController extends Controller
      */
     public function switchDirectory(Request $request, int $id): JsonResponse
     {
+        // D-136 gilt für die reine Anteilsänderung in `update()`; dieser
+        // Endpunkt ist definitionsgemäß ein Scope-Wechsel mit Beleg und
+        // Begründung und nimmt keinen Anteil entgegen. Es gibt hier also keine
+        // reine Anteilsänderung ohne Scope-Wechsel, die den gebuchten-Jahre-
+        // Guard aufheben könnte — er bleibt für alle anderen Pfade unverändert.
         $asset = EaAsset::forCurrentBrand()->findOrFail($id);
 
         $data = $request->validate([
@@ -637,29 +674,6 @@ class EaAssetController extends Controller
         // und wird durch die Sperre in der Transaktion ersetzt.
         $oldScope = $asset->resolvedScope();
         $newScope = $oldScope === 'business' ? 'nutzungseinlage' : 'business';
-
-        // Portal #91: die Entnahme des Zielverzeichnisses und die vorhandene
-        // Entnahme des Stamms dürfen nicht in einen abgeschlossenen oder
-        // signierten Monat fallen. Dieselbe Prüfung wie beim Bearbeiten.
-        [$targetYear, $targetMonth] = $newScope === 'business'
-            ? $this->entnahmeTargetMonth([
-                'purchase_date' => $asset->purchase_date?->toDateString() ?? '',
-                'scope' => 'business',
-                'business_share' => 50,
-            ], null)
-            : [null, null];
-        if ($this->entnahmeMonthLocked(
-            asset: $asset,
-            targetYear: $targetYear,
-            targetMonth: $targetMonth,
-        )) {
-            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
-        }
-        $purchaseDate = $asset->purchase_date;
-        if ($purchaseDate !== null
-            && $this->monthLock->lockReason((int) $purchaseDate->format('Y'), (int) $purchaseDate->format('n')) !== null) {
-            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
-        }
 
         $brand = BrandRegistry::currentId();
         $documentYear = EaYear::currentOrLast();
@@ -957,12 +971,6 @@ class EaAssetController extends Controller
         // entry id even if its status was changed out of band.
         if ($this->hasBookedYear($asset) || $asset->years()->whereNotNull('ea_entry_id')->exists()) {
             return response()->json(['error' => self::BOOKED_ASSET_DELETE_MESSAGE], 422);
-        }
-
-        // Portal #91: die automatische Entnahme wird mitgelöscht; liegt sie in
-        // einem abgeschlossenen oder signierten Monat, bleibt der Stamm stehen.
-        if ($this->entnahmeMonthLocked($asset)) {
-            return response()->json(['error' => self::MONTH_LOCK_MESSAGE], 422);
         }
 
         DB::transaction(function () use ($asset): void {

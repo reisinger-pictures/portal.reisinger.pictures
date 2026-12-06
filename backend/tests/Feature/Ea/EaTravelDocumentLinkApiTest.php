@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
@@ -18,8 +19,6 @@ use Illuminate\Testing\TestResponse;
  */
 class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
 {
-    private const LOCKED = 'Der Monat %02d/%d ist abgeschlossen oder signiert; Buchungen, Belege, Stunden, Wareneingänge und Anlagen dieses Monats sind gesperrt.';
-
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
@@ -68,16 +67,17 @@ class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
             ->postJson('/api/management/ea/travel', $this->payload($overrides));
     }
 
-    private function assertLocked(TestResponse $response, int $year, int $month, string $reason): void
+    private function dirtiedCount(int $year, int $month): int
     {
-        $message = sprintf(self::LOCKED, $month, $year);
+        return EaAuditLog::forCurrentBrand()
+            ->where('action', 'month_dirtied')
+            ->get()
+            ->filter(static function (EaAuditLog $log) use ($year, $month): bool {
+                $payload = is_array($log->payload) ? $log->payload : [];
 
-        $response->assertUnprocessable()
-            ->assertJsonPath('message', $message)
-            ->assertJsonPath('error', $message)
-            ->assertJsonPath('locked', $reason)
-            ->assertJsonPath('year', $year)
-            ->assertJsonPath('month', $month);
+                return (int) ($payload['year'] ?? 0) === $year && (int) ($payload['month'] ?? 0) === $month;
+            })
+            ->count();
     }
 
     public function test_store_links_an_uploaded_document_only_when_explicitly_supplied(): void
@@ -295,7 +295,14 @@ class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
         ])->assertCreated();
     }
 
-    public function test_a_closed_or_signed_month_blocks_linking_relinking_and_clearing_the_trip_document(): void
+    /**
+     * D-136: Verknüpfen, Ersetzen und Entfernen bleibt auch nach Abschluss
+     * bzw. Signatur erlaubt. Der Guard löst den Zielmonat weiter aus der Reise
+     * (nicht aus dem Body) und markiert ihn dirty — aber nur, wenn eine
+     * wirksame Nachweis-PDF existiert. Eine reine Signaturerfassung ohne
+     * gespeicherte Monats-PDF ist kein Nachweis.
+     */
+    public function test_linking_relinking_and_clearing_in_closed_or_signed_months_marks_only_proven_months_dirty(): void
     {
         $token = $this->tokenFor();
         $brand = BrandRegistry::currentId();
@@ -317,6 +324,7 @@ class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
             'receipt_no' => 'R-LOCK-DOC-SIGNED',
         ])->assertCreated()->json('trip');
 
+        $this->signedMonthlyPdf(2026, 5);
         EaMonthlyReport::create([
             'brand' => $brand,
             'year' => 2026,
@@ -332,46 +340,36 @@ class EaTravelDocumentLinkApiTest extends EaBookkeepingTestCase
             'status' => 'signed',
         ]);
 
-        $this->assertLocked(
-            $this->withHeaders($this->bearer($token))->putJson(
-                "/api/management/ea/travel/{$unlinked['id']}/document",
-                ['document_id' => $freeDocument->id],
-            ),
-            2026,
-            5,
-            'closed',
-        );
-        $this->assertLocked(
-            $this->withHeaders($this->bearer($token))->putJson(
-                "/api/management/ea/travel/{$linked['id']}/document",
-                ['document_id' => $replacementDocument->id],
-            ),
-            2026,
-            5,
-            'closed',
-        );
-        $this->assertLocked(
-            $this->withHeaders($this->bearer($token))->putJson(
-                "/api/management/ea/travel/{$linked['id']}/document",
-                ['document_id' => null],
-            ),
-            2026,
-            5,
-            'closed',
-        );
-        $this->assertLocked(
-            $this->withHeaders($this->bearer($token))->putJson(
-                "/api/management/ea/travel/{$signedTrip['id']}/document",
-                ['document_id' => $juneDocument->id],
-            ),
-            2026,
-            6,
-            'signed',
-        );
+        $first = $this->withHeaders($this->bearer($token))->putJson(
+            "/api/management/ea/travel/{$unlinked['id']}/document",
+            ['document_id' => $freeDocument->id],
+        )->assertOk()->json('trip');
+        $this->assertSame($freeDocument->id, $first['document_id']);
 
-        $this->assertNull(EaTravelTrip::findOrFail($unlinked['id'])->document_id);
-        $this->assertSame($linkedDocument->id, EaTravelTrip::findOrFail($linked['id'])->document_id);
-        $this->assertNull(EaTravelTrip::findOrFail($signedTrip['id'])->document_id);
+        $replaced = $this->withHeaders($this->bearer($token))->putJson(
+            "/api/management/ea/travel/{$linked['id']}/document",
+            ['document_id' => $replacementDocument->id],
+        )->assertOk()->json('trip');
+        $this->assertSame($replacementDocument->id, $replaced['document_id']);
+
+        $cleared = $this->withHeaders($this->bearer($token))->putJson(
+            "/api/management/ea/travel/{$linked['id']}/document",
+            ['document_id' => null],
+        )->assertOk()->json('trip');
+        $this->assertNull($cleared['document_id']);
+
+        $june = $this->withHeaders($this->bearer($token))->putJson(
+            "/api/management/ea/travel/{$signedTrip['id']}/document",
+            ['document_id' => $juneDocument->id],
+        )->assertOk()->json('trip');
+        $this->assertSame($juneDocument->id, $june['document_id']);
+
+        $report = EaMonthlyReport::forCurrentBrand()->where('year', 2026)->where('month', 5)->firstOrFail();
+        $this->assertSame('open', (string) $report->status);
+        $this->assertNull($report->closed_at);
+        // Idempotent pro Dirty-Episode: drei Mai-Änderungen → ein Audit.
+        $this->assertSame(1, $this->dirtiedCount(2026, 5));
+        $this->assertSame(0, $this->dirtiedCount(2026, 6));
     }
 
     public function test_an_open_month_still_allows_linking_relinking_and_clearing_the_trip_document(): void

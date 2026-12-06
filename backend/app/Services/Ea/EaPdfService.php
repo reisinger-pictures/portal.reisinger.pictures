@@ -267,11 +267,13 @@ final class EaPdfService
     }
 
     /**
-     * Berichtigung: eine Zeile je Audit-Änderung nach der Signatur des
-     * Monatsberichts. Die Zeilen kommen gefiltert aus der brand-scoped
-     * Audit-Auswertung; hier passiert nur die deutsche Darstellung.
+     * Berichtigung: eine Zeile je steuerlich relevanter Audit-Änderung seit dem
+     * letzten wirksamen Nachweis. Die Zeilen kommen gefiltert und brand-scoped
+     * aus `EaCorrectionAuditService`; hier passiert nur die deutsche Darstellung.
+     * Betriebsanteil kann ein einzelner Wert oder eine alte→neue Angabe sein;
+     * Beträge bleiben bis zu dieser Lesegrenze ganze Cent.
      *
-     * @param  array{year: int, month: int, signed_at: string, changes: list<array<string, mixed>>}  $data
+     * @param  array{year: int, month: int, signed_at?: string, proof_at?: string, changes: list<array<string, mixed>>}  $data
      */
     public function berichtigung(array $data): string
     {
@@ -284,8 +286,7 @@ final class EaPdfService
                 continue;
             }
 
-            $share = $change['business_share'] ?? null;
-            $shareText = $share === null ? '' : $this->text($share).' %';
+            $shareText = $this->text($change['business_share'] ?? '');
 
             $rows .= '<tr>'
                 .'<td>'.$this->text($change['created_at'] ?? '').'</td>'
@@ -298,15 +299,17 @@ final class EaPdfService
                 .'</tr>';
         }
 
+        $proofAt = $this->text($data['proof_at'] ?? $data['signed_at'] ?? '');
+
         $html = $this->document('Berichtigung '.$month.'/'.$year,
             '<h1>Berichtigung</h1>'
             .'<p>Monat: '.$this->text($month).'/'.$this->text($year).'</p>'
-            .'<p>Signierter Monatsbericht vom '.$this->text($data['signed_at'] ?? '').'.</p>'
+            .'<p>Letzter wirksamer Nachweis (Signatur) vom '.$proofAt.'.</p>'
             .$this->table(
                 ['Zeitpunkt', 'Änderung', 'Belegnummer', 'Richtung', 'Betrag', 'Betriebsanteil', 'Beschreibung'],
                 $rows,
             )
-            .'<p>Dieses Dokument listet die Änderungen an Buchungen des Monats, die nach der Signatur des Monatsberichts erfolgt sind.</p>'
+            .'<p>Diese Berichtigung listet alle steuerlich relevanten Änderungen seit der Signatur des letzten wirksamen Nachweises auf, einschließlich Anteilsänderungen mit Wirkung in anderen Monaten (Nutzungseinlage Dezember, Betriebsgut im AV Januar des Folgejahres).</p>'
         );
 
         return $this->render($html);

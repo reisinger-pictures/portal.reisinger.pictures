@@ -111,13 +111,28 @@ describe('EaMonthPanel · Abschluss-Guard (D-124)', () => {
         expect(screen.getByTestId('ea-month-close-blocked')).toHaveTextContent(blocker);
     });
 
-    it('zeigt den Grund nicht mehr, wenn der Monat bereits geschlossen ist', () => {
+    it('zeigt den Abschluss-Grund nicht mehr, wenn der Monat bereits geschlossen ist', () => {
         renderPanel({
             ...base,
             report: {status: 'closed', closed_at: '2026-05-31T00:00:00+02:00'},
         });
 
-        expect(screen.getByTestId('ea-month-reopen')).toBeVisible();
+        expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-month-reopen')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ea-month-close-blocked')).not.toBeInTheDocument();
+    });
+
+    it('ersetzt den Abschluss-Guard bei einem dirty Monat durch den Berichtigungs-Hinweis (D-136)', () => {
+        renderPanel({
+            ...base,
+            report: {status: 'open', dirty: true, closed_at: null},
+            signature: {...base.signature, required: 'correction'},
+            close: {allowed: false, blockers: [{code: 'SIGNED_PDF', message: SIGNED_PDF_MISSING}]},
+        });
+
+        expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-month-close-blocked')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-month-dirty-notice')).toBeVisible();
+        expect(screen.getByTestId('ea-month-sign-correction')).toBeVisible();
     });
 });
