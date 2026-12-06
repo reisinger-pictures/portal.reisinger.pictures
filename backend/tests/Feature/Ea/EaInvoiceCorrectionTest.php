@@ -12,8 +12,6 @@ use App\Services\Ea\EaInvoiceCorrectionService;
 use App\Services\Ea\EaInvoiceTakeoverData;
 use App\Services\Ea\EaInvoiceTakeoverService;
 use App\Support\BrandRegistry;
-use Illuminate\Database\Events\TransactionBeginning;
-use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
 
 class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
@@ -189,52 +187,43 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
     }
 
     /**
-     * #73: Die Summengrenze wird unter der Sperre auf der Ursprungszeile
-     * geprüft. Der Test schreibt die konkurrierende Korrektur deterministisch
-     * zu Beginn der Transaktion der Anfrage — also nach der Vorprüfung und
-     * vor dem Neulesen unter der Sperre, genau die Lage, die die
-     * Zeilensperre serialisiert. Ohne Transaktion gäbe es diesen
-     * Zwischenstand nicht, und die Anfrage würde die Grenze überschreiten.
+     * #73: Eine bereits festgeschriebene Teilrückzahlung zählt in die
+     * Summengrenze, auch wenn sie nicht über diesen Endpunkt gebucht wurde.
+     * Die direkt vor dem Request angelegte Zeile liegt außerhalb der
+     * Transaktion der Anfrage: lehnt die Summengrenze ab und rollbackt die
+     * Anfrage, bleibt der Beleg trotzdem stehen. Die Grenze wird mit der
+     * deutschen 422 gemeldet; die abgelehnte Anfrage schreibt weder eine
+     * weitere Zeile noch ein Audit.
      */
-    public function test_a_concurrent_partial_refund_cannot_exceed_the_invoice_total(): void
+    public function test_a_previously_booked_partial_refund_is_included_in_the_sum_limit(): void
     {
         $this->bookInvoice(10000);
 
-        $injected = false;
-        Event::listen(TransactionBeginning::class, function () use (&$injected): void {
-            if ($injected) {
-                return;
-            }
-
-            $injected = true;
-
-            // Eine parallele Korrektur über 7000 ct hat bereits festgeschrieben.
-            EaEntry::create([
-                'brand' => BrandRegistry::currentId(),
-                'year' => 2026,
-                'month' => 5,
-                'day' => 5,
-                'direction' => 'income',
-                'kind_type' => 'Dienstleistung',
-                'category' => 'Rechnungskorrektur',
-                'e1a_code' => '9040',
-                'business_share' => 100,
-                'amount_cents' => -7000,
-                'business_amount_cents' => -7000,
-                'receipt_no' => self::INVOICE,
-                'description' => 'Rechnungskorrektur: Parallel gebucht',
-                'note' => null,
-                'external_id' => 'invoice-correction:'.self::INVOICE.':7000:2026-5-5',
-            ]);
-        });
+        // Eine parallele Korrektur über 7000 ct ist bereits festgeschrieben.
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'day' => 5,
+            'direction' => 'income',
+            'kind_type' => 'Dienstleistung',
+            'category' => 'Rechnungskorrektur',
+            'e1a_code' => '9040',
+            'business_share' => 100,
+            'amount_cents' => -7000,
+            'business_amount_cents' => -7000,
+            'receipt_no' => self::INVOICE,
+            'description' => 'Rechnungskorrektur: Parallel gebucht',
+            'note' => null,
+            'external_id' => 'invoice-correction:'.self::INVOICE.':7000:2026-5-5',
+        ]);
 
         $this->withHeaders($this->bearer($this->tokenFor()))
             ->postJson(self::URL, $this->payload())
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Die Summe der Rückzahlungen darf den Rechnungsbetrag nicht überschreiten.');
 
-        // Die parallele Korrektur bleibt als Beleg stehen; die abgelehnte
-        // Anfrage hat keine weitere Zeile und kein Audit geschrieben.
+        $this->assertDatabaseCount('ea_entries', 2);
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('category', 'Rechnungskorrektur')->count());
         $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
     }
