@@ -437,8 +437,8 @@ msgid "11. Schlussbestimmungen"
 msgstr "11. Schlussbestimmungen"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "149,00"
-msgstr "149,00"
+#~ msgid "149,00"
+#~ msgstr "149,00"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -573,7 +573,6 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
@@ -978,8 +977,8 @@ msgid "Als Angebot anfragen"
 msgstr "Als Angebot anfragen"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Als bezahlt markieren"
-msgstr "Als bezahlt markieren"
+#~ msgid "Als bezahlt markieren"
+#~ msgstr "Als bezahlt markieren"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Als Bezahlt markieren"
@@ -1578,8 +1577,8 @@ msgid "Ausgaben-Arten"
 msgstr "Ausgaben-Arten"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Ausgewählt: {selectedFileName}"
-msgstr "Ausgewählt: {selectedFileName}"
+#~ msgid "Ausgewählt: {selectedFileName}"
+#~ msgstr "Ausgewählt: {selectedFileName}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ausnahme: {exceptionLabel}"
@@ -1634,7 +1633,6 @@ msgid "Auswahl aufheben"
 msgstr "Auswahl aufheben"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
 msgid "Auswahl entfernen"
 msgstr "Auswahl entfernen"
@@ -2321,7 +2319,6 @@ msgstr "Betrag"
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Betrag (€)"
@@ -2557,15 +2554,14 @@ msgid "Bewertungs-Galerien sind zwingend privat."
 msgstr "Bewertungs-Galerien sind zwingend privat."
 
 #: src/ui/management/components/ProjectModal.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Bezahlt"
 msgstr "Bezahlt"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Bezahlt seit {paidSince}"
-msgstr "Bezahlt seit {paidSince}"
+#~ msgid "Bezahlt seit {paidSince}"
+#~ msgstr "Bezahlt seit {paidSince}"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Bezahlte Lohnsteuer (KZ 260)"
@@ -2788,8 +2784,8 @@ msgid "Bitte ein gültiges Datum angeben"
 msgstr "Bitte ein gültiges Datum angeben"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Bitte ein gültiges Rechnungsdatum wählen"
-msgstr "Bitte ein gültiges Rechnungsdatum wählen"
+#~ msgid "Bitte ein gültiges Rechnungsdatum wählen"
+#~ msgstr "Bitte ein gültiges Rechnungsdatum wählen"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte ein im Katalog definiertes Transportmittel wählen."
@@ -2979,8 +2975,8 @@ msgid "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je N
 msgstr "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Bitte einen gültigen Rechnungsbetrag über null angeben"
-msgstr "Bitte einen gültigen Rechnungsbetrag über null angeben"
+#~ msgid "Bitte einen gültigen Rechnungsbetrag über null angeben"
+#~ msgstr "Bitte einen gültigen Rechnungsbetrag über null angeben"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Bitte einen gültigen Rückzahlungsbetrag über null angeben"
@@ -3067,7 +3063,6 @@ msgid "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 msgstr "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Bitte laden Sie eine PDF-Datei hoch."
 msgstr "Bitte laden Sie eine PDF-Datei hoch."
 
@@ -4447,8 +4442,8 @@ msgid "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft diese
 msgstr "Die Monatsliste konnte nicht geladen werden. Der Lauf selbst prüft dieselben Regeln."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die nächste Rechnungsnummer konnte nicht geladen werden."
-msgstr "Die nächste Rechnungsnummer konnte nicht geladen werden."
+#~ msgid "Die nächste Rechnungsnummer konnte nicht geladen werden."
+#~ msgstr "Die nächste Rechnungsnummer konnte nicht geladen werden."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Die Nächte dürfen die Reisetage nicht überschreiten."
@@ -4464,8 +4459,8 @@ msgid "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
 msgstr "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die Nummer wird beim Speichern verbindlich."
-msgstr "Die Nummer wird beim Speichern verbindlich."
+#~ msgid "Die Nummer wird beim Speichern verbindlich."
+#~ msgstr "Die Nummer wird beim Speichern verbindlich."
 
 #: src/ui/ResetPassword.tsx
 msgid "Die Passwörter stimmen nicht überein."
@@ -4501,12 +4496,12 @@ msgid "Die Rechnung konnte nicht übernommen werden."
 msgstr "Die Rechnung konnte nicht übernommen werden."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
-msgstr "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
+#~ msgid "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
+#~ msgstr "Die Rechnung konnte nicht vorbereitet werden. Prüfen Sie die Pflichtfelder und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
-msgstr "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
+#~ msgid "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
+#~ msgstr "Die Rechnung wird zunächst nur vorbereitet: Die Buchung entsteht erst, wenn Sie das Zahlungsdatum setzen. Bis dahin bleibt sie unbezahlt."
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Die Rechnungskorrektur konnte nicht gebucht werden. Bitte erneut versuchen."
@@ -4614,16 +4609,16 @@ msgid "Die Telefonnummer ist zu lang."
 msgstr "Die Telefonnummer ist zu lang."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen."
-msgstr "Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen."
+#~ msgid "Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen."
+#~ msgstr "Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen."
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
 #~ msgstr "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die vorbereiteten Rechnungen konnten nicht geladen werden."
-msgstr "Die vorbereiteten Rechnungen konnten nicht geladen werden."
+#~ msgid "Die vorbereiteten Rechnungen konnten nicht geladen werden."
+#~ msgstr "Die vorbereiteten Rechnungen konnten nicht geladen werden."
 
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 #~ msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Cent pro Minute\" ist das Ergebnis geteilt durch die erfassten Minuten."
@@ -4662,8 +4657,8 @@ msgid "Die Zahlung ist noch nicht als bezahlt bestätigt. Warenkorb und Checkout
 msgstr "Die Zahlung ist noch nicht als bezahlt bestätigt. Warenkorb und Checkout-Wiederherstellung bleiben erhalten."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Die Zahlung konnte nicht gespeichert werden. Bitte erneut versuchen."
-msgstr "Die Zahlung konnte nicht gespeichert werden. Bitte erneut versuchen."
+#~ msgid "Die Zahlung konnte nicht gespeichert werden. Bitte erneut versuchen."
+#~ msgstr "Die Zahlung konnte nicht gespeichert werden. Bitte erneut versuchen."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Die Zahlung wird derzeit geprüft. Bitte später erneut prüfen."
@@ -5487,8 +5482,8 @@ msgid "Erfahrung (in Kategorie)"
 msgstr "Erfahrung (in Kategorie)"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch."
-msgstr "Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch."
+#~ msgid "Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch."
+#~ msgstr "Erfassen Sie die Rechnung mit Datum und Betrag und laden Sie optional das PDF als Beleg hoch."
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Erfassen Sie eine Ausgabe mit Betriebsanteil und Belegnummer."
@@ -6406,8 +6401,8 @@ msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchung
 #~ msgstr "Für dieses Jahr gibt es keine AfA-Zeile"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Für dieses Jahr ist noch keine Rechnung vorbereitet."
-msgstr "Für dieses Jahr ist noch keine Rechnung vorbereitet."
+#~ msgid "Für dieses Jahr ist noch keine Rechnung vorbereitet."
+#~ msgstr "Für dieses Jahr ist noch keine Rechnung vorbereitet."
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Für dieses Jahr sind keine AfA-Werte hinterlegt."
@@ -8396,7 +8391,6 @@ msgstr "Lokal:"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
@@ -8409,12 +8403,12 @@ msgid "Löschen"
 msgstr "Löschen"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Löschen abbrechen"
-msgstr "Löschen abbrechen"
+#~ msgid "Löschen abbrechen"
+#~ msgstr "Löschen abbrechen"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Löschen bestätigen"
-msgstr "Löschen bestätigen"
+#~ msgid "Löschen bestätigen"
+#~ msgstr "Löschen bestätigen"
 
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
@@ -9086,8 +9080,8 @@ msgid "Nachricht Senden"
 msgstr "Nachricht Senden"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Nächste Rechnungsnummer wird geladen …"
-msgstr "Nächste Rechnungsnummer wird geladen …"
+#~ msgid "Nächste Rechnungsnummer wird geladen …"
+#~ msgstr "Nächste Rechnungsnummer wird geladen …"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Nacht"
@@ -9626,7 +9620,6 @@ msgstr "Notiere das Passwort sofort. Es wird genau einmal angezeigt, nicht gespe
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
@@ -9943,8 +9936,8 @@ msgid "Ohne das aktuelle Passwort kannst du das Kamera-Passwort zurücksetzen. D
 msgstr "Ohne das aktuelle Passwort kannst du das Kamera-Passwort zurücksetzen. Das alte Passwort wird dabei sofort ungültig — die Kamera muss danach neu konfiguriert werden."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden."
-msgstr "Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden."
+#~ msgid "Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden."
+#~ msgstr "Ohne Datei wird nur die Rechnung vorbereitet; der Beleg kann später nachgereicht werden."
 
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Ohne die gepinnten Referenzdaten lassen sich Beträge nicht belastbar berechnen."
@@ -10235,12 +10228,12 @@ msgid "PayPal"
 msgstr "PayPal"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "PDF — die Datei wird erst mit „Rechnung vorbereiten\" gespeichert."
-msgstr "PDF — die Datei wird erst mit „Rechnung vorbereiten\" gespeichert."
+#~ msgid "PDF — die Datei wird erst mit „Rechnung vorbereiten\" gespeichert."
+#~ msgstr "PDF — die Datei wird erst mit „Rechnung vorbereiten\" gespeichert."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "PDF auswählen"
-msgstr "PDF auswählen"
+#~ msgid "PDF auswählen"
+#~ msgstr "PDF auswählen"
 
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "PDF der internen Ausgabe herunterladen"
@@ -10821,8 +10814,8 @@ msgid "Rechnung"
 msgstr "Rechnung"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Rechnung (PDF)"
-msgstr "Rechnung (PDF)"
+#~ msgid "Rechnung (PDF)"
+#~ msgstr "Rechnung (PDF)"
 
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Rechnung als PDF herunterladen"
@@ -10833,16 +10826,16 @@ msgstr "Rechnung als PDF herunterladen"
 #~ msgstr "Rechnung erstellen"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Rechnung vorbereiten"
-msgstr "Rechnung vorbereiten"
+#~ msgid "Rechnung vorbereiten"
+#~ msgstr "Rechnung vorbereiten"
 
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Rechnung: {invoiceFrequency}"
 msgstr "Rechnung: {invoiceFrequency}"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Rechnungen werden geladen …"
-msgstr "Rechnungen werden geladen …"
+#~ msgid "Rechnungen werden geladen …"
+#~ msgstr "Rechnungen werden geladen …"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Rechnungs-Rhythmus"
@@ -10853,12 +10846,12 @@ msgid "Rechnungsadresse"
 msgstr "Rechnungsadresse"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Rechnungsdatum"
-msgstr "Rechnungsdatum"
+#~ msgid "Rechnungsdatum"
+#~ msgstr "Rechnungsdatum"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Rechnungsdatum: {invoiceDate}"
-msgstr "Rechnungsdatum: {invoiceDate}"
+#~ msgid "Rechnungsdatum: {invoiceDate}"
+#~ msgstr "Rechnungsdatum: {invoiceDate}"
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Rechnungsdetails"
@@ -10879,7 +10872,6 @@ msgid "Rechnungskorrektur buchen"
 msgstr "Rechnungskorrektur buchen"
 
 #: src/ui/management/ea/EaCorrectionDialog.tsx
-#: src/ui/management/ea/EaInvoiceDialog.tsx
 msgid "Rechnungsnummer"
 msgstr "Rechnungsnummer"
 
@@ -12421,12 +12413,12 @@ msgid "Unbenanntes Model"
 msgstr "Unbenanntes Model"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Unbezahlt"
-msgstr "Unbezahlt"
+#~ msgid "Unbezahlt"
+#~ msgstr "Unbezahlt"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Unbezahlte Rechnungen sind vorgemerkt. Erst das Zahlungsdatum schaltet sie auf bezahlt und macht sie buchhalterisch wirksam."
-msgstr "Unbezahlte Rechnungen sind vorgemerkt. Erst das Zahlungsdatum schaltet sie auf bezahlt und macht sie buchhalterisch wirksam."
+#~ msgid "Unbezahlte Rechnungen sind vorgemerkt. Erst das Zahlungsdatum schaltet sie auf bezahlt und macht sie buchhalterisch wirksam."
+#~ msgstr "Unbezahlte Rechnungen sind vorgemerkt. Erst das Zahlungsdatum schaltet sie auf bezahlt und macht sie buchhalterisch wirksam."
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Unfallversicherung Pauschale"
@@ -12605,8 +12597,12 @@ msgid "UV"
 msgstr "UV"
 
 #: src/ui/management/components/EmailComposerModal.tsx
-msgid "Variablen: {user_name}, {gallery_name}, {link}"
-msgstr "Variablen: {user_name}, {gallery_name}, {link}"
+msgid "Variablen:"
+msgstr "Variablen:"
+
+#: src/ui/management/components/EmailComposerModal.tsx
+#~ msgid "Variablen: {user_name}, {gallery_name}, {link}"
+#~ msgstr "Variablen: {user_name}, {gallery_name}, {link}"
 
 #: src/ui/ContractSignView.tsx
 msgid "Verbindliche Unterzeichnung"
@@ -12880,8 +12876,8 @@ msgid "Vor- & Nachname"
 msgstr "Vor- & Nachname"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Vorbereitete Rechnungen"
-msgstr "Vorbereitete Rechnungen"
+#~ msgid "Vorbereitete Rechnungen"
+#~ msgstr "Vorbereitete Rechnungen"
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Vorgabe-Betriebsanteil (%)"
@@ -12946,8 +12942,8 @@ msgid "Vorschau {name}"
 msgstr "Vorschau {name}"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Vorschau {previewTitleName}"
-msgstr "Vorschau {previewTitleName}"
+#~ msgid "Vorschau {previewTitleName}"
+#~ msgstr "Vorschau {previewTitleName}"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Vorschau {selectedReceiptFileName}"
@@ -13408,8 +13404,8 @@ msgid "Zahlung"
 msgstr "Zahlung"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Zahlung abbrechen"
-msgstr "Zahlung abbrechen"
+#~ msgid "Zahlung abbrechen"
+#~ msgstr "Zahlung abbrechen"
 
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Zahlung ausständig (Kauf auf Rechnung)"
@@ -13432,8 +13428,8 @@ msgid "Zahlung per Überweisung; die Freigabe dauert einige Tage."
 msgstr "Zahlung per Überweisung; die Freigabe dauert einige Tage."
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Zahlung speichern"
-msgstr "Zahlung speichern"
+#~ msgid "Zahlung speichern"
+#~ msgstr "Zahlung speichern"
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Zahlung wird geprüft"
@@ -13459,8 +13455,8 @@ msgid "Zahlungsart wählen"
 msgstr "Zahlungsart wählen"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
-msgid "Zahlungsdatum"
-msgstr "Zahlungsdatum"
+#~ msgid "Zahlungsdatum"
+#~ msgstr "Zahlungsdatum"
 
 #: src/ui/ContractSignView.tsx
 msgid "Zahlungspflichtig abschließen"

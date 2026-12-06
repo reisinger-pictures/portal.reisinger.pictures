@@ -1155,19 +1155,6 @@ export async function createEaInvoiceCorrection(payload: EaInvoiceCorrectionPayl
     await apiMutate('/api/management/ea/entries/invoice-corrections', 'POST', payload);
 }
 
-/** #87: a prepared invoice is visible but not effective until its payment date. */
-export interface EaInvoicePreparation {
-    id: number;
-    invoice_number: string;
-    year: number;
-    month: number;
-    day: number;
-    amount_cents: number;
-    document_id: number | null;
-    paid_at: string | null;
-    note: string | null;
-}
-
 /** #265: serverseitige Vorschau, ohne Reservierung der Nummer. */
 export interface EaNextInvoiceNumber {
     invoice_number: string;
@@ -1183,35 +1170,6 @@ export function useEaNextInvoiceNumber(year: number) {
         fetcher,
         {...SWR_OPTIONS, dedupingInterval: 0},
     );
-}
-
-export interface EaInvoicePreparationPayload {
-    invoice_number: string;
-    year: number;
-    month: number;
-    day: number;
-    amount_cents: number;
-    document_id?: number | null;
-    note?: string | null;
-}
-
-export function useEaInvoicePreparations(year?: number) {
-    const query = year === undefined ? '' : `?year=${year}`;
-    return useSWR<{preparations: EaInvoicePreparation[]}>(
-        `/api/management/ea/invoice-preparations${query}`, fetcher, SWR_OPTIONS,
-    );
-}
-
-export function createEaInvoicePreparation(payload: EaInvoicePreparationPayload): Promise<{preparation: EaInvoicePreparation}> {
-    return apiMutate('/api/management/ea/invoice-preparations', 'POST', payload);
-}
-
-export function markEaInvoicePreparationPaid(id: number, paidDate: string): Promise<{preparation: EaInvoicePreparation}> {
-    return apiMutate(`/api/management/ea/invoice-preparations/${id}/mark-paid`, 'PUT', {paid_date: paidDate});
-}
-
-export async function deleteEaInvoicePreparation(id: number): Promise<void> {
-    await apiMutate(`/api/management/ea/invoice-preparations/${id}`, 'DELETE');
 }
 
 export async function saveEaSettings(payload: {

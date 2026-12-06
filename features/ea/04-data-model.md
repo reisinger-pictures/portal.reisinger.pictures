@@ -916,6 +916,16 @@ Antwort trägt `document_id` und `document_name`; Geldbeträge bleiben ganze Cen
 einer Belegnummer oder einem Dateinamen erfunden. **Rollback.** `down()` entfernt
 Index und FK-Spalte; Belegzeilen und alle Beträge bleiben unverändert.
 
+### Schema-Entscheidung V093 (Monatsabschluss bei signierter PDF, D-135)
+
+**Entscheidung.** Eine gespeicherte signierte Monatsbericht-PDF bedeutet fachlich, dass der Monat abgeschlossen ist (D-135). Der Upload-Pfad schließt künftig selbst; Bestände mit einem solchen Nachweis werden einmalig nachgezogen. `ea_monthly_reports` trägt `(brand, year, month)`, `status` und `closed_at` bereits — die Migration ist nur wegen des Daten-Backfills nötig, nicht wegen des Schemas.
+
+**Schema.** Keine Änderung: keine Spalte, kein Index und keine Tabelle wird angefasst; `note` bleibt unverändert.
+
+**Backfill.** Ausgewählt werden nur bestehende `ea_monthly_reports`-Zeilen mit `status <> 'closed'`, zu denen `ea_documents` im selben Brand, Jahr und Monat eine signierte Monatsfassung trägt: `Monatsbericht-<J>-<MM>.pdf` oder der Altname `Berichtigung-monthly-<J>-<MM>.pdf`, `signed_storage_path` nicht null, neueste Zeile zuerst (höchste `id`) — dieselbe Regel wie `EaMonthLockService::signedMonthlyPdf()`. Diese Zeilen werden auf `status=closed` und `closed_at = signed_at` der neuesten Fassung gesetzt (bei null auf den Migrationszeitpunkt). Fremde Brands, andere Monate, die gesonderte `Berichtigung-<J>-<MM>.pdf` und unsignierte Fassungen schließen nichts; ohne Nachweis bleibt die Zeile `open`, bereits geschlossene Zeilen behalten ihren `closed_at`. Es werden keine Monatszeilen erfunden, kein `note` beschrieben; der Lauf ist idempotent.
+
+**Rollback.** `down()` ist leer; einen Rückwärts-Backfill gibt es nicht. Wiederöffnen bleibt der eigene, auditierte Weg (D-97/D-135).
+
 ## Beziehungen
 
 - Buchung → genau ein Kunde und optional ein Projekt; Reise analog.

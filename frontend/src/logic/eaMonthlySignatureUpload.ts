@@ -11,6 +11,7 @@ export const MONTHLY_SIGNATURE_REASONS = [
     'invalid_file',
     'already_signed',
     'missing_receipts',
+    'checks',
 ] as const;
 
 export type MonthlySignatureReason = (typeof MONTHLY_SIGNATURE_REASONS)[number];

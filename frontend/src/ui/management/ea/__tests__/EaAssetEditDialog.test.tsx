@@ -88,6 +88,20 @@ describe('EaAssetEditDialog (#84)', () => {
         expect(within(dialog).getByText('Abschreibung: 7 Jahre')).toBeVisible();
     });
 
+    // #313: die Belegnummer sieht sichtbar und für Assistenztechnik eindeutig
+    // nicht bearbeitbar aus, bleibt aber fokussierbar und kopierbar.
+    it('markiert die Belegnummer sichtbar und semantisch als schreibgeschützt (#313)', () => {
+        renderWithProviders(<EaAssetEditDialog asset={asset()} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const belegnummer = within(dialog).getByTestId('ea-asset-belegnummer');
+        expect(belegnummer).toHaveValue('R-77');
+        expect(belegnummer).toHaveAttribute('readonly');
+        expect(belegnummer).toHaveAttribute('aria-readonly', 'true');
+        expect(belegnummer).toHaveClass('input', 'input-bordered', 'bg-base-200', 'text-base-content/60', 'cursor-not-allowed');
+        expect(belegnummer).not.toBeDisabled();
+    });
+
     // #211: die Belegnummer ist read-only und wird nicht zurückgesendet.
     it('sendet nur die Lieferanten-Rechnungsnummer, nie die Belegnummer (#211)', async () => {
         const user = userEvent.setup();

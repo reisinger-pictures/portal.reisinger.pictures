@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
+use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaPdfFingerprintService;
 use App\Services\Ea\EaPdfSignatureService;
 use App\Services\OfferTokenService;
@@ -248,6 +251,125 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_audit_logs', ['action' => 'signed_uploaded', 'subject_type' => 'ea_document']);
     }
 
+    /**
+     * Issue #320: der klassische Upload-Pfad schließt denselben Monat über
+     * dieselbe Regel, wenn die signierte Datei ein Monatsbericht ist.
+     */
+    public function test_signed_upload_of_a_monthly_report_closes_the_month(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'monthly', 2026, 5);
+        $row = EaDocument::findOrFail($document['id']);
+        $signed = $this->signedBytes($this->storedBytes($row));
+
+        $this->uploadSigned($token, (int) $document['id'], $signed)
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed')
+            ->assertJsonPath('closed', true)
+            ->assertJsonPath('report.status', 'closed');
+
+        $report = EaMonthlyReport::forCurrentBrand()->firstOrFail();
+        $this->assertSame('closed', $report->status);
+        $this->assertNotNull($report->closed_at);
+        $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
+        $this->assertSame(1, EaAuditLog::where('action', 'signed_uploaded')->count());
+
+        // Ein zweiter Upload bleibt 409 und erzeugt keinen zweiten Abschluss.
+        $this->uploadSigned($token, (int) $document['id'], $signed)
+            ->assertStatus(409)
+            ->assertJsonPath('reason', 'already_signed');
+        $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
+    }
+
+    /**
+     * D-135: der klassische Pfad darf keine signierte Monatsbericht-Fassung
+     * anlegen, solange im offenen Monat eine Prüfung offen ist.
+     */
+    public function test_failed_checks_reject_a_monthly_signed_upload_before_storing_the_signed_bytes(): void
+    {
+        $token = $this->tokenFor();
+        $this->bookWithEmptyDescription('R-2026-005');
+
+        $document = $this->createCorrection($token, 'monthly', 2026, 5);
+        $id = (int) $document['id'];
+        $signed = $this->signedBytes($this->storedBytes(EaDocument::findOrFail($id)));
+        $filesBefore = Storage::disk('local')->allFiles();
+
+        $response = $this->uploadSigned($token, $id, $signed)
+            ->assertUnprocessable()
+            ->assertJsonPath('reason', 'checks')
+            ->assertJsonPath('error', 'Offene Prüfungen blockieren den Monatsabschluss: DESCRIPTION.')
+            ->assertJsonPath('failed_checks.0.code', 'DESCRIPTION')
+            ->assertJsonPath('count', 1);
+        $this->assertStringContainsString('noch nicht abschließbar', (string) $response->json('action'));
+
+        $row = EaDocument::findOrFail($id);
+        $this->assertSame('unsigned', $row->status);
+        $this->assertNull($row->signed_at);
+        $this->assertNull($row->signed_sha256);
+        $this->assertNull($row->signed_storage_path);
+        $this->assertSame($filesBefore, Storage::disk('local')->allFiles());
+        $this->assertSame(0, EaAuditLog::where('action', 'signed_uploaded')->count());
+        $this->assertSame(0, EaAuditLog::where('action', 'month_closed')->count());
+        $this->assertFalse(app(EaMonthLockService::class)->isClosed(2026, 5));
+        $this->assertDatabaseCount('ea_monthly_reports', 0);
+    }
+
+    /**
+     * D-124/D-135: ein bereits geschlossener Monat bleibt trotz offener
+     * Prüfung über den klassischen Pfad signierbar — die Vorprüfung greift
+     * nur bei offenen Monaten. D-118 lässt `close()` die Prüfung zwar weiter
+     * melden, der Abschlusszeitpunkt bleibt aber unangetastet.
+     */
+    public function test_signing_a_monthly_report_in_a_closed_month_with_failed_checks_keeps_closed_at(): void
+    {
+        $token = $this->tokenFor();
+        $this->bookWithEmptyDescription('R-2026-006');
+
+        $this->signedMonthlyPdf(2026, 5);
+        $closedAt = now()->subDay();
+        $report = EaMonthlyReport::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'closed',
+            'closed_at' => $closedAt,
+        ]);
+
+        $document = $this->createCorrection($token, 'monthly', 2026, 5);
+        $id = (int) $document['id'];
+        $signed = $this->signedBytes($this->storedBytes(EaDocument::findOrFail($id)));
+
+        $this->uploadSigned($token, $id, $signed)
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed')
+            // Der Monat bleibt geschlossen; eine nachträglich offene Prüfung
+            // darf die Upload-Antwort nicht als `closed:false` melden.
+            ->assertJsonPath('closed', true)
+            ->assertJsonPath('report.status', 'closed')
+            ->assertJsonMissingPath('reason');
+
+        $this->assertSame($closedAt->toIso8601String(), $report->fresh()->closed_at?->toIso8601String());
+        $this->assertSame(0, EaAuditLog::where('action', 'month_closed')->count());
+        $this->assertSame(1, EaAuditLog::where('action', 'signed_uploaded')->count());
+    }
+
+    /** Issue #320: Nicht-Monatsberichte dürfen keinen Monat abschließen. */
+    public function test_signed_upload_of_a_non_monthly_document_does_not_close_a_month(): void
+    {
+        $token = $this->tokenFor();
+        $document = $this->createCorrection($token, 'interne_ausgabe', 2026, 5);
+        $row = EaDocument::findOrFail($document['id']);
+
+        $response = $this->uploadSigned($token, (int) $document['id'], $this->signedBytes($this->storedBytes($row)))
+            ->assertOk()
+            ->assertJsonPath('document.status', 'signed');
+
+        $this->assertArrayNotHasKey('closed', $response->json());
+        $this->assertDatabaseCount('ea_monthly_reports', 0);
+        $this->assertSame(0, EaAuditLog::where('action', 'month_closed')->count());
+    }
+
     public function test_a_second_signed_upload_is_refused_and_only_a_correction_can_be_signed(): void
     {
         $token = $this->tokenFor();
@@ -451,6 +573,39 @@ class EaDocumentSignedUploadApiTest extends EaBookkeepingTestCase
         ])->assertUnprocessable();
 
         $this->assertDatabaseCount('ea_documents', 0);
+    }
+
+    /** Belegpflichtige Buchung mit vollständiger Beleglage, aber offener Beschreibungsprüfung. */
+    private function bookWithEmptyDescription(string $receiptNo, int $month = 5): void
+    {
+        EaEntry::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => $month,
+            'day' => 4,
+            'direction' => 'income',
+            'kind_type' => 'Honorar',
+            'category' => 'Honorar',
+            'e1a_code' => '9040',
+            'business_share' => 100,
+            'amount_cents' => 50000,
+            'business_amount_cents' => 50000,
+            'receipt_no' => $receiptNo,
+            'description' => '',
+        ]);
+
+        EaDocument::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => $month,
+            'receipt_no' => $receiptNo,
+            'original_name' => $receiptNo.'.pdf',
+            'storage_path' => 'ea/test/'.$receiptNo.'.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 10,
+            'sha256' => hash('sha256', $receiptNo),
+            'status' => 'uploaded',
+        ]);
     }
 
     /**

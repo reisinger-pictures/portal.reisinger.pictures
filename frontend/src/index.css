@@ -339,6 +339,16 @@
         @apply w-full;
     }
 
+    /* #314: daisyUI caps `.select` at 20rem, so next to the full-width date
+       input it measured 32px narrower. Scope the fix to a direct child of
+       `.form-control`; `:where()` keeps specificity at zero, so a select that
+       asks for its own width (`w-24`, `max-w-24`, `flex-1` in table rows)
+       still wins. It has to live here rather than in `base`: daisyUI's width
+       is layered earlier and a base rule would silently lose to it. */
+    :where(.form-control > select.select) {
+        @apply w-full;
+    }
+
     .input, .select, .textarea {
         border: 1px solid var(--color-primary);
         background-color: var(--color-base-100);

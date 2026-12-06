@@ -46,13 +46,14 @@ Nicht übernommen werden:
 
 ### Manuell vorbereitete Rechnungen (#87, D-95)
 
-Der Dialog für vorbereitete Rechnungen bleibt für bestehende Datensätze
-lesbar und bezahlbar, hat aber **keinen eigenen Einstieg mehr**: der Einstieg
-in der Buchhaltung ist der Datei-Upload (siehe
+Der Dialog für vorbereitete Rechnungen war für bestehende Datensätze lesbar
+und bezahlbar, hatte aber **keinen eigenen Einstieg mehr** und ist mit #312 als
+toter Code entfernt (superseded). Der Einstieg in der Buchhaltung ist der
+Datei-Upload (siehe
 [Manuell erzeugte Rechnungs-PDFs mit Marker](#manuell-erzeugte-rechnungs-pdfs-mit-marker-d-132)).
-Die vorbereitete Rechnung ist **unbezahlt**: sie erscheint in der Buchhaltung,
-ist aber noch nicht buchhalterisch wirksam und erzeugt noch keine
-`ea_entries`-Zeile.
+Die vorbereitete Rechnung bleibt **unbezahlt**, bis das Zahlungsdatum gesetzt
+wird; sie ist über die API abrufbar, hat aber keine UI-Ansicht mehr, ist noch
+nicht buchhalterisch wirksam und erzeugt noch keine `ea_entries`-Zeile.
 
 Erst `PUT /ea/invoice-preparations/{id}/mark-paid` mit dem Zahlungsdatum
 schaltet hart auf bezahlt: genau eine Einnahme-Buchung entsteht mit

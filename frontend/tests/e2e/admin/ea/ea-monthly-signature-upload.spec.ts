@@ -17,6 +17,8 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * paths cover download, client validation, a missing signature and a stale
  * upload. The valid signed upload itself is covered by the backend feature
  * test `EaMonthlySignedPdfUploadApiTest` with a real self-signed PAdES signature.
+ * The success-path test below mocks only the POST response: it verifies the
+ * browser-side global toast and dialog close, not signature verification.
  *
  * All view locators stay inside <main> (D-10); the year/month rail is the
  * complementary landmark. Years 3600+ stay clear of the neighbouring month
@@ -215,6 +217,53 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
                 .toContainText('keine gültige Signatur über ihren eigenen Inhalt.');
             expect((await upload).method()).toBe('POST');
             await expect(dialog.getByTestId('ea-monthly-signature-drop-overlay')).toHaveCount(0);
+        });
+
+    test('nach erfolgreichem Upload erscheint der globale Toast und der Dialog schließt',
+        {tag: ['@feature:ea-signature-upload']}, async ({page}) => {
+            const headers = await login(page);
+            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+            const month = 9;
+            await completeMonth(page, headers, year, month);
+            const main = await openMonth(page, year, month);
+
+            await main.getByTestId('ea-month-sign').click();
+            const dialog = openDialog(main);
+            await expect(dialog).toBeVisible();
+
+            // Ein echtes CMS-Signat lässt sich im Browser nicht erzeugen; die
+            // gültige PAdES-Unterschrift prüft der Backend-Feature-Test. Hier
+            // steht nur die Erfolgsantwort, damit Toast und Schließen im
+            // Browser überprüfbar sind.
+            const upload = page.waitForRequest((request) =>
+                request.method() === 'POST'
+                && new URL(request.url()).pathname === '/api/management/ea/documents/monthly-signed');
+            await page.route('**/api/management/ea/documents/monthly-signed', async (route) => {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({document: {}}),
+                });
+            });
+
+            // Der gewöhnliche Monatsbericht ist inhaltlich aktuell; nur die
+            // Antwort seines Uploads wird durch den Mock ersetzt.
+            const report = await page.request.get(
+                `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
+            );
+            expect(report.status()).toBe(200);
+            await dialog.getByTestId('ea-monthly-signature-file').setInputFiles({
+                name: 'signiert.pdf',
+                mimeType: 'application/pdf',
+                buffer: await report.body(),
+            });
+
+            expect((await upload).method()).toBe('POST');
+            const success = 'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.';
+            const globalToast = page.locator('[role="alert"].toast-global');
+            await expect(globalToast.locator('.alert-success')).toContainText(success);
+            await expect(globalToast).toContainText(success);
+            await expect(dialog).toHaveCount(0);
         });
 
     test.describe('mobil (390 px)', () => {

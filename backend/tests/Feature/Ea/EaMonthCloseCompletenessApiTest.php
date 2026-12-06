@@ -128,16 +128,18 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
         $this->document('R-2');
         $token = $this->tokenFor();
 
-        $this->close($token)
+        $response = $this->close($token)
             ->assertOk()
             ->assertJsonPath('report.status', 'closed');
 
+        $this->assertNotNull($response->json('report.closed_at'));
         $this->assertDatabaseHas('ea_monthly_reports', [
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,
             'month' => 5,
             'status' => 'closed',
         ]);
+        $this->assertNotNull(EaMonthlyReport::forCurrentBrand()->firstOrFail()->closed_at);
         $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
     }
 
@@ -240,16 +242,17 @@ class EaMonthCloseCompletenessApiTest extends EaBookkeepingTestCase
     {
         $token = $this->tokenFor();
 
-        $this->close($token, month: 7)->assertOk();
+        $first = $this->close($token, month: 7)->assertOk();
 
         // Direkt am Guard vorbei, um den Zustand „geschlossen und unvollständig"
         // herzustellen.
         $this->entry('NACH-ABSCHLUSS', year: 2026, month: 7);
 
-        $this->close($token, month: 7)
+        $replay = $this->close($token, month: 7)
             ->assertOk()
             ->assertJsonPath('report.status', 'closed');
 
+        $this->assertSame($first->json('report.closed_at'), $replay->json('report.closed_at'));
         $this->assertSame(1, EaAuditLog::where('action', 'month_closed')->count());
     }
 

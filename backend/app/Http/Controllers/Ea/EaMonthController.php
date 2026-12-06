@@ -15,7 +15,8 @@ use App\Models\EaHour;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Models\EaWarehouseEntry;
-use App\Services\Ea\EaMonthCompletenessService;
+use App\Services\Ea\EaMonthCloseResult;
+use App\Services\Ea\EaMonthCloseService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaSvBookingReminder;
 use App\Services\SettingResolver;
@@ -38,7 +39,7 @@ class EaMonthController extends Controller
     public function __construct(
         private readonly EaSvBookingReminder $svReminder,
         private readonly EaMonthLockService $monthLock,
-        private readonly EaMonthCompletenessService $completeness,
+        private readonly EaMonthCloseService $monthClose,
         private readonly SettingResolver $settings,
     ) {}
 
@@ -155,7 +156,7 @@ class EaMonthController extends Controller
             ];
         }
 
-        foreach ($this->failedChecks($payload) as $check) {
+        foreach ($this->monthClose->failedChecks($payload) as $check) {
             $blockers[] = [
                 'code' => $check['code'],
                 'message' => sprintf(
@@ -168,42 +169,6 @@ class EaMonthController extends Controller
         }
 
         return ['allowed' => $blockers === [], 'blockers' => $blockers];
-    }
-
-    /**
-     * Alle fehlgeschlagenen Prüfungen des Monats: die Monats-Checks und die
-     * Checks jeder Zeile. Nur `ok === false` blockiert; Info-Checks mit
-     * `ok: true` (CODE, RENTAL, VAT …) bleiben hinweisend.
-     *
-     * @param  array<string, mixed>  $payload
-     * @return list<array{code: string, ok: bool, message: string, hint: string}>
-     */
-    private function failedChecks(array $payload): array
-    {
-        $checks = [];
-
-        foreach ($payload['checks'] ?? [] as $check) {
-            if (is_array($check)) {
-                $checks[] = $check;
-            }
-        }
-
-        foreach ($payload['lines'] ?? [] as $line) {
-            if (! is_array($line)) {
-                continue;
-            }
-
-            foreach ($line['checks'] ?? [] as $check) {
-                if (is_array($check)) {
-                    $checks[] = $check;
-                }
-            }
-        }
-
-        return array_values(array_filter(
-            $checks,
-            static fn (array $check): bool => ($check['ok'] ?? true) === false,
-        ));
     }
 
     /**
@@ -280,118 +245,44 @@ class EaMonthController extends Controller
         $year = (int) ($data['year'] ?? EaYear::currentOrLast());
         $month = (int) $data['month'];
 
-        // D-124: der echte Abschluss tritt nach dem Upload der signierten
-        // Monatsfassung ein. Die Prüfung steht vor dem idempotenten
-        // Early-Return, damit ein Altbestand mit `closed` ohne Nachweis nicht
-        // als abgeschlossen bestätigt wird.
-        if (! $this->monthLock->hasSignedMonthPdf($year, $month)) {
-            $message = sprintf(
-                'Der Monat %02d/%d kann erst abgeschlossen werden, wenn die signierte PDF-Fassung hochgeladen ist. Erzeugen Sie den Monatsbericht als PDF, lassen Sie ihn extern signieren und laden Sie die signierte Fassung wieder hoch.',
-                $month,
-                $year,
-            );
+        // Issue #320: Guards, Reihenfolge, Statuswechsel und Audit liegen im
+        // gemeinsamen Service — der Upload eines signierten Monatsberichts
+        // schließt denselben Monat über dieselbe Regel.
+        $result = $this->monthClose->close($year, $month, $data['note'] ?? null);
 
+        if ($result->blocked === EaMonthCloseResult::BLOCK_SIGNED_PDF) {
             return response()->json([
-                'message' => $message,
-                'error' => 'Ohne signierte PDF-Fassung ist kein Monatsabschluss möglich.',
-                'blocked' => 'signed_pdf',
+                'message' => $result->message,
+                'error' => $result->error,
+                'blocked' => $result->blocked,
                 'year' => $year,
                 'month' => $month,
             ], 422);
         }
 
-        $existing = EaMonthlyReport::forCurrentBrand()
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
-
-        // D-118: der Abschluss ist blockiert, solange ein Check des Monats
-        // `ok === false` meldet. Dieselbe Quelle wie `GET /ea/month`; die
-        // Prüfung steht vor dem idempotenten Early-Return, damit ein Altbestand
-        // mit offenen Checks nicht als abgeschlossen bestätigt wird.
-        $failed = $this->failedChecks($this->monthPayload($year, $month));
-
-        if ($failed !== []) {
-            $codes = array_values(array_map(
-                static fn (array $check): string => (string) $check['code'],
-                $failed,
-            ));
-            $count = count($failed);
-
+        if ($result->blocked === EaMonthCloseResult::BLOCK_CHECKS) {
             return response()->json([
-                'message' => sprintf(
-                    'Der Monat %02d/%d ist noch nicht abschließbar: %d Prüfung(en) sind offen (%s). Bitte die betroffenen Zeilen korrigieren und erneut abschließen.',
-                    $month,
-                    $year,
-                    $count,
-                    implode(', ', $codes),
-                ),
-                'error' => sprintf('Offene Prüfungen blockieren den Monatsabschluss: %s.', implode(', ', $codes)),
-                'blocked' => 'checks',
-                'failed_checks' => $failed,
-                'count' => $count,
+                'message' => $result->message,
+                'error' => $result->error,
+                'blocked' => $result->blocked,
+                'failed_checks' => $result->failedChecks,
+                'count' => $result->count(),
                 'year' => $year,
                 'month' => $month,
             ], 422);
         }
 
-        // D-97: Schließen ist idempotent. Ein bereits geschlossener Monat
-        // behält seinen Abschlusszeitpunkt und erzeugt keinen zweiten Audit.
-        if ($existing !== null && $existing->status === 'closed') {
+        if ($result->blocked === EaMonthCloseResult::BLOCK_MISSING_RECEIPTS) {
             return response()->json([
-                'report' => $this->serializeReport($existing),
-            ]);
-        }
-
-        // #129: Ein unvollständiger Monat darf nicht gesperrt werden — danach
-        // blockiert der Schreibschutz auch den Beleg-Upload. Dieselbe Prüfung
-        // wie bei der Signatur läuft deshalb vor dem Statuswechsel.
-        $missing = $this->completeness->missingReceipts($year, $month);
-
-        if ($missing !== []) {
-            $count = count($missing);
-
-            return response()->json([
-                'message' => sprintf(
-                    'Der Monat %02d/%d ist unvollständig: %d Beleg(e) fehlen. Bitte ergänze die fehlenden Belege — auch eine selbst erstellte interne Ausgabe zählt — vor dem Abschluss.',
-                    $month,
-                    $year,
-                    $count,
-                ),
-                'error' => sprintf('Unvollständige Beleglage: %d Beleg(e) ohne Dokument.', $count),
-                'missing_receipts' => $missing,
-                'count' => $count,
+                'message' => $result->message,
+                'error' => $result->error,
+                'missing_receipts' => $result->missingReceipts,
+                'count' => $result->count(),
             ], 422);
-        }
-
-        $attributes = [
-            'status' => 'closed',
-            'closed_at' => now(),
-        ];
-
-        if (array_key_exists('note', $data) && $data['note'] !== null) {
-            $attributes['note'] = $data['note'];
-        }
-
-        $report = EaMonthlyReport::updateOrCreate($this->reportKeys($year, $month), $attributes);
-
-        if ($report->wasRecentlyCreated || $report->wasChanged('status')) {
-            EaAuditLog::create([
-                'brand' => BrandRegistry::currentId(),
-                'user_id' => auth('api')->id(),
-                'action' => 'month_closed',
-                'subject_type' => 'ea_monthly_report',
-                'subject_id' => $report->id,
-                'payload' => [
-                    'year' => $report->year,
-                    'month' => $report->month,
-                    'status' => $report->status,
-                ],
-            ]);
         }
 
         return response()->json([
-            'report' => $this->serializeReport($report),
+            'report' => $this->serializeReport($result->report()),
         ]);
     }
 

@@ -10,6 +10,7 @@ import {
 } from '../../../logic/eaMonthlySignatureUpload';
 import {documentTooLargeMessage, isAcceptedDocumentFile} from '../../../logic/useDocumentDrop';
 import {saveDownloadedFile} from '../../../logic/saveDownloadedFile';
+import {useUI} from '../../components/UIContext';
 import {
     eaPdfMonthUrl,
     revalidateEa,
@@ -53,6 +54,7 @@ export default function EaMonthlySignatureUploadDialog({
     const dropDepth = useRef(0);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
+    const {showToast} = useUI();
     const isWorking = activeAction !== null;
     const missingReceiptsText = downloadFailure?.missingReceipts.join(', ') ?? '';
     const missingCount = downloadFailure?.missingCount ?? null;
@@ -97,7 +99,8 @@ export default function EaMonthlySignatureUploadDialog({
             await uploadSignedMonthlyEaDocument({year, month, file});
             await revalidateEa().catch(() => undefined);
             onRevalidated();
-            setMessage(t`Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.`);
+            showToast('success', t`Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.`);
+            onClose();
         } catch (cause) {
             setError(readMonthlySignatureFailure(
                 cause,

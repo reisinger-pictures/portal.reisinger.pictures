@@ -10,8 +10,7 @@
 // references/harness.md §5).
 //
 // 2026-12-03 (#238): final run 96 passed / 96 skipped / 0 failed. The skipped
-// half is the other project's viewport; `ea-rechnung-dialog` has no captures
-// because #290 removed its only launcher (finding #312).
+// half is the other project's viewport.
 
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
@@ -172,18 +171,6 @@ export const uiReviewConfig: UiReviewConfig = {
             seeds: {filled: context => seedEaBookkeeping(context.request)},
             note: 'Dedicated income dialog: fixed direction, date and receipt required, business share as a 5-%-step number field with live private share.',
             nav: [{kind: 'click', target: 'role=button[name="+ Einnahme"]', waitFor: 'role=dialog[name="Neue Einnahme"]'}],
-        },
-        {
-            name: 'ea-rechnung-dialog',
-            path: '/steuern?bereich=buchungen',
-            states: ['filled'],
-            auth: 'admin',
-            // No capture: issue #290 removed the launcher and no current UI
-            // state sets isInvoiceDialogOpen. Tracked as a separate #238 finding.
-            viewports: [],
-            seeds: {filled: context => seedEaBookkeeping(context.request)},
-            note: 'Dedicated invoice dialog: invoice number/date/amount, optional PDF upload, unpaid preparations and explicit payment-date transition. UNREACHABLE in the current UI — #290 removed the launcher; no screenshot is possible until the dead dialog is removed or an entry point is restored.',
-            nav: [{kind: 'click', target: 'role=button[name="Rechnung vorbereiten"]', waitFor: 'role=dialog[name="Rechnung vorbereiten"]'}],
         },
         {
             name: 'ea-interne-ausgabe-dialog',

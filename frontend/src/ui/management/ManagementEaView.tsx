@@ -45,7 +45,6 @@ import EaHoursPanel from './ea/EaHoursPanel';
 import EaIncomeTaxPanel from './ea/EaIncomeTaxPanel';
 import EaKindsSettingsPanel from './ea/EaKindsSettingsPanel';
 import EaLeistungstauschDialog from './ea/EaLeistungstauschDialog';
-import EaInvoiceDialog from './ea/EaInvoiceDialog';
 import EaInterneAusgabeDialog from './ea/EaInterneAusgabeDialog';
 import EaMonthPanel from './ea/EaMonthPanel';
 import EaMonthlySignatureUploadDialog from './ea/EaMonthlySignatureUploadDialog';
@@ -356,8 +355,6 @@ export default function ManagementEaView() {
         file: File;
         version: number;
     } | null>(null);
-    /** Older prepared invoices stay usable without a launcher (#290). */
-    const [isInvoiceDialogOpen, setIsInvoiceDialogOpen] = useState(false);
     const [correctionEntry, setCorrectionEntry] = useState<EaEntry | null>(null);
     const [isMonthInterneAusgabeOpen, setIsMonthInterneAusgabeOpen] = useState(false);
     /** #309: explicit signature path, separate from the side-effect-free month PDF download. */
@@ -611,6 +608,11 @@ export default function ManagementEaView() {
     const hoursText = `${Math.floor(totalMinutes / 60)} h ${totalMinutes % 60} min`;
     const openDocuments = summary.data?.open_documents ?? 0;
     const signatureStatus = summary.data?.signature_status ?? monthData.data?.signature.status ?? 'none';
+    // D-135: der erfolgreiche Upload schließt den Monat. Der Status aus
+    // GET /ea/month ist maßgeblich; `signed_pdf` belegt zusätzlich lesbare
+    // gespeicherte Bytes und bleibt die direkte Bedingung für den Download.
+    const signedPdfAvailable = monthData.data?.report?.status === 'closed'
+        && monthData.data?.signature?.signed_pdf === true;
     const isSigned = signatureStatus === 'signed';
     const monthIncomeLabel = euro(monthIncome);
     const monthExpenseLabel = euro(monthExpense);
@@ -1036,17 +1038,20 @@ export default function ManagementEaView() {
                                     onClick={() => setIsMonthInterneAusgabeOpen(true)}>
                                     <Trans>+ Interne Ausgabe</Trans>
                                 </button>
-                                <button type="button" className="btn btn-primary btn-sm"
-                                        data-testid="ea-month-sign"
-                                        onClick={() => setIsMonthlySignatureDialogOpen(true)}>
-                                    <Trans>Monat signieren</Trans>
-                                </button>
-                                <a href={eaExportMonthUrl(year, month, 'signed')}
-                                   className="btn btn-outline btn-sm"
-                                   data-testid="ea-export-month-signed"
-                                   title={t`Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
-                                    <Trans>Signiertes PDF herunterladen</Trans>
-                                </a>
+                                {signedPdfAvailable ? (
+                                    <a href={eaExportMonthUrl(year, month, 'signed')}
+                                       className="btn btn-outline btn-sm"
+                                       data-testid="ea-export-month-signed"
+                                       title={t`Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
+                                        <Trans>Signiertes PDF herunterladen</Trans>
+                                    </a>
+                                ) : (
+                                    <button type="button" className="btn btn-primary btn-sm"
+                                            data-testid="ea-month-sign"
+                                            onClick={() => setIsMonthlySignatureDialogOpen(true)}>
+                                        <Trans>Monat signieren</Trans>
+                                    </button>
+                                )}
                                 <a href={eaExportMonthUrl(year, month, 'all')}
                                    className="btn btn-outline btn-sm"
                                    data-testid="ea-export-month-all"
@@ -1281,14 +1286,6 @@ export default function ManagementEaView() {
                             entries={allEntries}
                             reference={reference.data}
                             onClose={() => setIsLeistungstauschOpen(false)}
-                            onCreated={reloadAll}
-                        />
-                    )}
-                    {isInvoiceDialogOpen && (
-                        <EaInvoiceDialog
-                            year={year}
-                            month={month}
-                            onClose={() => setIsInvoiceDialogOpen(false)}
                             onCreated={reloadAll}
                         />
                     )}

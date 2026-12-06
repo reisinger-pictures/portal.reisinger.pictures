@@ -11,9 +11,12 @@ use App\Models\EaAsset;
 use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
+use App\Models\EaMonthlyReport;
 use App\Services\Ea\EaCorrectionAuditService;
 use App\Services\Ea\EaDocumentOcrService;
 use App\Services\Ea\EaDocumentPositionService;
+use App\Services\Ea\EaMonthCloseResult;
+use App\Services\Ea\EaMonthCloseService;
 use App\Services\Ea\EaMonthCompletenessService;
 use App\Services\Ea\EaMonthLockService;
 use App\Services\Ea\EaMonthlyReportService;
@@ -94,6 +97,7 @@ class EaDocumentController extends Controller
         private readonly EaYearStatementService $yearStatement,
         private readonly EaMonthlyReportService $monthlyReport,
         private readonly EaPdfTextService $pdfText,
+        private readonly EaMonthCloseService $monthClose,
         private readonly EaCorrectionAuditService $correctionAudit = new EaCorrectionAuditService,
         private readonly EaMonthLockService $monthLock = new EaMonthLockService,
     ) {}
@@ -489,6 +493,22 @@ class EaDocumentController extends Controller
             );
         }
 
+        // D-135: bei einem offenen Monat darf die signierte Fassung nicht
+        // entstehen, solange Prüfungen oder Belege fehlen — sonst bietet die
+        // Oberfläche erneut „Monat signieren“ an, während der zweite Upload
+        // bereits als `already_signed` abgelehnt wird. Ein bereits geschlossener
+        // Monat bleibt nach D-124 signierbar (Berichtigung) und verändert seinen
+        // Abschlusszeitpunkt nicht.
+        $period = $this->monthLock->monthlyReportPeriod($document);
+
+        if ($period !== null && ! $this->monthLock->isClosed($period['year'], $period['month'])) {
+            $blocked = $this->monthClose->blockingClose($period['year'], $period['month']);
+
+            if ($blocked !== null) {
+                return $this->blockedCloseRejection($blocked);
+            }
+        }
+
         $file = $request->file('file');
 
         if (! $file instanceof UploadedFile || ! $file->isValid()
@@ -583,7 +603,18 @@ class EaDocumentController extends Controller
 
         $this->audit('signed_uploaded', $document);
 
-        return response()->json(['document' => $this->serialize($document, [])]);
+        $payload = ['document' => $this->serialize($document, [])];
+
+        // Issue #320: auch der klassische Pfad kann die signierte
+        // Monatsbericht-PDF eines Monats sein (alter Name eingeschlossen).
+        // Nur dann wird der Monat geschlossen; alle anderen Belege bleiben
+        // unberührt und behalten ihre bisherige Antwort. Die Periode stammt
+        // aus der D-135-Vorprüfung oben und bleibt für den Abschlusspfad unverändert.
+        if ($period !== null) {
+            $payload = $this->withMonthClose($payload, $period['year'], $period['month']);
+        }
+
+        return response()->json($payload);
     }
 
     /**
@@ -639,6 +670,16 @@ class EaDocumentController extends Controller
         $incomplete = $this->incompleteMonthRejection($year, $month);
         if ($incomplete !== null) {
             return $incomplete;
+        }
+
+        // D-135: ablehnen, bevor irgendwelche signierten Bytes gespeichert
+        // werden. Ohne diese Vorprüfung bliebe der Monat bei offenen Checks
+        // offen, während die gespeicherte PDF jeden zweiten Upload als
+        // `already_signed` (409) zurückweist — ein Dead End für die Oberfläche.
+        $blocked = $this->monthClose->blockingClose($year, $month);
+
+        if ($blocked !== null) {
+            return $this->blockedCloseRejection($blocked);
         }
 
         $file = $request->file('file');
@@ -699,7 +740,15 @@ class EaDocumentController extends Controller
 
         $this->audit('signed_uploaded', $document);
 
-        return response()->json(['document' => $this->serialize($document, [])]);
+        // Issue #320: die signierte Monats-PDF ist der Abschlussnachweis.
+        // D-135: die blockierenden Prüfungen laufen vor dem Speichern; hier
+        // bleibt nur der Erfolgsfall. Der defensive blockierte Pfad in
+        // `withMonthClose()` fängt Änderungen zwischen Vorprüfung und Abschluss.
+        return response()->json($this->withMonthClose(
+            ['document' => $this->serialize($document, [])],
+            $year,
+            $month,
+        ));
     }
 
     /** Signierte Fassung brand-scoped ausliefern (Content-Identity, keine QES). */
@@ -958,6 +1007,77 @@ class EaDocumentController extends Controller
             'action' => $action,
             'reason' => $reason,
         ], $status);
+    }
+
+    /** D-135: die Vorprüfung blockiert vor jedem Schreibzugriff. */
+    private function blockedCloseRejection(EaMonthCloseResult $blocked): JsonResponse
+    {
+        $payload = [
+            'error' => $blocked->error,
+            'action' => $blocked->message,
+            'reason' => $blocked->blocked,
+        ];
+
+        if ($blocked->failedChecks !== []) {
+            $payload['failed_checks'] = $blocked->failedChecks;
+        }
+
+        if ($blocked->missingReceipts !== []) {
+            $payload['missing_receipts'] = $blocked->missingReceipts;
+        }
+
+        $payload['count'] = $blocked->count();
+
+        return response()->json($payload, 422);
+    }
+
+    /**
+     * Issue #320: beide signierten Upload-Pfade melden denselben Abschluss-
+     * zustand. `document` bleibt unverändert; `closed` und `report` sind neu.
+     * D-135 weist blockierende Prüfungen bereits vor dem Upload zurück; der
+     * blockierte Pfad bleibt als defensive Absicherung für zwischenzeitliche
+     * Zustandsänderungen erhalten und berührt die gespeicherte PDF nicht.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function withMonthClose(array $payload, int $year, int $month): array
+    {
+        // Ein bereits geschlossener Monat bleibt geschlossen — auch wenn
+        // nachträglich Prüfungen offen sind (D-118 guard order im manuellen
+        // Endpunkt). Die Upload-Antwort darf ihn nicht als offen melden.
+        if ($this->monthLock->isClosed($year, $month)) {
+            $report = EaMonthlyReport::forCurrentBrand()
+                ->where('year', $year)
+                ->where('month', $month)
+                ->firstOrFail();
+
+            $payload['closed'] = true;
+            $payload['report'] = EaMonthCloseResult::closed($report)->reportPayload();
+
+            return $payload;
+        }
+
+        $result = $this->monthClose->close($year, $month);
+        $payload['closed'] = $result->closed;
+        $payload['report'] = $result->reportPayload();
+
+        if (! $result->closed) {
+            $payload['reason'] = $result->blocked;
+            $payload['message'] = $result->message;
+            $payload['error'] = $result->error;
+            $payload['count'] = $result->count();
+
+            if ($result->failedChecks !== []) {
+                $payload['failed_checks'] = $result->failedChecks;
+            }
+
+            if ($result->missingReceipts !== []) {
+                $payload['missing_receipts'] = $result->missingReceipts;
+            }
+        }
+
+        return $payload;
     }
 
     /**

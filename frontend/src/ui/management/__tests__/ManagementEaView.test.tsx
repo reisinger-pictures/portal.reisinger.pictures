@@ -1245,19 +1245,27 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
     });
 });
 
-describe('ManagementEaView Monats-Export-Links (#317)', () => {
-    it('stellt beide monatsbezogenen Export-Links neben den Signieren-Button', () => {
+describe('ManagementEaView Monats-Export-Links (#317/#320, D-135)', () => {
+    /** Der Download braucht den Abschlussstatus und lesbare signierte Bytes. */
+    function mockMonthState(status: string, signedPdf: boolean | undefined) {
+        vi.mocked(useEaMonth).mockReturnValue(swrResult<ReturnType<typeof useEaMonth>>({
+            ...monthData,
+            report: {...monthData.report, status},
+            signature: {...monthData.signature, signed_pdf: signedPdf},
+        }));
+    }
+
+    it('bietet bei offenen Monat ohne signierte Fassung nur den Signier-Knopf', () => {
         mockHooks();
+        mockMonthState('open', false);
 
         renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
 
         const view = main();
-        expect(view.getByRole('button', {name: 'Monat signieren'})).toBeEnabled();
-
-        const signed = view.getByRole('link', {name: 'Signiertes PDF herunterladen'});
-        expect(signed).toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=5&scope=signed');
-        expect(signed).toHaveAttribute('title', expect.stringContaining('Signierten Monatsbericht'));
-        expect(signed).not.toHaveAttribute('target');
+        const sign = view.getByTestId('ea-month-sign');
+        expect(sign).toBeVisible();
+        expect(sign).toBeEnabled();
+        expect(view.queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
 
         const all = view.getByRole('link', {name: 'Alles als ZIP herunterladen'});
         expect(all).toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=5&scope=all');
@@ -1265,8 +1273,25 @@ describe('ManagementEaView Monats-Export-Links (#317)', () => {
         expect(all).not.toHaveAttribute('target');
     });
 
+    it('bietet nach dem Abschluss mit signierter Fassung nur den Download-Link', () => {
+        mockHooks();
+        mockMonthState('closed', true);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const view = main();
+        const signed = view.getByTestId('ea-export-month-signed');
+        expect(signed).toBeVisible();
+        expect(signed).toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=5&scope=signed');
+        expect(signed).toHaveAttribute('title', expect.stringContaining('Signierten Monatsbericht'));
+        expect(signed).not.toHaveAttribute('target');
+        expect(view.queryByTestId('ea-month-sign')).not.toBeInTheDocument();
+        expect(view.getByTestId('ea-export-month-all')).toBeVisible();
+    });
+
     it('nimmt den gerade gewählten Monat in beide Export-URLs auf', () => {
         mockHooks();
+        mockMonthState('closed', true);
 
         renderView('/steuern?bereich=buchungen&jahr=2026&monat=11');
 
@@ -1274,6 +1299,26 @@ describe('ManagementEaView Monats-Export-Links (#317)', () => {
             .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=signed');
         expect(main().getByRole('link', {name: 'Alles als ZIP herunterladen'}))
             .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=all');
+    });
+
+    it('bietet den Download-Link nicht, solange der Monat offen ist, auch wenn Bytes signiert sind (D-135)', () => {
+        mockHooks();
+        mockMonthState('open', true);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(main().getByTestId('ea-month-sign')).toBeVisible();
+        expect(main().queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
+    });
+
+    it('bietet den Download-Link nicht, solange keine lesbare signierte Fassung vorliegt (D-135)', () => {
+        mockHooks();
+        mockMonthState('closed', false);
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        expect(main().getByTestId('ea-month-sign')).toBeVisible();
+        expect(main().queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
     });
 });
 

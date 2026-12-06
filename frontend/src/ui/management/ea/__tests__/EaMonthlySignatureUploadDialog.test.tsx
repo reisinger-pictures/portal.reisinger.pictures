@@ -3,6 +3,7 @@ import {fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {apiDownload} from '../../../../api';
 import {revalidateEa, uploadSignedMonthlyEaDocument} from '../../../../logic/useEa';
+import UIProvider from '../../../components/UIProvider';
 import {renderWithProviders} from '../../../../test-setup';
 import EaMonthlySignatureUploadDialog from '../EaMonthlySignatureUploadDialog';
 
@@ -20,18 +21,27 @@ function renderDialog() {
     const onClose = vi.fn();
     const onRevalidated = vi.fn();
     renderWithProviders(
-        <EaMonthlySignatureUploadDialog
-            year={2026}
-            month={5}
-            onClose={onClose}
-            onRevalidated={onRevalidated}
-        />,
+        <UIProvider>
+            <EaMonthlySignatureUploadDialog
+                year={2026}
+                month={5}
+                onClose={onClose}
+                onRevalidated={onRevalidated}
+            />
+        </UIProvider>,
     );
     return {onClose, onRevalidated};
 }
 
 const fileInput = () => screen.getByTestId('ea-monthly-signature-file');
 const dialog = () => screen.getByRole('dialog', {name: 'Monat signieren'});
+
+/** The global toast region lives outside the dialog in UIProvider. */
+function globalAlert() {
+    const region = document.querySelector('.toast-global');
+    if (!(region instanceof HTMLElement)) throw new Error('global toast region is missing');
+    return region;
+}
 
 function chooseFile(file: File) {
     fireEvent.change(fileInput(), {target: {files: [file]}});
@@ -80,7 +90,7 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         const revokeObjectURL = vi.fn();
         vi.stubGlobal('URL', Object.assign(URL, {createObjectURL, revokeObjectURL}));
         const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-        renderDialog();
+        const {onClose} = renderDialog();
 
         await user.click(screen.getByTestId('ea-monthly-signature-download'));
 
@@ -95,6 +105,8 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         );
         expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
         expect(revalidateEa).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(globalAlert()).toBeEmptyDOMElement();
     });
 
     it('shows every missing receipt of a 422 month report download in the dialog', async () => {
@@ -166,11 +178,12 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
             'Die Datei ist zu groß. Maximal 10 MB erlaubt.',
         );
         expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+        expect(globalAlert()).toBeEmptyDOMElement();
     });
 
-    it('uploads year, month and file to the new endpoint and revalidates', async () => {
+    it('uploads year, month and file, then shows a global success toast and closes', async () => {
         const signed = new File(['%PDF-1.4 signed'], 'signiert.pdf', {type: 'application/pdf'});
-        const {onRevalidated} = renderDialog();
+        const {onClose, onRevalidated} = renderDialog();
 
         chooseFile(signed);
 
@@ -181,14 +194,17 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         }));
         await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
         expect(onRevalidated).toHaveBeenCalledOnce();
-        expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
+        const toast = globalAlert().querySelector('.alert-success');
+        expect(toast).toHaveTextContent(
             'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.',
         );
+        expect(screen.queryByTestId('ea-monthly-signature-success')).not.toBeInTheDocument();
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('uploads a PDF dropped anywhere on the dialog through the same path as the picker', async () => {
+    it('uploads a PDF dropped anywhere on the dialog, then shows a global success toast and closes', async () => {
         const signed = new File(['%PDF-1.4 dropped'], 'signiert.pdf', {type: 'application/pdf'});
-        const {onRevalidated} = renderDialog();
+        const {onClose, onRevalidated} = renderDialog();
 
         dropFile(signed);
 
@@ -199,9 +215,12 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         }));
         await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
         expect(onRevalidated).toHaveBeenCalledOnce();
-        expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
+        const toast = globalAlert().querySelector('.alert-success');
+        expect(toast).toHaveTextContent(
             'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.',
         );
+        expect(screen.queryByTestId('ea-monthly-signature-success')).not.toBeInTheDocument();
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('shows the drop hint while dragging and rejects a dropped non-PDF without a request', async () => {
@@ -236,6 +255,7 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         expect(alert).toHaveTextContent('Die hochgeladene PDF entspricht nicht dem aktuellen Monatsbericht für 05/2026.');
         expect(alert).toHaveTextContent('Aktuellen Monatsbericht herunterladen');
         expect(alert).not.toHaveTextContent('and 1 more error');
+        expect(globalAlert()).toBeEmptyDOMElement();
     });
 
     it('shows the server message without a download hint for an invalid signature', async () => {
@@ -252,5 +272,6 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         const alert = await screen.findByTestId('ea-monthly-signature-error');
         expect(alert).toHaveTextContent('keine gültige Signatur');
         expect(alert).not.toHaveTextContent('Aktuellen Monatsbericht herunterladen');
+        expect(globalAlert()).toBeEmptyDOMElement();
     });
 });
