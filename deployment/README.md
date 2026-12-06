@@ -465,10 +465,13 @@ grep -rIlE 'MOLLIE_KEY|pk_live_|sk_live_|rk_live_|whsec_' dist | head   # muss l
 ```
 
 `sync.sh` kopiert Code, nichts mehr. **Nach jedem Sync mit PHP-Änderungen
-muss `portal_backend` neu gestartet werden:**
+muss `portal_backend` neu gestartet werden.** Bei jedem Deploy ist vor dem
+Restart `composer_init` auszuführen — auch ohne `composer.lock`-Änderung;
+die verbindliche Reihenfolge steht in [`AGENTS.md`](AGENTS.md).
 
 ```bash
 ./sync.sh
+ssh root@reisinger.pictures 'cd /opt/stacks/portal-reisinger-pictures && docker compose -f compose.yaml run --rm composer_init'
 ssh root@reisinger.pictures 'docker compose -f /opt/stacks/portal-reisinger-pictures/compose.yaml restart backend'
 ```
 
