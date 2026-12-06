@@ -15,8 +15,9 @@ use InvalidArgumentException;
 
 /**
  * Serializes unified board ordering changes and keeps each owner's track
- * column dense (0..n-1). Both tracks live on the same rows; the lock is still
- * brand-wide so a handoff and a move cannot interleave.
+ * position column dense (0..n-1). Both tracks live on the same rows but carry
+ * independent positions, so reindexing one track never reorders the other.
+ * The lock stays brand-wide so a handoff and a move cannot interleave.
  */
 class WorkflowPositionService
 {
@@ -32,9 +33,23 @@ class WorkflowPositionService
         'photo' => 'photo_status',
     ];
 
+    /**
+     * @return array{project: string, photo: string}
+     */
+    private const TRACK_POSITION_COLUMNS = [
+        'project' => 'project_position',
+        'photo' => 'photo_position',
+    ];
+
     public static function columnForTrack(string $track): string
     {
         return self::TRACK_COLUMNS[$track]
+            ?? throw new InvalidArgumentException("Unknown workflow track: {$track}");
+    }
+
+    public static function positionColumnForTrack(string $track): string
+    {
+        return self::TRACK_POSITION_COLUMNS[$track]
             ?? throw new InvalidArgumentException("Unknown workflow track: {$track}");
     }
 
@@ -76,10 +91,9 @@ class WorkflowPositionService
      */
     public function appendPosition(Builder $query, string $track): int
     {
-        $column = self::columnForTrack($track);
         $this->reindexColumn($query, $track);
 
-        return (int) (clone $query)->whereNotNull($column)->count();
+        return (int) (clone $query)->whereNotNull(self::columnForTrack($track))->count();
     }
 
     /**
@@ -92,17 +106,17 @@ class WorkflowPositionService
         string $track,
         ?int $requestedPosition,
     ): Model {
-        $column = self::columnForTrack($track);
+        $positionColumn = self::positionColumnForTrack($track);
 
         $targetQuery = (clone $query)
-            ->whereNotNull($column)
+            ->whereNotNull(self::columnForTrack($track))
             ->where($item->getKeyName(), '!=', $item->getKey());
         $targetCount = (int) (clone $targetQuery)->count();
         $effectivePosition = $requestedPosition === null
             ? $targetCount
             : min(max($requestedPosition, 0), $targetCount);
 
-        $item->position = $effectivePosition;
+        $item->{$positionColumn} = $effectivePosition;
         // A position-only move intentionally counts as board activity and
         // refreshes updated_at; the business-age semantics stay documented in
         // features/b2b/11-kanban-board.md.
@@ -111,34 +125,6 @@ class WorkflowPositionService
         $this->reindexColumn($query, $track, (string) $item->getKey(), $effectivePosition);
 
         return $item;
-    }
-
-    /**
-     * Reindex the item's other track after a move in one track. Both tracks
-     * share the same row and position, so a move also reorders the other
-     * track's rows; its owner/status column follows the current positions.
-     */
-    public function reindexOtherTrack(WorkflowItem $item, string $changedTrack): void
-    {
-        $otherTrack = match ($changedTrack) {
-            'project' => 'photo',
-            'photo' => 'project',
-            default => throw new InvalidArgumentException("Unknown workflow track: {$changedTrack}"),
-        };
-        $column = self::columnForTrack($otherTrack);
-        $status = $item->{$column};
-
-        if ($status === null) {
-            return;
-        }
-
-        $this->reindexColumn(
-            WorkflowItem::query()
-                ->forBrand($item->brand)
-                ->where('owner_id', $item->owner_id)
-                ->where($column, $status),
-            $otherTrack,
-        );
     }
 
     /**
@@ -152,9 +138,10 @@ class WorkflowPositionService
         ?string $pinnedItemId = null,
         ?int $pinnedPosition = null,
     ): void {
+        $positionColumn = self::positionColumnForTrack($track);
         $items = (clone $query)
             ->whereNotNull(self::columnForTrack($track))
-            ->orderBy('position')
+            ->orderBy($positionColumn)
             ->orderBy('created_at')
             ->orderBy('id')
             ->lockForUpdate()
@@ -184,8 +171,8 @@ class WorkflowPositionService
         }
 
         foreach ($ordered as $position => $item) {
-            if ((int) $item->position !== $position) {
-                $item->position = $position;
+            if ((int) $item->{$positionColumn} !== $position) {
+                $item->{$positionColumn} = $position;
                 $item->saveQuietly();
             }
         }

@@ -23,7 +23,8 @@ class WorkflowItem extends Model
     use HasFactory, HasUuids;
 
     protected $attributes = [
-        'position' => 0,
+        'project_position' => 0,
+        'photo_position' => 0,
         'total_count' => 0,
         'selected_count' => 0,
     ];
@@ -34,7 +35,8 @@ class WorkflowItem extends Model
         'assignee_id',
         'project_status',
         'photo_status',
-        'position',
+        'project_position',
+        'photo_position',
         'client_name',
         'email',
         'phone',
@@ -54,7 +56,8 @@ class WorkflowItem extends Model
         'price_cents' => 'integer',
         'total_count' => 'integer',
         'selected_count' => 'integer',
-        'position' => 'integer',
+        'project_position' => 'integer',
+        'photo_position' => 'integer',
         'project_status' => 'string',
         'photo_status' => 'string',
         'payment_status' => 'string',

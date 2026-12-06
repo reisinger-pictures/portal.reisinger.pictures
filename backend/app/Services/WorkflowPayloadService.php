@@ -55,7 +55,7 @@ class WorkflowPayloadService
         return [
             'id' => $item->getKey(),
             'status' => $item->project_status,
-            'position' => (int) $item->position,
+            'position' => (int) $item->project_position,
             'owner' => $this->user($item->owner),
             'assignee' => $this->user($item->assignee),
             'created_at' => $item->created_at?->toJSON(),
@@ -82,7 +82,7 @@ class WorkflowPayloadService
         return [
             'id' => $item->getKey(),
             'status' => $item->photo_status,
-            'position' => (int) $item->position,
+            'position' => (int) $item->photo_position,
             'owner' => $this->user($item->owner),
             'assignee' => $this->user($item->assignee),
             'created_at' => $item->created_at?->toJSON(),

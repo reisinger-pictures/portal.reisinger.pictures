@@ -62,7 +62,7 @@ class WorkflowPhotoJobBoardController extends Controller
         $items = $this->scopedQuery($user)
             ->with(['owner', 'assignee', 'events.user'])
             ->orderBy('photo_status')
-            ->orderBy('position')
+            ->orderBy('photo_position')
             ->get();
 
         return response()->json(['photo_jobs' => $this->payload->photo($items)]);
@@ -105,7 +105,7 @@ class WorkflowPhotoJobBoardController extends Controller
                     'brand' => $brand,
                     'owner_id' => $user->getKey(),
                     'photo_status' => $status,
-                    'position' => $position,
+                    'photo_position' => $position,
                 ]));
 
                 return $item;
@@ -167,7 +167,6 @@ class WorkflowPhotoJobBoardController extends Controller
                         'photo',
                         null,
                     );
-                    $this->boardPositions->reindexOtherTrack($fresh, 'photo');
                 } else {
                     $fresh->save();
                     $this->boardPositions->reindexColumn(
@@ -216,7 +215,6 @@ class WorkflowPhotoJobBoardController extends Controller
                     'photo',
                     (int) $validated['position'],
                 );
-                $this->boardPositions->reindexOtherTrack($item, 'photo');
 
                 return $item;
             },

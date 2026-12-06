@@ -104,7 +104,7 @@ class ProjectBoardTest extends TestCase
             'brand' => Brand::B2B->value,
             'owner_id' => $admin->id,
             'project_status' => 'anfrage',
-            'position' => 0,
+            'project_position' => 0,
         ]);
     }
 
@@ -188,7 +188,7 @@ class ProjectBoardTest extends TestCase
             'track' => 'project',
             'item_id' => $project->id,
         ]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $project->id, 'project_position' => 0]);
     }
 
     public function test_photographer_cannot_access_projects(): void
@@ -418,11 +418,13 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $p1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
-        $p2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
-        $p3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 5]);
-        $p4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
-        $p5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
+        // Every row also carries a photo track with its own positions. A
+        // project move must reindex only the project column.
+        $p1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 0]);
+        $p2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 1]);
+        $p3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 5, 'photo_position' => 2]);
+        $p4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 3]);
+        $p5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 4]);
 
         $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$p4->id}/move", [
             'status' => 'anfrage',
@@ -437,6 +439,7 @@ class ProjectBoardTest extends TestCase
         $this->assertColumnDense($first->json('projects'), 'anfrage');
         $this->assertColumnDense($first->json('projects'), 'angebot');
         $this->assertSame($first->json('projects'), $second->json('projects'));
+        $this->assertSame([0, 1, 2, 3, 4], $this->storedPositions('photo_position'));
     }
 
     public function test_move_to_end_with_large_position_creates_no_holes(): void
@@ -444,9 +447,9 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
-        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 1]);
-        $target = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 2]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'project_position' => 0]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'project_position' => 1]);
+        $target = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'project_position' => 2]);
 
         $this->withHeaders($headers)->patchJson("/api/management/workflow/projects/{$target->id}/move", [
             'status' => 'anfrage',
@@ -487,11 +490,13 @@ class ProjectBoardTest extends TestCase
         $admin = $this->createAdmin();
         $headers = $this->authHeaders($admin);
 
-        $p1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
-        $p2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 0]);
-        $p3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'position' => 5]);
-        $p4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
-        $p5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'position' => 0]);
+        // Both tracks are set: the status update must leave the photo column
+        // untouched while it reindexes the project column.
+        $p1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 0]);
+        $p2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 1]);
+        $p3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 5, 'photo_position' => 2]);
+        $p4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 3]);
+        $p5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'project_status' => 'angebot', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 4]);
 
         $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$p2->id}", [
             'status' => 'angebot',
@@ -509,6 +514,7 @@ class ProjectBoardTest extends TestCase
         $angebotColumn = array_values(array_filter($first->json('projects'), fn ($project) => $project['status'] === 'angebot'));
         $this->assertSame($p2->id, end($angebotColumn)['id']);
         $this->assertSame(count($angebotColumn) - 1, end($angebotColumn)['position']);
+        $this->assertSame([0, 1, 2, 3, 4], $this->storedPositions('photo_position'));
         $this->assertDatabaseHas('workflow_events', [
             'track' => 'project',
             'item_id' => $p2->id,
@@ -627,5 +633,16 @@ class ProjectBoardTest extends TestCase
         $column = array_values(array_filter($projects, fn ($project) => $project['status'] === $status));
         $positions = array_map(fn ($project) => $project['position'], $column);
         $this->assertSame(range(0, count($positions) - 1), $positions);
+    }
+
+    /** @return list<int> */
+    private function storedPositions(string $column): array
+    {
+        return WorkflowItem::query()
+            ->where('brand', Brand::B2B->value)
+            ->orderBy('id')
+            ->pluck($column)
+            ->map(static fn (mixed $position): int => (int) $position)
+            ->all();
     }
 }

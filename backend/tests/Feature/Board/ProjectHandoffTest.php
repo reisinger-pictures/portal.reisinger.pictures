@@ -101,7 +101,7 @@ class ProjectHandoffTest extends TestCase
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
             'photo_status' => PhotoJobStatus::initial()->value,
-            'position' => 4,
+            'photo_position' => 4,
         ]);
         $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $superAdmin->id]);
 
@@ -110,14 +110,14 @@ class ProjectHandoffTest extends TestCase
 
         $response->assertStatus(201);
         $response->assertJsonPath('photo_job.position', 1);
-        $this->assertDatabaseHas('workflow_items', ['id' => $existing->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $existing->id, 'photo_position' => 0]);
         $this->assertSame(
             [0, 1],
             WorkflowItem::query()
                 ->where('brand', Brand::B2B->value)
                 ->where('photo_status', PhotoJobStatus::initial()->value)
-                ->orderBy('position')
-                ->pluck('position')
+                ->orderBy('photo_position')
+                ->pluck('photo_position')
                 ->map(static fn ($position): int => (int) $position)
                 ->all(),
         );
@@ -132,42 +132,48 @@ class ProjectHandoffTest extends TestCase
             'owner_id' => $superAdmin->id,
             'project_status' => null,
             'photo_status' => PhotoJobStatus::initial()->value,
-            'position' => 0,
+            'photo_position' => 0,
         ]);
         WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
-            'position' => 0,
+            'project_position' => 0,
         ]);
         $handoff = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
-            'position' => 5,
+            'project_position' => 1,
         ]);
         WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
-            'position' => 3,
+            'project_position' => 2,
         ]);
 
         $this->withHeaders($this->authHeaders($superAdmin))
             ->postJson("/api/management/workflow/projects/{$handoff->id}/handoff")
             ->assertStatus(201);
 
-        $positions = static fn (string $column): array => WorkflowItem::query()
+        $positions = static fn (string $statusColumn, string $positionColumn): array => WorkflowItem::query()
             ->where('brand', Brand::B2B->value)
             ->where('owner_id', $superAdmin->id)
-            ->whereNotNull($column)
-            ->orderBy('position')
-            ->pluck('position')
+            ->whereNotNull($statusColumn)
+            ->orderBy($positionColumn)
+            ->pluck($positionColumn)
             ->map(static fn ($position): int => (int) $position)
             ->all();
 
-        $this->assertSame([0, 1], $positions('photo_status'));
-        $this->assertSame([0, 1, 2], $positions('project_status'));
+        $this->assertSame([0, 1], $positions('photo_status', 'photo_position'));
+        $this->assertSame([0, 1, 2], $positions('project_status', 'project_position'));
+        // The handoff reindexes only the photo track: the item's project
+        // position is untouched even though it is now visible in both boards.
+        $this->assertDatabaseHas('workflow_items', [
+            'id' => $handoff->id,
+            'project_position' => 1,
+        ]);
         $this->assertDatabaseHas('workflow_items', [
             'id' => $handoff->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
@@ -184,7 +190,7 @@ class ProjectHandoffTest extends TestCase
             'owner_id' => $otherOwner->id,
             'assignee_id' => $superAdmin->id,
             'photo_status' => 'importiert',
-            'position' => 7,
+            'photo_position' => 7,
         ]);
         $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $superAdmin->id]);
 
@@ -193,7 +199,7 @@ class ProjectHandoffTest extends TestCase
 
         $response->assertStatus(201);
         $response->assertJsonPath('photo_job.position', 0);
-        $this->assertDatabaseHas('workflow_items', ['id' => $otherJob->id, 'position' => 7]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $otherJob->id, 'photo_position' => 7]);
     }
 
     public function test_handoff_does_not_change_project_status(): void

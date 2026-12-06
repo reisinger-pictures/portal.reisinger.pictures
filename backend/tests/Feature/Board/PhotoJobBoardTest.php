@@ -103,7 +103,7 @@ class PhotoJobBoardTest extends TestCase
             'brand' => Brand::B2B->value,
             'owner_id' => $photographer->id,
             'photo_status' => 'nicht_importiert',
-            'position' => 0,
+            'photo_position' => 0,
         ]);
     }
 
@@ -188,7 +188,7 @@ class PhotoJobBoardTest extends TestCase
             'track' => 'photo',
             'item_id' => $photoJob->id,
         ]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $photoJob->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $photoJob->id, 'photo_position' => 0]);
     }
 
     public function test_admin_cannot_access_photo_jobs(): void
@@ -472,13 +472,13 @@ class PhotoJobBoardTest extends TestCase
         $photographer = $this->createPhotographer();
         $headers = $this->authHeaders($photographer);
 
-        // Photo-only rows: the shared position would otherwise also reorder
-        // the factory's default project column and hide the photo contract.
-        $j1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'importiert', 'position' => 0]);
-        $j2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'importiert', 'position' => 0]);
-        $j3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'importiert', 'position' => 5]);
-        $j4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'culling', 'position' => 0]);
-        $j5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'culling', 'position' => 0]);
+        // Two-track rows with independent positions: the photo move must
+        // reindex only the photo column and leave the project column as is.
+        $j1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 0]);
+        $j2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 1, 'photo_position' => 0]);
+        $j3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 2, 'photo_position' => 5]);
+        $j4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'culling', 'project_position' => 3, 'photo_position' => 0]);
+        $j5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'culling', 'project_position' => 4, 'photo_position' => 0]);
 
         $this->withHeaders($headers)->patchJson("/api/management/workflow/photo-jobs/{$j4->id}/move", [
             'status' => 'importiert',
@@ -493,6 +493,7 @@ class PhotoJobBoardTest extends TestCase
         $this->assertColumnDense($first->json('photo_jobs'), 'importiert');
         $this->assertColumnDense($first->json('photo_jobs'), 'culling');
         $this->assertSame($first->json('photo_jobs'), $second->json('photo_jobs'));
+        $this->assertSame([0, 1, 2, 3, 4], $this->storedPositions('project_position'));
     }
 
     public function test_move_to_end_with_large_position_creates_no_holes(): void
@@ -500,9 +501,9 @@ class PhotoJobBoardTest extends TestCase
         $photographer = $this->createPhotographer();
         $headers = $this->authHeaders($photographer);
 
-        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'photo_status' => 'importiert', 'position' => 0]);
-        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'photo_status' => 'importiert', 'position' => 1]);
-        $target = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'photo_status' => 'importiert', 'position' => 2]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'photo_status' => 'importiert', 'photo_position' => 0]);
+        WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'photo_status' => 'importiert', 'photo_position' => 1]);
+        $target = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'photo_status' => 'importiert', 'photo_position' => 2]);
 
         $this->withHeaders($headers)->patchJson("/api/management/workflow/photo-jobs/{$target->id}/move", [
             'status' => 'importiert',
@@ -543,13 +544,13 @@ class PhotoJobBoardTest extends TestCase
         $photographer = $this->createPhotographer();
         $headers = $this->authHeaders($photographer);
 
-        // Photo-only rows: the shared position would otherwise also reorder
-        // the factory's default project column and hide the photo contract.
-        $j1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'importiert', 'position' => 0]);
-        $j2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'importiert', 'position' => 0]);
-        $j3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'importiert', 'position' => 5]);
-        $j4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'culling', 'position' => 0]);
-        $j5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => null, 'photo_status' => 'culling', 'position' => 0]);
+        // Two-track rows: a photo status change must leave the project
+        // positions untouched while the photo column is reindexed.
+        $j1 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 0]);
+        $j2 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 1, 'photo_position' => 0]);
+        $j3 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'importiert', 'project_position' => 2, 'photo_position' => 5]);
+        $j4 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'culling', 'project_position' => 3, 'photo_position' => 0]);
+        $j5 = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $photographer->id, 'project_status' => 'anfrage', 'photo_status' => 'culling', 'project_position' => 4, 'photo_position' => 0]);
 
         $this->withHeaders($headers)->putJson("/api/management/workflow/photo-jobs/{$j2->id}", [
             'status' => 'culling',
@@ -567,6 +568,7 @@ class PhotoJobBoardTest extends TestCase
         $cullingColumn = array_values(array_filter($first->json('photo_jobs'), fn ($photoJob) => $photoJob['status'] === 'culling'));
         $this->assertSame($j2->id, end($cullingColumn)['id']);
         $this->assertSame(count($cullingColumn) - 1, end($cullingColumn)['position']);
+        $this->assertSame([0, 1, 2, 3, 4], $this->storedPositions('project_position'));
         $this->assertDatabaseHas('workflow_events', [
             'track' => 'photo',
             'item_id' => $j2->id,
@@ -580,6 +582,17 @@ class PhotoJobBoardTest extends TestCase
         $column = array_values(array_filter($photoJobs, fn ($photoJob) => $photoJob['status'] === $status));
         $positions = array_map(fn ($photoJob) => $photoJob['position'], $column);
         $this->assertSame(range(0, count($positions) - 1), $positions);
+    }
+
+    /** @return list<int> */
+    private function storedPositions(string $column): array
+    {
+        return WorkflowItem::query()
+            ->where('brand', Brand::B2B->value)
+            ->orderBy('id')
+            ->pluck($column)
+            ->map(static fn (mixed $position): int => (int) $position)
+            ->all();
     }
 
     public function test_index_flags_catalog_as_mine_when_in_viewers_own_catalogs(): void

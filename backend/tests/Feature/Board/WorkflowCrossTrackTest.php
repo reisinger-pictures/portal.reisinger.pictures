@@ -149,23 +149,23 @@ class WorkflowCrossTrackTest extends TestCase
         $this->item($admin, [
             'project_status' => null,
             'photo_status' => 'importiert',
-            'position' => 0,
+            'photo_position' => 0,
         ]);
         $this->item($admin, [
             'project_status' => null,
             'photo_status' => 'importiert',
-            'position' => 3,
+            'photo_position' => 1,
         ]);
         $this->item($admin, [
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
             'photo_status' => null,
-            'position' => 0,
+            'project_position' => 0,
         ]);
-        $twoTrack = $this->item($admin, ['position' => 4]);
+        $twoTrack = $this->item($admin, ['project_position' => 4, 'photo_position' => 2]);
         $this->item($admin, [
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
             'photo_status' => null,
-            'position' => 2,
+            'project_position' => 2,
         ]);
 
         $this->withHeaders($this->headers($admin))
@@ -175,21 +175,23 @@ class WorkflowCrossTrackTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $positions = static fn (string $column): array => WorkflowItem::query()
+        $positions = static fn (string $statusColumn, string $positionColumn): array => WorkflowItem::query()
             ->where('brand', Brand::B2B->value)
             ->where('owner_id', $admin->id)
-            ->whereNotNull($column)
-            ->orderBy('position')
-            ->pluck('position')
+            ->whereNotNull($statusColumn)
+            ->orderBy($positionColumn)
+            ->pluck($positionColumn)
             ->map(static fn ($position): int => (int) $position)
             ->all();
 
-        $this->assertSame([0, 1, 2], $positions('project_status'));
-        $this->assertSame([0, 1, 2], $positions('photo_status'));
+        $this->assertSame([0, 1, 2], $positions('project_status', 'project_position'));
+        $this->assertSame([0, 1, 2], $positions('photo_status', 'photo_position'));
         $this->assertDatabaseHas('workflow_items', [
             'id' => $twoTrack->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
             'photo_status' => 'importiert',
+            'project_position' => 1,
+            'photo_position' => 2,
         ]);
     }
 
@@ -215,11 +217,12 @@ class WorkflowCrossTrackTest extends TestCase
     public function test_delete_from_project_board_removes_both_tracks_and_reindexes_photo_column(): void
     {
         $admin = $this->superAdmin();
-        $item = $this->item($admin, ['photo_status' => 'importiert', 'position' => 0]);
+        $item = $this->item($admin, ['photo_status' => 'importiert', 'project_position' => 0, 'photo_position' => 0]);
         $other = $this->item($admin, [
             'project_status' => ProjectStatus::ANFRAGE->value,
             'photo_status' => 'importiert',
-            'position' => 1,
+            'project_position' => 1,
+            'photo_position' => 1,
         ]);
         $this->withHeaders($this->headers($admin))
             ->patchJson("/api/management/workflow/projects/{$item->id}/move", [
@@ -233,22 +236,22 @@ class WorkflowCrossTrackTest extends TestCase
             ->assertStatus(200);
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $other->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $other->id, 'photo_position' => 0]);
         $this->assertDatabaseHas('workflow_events', ['item_id' => $item->id, 'track' => 'project']);
     }
 
     public function test_delete_from_photo_board_removes_both_tracks_and_reindexes_project_column(): void
     {
         $admin = $this->superAdmin();
-        $item = $this->item($admin, ['position' => 0]);
-        $other = $this->item($admin, ['project_status' => ProjectStatus::BEAUFTRAGT->value, 'position' => 1]);
+        $item = $this->item($admin, ['project_position' => 0, 'photo_position' => 0]);
+        $other = $this->item($admin, ['project_status' => ProjectStatus::BEAUFTRAGT->value, 'project_position' => 1, 'photo_position' => 1]);
 
         $this->withHeaders($this->headers($admin))
             ->deleteJson("/api/management/workflow/photo-jobs/{$item->id}")
             ->assertStatus(200);
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $other->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $other->id, 'project_position' => 0]);
         $this->assertCount(1, $this->withHeaders($this->headers($admin))
             ->getJson('/api/management/workflow/projects')->json('projects'));
     }
@@ -318,5 +321,54 @@ class WorkflowCrossTrackTest extends TestCase
         $this->assertCount(1, $photoJobs);
         $this->assertSame([], $photoJobs[0]['events']);
         $this->assertSame('bezahlt', $photoJobs[0]['other_track_status']);
+    }
+
+    public function test_a_move_in_one_track_leaves_positions_in_the_other_track_unchanged(): void
+    {
+        $admin = $this->superAdmin();
+        $first = $this->item($admin, ['project_position' => 0, 'photo_position' => 0]);
+        $second = $this->item($admin, ['project_position' => 1, 'photo_position' => 1]);
+        $third = $this->item($admin, ['project_position' => 2, 'photo_position' => 2]);
+
+        $photoBefore = $this->trackPositions('photo_position');
+        $this->withHeaders($this->headers($admin))
+            ->patchJson("/api/management/workflow/projects/{$third->id}/move", [
+                'status' => ProjectStatus::BEAUFTRAGT->value,
+                'position' => 0,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('project.position', 0);
+
+        // Creation order is first, second, third: the pin moved third to 0,
+        // pushing the other two one slot back. Photo positions are untouched.
+        $this->assertSame([1, 2, 0], $this->trackPositions('project_position'));
+        $this->assertSame($photoBefore, $this->trackPositions('photo_position'));
+        $this->assertSame(2, (int) $third->fresh()->photo_position);
+
+        $projectAfterMove = $this->trackPositions('project_position');
+        $this->withHeaders($this->headers($admin))
+            ->patchJson("/api/management/workflow/photo-jobs/{$first->id}/move", [
+                'status' => 'importiert',
+                'position' => 2,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('photo_job.position', 2);
+
+        $this->assertSame($projectAfterMove, $this->trackPositions('project_position'));
+        $this->assertSame(1, (int) $first->fresh()->project_position);
+        $this->assertSame(2, (int) $second->fresh()->project_position);
+        $this->assertSame(0, (int) $third->fresh()->project_position);
+        $this->assertSame([2, 0, 1], $this->trackPositions('photo_position'));
+    }
+
+    /** @return list<int> */
+    private function trackPositions(string $column): array
+    {
+        return WorkflowItem::query()
+            ->where('brand', Brand::B2B->value)
+            ->orderBy('id')
+            ->pluck($column)
+            ->map(static fn (mixed $position): int => (int) $position)
+            ->all();
     }
 }

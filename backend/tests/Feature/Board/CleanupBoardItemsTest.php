@@ -145,21 +145,21 @@ class CleanupBoardItemsTest extends TestCase
         $deletedProject = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 4,
+            'project_position' => 4,
         ]);
         $this->backdate($deletedProject, 40);
 
         $remainingProject = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 9,
+            'project_position' => 9,
         ]);
 
         $deletedPhoto = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'project_status' => null,
             'photo_status' => 'exportiert',
-            'position' => 7,
+            'photo_position' => 7,
         ]);
         $this->backdate($deletedPhoto, 40);
 
@@ -167,39 +167,71 @@ class CleanupBoardItemsTest extends TestCase
             'owner_id' => $owner->id,
             'project_status' => null,
             'photo_status' => 'exportiert',
-            'position' => 12,
+            'photo_position' => 12,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $deletedProject->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 0]);
         $this->assertDatabaseMissing('workflow_items', ['id' => $deletedPhoto->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 0]);
     }
 
-    public function test_cleanup_reindexes_the_active_project_column_of_a_final_photo_item(): void
+    public function test_cleanup_keeps_an_item_that_is_final_on_only_one_of_two_tracks(): void
     {
         $owner = User::factory()->create();
-        $deleted = WorkflowItem::factory()->create([
+        $mixed = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
             'photo_status' => 'exportiert',
-            'position' => 1,
+            'project_position' => 1,
+            'photo_position' => 1,
         ]);
-        $this->backdate($deleted, 40);
+        $this->backdate($mixed, 40);
 
         $remainingProject = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
             'photo_status' => null,
-            'position' => 6,
+            'project_position' => 6,
         ]);
         $remainingPhoto = WorkflowItem::factory()->create([
             'owner_id' => $owner->id,
             'project_status' => null,
             'photo_status' => 'exportiert',
-            'position' => 9,
+            'photo_position' => 9,
+        ]);
+
+        $this->artisan('app:cleanup-board-items')
+            ->expectsOutputToContain('0 Workflow-Einträge')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('workflow_items', [
+            'id' => $mixed->id,
+            'project_position' => 1,
+            'photo_position' => 1,
+        ]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 6]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 9]);
+    }
+
+    public function test_cleanup_deletes_a_photo_only_exportiert_item_and_reindexes_its_column(): void
+    {
+        $owner = User::factory()->create();
+        $deleted = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+            'photo_position' => 5,
+        ]);
+        $this->backdate($deleted, 40);
+
+        $remaining = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+            'photo_position' => 9,
         ]);
 
         $this->artisan('app:cleanup-board-items')
@@ -207,8 +239,40 @@ class CleanupBoardItemsTest extends TestCase
             ->assertSuccessful();
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'position' => 0]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remaining->id, 'photo_position' => 0]);
+    }
+
+    public function test_cleanup_deletes_a_final_on_both_tracks_item_once_and_reindexes_both_columns(): void
+    {
+        $owner = User::factory()->create();
+        $deleted = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
+            'photo_status' => 'exportiert',
+            'project_position' => 4,
+            'photo_position' => 7,
+        ]);
+        $this->backdate($deleted, 40);
+
+        $remainingProject = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
+            'project_position' => 11,
+        ]);
+        $remainingPhoto = WorkflowItem::factory()->create([
+            'owner_id' => $owner->id,
+            'project_status' => null,
+            'photo_status' => 'exportiert',
+            'photo_position' => 13,
+        ]);
+
+        $this->artisan('app:cleanup-board-items')
+            ->expectsOutputToContain('1 Workflow-Einträge')
+            ->assertSuccessful();
+
+        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 0]);
     }
 
     public function test_cleanup_does_not_renumber_another_owner_s_board(): void
@@ -221,7 +285,7 @@ class CleanupBoardItemsTest extends TestCase
             'owner_id' => $owner->id,
             'assignee_id' => $assignee->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 4,
+            'project_position' => 4,
         ]);
         $this->backdate($deleted, 40);
 
@@ -229,13 +293,13 @@ class CleanupBoardItemsTest extends TestCase
             'owner_id' => $otherOwner->id,
             'assignee_id' => $assignee->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 9,
+            'project_position' => 9,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $otherRemaining->id, 'position' => 9]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $otherRemaining->id, 'project_position' => 9]);
     }
 
     public function test_cleanup_reindexes_only_deleted_owner_status_pairs(): void
@@ -246,14 +310,14 @@ class CleanupBoardItemsTest extends TestCase
         $deletedACompleted = WorkflowItem::factory()->create([
             'owner_id' => $ownerA->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 4,
+            'project_position' => 4,
         ]);
         $this->backdate($deletedACompleted, 40);
 
         $deletedBCancelled = WorkflowItem::factory()->create([
             'owner_id' => $ownerB->id,
             'project_status' => ProjectStatus::STORNIERT->value,
-            'position' => 8,
+            'project_position' => 8,
         ]);
         $this->backdate($deletedBCancelled, 40);
 
@@ -261,12 +325,12 @@ class CleanupBoardItemsTest extends TestCase
         $ownerACancelled = WorkflowItem::factory()->create([
             'owner_id' => $ownerA->id,
             'project_status' => ProjectStatus::STORNIERT->value,
-            'position' => 11,
+            'project_position' => 11,
         ]);
         $ownerBCompleted = WorkflowItem::factory()->create([
             'owner_id' => $ownerB->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 13,
+            'project_position' => 13,
         ]);
         $ownerACancelled->updated_at = $crossTimestamp;
         $ownerACancelled->saveQuietly();
@@ -279,8 +343,8 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $deletedACompleted->id]);
         $this->assertDatabaseMissing('workflow_items', ['id' => $deletedBCancelled->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $ownerACancelled->id, 'position' => 11]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $ownerBCompleted->id, 'position' => 13]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $ownerACancelled->id, 'project_position' => 11]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $ownerBCompleted->id, 'project_position' => 13]);
         $this->assertSame(
             $ownerACancelledTimestamp,
             $ownerACancelled->fresh()->updated_at->toDateTimeString(),
@@ -298,21 +362,21 @@ class CleanupBoardItemsTest extends TestCase
             'brand' => null,
             'owner_id' => $owner->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 5,
+            'project_position' => 5,
         ]);
         $this->backdate($deleted, 40);
         $remaining = WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $owner->id,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 9,
+            'project_position' => 9,
         ]);
         $deletedPhoto = WorkflowItem::factory()->create([
             'brand' => null,
             'owner_id' => $owner->id,
             'project_status' => null,
             'photo_status' => 'exportiert',
-            'position' => 7,
+            'photo_position' => 7,
         ]);
         $this->backdate($deletedPhoto, 40);
         $remainingPhoto = WorkflowItem::factory()->create([
@@ -320,15 +384,15 @@ class CleanupBoardItemsTest extends TestCase
             'owner_id' => $owner->id,
             'project_status' => null,
             'photo_status' => 'exportiert',
-            'position' => 12,
+            'photo_position' => 12,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remaining->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remaining->id, 'project_position' => 0]);
         $this->assertDatabaseMissing('workflow_items', ['id' => $deletedPhoto->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'position' => 0]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 0]);
     }
 
     public function test_cleanup_reindexes_only_the_affected_brand(): void
@@ -336,32 +400,32 @@ class CleanupBoardItemsTest extends TestCase
         $activeProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 8,
+            'project_position' => 8,
         ]);
         $this->backdate($activeProject, 40);
         $remainingProject = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 11,
+            'project_position' => 11,
         ]);
 
         $foreignProject = WorkflowItem::factory()->create([
             'brand' => 'othr',
             'project_status' => ProjectStatus::ANFRAGE->value,
-            'position' => 8,
+            'project_position' => 8,
         ]);
         $foreignRemainingProject = WorkflowItem::factory()->create([
             'brand' => 'othr',
             'project_status' => ProjectStatus::ABGESCHLOSSEN->value,
-            'position' => 11,
+            'project_position' => 11,
         ]);
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
         $this->assertDatabaseMissing('workflow_items', ['id' => $activeProject->id]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'position' => 11]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $foreignProject->id, 'position' => 8]);
-        $this->assertDatabaseHas('workflow_items', ['id' => $foreignRemainingProject->id, 'position' => 11]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 11]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $foreignProject->id, 'project_position' => 8]);
+        $this->assertDatabaseHas('workflow_items', ['id' => $foreignRemainingProject->id, 'project_position' => 11]);
     }
 
     public function test_young_terminal_item_is_kept(): void

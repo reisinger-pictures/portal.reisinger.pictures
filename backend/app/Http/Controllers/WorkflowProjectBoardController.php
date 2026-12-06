@@ -66,7 +66,7 @@ class WorkflowProjectBoardController extends Controller
         $items = $this->scopedQuery($user)
             ->with(['owner', 'assignee', 'events.user'])
             ->orderBy('project_status')
-            ->orderBy('position')
+            ->orderBy('project_position')
             ->get();
 
         return response()->json(['projects' => $this->payload->project($items)]);
@@ -109,7 +109,7 @@ class WorkflowProjectBoardController extends Controller
                     'owner_id' => $user->getKey(),
                     'project_status' => $status,
                     'payment_status' => $validated['payment_status'] ?? PaymentStatus::OPEN->value,
-                    'position' => $position,
+                    'project_position' => $position,
                 ]));
 
                 return $item;
@@ -175,7 +175,6 @@ class WorkflowProjectBoardController extends Controller
                         'project',
                         null,
                     );
-                    $this->boardPositions->reindexOtherTrack($fresh, 'project');
                 } else {
                     $fresh->save();
                     $this->boardPositions->reindexColumn(
@@ -224,7 +223,6 @@ class WorkflowProjectBoardController extends Controller
                     'project',
                     (int) $validated['position'],
                 );
-                $this->boardPositions->reindexOtherTrack($item, 'project');
 
                 return $item;
             },
@@ -271,7 +269,6 @@ class WorkflowProjectBoardController extends Controller
                     'photo',
                     null,
                 );
-                $this->boardPositions->reindexOtherTrack($item, 'photo');
 
                 return $item;
             },

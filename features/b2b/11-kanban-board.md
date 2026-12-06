@@ -1,20 +1,31 @@
 # Kanban-Board (Projekte & Bildbearbeitung) — verbindlicher Vertrag
 
-Status: SOLL (Target State), gültig ab V094
+Status: SOLL (Target State)
 Stand: 2026-12-06
 
 Dieses Dokument ist die verbindliche Referenz für das vereinheitlichte
 Workflow-Modell. Die vorherige Fassung mit zwei Entitäten ist als
 [superseded](11-kanban-board.legacy.md) markiert und beschreibt nur noch die
 Altdaten, die in Issue #323 übernommen werden. Umsetzung und offene Punkte:
-Issue #322; Owner-Entscheidung [D-137](../owner-decisions.md#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks).
+Issue #322; Owner-Entscheidungen
+[D-137](../owner-decisions.md#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks)
+für das Modell und
+[D-138](../owner-decisions.md#d-138-getrennte-positionsspalten-und-cleanup-aller-gesetzten-tracks)
+für Positionsspalten und Cleanup (Issue #324).
 
 ## 1. Überblick
 
 Es gibt **eine Entität** `workflow_items` mit **zwei optionalen
 Status-Tracks**: `project_status` (kaufmännisch) und `photo_status`
 (Produktion). Mindestens ein Track ist immer gesetzt. `null` bedeutet: die
-Karte erscheint in diesem Board nicht.
+Karte erscheint in diesem Board nicht; ein Item darf in beiden Boards
+gleichzeitig sichtbar sein.
+
+Ein reiner Foto-Auftrag ohne Projekt ist zulässig und bleibt zulässig. Ein
+reines Projekt ohne Foto-Track ist technisch möglich (direktes Anlegen im
+Projekte-Board), aber fachlich die Ausnahme: normalerweise entsteht der
+Foto-Auftrag über den Handoff aus dem Projekt (§5). Das wird dokumentiert und
+**nicht** durch einen Guard erzwungen.
 
 Die zwei Boards bleiben bestehen und sind zwei gefilterte Views auf dieselbe
 Entität. Es gibt keine dritte Ansicht und keine gemischte Spalte. Drag &
@@ -36,23 +47,30 @@ client-wählbar; `assignee_id` ist optional. Positionsoperationen sind immer
 Die Frontend-Berechtigung `canAccessProjectsBoard` ist
 `isAdmin || isSuperAdmin` und damit mit dem Backend-Gate identisch.
 
-## 3. Datenmodell (V094)
+## 3. Datenmodell
 
-V094 ist **schema-only**: `workflow_items` und `workflow_events` werden
-angelegt, es gibt **keinen Daten-Backfill**. `projects`, `photo_jobs` und
+`workflow_items` und `workflow_events` sind die Schreibbasis; es gibt
+**keinen Daten-Backfill** aus den Alttabellen. `projects`, `photo_jobs` und
 `workflow_logs` bleiben physisch liegen, damit die Produktionsübernahme in
 #323 nachgelesen werden kann. Ein späteres Ticket entfernt sie erst nach
-erfolgreicher Übernahme. Die Migrationsnummer steht nur in
+erfolgreicher Übernahme. Migrationsnummern und die Frontier stehen nur in
 [AD-2](../tech/07-architectural-decisions.md#ad-2).
 
 `workflow_items`:
 - `id` UUID (Primärschlüssel), `brand` (indexiert, nullable), `owner_id`,
   `assignee_id` (nullable), `project_status` (nullable), `photo_status`
-  (nullable), `position` (eine Spalte pro Zeile, pro Owner und Track dicht
-  `0..n-1`), Timestamps. Da beide Tracks dieselbe Zeile teilen, wird nach
-  einer Positionsänderung die Owner-Spalte des jeweils anderen gesetzten
-  Tracks ebenfalls dicht reindexiert; dessen Reihenfolge folgt dann dem
-  aktuellen Positionswert.
+  (nullable), die zwei unabhängigen Positionsspalten `project_position` und
+  `photo_position` (jeweils unsigned integer, Default 0), Timestamps. Die
+  geteilte Spalte `position` entfällt; die Indizes sind
+  `(brand, project_status, project_position)`,
+  `(brand, photo_status, photo_position)`,
+  `(owner_id, project_status, project_position)` und
+  `(owner_id, photo_status, photo_position)`.
+- Jede Positionsspalte ist pro Owner und Status dicht `0..n-1`. Ein Move in
+  einem Track reindexiert nur die Positionsspalte dieses Tracks; die Position
+  des anderen Tracks bleibt unverändert. Die Board-Antworten behalten bewusst
+  den Schlüssel `position` mit dem Wert der jeweiligen Track-Spalte, damit das
+  Frontend unverändert bleibt.
 - Projekt-Domäne: `client_name`, `email`, `phone`, `package`, `price_cents`
   (ganze Cent, integer), `payment_status`.
 - Foto-Domäne: `title`, `lightroom_catalog` (weiterhin String, kein FK),
@@ -100,10 +118,12 @@ Tracks sind je ein Ereignis. Ein Positions-only Move schreibt keins. Die
 Chronik wird im Detail-Dialog der jeweiligen Karte angezeigt, nicht als
 eigene Board-Ansicht; sie enthält nur die Ereignisse des eigenen Tracks.
 
-Der Handoff ist die Äquivalenz zum alten Projekt-zu-Foto-Übergang: Ein
-Super-Admin setzt `photo_status` auf `nicht_importiert` **desselben Items**.
-Ein zweites Item entsteht nicht; ein bereits gesetzter Foto-Track führt zu
-422 `already_handed_off`.
+Der Handoff ist die Äquivalenz zum alten Projekt-zu-Foto-Übergang und erzeugt
+den Foto-Track aus dem Projekt: Ein Super-Admin setzt `photo_status` auf
+`nicht_importiert` **desselben Items**. Ein zweites Item entsteht nicht; ein
+bereits gesetzter Foto-Track führt zu 422 `already_handed_off`. Ein reines
+Projekt ohne Foto-Track bleibt direkt im Projekte-Board möglich, ist aber
+fachlich die Ausnahme und wird nicht durch einen Guard erzwungen.
 
 ## 6. API-Vertrag
 
@@ -158,19 +178,31 @@ Abschnitt im Detail-Dialog.
 
 `app:cleanup-board-items` (täglich 06:00) löscht hart nach Grace
 `BOARD_CLEANUP_GRACE_DAYS` (Standard 7 Tage), markenweit, mit Log pro Item.
-Die Finalzustände sind jetzt Projekte `abgeschlossen|storniert` und Fotos
-`exportiert|abgebrochen`; `bezahlt` ist kein Kandidat mehr. Nach jeder
-Löschung werden **beide** gesetzten Owner-/Track-Spalten des Items — auch
-der nicht finale Track — unter dem Board-Lock auf `0..n-1` reindexiert. Ein
-Item, das in beiden Tracks qualifiziert, wird nur einmal gelöscht. `workflow_events` bleiben auch nach dem Löschen erhalten.
-Die `updated_at`-Semantik (position-only Move zählt als Board-Aktivität,
-Reindex per `saveQuietly`) bleibt unverändert.
+Gelöscht wird nur, wenn **alle gesetzten Tracks** Finalzustände sind
+(Projekte `abgeschlossen|storniert`, Fotos `exportiert|abgebrochen`;
+`bezahlt` bleibt kein Kandidat). Die vier Fälle:
+
+- nur `photo_status = exportiert|abgebrochen` (Projekt-Track `null`) →
+  löschen;
+- nur `project_status = abgeschlossen|storniert` (Foto-Track `null`) →
+  löschen;
+- beide Tracks gesetzt und beide final → löschen;
+- beide Tracks gesetzt, aber nur einer final → **nicht** löschen.
+
+Nach jeder Löschung wird die Positionsspalte **jedes gesetzten Tracks** —
+`project_position` bzw. `photo_position` — unter dem Board-Lock auf `0..n-1`
+reindexiert. Ein Item, das in beiden Tracks qualifiziert, wird nur einmal
+gelöscht. `workflow_events` bleiben auch nach dem Löschen erhalten. Die
+`updated_at`-Semantik (position-only Move zählt als Board-Aktivität, Reindex
+per `saveQuietly`) bleibt unverändert.
 
 ## 9. Verifikationsgrenze
 
 Dieses Dokument definiert den SOLL-Vertrag, nicht den Abschlussstatus der
 Implementierung. Ein grüner Teil-Lauf (zum Beispiel `@smoke`) ist keine
-Aussage, dass alle Board-Pfade oder Rollen verifiziert sind. Die Board-Specs
-laufen wegen ihres gemeinsamen dirty Zustands serial; das ist eine
+Aussage, dass alle Board-Pfade oder Rollen verifiziert sind; insbesondere
+beweist sie weder die getrennte Reindexierung der beiden Track-Spalten noch
+die Cleanup-Regel „alle gesetzten Tracks final". Die Board-Specs laufen wegen
+ihres gemeinsamen dirty Zustands serial; das ist eine
 Test-isolationseigenschaft, keine Abhängigkeit zwischen Tests. Die
 vollständige Auswahl steht in `features/e2e-test-strategy.md`.

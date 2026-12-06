@@ -1,6 +1,6 @@
 # Owner Decisions
 
-This is the canonical current contract for owner decisions D-1 through D-129. Apply these decisions unless a later reviewed decision replaces one. Each entry is one binding sentence; where a decision has context, consequences or rejected alternatives beyond that sentence, they live in the reference the entry names — a GitHub issue where one carries the decision, otherwise the domain specification. Implementation status belongs in GitHub issues; security findings additionally carry a machine-readable status in `ratchet.findings.json` (human record: `features/security/`).
+This is the canonical current contract for owner decisions D-1 through D-138. Apply these decisions unless a later reviewed decision replaces one. Each entry is one binding sentence; where a decision has context, consequences or rejected alternatives beyond that sentence, they live in the reference the entry names — a GitHub issue where one carries the decision, otherwise the domain specification. Implementation status belongs in GitHub issues; security findings additionally carry a machine-readable status in `ratchet.findings.json` (human record: `features/security/`).
 
 ## Operations and deployment
 
@@ -622,3 +622,42 @@ nach der verifizierten Produktionsübernahme in Issue
 in einem eigenen Change entfernt. Vertrag:
 [`features/b2b/11-kanban-board.md`](b2b/11-kanban-board.md). Issue
 [#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322).
+
+Die Aussage zum Löschen bei einem finalen Track ist durch
+[D-138](#d-138-getrennte-positionsspalten-und-cleanup-aller-gesetzten-tracks)
+**superseded**: ein einzelner finaler Track löst den Cleanup nicht mehr aus;
+gelöscht wird nur, wenn alle gesetzten Tracks final sind. Die Finalzustände
+und die Cross-Track-Regeln selbst bleiben unverändert.
+
+### D-138: Getrennte Positionsspalten und Cleanup aller gesetzten Tracks
+
+`workflow_items` bekommt mit V095 die zwei unabhängigen Positionsspalten
+`project_position` und `photo_position` (jeweils unsigned integer, Default 0);
+die geteilte Spalte `position` samt ihren Indizes entfällt. V094 ist nicht
+deployt und es gibt keine Produktionszeilen, daher gibt es keinen Backfill.
+Die Board-Antworten behalten bewusst den Schlüssel `position`, jetzt als Wert
+der jeweiligen Track-Spalte; das Frontend bleibt unverändert.
+
+Der Auto-Cleanup löscht ein Item hart nur, wenn **alle gesetzten Tracks**
+Finalzustände sind — Grace 7 Tage, markenweit, hart, Reindex je Track mit
+dessen eigener Positionsspalte, Ereignisse bleiben in `workflow_events`, und
+`bezahlt` bleibt kein Finalzustand. Konkret: nur der Foto-Track final
+(`photo_status` in `exportiert|abgebrochen`, Projekt-Track `null`) → löschen;
+nur der Projekt-Track final (`project_status` in `abgeschlossen|storniert`,
+Foto-Track `null`) → löschen; beide Tracks gesetzt und beide final → löschen;
+beide Tracks gesetzt, aber nur einer final → **nicht** löschen.
+
+Ein reiner Foto-Auftrag ohne Projekt ist zulässig und bleibt zulässig. Ein
+reines Projekt ohne Foto-Track ist technisch möglich (direktes Anlegen im
+Projekte-Board), aber fachlich die Ausnahme: normalerweise entsteht der
+Foto-Auftrag über den Handoff aus dem Projekt. Das wird dokumentiert und
+**nicht** durch einen Guard erzwungen. Ein Item darf weiterhin in beiden
+Boards gleichzeitig sichtbar sein; `null` bedeutet „in diesem Board nicht
+sichtbar", und mindestens ein Track ist gesetzt.
+
+Diese Entscheidung präzisiert
+[D-137](#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks) bei
+Positionsspalte und Cleanup. Vertrag:
+[`features/b2b/11-kanban-board.md`](b2b/11-kanban-board.md). Issue
+[#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322),
+[#324](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/324).

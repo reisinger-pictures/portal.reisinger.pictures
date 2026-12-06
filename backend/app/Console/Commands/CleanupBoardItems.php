@@ -7,6 +7,7 @@ use App\Services\WorkflowPositionService;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 
 class CleanupBoardItems extends Command
@@ -36,55 +37,52 @@ class CleanupBoardItems extends Command
             $deleted = $positions->transaction(
                 $brand,
                 function () use ($brand, $cutoffDate, $positions): array {
-                    $items = [];
+                    // A row is deleted when every track it actually carries is
+                    // final. A null track means "not visible on that board"
+                    // and does not veto the delete; at least one track is set.
+                    $items = WorkflowItem::query()
+                        ->forBrand($brand)
+                        ->where(static function (Builder $query): void {
+                            $query->whereNotNull('project_status')->orWhereNotNull('photo_status');
+                        })
+                        ->where(static function (Builder $query): void {
+                            $query->whereNull('project_status')
+                                ->orWhereIn('project_status', self::FINAL_STATUSES['project']);
+                        })
+                        ->where(static function (Builder $query): void {
+                            $query->whereNull('photo_status')
+                                ->orWhereIn('photo_status', self::FINAL_STATUSES['photo']);
+                        })
+                        ->where('updated_at', '<', $cutoffDate)
+                        ->get();
 
-                    // Both tracks are evaluated before any delete. An item
-                    // final on both tracks is therefore deleted exactly once,
-                    // while both of its owner columns get reindexed.
-                    foreach (self::FINAL_STATUSES as $track => $statuses) {
-                        $column = WorkflowPositionService::columnForTrack($track);
-
-                        WorkflowItem::query()
-                            ->forBrand($brand)
-                            ->whereNotNull($column)
-                            ->whereIn($column, $statuses)
-                            ->where('updated_at', '<', $cutoffDate)
-                            ->get()
-                            ->each(function (WorkflowItem $item) use (&$items, $track, $column): void {
-                                $items[$item->getKey()] ??= [
-                                    'model' => $item,
-                                    'label' => $item->client_name ?? $item->title ?? (string) $item->getKey(),
-                                    'status' => (string) $item->{$column},
-                                    'track' => $track,
-                                    'columns' => [],
-                                ];
-
-                                // Deleting the shared row also leaves a hole
-                                // in a still-active track: collect every
-                                // non-null status column of the doomed item.
-                                foreach (array_keys(self::FINAL_STATUSES) as $itemTrack) {
-                                    $itemColumn = WorkflowPositionService::columnForTrack($itemTrack);
-                                    if ($item->{$itemColumn} === null) {
-                                        continue;
-                                    }
-
-                                    $items[$item->getKey()]['columns'][$itemTrack] = [
-                                        'owner_id' => (string) $item->owner_id,
-                                        'status' => (string) $item->{$itemColumn},
-                                    ];
-                                }
-                            });
-                    }
-
+                    $deleted = [];
                     $columns = [];
-                    foreach ($items as $entry) {
-                        /** @var WorkflowItem $item */
-                        $item = $entry['model'];
+                    foreach ($items as $item) {
+                        $track = $item->project_status !== null ? 'project' : 'photo';
+                        $status = (string) $item->{WorkflowPositionService::columnForTrack($track)};
+                        $deleted[] = [
+                            'label' => $item->client_name ?? $item->title ?? (string) $item->getKey(),
+                            'status' => $status,
+                            'track' => $track,
+                            'id' => (string) $item->getKey(),
+                        ];
+
                         $item->delete();
 
-                        foreach ($entry['columns'] as $track => $column) {
-                            $key = $track."\0".$column['owner_id']."\0".$column['status'];
-                            $columns[$key] = ['track' => $track] + $column;
+                        // Each track has its own dense column. Reindex every
+                        // track this row was visible in so both owner columns
+                        // close their hole.
+                        foreach (array_keys(self::FINAL_STATUSES) as $itemTrack) {
+                            $statusColumn = WorkflowPositionService::columnForTrack($itemTrack);
+                            if ($item->{$statusColumn} === null) {
+                                continue;
+                            }
+
+                            $ownerId = (string) $item->owner_id;
+                            $itemStatus = (string) $item->{$statusColumn};
+                            $key = $itemTrack."\0".$ownerId."\0".$itemStatus;
+                            $columns[$key] = ['track' => $itemTrack, 'owner_id' => $ownerId, 'status' => $itemStatus];
                         }
                     }
 
@@ -98,12 +96,7 @@ class CleanupBoardItems extends Command
                         );
                     }
 
-                    return array_map(static fn (array $entry): array => [
-                        'label' => $entry['label'],
-                        'status' => $entry['status'],
-                        'track' => $entry['track'],
-                        'id' => (string) $entry['model']->getKey(),
-                    ], array_values($items));
+                    return $deleted;
                 },
             );
 
