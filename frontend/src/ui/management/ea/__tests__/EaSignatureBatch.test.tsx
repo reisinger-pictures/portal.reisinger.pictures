@@ -143,7 +143,7 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         const onOpenReceipts = vi.fn();
         renderPanel(vi.fn(), onOpenReceipts);
 
-        expect(screen.getByText(/Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege./))
+        expect(screen.getByText(/Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF über „Monat signieren" in der Monatsübersicht\./))
             .toBeVisible();
 
         await user.click(screen.getByTestId('ea-signature-open-receipts'));

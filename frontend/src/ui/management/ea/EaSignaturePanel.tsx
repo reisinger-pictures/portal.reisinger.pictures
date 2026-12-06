@@ -322,7 +322,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                     <div>
                         <h2 className="card-title text-primary"><Trans>Signatur</Trans></h2>
                         <p className="text-sm opacity-70">
-                            <Trans>Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
+                            <Trans>Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF über „Monat signieren" in der Monatsübersicht. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur.</Trans>
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">

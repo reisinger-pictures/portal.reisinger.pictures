@@ -7,8 +7,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 /**
  * #271/#274 — Der Monatsbericht muss eine vollständige Beleglage haben. Eine
  * Buchung ohne Beleg lässt den Download mit 422 scheitern; die Oberfläche
- * nennt die fehlende Belegnummer, statt eine rohe JSON-Seite zu zeigen. Nach
- * dem Beleg-Upload liefert derselbe Knopf das PDF und einen Erfolgstoast.
+ * nennt die fehlende Belegnummer, statt eine rohe JSON-Seite zu zeigen. Der
+ * Download läuft jetzt im „Monat signieren"-Dialog; nach dem Beleg-Upload
+ * liefert derselbe Dialog-Download das PDF und zeigt die Meldung inline.
  *
  * Das Buchungsjahr ist pro Lauf eindeutig (wie in ea-month-close.spec.ts),
  * damit parallele Läufe sich nicht gegenseitig sperren. Der Monat ist keiner
@@ -64,7 +65,7 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
         await expect(main.getByRole('heading', {name: `August ${uniqueYear}`, exact: true})).toBeVisible();
     }
 
-    test('nennt die fehlende Belegnummer und lädt nach dem Upload mit Erfolgstoast',
+    test('nennt die fehlende Belegnummer und lädt nach dem Upload mit inline-Meldung',
         {tag: ['@regression', '@feature:ea-pdf']}, async ({page}) => {
             const headers = await login(page);
             const receiptNo = `E2E-PDF-${Date.now()}`;
@@ -89,22 +90,22 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
             const main = await openMonthTab(page);
             await selectYearAndMonth(page, main);
 
-            const pdfButton = main.getByRole('button', {name: 'PDF herunterladen'});
-            await expect(pdfButton).toBeEnabled();
-            await expect(pdfButton).toHaveAttribute(
-                'title', 'Der Monatsbericht benötigt eine vollständige Beleglage.');
-            await expect(main.getByText('Der Monatsbericht benötigt eine vollständige Beleglage.'))
-                .toBeVisible();
+            const signButton = main.getByTestId('ea-month-sign');
+            await expect(signButton).toBeEnabled();
+            await signButton.click();
+            const dialog = main.getByRole('dialog', {name: 'Monat signieren'});
+            await expect(dialog).toBeVisible();
+            const downloadButton = dialog.getByTestId('ea-monthly-signature-download');
 
             const failed = page.waitForResponse((response) =>
                 new URL(response.url()).pathname === '/api/management/ea/pdf/month'
                 && response.status() === 422);
-            await pdfButton.click();
+            await downloadButton.click();
             expect((await failed).status()).toBe(422);
 
-            // Die Monatsleiste zeigt bei einem ungepinnten Jahr zusätzlich eine
-            // Warnung; die konkrete Meldung wird deshalb nach ihrem Text gescoped.
-            const alert = main.getByRole('alert').filter({hasText: 'Fehlende Belege'});
+            // Die 422-Meldung gehört zum Dialog; der Fehler wird über seinen
+            // testid statt über eine beliebige Alert-Rolle im <main> gesucht.
+            const alert = dialog.getByTestId('ea-monthly-signature-download-error');
             await expect(alert).toBeVisible();
             await expect(alert).toContainText(receiptNo);
             await expect(alert).toContainText('Fehlende Belege:');
@@ -135,12 +136,12 @@ test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => 
             expect(header.headers()['content-disposition'] ?? '').toContain('attachment');
 
             const download = page.waitForEvent('download');
-            await pdfButton.click();
+            await downloadButton.click();
             const report = await download;
             expect(report.suggestedFilename()).toMatch(/\.pdf$/);
 
-            await expect(page.locator('.toast-global').getByText('Monatsbericht heruntergeladen.'))
-                .toBeVisible();
+            await expect(dialog.getByTestId('ea-monthly-signature-success'))
+                .toContainText('Der aktuelle Monatsbericht wurde heruntergeladen.');
             await expect(alert).toHaveCount(0);
         });
 });

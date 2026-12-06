@@ -233,7 +233,7 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(screen.queryByRole('button', {name: 'Ganzes Jahr anlegen'})).not.toBeInTheDocument();
     });
 
-    it('shows the month header counts and PDF download action without a global share banner', () => {
+    it('shows the month header counts and the single sign-month action without a global share banner', () => {
         mockHooks();
         renderView();
 
@@ -241,7 +241,8 @@ describe('ManagementEaView EAR completion UI', () => {
         expect(screen.queryByText(/Betriebsanteil-Hilfe:/)).not.toBeInTheDocument();
         expect(screen.getByText('0 Belege')).toBeVisible();
         expect(screen.getByText('Stunden: 1 h 30 min')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'PDF herunterladen'})).toBeEnabled();
+        expect(screen.getByRole('button', {name: 'Monat signieren'})).toBeEnabled();
+        expect(screen.queryByRole('button', {name: 'PDF herunterladen'})).not.toBeInTheDocument();
     });
 
     it('shows the missing receipts of an incomplete month instead of a raw JSON page (#91)', async () => {
@@ -263,11 +264,12 @@ describe('ManagementEaView EAR completion UI', () => {
             const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
             renderView();
-            await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Monat signieren'}));
+            const dialog = screen.getByRole('dialog', {name: 'Monat signieren'});
+            await userEvent.click(within(dialog).getByTestId('ea-monthly-signature-download'));
 
-            const message = await screen.findByText(/Der Monat 05\/2026 ist unvollständig: 2 Beleg\(e\) fehlen/);
-            const alert = message.closest('[role="alert"]');
-            expect(alert).not.toBeNull();
+            const alert = await within(dialog).findByTestId('ea-monthly-signature-download-error');
+            expect(alert).toHaveTextContent('Der Monat 05/2026 ist unvollständig: 2 Beleg(e) fehlen');
             expect(alert).toHaveTextContent('Fehlende Belege: R-1, R-2');
             expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
             expect(createObjectURL).not.toHaveBeenCalled();
@@ -281,11 +283,13 @@ describe('ManagementEaView EAR completion UI', () => {
         vi.mocked(apiDownload).mockRejectedValue('boom');
 
         renderView();
-        await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Monat signieren'}));
+        const dialog = screen.getByRole('dialog', {name: 'Monat signieren'});
+        await userEvent.click(within(dialog).getByTestId('ea-monthly-signature-download'));
 
-        const message = await screen.findByText(/Der Monatsbericht konnte nicht heruntergeladen werden\. Bitte erneut versuchen\./);
-        expect(message.closest('[role="alert"]')).not.toBeNull();
-        expect(screen.getByRole('button', {name: 'PDF herunterladen'})).toBeEnabled();
+        const alert = await within(dialog).findByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent('Der Monatsbericht konnte nicht heruntergeladen werden.');
+        expect(screen.getByRole('button', {name: 'Monat signieren'})).toBeEnabled();
     });
 
     it('downloads the month report as a blob with the server filename (#91)', async () => {
@@ -297,13 +301,18 @@ describe('ManagementEaView EAR completion UI', () => {
             const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
             renderView();
-            await userEvent.click(screen.getByRole('button', {name: 'PDF herunterladen'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Monat signieren'}));
+            const dialog = screen.getByRole('dialog', {name: 'Monat signieren'});
+            await userEvent.click(within(dialog).getByTestId('ea-monthly-signature-download'));
 
             await waitFor(() => expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5'));
             await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
             expect(click).toHaveBeenCalledTimes(1);
             expect(revokeObjectURL).toHaveBeenCalledWith('blob:month-pdf');
-            expect(screen.queryByText(/ist unvollständig/)).not.toBeInTheDocument();
+            expect(within(dialog).getByTestId('ea-monthly-signature-success')).toHaveTextContent(
+                'Der aktuelle Monatsbericht wurde heruntergeladen.',
+            );
+            expect(within(dialog).queryByTestId('ea-monthly-signature-download-error')).not.toBeInTheDocument();
             click.mockRestore();
         });
     });

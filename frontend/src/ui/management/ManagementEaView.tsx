@@ -2,10 +2,8 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiDownload, type ApiError } from '../../api';
 import { isCalendarIsoDate } from '../../logic/eaInputGuards';
 import { formatEuro } from '../../logic/formatCurrency';
-import { saveDownloadedFile } from '../../logic/saveDownloadedFile';
 import { useBrand } from '../../logic/useBrand';
 import { useBillingDetails } from '../../logic/useLicenseTerms';
 import { usePermissions } from '../../logic/usePermissions';
@@ -13,7 +11,6 @@ import { useUI } from '../components/UIContext';
 import {
     EUR_MONTHS as MONTHS,
     eaPdfAssetsUrl,
-    eaPdfMonthUrl,
     saveEaSettings,
     uploadSignedEaDocument,
     useEaDocuments,
@@ -333,104 +330,6 @@ function EaSettingsForm({settings, lastPinnedYear, onSaved}: {
             </div>
             {message && <p className="alert alert-success mt-4" role="status">{message}</p>}
             {error && <p className="alert alert-error mt-4" role="alert">{error}</p>}
-        </div>
-    );
-}
-
-/** A 422 of the month PDF names the missing receipts; anything else degrades to a fallback. */
-interface MonthPdfFailure {
-    message: string;
-    /** #274: every receipt number delivered by the server, in server order. */
-    missingReceipts: string[];
-    /** Only used when the server sent a count without receipt numbers. */
-    missingCount: number | null;
-}
-
-const isRecordValue = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/**
- * Reads the delivered JSON body (`message`/`error` plus `missing_receipts`
- * or `count`) through a narrow check. A 422 shows every missing receipt
- * number (the count remains a fallback), any other error keeps a German
- * fallback instead of a raw server body.
- */
-const monthPdfFailure = (cause: unknown, fallback: string): MonthPdfFailure => {
-    if (cause instanceof Error) {
-        const info = (cause as ApiError).info;
-        if (isRecordValue(info)) {
-            const message = typeof info.message === 'string' && info.message.trim() !== ''
-                ? info.message
-                : (typeof info.error === 'string' && info.error.trim() !== '' ? info.error : null);
-            const missingReceipts = Array.isArray(info.missing_receipts)
-                ? info.missing_receipts.filter((value): value is string =>
-                    typeof value === 'string' && value.trim() !== '')
-                : [];
-            const missingCount = missingReceipts.length > 0
-                ? missingReceipts.length
-                : (typeof info.count === 'number' ? info.count : null);
-            if (message !== null) return {message, missingReceipts, missingCount};
-        }
-        if (cause.message.trim() !== '') {
-            return {message: cause.message, missingReceipts: [], missingCount: null};
-        }
-    }
-    return {message: fallback, missingReceipts: [], missingCount: null};
-};
-
-/**
- * Portal #91: the month report needs a complete receipt situation. The PDF is
- * fetched as a blob so a 422 becomes a visible German message naming the
- * missing receipts instead of the browser showing a raw JSON page.
- */
-export function EaMonthPdfButton({year, month}: {year: number; month: number}) {
-    const {showToast} = useUI();
-    const [isDownloading, setIsDownloading] = useState(false);
-    const [failure, setFailure] = useState<MonthPdfFailure | null>(null);
-
-    const download = async () => {
-        if (isDownloading) return;
-        setIsDownloading(true);
-        setFailure(null);
-        try {
-            const {blob, filename} = await apiDownload(eaPdfMonthUrl(year, month));
-            saveDownloadedFile(blob, filename, `Monatsbericht-${year}-${month}.pdf`);
-            showToast('success', t`Monatsbericht heruntergeladen.`);
-        } catch (cause) {
-            setFailure(monthPdfFailure(
-                cause,
-                t`Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen.`,
-            ));
-        } finally {
-            setIsDownloading(false);
-        }
-    };
-
-    const missingReceiptsText = failure?.missingReceipts.join(', ') ?? '';
-    const missingCount = failure?.missingCount ?? null;
-
-    return (
-        <div className="flex flex-col items-end gap-2">
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => void download()}
-                title={t`Der Monatsbericht benötigt eine vollständige Beleglage.`}
-                disabled={isDownloading}>
-                <Trans>PDF herunterladen</Trans>
-            </button>
-            <p className="text-right text-xs opacity-70">
-                <Trans>Der Monatsbericht benötigt eine vollständige Beleglage.</Trans>
-            </p>
-            {failure && (
-                <div className="alert alert-warning text-sm" role="alert">
-                    <span>{failure.message}</span>
-                    {missingReceiptsText !== '' ? (
-                        <span className="break-words">
-                            <Trans>Fehlende Belege: {missingReceiptsText}</Trans>
-                        </span>
-                    ) : missingCount !== null && missingCount > 0 ? (
-                        <span><Trans>Fehlende Belege: {missingCount}</Trans></span>
-                    ) : null}
-                </div>
-            )}
         </div>
     );
 }
@@ -1136,11 +1035,10 @@ export default function ManagementEaView() {
                                     onClick={() => setIsMonthInterneAusgabeOpen(true)}>
                                     <Trans>+ Interne Ausgabe</Trans>
                                 </button>
-                                <EaMonthPdfButton key={`${year}-${month}`} year={year} month={month}/>
-                                <button type="button" className="btn btn-outline btn-sm"
-                                        data-testid="ea-monthly-signature-open"
+                                <button type="button" className="btn btn-primary btn-sm"
+                                        data-testid="ea-month-sign"
                                         onClick={() => setIsMonthlySignatureDialogOpen(true)}>
-                                    <Trans>Signierte Monats-PDF hochladen</Trans>
+                                    <Trans>Monat signieren</Trans>
                                 </button>
                             </div>
                         </div>

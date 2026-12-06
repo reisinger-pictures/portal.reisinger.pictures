@@ -652,7 +652,10 @@ Endpunkts. Siehe
   ersetzt durch `POST /ea/documents/monthly-signed` (siehe unten): der Download
   kommt aus dem nebenwirkungsfreien `GET /ea/pdf/month`, es gibt keinen Marker
   und keine Wiederverwendung. Für alle anderen `kind`-Werte bleibt der
-  beschriebene Marker-/Upload-Weg unverändert.
+  beschriebene Marker-/Upload-Weg unverändert. Der UI-Einstieg für den
+  Monatsbericht ist seit #316 ausschließlich der Knopf **„Monat signieren"**
+  in der Monatsübersicht; der Download ist dessen erste Dialogaktion, nicht
+  mehr ein gesonderter Top-Button „PDF herunterladen".
 
   `berichtigung` (#268) erzeugt ein PDF ausschließlich aus den brand-scoped
   Audit-Zeilen mit `subject_type = ea_entry`, `action ∈ {created, updated,
@@ -696,6 +699,9 @@ Endpunkts. Siehe
   mit `422 application/json`** (`{message, errors}`), unabhängig vom
   `Accept`-Header — nie mit einem 302 zum SPA ([Issue #272](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/272)).
   Der Client lehnt außerdem eine 2xx-Antwort ab, die kein PDF ist.
+  UI-Einstieg (#316): die erste Aktion **„Aktuellen Monatsbericht
+  herunterladen"** im Dialog „Monat signieren"; einen gesonderten Top-Button
+  „PDF herunterladen" gibt es nicht mehr.
   Das PDF trägt je Buchungszeile die Belegnummer und ein Verzeichnis
   `Belegnummer | Dateiname` aller Monatsbelege mit Belegnummer (ohne deren
   Einzeldateien einzubetten), ergänzt um den Aufbewahrungshinweis (§ 11 Abs. 2
@@ -756,7 +762,10 @@ Endpunkts. Siehe
   signierten **Standard-Monatsberichts**. Multipart-Felder: `year` (buchbares
   Jahr), `month` (1–12), `file` (PDF, maximal 10 MiB). Der Client lädt die
   PDF vorher über `GET /ea/pdf/month?year=&month=`; es gibt keinen Marker und
-  keinen vorher angelegten Dokumenteintrag. Prüfreihenfolge: bereits signierter
+  keinen vorher angelegten Dokumenteintrag. UI-Einstieg (#316): der Knopf
+  **„Monat signieren"** in der Monatsübersicht; Dateiauswahl und Drop auf dem
+  Dialog laufen durch denselben Pfad, und eine 422 mit `missing_receipts`
+  nennt dort alle Belegnummern. Prüfreihenfolge: bereits signierter
   Monat → `409` mit `reason: already_signed`; unvollständige Beleglage →
   dieselbe deutsche 422 wie der PDF-Endpunkt mit `reason: missing_receipts`;
   ungültige Datei → `reason: invalid_file`; unlesbares PDF oder Textabweichung

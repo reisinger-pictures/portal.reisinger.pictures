@@ -31,9 +31,17 @@ function renderDialog() {
 }
 
 const fileInput = () => screen.getByTestId('ea-monthly-signature-file');
+const dialog = () => screen.getByRole('dialog', {name: 'Monat signieren'});
 
 function chooseFile(file: File) {
     fireEvent.change(fileInput(), {target: {files: [file]}});
+}
+
+/** #316: a drop anywhere on the dialog must take the same path as the picker. */
+function dropFile(file: File) {
+    const dataTransfer = {files: [file]};
+    fireEvent.dragOver(dialog(), {dataTransfer});
+    fireEvent.drop(dialog(), {dataTransfer});
 }
 
 describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () => {
@@ -51,7 +59,8 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
     it('offers the ordinary monthly PDF download and the signed upload', () => {
         renderDialog();
 
-        expect(screen.getByRole('dialog', {name: 'Signierte Monats-PDF hochladen'})).toBeVisible();
+        expect(dialog()).toBeVisible();
+        expect(screen.getByTestId('ea-monthly-signature-dialog')).toBeVisible();
         expect(screen.getByTestId('ea-monthly-signature-download')).toHaveTextContent(
             'Aktuellen Monatsbericht herunterladen',
         );
@@ -60,6 +69,7 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
             'Es entsteht kein Dokument, solange keine gültige signierte Monats-PDF hochgeladen wird.',
         );
         expect(fileInput()).toHaveAttribute('accept', 'application/pdf,.pdf');
+        expect(screen.getByTestId('ea-monthly-signature-drop')).toHaveTextContent('Datei hierher ziehen');
     });
 
     it('downloads the side-effect-free month report and saves the server filename', async () => {
@@ -81,10 +91,66 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         expect(click).toHaveBeenCalledTimes(1);
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:monthly');
         expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
-            'Der aktuelle Monatsbericht wurde heruntergeladen.',
+            'Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab.',
         );
         expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
         expect(revalidateEa).not.toHaveBeenCalled();
+    });
+
+    it('shows every missing receipt of a 422 month report download in the dialog', async () => {
+        vi.mocked(apiDownload).mockRejectedValue(Object.assign(
+            new Error('Unvollständige Beleglage'),
+            {
+                status: 422,
+                info: {
+                    message: 'Der Monatsbericht ist unvollständig.',
+                    missing_receipts: ['2026-A2', 'N-2026-001', 'N-2026-002'],
+                    count: 3,
+                },
+            },
+        ));
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        const alert = await screen.findByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent('Der Monatsbericht ist unvollständig.');
+        expect(alert).toHaveTextContent('Fehlende Belege: 2026-A2, N-2026-001, N-2026-002');
+        for (const receipt of ['2026-A2', 'N-2026-001', 'N-2026-002']) {
+            expect(alert).toHaveTextContent(receipt);
+        }
+        expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/month?year=2026&month=5');
+        expect(screen.queryByTestId('ea-monthly-signature-success')).not.toBeInTheDocument();
+    });
+
+    it('keeps the count when the 422 download error carries only a count', async () => {
+        vi.mocked(apiDownload).mockRejectedValue(Object.assign(
+            new Error('Unvollständige Beleglage'),
+            {
+                status: 422,
+                info: {message: 'Der Monatsbericht ist unvollständig.', count: 2},
+            },
+        ));
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        const alert = await screen.findByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent('Fehlende Belege: 2');
+    });
+
+    it('keeps the German fallback when the download fails without a JSON body', async () => {
+        vi.mocked(apiDownload).mockRejectedValue('boom');
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.click(screen.getByTestId('ea-monthly-signature-download'));
+
+        const alert = await screen.findByTestId('ea-monthly-signature-download-error');
+        expect(alert).toHaveTextContent('Der Monatsbericht konnte nicht heruntergeladen werden.');
+        expect(alert).not.toHaveTextContent('Fehlende Belege');
     });
 
     it('rejects a non-PDF and an oversized PDF before any request', async () => {
@@ -115,7 +181,43 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         }));
         await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
         expect(onRevalidated).toHaveBeenCalledOnce();
-        expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent('Die Signatur wurde hochgeladen.');
+        expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
+            'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.',
+        );
+    });
+
+    it('uploads a PDF dropped anywhere on the dialog through the same path as the picker', async () => {
+        const signed = new File(['%PDF-1.4 dropped'], 'signiert.pdf', {type: 'application/pdf'});
+        const {onRevalidated} = renderDialog();
+
+        dropFile(signed);
+
+        await waitFor(() => expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({
+            year: 2026,
+            month: 5,
+            file: signed,
+        }));
+        await waitFor(() => expect(revalidateEa).toHaveBeenCalledOnce());
+        expect(onRevalidated).toHaveBeenCalledOnce();
+        expect(screen.getByTestId('ea-monthly-signature-success')).toHaveTextContent(
+            'Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt.',
+        );
+    });
+
+    it('shows the drop hint while dragging and rejects a dropped non-PDF without a request', async () => {
+        renderDialog();
+        const text = new File(['text'], 'notizen.txt', {type: 'text/plain'});
+        const dataTransfer = {files: [text]};
+
+        fireEvent.dragOver(dialog(), {dataTransfer});
+        expect(screen.getByTestId('ea-monthly-signature-drop-overlay')).toBeVisible();
+
+        fireEvent.drop(dialog(), {dataTransfer});
+        expect(await screen.findByTestId('ea-monthly-signature-error')).toHaveTextContent(
+            'Bitte wählen Sie eine PDF-Datei aus.',
+        );
+        expect(screen.queryByTestId('ea-monthly-signature-drop-overlay')).not.toBeInTheDocument();
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
     });
 
     it('shows the German stale-content message and the same-dialog download hint', async () => {

@@ -960,6 +960,11 @@ msgstr "Alle Werte gelten für das Wirtschaftsjahr {businessYear} und sind serve
 msgid "Alle Zeilen, Summen und Prüfhinweise des Monats auf einen Blick."
 msgstr "Alle Zeilen, Summen und Prüfhinweise des Monats auf einen Blick."
 
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Alles als ZIP herunterladen"
+msgstr "Alles als ZIP herunterladen"
+
 #: src/ui/client/ClientCartView.tsx
 msgid "Allgemeine Anmerkungen zum Angebot"
 msgstr "Allgemeine Anmerkungen zum Angebot"
@@ -3474,10 +3479,12 @@ msgid "Datei auswählen"
 msgstr "Datei auswählen"
 
 #: src/ui/management/ea/EaFullPageDropOverlay.tsx
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Datei hier ablegen"
 msgstr "Datei hier ablegen"
 
 #: src/ui/management/components/DocumentDropZone.tsx
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Datei hierher ziehen"
 msgstr "Datei hierher ziehen"
 
@@ -3729,8 +3736,12 @@ msgid "Der aktuelle Beleg wird beim Speichern gelöscht."
 msgstr "Der aktuelle Beleg wird beim Speichern gelöscht."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
-msgid "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
-msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+msgid "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab."
+msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+#~ msgid "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+#~ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
@@ -4004,16 +4015,20 @@ msgid "Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise 
 msgstr "Der Monat konnte nicht wieder geöffnet werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut."
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Der Monatsbericht benötigt eine vollständige Beleglage."
-msgstr "Der Monatsbericht benötigt eine vollständige Beleglage."
+#~ msgid "Der Monatsbericht benötigt eine vollständige Beleglage."
+#~ msgstr "Der Monatsbericht benötigt eine vollständige Beleglage."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Der Monatsbericht konnte nicht heruntergeladen werden."
 msgstr "Der Monatsbericht konnte nicht heruntergeladen werden."
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen."
-msgstr "Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen."
+#~ msgid "Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen."
+#~ msgstr "Der Monatsbericht konnte nicht heruntergeladen werden. Bitte erneut versuchen."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Der Monatsbericht wird heruntergeladen …"
+msgstr "Der Monatsbericht wird heruntergeladen …"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
@@ -4554,10 +4569,13 @@ msgstr "Die Signatur konnte nicht hochgeladen werden."
 msgid "Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload."
 msgstr "Die Signatur wird mit dem Beleg {signatureTarget} verknüpft. „Signatur hochladen“ bestätigt den Upload."
 
-#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Signatur wurde hochgeladen."
 msgstr "Die Signatur wurde hochgeladen."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt."
+msgstr "Die Signatur wurde hochgeladen. Der Monat ist jetzt gegen Änderungen gesperrt."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -4570,6 +4588,14 @@ msgstr "Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Die signierbare Monats-PDF wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 #~ msgstr "Die signierbare Monats-PDF wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierte Monats-PDF wird hochgeladen."
+msgstr "Die signierte Monats-PDF wird hochgeladen."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Die signierte PDF wird hochgeladen …"
+msgstr "Die signierte PDF wird hochgeladen …"
 
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Die Startsaldi konnten nicht gespeichert werden."
@@ -5481,8 +5507,12 @@ msgid "Erfassen Sie Wareneinkäufe mit Belegnummer. Der Betrag wird im selben Mo
 msgstr "Erfassen Sie Wareneinkäufe mit Belegnummer. Der Betrag wird im selben Monat beim Abgleich berücksichtigt."
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
-msgid "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
-msgstr "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+msgid "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF über „Monat signieren\" in der Monatsübersicht. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+msgstr "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF über „Monat signieren\" in der Monatsübersicht. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+
+#: src/ui/management/ea/EaSignaturePanel.tsx
+#~ msgid "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
+#~ msgstr "Erfasste Signaturen werden hier je Monat festgehalten. Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege. Testanbieter sind gekennzeichnet und ersetzen keine rechtsverbindliche Signatur."
 
 #: src/ui/management/components/EmailComposerModal.tsx
 msgid "Erfolg! {notifiedCount} E-Mails versendet."
@@ -5784,7 +5814,7 @@ msgstr "Favoriten"
 msgid "Features"
 msgstr "Features"
 
-#: src/ui/management/ManagementEaView.tsx
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Fehlende Belege: {missingCount}"
 msgstr "Fehlende Belege: {missingCount}"
 
@@ -5793,7 +5823,7 @@ msgstr "Fehlende Belege: {missingCount}"
 msgid "Fehlende Belege: {missingList}"
 msgstr "Fehlende Belege: {missingList}"
 
-#: src/ui/management/ManagementEaView.tsx
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Fehlende Belege: {missingReceiptsText}"
 msgstr "Fehlende Belege: {missingReceiptsText}"
 
@@ -7387,6 +7417,10 @@ msgstr "Jahre"
 msgid "Jahresbericht"
 msgstr "Jahresbericht"
 
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Jahresbericht und alle Belege als ZIP-Archiv herunterladen"
+msgstr "Jahresbericht und alle Belege als ZIP-Archiv herunterladen"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Jahresdokumente haben keinen Monat."
 msgstr "Jahresdokumente haben keinen Monat."
@@ -8115,8 +8149,8 @@ msgid "Lade Rechnungsdaten..."
 msgstr "Lade Rechnungsdaten..."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
-msgid "Laden Sie den aktuellen Monatsbericht aus diesem Portal herunter, signieren Sie diese Datei extern und laden Sie sie hier wieder hoch. Der Server prüft eine CMS-Signatur und vergleicht den extrahierten Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
-msgstr "Laden Sie den aktuellen Monatsbericht aus diesem Portal herunter, signieren Sie diese Datei extern und laden Sie sie hier wieder hoch. Der Server prüft eine CMS-Signatur und vergleicht den extrahierten Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
+#~ msgid "Laden Sie den aktuellen Monatsbericht aus diesem Portal herunter, signieren Sie diese Datei extern und laden Sie sie hier wieder hoch. Der Server prüft eine CMS-Signatur und vergleicht den extrahierten Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
+#~ msgstr "Laden Sie den aktuellen Monatsbericht aus diesem Portal herunter, signieren Sie diese Datei extern und laden Sie sie hier wieder hoch. Der Server prüft eine CMS-Signatur und vergleicht den extrahierten Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Laden Sie den aktuellen Monatsbericht über „Aktuellen Monatsbericht herunterladen\" in diesem Dialog neu herunter, signieren Sie ihn und laden Sie ihn erneut hoch."
@@ -8137,6 +8171,10 @@ msgstr "Laden Sie die Belege erneut und versuchen Sie es noch einmal."
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Laden Sie die signierbare Monats-PDF über „Signierbares Monats-PDF herunterladen\" in diesem Dialog herunter und signieren Sie diese Datei."
 #~ msgstr "Laden Sie die signierbare Monats-PDF über „Signierbares Monats-PDF herunterladen\" in diesem Dialog herunter und signieren Sie diese Datei."
+
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
+msgstr "Laden Sie zuerst den aktuellen Monatsbericht herunter, signieren Sie genau diese Datei mit Ihrem externen Signaturdienst und legen Sie die signierte PDF hier ab. Der Server prüft eine CMS-Signatur und vergleicht den Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
 
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Lädt..."
@@ -8904,6 +8942,11 @@ msgstr "Monat des Korrektur-PDF"
 msgid "Monat nicht signiert"
 msgstr "Monat nicht signiert"
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+#: src/ui/management/ManagementEaView.tsx
+msgid "Monat signieren"
+msgstr "Monat signieren"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Monat und Belegnummer sind Pflichtfelder. Ohne Belegnummer kann der Beleg keine Buchung belegen."
 msgstr "Monat und Belegnummer sind Pflichtfelder. Ohne Belegnummer kann der Beleg keine Buchung belegen."
@@ -8947,8 +8990,12 @@ msgid "Monatsbericht"
 msgstr "Monatsbericht"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "Monatsbericht heruntergeladen."
-msgstr "Monatsbericht heruntergeladen."
+#~ msgid "Monatsbericht heruntergeladen."
+#~ msgstr "Monatsbericht heruntergeladen."
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Monatsbericht und alle Belege als ZIP-Archiv herunterladen"
+msgstr "Monatsbericht und alle Belege als ZIP-Archiv herunterladen"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Monatsbericht.pdf"
@@ -9809,6 +9856,10 @@ msgstr "OCR-Hinweise: {name}"
 msgid "oder auf den Button klicken, um Dateien auszuwählen"
 msgstr "oder auf den Button klicken, um Dateien auszuwählen"
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Oder klicken, um die signierte PDF auszuwählen."
+msgstr "Oder klicken, um die signierte PDF auszuwählen."
+
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "offen"
@@ -10200,8 +10251,8 @@ msgid "PDF Generieren"
 msgstr "PDF Generieren"
 
 #: src/ui/management/ManagementEaView.tsx
-msgid "PDF herunterladen"
-msgstr "PDF herunterladen"
+#~ msgid "PDF herunterladen"
+#~ msgstr "PDF herunterladen"
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "PDF signieren"
@@ -11346,18 +11397,31 @@ msgstr "Signierte Monats-PDF auswählen"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #: src/ui/management/ManagementEaView.tsx
-msgid "Signierte Monats-PDF hochladen"
-msgstr "Signierte Monats-PDF hochladen"
+#~ msgid "Signierte Monats-PDF hochladen"
+#~ msgstr "Signierte Monats-PDF hochladen"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Signierte PDF hochladen"
 msgstr "Signierte PDF hochladen"
+
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
+msgstr "Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
+
+#: src/ui/management/ManagementEaView.tsx
+msgid "Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
+msgstr "Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
+
+#: src/ui/management/ea/EaAnalyticsPanel.tsx
+msgid "Signiertes Jahres-PDF herunterladen"
+msgstr "Signiertes Jahres-PDF herunterladen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Signiertes PDF auswählen"
 msgstr "Signiertes PDF auswählen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Signiertes PDF herunterladen"
 msgstr "Signiertes PDF herunterladen"
 

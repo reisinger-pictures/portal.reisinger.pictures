@@ -194,7 +194,7 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
         const main = await openSignatureTab(page);
 
         await expect(main).toContainText(
-            'Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF unter Belege.');
+            'Die manuelle Erfassung dokumentiert nur; der Abschluss erfordert den Upload der signierten Monats-PDF über „Monat signieren" in der Monatsübersicht.');
         const toReceipts = main.getByTestId('ea-signature-open-receipts');
         await expect(toReceipts).toContainText('Zu den Belegen');
 

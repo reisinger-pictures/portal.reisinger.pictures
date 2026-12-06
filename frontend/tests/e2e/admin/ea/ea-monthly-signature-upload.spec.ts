@@ -5,13 +5,13 @@ import {E2ESessionHelper} from '../../helpers/E2ESessionHelper';
 import {SidebarHelper} from '../../helpers/SidebarHelper';
 
 /**
- * #311 — the explicit way back for an externally signed monthly PDF. The
- * normal „PDF herunterladen" button stays side-effect-free; this spec drives
- * the sibling button and its two explicit dialog actions. The user signs the
- * ordinary current Monatsbericht: no marker, no stored unsigned document and
- * no `POST /documents/corrections` on download. The server compares extracted
- * text with the report computed at upload time, so a PDF from before a booking
- * change is rejected with `stale_content`.
+ * #311/#316 — the single „Monat signieren" entry point opens one dialog for
+ * the whole signature flow. Its download is side-effect-free; the signed PDF is
+ * then either picked with the file input or dropped anywhere on the dialog.
+ * The user signs the ordinary current Monatsbericht: no marker, no stored
+ * unsigned document and no `POST /documents/corrections` on download. The
+ * server compares extracted text with the report computed at upload time, so a
+ * PDF from before a booking change is rejected with `stale_content`.
  *
  * A real CMS signature cannot be produced inside the browser; the in-browser
  * paths cover download, client validation, a missing signature and a stale
@@ -100,7 +100,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
     }
 
     function openDialog(main: Locator): Locator {
-        return main.getByRole('dialog', {name: 'Signierte Monats-PDF hochladen'});
+        return main.getByRole('dialog', {name: 'Monat signieren'});
     }
 
     test('aktuellen Monatsbericht laden, Validierung und Ablehnungen sehen',
@@ -111,7 +111,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             await completeMonth(page, headers, year, month);
             const main = await openMonth(page, year, month);
 
-            await main.getByTestId('ea-monthly-signature-open').click();
+            await main.getByTestId('ea-month-sign').click();
             const dialog = openDialog(main);
             await expect(dialog).toBeVisible();
             await expect(dialog.getByRole('button', {name: 'Aktuellen Monatsbericht herunterladen'})).toBeVisible();
@@ -129,7 +129,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             page.on('request', watchCorrection);
             await dialog.getByTestId('ea-monthly-signature-download').click();
             await expect(dialog.getByTestId('ea-monthly-signature-success'))
-                .toContainText('Der aktuelle Monatsbericht wurde heruntergeladen.');
+                .toContainText('Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern und legen Sie sie anschließend hier ab.');
             expect(correctionCreated).toBe(false);
             page.off('request', watchCorrection);
 
@@ -167,6 +167,56 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
             await expect(alert).toContainText('Aktuellen Monatsbericht herunterladen');
         });
 
+    test('per Drag-and-Drop abgelegte PDF nimmt denselben Upload-Pfad wie die Dateiauswahl',
+        {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
+            const headers = await login(page);
+            const year = 3600 + (Math.floor(Date.now() / 1000) % 200);
+            const month = 6;
+            await completeMonth(page, headers, year, month);
+            const main = await openMonth(page, year, month);
+
+            await main.getByTestId('ea-month-sign').click();
+            const dialog = openDialog(main);
+            await expect(dialog).toBeVisible();
+            await expect(dialog.getByTestId('ea-monthly-signature-drop'))
+                .toContainText('Datei hierher ziehen');
+
+            // Der gewöhnliche Monatsbericht ist inhaltlich aktuell, trägt aber
+            // keine CMS-Signatur — der Server lehnt ihn mit der deutschen 422 ab.
+            const report = await page.request.get(
+                `/api/management/ea/pdf/month?year=${year}&month=${month}`, {headers},
+            );
+            expect(report.status()).toBe(200);
+            const pdfBase64 = (await report.body()).toString('base64');
+
+            // DataTransfer und File entstehen im Browser; der Dialog hört die
+            // Drag-Events selbst, nicht der verdeckte Datei-Input.
+            const upload = page.waitForRequest((request) =>
+                request.method() === 'POST'
+                && new URL(request.url()).pathname === '/api/management/ea/documents/monthly-signed');
+
+            await dialog.evaluate((node, encoded) => {
+                const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(new File([bytes], 'monatsbericht.pdf', {type: 'application/pdf'}));
+                node.dispatchEvent(new DragEvent('dragenter', {bubbles: true, dataTransfer}));
+                node.dispatchEvent(new DragEvent('dragover', {bubbles: true, dataTransfer}));
+            }, pdfBase64);
+            await expect(dialog.getByTestId('ea-monthly-signature-drop-overlay')).toBeVisible();
+
+            await dialog.evaluate((node, encoded) => {
+                const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(new File([bytes], 'monatsbericht.pdf', {type: 'application/pdf'}));
+                node.dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer}));
+            }, pdfBase64);
+
+            await expect(dialog.getByTestId('ea-monthly-signature-error'))
+                .toContainText('keine gültige Signatur über ihren eigenen Inhalt.');
+            expect((await upload).method()).toBe('POST');
+            await expect(dialog.getByTestId('ea-monthly-signature-drop-overlay')).toHaveCount(0);
+        });
+
     test.describe('mobil (390 px)', () => {
         test.use({viewport: {width: 390, height: 844}});
 
@@ -179,7 +229,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
                 await completeMonth(page, headers, year, month);
                 const main = await openMonth(page, year, month);
 
-                await main.getByTestId('ea-monthly-signature-open').click();
+                await main.getByTestId('ea-month-sign').click();
                 const dialog = openDialog(main);
                 await expect(dialog).toBeVisible();
                 await expect(dialog.getByRole('button', {name: 'Aktuellen Monatsbericht herunterladen'}))
