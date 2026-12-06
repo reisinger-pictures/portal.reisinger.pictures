@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { formatEuro } from '../../../logic/formatCurrency';
-import { EUR_MONTHS as MONTHS, eaPdfAnnualUrl, useEaAnalytics, type EaAnalyticsRow } from '../../../logic/useEa';
+import {
+    EUR_MONTHS as MONTHS,
+    eaExportYearUrl,
+    eaPdfAnnualUrl,
+    useEaAnalytics,
+    type EaAnalyticsRow,
+} from '../../../logic/useEa';
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -99,9 +106,21 @@ export default function EaAnalyticsPanel({year}: Props) {
                 <p className="text-sm opacity-70">
                     <Trans>Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet.</Trans>
                 </p>
-                <div className="mt-3">
+                <div className="mt-3 flex flex-wrap gap-2">
                     <a href={eaPdfAnnualUrl(year)} className="btn btn-outline btn-sm">
                         <Trans>Jahresübersicht als PDF</Trans>
+                    </a>
+                    <a href={eaExportYearUrl(year, 'signed')}
+                       className="btn btn-outline btn-sm"
+                       data-testid="ea-export-year-signed"
+                       title={t`Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
+                        <Trans>Signiertes Jahres-PDF herunterladen</Trans>
+                    </a>
+                    <a href={eaExportYearUrl(year, 'all')}
+                       className="btn btn-outline btn-sm"
+                       data-testid="ea-export-year-all"
+                       title={t`Jahresbericht und alle Belege als ZIP-Archiv herunterladen`}>
+                        <Trans>Alles als ZIP herunterladen</Trans>
                     </a>
                 </div>
 

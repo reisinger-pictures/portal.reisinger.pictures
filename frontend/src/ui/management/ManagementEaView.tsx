@@ -10,6 +10,7 @@ import { usePermissions } from '../../logic/usePermissions';
 import { useUI } from '../components/UIContext';
 import {
     EUR_MONTHS as MONTHS,
+    eaExportMonthUrl,
     eaPdfAssetsUrl,
     saveEaSettings,
     uploadSignedEaDocument,
@@ -1040,6 +1041,18 @@ export default function ManagementEaView() {
                                         onClick={() => setIsMonthlySignatureDialogOpen(true)}>
                                     <Trans>Monat signieren</Trans>
                                 </button>
+                                <a href={eaExportMonthUrl(year, month, 'signed')}
+                                   className="btn btn-outline btn-sm"
+                                   data-testid="ea-export-month-signed"
+                                   title={t`Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
+                                    <Trans>Signiertes PDF herunterladen</Trans>
+                                </a>
+                                <a href={eaExportMonthUrl(year, month, 'all')}
+                                   className="btn btn-outline btn-sm"
+                                   data-testid="ea-export-month-all"
+                                   title={t`Monatsbericht und alle Belege als ZIP-Archiv herunterladen`}>
+                                    <Trans>Alles als ZIP herunterladen</Trans>
+                                </a>
                             </div>
                         </div>
 

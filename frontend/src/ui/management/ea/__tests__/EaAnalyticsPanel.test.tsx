@@ -49,6 +49,22 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(link).toHaveClass('btn', 'btn-outline', 'btn-sm');
     });
 
+    it('links both year exports with the selected year and the correct scope (#317)', () => {
+        vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+
+        renderWithProviders(<EaAnalyticsPanel year={2027}/>);
+
+        const signed = screen.getByRole('link', {name: 'Signiertes Jahres-PDF herunterladen'});
+        expect(signed).toHaveAttribute('href', '/api/management/ea/export/year?year=2027&scope=signed');
+        expect(signed).toHaveAttribute('title', expect.stringContaining('Signierten Jahresbericht'));
+        expect(signed).not.toHaveAttribute('target');
+
+        const all = screen.getByRole('link', {name: 'Alles als ZIP herunterladen'});
+        expect(all).toHaveAttribute('href', '/api/management/ea/export/year?year=2027&scope=all');
+        expect(all).toHaveAttribute('title', expect.stringContaining('ZIP-Archiv'));
+        expect(all).not.toHaveAttribute('target');
+    });
+
     it('renders the months table once at least one month has a non-zero value', () => {
         const monthWithValues = zeroMonths.map((month, index) =>
             index === 4 ? {...month, income_cents: 12500, profit_cents: 10000} : month,

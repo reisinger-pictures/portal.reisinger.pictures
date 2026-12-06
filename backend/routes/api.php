@@ -19,6 +19,7 @@ use App\Http\Controllers\Ea\EaDocumentController;
 use App\Http\Controllers\Ea\EaDocumentIntakeController;
 use App\Http\Controllers\Ea\EaDocumentPositionController;
 use App\Http\Controllers\Ea\EaEntryController;
+use App\Http\Controllers\Ea\EaExportController;
 use App\Http\Controllers\Ea\EaHourController;
 use App\Http\Controllers\Ea\EaIncomeTaxController;
 use App\Http\Controllers\Ea\EaInterneAusgabeController;
@@ -441,6 +442,10 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/ea/pdf/nutzungseinlage_beleg', [EaPdfController::class, 'nutzungseinlageBeleg'])->name('api.management.ea.pdf.nutzungseinlage_beleg');
     Route::get('/management/ea/pdf/interne-ausgabe', [EaPdfController::class, 'interneAusgabe'])->name('api.management.ea.pdf.interne_ausgabe');
     Route::get('/management/ea/pdf/assets', [EaPdfController::class, 'assets'])->name('api.management.ea.pdf.assets');
+    // Issue #317: brand-scoped Export-Pakete mit derselben Middleware wie die
+    // übrigen /management/ea-Routen: signierte Fassung oder ZIP mit allen Belegen.
+    Route::get('/management/ea/export/month', [EaExportController::class, 'month'])->name('api.management.ea.export.month');
+    Route::get('/management/ea/export/year', [EaExportController::class, 'year'])->name('api.management.ea.export.year');
     // R-01: Billing-/Impressum-Konfiguration ist ein Super-Admin-Anliegen (s. isImpressumMissing-
     // Gate im Frontend) → zusätzlich super_admin-gesichert. Lesen (GET /settings/billing-details)
     // bleibt auth:api, da Klienten die Bankdaten für "Kauf auf Rechnung" brauchen.

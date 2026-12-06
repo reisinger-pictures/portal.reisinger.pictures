@@ -12,7 +12,37 @@ vi.mock('../../api', () => ({
 }));
 
 import { apiMutate } from '../../api';
-import { createEaInvoiceCorrection, switchEaAssetDirectory } from '../useEa';
+import {
+    createEaInvoiceCorrection,
+    eaExportMonthUrl,
+    eaExportYearUrl,
+    switchEaAssetDirectory,
+    type EaExportScope,
+} from '../useEa';
+
+describe('EA export URLs (#317)', () => {
+    it('baut beide Monats-Exportpfade mit Jahr, Monat und Scope', () => {
+        expect(eaExportMonthUrl(2026, 5, 'signed'))
+            .toBe('/api/management/ea/export/month?year=2026&month=5&scope=signed');
+        expect(eaExportMonthUrl(2027, 12, 'all'))
+            .toBe('/api/management/ea/export/month?year=2027&month=12&scope=all');
+    });
+
+    it('baut beide Jahres-Exportpfade mit Jahr und Scope', () => {
+        expect(eaExportYearUrl(2026, 'signed'))
+            .toBe('/api/management/ea/export/year?year=2026&scope=signed');
+        expect(eaExportYearUrl(2027, 'all'))
+            .toBe('/api/management/ea/export/year?year=2027&scope=all');
+    });
+
+    it('akzeptiert genau die beiden exportierten Scope-Werte', () => {
+        const scopes: EaExportScope[] = ['signed', 'all'];
+        expect(scopes.map((scope) => eaExportYearUrl(2026, scope))).toEqual([
+            '/api/management/ea/export/year?year=2026&scope=signed',
+            '/api/management/ea/export/year?year=2026&scope=all',
+        ]);
+    });
+});
 
 describe('createEaInvoiceCorrection', () => {
     beforeEach(() => {

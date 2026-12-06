@@ -1245,6 +1245,38 @@ describe('Buchungsfläche als Drop-Ziel (#298)', () => {
     });
 });
 
+describe('ManagementEaView Monats-Export-Links (#317)', () => {
+    it('stellt beide monatsbezogenen Export-Links neben den Signieren-Button', () => {
+        mockHooks();
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const view = main();
+        expect(view.getByRole('button', {name: 'Monat signieren'})).toBeEnabled();
+
+        const signed = view.getByRole('link', {name: 'Signiertes PDF herunterladen'});
+        expect(signed).toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=5&scope=signed');
+        expect(signed).toHaveAttribute('title', expect.stringContaining('Signierten Monatsbericht'));
+        expect(signed).not.toHaveAttribute('target');
+
+        const all = view.getByRole('link', {name: 'Alles als ZIP herunterladen'});
+        expect(all).toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=5&scope=all');
+        expect(all).toHaveAttribute('title', expect.stringContaining('ZIP-Archiv'));
+        expect(all).not.toHaveAttribute('target');
+    });
+
+    it('nimmt den gerade gewählten Monat in beide Export-URLs auf', () => {
+        mockHooks();
+
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=11');
+
+        expect(main().getByRole('link', {name: 'Signiertes PDF herunterladen'}))
+            .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=signed');
+        expect(main().getByRole('link', {name: 'Alles als ZIP herunterladen'}))
+            .toHaveAttribute('href', '/api/management/ea/export/month?year=2026&month=11&scope=all');
+    });
+});
+
 describe('Reisekosten-Ziel aus dem Upload-Intake (#305)', () => {
     it('reicht die geprüfte Datei an den Reisen-Tab weiter, ohne vorher zu schreiben', async () => {
         vi.mocked(createEaEntry).mockClear();

@@ -1283,6 +1283,19 @@ export function eaPdfAnnualUrl(year: number): string {
     return `/api/management/ea/pdf/annual?year=${year}`;
 }
 
+/** #317: `signed` returns the signed PDF, `all` a ZIP with report and receipts. */
+export type EaExportScope = 'signed' | 'all';
+
+/** #317: authenticated export links; a plain `<a>` triggers the browser download. */
+export function eaExportMonthUrl(year: number, month: number, scope: EaExportScope): string {
+    return `/api/management/ea/export/month?year=${year}&month=${month}&scope=${scope}`;
+}
+
+/** #317: authenticated year export with the same two scopes as the month export. */
+export function eaExportYearUrl(year: number, scope: EaExportScope): string {
+    return `/api/management/ea/export/year?year=${year}&scope=${scope}`;
+}
+
 export function eaInterneAusgabePdfUrl(
     year: number,
     month: number,
