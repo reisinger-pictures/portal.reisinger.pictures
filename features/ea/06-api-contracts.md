@@ -699,6 +699,9 @@ Endpunkts. Siehe
   mit `422 application/json`** (`{message, errors}`), unabhängig vom
   `Accept`-Header — nie mit einem 302 zum SPA ([Issue #272](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/272)).
   Der Client lehnt außerdem eine 2xx-Antwort ab, die kein PDF ist.
+  Die Sammel-Exporte mit den Scopes `signed` und `all` stehen unter
+  [Exportpakete](#exportpakete-317) (#317); sie ersetzen diesen Download
+  nicht.
   UI-Einstieg (#316): die erste Aktion **„Aktuellen Monatsbericht
   herunterladen"** im Dialog „Monat signieren"; einen gesonderten Top-Button
   „PDF herunterladen" gibt es nicht mehr.
@@ -794,6 +797,62 @@ Endpunkts. Siehe
   Audit: `signed_uploaded`. Die Endpunkte `POST /ea/documents/{id}/signed`
   (andere Dokumentarten) und `GET /ea/documents/{id}/signed/download` bleiben
   unverändert.
+
+### Exportpakete (#317)
+
+`GET /api/management/ea/export/month?year=<J>&month=<M>&scope=signed|all`
+und `GET /api/management/ea/export/year?year=<J>&scope=signed|all` liefern
+authentifizierte, brand-scoped Downloads. Die benannten Routen
+`api.management.ea.export.month` und `api.management.ea.export.year` liegen
+in `backend/routes/api.php` in derselben Gruppe wie die übrige
+Buchhaltungsverwaltung (`auth:api`, `management`, `ea_month_writable`). Der
+Monats-Guard `EnsureEaMonthWritable` greift nur auf schreibende Methoden
+(`POST`, `PUT`, `PATCH`, `DELETE`) zu: ein abgeschlossener oder signierter
+Monat sperrt den Export nicht. `year` ist ein Buchungsjahr ab 2026
+(`EaYear::assertBookable()`), `month` 1–12, `scope` Pflicht mit genau
+`signed` oder `all`. Ohne gültige Anmeldung antwortet der Endpunkt 401;
+fehlt oder ungültig ist einer der Parameter, liefert
+`EaExportController::validated()` unabhängig vom `Accept`-Header eine
+deutsche 422 `application/json` mit `{message, errors}` und einem
+deutschen Feldfehler je Parameter (`scope` nennt `signed` und `all`).
+
+`scope=signed` ist die entschlüsselte, gespeicherte signierte Fassung
+**derselben Dokumentzeile** als `application/pdf` mit
+`Content-Disposition: attachment` und dem Berichtsdateinamen
+(`Monatsbericht-<J>-<MM>.pdf` bzw. `Jahresbericht-<J>.pdf`); die Bytes sind
+identisch zu `GET /ea/documents/{id}/signed/download`. Für den Monat gilt
+dieselbe Erkennung wie für die Monatssperre
+(`EaMonthLockService::signedMonthlyPdf()`), für das Jahr die brand-scoped
+`Jahresbericht-<J>.pdf`-Zeile ohne Monat (`month = null`, jüngste zuerst).
+Allein `signed_storage_path` zählt: eine erfasste `ea_signatures`-Zeile,
+ein unsigniertes Bericht-PDF oder eine signierte Fassung einer anderen
+Dokumentart oder Marke ist keine Fassung. Es gibt **keinen Fallback auf
+unsignierte Bytes** und keine Neuberechnung. Ohne gespeicherte signierte
+Fassung antwortet der Endpunkt mit 409 und deutschem
+`{message, error, reason: "missing_signed_pdf"}` — etwa „Für 11/2026 liegt
+noch keine signierte PDF vor. Bitte zuerst den Monatsbericht signieren und
+hochladen." Das ist der fachlich erwartete Zustand, bis der Bericht
+signiert und hochgeladen ist.
+
+`scope=all` liefert ein `application/zip` als attachment
+(`EA-Monat-<J>-<MM>.zip` bzw. `EA-Jahr-<J>.zip`) mit dem Bericht und allen
+brand-scoped Belegen des Zeitraums. Der Bericht ist die gespeicherte
+signierte Fassung, wenn sie vorhanden ist, sonst frisch berechnet
+(`EaPdfService::monthly()` mit `EaMonthlyReportService::statement()` bzw.
+`EaPdfService::annual()` mit `EaYearStatementService::build()` — dieselben
+Quellen wie `GET /ea/pdf/month` und `GET /ea/pdf/annual`). Bei unvollständiger Beleglage gilt unverändert
+dieselbe deutsche 422 mit `missing_receipts` und `count` wie beim
+Monats-PDF; es entsteht kein ZIP. Die Belege des Brands liegen — gefiltert
+auf `year` und im Monatsfall auf `month` — unter
+`Belege/<Belegnummer>-<Originalname>` (ohne Belegnummer:
+`ohne-belegnummer`), mit bereinigten Pfadsegmenten, und, sofern vorhanden,
+zusätzlich als signierte Variante `<Name>-signiert.pdf`. Belege aus einem
+anderen Monat, Jahr oder Brand erscheinen nicht. Kollidierende Namen
+erhalten ein fortlaufendes Suffix (`-2`, `-3`, …), damit kein Eintrag den
+anderen überschreibt; gelesen wird über `BoundFileEncryption` mit der
+Dokument-ID, ein Kontextbruch lässt die Datei aus dem Paket weg. Der Export
+gibt die gespeicherten signierten Bytes wieder, ohne eine qualifizierte
+elektronische Signatur (QES) oder eine geprüfte Trust-Chain zu behaupten.
 
 ### Dokumenten-Intake und Rechnungsübernahme (D-132)
 
