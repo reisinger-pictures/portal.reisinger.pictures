@@ -50,7 +50,7 @@ test.describe('EAR Export — Download-Links (#317)', () => {
             expect(month).not.toBeNull();
 
             const overview = main.locator('section')
-                .filter({has: main.getByText('Monatsübersicht', {exact: true})});
+                .filter({hasText: 'Monatsübersicht'});
             await expect(overview).toBeVisible();
 
             const signed = overview.getByRole('link', {name: 'Signiertes PDF herunterladen'});
