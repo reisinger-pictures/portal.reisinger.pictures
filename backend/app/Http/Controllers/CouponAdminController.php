@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\AuthorizationService;
 use App\Services\CouponService;
 use App\Support\BrandRegistry;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -127,7 +128,17 @@ class CouponAdminController extends Controller
         }
 
         $this->authorizeCouponScope($validated);
-        $coupon = Coupon::create($validated);
+
+        // A concurrent create (or a just-trashed row still holding the unique
+        // index) must answer like the validation rule, never with a 500.
+        try {
+            $coupon = Coupon::create($validated);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json([
+                'success' => false,
+                'error' => 'A coupon with this code already exists for this brand or in its trash.',
+            ], 422);
+        }
 
         return response()->json(['success' => true, 'coupon' => new CouponResource($coupon)], 201);
     }
@@ -151,7 +162,15 @@ class CouponAdminController extends Controller
         }
 
         $this->authorizeCouponScope($validated, $coupon);
-        $coupon->update($validated);
+
+        try {
+            $coupon->update($validated);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json([
+                'success' => false,
+                'error' => 'A coupon with this code already exists for this brand or in its trash.',
+            ], 422);
+        }
 
         return response()->json(['success' => true, 'coupon' => new CouponResource($coupon)]);
     }

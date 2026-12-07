@@ -1117,6 +1117,14 @@ msgstr "Allgemeine Vertragsbedingungen"
 msgid "Als Angebot anfragen"
 msgstr "Als Angebot anfragen"
 
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Als ausgeführt markieren"
+msgstr "Als ausgeführt markieren"
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Als ausgeführt markieren?"
+msgstr "Als ausgeführt markieren?"
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Als bezahlt markieren"
 #~ msgstr "Als bezahlt markieren"
@@ -2463,6 +2471,10 @@ msgstr "Beschreibung:"
 #: src/ui/client/ClientCartView.tsx
 msgid "Bestätige die einmalige Prüfung, um den Checkout fortzusetzen."
 msgstr "Bestätige die einmalige Prüfung, um den Checkout fortzusetzen."
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet."
+msgstr "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet."
 
 #: src/ui/components/UIProvider.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
@@ -4182,6 +4194,10 @@ msgstr "Der Download steht bei den FTPS-Einstellungen."
 msgid "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
 
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
+msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
+
 #: src/ui/LicenseTerms.tsx
 msgid "Der Fotograf haftet für Schäden, die durch Vorsatz oder grobe Fahrlässigkeit verursacht werden, sowie nach den zwingenden gesetzlichen Bestimmungen. Die Haftung für leichte Fahrlässigkeit ist auf die bei Vertragsabschluss vorhersehbaren und vertragstypischen Schäden beschränkt, soweit keine zwingenden gesetzlichen Haftungsbestimmungen entgegenstehen."
 msgstr "Der Fotograf haftet für Schäden, die durch Vorsatz oder grobe Fahrlässigkeit verursacht werden, sowie nach den zwingenden gesetzlichen Bestimmungen. Die Haftung für leichte Fahrlässigkeit ist auf die bei Vertragsabschluss vorhersehbaren und vertragstypischen Schäden beschränkt, soweit keine zwingenden gesetzlichen Haftungsbestimmungen entgegenstehen."
@@ -5088,6 +5104,10 @@ msgstr "Dieser Bereich ist bereits eingetragen."
 msgid "Dieser Einladungslink ist ungültig oder abgelaufen."
 msgstr "Dieser Einladungslink ist ungültig oder abgelaufen."
 
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Dieser Entwurf wurde verworfen."
+msgstr "Dieser Entwurf wurde verworfen."
+
 #: src/ui/ModelContactSheetShareView.tsx
 msgid "Dieser Link ist ungültig oder abgelaufen."
 msgstr "Dieser Link ist ungültig oder abgelaufen."
@@ -5863,6 +5883,10 @@ msgstr "Entwurf"
 #~ msgid "Entwurf aktualisiert"
 #~ msgstr "Entwurf aktualisiert"
 
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Entwurf als ausgeführt markiert"
+msgstr "Entwurf als ausgeführt markiert"
+
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Entwurf erstellen"
 msgstr "Entwurf erstellen"
@@ -5910,6 +5934,18 @@ msgstr "Entwurf erstellen"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Entwurf speichern"
 msgstr "Entwurf speichern"
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Entwurf verwerfen"
+msgstr "Entwurf verwerfen"
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Entwurf verwerfen?"
+msgstr "Entwurf verwerfen?"
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Entwurf verworfen"
+msgstr "Entwurf verworfen"
 
 #: src/ui/management/ManagementMailDraftDetailView.tsx
 #~ msgid "Entwurf wird geladen …"
@@ -6847,6 +6883,10 @@ msgstr "FTPS-Verschlüsselung"
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "FTPS: „Vertrauenswürdige Zielserver\" aktivieren"
 msgstr "FTPS: „Vertrauenswürdige Zielserver\" aktivieren"
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Führe die Aktion im Fachbereich aus und markiere den Entwurf danach als ausgeführt. Das Portal protokolliert nur die Bestätigung und versendet nichts."
+msgstr "Führe die Aktion im Fachbereich aus und markiere den Entwurf danach als ausgeführt. Das Portal protokolliert nur die Bestätigung und versendet nichts."
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif 2026. Der Gewinn wird serverseitig versteuert."

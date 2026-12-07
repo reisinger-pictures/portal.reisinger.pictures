@@ -7,6 +7,7 @@ namespace Tests\Feature\Mcp;
 use App\Enums\PhotoJobStatus;
 use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
+use App\Models\ActionDraft;
 use App\Models\Contract;
 use App\Models\Coupon;
 use App\Models\EaEntry;
@@ -27,7 +28,9 @@ use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
 use App\Services\Mcp\McpToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
@@ -128,6 +131,19 @@ final class McpEveryToolCoverageTest extends TestCase
         return [
             'action' => 'quote', 'payload' => ['order_id' => 1], 'summary' => 'MCP Entwurf',
         ];
+    }
+
+    /** A real persisted draft so get/update/preview/delete use a valid UUID. */
+    private function actionDraftFixture(User $owner): ActionDraft
+    {
+        return $this->fixture('action_draft', fn (): ActionDraft => ActionDraft::create([
+            'brand' => 'rp',
+            'action' => ActionDraft::ACTION_QUOTE,
+            'payload' => ['order_id' => 'mcp-order-1'],
+            'status' => ActionDraft::STATUS_DRAFT,
+            'summary' => 'MCP Entwurf',
+            'created_by' => (string) $owner->getKey(),
+        ]));
     }
 
     /** @return array<string, mixed> */
@@ -251,13 +267,14 @@ final class McpEveryToolCoverageTest extends TestCase
             case 'workflow.project.update':
             case 'workflow.project.move':
             case 'workflow.project.handoff':
-                return $arguments + ['id' => $item('project')->id];
+                // The schema-derived `id` is the literal 'test'; it must not win.
+                return ['id' => $item('project')->id] + $arguments;
             case 'workflow.project.create':
                 return ['client_name' => 'MCP Projekt'];
             case 'workflow.photo_job.update':
             case 'workflow.photo_job.move':
             case 'workflow.photo_job.handoff':
-                return $arguments + ['id' => $item('photo')->id];
+                return ['id' => $item('photo')->id] + $arguments;
             case 'workflow.photo_job.create':
                 return ['title' => 'MCP Auftrag'];
             case 'workflow.project.delete':
@@ -267,11 +284,11 @@ final class McpEveryToolCoverageTest extends TestCase
             case 'action.draft.create':
                 return $this->actionDraftPayload();
             case 'action.draft.update':
-                return ['id' => 'draft-1', 'payload' => ['order_id' => 1], 'summary' => 'MCP Entwurf'];
+                return ['id' => $this->actionDraftFixture($owner)->id, 'payload' => ['order_id' => 1], 'summary' => 'MCP Entwurf'];
             case 'action.draft.get':
             case 'action.draft.preview':
             case 'action.draft.delete':
-                return ['id' => 'draft-1'];
+                return ['id' => $this->actionDraftFixture($owner)->id];
             case 'invite.link.create':
                 return ['id' => $gallery()->id, 'name' => 'MCP Einladung', 'can_edit_metadata' => false];
             case 'quote.link.create':
@@ -328,6 +345,55 @@ final class McpEveryToolCoverageTest extends TestCase
         ])->assertOk()->json('result.tools'), 'name');
 
         $this->assertContains($tool, $names);
+    }
+
+    /**
+     * The four action-draft tools beyond `create` used to be covered only by an
+     * error path (`id: draft-1`), so a broken handler would still count as
+     * "reached". This drives them with the real id and asserts success.
+     */
+    public function test_action_draft_tools_succeed_end_to_end(): void
+    {
+        Mail::fake();
+        Bus::fake();
+        Notification::fake();
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, [
+            'action.draft.create', 'action.draft.get', 'action.draft.update',
+            'action.draft.preview', 'action.draft.delete',
+        ]);
+
+        $created = $this->rpcTool($secret, 'action.draft.create', $this->actionDraftPayload());
+        $created->assertJsonMissingPath('result.isError');
+        $id = (string) $created->json('result.structuredContent.result.draft.id');
+        $this->assertNotSame('', $id);
+        $this->assertStringContainsString(
+            '/admin-orders?draft='.$id,
+            (string) $created->json('result.structuredContent.result.confirmation_url'),
+        );
+
+        $this->rpcTool($secret, 'action.draft.get', ['id' => $id])
+            ->assertJsonMissingPath('result.isError')
+            ->assertJsonPath('result.structuredContent.result.draft.id', $id);
+
+        $this->rpcTool($secret, 'action.draft.update', [
+            'id' => $id, 'payload' => ['order_id' => 'mcp-order-2'],
+        ])
+            ->assertJsonMissingPath('result.isError')
+            ->assertJsonPath('result.structuredContent.result.draft.payload.order_id', 'mcp-order-2');
+
+        $this->rpcTool($secret, 'action.draft.preview', ['id' => $id])
+            ->assertJsonMissingPath('result.isError')
+            ->assertJsonPath('result.structuredContent.result.action', ActionDraft::ACTION_QUOTE);
+
+        $this->rpcTool($secret, 'action.draft.delete', ['id' => $id])
+            ->assertJsonMissingPath('result.isError');
+
+        $this->assertSoftDeleted('action_drafts', ['id' => $id]);
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+        Bus::assertNothingDispatched();
+        Notification::assertNothingSent();
     }
 
     #[DataProvider('toolCases')]
@@ -407,7 +473,8 @@ final class McpEveryToolCoverageTest extends TestCase
         // or delete an invite. Unknown scopes cannot be issued, so force them.
         $forbidden = [
             'invite.create', 'invite.delete', 'invite.send', 'invite.send_email',
-            'mail.draft.send', 'action.draft.send', 'org.invite.create', 'model.invite.create',
+            'mail.draft.send', 'action.draft.send', 'action.draft.complete', 'action.draft.cancel',
+            'org.invite.create', 'model.invite.create',
             'contract.close', 'ea.month.close', 'orders.send_quote',
             'gallery.send_custom_email', 'activation.mail',
         ];
@@ -432,7 +499,10 @@ final class McpEveryToolCoverageTest extends TestCase
         foreach ($tools as $definitions) {
             foreach ($definitions as $definition) {
                 $uri = (string) $definition['handler']['uri'];
-                foreach (['/send', '/invites/send', '/send-quote', '/org-invites', '/model-invites', '/month/close'] as $needle) {
+                foreach ([
+                    '/send', '/invites/send', '/send-quote', '/org-invites', '/model-invites',
+                    '/month/close', '/action-drafts/{id}/complete', '/action-drafts/{id}/cancel',
+                ] as $needle) {
                     $this->assertStringNotContainsString($needle, $uri, $definition['name'].' reaches '.$needle);
                 }
             }

@@ -108,13 +108,15 @@ class CouponUpdateRequest extends FormRequest
                 // column collation on MariaDB, V056 `LOWER()` fallback on
                 // SQLite). Excluding the current row by id keeps a rename to a
                 // different spelling of its own code valid.
-                $query = Coupon::where('brand', $brandValue)
+                // Trashed rows keep the unique `(brand, code)` index until the
+                // 30-day purge, so renaming to such a code is a clear 422.
+                $query = Coupon::withTrashed()->where('brand', $brandValue)
                     ->whereCodeMatches($code);
                 if ($id) {
                     $query->where('id', '!=', $id);
                 }
                 if ($query->exists()) {
-                    $validator->errors()->add('code', 'A coupon with this code already exists for this brand.');
+                    $validator->errors()->add('code', 'A coupon with this code already exists for this brand or in its trash.');
                 }
             }
 

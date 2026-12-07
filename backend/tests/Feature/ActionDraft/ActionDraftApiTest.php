@@ -206,6 +206,99 @@ final class ActionDraftApiTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    /**
+     * A human confirms in the portal that the action was performed. The status
+     * is bookkeeping, not a delivery: no mail is queued and `sent_by`/`sent_at`
+     * record only the confirming actor.
+     */
+    #[DataProvider('actionCases')]
+    public function test_human_completion_records_the_status_without_sending(
+        string $action,
+        array $payload,
+        string $confirmationPath,
+    ): void {
+        $id = $this->createDraft(['action' => $action, 'payload' => $payload]);
+
+        $response = $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT.'/'.$id.'/complete')
+            ->assertOk()
+            ->assertJsonPath(
+                'draft.status',
+                $action === ActionDraft::ACTION_CONTRACT_CLOSE
+                    ? ActionDraft::STATUS_PUBLISHED
+                    : ActionDraft::STATUS_SENT,
+            )
+            ->assertJsonPath('draft.sent_by', (string) $this->admin->getKey())
+            ->assertJsonPath('confirmation_url', 'https://portal.example.test'.$confirmationPath.$id);
+
+        $this->assertNotNull($response->json('draft.sent_at'));
+        $this->assertSame($response->json('draft.status'), ActionDraft::query()->findOrFail($id)->status);
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    public function test_completed_or_cancelled_drafts_cannot_transition_again(): void
+    {
+        $id = $this->createDraft();
+        $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT.'/'.$id.'/complete')
+            ->assertOk();
+
+        $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT.'/'.$id.'/complete')
+            ->assertStatus(409);
+        $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT.'/'.$id.'/cancel')
+            ->assertStatus(409);
+        $this->actingAs($this->admin, 'api')
+            ->deleteJson(self::ENDPOINT.'/'.$id)
+            ->assertStatus(409);
+
+        $this->actingAs($this->admin, 'api')
+            ->putJson(self::ENDPOINT.'/'.$id, ['summary' => 'Zu spät'])
+            ->assertStatus(409);
+        $this->assertSame(ActionDraft::STATUS_SENT, ActionDraft::query()->findOrFail($id)->status);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_cancel_marks_a_draft_without_executing_it(): void
+    {
+        $id = $this->createDraft();
+
+        $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT.'/'.$id.'/cancel')
+            ->assertOk()
+            ->assertJsonPath('draft.status', ActionDraft::STATUS_CANCELLED)
+            ->assertJsonPath('draft.sent_by', null)
+            ->assertJsonPath('draft.sent_at', null);
+
+        $this->assertSame(ActionDraft::STATUS_CANCELLED, ActionDraft::query()->findOrFail($id)->status);
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    public function test_status_transitions_are_brand_scoped_and_admin_only(): void
+    {
+        $id = $this->createDraft();
+        $foreignId = (string) ActionDraft::query()->create([
+            'brand' => 'other-brand',
+            'action' => ActionDraft::ACTION_QUOTE,
+            'payload' => ['order_id' => 'FOREIGN'],
+            'status' => ActionDraft::STATUS_DRAFT,
+            'created_by' => (string) $this->admin->getKey(),
+        ])->getKey();
+
+        $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT.'/'.$foreignId.'/complete')
+            ->assertNotFound();
+        $this->actingAs($this->photographer, 'api')
+            ->postJson(self::ENDPOINT.'/'.$id.'/complete')
+            ->assertForbidden();
+
+        $this->assertSame(ActionDraft::STATUS_DRAFT, ActionDraft::query()->findOrFail($id)->status);
+        $this->assertSame(ActionDraft::STATUS_DRAFT, ActionDraft::withTrashed()->findOrFail($foreignId)->status);
+    }
+
     public function test_foreign_brand_drafts_are_invisible_and_all_actions_return_404(): void
     {
         $foreignId = (string) ActionDraft::query()->create([

@@ -85,6 +85,24 @@ class ActionDraftController extends Controller
         return response()->json(['success' => true]);
     }
 
+    /** Human confirmation: the action was performed in the domain UI. */
+    public function complete(string $id): JsonResponse
+    {
+        $this->authorizeManagement();
+        $draft = $this->service->complete($this->draft($id), $this->actor());
+
+        return response()->json($this->draftResponse($draft));
+    }
+
+    /** Human cancellation of a draft that will not be executed. */
+    public function cancel(string $id): JsonResponse
+    {
+        $this->authorizeManagement();
+        $draft = $this->service->cancel($this->draft($id), $this->actor());
+
+        return response()->json($this->draftResponse($draft));
+    }
+
     /**
      * Draft payload plus the portal link where a human executes the action.
      *

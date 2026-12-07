@@ -326,6 +326,8 @@ final class McpToolRegistry
                 'handler' => [
                     'verb' => 'POST', 'uri' => '/api/management/action-drafts', 'route' => [], 'query' => [],
                     'body' => ['action', 'payload', 'summary'],
+                    // Documents the accepted actions; StoreActionDraftRequest
+                    // and ActionDraftService reject anything else with 422.
                     'allowed' => ['action' => self::ACTION_TYPES],
                 ],
             ],
@@ -730,8 +732,9 @@ final class McpToolRegistry
                 'annotations' => self::WRITE,
                 'schema' => ['domain' => 'string', 'id' => 'string'],
                 'required' => ['domain', 'id'],
-                // `domain` is restricted to the ten first-wave trash domains;
-                // the explicit allow-list prevents building an arbitrary path.
+                // `domain` is restricted to the ten first-wave trash domains.
+                // The list documents them; TrashService::isDomain() is the
+                // enforcement point (an unknown domain answers 404).
                 'handler' => [
                     'verb' => 'POST', 'uri' => '/api/management/trash/{domain}/{id}/restore',
                     'route' => ['domain', 'id'], 'query' => [], 'body' => [],

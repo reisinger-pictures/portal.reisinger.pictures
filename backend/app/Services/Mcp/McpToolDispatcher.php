@@ -85,8 +85,20 @@ final class McpToolDispatcher
         } catch (McpInvalidParamsException $exception) {
             $this->audit($fresh, $tool, $permission, 'invalid', $arguments);
             throw $exception;
-        } catch (Throwable) {
-            $this->audit($fresh, $tool, $permission, 'error', $arguments);
+        } catch (Throwable $exception) {
+            // A tool failure is a structured result, not a 500. The audit write
+            // is attempted after the failure and may itself be unavailable (for
+            // example when a DB error already aborted an outer transaction), so
+            // it must never escalate the failure into an internal error.
+            Log::warning('mcp.tool_failed', [
+                'tool' => $tool,
+                'exception' => $exception::class,
+            ]);
+            try {
+                $this->audit($fresh, $tool, $permission, 'error', $arguments);
+            } catch (Throwable) {
+                // Already reported above; the client still gets the tool error.
+            }
 
             return $this->result($tool, [
                 'tool' => $tool,

@@ -175,6 +175,58 @@ final class ActionDraftService
     }
 
     /**
+     * Record that a human performed the action in the domain UI.
+     *
+     * Bookkeeping only: no message is queued and the portal cannot verify the
+     * claim. Actions whose execution notifies a customer close as `sent`; a
+     * contract close activates an artifact without a message, so it closes as
+     * `published`. Both are human-only transitions; no MCP tool reaches them.
+     */
+    public function complete(ActionDraft $draft, User $actor): ActionDraft
+    {
+        if (! $draft->isDraft()) {
+            throw new ConflictHttpException('Nur Entwürfe können als ausgeführt markiert werden.');
+        }
+
+        $draft->update([
+            'status' => $draft->action === ActionDraft::ACTION_CONTRACT_CLOSE
+                ? ActionDraft::STATUS_PUBLISHED
+                : ActionDraft::STATUS_SENT,
+            'sent_by' => (string) $actor->getKey(),
+            'sent_at' => now(),
+        ]);
+
+        Log::info('action_draft.completed', [
+            'draft_id' => (string) $draft->getKey(),
+            'completed_by' => (string) $actor->getKey(),
+            'brand' => BrandRegistry::normalizeId($draft->brand),
+            'action' => $draft->action,
+            'status' => $draft->status,
+        ]);
+
+        return $draft->refresh();
+    }
+
+    /** A human drops a draft without executing it; nothing is sent either way. */
+    public function cancel(ActionDraft $draft, User $actor): ActionDraft
+    {
+        if (! $draft->isDraft()) {
+            throw new ConflictHttpException('Nur Entwürfe können abgebrochen werden.');
+        }
+
+        $draft->update(['status' => ActionDraft::STATUS_CANCELLED]);
+
+        Log::info('action_draft.cancelled', [
+            'draft_id' => (string) $draft->getKey(),
+            'cancelled_by' => (string) $actor->getKey(),
+            'brand' => BrandRegistry::normalizeId($draft->brand),
+            'action' => $draft->action,
+        ]);
+
+        return $draft->refresh();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function summary(ActionDraft $draft): array

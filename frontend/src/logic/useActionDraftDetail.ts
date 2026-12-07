@@ -1,14 +1,22 @@
+import { useState } from 'react';
 import useSWR from 'swr';
-import { fetchActionDraft, previewActionDraft, type ActionDraftDetailResponse, type ActionDraftPreview } from '../api';
+import {
+    cancelActionDraft,
+    completeActionDraft,
+    fetchActionDraft,
+    previewActionDraft,
+    type ActionDraftDetailResponse,
+    type ActionDraftPreview,
+} from '../api';
 import { ACTION_DRAFTS_KEY } from './useActionDrafts';
 
 export const actionDraftDetailKey = (id: string): string =>
     `${ACTION_DRAFTS_KEY}/${encodeURIComponent(id)}`;
 
 /**
- * Read-only detail state for one action draft: the stored payload and the
- * sanitized preview are fetched separately. The business-action URL comes from
- * the backend; this hook exposes no send/release operation.
+ * Detail state for one action draft: the stored payload and the sanitized
+ * preview are fetched separately. `complete`/`cancel` record the human
+ * confirmation; they never send anything themselves.
  */
 export function useActionDraftDetail(id: string, enabled: boolean) {
     const active = enabled && id !== '';
@@ -22,6 +30,22 @@ export function useActionDraftDetail(id: string, enabled: boolean) {
         () => previewActionDraft(id),
         { shouldRetryOnError: false },
     );
+    const [isMutating, setIsMutating] = useState(false);
+    const [mutationError, setMutationError] = useState<Error | null>(null);
+
+    const run = async (operation: (draftId: string) => Promise<ActionDraftDetailResponse>) => {
+        if (!active) return;
+        setIsMutating(true);
+        setMutationError(null);
+        try {
+            await operation(id);
+            await Promise.all([detail.mutate(), preview.mutate()]);
+        } catch (cause) {
+            setMutationError(cause instanceof Error ? cause : new Error(String(cause)));
+        } finally {
+            setIsMutating(false);
+        }
+    };
 
     return {
         draft: detail.data?.draft ?? null,
@@ -29,5 +53,9 @@ export function useActionDraftDetail(id: string, enabled: boolean) {
         confirmationUrl: preview.data?.confirmation_url ?? detail.data?.confirmation_url ?? '',
         error: detail.error ?? preview.error,
         isLoading: detail.isLoading || preview.isLoading,
+        complete: () => run(completeActionDraft),
+        cancel: () => run(cancelActionDraft),
+        isMutating,
+        mutationError,
     };
 }

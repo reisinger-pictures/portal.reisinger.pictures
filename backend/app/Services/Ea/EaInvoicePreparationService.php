@@ -110,7 +110,9 @@ class EaInvoicePreparationService
                 $invoiceNumber = $this->formatNumber($year, $number);
             }
 
-            $duplicate = EaInvoicePreparation::query()
+            // Trashed preparations keep the unique `(brand, invoice_number)`
+            // index until the 30-day purge, so they count as taken here as well.
+            $duplicate = EaInvoicePreparation::withTrashed()
                 ->where('brand', $brand)
                 ->where('invoice_number', $invoiceNumber)
                 ->exists();
@@ -155,7 +157,9 @@ class EaInvoicePreparationService
     /** Höchste dreistellige (oder längere) Nummer des Jahres im Altbestand. */
     private function invoiceNumberFloor(string $brand, int $year): int
     {
-        $numbers = EaInvoicePreparation::query()
+        // Include trashed rows: their number still holds the unique index, so
+        // the preview must never suggest a number creation would reject.
+        $numbers = EaInvoicePreparation::withTrashed()
             ->where('brand', $brand)
             ->where('invoice_number', 'like', 'R-'.$year.'-%')
             ->pluck('invoice_number');

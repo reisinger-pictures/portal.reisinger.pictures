@@ -216,10 +216,12 @@ final class McpToolCatalogCoherenceTest extends TestCase
             'jsonrpc' => '2.0', 'id' => $id, 'method' => 'initialize',
         ];
 
+        // The tenth counted failure is the one that blocks (maxretry=10), so
+        // the first nine guesses answer 401 and the tenth already answers 429.
         $this->withServerVariables(['REMOTE_ADDR' => self::BLOCKED_IP]);
         for ($i = 0; $i < 11; $i++) {
             $this->postJson('/api/mcp/'.$valid.str_repeat('x', $i + 1), $request($i))
-                ->assertStatus($i === 10 ? 429 : 401);
+                ->assertStatus($i >= 9 ? 429 : 401);
         }
 
         $expectedRetryAfter = (string) max(1, (int) config('mcp.brute_force_block_seconds', 900));

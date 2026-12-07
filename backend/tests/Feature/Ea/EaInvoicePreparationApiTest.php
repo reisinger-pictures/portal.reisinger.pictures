@@ -384,6 +384,36 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         }
     }
 
+    /**
+     * Regression: a trashed preparation still holds its number in the unique
+     * index until the purge. The preview must skip it instead of suggesting a
+     * number the next save would reject.
+     */
+    public function test_next_number_skips_a_number_held_by_a_trashed_preparation(): void
+    {
+        $token = $this->tokenFor();
+        $created = $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => null]))
+            ->assertCreated();
+        $id = $created->json('preparation.id');
+        $number = (string) $created->json('preparation.invoice_number');
+
+        $this->withHeaders($this->bearer($token))
+            ->deleteJson(self::URL."/{$id}")
+            ->assertOk();
+        $this->assertSoftDeleted('ea_invoice_preparations', ['id' => $id]);
+
+        $next = $this->withHeaders($this->bearer($token))
+            ->getJson(self::URL.'/next-number?year=2026')
+            ->assertOk();
+        $this->assertNotSame($number, $next->json('invoice_number'));
+
+        // The assigned number must be saveable despite the trashed row.
+        $this->withHeaders($this->bearer($token))
+            ->postJson(self::URL, $this->payload(['invoice_number' => null]))
+            ->assertCreated();
+    }
+
     /** #265: die Vorschau liest nur und setzt beim Altbestand am Maximum an. */
     public function test_next_number_is_a_read_only_preview_that_continues_from_the_highest_existing_number(): void
     {

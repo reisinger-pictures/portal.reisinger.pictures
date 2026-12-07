@@ -50,14 +50,21 @@ final class McpBruteForceGuard
         throw new HttpResponseException($response);
     }
 
-    /** Count one invalid attempt first, decide second — never a blind put(). */
+    /**
+     * Count one invalid attempt first, decide second — never a blind put().
+     *
+     * `max_failures` is the number of tolerated guesses, so the failure that
+     * reaches it blocks immediately (fail2ban `maxretry` semantics): with the
+     * default of 10 the tenth invalid attempt is answered with 429, not the
+     * eleventh.
+     */
     public function recordFailure(string $ip): void
     {
         $window = max(1, (int) config('mcp.brute_force_window_seconds', 300));
         $limit = max(1, (int) config('mcp.brute_force_max_failures', 10));
         $attempts = $this->counter->count($this->failuresKey($ip), $window);
 
-        if ($attempts === AtomicRateCounter::UNCOUNTABLE || $attempts > $limit) {
+        if ($attempts === AtomicRateCounter::UNCOUNTABLE || $attempts >= $limit) {
             $this->cache->put(
                 $this->blockKey($ip),
                 true,

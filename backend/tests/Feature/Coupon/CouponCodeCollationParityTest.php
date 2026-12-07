@@ -239,7 +239,7 @@ class CouponCodeCollationParityTest extends TestCase
             ->postJson('/api/management/coupons', ['code' => 'cafesale', ...$payload]);
 
         $duplicate->assertStatus(422);
-        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand.');
+        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand or in its trash.');
         $this->assertSame(1, Coupon::query()->whereCodeMatches('cafesale')->count());
     }
 
@@ -267,7 +267,7 @@ class CouponCodeCollationParityTest extends TestCase
             ->putJson("/api/management/coupons/{$second['id']}", ['code' => 'cafesale']);
 
         $duplicate->assertStatus(422);
-        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand.');
+        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand or in its trash.');
         $this->assertDatabaseHas('coupons', ['id' => $second['id'], 'code' => 'OtherCode']);
 
         // Renaming a coupon to another spelling of its own code stays valid;

@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { hasManagementAccess } from '../../logic/permissionsPolicy';
@@ -13,6 +14,7 @@ import {
 import { useActionDraftDetail } from '../../logic/useActionDraftDetail';
 import { usePermissions } from '../../logic/usePermissions';
 import PageLayout from '../components/PageLayout';
+import { useUI } from '../components/UIContext';
 
 /** Only same-origin http(s) links are accepted; no javascript:/foreign target. */
 function safeActionHref(value: string | null | undefined): string | null {
@@ -32,14 +34,23 @@ export default function ManagementActionDraftDetailView() {
     const { id } = useParams<{ id: string }>();
     const draftId = id ?? '';
     const isManagement = hasManagementAccess(usePermissions());
-    const { draft, preview, confirmationUrl, error, isLoading } = useActionDraftDetail(
-        draftId,
-        isManagement && draftId !== '',
-    );
+    const { showToast, confirm } = useUI();
+    const {
+        draft,
+        preview,
+        confirmationUrl,
+        error,
+        isLoading,
+        complete,
+        cancel,
+        isMutating,
+        mutationError,
+    } = useActionDraftDetail(draftId, isManagement && draftId !== '');
 
     if (!isManagement) return <Navigate to="/" replace/>;
 
     const executed = draft !== null && isExecutedActionDraft(draft);
+    const cancelled = draft !== null && draft.status === 'cancelled';
     const actionHref = safeActionHref(confirmationUrl);
     const previewHtml = preview ? sanitizeHtml(preview.payload_preview ?? '') : '';
 
@@ -96,11 +107,16 @@ export default function ManagementActionDraftDetailView() {
                                     {draft.sent_at ? ` — ${formatActionDraftDateTime(draft.sent_at)}` : ''}
                                 </p>
                             )}
+                            {cancelled && (
+                                <p role="status" className="alert mt-4" data-testid="action-draft-cancelled">
+                                    <Trans>Dieser Entwurf wurde verworfen.</Trans>
+                                </p>
+                            )}
                         </div>
                     </section>
                 )}
 
-                {draft !== null && !executed && (
+                {draft !== null && !executed && !cancelled && (
                     <section className="card bg-base-200 border border-base-300" data-testid="action-draft-action-slot">
                         <div className="card-body">
                             <h2 className="card-title"><Trans>Fachliche Aktion</Trans></h2>
@@ -114,6 +130,55 @@ export default function ManagementActionDraftDetailView() {
                                     <Trans>Für diesen Entwurf ist keine fachliche Aktion verknüpft.</Trans>
                                 </p>
                             )}
+
+                            <p className="mt-4 text-sm opacity-80">
+                                <Trans>
+                                    Führe die Aktion im Fachbereich aus und markiere den Entwurf danach als ausgeführt.
+                                    Das Portal protokolliert nur die Bestätigung und versendet nichts.
+                                </Trans>
+                            </p>
+
+                            {mutationError !== null && (
+                                <p role="alert" className="alert alert-error mt-2" data-testid="action-draft-mutation-error">
+                                    {mutationError.message}
+                                </p>
+                            )}
+
+                            <div className="mt-2 flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    className="btn btn-success"
+                                    disabled={isMutating}
+                                    data-testid="action-draft-complete"
+                                    onClick={async () => {
+                                        if (!(await confirm({
+                                            title: t`Als ausgeführt markieren?`,
+                                            message: t`Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet.`,
+                                        }))) return;
+                                        await complete();
+                                        showToast('success', t`Entwurf als ausgeführt markiert`);
+                                    }}
+                                >
+                                    <Trans>Als ausgeführt markieren</Trans>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    disabled={isMutating}
+                                    data-testid="action-draft-cancel"
+                                    onClick={async () => {
+                                        if (!(await confirm({
+                                            title: t`Entwurf verwerfen?`,
+                                            message: t`Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet.`,
+                                            confirmColor: 'error',
+                                        }))) return;
+                                        await cancel();
+                                        showToast('success', t`Entwurf verworfen`);
+                                    }}
+                                >
+                                    <Trans>Entwurf verwerfen</Trans>
+                                </button>
+                            </div>
                         </div>
                     </section>
                 )}

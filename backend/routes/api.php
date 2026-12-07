@@ -339,6 +339,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::get('/management/action-drafts/{id}', [ActionDraftController::class, 'show'])->name('api.management.action-drafts.show');
     Route::put('/management/action-drafts/{id}', [ActionDraftController::class, 'update'])->name('api.management.action-drafts.update');
     Route::get('/management/action-drafts/{id}/preview', [ActionDraftController::class, 'preview'])->name('api.management.action-drafts.preview');
+    Route::post('/management/action-drafts/{id}/complete', [ActionDraftController::class, 'complete'])->name('api.management.action-drafts.complete');
+    Route::post('/management/action-drafts/{id}/cancel', [ActionDraftController::class, 'cancel'])->name('api.management.action-drafts.cancel');
     Route::delete('/management/action-drafts/{id}', [ActionDraftController::class, 'destroy'])->name('api.management.action-drafts.destroy');
 
     // #329/#330: human-only Papierkorb. Soft-deleted rows stay queryable here

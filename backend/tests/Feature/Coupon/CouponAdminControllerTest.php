@@ -262,8 +262,42 @@ class CouponAdminControllerTest extends TestCase
             ->postJson('/api/management/coupons', ['code' => 'springsale', ...$payload]);
 
         $duplicate->assertStatus(422);
-        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand.');
+        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand or in its trash.');
         $this->assertSame(1, Coupon::query()->whereRaw('LOWER(code) = ?', ['springsale'])->count());
+    }
+
+    /**
+     * Regression: a soft-deleted coupon keeps the unique `(brand, code)` index
+     * until the 30-day purge. Reusing its code must answer the normal 422, not
+     * a 500 from the database.
+     */
+    public function test_store_rejects_a_code_held_by_a_trashed_coupon_with_the_same_422(): void
+    {
+        $token = $this->superAdminToken();
+        $headers = ['Authorization' => "Bearer $token"];
+        $payload = [
+            'type' => 'percentage',
+            'value' => 10,
+            'scope_type' => 'global',
+            'active' => true,
+        ];
+
+        $created = $this->withHeaders($headers)
+            ->postJson('/api/management/coupons', ['code' => 'TrashedCode', ...$payload])
+            ->assertStatus(201)
+            ->json('coupon');
+
+        $this->withHeaders($headers)
+            ->deleteJson("/api/management/coupons/{$created['id']}")
+            ->assertOk();
+        $this->assertSoftDeleted('coupons', ['id' => $created['id']]);
+
+        $duplicate = $this->withHeaders($headers)
+            ->postJson('/api/management/coupons', ['code' => 'trashedcode', ...$payload]);
+
+        $duplicate->assertStatus(422);
+        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand or in its trash.');
+        $this->assertSame(1, Coupon::withTrashed()->whereRaw('LOWER(code) = ?', ['trashedcode'])->count());
     }
 
     public function test_update_rejects_case_variant_duplicate_but_allows_its_own_spelling(): void
@@ -290,7 +324,7 @@ class CouponAdminControllerTest extends TestCase
             ->putJson("/api/management/coupons/{$second['id']}", ['code' => 'firstcode']);
 
         $duplicate->assertStatus(422);
-        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand.');
+        $duplicate->assertJsonPath('error', 'A coupon with this code already exists for this brand or in its trash.');
         $this->assertDatabaseHas('coupons', ['id' => $second['id'], 'code' => 'SecondCode']);
 
         // Renaming a coupon to another spelling of its own code must stay

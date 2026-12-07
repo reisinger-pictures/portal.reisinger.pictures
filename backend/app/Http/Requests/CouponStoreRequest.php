@@ -136,10 +136,13 @@ class CouponStoreRequest extends FormRequest
             // MariaDB, and V056's `LOWER()` fallback on SQLite. Brand scoping is
             // unchanged: the index and this query both include `brand`.
             if (is_string($code) && $code !== '') {
-                $query = Coupon::where('brand', $brandValue)
+                // Trashed rows still occupy the unique `(brand, code)` index,
+                // so a reuse attempt must answer 422 (not a 500 on insert)
+                // until the 30-day purge removes the row.
+                $query = Coupon::withTrashed()->where('brand', $brandValue)
                     ->whereCodeMatches($code);
                 if ($query->exists()) {
-                    $validator->errors()->add('code', 'A coupon with this code already exists for this brand.');
+                    $validator->errors()->add('code', 'A coupon with this code already exists for this brand or in its trash.');
                 }
             }
 

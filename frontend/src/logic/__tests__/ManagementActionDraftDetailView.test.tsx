@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ActionDraftDetail, ActionDraftPreview } from '../../api';
@@ -7,12 +8,21 @@ import ManagementActionDraftDetailView from '../../ui/management/ManagementActio
 import { useActionDraftDetail } from '../useActionDraftDetail';
 import { usePermissions } from '../usePermissions';
 
-const mocks = vi.hoisted(() => ({ sendActionDraft: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+    sendActionDraft: vi.fn(),
+    completeActionDraft: vi.fn(),
+    cancelActionDraft: vi.fn(),
+    confirm: vi.fn(async () => true),
+    showToast: vi.fn(),
+}));
 vi.mock('../../api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../api')>();
     return { ...actual, ...mocks };
 });
 vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../../ui/components/UIContext', () => ({
+    useUI: () => ({ confirm: mocks.confirm, showToast: mocks.showToast }),
+}));
 vi.mock('../useActionDraftDetail', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../useActionDraftDetail')>();
     return { ...actual, useActionDraftDetail: vi.fn() };
@@ -46,6 +56,10 @@ function mockDetail(value: ActionDraftDetail | null, previewValue: ActionDraftPr
         confirmationUrl: previewValue?.confirmation_url ?? '',
         error,
         isLoading: false,
+        complete: mocks.completeActionDraft,
+        cancel: mocks.cancelActionDraft,
+        isMutating: false,
+        mutationError: null,
     } as never);
 }
 
@@ -62,6 +76,7 @@ function renderDetail(id = 'draft-1') {
 describe('ManagementActionDraftDetailView', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.confirm.mockResolvedValue(true);
         vi.mocked(usePermissions).mockReturnValue({ isAdmin: true } as never);
         mockDetail(detail);
     });
@@ -82,6 +97,57 @@ describe('ManagementActionDraftDetailView', () => {
         expect(cta).toHaveTextContent('Zur fachlichen Aktion');
         expect(cta).toHaveAttribute('href', '/galleries/g-1?mail=1');
         expect(screen.queryByRole('button', { name: /senden/i })).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('records the human confirmation only after the confirmation dialog', async () => {
+        const user = userEvent.setup();
+        renderDetail();
+        await user.click(screen.getByTestId('action-draft-complete'));
+
+        expect(mocks.confirm).toHaveBeenCalledTimes(1);
+        expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1);
+        expect(mocks.cancelActionDraft).not.toHaveBeenCalled();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the confirmation is dismissed', async () => {
+        mocks.confirm.mockResolvedValueOnce(false);
+        const user = userEvent.setup();
+        renderDetail();
+        await user.click(screen.getByTestId('action-draft-complete'));
+
+        expect(mocks.completeActionDraft).not.toHaveBeenCalled();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('cancels a draft only after the confirmation dialog', async () => {
+        const user = userEvent.setup();
+        renderDetail();
+        await user.click(screen.getByTestId('action-draft-cancel'));
+
+        expect(mocks.confirm).toHaveBeenCalledTimes(1);
+        expect(mocks.cancelActionDraft).toHaveBeenCalledTimes(1);
+        expect(mocks.completeActionDraft).not.toHaveBeenCalled();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('shows a failed status transition without pretending it succeeded', () => {
+        vi.mocked(useActionDraftDetail).mockReturnValue({
+            draft: detail,
+            preview,
+            confirmationUrl: preview.confirmation_url,
+            error: undefined,
+            isLoading: false,
+            complete: mocks.completeActionDraft,
+            cancel: mocks.cancelActionDraft,
+            isMutating: false,
+            mutationError: new Error('Nur Entwürfe können als ausgeführt markiert werden.'),
+        } as never);
+        renderDetail();
+        expect(screen.getByTestId('action-draft-mutation-error')).toHaveTextContent(
+            'Nur Entwürfe können als ausgeführt markiert werden.',
+        );
         expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
@@ -106,6 +172,15 @@ describe('ManagementActionDraftDetailView', () => {
         renderDetail();
         expect(screen.getByTestId('action-draft-executed')).toBeInTheDocument();
         expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('shows a cancelled draft without offering any action', () => {
+        mockDetail({ ...detail, status: 'cancelled' });
+        renderDetail();
+        expect(screen.getByTestId('action-draft-cancelled')).toHaveTextContent(/verworfen/);
+        expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('action-draft-complete')).not.toBeInTheDocument();
         expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 

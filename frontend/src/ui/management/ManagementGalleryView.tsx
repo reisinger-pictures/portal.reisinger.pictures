@@ -10,6 +10,7 @@ import {flattenGroups} from '../../logic/utils';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import {useAuth} from '../../logic/useAuth';
 import {usePermissions} from '../../logic/usePermissions';
+import {useActionDraftLink} from '../../logic/useActionDraftLink';
 import {useLicensingMode} from '../../logic/useLicensingMode';
 import EmailComposerModal from './components/EmailComposerModal';
 import InviteModal from './components/InviteModal';
@@ -37,6 +38,9 @@ export default function ManagementGalleryView() {
     const {isAdmin, isPhotographer} = usePermissions();
     const licensingMode = useLicensingMode(gallery?.id);
     const isVolumeLicensing = licensingMode === 'volume_licensing';
+    // `?mailDraft=`/`?inviteDraft=` from an MCP confirmation link open the
+    // draft review surface instead of leaving the id unused.
+    useActionDraftLink();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab: 'bilder' | 'coupons' =
         isVolumeLicensing && searchParams.get('tab') === 'coupons' ? 'coupons' : 'bilder';

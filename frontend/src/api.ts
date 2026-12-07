@@ -594,9 +594,13 @@ export interface McpUsageResponse {
     days?: number;
 }
 
-/** The single response that carries the MCP URL (which contains the secret) at creation. */
-export interface McpCreateResponse {
-    token: McpToken;
+/**
+ * The single response that carries the MCP URL (which contains the secret) at
+ * creation: the flat token row plus `token` (its id) and `url`.
+ */
+export interface McpCreateResponse extends McpToken {
+    /** Id of the new token; the URL embeds the secret, never the hash. */
+    token: string;
     url: string;
 }
 
@@ -744,6 +748,14 @@ export const previewActionDraft = (id: string): Promise<ActionDraftPreview> =>
 
 export const deleteActionDraft = (id: string): Promise<{ success: boolean }> =>
     apiMutate<{ success: boolean }>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}`, 'DELETE');
+
+/** Human confirmation that the action was performed; sends nothing itself. */
+export const completeActionDraft = (id: string): Promise<ActionDraftDetailResponse> =>
+    apiMutate<ActionDraftDetailResponse>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}/complete`, 'POST');
+
+/** Human cancellation: the draft will not be executed. */
+export const cancelActionDraft = (id: string): Promise<ActionDraftDetailResponse> =>
+    apiMutate<ActionDraftDetailResponse>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}/cancel`, 'POST');
 
 /** Management trash: soft-deleted rows, grouped by their domain. */
 export type TrashDomain =

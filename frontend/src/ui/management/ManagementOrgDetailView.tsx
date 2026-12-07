@@ -8,6 +8,7 @@ import {FlatGroup} from '../../logic/useGalleries';
 import {flattenGroups} from '../../logic/utils';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import {usePermissions} from '../../logic/usePermissions';
+import {useActionDraftLink} from '../../logic/useActionDraftLink';
 import {apiMutate} from '../../api';
 import {formatGermanEuroInput, parseGermanEuroCents} from '../../logic/eaPaymentBalancesApi';
 import {useUI} from '../components/UIContext';
@@ -236,6 +237,8 @@ const OrgRelations = ({
 );
 
 export default function ManagementOrgDetailView() {
+    // `?inviteDraft=`/`?collectiveInvoiceDraft=` from an MCP confirmation link.
+    useActionDraftLink();
     const {id} = useParams<{ id: string }>();
     const navigate = useNavigate();
     const {showToast, confirm} = useUI();

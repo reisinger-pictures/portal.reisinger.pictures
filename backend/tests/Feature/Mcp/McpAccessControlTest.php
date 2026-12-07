@@ -146,13 +146,15 @@ final class McpAccessControlTest extends TestCase
         $user = $this->userWithRole(UserRole::CLIENT->value);
         [$token, $secret] = $this->issue($user, ['search.read']);
 
-        for ($i = 0; $i < 10; $i++) {
+        // `max_failures` is the tolerated guess count: the ninth miss still
+        // answers 401, the tenth reaches the limit and is the first 429.
+        for ($i = 0; $i < 9; $i++) {
             $this->postJson('/api/mcp/'.$secret.str_repeat('x', $i + 1), [
                 'jsonrpc' => '2.0', 'id' => $i, 'method' => 'initialize',
             ])->assertUnauthorized();
         }
 
-        $this->postJson('/api/mcp/'.$secret.'x', [
+        $this->postJson('/api/mcp/'.$secret.str_repeat('x', 10), [
             'jsonrpc' => '2.0', 'id' => 11, 'method' => 'initialize',
         ])->assertStatus(429);
 

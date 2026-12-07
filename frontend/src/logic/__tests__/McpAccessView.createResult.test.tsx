@@ -38,7 +38,7 @@ const token: McpToken = {
     secret_available: true,
 };
 const createdUrl = 'https://mcp.portal.test/s/secret-in-the-url';
-const createResponse: McpCreateResponse = { token, url: createdUrl };
+const createResponse: McpCreateResponse = { ...token, token: token.id, url: createdUrl };
 const createToken = vi.fn(async () => createResponse);
 
 /**
