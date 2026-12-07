@@ -59,10 +59,11 @@ CADDY_DEST="${PORTAL_CADDY_DEST:-${SSH_TARGET}:/home/webadmin/portal/caddy/Caddy
 SSH_OPTS="-o ControlMaster=auto -o ControlPath=/tmp/ssh-sync-%r@%h:%p -o ControlPersist=60"
 
 # Rechte-Modell der Sites: 1002:82 (uid des Website-Baums, gid webgroup).
-# Seit der Owner-Entscheidung 2026-10-25 (OPS-3, Issue #31) laeuft auch der
-# Backend-Container mit dieser Identitaet (`user: "1002:82"` in
-# deployment/docker-compose.yml). Damit ist der schreibende Prozess der
-# Eigentuemer der Dateien und das Welt-Schreibrecht entfaellt:
+# Seit D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3, Issue
+# #31) laeuft auch der Backend-Container mit dieser Identitaet
+# (`user: "1002:82"` in deployment/docker-compose.yml). Damit ist der
+# schreibende Prozess der Eigentuemer der Dateien und das Welt-Schreibrecht
+# entfaellt:
 #   - uebertragene Dateien 0644, uebertragene Verzeichnisse 0755;
 #   - nur die Baeume, die Laravel zur Laufzeit beschreibt (storage/,
 #     bootstrap/cache/), bleiben gruppenschreibbar: 2775 mit setgid, dieselbe
