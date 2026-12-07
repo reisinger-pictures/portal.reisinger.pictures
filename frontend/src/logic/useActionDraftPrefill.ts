@@ -78,6 +78,9 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
         if (id === '') return false;
         try {
             await completeActionDraft(id);
+            // A completed draft must stop driving the surface: the domain
+            // modal closes because `prefillActive` is derived from this state.
+            setDraft(null);
             clearParam();
             return true;
         } catch (cause) {
@@ -86,7 +89,10 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
             // and still consume the link.
             const status = (cause as ApiError).status;
             setError(prefillError(cause, 'Der Entwurf konnte nicht abgeschlossen werden.'));
-            if (status === 409) clearParam();
+            if (status === 409) {
+                setDraft(null);
+                clearParam();
+            }
             return false;
         }
     };

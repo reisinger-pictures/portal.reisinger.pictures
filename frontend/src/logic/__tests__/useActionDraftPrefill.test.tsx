@@ -72,6 +72,10 @@ describe('useActionDraftPrefill', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }));
         await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(''));
         expect(completeActionDraft).toHaveBeenCalledWith(ID);
+        // The completed draft stops driving the surface, so a prefilled modal
+        // that derives its open state from it closes instead of staying open.
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
+        expect(screen.getByTestId('payload-name')).toHaveTextContent('');
     });
 
     it('reports a missing draft without opening anything', async () => {
@@ -147,6 +151,7 @@ describe('useActionDraftPrefill', () => {
             expect(screen.getByTestId('error')).toHaveTextContent('bereits abgeschlossen');
             expect(screen.getByTestId('search')).toHaveTextContent('');
         });
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
     });
 
     it('rejects a malformed id without a request', () => {
