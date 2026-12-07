@@ -457,3 +457,35 @@ Eingabefeld statt wie „hier ist niemand". Der Body kollabiert jetzt, wenn die
 Liste leer ist; der Zähler im gepinnten Kopf („0 Nutzer") trägt den
 Leerzustand. `GalleryAccessModal.test.tsx` pinnt beide Zustände und die Lage
 des Fades am unteren Rand.
+
+## Owner Decisions
+
+### D-11: Shared modal layout
+
+`ModalShell` provides named heights from statically declared classes and the `bodyHead`/pinned slots, which are introduced together with the consuming-dialog migration — never as unused shell API or as a parallel hand-rolled bounded layout. See [dialog height contract](08-dialog-height-contract.md).
+
+### D-12: Dialog initial focus
+
+The shell focuses the dialog's React `autoFocus` target, otherwise its close control, stays the sole focus manager, captures the return-focus target before mounting content and never autofocuses a destructive action.
+
+### D-13: Modal width API
+
+`ModalShell.maxWidth` accepts only `'2xl'`.
+
+### D-14: Coupon drawer dismissal
+
+Escape and backdrop dismissal in `CouponFormDrawer` trigger the same unsaved-change warning as close and cancel.
+
+### D-18: Modal test IDs
+
+`ModalShell` and `ModalDialogShell` accept an optional `testId`; never add a wrapper solely to attach `data-testid`.
+
+### D-20: Delete action on dialog shell
+
+`ModalDialogShell` has no `editing` prop: its delete action renders only when `onDelete` is supplied, and that handler is supplied only when a deletable record exists.
+
+### D-21: Domain editing state names
+
+Keep domain editing state distinct from generic shell state in `TextSnippetModal`, `ProductModal`, `CustomerModal`, `CouponFormDrawer`, `ProjectModal` and `PhotoJobModal` (`snippet`, `product`, `customer`, `coupon`, `project`, `photoJob`); external prop names change only by a new decision.
+
+## Product, privacy, and security

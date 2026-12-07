@@ -8,9 +8,9 @@ Workflow-Modell. Die vorherige Fassung mit zwei Entitäten ist als
 [superseded](11-kanban-board.legacy.md) markiert und beschreibt nur noch die
 Altdaten, die in Issue #323 übernommen werden. Umsetzung und offene Punkte:
 Issue #322; Owner-Entscheidungen
-[D-137](../owner-decisions.md#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks)
+[D-137](11-kanban-board.md#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks)
 für das Modell und
-[D-138](../owner-decisions.md#d-138-getrennte-positionsspalten-und-cleanup-aller-gesetzten-tracks)
+[D-138](11-kanban-board.md#d-138-getrennte-positionsspalten-und-cleanup-aller-gesetzten-tracks)
 für Positionsspalten und Cleanup (Issue #324).
 
 ## 1. Überblick
@@ -223,3 +223,77 @@ die Cleanup-Regel „alle gesetzten Tracks final". Die Board-Specs laufen wegen
 ihres gemeinsamen dirty Zustands serial; das ist eine
 Test-isolationseigenschaft, keine Abhängigkeit zwischen Tests. Die
 vollständige Auswahl steht in `features/e2e-test-strategy.md`.
+
+## Owner Decisions
+
+### D-137: Einheitlicher Workflow: eine Entität, zwei Status-Tracks
+
+Die zwei Boards werden zu zwei gefilterten Views auf **eine** Entität
+`workflow_items`: `project_status` und `photo_status` sind beide nullable,
+mindestens einer ist gesetzt, `null` blendet die Karte im jeweiligen Board
+aus. Es gibt keine dritte Ansicht, keine gemischte Spalte und kein zweites
+Schreibpfad-Paar; Boards, Drag & Drop, Tabs und Rollen bleiben unverändert.
+`storniert` löscht den Foto-Track, `abgebrochen` den Projekt-Track,
+`abgeschlossen` deaktiviert den Foto-Track und `DELETE` entfernt die Zeile aus
+beiden Boards; die Ereignisse bleiben in `workflow_events` erhalten. Jeder
+Statuswechsel schreibt genau ein Ereignis mit korrektem `track`, die Chronik
+erscheint im Detail-Dialog der Karte. `veröffentlicht` ist der Portfolio-Value
+(nicht `portfolio_veroeffentlicht`); ein State `blogbeitrag` gibt es nicht,
+der redaktionelle Lebenszyklus bleibt eine Notiz/Checkliste. `bezahlt` ist
+kein Endstatus und löst keinen Cleanup mehr aus; Finalzustände sind
+`abgeschlossen|storniert` bzw. `exportiert|abgebrochen`.
+
+Track-scoped DTOs sind die Sicherheitsgrenze: der Foto-Endpoint liefert nie
+`client_name`, `email`, `phone`, `package`, `price_cents` oder
+`payment_status`, der Projekte-Endpoint keine Foto-Domänenfelder. Die
+Frontend-Berechtigung `canAccessProjectsBoard` wird auf
+`isAdmin || isSuperAdmin` korrigiert und entspricht damit dem Backend-Gate
+(Projekte Admin + Super-Admin, Fotos Fotograf + Super-Admin). Die alten
+Routen `/api/management/projects` und `/api/management/photo-jobs` bleiben
+für eine Version als Aliase der kanonischen `/api/management/workflow/*`-
+Pfade erhalten. V094 ist schema-only und ohne Backfill; `projects`,
+`photo_jobs` und `workflow_logs` bleiben physisch liegen und werden erst
+nach der verifizierten Produktionsübernahme in Issue
+[#323](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/323)
+in einem eigenen Change entfernt. Vertrag:
+[`features/b2b/11-kanban-board.md`](11-kanban-board.md). Issue
+[#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322).
+
+Die Aussage zum Löschen bei einem finalen Track ist durch
+[D-138](11-kanban-board.md#d-138-getrennte-positionsspalten-und-cleanup-aller-gesetzten-tracks)
+**superseded**: ein einzelner finaler Track löst den Cleanup nicht mehr aus;
+gelöscht wird nur, wenn alle gesetzten Tracks final sind. Die Finalzustände
+und die Cross-Track-Regeln selbst bleiben unverändert.
+
+### D-138: Getrennte Positionsspalten und Cleanup aller gesetzten Tracks
+
+`workflow_items` bekommt mit V095 die zwei unabhängigen Positionsspalten
+`project_position` und `photo_position` (jeweils unsigned integer, Default 0);
+die geteilte Spalte `position` samt ihren Indizes entfällt. V094 ist nicht
+deployt und es gibt keine Produktionszeilen, daher gibt es keinen Backfill.
+Die Board-Antworten behalten bewusst den Schlüssel `position`, jetzt als Wert
+der jeweiligen Track-Spalte; das Frontend bleibt unverändert.
+
+Der Auto-Cleanup löscht ein Item hart nur, wenn **alle gesetzten Tracks**
+Finalzustände sind — Grace 7 Tage, markenweit, hart, Reindex je Track mit
+dessen eigener Positionsspalte, Ereignisse bleiben in `workflow_events`, und
+`bezahlt` bleibt kein Finalzustand. Konkret: nur der Foto-Track final
+(`photo_status` in `exportiert|abgebrochen`, Projekt-Track `null`) → löschen;
+nur der Projekt-Track final (`project_status` in `abgeschlossen|storniert`,
+Foto-Track `null`) → löschen; beide Tracks gesetzt und beide final → löschen;
+beide Tracks gesetzt, aber nur einer final → **nicht** löschen.
+
+Ein reiner Foto-Auftrag ohne Projekt ist zulässig und bleibt zulässig. Ein
+reines Projekt ohne Foto-Track ist technisch möglich (direktes Anlegen im
+Projekte-Board), aber fachlich die Ausnahme: normalerweise entsteht der
+Foto-Auftrag über den Handoff aus dem Projekt. Das wird dokumentiert und
+**nicht** durch einen Guard erzwungen. Ein Item darf weiterhin in beiden
+Boards gleichzeitig sichtbar sein; `null` bedeutet „in diesem Board nicht
+sichtbar", und mindestens ein Track ist gesetzt.
+
+Diese Entscheidung präzisiert
+[D-137](11-kanban-board.md#d-137-einheitlicher-workflow-eine-entität-zwei-status-tracks) bei
+Positionsspalte und Cleanup. Vertrag:
+[`features/b2b/11-kanban-board.md`](11-kanban-board.md). Issue
+[#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322),
+[#324](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/324).

@@ -230,3 +230,60 @@ Das `app:search-rebuild`-Command flushed alle 5 Indizes (Photo, Gallery, Locatio
 ## 12. Frontend E2E-Artefakte (Playwright, CI)
 - **Traces werden im CI nie aufgezeichnet oder hochgeladen.** `frontend/playwright.config.ts` setzt `trace` unter `CI` auf `off`; Grund: Ein Trace serialisiert den Browser-Storage inkl. httpOnly-Auth-Cookies, und dieses Repository ist öffentlich — CI-Artefakte wären weltlesbar. Lokales Tracing ist explizit per `PW_TRACE=1` opt-in (`on-first-retry`).
 - **Video ist global deaktiviert** (`video: 'off'`).
+
+## 13. Sync and deploy contract
+
+- `sync.sh` copies files only: it does not build, restart, migrate or seed.
+- Every deploy installs its dependencies — even without a `composer.lock`
+  change and on a frontend-only deploy. `sync.sh` transfers no `vendor/` and a
+  restart installs no packages, so the order is binding: `./sync.sh`, then
+  `docker compose -f compose.yaml run --rm composer_init`, then
+  `restart backend`. `composer_init` runs as `1002:82`, installs exactly the
+  locked versions into the mounted website tree and is repeatable (`Nothing to
+  install, update or remove`); never `composer update` or a manual
+  `composer require` on the host. The same order applies after a recreate or
+  when the website tree on the host was replaced.
+- Frontend: install the frozen lockfile after a lockfile change, then run
+  `pnpm lint:fix && pnpm build`. `sync.sh` transfers the existing `dist/`, so
+  `dist/index.html` must be newer than the latest frontend commit (compare in
+  one timezone or as epoch values). A bundle hash proves transfer integrity,
+  not freshness; after a runtime dependency change, verify the bundle reflects
+  it.
+- Frontend `dist/` is static and needs no restart. After PHP changes restart
+  `portal_backend` so OPcache and the route/config caches load the new files.
+  Recreate instead of restart after Compose runtime changes (`command`,
+  `entrypoint`, `environment`, `volumes`, `user`).
+- Deploy order: sync → required restart/recreate → health check and a request
+  exercising the changed behavior. Require green full CI for the exact pushed
+  head; the matching-tree exception for auto-merged Dependabot heads is
+  recorded in [`28-ci-test-image.md`](28-ci-test-image.md#d-34-ci-evidence-for-auto-merged-dependabot-heads).
+- One-time host provisioning belongs in the backend `command:` block, not in
+  the runbook: idempotent, fails closed (`|| exit 1`) with a named `FATAL`
+  line. Remove the manual runbook step when the start step lands; see
+  [`19-ftp-upload-pipeline.md`](19-ftp-upload-pipeline.md) §7.18.
+- Before a deploy that touches licence money:
+  `./scripts/check-license-pricing.sh --expect=base_price=14900` — production
+  is 14900 cents, deliberately not the seeder's 8000. Before production
+  seeding: `./scripts/check-seeded-settings.sh`
+  ([`28-settings-key-meaning.md`](28-settings-key-meaning.md)). Before a
+  deploy changing asset origins, Stripe or inline styles:
+  `./scripts/check-csp-policy.sh` — the E2E suite runs without a CSP header
+  ([`../security/content-security-policy.md`](../security/content-security-policy.md)).
+
+## Owner Decisions
+
+### D-3: Main branch protection
+
+Do not enable branch protection on `main`; this is an intentional owner trust decision, not a code issue.
+
+### D-5: Host storage
+
+Assess storage capacity for the deployment host; developer-machine capacity is not a proxy for deploy-host capacity.
+
+### D-6: API throttle limit in CI
+
+Keep `API_THROTTLE_LIMIT=1000` in `backend/.env.ci` and document `60` as the production-intended value in `backend/.env.example`; neither the production value nor the application default changes as part of this CI adjustment.
+
+### D-82: Tesseract-deu is approved for the deployment image
+
+German Tesseract language data (`tesseract-deu`) belongs in the deployment image so receipt OCR can be implemented, and `poppler-utils` (`pdftoppm`) is approved for the same image so PDFs can be rasterised before Tesseract (#160); ImageMagick is not used for PDF rasterisation, and OCR results stay advisory metadata that never overrides bookings or server-authoritative values.

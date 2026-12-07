@@ -283,3 +283,13 @@ choosing a value silently.
   gate was measured and closed on 2026-11-23 as documented above. The
   `switch-attempted` marker name is retained there because the marker lives in
   the host state directory, outside this repository.
+
+## Owner Decisions
+
+### D-49: MariaDB in production, SQLite for tests (superseded by D-64)
+
+Superseded on 2026-11-04 by D-64: production ran MariaDB 11.4 while local development and PHPUnit used SQLite, and that engine divergence with its MariaDB-specific migration SQL and its untested production database behaviour no longer applies. See [PostgreSQL cutover](30-postgres-cutover.md).
+
+### D-64: PostgreSQL 16 is the production engine
+
+**PostgreSQL 16 is the sole production engine**, replacing D-49, in production as well as in local development, CI and PHPUnit; `pdo_pgsql` ships in the runtime image, driver branches stay explicit (`getDriverName() === 'pgsql'`, never a silent MySQL fallback), a migration must build the schema from scratch, a driver-gated skip of a production invariant is a defect, deployed migrations are immutable again from V053 on, email identity is case-insensitive by construction (`lower(email)` plus a functional unique index) and no rollback exists beyond a restore from a PostgreSQL backup. Issue [#8](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/8), [PostgreSQL cutover](30-postgres-cutover.md).

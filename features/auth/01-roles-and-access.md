@@ -7,8 +7,8 @@ status: active
 # Technical Concept: Roles & Access Management
 
 ## 1. Authentication Concept
-- **Sanctum tokens, no JWT package:** The `api` guard keeps its name but is backed by the custom `sanctum_transient` driver (D-73/D-74). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). There are no PHP sessions (the `web` guard is deactivated) and no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](../owner-decisions.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
-- **Storage & XSS Prevention:** Tokens are NEVER sent in the JSON body or stored in `localStorage`. They travel in two secure, `HttpOnly`, `SameSite=Lax` cookies: `rp_jwt` (access) and `rp_jwt_refresh` (refresh), [D-75](../owner-decisions.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session). The cookie names are unchanged from the JWT era so already-issued credentials and the frontend keep working.
+- **Sanctum tokens, no JWT package:** The `api` guard keeps its name but is backed by the custom `sanctum_transient` driver (D-73/D-74). `php-open-source-saver/jwt-auth`, its config and its legacy driver were removed in Phase 4 (D-77). There are no PHP sessions (the `web` guard is deactivated) and no `/sanctum/csrf-cookie`; CSRF for mutations stays double-submit, [D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed).
+- **Storage & XSS Prevention:** Tokens are NEVER sent in the JSON body or stored in `localStorage`. They travel in two secure, `HttpOnly`, `SameSite=Lax` cookies: `rp_jwt` (access) and `rp_jwt_refresh` (refresh), [D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session). The cookie names are unchanged from the JWT era so already-issued credentials and the frontend keep working.
 - **Cookie precedence:** A request that carries the auth cookie and no `Authorization` header is a browser session, and the cookie decides who it is. `AuthenticateJwtCookie` promotes the cookie to the header the guard resolves first, so a mutation body that carries a `token` (redeeming an organization or gallery invite) is not mistaken for anonymous. An explicit bearer token keeps precedence; a request without the cookie is untouched. `SanctumApiGuard` clears a credential-resolved user when the request changes, so a reused process cannot inherit the previous caller's identity.
 - **Silent Refresh:** The frontend Axios/Fetch layer intercepts `401 Unauthorized` errors, calls `/api/auth/refresh` to get a new cookie, and retries the original request seamlessly. The endpoint stays a shim with the same windows (D-76).
 - **Session Lifetime:** Access-Token TTL 240 min; Refresh-Fenster **7 Tage**. Die Werte liegen jetzt in `auth.migration.access_ttl` / `auth.migration.refresh_ttl` (`backend/config/auth.php`, überschreibbar über `AUTH_ACCESS_TTL` / `AUTH_REFRESH_TTL`), nicht mehr in `config/jwt.php` (entfernt). Nach 7 Tagen Inaktivität ist ein Re-Login erforderlich.
@@ -144,7 +144,7 @@ other test in the repository caught) — and the measured scaling pairs
 Phase 1 of Portal #9 added this storage table as a **schema-only, additive change**.
 Phases 3/4 then flipped the `api` guard to `sanctum_transient` and removed
 `php-open-source-saver/jwt-auth` entirely
-([D-77](../owner-decisions.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed)).
+([D-77](01-roles-and-access.md#d-77-signed-links-move-completely-to-hmac--jwt-package-removed)).
 The guard name stays `api` and only its driver changed (D-74); the two httpOnly
 cookies keep their names and the 240-minute/7-day windows (D-75/D-76); roles stay
 live DB queries, never stored abilities (D-78). The table below is unchanged by
@@ -153,10 +153,10 @@ token rows. `backend/tests/Feature/Auth/LegacyAuthContractTest.php` now pins the
 Sanctum cookie/guest contract and the `/api/auth/refresh` shim; the two old
 JWT-wire-format pins were adapted to it.
 
-**Why the table is needed.** [D-73](../owner-decisions.md#d-73-transient-guest-grants-as-structured-abilities-behind-a-custom-guard)
+**Why the table is needed.** [D-73](01-roles-and-access.md#d-73-transient-guest-grants-as-structured-abilities-behind-a-custom-guard)
 models transient guest rights (guest id, redeemed invites, gallery grants) as
 structured Sanctum abilities transported by the custom guard `sanctum_transient`;
-[D-75](../owner-decisions.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session)
+[D-75](../security/csrf-strategy.md#d-75-two-httponly-cookies-with-sanctum-tokens-no-php-session)
 carries the tokens in two httpOnly cookies (`rp_jwt`, `rp_jwt_refresh`) with no PHP
 session and no `/sanctum/csrf-cookie`. Sanctum needs this table to store the token
 records those mechanisms reference. Abilities remain **transport, not decision**:
@@ -183,7 +183,7 @@ are 36-character UUIDs (`users.id` via `HasUuids`) or, for DB-less guests,
 `guest_<uuid>` (42 characters — `InviteController::redeem`, `ActorIdentity`). A bigint
 column rejects those values on PostgreSQL and silently corrupts them on MySQL. A
 `string` column holds both forms; Sanctum resolves the morph through `morphTo`
-independently of the column type. This keeps [D-73](../owner-decisions.md#d-73-transient-guest-grants-as-structured-abilities-behind-a-custom-guard)'s
+independently of the column type. This keeps [D-73](01-roles-and-access.md#d-73-transient-guest-grants-as-structured-abilities-behind-a-custom-guard)'s
 DB-less guest identity possible without a synthetic `users` row.
 
 **No backfill.** There is nothing to copy: existing JWT cookies are not token rows, and
@@ -200,3 +200,47 @@ existing state.
 - [Roles & Access Management (Single Org)](../auth/03-roles-and-rbac.md) � enterprise RBAC evolution of the role system
 - [Audit Logs & GDPR](../delivery/02-audit-logs.md) � access logging and data minimization
 - [Frontend Brand & Org Isolation](../infrastructure/10-frontend-brand-tenant-isolation.md) � Super Admin Org-unrestricted access
+
+## Owner Decisions
+
+### D-39: Re-validate existing gallery grants on read
+
+Re-validate existing gallery grants against the current selection-gallery and subtree safety when they are read, not only when granted: a grant that became unsafe is fail-closed and loses access.
+
+### D-40: One sorted lock set in `OrgController::syncUsers`
+
+Lock the org row, the actor row and the member rows in one sorted set so two concurrent syncs of one org cannot deadlock, with the org→user order shared by invite redemption, the deferred reset auto-join and `OrgController::destroy()`; the org row serialises syncs of one org rather than every `users.org_id` write, and the proof needs two real database connections. See [review closure](../security/2026-10-18-review-closure.md) and `backend/tests/scripts/org-sync-deadlock-postgres-probe.sh`.
+
+### D-43: The direct gallery assignment offers delivery galleries only
+
+A direct gallery assignment to a user may carry delivery galleries only: a newly requested non-delivery gallery is rejected by the API and not offered in the UI, an already assigned gallery is not silently revoked by an unrelated save, and a selection gallery reaches a client through an invite.
+
+### D-44: A re-resolved actor keeps its validated transient claims
+
+When media delivery and the photo download re-resolve a registered actor from the database, they carry the transient claims the request's token was validated with onto it, and the authorization layer re-validates them against the live invite state; a token carrying gallery claims without invite provenance is carried as it is.
+
+### D-72: No service-to-service scope tokens for the ku-online client
+
+The service-token scope requirement for the ku-online client (`invoices:write`, `documents:write`, `verification:read`) is **removed**, consistent with D-71: a future server-to-server integration needs its own decision and contract, and `ModelAccessToken` stays a 24-hour magic link that is not a service-token substitute. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
+
+### D-73: Transient guest grants as structured abilities behind a custom guard
+
+Transient guest rights (guest id, redeemed invites, gallery grants) are **structured Sanctum abilities** behind the custom `sanctum_transient` guard that hydrates the DB-less `User` — no dummy row, no persistent `GuestSession` — and abilities are transport, not decision: `sanitizeTransientClaims()`/`filterGuestTransientClaims()` revalidate against live invite state on every request (D-39, D-44) and roles are never copied into abilities (D-78). Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
+
+### D-74: Keep the guard name `api`, swap only the driver
+
+The guard name `api` stays unchanged and only the driver changes from `jwt` to Sanctum, which keeps the roughly 541 call sites untouched while `management`/`super_admin` middleware and the `Role` model behave identically. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
+
+### D-76: Keep `/api/auth/refresh` as a shim with unchanged windows
+
+`/api/auth/refresh` stays a compatibility shim with the unchanged 240-minute access window and seven-day refresh window; frontend refresh handling adapts to the credential format only. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
+
+### D-77: Signed links move completely to HMAC — JWT package removed
+
+`php-open-source-saver/jwt-auth` is removed entirely, including as a signature library, and every signed-link use — the seven-day shared links and offer tokens of D-48 — moves to HMAC/`URL::temporarySignedRoute` with the D-48 contract re-proved (validity, non-revocability, generic 404, no leakage) by characterization tests added before the change. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
+
+### D-78: Roles are never copied into stored abilities
+
+Roles stay live database queries in `AuthorizationService` and are never copied into stored Sanctum abilities, which would create a second, drifting authority source; only transient rights travel as abilities (D-73). Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
+
+## EÜR re-verification (issue #53)

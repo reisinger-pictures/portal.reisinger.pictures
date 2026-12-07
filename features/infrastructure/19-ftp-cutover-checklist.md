@@ -138,3 +138,15 @@ ftp:provision-folders` — oder einfach das nächste `up -d`.
 | `Config file used: "/etc/sftpgo/sftpgo.json"` | SFTPGo meldet das, nutzt aber DB | Ignorieren — das ist ein Struct-Dump, kein Fehler |
 | Kamera blockiert Zertifikat | Self-Signed | Gültiges Zertifikat von öffentlicher CA einsetzen |
 | `ftp_slug` als Login nicht akzeptiert | Slug-Validierung noch nicht deployed | Migration + Backend-Deploy nötig |
+
+## Owner Decisions
+
+### D-54: The SFTPGo admin bootstrap stays a compose value
+
+`SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN=true` stays a hardcoded value of the versioned compose file, not a host `.env` variable, because it has no secret relation and must be effective before the first start. See [FTP cutover checklist](19-ftp-cutover-checklist.md) §2.
+
+### D-61: The certificate download reads the certificate the service actually presents
+
+The management download of the FTPS certificate is sourced from the live TLS handshake of the running SFTPGo binding, not from a file copy or a mounted volume, only the public certificate leaves the portal, and an unreachable service fails visibly instead of serving a stale file. See [camera setup](../../deployment/kamera-einrichtung.md).
+
+## Payouts

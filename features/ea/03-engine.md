@@ -199,7 +199,7 @@ acht Kennzahlen und die Zahllast:
   im Anschaffungsjahr, einmaliger begründeter Wechsel zur linearen Methode ab
   dem zweiten Jahr, Vergleich beider Methoden. Die DEG-Regeln sind eine
   Produkterweiterung außerhalb des 131er-Floors
-  ([D-67](../owner-decisions.md#d-67-degressive-afa-is-an-in-scope-product-extension-outside-the-131-rule-floor)).
+  ([D-67](03-engine.md#d-67-degressive-afa-is-an-in-scope-product-extension-outside-the-131-rule-floor)).
 - Der Betriebsanteil liegt in 5-%-Schritten zwischen 0 % und 100 %. Die
   Verzeichnisbänder sind `nutzungseinlage` 0–50 % und `business` 50–100 %
   (D-131/#289; die frühere betriebliche Untergrenze 55 % ist überholt).
@@ -215,7 +215,7 @@ acht Kennzahlen und die Zahllast:
   Betriebsguts bucht die bereits im AfA-Plan enthaltenen `business_use_cents`
   und ist über `ea_asset_years.ea_entry_id` idempotent (P5.5). Für eine
   Nutzungseinlage bucht sie nach
-  [D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+  [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
   zusätzlich zum Beleg den gekappten Betriebsanteil
   (`nutzungseinlage_beleg_cents`) am 31.12.; bei 0 Cent bleibt es ohne Buchung.
 
@@ -247,3 +247,17 @@ und Privatnutzung wird laut D-94 nicht durchgeführt und ist keine
 Abnahmebedingung mehr. Das Portal erhebt weiterhin keine Aussage über
 steuerliche Richtigkeit; die manuelle Eintragung in FinanzOnline bleibt die
 Verantwortung des Eigentümers (D-91).
+
+## Owner Decisions
+
+### D-67: Degressive AfA is an in-scope product extension, outside the 131-rule floor
+
+The degressive AfA (`DEG-001`…`DEG-015`) is an explicit product extension reported outside the clean-room floor of 131 `EUE-*` rules: the rate is selectable from 1 % to 30 % and constant per asset, the half-year rule applies in the acquisition year, the switch to linear is allowed once, only from the second year and only with a reason, booked years are never rewritten, and the open questions of scope, useful life, GWG interaction and private use stay a documented caveat — the external review that would settle them is not performed (D-94), which is no implementation blocker. See [`degressive-afa-rules.json`](../eur/cleanroom/artifacts/business-rules/degressive-afa-rules.json).
+
+### D-87: Gross is the VAT base — EUE-039 prose is a typo
+
+The VAT base is the **gross amount**: EUE-039's „Nettobetrag" contradicts its own formula and the pinned ODS passages (`A!L2`, `E!Q2`, `E1A!C8`) and is a source typo, so only the evidence wording and an explicit test change; the separate unresolved Vorsteuerabzug / KZ 066 contradiction is **not** decided and must not be implied by UI or docs. See [EAR engine](03-engine.md).
+
+### D-130: Nutzungseinlagen laufen bis zum kumulierten Eigenbeleg
+
+Für eine Nutzungseinlage / private Anlagegruppe (effektiver Betriebsanteil **≤ 50 %**, bisher < 50 %) — die Einordnungsgrenze wird durch [D-131](04-data-model.md#d-131-50-prozent-in-beiden-verzeichnissen-und-verzeichniswechsel-mit-beleg) präzisiert, die Planregeln bleiben unverändert — bestimmt die Nutzungsdauer nur die Höhe der Jahresrate `Kosten / Nutzungsdauer` (im Anschaffungsjahr ab Juli halbiert); der Eigenbeleg ist `Share::apply(Jahresrate, Anteil)`. Der Plan läuft, bis die kumulierten Eigenbelege die Anschaffungskosten erreicht haben — dynamisch `Nutzungsdauer / Anteil` Jahre (50 % verdoppelt die Nutzungsdauer, 25 % vervierfacht sie; 100 % ist ein Betriebsgut mit Festplan). Die letzte Zeile kappt den Eigenbeleg auf den offenen Rest, der Buchwert endet bei **0 ct** ohne Erinnerungscent. Betriebsgüter, Gebäude und Grund und Boden behalten unverändert ihre festen Pläne und den 1-ct-Rest. Bereits gebuchte und 1-ct-Zeilen werden nicht gelöscht, versteckt oder umgeschrieben; die Regel gilt für neu erzeugte und neu berechnete Pläne (Anlegen, Nutzungsdauer-Korrektur, Jahreswechsel, Konvertierung). Eine private **Gruppe** hat kein neues `useful_life_years`: ihre Jahres-AfA ist die Summe der Mitgliederbeiträge `Kosten / Nutzungsdauer` (halbiert im jeweiligen Anschaffungsjahr), der Gruppen-Eigenbeleg ist diese Summe mal Gruppenanteil, und der Plan endet bei kumulierten Eigenbelegen gleich der Summe der Mitgliederkosten und Buchwert 0 Cent, sofern alle Mitglieder bewegliche Güter sind; Gebäude behalten ihren festen Satzplan und können den Gruppenplan vor der Belegsumme beenden. Percentage-UI-Split und Schemaänderungen sind nicht Teil dieser Entscheidung; `minimumBusinessSharePercent()` bleibt 50 und der gepinnte EUE-054-Text unverändert, degressiv wird bei genau 50 % ausdrücklich abgelehnt (D-93). Issue [#287](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/287). Präzisiert die Einordnungsgrenze aus [D-85](04-data-model.md#d-85-per-year-asset-directories-with-a-separate-private-directory), die Gruppenformel aus [D-89](04-data-model.md#d-89-asset-groups-are-one-billing-unit-receipts-stay-on-the-items) und die Bezeichner aus [D-129](04-data-model.md#d-129-deutsche-kanonische-bezeichner-der-nutzungseinlage); Details in [EAR Engine](03-engine.md), [Datenmodell](04-data-model.md) und [API-Vertrag](06-api-contracts.md).

@@ -157,3 +157,9 @@ if (!Cache::has($cacheKey)) {
 | 403 | Gallery expired (non-admin); watermark required for original; photo inaccessible |
 | 404 | Gallery not found; photo not found in gallery; original file missing on disk |
 | 500 | Thumbnail generation failure; watermark application failure; file missing after processing |
+
+## Owner Decisions
+
+### D-29: Local storage serving
+
+Keep Laravel's local-disk `serve` disabled: authenticated media delivery goes through `FileDeliveryController`, never through a public storage route. See [file delivery](03-file-delivery-controller.md).

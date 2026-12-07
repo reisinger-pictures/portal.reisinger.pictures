@@ -288,7 +288,7 @@ regeln), **013** (Wechsel-Erinnerung), **015** (Abgleich = EUE-056/057).
 `degressive-afa-coverage.json` markiert weiterhin alle 15 `covered` und zitiert
 E2E-Titel, die nur im JSON selbst vorkommen (0 Treffer in `frontend/tests/e2e`).
 Nach der ku-online-Regel „covered erfordert Smoke **und** Playwright" ist das
-sachlich falsch. Zusätzliche Divergenz: `features/owner-decisions.md:343`
+sachlich falsch. Zusätzliche Divergenz: `features/ea/03-engine.md` (D-67, Portal)
 (Portal) hat DEG in Scope entschieden, `ku-online/verification/requirements/
 deg-scope.md:3` sagt weiter „offen" — auf ku-online-Seite nachziehen.
 

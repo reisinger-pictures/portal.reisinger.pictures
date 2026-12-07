@@ -5,8 +5,8 @@
 All 14 findings are closed and independently verified. SEC-08/09/10 were implemented in
 `8f322cc` and verified in a dedicated read-only round; SEC-14 in the FTP waves
 (`8550c4b`, `b5e1d7f`, `c9ec86b`, `4b87f34`). The later rounds (D-38 to D-44) closed the
-non-blocking notes this review left behind; they are recorded in the rows below and in
-`features/owner-decisions.md`. Nothing below is a prediction; each row states the
+non-blocking notes this review left behind; they are recorded in the rows below and in the
+domain documents that now carry them (notably `features/auth/01-roles-and-access.md`). Nothing below is a prediction; each row states the
 verification round that produced the verdict.
 
 This document is the durable record of what the 2026-10-18 source review found and what
@@ -197,3 +197,9 @@ Measured with `FtpImportTest`; the batch semantics are the owner decision D-35.
   thinly: the feature doc lists it as one row of the trigger table, while the semantics that
   matter ("once per mount, not per cache entry", "no target gallery ⇒ no import", "the
   decision rests on a read this mount performed") live only in the component and its tests.
+
+## Owner Decisions
+
+### D-38: Prioritized atomic rate limiting
+
+Convert only the prioritized security- and billing-relevant counters to the atomic check-then-count pattern, each with its own deterministic concurrency test; the remaining framework `throttle:` routes and direct `RateLimiter::hit()` counters keep framework behaviour as a documented limit. See [review closure](2026-10-18-review-closure.md).

@@ -1,31 +1,10 @@
 # AGENTS.md — admin.lrplugin (Lightroom Classic Lua Plugin)
 
-Module-scoped doc for the Lightroom plugin in `admin.lrplugin/`. This is a **separate module**
-from `frontend/` and `backend/`: it is plain Lua running inside Lightroom Classic (SDK 8.0) and
-talks to the portal REST API over `LrHttp`.
+Module-scoped doc for the Lightroom plugin in `admin.lrplugin/`. This is a **separate module** from `frontend/` and `backend/`: plain Lua running inside Lightroom Classic (SDK 8.0), talking to the portal REST API over `LrHttp`.
 
 ## Scope
 
-Export-menu plugin ("Reisinger Foto Portal") that lets photographers manage portal galleries
-directly from Lightroom. Two export-menu items launch the selection and delivery managers;
-both go through `ManagerCore`.
-
-## Key Files
-
-| File | Role |
-|------|------|
-| `Info.lua` | Plugin manifest (`LrSdkVersion`, version, export-menu items) |
-| `PluginInfoProvider.lua` | Plugin info provider for the Lightroom Plugin Manager |
-| `ManagerCore.lua` | Single entry point for all managers; resolves the base URL and runs a `LrTasks.startAsyncTask` |
-| `SelectionManager.lua` | "Bewertungs-Galerien verwalten…" — calls `ManagerCore("selection", baseUrl)` |
-| `DeliveryManager.lua` | "Delivery-Galerien verwalten…" — calls `ManagerCore("delivery", baseUrl)` |
-| `GalleryDialog.lua` | Gallery create/edit dialog (name, slug, visibility, group, password, expiry, …) |
-| `MetaGalleryDialog.lua` | Meta-gallery (group) create/edit dialog |
-| `InviteDialog.lua` | Invite / share-link dialog |
-| `RatingStatusDialog.lua` | Rating-status dialog |
-| `Api.lua` | Thin REST client over `LrHttp` with JSON (local `json.lua`); base URL override via `Api.setBaseUrl` |
-| `Utils.lua` | Shared helpers |
-| `json.lua` | Bundled JSON encoder/decoder |
+Export-menu plugin ("Reisinger Foto Portal") that lets photographers manage portal galleries directly from Lightroom. Two export-menu items launch the selection and delivery managers; both go through `ManagerCore`. File layout, features and regression harness: [`features/lightroom-plugin.md`](../features/lightroom-plugin.md).
 
 ## Lua Conventions
 

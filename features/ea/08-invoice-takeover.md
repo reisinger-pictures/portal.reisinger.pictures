@@ -81,7 +81,7 @@ ein kopierter Marker im frei gestalteten PDF-Text darf ihn nicht verdecken. Ein
 nicht kanonisches Eingabedatum wird an der Grenze auf `Y-m-d` normalisiert, eine
 Rechnung mit 0 Cent mit einer deutschen 422 abgewiesen. Der Marker ist eine
 Inhaltsbindung, keine qualifizierte elektronische Signatur; vgl.
-[D-132](../owner-decisions.md#d-132-ea-upload-klassifiziert-nach-markerart-ohne-doppelten-buchungspfad).
+[D-132](08-invoice-takeover.md#d-132-ea-upload-klassifiziert-nach-markerart-ohne-doppelten-buchungspfad).
 
 `EaDocumentIntakeService::takeover()` bucht genau **eine** Einnahme über
 `EaInvoiceTakeoverService` mit `external_id = invoice:<Rechnungsnummer>`,
@@ -100,7 +100,7 @@ mit Zielaktionen und bearbeitbarer Vorlage in den bestehenden Dialogen, ohne
 direkte Buchung aus OCR-Werten.
 
 Der Monatsschutz nach
-[D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)
+[D-97](06-api-contracts.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz)
 gilt auch für diesen Upload: `EaDocumentIntakeService` prüft
 `EaMonthLockService::lockReason()` vor dem ersten Schreibzugriff und lehnt einen
 abgeschlossenen oder signierten Zielmonat mit deutscher 422 ab — auch bei einem
@@ -211,3 +211,19 @@ der Zielmonat inzwischen abgeschlossen wurde. Der Audit-Eintrag
 `invoice_correction_created` enthält nur fachliche Felder (Rechnungsnummer,
 Rückzahlungs- und Restbetrag in Cent, Jahr, Monat, Betriebsanteil), keine
 Dateiinhalte und keine Secrets.
+
+## Owner Decisions
+
+### D-80: Internal-only invoice takeover — no external integration API
+
+The invoice takeover is inside the portal: the rest of the portal software may add bookings, nothing external is in scope, and there is no public import endpoint, machine credential, scope-token contract, `Idempotency-Key` requirement or rate-limit contract — the external-API pillar of issue #53 is a deliberate N/A. See D-71 and D-72.
+
+### D-132: EA-Upload klassifiziert nach Markerart ohne doppelten Buchungspfad
+
+Der EA-Upload akzeptiert Dateien nach ihrer Markerart und klassifiziert sie **einmal** anhand der Markerart; bei fehlender oder ungültiger Markerart wird abgelehnt (fail closed), und einen doppelten Buchungspfad gibt es nicht. **Eigene manuell erzeugte Rechnungs-PDFs** mit gültigem signiertem, maschinenlesbarem Datenmarker werden über `EaInvoiceTakeoverService` als **genau eine** Einnahme mit `external_id = invoice:<Rechnungsnummer>` und `SOURCE_MANUAL_INVOICE` übernommen; **Angebote buchen nie**, und `A-`/`L-`-Nummern werden ausdrücklich abgelehnt, weil `SOURCE_MANUAL_INVOICE` die fiskalische Nummernprüfung umgeht. Die Übernahme ist idempotent: ein erneuter Upload desselben Payloads ist ein No-op, ein abweichender Payload ein auditierter Konflikt ohne Überschreiben. Der PDF-Download der manuellen Rechnung bleibt ein Download; der Upload kommt zusätzlich hinzu, und bereits vorbereitete Rechnungen bleiben unangetastet — kein Backfill, keine Löschung.
+
+**Signierte Monats- und Berichtigungs-PDFs** mit `%EURDOC:`-Marker gehen in den Signaturpfad (`storeSigned`) und werden ausdrücklich **nicht** als Rechnung gebucht.
+
+**Alle anderen Dateien** öffnen einen Vorschau-Dialog mit Zielaktionsauswahl — mindestens „Ausgabe erfassen" und „Einnahme erfassen", je nach Fall auch „Signatur hochladen" oder „Beleg zuordnen" —, der den passenden **bestehenden** Dialog mit den verfügbaren Werten vorbelegt. Es wird nichts gebucht, bevor der Nutzer im Ziel-Dialog bestätigt; OCR-Werte sind nur Vorschläge und nie Buchungsquelle, und Abbrechen hat keine Seiteneffekte.
+
+Querschnitt: Beträge ausschließlich ganze Cent in State, API, Datenbank und JWT; deutsche Euro-Texte erst an der Anzeigegrenze; deutsche Fehlermeldungen mit konkreter Ursache (Signatur fehlt oder verändert, fremder Beleg, doppelte Nummer). Am 2026-12-02 ersetzt diese Entscheidung den bisherigen Ausschluss in [`features/ea/08-invoice-takeover.md`](08-invoice-takeover.md) („dort entsteht nur ein PDF-Download und gerade keine Buchung"). Issue [#290](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/290), [#291](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/291), [#294](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/294), [#296](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/296).

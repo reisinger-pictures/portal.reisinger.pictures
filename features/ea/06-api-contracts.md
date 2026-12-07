@@ -9,7 +9,7 @@ Technikdetails.
 **Abgrenzung zur gepinnten OpenAPI:** Das Handoff-Artefakt
 `prototype/docs/openapi.yaml` beschreibt eine Server-to-Server-Integrations-API,
 die das Portal nicht implementiert und nicht produktiv nutzt. Es ist
-Übergabeinformation, nicht der Portal-Vertrag ([D-71](../owner-decisions.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract)).
+Übergabeinformation, nicht der Portal-Vertrag ([D-71](06-api-contracts.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract)).
 Token-Scopes, `Idempotency-Key`, `409`, `429`/`Retry-After`, Ratenlimit und
 `POST /integrations/invoices` sind daher keine Portal-Anforderungen. Der
 Betriebsanteil wird an der Portal-Grenze zwischen Katalog (0.0–1.0) und API
@@ -119,7 +119,7 @@ Jede Zeile meldet fehlgeschlagene Prüfungen als deutsche `warnings`. Der
 `RECEIPT`-Check gilt für **beide Richtungen**: eine Einnahme ohne `receipt_no`
 — etwa Altdaten — erscheint damit in den Monats-Warnungen und blockiert den
 Abschluss nach
-[D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
+[D-118](06-api-contracts.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
 mit 422 und deutschem `{message, error}`.
 
 Portal #58 ergänzt zwei Hinweise zur realen SV-Buchung
@@ -155,7 +155,7 @@ SV-Berechnung (EUE-109/115, D-79 bleiben unberührt). `GET /ea/month` enthält
 `checks`-Array (`JournalRules::check`-Form mit ⚠/💡); Q1, Q3 und Q4 haben
 keinen belegten Zahlungstermin und liefern deshalb keinen Check. Der Check ist
 kein Sonderfall: seit
-[D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
+[D-118](06-api-contracts.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)
 blockiert **jeder** Check mit `ok === false` den Monatsabschluss, auch
 `SV-9225`; die frühere Aussage „Der Monatsabschluss bleibt uneingeschränkt
 möglich" ist damit überholt.
@@ -185,10 +185,10 @@ Der Abschluss hat serverseitige Vorbedingungen: **ohne die signierte Fassung des
 Monats** antwortet der Endpunkt mit **422** und einem deutschen Feldfehler; vor
 dem Upload des signierten PDFs ist `closed` nicht beanspruchbar. Ebenso
 blockiert ein fehlgeschlagener Check (`ok === false`) den Abschluss
-([D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)).
+([D-118](06-api-contracts.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)).
 Die idempotente 200 gilt nur, wenn die signierte Fassung vorliegt und kein Check
 fehlschlägt; erst dann ist der Abschluss ein echter Schreibschutz
-([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
+([D-124](06-api-contracts.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
 Die Antworten im Einzelnen: fehlt die signierte Fassung, antwortet der Endpunkt
 mit `{message, error, blocked: "signed_pdf", year, month}`; schlägt ein Check
 fehl, mit `{message, error, blocked: "checks", failed_checks: [{code, ok,
@@ -217,7 +217,7 @@ ist nur für eine übernommene Rechnung wahr (`direction: "income"` und
 Buchungen in einem eigenen Dialog (#93). `category` wird nach D-107 aus
 `kind_type` abgeleitet und gespeichert; ein abweichender Wert wird mit 422
 abgewiesen. Nach
-[D-119](../owner-decisions.md#d-119-kategorie-ist-pflicht-katalogauswahl-kind_type-bleibt-bindend)
+[D-119](06-api-contracts.md#d-119-kategorie-ist-pflicht-katalogauswahl-kind_type-bleibt-bindend)
 ist `category` **Pflicht** und eine Katalogauswahl, kein Freitext; `kind_type`
 bleibt die bindende Art. `description` ist seit D-104 Pflicht — fehlende Werte
 erzeugen einen 422-Feldfehler, nicht nur einen Hinweis. `#80`: `day`
@@ -400,13 +400,13 @@ Endpunkts. Siehe
 
 - `GET/POST /ea/documents` — Upload als `multipart/form-data` mit `file`,
   `year`, `month`, `receipt_no`. **Beide Zuordnungsfelder sind Pflicht**
-  ([D-106](../owner-decisions.md#d-106-kein-beleg-upload-ohne-monat-und-belegnummer));
+  ([D-106](06-api-contracts.md#d-106-kein-beleg-upload-ohne-monat-und-belegnummer));
   fehlt eines, antwortet die API mit 422 und deutschem `{message, error}`. Die
   UI prüft interaktiv vor dem Absenden. Es gibt keinen zuordnungsfreien
   „Inbox"-Beleg. Antwort `{document: {...}}` ohne Storage-Pfad. Jeder Upload
   legt ein eigenes Dokument an: der SHA-256 wird gespeichert, aber nicht
   ausgewertet, es gibt keinen 409 und keine Wiederverwendung
-  ([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads));
+  ([D-123](04-data-model.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads));
   der Speicherpfad trägt die Dokument-ID. Die Datei liegt
   im privaten Disk. Seit #183 trägt jedes Dokument
   `ocr`: die gespeicherte Analyse (siehe unten) oder `null`, solange keine lief.
@@ -427,7 +427,7 @@ Endpunkts. Siehe
   nicht.
 - `POST /ea/documents/ocr` — Beleg anlegen **und** im selben Request prüfen
   (#183). Dieselben Pflichtfelder wie `POST /ea/documents`; einen SHA-Abgleich
-  gibt es nicht ([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)),
+  gibt es nicht ([D-123](04-data-model.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)),
   jeder Upload legt ein eigenes Dokument mit eigenem Speicherpfad an.
   Zusätzlich optional `expected_amount_cents` (Cent), `expected_date`
   (`Y-m-d`) und `draft_kind` als reine **Vergleichsgrößen**. Antwort `201`
@@ -504,7 +504,7 @@ Endpunkts. Siehe
   `trip.receipt_no` der `POST`-Antwort zurückgegeben und von Buchung und
   interner Ausgabe übernommen; ein explizit übermittelter Wert bleibt unverändert
   (Doppelbeleg weiterhin 422). `POST` berechnet serverseitig in ganzen Cent und legt
-  nach [D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen)
+  nach [D-126](05-ui.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen)
   in derselben Transaktion die Ausgabenbuchung(en) mit KZ `9160` und den/die
   verschlüsselten Beleg(e) der internen Ausgaben an: ohne eigenen Beleg eine Zeile für die
   ganze Reise, mit `night_receipt_no` eine eigene Zeile und eine eigene interne Ausgabe
@@ -576,14 +576,14 @@ Endpunkts. Siehe
   description?}`, `minutes > 0`; `year` und `month` leitet der Server aus `date`
   ab. `GET` filtert weiterhin über `?year=&month=`, Antwort `{hours: [...],
   total_minutes: n}`.
-  [D-116](../owner-decisions.md#d-116-stunden-tragen-datum-und-uhrzeit) löst den
+  [D-116](04-data-model.md#d-116-stunden-tragen-datum-und-uhrzeit) löst den
   Tag durch **Datum und Uhrzeit** ab; Monat und Sortierung werden aus dem
   Zeitstempel abgeleitet, die Antwort behält `total_minutes`. Altdaten mit Tag
   *N* werden per Migration auf den *N.* des Monats abgebildet.
 - `GET/POST /ea/warehouse` — `{year, month, day?, description, amount_cents,
   receipt_no?, expense_kind}`, Antwort `{entries: [...], total_cents: n}`.
   `expense_kind` ist nach
-  [D-121](../owner-decisions.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
+  [D-121](06-api-contracts.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
   für **jede** Zeile Pflicht (422 mit deutschem Feldfehler).
 - `GET/POST /ea/applications` — `{year, type, subject, note?}`, Antwort
   `{applications: [...]}`. Status `open|done`.
@@ -602,7 +602,7 @@ Endpunkts. Siehe
   Beleg: AfA-Buchungen (`kind_type = "AfA"`, Belegnummer `AV-<id>-<Jahr>`) und
   Gruppenentnahmen (`GR-<group id>`) stehen deshalb nicht in der Lückenliste.
   Ein bereits vollständiger Monat bleibt idempotent signierbar.
-- `POST /ea/signatures/sign-all` — Sammelaktion ([D-102](../owner-decisions.md#d-102-alle-offenen-monate-bis-zum-aktuellen-monat-signieren)):
+- `POST /ea/signatures/sign-all` — Sammelaktion ([D-102](06-api-contracts.md#d-102-alle-offenen-monate-bis-zum-aktuellen-monat-signieren)):
   `{year?, provider, status?, note?, ea_document_id?}`. Default-Jahr ist
   `currentOrLast()`; der Monatsbereich reicht von 1 bis `min(12, aktueller
   Monat)`, bei einem vergangenen Jahr bis 12. Für jeden Monat ohne vorhandene
@@ -675,20 +675,20 @@ Endpunkts. Siehe
 - `POST /ea/month/close` ist idempotent und auditiert einen Abschluss nur einmal;
   bei unvollständiger Beleglage liefert er **vor** dem Statuswechsel 422 mit
   `{message, error, missing_receipts, count}`
-  ([D-105](../owner-decisions.md#d-105-monatsabschluss-mit-unvollständiger-beleglage-blockieren)).
+  ([D-105](06-api-contracts.md#d-105-monatsabschluss-mit-unvollständiger-beleglage-blockieren)).
   Zusätzlich blockiert **jeder** fehlgeschlagene Check (`ok === false`) den
   Abschluss
-  ([D-118](../owner-decisions.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)),
+  ([D-118](06-api-contracts.md#d-118-fehlgeschlagene-checks-blockieren-den-monatsabschluss)),
   und ohne die signierte Fassung des Monats antwortet der Endpunkt mit 422;
   der echte Schreibschutz tritt erst mit dieser Vorbedingung ein
-  ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
+  ([D-124](06-api-contracts.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf)).
   Die Felder der 422-Antworten stehen in der Beschreibung der Monatsansicht
   (`blocked: "signed_pdf"` bzw. `blocked: "checks"`, `failed_checks`,
   `signature.signed_pdf`, `close: {allowed, blockers}`).
   Ein explizites `POST /ea/month/reopen` gibt es nicht mehr; eine steuerlich
   relevante Änderung macht den Monat automatisch dirty und auditiert
   `month_dirtied` mit Ursache und betroffenen (Jahr, Monat)-Paaren
-  ([D-136](../owner-decisions.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis)).
+  ([D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis)).
   Der Schreib-Guard löst die Monate weiterhin zentral auf, lehnt aber nicht
   mehr ab, sondern markiert nach erfolgreichem Schreibvorgang. `GET /ea/month`
   liefert zusätzlich `report.dirty` und `signature.required`
@@ -756,7 +756,7 @@ Endpunkts. Siehe
   Feldern `{error, action}`; die vorhandenen Bytes und die Prüfsumme bleiben
   unverändert. Eine zweite Signatur entsteht ausschließlich über
   `POST /ea/documents/corrections` mit eigener PDF und eigenem Signaturzustand
-  ([D-124](../owner-decisions.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf), [Issue #280](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/280)).
+  ([D-124](06-api-contracts.md#d-124-echter-monatsabschluss-nach-dem-signierten-pdf), [Issue #280](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/280)).
   Jede Ablehnung trägt zusätzlich ein maschinenlesbares `reason`:
   `already_signed`, `invalid_file`, `marker_missing`, `marker_modified`,
   `marker_foreign`, `content_modified` oder `invalid_signature`; `error` und
@@ -1116,7 +1116,7 @@ berechnet (die Gruppenentnahme sinkt oder verschwindet, wenn die Gruppe leer
 wird). Ein gebuchtes AfA-Jahr, eine gebuchte Jahreszeile oder eine Entnahme in
 einem abgeschlossenen/signierten Monat → 422.
 
-Der zentrale Monats-Guard (`EnsureEaMonthWritable`, [D-97](../owner-decisions.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz))
+Der zentrale Monats-Guard (`EnsureEaMonthWritable`, [D-97](06-api-contracts.md#d-97-monat-abschließen-ist-ein-echter-schreibschutz))
 prüft heute auch die Gruppen-Endpunkte (`POST /ea/asset-groups`,
 Zuordnung/Mitgliedschaft, Gruppenanteil) einschließlich der `GR-`-Entnahme und
 der betroffenen Mitgliedsmonate. Eine Änderung in einem abgeschlossenen oder
@@ -1136,7 +1136,7 @@ AfA-Plan (beim Anlegen und beim Jahreswechsel, `EaNutzungseinlageBelegService`);
 die Jahreszeile trägt `nutzungseinlage_beleg_no` (V089), `theoretical_depreciation_cents`,
 `usage_percent` (`100 - private_use_percent`), `nutzungseinlage_beleg_cents` und
 `nutzungseinlage_beleg_created_at`. Der Beleg bleibt laut
-[D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+[D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
 zusätzlich bestehen; `POST /assets/{id}/book-depreciation` bucht seither auch
 für Nutzungseinlagen genau eine `EaEntry` (`direction = expense`, `kind_type =
 AfA`, `category = AfA`, `e1a_code = 9130`, `month = 12`, `day = 31`,
@@ -1322,3 +1322,87 @@ Die Antwort enthält zwei additive Blöcke (EUE-095/103/126):
 - Zeilenhinweise haben `code`, `ok`, `message` (deutsch, mit ⚠ bei Problemen)
   und `hint` (deutscher Lösungsweg mit 💡).
 - Keine Antwort enthält `.xlsx`/`.ods`-Inhalte oder Rohdumps aus der Quelle.
+
+## Owner Decisions
+
+### D-71: The pinned OpenAPI contract is reference information, not a portal API contract
+
+The OpenAPI document pinned in the clean-room handoff is information delivered with the handoff, never used in portal tests and not to be used productively: the portal's own contract is [`ea/06-api-contracts.md`](06-api-contracts.md), and tenant/permission scopes, `Idempotency-Key`, `409`/`429` idempotency and rate-limit contracts and `POST /integrations/invoices` are not portal requirements and are not claimed as implemented. Issue [#26](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/26).
+
+### D-97: „Monat abschließen" ist ein echter Schreibschutz (teilweise superseded by D-136)
+
+Ein abgeschlossener oder signierter Monat ist serverseitig gegen weitere Buchungen, Belege, Stunden, Wareneingänge, Anlagen und Gruppenänderungen gesperrt, der Abschluss verlangt eine Bestätigung, das Wiederöffnen ist ein eigener auditierter Endpunkt, und die bestehenden Sperrprüfungen laufen über denselben zentralen Guard; nach D-124 tritt der echte Abschluss erst nach dem Upload des signierten PDFs ein. Issue [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94).
+
+Die Schreibsperre und der eigene Wiederöffnungs-Endpunkt sind durch [D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) superseded: steuerlich relevante Änderungen öffnen den Monat automatisch auditiert, und eine signierte Berichtigung schließt ihn wieder. Der zentrale Guard bleibt bestehen, wird aber vom Ablehnen auf das Markieren umgestellt.
+
+### D-100: Wareneingang unterliegt der Belegpflicht
+
+Wareneingänge zählen für die Signatur- und PDF-Vollständigkeit wie Journalbuchungen: ein Wareneingang ohne passenden Beleg im selben Monat blockiert Signatur und Monatsbericht, und die Fehlermeldung nennt die betroffenen Belegnummern; die Ausnahme für Systembuchungen (AfA `AV-…`, Gruppe `GR-…`) bleibt. Issue [#98](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/98).
+
+### D-102: Alle offenen Monate bis zum aktuellen Monat signieren
+
+Eine Sammelaktion erfasst alle noch nicht signierten Monate bis einschließlich des aktuellen Monats, lässt vorhandene Signaturen unberührt und überspringt Monate ohne vollständige Beleglage mit Grund in der Antwort; die externe Signatur bleibt eine bewusste Handlung des Buchhalters, das Portal dokumentiert nur, was bereits signiert wurde. Issue [#114](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/114).
+
+### D-104: Interaktive Validierung statt nachträglicher Warnungen
+
+Fachliche Prüfungen gehören in das Eingabeformular und müssen dort das Speichern unvollständiger Daten verhindern — in der Form (beim Tippen/Verlassen des Feldes und beim Absenden) **und** in der API (422) für alle EA-Eingaben; ein Hinweis in einer Übersicht nach dem Speichern ist kein Ersatz, Altdaten bleiben korrigierbar, unbezahlte vorbereitete Rechnungen (`paid_at === null`) sind die einzige Ausnahme, reine Informationen (SV nur in Q2, GWG im Erwerbsjahr, Entnahme-/Eigenbeleg-Status) bleiben nicht blockierend, und die ausdrücklichen Ausnahmen (der `WEB`-Hinweis zu KZ 9100, EUE-055/056/057, Systembuchungen `AfA`/`GR-…`, die `ok:true`-Info-Checks `CODE`/`RENTAL`/`VAT`, die SV-Erinnerung) gelten fort. Issue [#116](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/116).
+
+### D-105: Monatsabschluss mit unvollständiger Beleglage blockieren
+
+`POST /ea/month/close` weist einen Monat mit fehlenden Belegen mit 422 und `missing_receipts`/`count` zurück, **bevor** der Status auf `closed` wechselt; bereits geschlossene Monate bleiben idempotent abschließbar, und das ist gegenüber dem ODS bewusst strenger — D-118 erweitert die Sperre von fehlenden Belegen auf jeden fehlgeschlagenen Check. Issue [#125](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/125).
+
+[D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) superseded den Wiederöffnungsweg aus D-97: Nach einer Änderung wird der Monat automatisch dirty und die Belegprüfung gilt erneut beim Upload der signierten Berichtigung.
+
+### D-106: Kein Beleg-Upload ohne Monat und Belegnummer
+
+Ein hochgeladener Beleg muss `month` und `receipt_no` tragen — interaktiv vor dem Absenden geprüft, in der API mit 422 —, damit jeder Beleg die Belegnummer einer Buchung im selben Monat erfüllen kann; einen zuordnungsfreien „Inbox"-Beleg gibt es nicht, und OCR läuft erst nach dem Upload. Issue [#130](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/130).
+
+### D-107: Kategorie ist der Name der Einnahmen-/Ausgabenart
+
+Eine **Kategorie** ist der menschenlesbare Name der gewählten Einnahmen- oder Ausgabenart aus dem gepflegten Katalog (Zeile „Bezeichnung → E1A/E1B-Kennzahl → Standard-Betriebsanteil", EUE-007/008/009) und damit **kein Freitext und keine Belegart**: sie darf nie leer sein, wird beim Wählen der Art gesetzt, bleibt als Namens-Snapshot gespeichert, und die Kennzahl wird ausschließlich aus derselben Katalogzeile abgeleitet, niemals aus `category` allein; Systembuchungen (`AfA`, `Entnahme`, `Eigenbeleg`, `Rechnung`, `Rechnungskorrektur`) sind eine geschlossene zweite Namensklasse, alte Freitexte werden nicht still umgeschrieben, sondern mit „aus der Art übernehmen" angeboten, und D-119 korrigiert die Formulierung „ein einziges Pflichtfeld" — das Art-Select `kind_type` bleibt. Issue [#128](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/128).
+
+### D-108: KZ 9100 ohne Wareneingang speicherbar, aber bestätigt (superseded by D-117)
+
+Am 2026-11-29 durch D-117 abgelöst: ohne WEB-Eintrag bleibt die Buchung ein vorbereiteter Entwurf, der den Monatsabschluss blockiert; der bisherige Vertrag ließ sie nach einer einmaligen, expliziten Bestätigung speichern, zeigte danach einen sichtbaren verlinkten offenen Posten und prüfte datengetrieben (`ok: true` bei passender WEB-Belegnummer), mit dem Monatsabschluss nach D-105 als harter Grenze. Issue [#124](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/124).
+
+### D-109: Wareneingangsart nur bei eigener Ausgabe Pflicht (superseded by D-121)
+
+Am 2026-11-29 durch D-121 abgelöst: jede Wareneingangszeile verlangt `expense_kind`; der bisherige Vertrag erlaubte eine Zeile ohne Ausgaben-Art nur, wenn sie ausschließlich die WEB-Dokumentation einer vorhandenen A-Buchung war, verlangte die Art bei eigenem Betrag (`WE…`) oder fehlender A-Buchung (422), ließ die Art Betriebsanteil und Klassifikation bestimmen (WEB ging unabhängig davon immer in 9100, EUE-099) und hielt den schnellen Erfassungsflow über Vorbelegungen. Issue [#131](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/131).
+
+### D-114: Gepinnte Zuordnung der Einlage-Arten
+
+`Sacheinlagen` und `Nutzungseinlagen` sind Ausgaben mit der AfA-Kennzahl **9130** („Anlagegüter" im Kennzahlenkatalog), `Leistungstausch` existiert immer als Einnahme **und** Ausgabe und trägt in beiden Richtungen **9040**, und für alle drei Ausgaben-Arten ist der Betriebsanteil ausdrücklich **60 %** gepinnt; die am selben Tag zuerst festgelegte `9040`-Zuordnung der beiden Einlage-Arten ist überholt (bewegliche private Güter brauchen die AfA-Kennzahl), die Zuordnung gehört in die serverseitige Default-Liste statt in eine UI-Korrektur, eine gespeicherte Brand-Liste bleibt autoritativ (D-111), und bestehende Buchungen behalten ihre gewählte Kategorie und ihren Anteil. Issue [#152](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/152), [EAR API contract](06-api-contracts.md).
+
+### D-117: KZ 9100 ohne Wareneingang bleibt ein blockierender Entwurf
+
+Ohne WEB-Eintrag bleibt eine KZ-9100-Buchung ein **vorbereiteter Entwurf**, der sichtbar ist und den Monatsabschluss blockiert; der WEB-Eintrag mit derselben Belegnummer macht sie implizit wirksam, ohne eine zweite Zeile zu erzeugen, und eine erst im Folgezeitraum eintreffende Lieferung oder Zahlung verschiebt die Buchung in den nächsten Monat statt sie rückzudatieren. Issue [#124](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/124).
+
+### D-118: Fehlgeschlagene Checks blockieren den Monatsabschluss
+
+Der Monatsabschluss ist blockiert, solange ein Journal-Check `ok === false` meldet (422 mit den fehlgeschlagenen Codes, kein Statuswechsel) — die Bestätigungsvariante ist verworfen —, was D-105 von fehlenden Belegen auf alle fehlgeschlagenen Checks erweitert, während `ok:true`-Info-Checks nicht blockieren. Issue [#125](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/125).
+
+### D-119: Kategorie ist Pflicht-Katalogauswahl, `kind_type` bleibt bindend
+
+`category` ist **Pflicht**, aber eine Katalogauswahl und kein Freitext; `kind_type` bleibt die bindende Art und das sichtbare Select, `category` wird daraus vorbelegt, ein fehlender oder abweichender Wert wird mit 422 abgewiesen, und der Hinweistext in `JournalRules` wird korrigiert — das präzisiert D-107. Issue [#128](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/128).
+
+### D-120: Beleg-Upload verlangt Monat und Belegnummer
+
+`month` und `receipt_no` sind bei jedem Upload beide Pflicht (422 bei Fehlen); im gebündelten Upload läuft OCR nach denselben Pflichtfeldern, und zuordnungsfreie Inbox-Uploads gibt es nicht — das bestätigt D-106 unverändert. Issue [#130](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/130).
+
+### D-121: Jede Wareneingangszeile braucht eine Ausgaben-Art
+
+Jede Wareneingangszeile braucht `expense_kind`, unabhängig vom Belegnummern-Präfix (422 mit deutschem Feldfehler), der Betriebsanteil kommt weiterhin aus der Katalogzeile, WEB geht unabhängig von der Art in KZ 9100 (EUE-099), und der schnelle Flow „nur Betrag und Belegnummer" entfällt — das ersetzt D-109. Issue [#131](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/131).
+
+### D-122: Belegnummern-Vorschlag mit den Rechnungskreisen E und A
+
+Der Belegnummern-Vorschlag nutzt die Rechnungskreise **E** (Einnahmen) und **A** (Ausgaben) im Format `E-<YYYY>-<Nummer>` bzw. `A-<YYYY>-<Nummer>` ohne zusätzliches Kreis-Segment, bleibt überschreibbar, ändert keine importierte Nummer und keine Suche still, und gilt ab 2027 als Default, während für **2026** die Ausnahme des Owners gilt und der Vorschlag dort nicht verbindlich ist. Issue [#174](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/174).
+
+### D-124: Echter Monatsabschluss nach dem signierten PDF
+
+Der **echte** Abschluss tritt nach dem Upload des signierten PDFs ein: die Schreibpfade des Monats sind serverseitig gesperrt, das Schließen verlangt eine Bestätigung, und das Wiederöffnen ist ein definierter, auditierter Weg — das präzisiert D-97. Nachweis ist die signierte Monatsbericht-PDF (`Monatsbericht-<Jahr>-<MM>.pdf`) oder der Altname `Berichtigung-monthly-<Jahr>-<MM>.pdf`; die gesonderte Berichtigung (`Berichtigung-<Jahr>-<MM>.pdf`) dokumentiert Änderungen nach der Signatur, wird nicht umgeschrieben/backgefillt und ist selbst kein Abschlussnachweis. Issue [#94](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/94), [#268](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/268).
+
+[D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) präzisiert D-124: Der Wiederöffnungsweg entfällt, und die signierte gesonderte Berichtigung ist für einen zuvor dirty gewordenen Monat der neue Abschlussnachweis; die Klausel „selbst kein Abschlussnachweis" ist insoweit superseded.
+
+### D-127: Wareneingang zählt für die Belegpflicht, weitere Quellen geprüft
+
+Wareneingang zählt für die Belegpflicht — fehlende Belege blockieren Signatur und PDF (D-100 bestätigt) —, und die zusätzlich verlangte systematische Prüfung aller monatsrelevanten Quellen mit Belegnummer ergab keine weitere offene Quelle. Issue [#98](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/98).

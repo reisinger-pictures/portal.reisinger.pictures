@@ -239,3 +239,9 @@ Die vier Restbefunde der ersten Runde sind vollständig und exakt behoben:
 Alle 24 betroffenen Regeln sind damit korrekt, die 19 Präzisierungen und EUE-131 sind belegt, die fünf
 Stichproben zeigen keine Regression. Schema, Registry-Sync, Reproduzierbarkeit, Sprachprüfung und
 Ratchet-Gate sind grün. **Der Katalog ist freigabefähig.**
+
+## Owner Decisions
+
+### D-79: Keep the corrected FSVG minimum of 110,22 € (EUE-131)
+
+Keep the corrected, internally consistent FSVG pension minimum of **110,22 €/month** for 2025/2026 (103,69 € for 2024); the ODS workbook's 101,95 € is a documented formula defect (`Freiberufliche (FSVG)` vs `Freiberufler (FSVG)`) and gets no parity fallback. Evidence: `features/eur/cleanroom/rules.json` (EUE-131) and `features/eur/cleanroom/re-verification.md`.

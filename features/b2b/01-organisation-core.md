@@ -177,3 +177,9 @@ Admin sucht User per Name/E-Mail
 ---
 
 ---
+
+## Owner Decisions
+
+### D-57: Organization default roles are explicit, scoped bulk grants
+
+An organization's default role is `client` (also for `null`), `power_user` or `org_admin`, applies when a user joins through domain auto-join, org-admin creation or an accepted invite, rewrites no existing user, is never granted by `OrgController::syncUsers()`, is changeable only by portal admins, and never takes the values `photographer`, `admin` or `super_admin` because those exceed the organization's scope. See [organization core](01-organisation-core.md#24-per-organization-default-role).

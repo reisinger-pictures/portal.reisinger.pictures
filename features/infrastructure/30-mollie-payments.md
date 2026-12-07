@@ -154,3 +154,13 @@ One manual round trip against the real provider did complete a payment (#55, 202
 - **`mollie:reconcile-payments` converges without acting.** It inspected 12 open attempts, settled none and marked none ambiguous.
 - **Cancel is refused while the provider says it cannot cancel.** An open `creditcard` and an open `paybybank` payment both report `isCancelable=false` at Mollie; the admin cancel transition answers `502` with a named reason and leaves the order at `pending_payment`. The happy path (provider allows the cancel) stays covered by the faked-SDK PHPUnit tests.
 
+
+## Owner Decisions
+
+### D-26: Mollie self-test coverage
+
+`POST /api/management/settings/mollie-check` always returns the five strict checks `key_mode`, `webhook_url`, `methods`, `account` and `readiness`; E2E asserts only the environment-independent contract and provider-dependent statuses are tested in PHPUnit against the faked SDK seam. See [Mollie payments](30-mollie-payments.md).
+
+### D-63: Mollie collects the payment; the portal issues the invoice and offers only non-BNPL methods
+
+Mollie is a payment collector only: the portal writes the `invoice_snapshots` row before the provider call, renders the invoice itself, enqueues the invoice mail only after a verified `paid` and sends no order lines; the BNPL/instalment families are rejected at configuration time, the allowed methods are an explicit portal-side allowlist where only methods demonstrably cheaper than credit card are admitted and a payment that cannot issue order lines is never offered, `MOLLIE_WEBHOOK_URL` must be set, HTTPS and reachable in every environment (otherwise `503`, no attempt, no fallback), and there is one online payment option with no provider selector. See [Mollie payments](30-mollie-payments.md).

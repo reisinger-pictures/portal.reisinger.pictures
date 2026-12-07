@@ -50,7 +50,7 @@ zeigt dann nur den Monat. Ein Monatsbericht entsteht erst beim Abschluss.
 **Rollback.** `down()` ist nach Repository-Policy leer. Der additive Weg
 lässt bestehende Buchungen unverändert; neue Tabellen sind unabhängig.
 
-Nachtrag 2026-11-29 ([D-116](../owner-decisions.md#d-116-stunden-tragen-datum-und-uhrzeit),
+Nachtrag 2026-11-29 ([D-116](04-data-model.md#d-116-stunden-tragen-datum-und-uhrzeit),
 Issue #119): `ea_hours` trägt **Datum und Uhrzeit** statt eines Tags; Monat und
 Sortierung leiten sich aus dem Zeitstempel ab. Die additive Migration und ihr
 Backfill (Tag *N* → *N.* des Monats) sind unten als eigene Schema-Entscheidung
@@ -205,7 +205,7 @@ der Schreibgrenze mit 422 erzwungen, nicht als nachträglicher NOT-NULL-Constrai
 Bei Belegnummern mit Präfix `WE` ist zusätzlich eine definierte Ausgaben-Art
 nötig (EUE-045/047); sie muss einer `type` aus `expenseKinds()` des gepinnten
 Referenzartefakts entsprechen. Seit
-[D-121](../owner-decisions.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
+[D-121](06-api-contracts.md#d-121-jede-wareneingangszeile-braucht-eine-ausgaben-art)
 ist `expense_kind` dagegen für **jede** Zeile Pflicht, nicht nur für `WE…`;
 die vorstehende Aussage gilt nur noch historisch. Der Betriebsanteil wird daraus abgeleitet
 (`share_percent`, sonst 100) und ist kein Client-Eingabefeld — `business_share`
@@ -322,7 +322,7 @@ Betriebsanteil, Begründung und Dokument-ID. Der Beleg erzeugt keine
 umgenummert.
 
 Das **private** Verzeichnis wird wie das Anlagenverzeichnis geführt; zusätzlich
-zur steuerlich absetzbaren AfA-Buchung nach [D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+zur steuerlich absetzbaren AfA-Buchung nach [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
 trägt es einen **Beleg der Nutzungseinlage**: Er dokumentiert die theoretische
 AfA des Jahres nur für den betrieblichen Nutzungsanteil dieses Jahres und bleibt
 unverändert bestehen; die Buchung des Betriebsanteils am 31.12. ist eine eigene
@@ -354,7 +354,7 @@ Eine neue Tabelle `ea_asset_documents` verknüpft `ea_asset_id` und
 Jahresspalte: Belege gehören zum Stamm und werden beim Jahreswechsel nicht
 kopiert. Der gespeicherte `sha256` bleibt als Inhalts-Fingerabdruck erhalten,
 dient aber nicht mehr der Unterdrückung wiederholter Uploads
-([D-123](../owner-decisions.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)).
+([D-123](04-data-model.md#d-123-keine-sha-basierte-unterdrückung-wiederholter-beleg-uploads)).
 Mit dem Wegfall der Unterdrückung muss der **Speicherpfad je Dokument eindeutig**
 sein: `ea/{brand}/{sha256}.{ext}` würde bei gleichen Bytes denselben Pfad
 belegen, und weil die Chiffre an die Dokument-ID gebunden ist, überschriebe der
@@ -864,7 +864,7 @@ nicht gepuffert.
 ### Schema-Entscheidung V091 (Buchungsverknüpfung am Gruppenjahr, D-133)
 
 **Entscheidung.** Eine private Anlagegruppe bucht seit
-[D-133](../owner-decisions.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
+[D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
 genau eine AfA-Ausgabe je Gruppe und Jahr. Die Einzelgüter tragen ihre Buchung
 bereits in `ea_asset_years.ea_entry_id` (V063); für die Gruppe fehlte ein
 Äquivalent. Eine neue Migration ist hier unvermeidbar, weil die fachliche
@@ -968,9 +968,99 @@ brand-scoped; ein fremder Datensatz liefert 404, eine ungültige Eingabe 422.
   (#305: Belegdatei explizit setzen/ersetzen/entfernen; `document_id` muss im
   Body stehen, `null` entfernt die Verknüpfung); der Reisen-Tab erzeugt daraus
   interne Ausgaben und die zugehörigen Buchungen
-  ([D-126](../owner-decisions.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen))
+  ([D-126](05-ui.md#d-126-reisen-tab-erstellt-eigenbelege-und-buchungen))
 - `GET/POST warehouse` (D-83b, Pflichtfelder validiert, `expense_kind` seit
   D-121 für jede Zeile Pflicht, Betriebsanteil aus dem Katalog abgeleitet)
 
 Schreibende Aktionen erzeugen einen Audit-Eintrag ohne Dateiinhalte. Der
 Servierer berechnet Preise, Summen und AfA; der Client rechnet nicht nach.
+
+## Owner Decisions
+
+### D-81: Externally signed PDFs — verify on upload, no public `/verify`
+
+The portal produces the PDF, the user downloads it, signs it with an external provider and uploads it back; there is no public `/verify` endpoint, the upload verifies the signature in addition to the existing SHA-256/JWT content binding, and no QES or trust-chain claim is made while `pdfsig` stays out of the image.
+
+### D-83: Migrations approved for travel persistence and the WEB data model
+
+New migrations are approved for travel-trip persistence and for the WEB data model (`business_share`, `expense_kind`, `supplier`, `WE*` receipt numbers, required fields), while the general [migration policy](../../backend/AGENTS.md) stays in force: documented schema, backfill and rollback decision first, deployed migrations never modified, required seeding per the backend rules.
+
+### D-84: PHP CMS/PAdES parser for signed-PDF upload verification
+
+The upload-time signature check of D-81 uses a **PHP CMS/PKCS#7-PAdES parser** in the deployment image, an owner-approved dependency change like D-82, with `pdfsig` still excluded, no public `/verify`, no QES/trust-chain claim and no change to the existing SHA-256/JWT content binding — a successful check means a verifiable signature over those bytes, not a trusted signer. See [EAR data model](04-data-model.md).
+
+### D-85: Per-year asset directories with a separate private directory
+
+The Anlagenverzeichnis is kept **per Wirtschaftsjahr** — entries duplicated per year and carried forward automatically onto one stable master record whose evidence receipts are never duplicated per year — and there are two separately managed directories: business assets book a tax-deductible depreciation, private assets produce a **Beleg der Nutzungseinlage** that documents the theoretical depreciation, a deliberate deviation from EUE-054 that routes sub-50 % assets to the private directory; the private↔business transition stays open in issue [#55](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/55). [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg) präzisiert die Grenze auf ≤ 50 % und die Planlänge der Nutzungseinlage. [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112) ersetzt die frühere Aussage „never creates a journal expense": der Beleg bleibt zusätzlich bestehen, und der gekappte Betriebsanteil wird am 31.12. als AfA-Ausgabe gebucht. See [V071 decision](04-data-model.md#schema-entscheidung-v071-anlagenverzeichnisse-je-jahr-d-85), all amounts whole cents per [`AGENTS.md`](../../AGENTS.md).
+
+### D-86: One custom Beleg per trip — no ODS-style leg rows
+
+A trip is **one custom Beleg** carrying all its details: the one-row-per-trip model from V070 stays, no legs table and no repeated Belegnummer are added, brand-wide `receipt_no` uniqueness stays in force (EUE-077 as applied to the portal model), and the domain helpers become a product path only if a future decision adds leg rows. See [EAR data model](04-data-model.md), amounts whole cents per [`AGENTS.md`](../../AGENTS.md).
+
+### D-89: Asset groups are one billing unit, receipts stay on the items
+
+An asset group is its **own master record** with a brand, a name and a whole-percent business share, and it is **one billing unit**: a business group produces exactly one EUE-055 withdrawal (KZ 9040, receipt `GR-<group id>`) over the summed acquisition costs, a private group exactly one Eigenbeleg per year over the summed linear depreciation capped at those costs, member assets produce no individual booking while grouped, the group share overrides the member shares (which stay informational), receipts stay attached to the individual assets (D-85), and grouping a booked year fails closed while detaching restores individual bookings. [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg) präzisiert die private Gruppenformel (Summe der Mitgliederbeiträge × Gruppenanteil, Ende bei kumulierten Eigenbelegen gleich der Mitgliederkosten). Issue [#57](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/57).
+
+### D-90: A document position is an allocation; split and merge are two directions of the same link
+
+A **position** is an enriched pivot row on the existing `ea_asset_documents` link (`label`, whole-cent `amount_cents`, `ordinal`, NULLs and no backfill for existing links, no new position master table, no group document store), so **split** allocates one `EaDocument` to N independently billed `EaAsset` items — refusing over-allocation when a `total_cents` exists (422) and reporting a partial allocation as remainder — and **merge** assigns N documents' assets to one existing group that stays one billing unit (D-89); split and merge are therefore mutually exclusive per item, not a double booking. Issue [#59](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/59), schema in [EAR data model](04-data-model.md) (V074).
+
+### D-93: GWG only in the acquisition year; private assets always linear
+
+Immediate expensing is a **depreciation-method** rule with two boundaries: the GWG hint applies only in the asset's acquisition year (no badge and no hint in later years), and a private asset (`scope === 'nutzungseinlage'` or the `is_nutzungseinlage` flag, for a group member decided by the effective group share) is always depreciated linearly over its useful life — never GWG, never degressive — with a later group-share change linearising the open plan while booked years stay untouched and no new private↔business transition workflow introduced. Issue [#55](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/55).
+
+### D-96: SHA-Treffer mit abweichenden Metadaten ist ein Konflikt (superseded by D-123)
+
+Am 2026-11-29 durch D-123 abgelöst: der SHA-Wert unterdrückt keinen Upload mehr und erzeugt keinen Konflikt; der bisherige Vertrag antwortete auf identische Bytes mit abweichendem Monat oder abweichender Belegnummer mit **409** und nannte die vorhandene Dokument-ID samt Monat/Belegnummer, war nie eine stille Umwidmung und blieb bei identischen Metadaten idempotent. Issue [#92](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/92).
+
+### D-113: Wirtschaftsgutarten und Vorgabe-Nutzungsdauer je Kategorie
+
+Die Einlage wird nach der Art des Wirtschaftsguts unterschieden — bewegliche Güter mit dem Teilwert im Einlagezeitpunkt und KZ 9130 über die Restnutzungsdauer (Sofortabschreibung unter 1.000 € netto), Gebäude mit historischen Anschaffungs-/Herstellungskosten oder niedrigerem Teilwert und 2,5 % bzw. 1,5 % über KZ 9130, Grund und Boden ohne laufende AfA und ohne Kennzahl bei der Einlage (D-128) —, und jede Ausgabenkategorie mit einer AfA-Kennzahl (9130, 9134, 9135, 9500; E1B-Präfix wird entfernt) trägt **eine** Vorgabe-Nutzungsdauer in ganzen Jahren (2–99), die das Anlagegut im betrieblichen wie im privaten Verzeichnis vorbelegt und je Gut überschreibbar bleibt; Kategorien ohne AfA-Kennzahl und Einnahmenkategorien lehnen einen Wert ab, alte Katalogzeilen lesen sich als `null`, und der Default-Betriebsanteil bleibt ein eigenes Feld je Zeile (D-110). Issue [#151](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/151).
+
+### D-116: Stunden tragen Datum und Uhrzeit
+
+Stunden erfassen **Datum und Uhrzeit** statt eines Tags 1–31; Monat und Sortierung folgen dem Zeitstempel, und Altdaten mit Tag *N* werden per Migration auf den *N.* des Monats abgebildet. Issue [#119](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/119).
+
+### D-123: Keine SHA-basierte Unterdrückung wiederholter Beleg-Uploads
+
+Die SHA-basierte Unterdrückung entfällt ganz: dasselbe PDF darf mehrfach importiert werden (eine Rechnung, mehrere Buchungszeilen, gleiche Bytes, gleicher Tag, gegebenenfalls gleicher Betrag) — kein 409, keine stille Umwidmung, kein n:m-Modell; das ersetzt D-96. Issue [#92](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/92).
+
+### D-128: Grund und Boden ist ein Sonderfall ohne AfA
+
+Grund und Boden ist ein **Sonderfall im Modell** — ohne AfA-Kennzahl, ohne Nutzungsdauer und ohne AfA-Plan, angesetzt zu Anschaffungskosten bzw. niedrigerem Teilwert, steuerlich relevant erst bei einer späteren Veräußerung; Gebäude werden mit 2,5 % bzw. 1,5 % abgeschrieben, bewegliche Güter wie bisher, und D-113 sowie die AfA-, Eigenbeleg- und Monatsabschlussregeln bleiben unangetastet. Issue [#151](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/151).
+
+### D-129: Deutsche, kanonische Bezeichner der Nutzungseinlage
+
+Die internen Bezeichner des privaten Anlagenverzeichnisses sind deutsch und kanonisch: `is_nutzungseinlage` als DB-/API-/TS-Feld, `scope = 'nutzungseinlage'` als Scope-Wert und die Tab-ID `nutzungseinlagen` mit der URL `?bereich=nutzungseinlagen`. Eine UI-Kompatibilität für die alte Schreibweise ist ausdrücklich nicht erforderlich — `?bereich=private-anlagen` ist kein gültiger Link mehr, und die frühere Kennzeichnung als stabile URL ist überholt. V084 führt die Umbenennung sauber in der Datenbank durch (`ea_assets.is_private_investment` → `is_nutzungseinlage`, Scope-Werte `private` → `nutzungseinlage` in `ea_assets` und `ea_asset_years`), ohne erfundene Zeilen, ohne Geldänderung und mit `down()` als Umkehrung; eine Kompatibilitätsschicht in UI oder API entsteht nicht. [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg) ändert die Einordnungsgrenze auf ≤ 50 %, nicht die Bezeichner. Schema-/Backfill-/Rollback-Detail: [`features/ea/04-data-model.md`](04-data-model.md#schema-entscheidung-v084-kanonische-bezeichner-der-nutzungseinlage-d-129).
+
+### D-131: 50 Prozent in beiden Verzeichnissen und Verzeichniswechsel mit Beleg
+
+Bei einem effektiven Betriebsanteil von **genau 50 %** darf ein Anlagegut beim Anlegen in beiden Verzeichnissen eingetragen werden; unter 50 % nur in den Nutzungseinlagen, über 50 % nur im Anlagenverzeichnis. Der Client übermittelt `scope` ausschließlich bei genau 50 %; bei jedem anderen Anteil leitet der Server ihn aus dem Anteil ab (0–50 % → `nutzungseinlage`, 50–100 % → `business`, 5-%-Schritte). Innerhalb eines Verzeichnisses bleibt der Anteil auf dessen Band beschränkt; eine Anteilsänderung, die das Verzeichnis wechseln würde, weist der normale Bearbeitungspfad mit einer deutschen 422 ab.
+
+Der Wechsel eines bestehenden Guts zwischen den Verzeichnissen läuft nur über einen eigenen, bewusst aufwendigen Pfad `POST /ea/assets/{id}/switch-directory`: die Begründung ist ein Pflichtfeld (mindestens 10 Zeichen) und der Pfad erzeugt einen **Verzeichniswechsel-Beleg** als Dokument am Stamm des Guts — eigener Nummernkreis `WECHSEL-<Jahr>-<NNN>`, PDF mit Gut, altem und neuem Verzeichnis, Anteil und Begründung, Audit-Eintrag. Der Beleg dokumentiert nur; er bucht selbst nichts. Die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis (betrieblich: AfA und EUE-055-Entnahme; privat: Beleg der Nutzungseinlage als Dokumentation der fiktiven AfA **und** die AfA-Ausgabe des gekappten Betriebsanteils am 31.12. nach [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)). Gebuchte Jahre, vorhandene Belege und vergebene Nummern bleiben byte-identisch; offene Jahre werden für das Zielverzeichnis neu geplant. Gruppenmitglieder folgen dem Gruppenanteil; eine Gruppe mit gebuchtem Jahr bleibt gesperrt. Die freie Wahl bei 50 % gilt für einzelne Anlagegüter; eine Anlagegruppe hat keinen eigenen Scope und bleibt bei 50 % eine Nutzungseinlage (D-89). Degressiv ist bei genau 50 % weiterhin unzulässig (D-93/D-130), und die Planlänge der Nutzungseinlage nach D-130 bleibt unverändert. Die alte Aussage in D-85/D-130, 50 % gehöre zwingend in die Nutzungseinlagen, ist damit insoweit überholt.
+
+„Eigenbeleg" war nur ein Sammelbegriff für interne Belege. Die drei Arten erhalten eindeutige deutsche Namen, auch in Datenbank, API und TypeScript: der Beleg der Nutzungseinlage heißt `nutzungseinlage_beleg_*` (vormals `eigenbeleg_*` an `ea_asset_years` und `ea_asset_group_years`, UI „Beleg der Nutzungseinlage"), die monatliche Eigenausgabe heißt `interne_ausgabe` (vormals „Monats-Eigenbeleg", UI „Interne Ausgabe"), und der neue Beleg heißt `verzeichniswechsel_beleg` (UI „Verzeichniswechsel-Beleg"). Vergebene Nummern (`EB-<Jahr>-<NNN>` sowie die historischen Formen `EB-<assetId>-<Jahr>`, `EB-<Jahr>-<Monat>-<ID>` und `EBG-<groupId>-<Jahr>`) bleiben byte-identisch und werden nicht umgenummert; der alte Nummernkreis `eb` bleibt als Bestandszeile erhalten. Neue Belege erhalten eigene Kreise und Präfixe: `ne` / `NE-<Jahr>-<NNN>` für den Beleg der Nutzungseinlage, `ia` / `IA-<Jahr>-<NNN>` für die interne Ausgabe, `wechsel` / `WECHSEL-<Jahr>-<NNN>` für den Verzeichniswechsel-Beleg. Endpunkte, Klassen, Felder, Audit-Aktionen (`nutzungseinlage_beleg_created`, `interne_ausgabe_created`, `verzeichniswechsel_beleg_created`) und Typen folgen den neuen Namen — ohne Backfill historischer Audit-Zeilen, ohne Änderung abgelegter PDF-Namen/-Pfade oder gepinnter EUE-Texte und ohne Kompatibilitätsschicht. Issue [#289](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/289). Präzisiert [D-85](04-data-model.md#d-85-per-year-asset-directories-with-a-separate-private-directory), [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg) und die Bezeichner aus [D-129](04-data-model.md#d-129-deutsche-kanonische-bezeichner-der-nutzungseinlage).
+
+### D-133: Nutzungseinlage bucht den Betriebsanteil am 31.12.
+
+Für eine Nutzungseinlage entsteht am Jahresende zusätzlich zum **Beleg der Nutzungseinlage** eine echte AfA-Ausgabe-Buchung: `direction = expense`, `kind_type = AfA`, `category = AfA`, `e1a_code = 9130`, `month = 12`, `day = 31`, `business_share = 100` und `amount_cents = business_amount_cents = nutzungseinlage_beleg_cents` (der gekappte Betriebsanteil nach [D-130](03-engine.md#d-130-nutzungseinlagen-laufen-bis-zum-kumulierten-eigenbeleg), nicht `business_use_cents`); `receipt_no` ist die Nummer des Belegs der Nutzungseinlage (`NE-…`, Bestandsnummern bleiben byte-identisch). Der Beleg selbst bleibt unverändert bestehen und dokumentiert weiter die fiktive AfA; kein Bestandsbeleg wird umgeschrieben oder gelöscht. Bei **0 %** Betriebsanteil entsteht keine Buchung und kein 0-€-Eintrag — die API antwortet mit der deutschen 422 „Für dieses Jahr ist keine betriebliche Abschreibung vorhanden." und der Beleg bleibt.
+
+Die Buchung ist idempotent über die Verknüpfung in der Jahreszeile (`ea_asset_years.ea_entry_id` bzw. für private Gruppen `ea_asset_group_years.ea_entry_id` aus V091) und entsteht **automatisch am 31.12.** des Jahres über das tägliche Kommando `ea:book-nutzungseinlagen` (abgelaufenes Jahr, am 31.12. zusätzlich das laufende); `POST /ea/assets/{id}/book-depreciation` bleibt als Nachhol-/Altjahresweg erhalten. Ein Gruppenmitglied bucht **eine Buchung je Gruppe und Jahr** über dieselbe Aktion; ein fehlendes Gruppenjahr wird mit 422 abgewiesen. Ein gebuchtes Gruppenjahr sperrt Gruppenänderungen über `hasBookedYear()`. Ein gesperrter Dezember (abgeschlossen oder signiert) wird vom Kommando übersprungen.
+
+Diese Entscheidung ersetzt die Aussagen „never creates a journal expense" in [D-85](04-data-model.md#d-85-per-year-asset-directories-with-a-separate-private-directory) und „privat: fiktive AfA als Beleg der Nutzungseinlage ohne Ausgabe" in [D-131](04-data-model.md#d-131-50-prozent-in-beiden-verzeichnissen-und-verzeichniswechsel-mit-beleg); der gepinnte ODS-Wortlaut von EUE-054 in `features/eur/cleanroom/rules.json` bleibt unverändert, weil er die Quelle beschreibt. Schema-/Backfill-/Rollback-Entscheidung zu V091: [Datenmodell](04-data-model.md#schema-entscheidung-v091-buchungsverknüpfung-am-gruppenjahr-d-133). Issue [#302](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/302).
+
+### D-135: Signierte Monats-PDF schließt den Monat
+
+Eine gespeicherte signierte Monatsbericht-PDF bedeutet fachlich: **der Monat ist abgeschlossen**. Der erfolgreiche Upload setzt deshalb atomar `ea_monthly_reports.status=closed` und `closed_at` und schreibt den `month_closed`-Audit; bereits geschlossene Monate behalten ihren Abschlusszeitpunkt. Die Regeln aus D-124 bleiben (Nachweis ist weiterhin die signierte Monatsbericht-PDF bzw. der Altname, die gesonderte Berichtigung ist kein Nachweis, Wiederöffnen bleibt ein auditierter Sonderweg), aber der getrennte bestätigungspflichtige Schließ-Schritt entfällt für den Upload-Pfad: **diese Klausel von D-124 ist hiermit superseded**. Ein Upload wird abgelehnt, solange die Beleglage unvollständig ist oder Prüfungen offen sind; damit kann eine signierte Fassung nicht mit einem offenen Monat auseinanderlaufen. Bestehende Monate mit einer qualifizierten signierten PDF werden einmalig per V093 nachgezogen (kein Backfill anderer Zeilen, `down()` leer). Die Monatsübersicht bietet vor dem Upload nur „Monat signieren" und danach den Download der signierten Fassung; der Export-Vertrag (`scope=signed` nur mit lesbaren gespeicherten Bytes, keine 200 aus dem Abschlussstatus) bleibt unverändert. Issue [#320](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/320).
+
+[D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis) superseded die Klausel „Wiederöffnen bleibt ein auditierter Sonderweg": es gibt keinen Wiederöffnungs-Endpunkt mehr; eine nachträgliche Änderung macht den Monat automatisch dirty, und die signierte Berichtigung schließt ihn erneut.
+
+### D-136: Automatisch dirty nach Signatur, Berichtigung wird neuer Nachweis
+
+Nachdem ein Monat durch eine signierte Monatsbericht-PDF abgeschlossen ist, macht **jede steuerlich relevante EA-Änderung** den Monat automatisch „dirty": `ea_monthly_reports.status` wird wieder `open`, `closed_at` wird gelöscht und ein auditierter `month_dirtied`-Eintrag hält Ursache, betroffene (Jahr, Monat)-Paare und den auslösenden Datensatz fest. Die harte 422-Schreibsperre aus D-97/D-124 entfällt für diese Pfade; ein explizites Wiederöffnen gibt es nicht mehr (`POST /ea/month/reopen` und der UI-Knopf entfallen). Ein fehlgeschlagener Schreibversuch markiert nicht dirty, und der zentrale Guard bleibt als Ort der Monatsauflösung erhalten, wird aber vom Ablehnen auf das Markieren umgestellt.
+
+Steuerlich relevant sind insbesondere Buchungen und Belege aller Monate sowie Anlagen- und Gruppenänderungen mit Buchungswirkung. Die Monatszuordnung folgt der Buchungswirkung, nicht dem Datum der Änderung: bei einer Nutzungseinlage ist der **Dezember** jedes betroffenen Jahres maßgeblich (D-133, Buchung am 31.12.), bei einem Betriebsgut im AV der **Januar** der Folgejahre für die Buchungen auf Vorjahre; Anteile können auch unterjährig wechseln und werden dem jeweiligen Buchungsmonat zugeordnet. Eine Änderung, die mehrere Monate betrifft, markiert jeden dieser Monate dirty.
+
+Die zuvor signierte Monats-PDF bleibt als historischer Nachweis gespeichert und herunterladbar, schließt den dirty gewordenen Monat aber nicht mehr. Die Oberfläche zeigt den Zustand „Änderungen nach Signatur" und bietet statt des ersten Signierlaufs eine **Berichtigung** an. Das Berichtigungs-PDF listet **alle** steuerlich relevanten Audit-Änderungen seit dem letzten wirksamen Nachweis – auch eine reine Anteilsänderung einer Privatanlage mit Dezember-Wirkung und eine Anteilsänderung im AV mit Januar-Wirkung – mit Zeitpunkt, Aktion, Belegnummer, Richtung, Betrag, Betriebsanteil und Beschreibung, sodass der Inhalt inhaltlich prüfbar ist.
+
+Der Upload der signierten Berichtigung schließt den Monat atomar wieder und setzt eine neue Nachweis-Grenze; jede spätere Änderung macht ihn erneut dirty und verlangt eine neue Berichtigung. Damit ersetzt die signierte Berichtigung für einen dirty gewesenen Monat die Klausel aus D-124, dass die gesonderte Berichtigung kein Abschlussnachweis sei; der getrennte bestätigungspflichtige Schließ-Schritt entfällt entsprechend D-135 auch hier. Der Export-Vertrag (`scope=signed` nur aus lesbaren gespeicherten Bytes) bleibt unverändert. Issue [#321](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/321).

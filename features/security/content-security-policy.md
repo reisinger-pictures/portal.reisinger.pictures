@@ -121,3 +121,11 @@ The E2E servers are the backend and Vite only, with no Caddy in front, so a brow
    ```
 
    Expected: exactly one line, `x-frame-options: SAMEORIGIN`.
+
+## Owner Decisions
+
+### D-55: The CSP allows the Cloudflare challenge origin; Turnstile stays switched off
+
+The CSP allows `https://challenges.cloudflare.com` in `script-src`, `frame-src` and `connect-src` as the pure technical precondition of the card-testing rollout, while Turnstile itself stays **off** (no `TURNSTILE_SITE_KEY`, no `TURNSTILE_SECRET`), so the challenge branch does not run and the attempt limits, account age and provider-side rules keep enforcing the contract. See [content security policy](content-security-policy.md) and [card-testing protection](card-testing-protection.md) §12.
+
+## CI and pricing/API access

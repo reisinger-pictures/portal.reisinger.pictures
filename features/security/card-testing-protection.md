@@ -816,3 +816,13 @@ rollout.
 The feature is complete only when the migration, scoped server enforcement,
 reconciliation, webhook identity checks, optional Turnstile behavior, privacy
 updates, operational checklist, and all required tests are verified.
+
+## Owner Decisions
+
+### D-16: Payment-related personal data documentation
+
+Document the technical handling of the payment- and fraud-defense identifiers — the provider payment ID, the payment-attempt reference, the checkout fingerprint, IP addresses and hashes, the payment status and Turnstile data — while legal purpose, lawful basis, retention and deletion/anonymization stay an explicit DPO/legal-owner decision; with D-63 the same documentation duty covers Mollie's payment and attempt identifiers.
+
+### D-50: The proxy trust boundary stays at the direct peer
+
+The backend keeps trusting the **direct peer** (`trustProxies(at: 'REMOTE_ADDR')` in `backend/bootstrap/app.php`) and reads the forwarded chain from the right, and the residual — any container on `webnet`/`portal_internal` can forge one client address, which reaches no authentication and no data — stays accepted because the alternatives change the `proxy-stack` topology or break on every Caddy recreate. See [card-testing protection](card-testing-protection.md).

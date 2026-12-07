@@ -212,6 +212,10 @@ pnpm test:e2e                               # full pre-deployment run
 pnpm test:e2e:failed                        # reproduce the last failed tests
 ```
 
+Without `VITE_API_PROXY` the Vite proxy targets `https://portal.test` and
+needs Valet/Herd. Under CI the `webServer` block is not used: the workflow
+starts its own backend on 8000 and its own Vite on 4321.
+
 The default local integration path is the isolated backend started by
 `scripts/e2e-up.sh`, backed by the PostgreSQL 16 test service in
 `docker-compose.test.yml` (`portal_db_test`, host port `5433`) and the test
@@ -337,3 +341,13 @@ exception to the generic doubling policy are recorded above; the former
 25-minute budget. Keep the selection in this document and in
 `features/infrastructure/28-ci-test-image.md` in sync with `ci.yml` after a
 measured change.
+
+## Owner Decisions
+
+### D-8: Admin E2E organization
+
+Organize `frontend/tests/e2e/admin/` by domain like the other domain directories, and treat that reorganization as a separately planned task rather than incidental cleanup. See [E2E test strategy](e2e-test-strategy.md).
+
+### D-10: Main-scoped E2E dialogs
+
+Keep E2E dialog locators scoped to `<main>`; a dialog outside that landmark is fixed in its rendered structure, not by weakening the test scope.

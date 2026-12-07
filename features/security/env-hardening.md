@@ -95,7 +95,7 @@ Servicebetrieb (D-64). Der Backend-/PHPUnit-CI-Job kopiert die Datei als `.env`;
 PostgreSQL. Der E2E-Job passt die Werte separat auf seine PostgreSQL-/Meilisearch-
 /Mailpit-Service-Namen an. Die alten `127.0.0.1:3307`-/MariaDB-Angaben sind
 historisch; enginespezifische DB-Werte in dieser Datei müssen zur aktiven Engine
-passen. Siehe `AGENTS.md` §8 (Security Risk Register).
+passen. Siehe `AGENTS.md` §9 (Security).
 
 ### Code-Fallbacks
 
@@ -156,7 +156,7 @@ Der Endpunkt bündelt fünf reine Diagnosen über die Mollie-Verdrahtung, ohne R
 oder Host öffnen zu müssen. Er beantwortet die Frage, die ein Betreiber
 tatsächlich hat: *kann diese Installation gerade eine Zahlung annehmen, und in
 welchem Modus?* (Owner Decision
-[D-63](../owner-decisions.md#d-63-mollie-collects-the-payment-the-portal-issues-the-invoice-and-offers-only-non-bnpl-methods);
+[D-63](../infrastructure/30-mollie-payments.md#d-63-mollie-collects-the-payment-the-portal-issues-the-invoice-and-offers-only-non-bnpl-methods);
 Konfigurationsvertrag: [Mollie payments](../infrastructure/30-mollie-payments.md)).
 Er ersetzt den Stripe-Selbsttest aus
 [#59](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/59):
@@ -433,3 +433,17 @@ git ls-files | grep -E '(^|/)\.env'
 #   frontend/.env.local.example
 # backend/.env.encrypted ist bewusst NICHT enthalten (siehe „Ungetrackte Dateien").
 ```
+
+## Owner Decisions
+
+### D-4: Production secret handling
+
+The production `.env` stays gitignored, unencrypted and unrotated and no secret manager is required, while secret values are never committed or exposed. See [environment and secret hardening](env-hardening.md).
+
+### D-24: Frontend Stripe publishable key
+
+**Retired 2026-11-16 (#58):** no Stripe key reaches the frontend, so there is no publishable key, no live-key build gate and no `STRIPE_TEST_BUILD` switch; the surviving rule — a declared production build must not carry a test value — applies to the `VITE_*` values that still ship. See [environment and secret hardening](env-hardening.md).
+
+### D-25: Live Stripe secret rotation
+
+**Retired 2026-11-17:** with no Stripe account and no Stripe credential (D-63) there is nothing to rotate; the rule that produced the decision — a provider secret is never exposed or committed, and an unneeded secret is removed rather than kept "in case" — stays in force. See [environment and secret hardening](env-hardening.md).

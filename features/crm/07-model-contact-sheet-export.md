@@ -558,3 +558,17 @@ stillschweigend weggelassen.
 - `MAX_PHOTOS = 12` für beide Varianten (Speicher-Limit; interne „alle Fotos"-Zusage endet hier).
 - `whereNotNull('invited_by')` in `notifyInviter()` wirkungslos (Spalte NOT NULL) — defensiv, kein Funktionsproblem.
 - `Mail::queue()` nach Commit: Queue-/Transport-Fehler bei `sync`-Queue → 500 trotz gespeichertem Profil (konsistent mit bestehendem Deferred-Mail-Flow).
+
+## Owner Decisions
+
+### D-48: The contact sheet ships as a collection, and the customer link carries the external sheet only
+
+The bulk export is a **second document** — one tile per profile on A4, at most 25 profiles, exactly one photo per profile, same per-variant privacy split — where a foreign-brand profile or an unresolvable id fails the whole export with 404 instead of silently narrowing it; the shared link replaces the authenticated download as a seven-day brand-bound bearer token that can carry only the external variant, never appears in a log line or error message, answers every failure with the same 404, names skipped profiles by count, and is deliberately neither revocable before expiry nor free of the opaque profile ids in its payload. See [model contact sheet export](07-model-contact-sheet-export.md).
+
+### D-41: The contact sheet reports omitted photos
+
+The contact sheet states how many photos it omitted and why (byte, dimension, pixel or MIME check) instead of dropping them silently. See [contact sheet export](07-model-contact-sheet-export.md).
+
+### D-42: `ext-gd` is a declared platform requirement
+
+Declare `ext-gd` in `composer.json`; the contact sheet and the image processor depend on it unconditionally, so it is a platform requirement rather than an undocumented runtime assumption. See [contact sheet export](07-model-contact-sheet-export.md).

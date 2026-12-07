@@ -52,17 +52,17 @@ nicht.
 |---|---|---|---|
 | `agent-config` | nein | | Maschinen-Setup (globale `opencode.jsonc`, MCP, `skills`-Array, Slash-Command-Templates) und die Commit-Konvention **des Skills-Repos** — die Range ergänzt §6 um die Kurzformen der neuen Amend-Ausnahme (mit „**This repo does not take it**") und der Pfad-Commit-Klausel, jetzt um den bindenden Satz (die Ausnahme der Repo-Policy greift für die Pfad-Commit-Klausel **nicht**); das Projekt definiert kein eigenes Agent-Setup und ist nicht das Skills-Repo — trifft nicht zu |
 | `build-verify` | ja | `AGENTS.md` §6 (Z. 48): der gemeinsame pull/verify/commit/push-Prozess ist im Skill `build-verify` definiert, repo-spezifische Kommandos bleiben in dieser Datei; die Ausnahme-Klausel der Regel 4 (Pfad-Commit-Klausel) ist **nicht** per Repo-Policy abschaltbar — das Projekt trägt keine eigene (gemessen am committeten Stand `d79f404`: **0** Treffer in `AGENTS.md`) | — |
-| `codegraph-project-setup` | ja | `AGENTS.md` §11 (Z. 90-93): `.codegraph/` optional und maschinenlokal, `.githooks/pre-commit` fails open, kein Commit-Gate | Lokaler Index ist optional, kein Commit-Gate |
+| `codegraph-project-setup` | ja | `AGENTS.md` §10 (CodeGraph index and Git hook): `.codegraph/` optional und maschinenlokal, `.githooks/pre-commit` fails open, kein Commit-Gate | Lokaler Index ist optional, kein Commit-Gate |
 | `docker-test-image` | ja | `deployment/Dockerfile.e2e` (`ARG PLAYWRIGHT_VERSION` Z. 34, Browser-Install Z. 73-74), `.github/workflows/e2e-image.yml` (Versionsextraktion Z. 47) | — (die Lockfile-Regel des Skills — Browserversion aus dem Lockfile — ist am 2026-10-21 umgesetzt: `db13b2c`; die Board-Position 6 ist damit geschlossen und aus dem Board entfernt, `23ca866`) |
 | `generated-docs` | ja | `features/infrastructure/29-production-operations-runbook.md` (Z. 53 — `DB_CONNECTION`: `mariadb` before cutover, `pgsql` after verification and switch; `backend/config/database.php` Z. 20 defaults to the PostgreSQL target); the marker's line numbers are measured on the committed tree and name their reference frame — the skill rule (`generated-docs/SKILL.md` → “## Numbers in prose”) is followed | — |
 | `ghcr-visibility` | ja | `.github/workflows/ci.yml` GHCR-Voraussetzung (Z. 57-66) + `container:`-Image (Z. 588) | — |
 | `github-ci-filters` | ja | `.github/workflows/ci.yml` `paths:` unter `push` (Z. 36) und `pull_request` (Z. 44) — D-23; die entscheidende Frage des Skills (`github-ci-filters/SKILL.md` → „does every path match at least one positive pattern?") beantwortet D-23 | — |
-| `laravel` | ja | `backend/AGENTS.md` (Commands Z. 7 mit Pint-Gate Z. 20, Database Setup Policy Z. 22, Migration Policy Z. 32, Parallel Testing Z. 39), `backend/phpunit.xml` (Z. 30-54, hermetische Baseline), `backend/app/Http/Requests/` (22 FormRequests), `backend/app/Policies/`; die Regel des Skills für Datei-Tests (`laravel/SKILL.md` → „fake every local disk in `setUp()`") ist im Backend umgesetzt — `Storage::fake(...)` in **51** Testdateien (gemessen am Stand `c6004d8`) | — (die DB-Engine-Policy ist **entschieden**: **D-64** in `features/owner-decisions.md` setzt **PostgreSQL 16** als Produktionsziel sowie Test- und lokale Engine und ersetzt D-49; damit folgt das Backend dem DB-Standard des Skills. Belegstellen: `backend/config/database.php` Z. 20, `deployment/docker-compose.yml` (`db_pg`), `backend/AGENTS.md` (Database Setup Policy, Parallel Testing), `features/infrastructure/30-postgres-cutover.md`; die Board-Position 8 ist geschlossen und aus dem Board entfernt) |
+| `laravel` | ja | `backend/AGENTS.md` (Commands mit Pint-Gate, Database Setup Policy, Migration Policy, Parallel testing), `backend/phpunit.xml` (Z. 30-54, hermetische Baseline), `backend/app/Http/Requests/` (22 FormRequests), `backend/app/Policies/`; die Regel des Skills für Datei-Tests (`laravel/SKILL.md` → „fake every local disk in `setUp()`") ist im Backend umgesetzt — `Storage::fake(...)` in **51** Testdateien (gemessen am Stand `c6004d8`) | — (die DB-Engine-Policy ist **entschieden**: **D-64** in `features/infrastructure/30-postgres-cutover.md` setzt **PostgreSQL 16** als Produktionsziel sowie Test- und lokale Engine und ersetzt D-49; damit folgt das Backend dem DB-Standard des Skills. Belegstellen: `backend/config/database.php` Z. 20, `deployment/docker-compose.yml` (`db_pg`), `backend/AGENTS.md` (Database Setup Policy, Parallel Testing), `features/infrastructure/30-postgres-cutover.md`; die Board-Position 8 ist geschlossen und aus dem Board entfernt) |
 | `node-deps` | ja | `frontend/package.json` Z. 72 (`"@playwright/test": "^1.64.1"`), `frontend/pnpm-lock.yaml` Z. 768 (`@playwright/test@1.64.1`) | — (die Named-Locks-Position ist am 2026-10-18 geschlossen: Bump auf 1.64.1, committet `e1ed87a`) |
-| `permissions` | nein | | Maschinen-Sache (globales `permissions`-Array, V2-Naming); das Projekt hat kein `.opencode/` — die Secret-Regel steht in `features/owner-decisions.md` §D-4 (Z. 19) — trifft nicht zu |
+| `permissions` | nein | | Maschinen-Sache (globales `permissions`-Array, V2-Naming); das Projekt hat kein `.opencode/` — die Secret-Regel steht in `features/security/env-hardening.md` (D-4) — trifft nicht zu |
 | `playwright-parallel` | ja | `.github/workflows/ci.yml` E2E-Matrix (Z. 621-627), `frontend/playwright.config.ts` (`fullyParallel: true` Z. 19, `workers: isCi ? 4 : 2` Z. 22) | — (die Matrix-Position ist am 2026-10-18 geschlossen) |
 | `ratchet-gates` | ja | `ratchet.config.jsonc` (Gate-Header: `class`, `incident`, `unit`, `direction: ceiling`, `count` mit `registry`/`severities`/`statuses`), `ratchet.baseline.json` (Baseline), `ratchet.findings.json` (Registry als *view*), `.github/workflows/ci.yml` Job „Ratchet gates" (Z. 155-173, `mode: validate`) | — |
-| `react-i18n` | ja | `frontend/lingui.config.ts`, `frontend/src/main.tsx` Z. 5 (`import './logic/I18nProvider'` als erster Import), `frontend/scripts/check-i18n.mjs` (extract→compile-Vergleich + AST-Pass), `frontend/AGENTS.md` §„Lingui / i18n" (Z. 106) | — |
+| `react-i18n` | ja | `frontend/lingui.config.ts`, `frontend/src/main.tsx` Z. 5 (`import './logic/I18nProvider'` als erster Import), `frontend/scripts/check-i18n.mjs` (extract→compile-Vergleich + AST-Pass), `frontend/AGENTS.md` §„Lingui / i18n — no module-scope `t`" | — |
 | `security-review` | ja | `features/security/2026-10-18-review-closure.md` (14 Befunde SEC-01…SEC-14, alle geschlossen und unabhängig verifiziert, jeder mit Regressionstest), `features/security/accepted-risks.md`, `ratchet.findings.json` (Severity/Status getrennt, kanonische Werte) | — |
 | `skills-marker` | ja | `AGENTS.skills.md` (diese Datei) | — |
 | `tailscale-serve` | nein | | Kein Dev-Server-Expose im Projekt definiert — trifft nicht zu |
@@ -174,15 +174,15 @@ unverändert**.
   Zeilenanker sind **gedriftet** und korrigiert (siehe unten), dazu **1** inhaltliche Angabe
   ohne Zeilennummer (der Pin der `ratchet-cli`-Action; die Zähleinheit zählt keine Werte).
   Unverändert gemessen und stimmig:
-  `AGENTS.md` §11 Z. 90-93 (die Datei ist 109 Zeilen lang), `.github/workflows/ci.yml`
+  `AGENTS.md` §10 (CodeGraph index and Git hook; die Datei ist 97 Zeilen lang), `.github/workflows/ci.yml`
   Z. 36/44/57-66/155-173/24 (Zeilenzahl generiert), `deployment/Dockerfile.e2e` Z. 34/73-74,
-  `.github/workflows/e2e-image.yml` Z. 47, `backend/AGENTS.md` Z. 7/20/22/28/32/39/41,
+  `.github/workflows/e2e-image.yml` Z. 47, `backend/AGENTS.md` (Commands mit Pint-Gate, Database Setup Policy, Migration Policy, Parallel testing, Test groups),
   `backend/phpunit.xml` Z. 30-54, `backend/routes/api.php` Z. 127-128,
-  `backend/config/database.php` Z. 20, `features/owner-decisions.md` Z. 19 (§D-4),
+  `backend/config/database.php` Z. 20, `features/security/env-hardening.md` (D-4),
   `features/infrastructure/29-production-operations-runbook.md` Z. 48,
   `frontend/package.json` Z. 72, `frontend/pnpm-lock.yaml` Z. 768,
   `frontend/playwright.config.ts` Z. 19/22, `frontend/src/main.tsx` Z. 5,
-  `frontend/AGENTS.md` Z. 106, `frontend/tests/screenshots/ui-review.config.ts` Z. 9-10.
+  `frontend/AGENTS.md` §„Lingui / i18n — no module-scope `t`", `frontend/tests/screenshots/ui-review.config.ts` Z. 9-10.
   Die Datei-Anker ohne Zeilennummer sind auf **Existenz** geprüft (`.codegraph/`,
   `.githooks/pre-commit`, `backend/app/Http/Requests/` mit 22 FormRequests,
   `backend/app/Policies/`, `frontend/lingui.config.ts`, `frontend/scripts/check-i18n.mjs`,
@@ -190,7 +190,7 @@ unverändert**.
   `features/security/accepted-risks.md`, `frontend/tests/screenshots/` mit
   `frontend/tests/screenshots/harness.ts`,
   `frontend/tests/screenshots/ui-screenshots.spec.ts`, `frontend/tests/screenshots/seeds.ts`,
-  `features/owner-decisions.md` mit D-1…D-64,
+  die Domänendokumente in `features/` mit den Entscheidungen D-1…D-64,
   `features/tech/07-architectural-decisions.md` mit AD-1…AD-10,
   `backend/tests/Feature/InfrastructureSupplyChainPolicyTest.php`).
 - **Upstream: 31 Ziele (17 Dateien + 14 Zeilenanker) — 31 treffen, 0 gedriftet, 0 tot.** Die

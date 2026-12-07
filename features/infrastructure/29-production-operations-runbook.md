@@ -376,3 +376,11 @@ this is the runbook for it.
   its own verification, because a rotation that shares a deploy cannot be
   verified separately — and a failed rotation is then indistinguishable from a
   failed deploy.
+
+## Owner Decisions
+
+### D-52: Watchtower keeps supervising `portal_backend`
+
+Watchtower keeps recreating `portal_backend` once a day, pulling it by tag (`ghcr.io/reisinger-pictures/portal-base:8.5`); the bind-mounted code and the `1002:82` identity (D-1) survive the recreate, and the unpinned base image stays an accepted residual. See [production operations runbook](29-production-operations-runbook.md) §2.
+
+## Test and repository structure

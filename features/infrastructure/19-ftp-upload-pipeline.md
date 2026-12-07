@@ -1801,7 +1801,7 @@ und eine Portalsitzung gewährt ohnehin weit mehr als das Kamera-Credential.
 Den Recovery-Weg auf die Administration zu legen würde das schließen und
 ist **nicht** Teil dieser Entscheidung (D-51).
 
-Siehe [Owner-Entscheidungen](../owner-decisions.md) (D-51).
+Siehe [D-51](#d-51-the-photographer-changes-the-camera-password-themselves-confirmed-by-the-current-password).
 
 ### 7.17 Zielordner der Kamera
 
@@ -2031,3 +2031,49 @@ und der Block oben bleibt der Beleg für die Payload- und Secret-Kette.
 Der verbindliche Produktions-Rollout und die nötige Reihenfolge für den echten
 Upload-Nachweis stehen in `deployment/README.md`, Abschnitt
 „FTP-Upload-Events (D-36)“.
+
+## Owner Decisions
+
+### D-1: SFTPGo and backend identity
+
+Run SFTPGo and the backend as `1002:82` — the uid of the website tree they write and its group — and never compensate a non-owner uid with world-writable file modes (OPS-3). See [FTP upload pipeline](19-ftp-upload-pipeline.md) and [deployment](../../deployment/README.md).
+
+### D-2: FTP inbox directory provisioning
+
+Create `ftp/<ftp_slug>` in software before saving the slug or creating the SFTPGo account, with owner `1002:82`, mode `2775` and setgid; a provisioning failure fails the operation and never triggers a recursive `chown` of the website tree. See [FTP upload pipeline](19-ftp-upload-pipeline.md).
+
+### D-22: FTP directory provisioning failure status
+
+Return HTTP `503` without `Retry-After` for FTP inbox provisioning failures on both the credential-reset and the slug-setting path, and keep `422` for invalid portal prerequisites. See [FTP upload pipeline](19-ftp-upload-pipeline.md).
+
+### D-35: Bounded inbox batches
+
+An inbox above `ftp.import.max_files` (default `20`) is processed in stable order up to the file-count or batch-byte limit and returns success with the remainder left for later runs, while a single file over `ftp.import.max_file_bytes` (default `20 MiB`) or a first file over `ftp.import.max_batch_bytes` (default `100 MiB`) stays a visible failure. See [FTP upload pipeline](19-ftp-upload-pipeline.md).
+
+### D-36: Event-driven background import
+
+An SFTPGo upload event enqueues background import work that chains bounded batches while eligible files remain, a page open triggers a one-shot catch-up for lost events, there is no polling or sweep job, and nothing is imported without a photographer-selected target gallery. See [FTP upload pipeline](19-ftp-upload-pipeline.md).
+
+### D-37: Quarantine of unimportable files
+
+After a configurable number of failed attempts, move a permanently unimportable file to a discoverable quarantine subdirectory where SFTP and the UI keep it visible; never delete it. See [FTP upload pipeline](19-ftp-upload-pipeline.md).
+
+### D-51: The photographer changes the camera password themselves, confirmed by the current password
+
+A photographer changes their own camera password, confirmed by entering the **current** camera password which only SFTPGo can verify (the portal stores no camera password), and the portal generates the new password in the camera charset and shows it once; the reset endpoint stays the explicit recovery path next to the confirmation, and the current password travels only in the Basic-auth header, never in a query string; the confirmation is a guard against accidental rotation, not against a hijacked portal session — the recovery path stays reachable with the session alone, and making it admin-only is out of scope. See [FTP upload pipeline](19-ftp-upload-pipeline.md) §7.16b.
+
+### D-53: The SFTPGo admin pair is the only managed credential path
+
+Manage exactly one SFTPGo credential pair (`SFTPGO_ADMIN_USERNAME`/`SFTPGO_ADMIN_PASSWORD`) with the JWT fallback as the final mechanism: `SFTPGO_API_KEY` stays unset in production and its compose placeholder stays documentation for a renamed admin access. See [FTP upload pipeline](19-ftp-upload-pipeline.md) §7.15.
+
+### D-56: Remote FTP revocation remains fail-closed if local persistence fails
+
+When SFTPGo revocation succeeded but the following local role-update or user-delete transaction failed, do not recreate the remote account or restore a camera password: keep the truthful `revoked` status and the still-existing rows, return an error and let an administrator retry the local change. See [FTP upload pipeline](19-ftp-upload-pipeline.md) §7.16.
+
+### D-59: A symlinked or escaping inbox path is an operational failure
+
+`FtpInboxImporter` resolves the inbox and the account home with `realpath()` and refuses the walk unless the inbox is a directory inside the home: such a state means a host, ACL or provisioning defect and is reported as an operational failure (error log plus visible failed import), never as a quiet empty run or a new photographer-facing status. See [FTP upload pipeline](19-ftp-upload-pipeline.md).
+
+### D-60: `users.ftp_slug` is authoritative; a rename is a provisioning run
+
+`users.ftp_slug` is the single source of truth for both the SFTPGo account and the inbox directory, so a rename is a provisioning run through the lock-aware slug-change path, reconciliation never adopts a remote name it finds as truth, and drift is reported as its own finding in both directions at the set level. See [FTP upload pipeline](19-ftp-upload-pipeline.md) §7.16a.

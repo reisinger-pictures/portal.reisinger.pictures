@@ -101,3 +101,9 @@ routes.
 - The API is JSON-only except for the explicit multipart upload paths.
 - Route authentication and role authorization remain required where specified;
   they are independent of the CSRF checks.
+
+## Owner Decisions
+
+### D-75: Two httpOnly cookies with Sanctum tokens, no PHP session
+
+Credentials are carried in two httpOnly cookies (`rp_jwt`, `rp_jwt_refresh`) holding Sanctum tokens; there is no PHP session and no `/sanctum/csrf-cookie` endpoint, and the existing double-submit CSRF strategy stays. Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9) and [CSRF strategy](csrf-strategy.md).

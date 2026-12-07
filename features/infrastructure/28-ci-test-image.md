@@ -236,3 +236,17 @@ echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/ms-playwright" >> "$GITHUB_ENV"
 Ein solcher Fallback ist eine Betriebs-/Workflow-Änderung und muss vor dem
 Einsatz als solche verifiziert werden; er darf die im Image gebackene
 Umgebung oder die aktuelle Matrix nicht stillschweigend verändern.
+
+## Owner Decisions
+
+### D-23: Documentation-only CI filtering
+
+Documentation-only changes may skip the full CI pipeline: keep `paths` with `'**'` as the sole positive pattern, retain the re-inclusions for `features/infrastructure/**`, `features/ai/**`, `features/security/**` and `features/e2e-test-strategy.md` plus Dependabot manifest/lockfile coverage, and never replace the filter with a blanket Markdown ignore. See [CI workflow](../../.github/workflows/ci.yml).
+
+### D-33: Dependabot CI secrets
+
+**Retired 2026-11-17** for its Stripe half (D-63 removed the test-mode values); the surviving half stays in force: the Dependabot branch push is the authoritative CI run, the duplicate E2E matrix is skipped on its `pull_request` event, and any future secret belongs in Dependabot secrets as well as in Actions secrets and is visible to checked-out PR code.
+
+### D-34: CI evidence for auto-merged Dependabot heads
+
+For an auto-merged Dependabot commit, accept the green Dependabot-branch push run only when its tree matches the merged `main` tree; a manually pushed head still requires green CI for that exact head.

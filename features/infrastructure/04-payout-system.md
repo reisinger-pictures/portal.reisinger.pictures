@@ -383,3 +383,11 @@ snapshot's `total_net` and its recorded discounts. That fallback cannot overpay
 the collected amount, but it may attribute revenue to a different photographer
 than the original coupon intended; the historical coverage is not presented as
 known.
+
+## Owner Decisions
+
+### D-58: A refund after month close is a negative correction in the next statement
+
+Payouts run one month in arrears and a closed statement is immutable: a refund arriving after approval or payment — including a full refund that moves the order to `refunded` — becomes an explicit negative correction line with the originating order in the next open statement, deducted from the following payout and never a silent change of a total. See [payout system](04-payout-system.md).
+
+## Rate limiting, access grants, and runtime requirements

@@ -6,8 +6,9 @@ status: active
 
 # MCP-Zugänge: widerrufbare Tokens mit feingranularen Tool-Rechten
 
-Vertrag für [D-139](../owner-decisions.md#d-139-mcp-zugänge-sind-widerrufbare-capability-tokens-mit-rollen-obergrenze).
-Die Begriffe „Entwurf", „Obergrenze" und „kundenwirksam" sind dort normativ definiert.
+Vertrag für [D-139](01-access-tokens-and-tool-permissions.md#d-139-mcp-zugänge-sind-widerrufbare-capability-tokens-mit-rollen-obergrenze)
+und [D-140](01-access-tokens-and-tool-permissions.md#d-140-die-mcp-grenze-ist-die-portal-benachrichtigung-nicht-die-kunden-sichtbarkeit).
+Die Begriffe „Entwurf", „Obergrenze" und „Benachrichtigung" sind dort normativ definiert.
 
 ## 1. Ziel und Abgrenzung
 
@@ -19,8 +20,8 @@ der Nutzer opt-in aktiviert hat **und** die seine live Rolle erlaubt.
 
 Kein Bestandteil dieses Vertrags ist eine externe Server-zu-Server-Integration, ein
 `Idempotency-Key`-Vertrag, ein Rate-Limit-Vertrag für Dritte oder eine Wiederbelebung
-der gepinnten OpenAPI ([D-71](../owner-decisions.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract),
-[D-72](../owner-decisions.md#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client)).
+der gepinnten OpenAPI ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract),
+[D-72](../auth/01-roles-and-access.md#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client)).
 
 ## 2. Transport und Protokoll
 
@@ -51,7 +52,8 @@ der gepinnten OpenAPI ([D-71](../owner-decisions.md#d-71-the-pinned-openapi-cont
 - **Annotationen:** Jedes Tool deklariert explizit `readOnlyHint`,
   `destructiveHint` und `openWorldHint` — die Defaults (`false`/`true`/`true`)
   würden Client-Konfermierungen falsch auslösen. Alle Katalog-Tools sind
-  `destructiveHint: false`, `openWorldHint: false`; Lese-Tools zusätzlich
+  `openWorldHint: false`; Soft-Delete-Tools tragen `destructiveHint: true`, alle
+  übrigen `destructiveHint: false`; Lese-Tools zusätzlich
   `readOnlyHint: true`.
 
 ## 3. Token-Lebenszyklus
@@ -139,8 +141,9 @@ Zusätzlich schreibt dieselbe Migration `mcp_tool_calls`: `id` (UUID PK), `token
 ## 5. Tool-Katalog
 
 Permission-IDs sind stabil und werden nie umbenannt. „Mensch" kennzeichnet
-Operationen, die absichtlich **nicht** im MCP angeboten werden, sondern einer
-Separataktion im Portal vorbehalten sind.
+Operationen, die nach D-140 nicht im MCP angeboten werden, sondern einer
+Separataktion im Portal vorbehalten sind — insbesondere jeden
+Benachrichtigungsversand.
 
 | Permission-ID | Tool | Rolle | Klasse |
 |---|---|---|---|
@@ -150,6 +153,7 @@ Separataktion im Portal vorbehalten sind.
 | `gallery.update` | `gallery.update`, `gallery.sync_access` | photographer+ | Schreib, lokal |
 | `gallery.group.create` | `gallery_group.create` | photographer+ | Schreib, lokal |
 | `gallery.group.update` | `gallery_group.update` | photographer+ | Schreib, lokal |
+| `gallery.group.delete` | `gallery.group.delete` | photographer+ | Soft-Delete |
 | `photo.version.read` | `photo.metadata_get` | photographer+ | Lese |
 | `photo.metadata.update` | `photo.metadata_update` | photographer+ | Schreib, lokal |
 | `photo.metadata.revert` | `photo.metadata_revert` | photographer+ | Schreib, lokal |
@@ -157,9 +161,22 @@ Separataktion im Portal vorbehalten sind.
 | `contract.read` | `contract.get` | admin+ | Lese |
 | `contract.create` | `contract.create_draft` | admin+ | Schreib, Entwurf |
 | `contract.update` | `contract.update_draft` | admin+ | Schreib, Entwurf |
+| `contract.open` | `contract.open` | admin+ | Schreib, Join-Link ohne Mail |
+| `quote.link.create` | `quote.link.create` | admin+ | Schreib, Angebotslink ohne Mail |
+| `invite.link.create` | `invite.link.create` | photographer+ | Schreib, Einladungslink ohne Mail |
+| `action.draft.create` | `action.draft.create` | admin+ | Schreib, Aktionsentwurf |
+| `action.draft.get` | `action.draft.get` | admin+ | Lese, Aktionsentwurf |
+| `action.draft.update` | `action.draft.update` | admin+ | Schreib, Aktionsentwurf |
+| `action.draft.preview` | `action.draft.preview` | admin+ | Lese, Aktionsentwurf |
+| `action.draft.delete` | `action.draft.delete` | admin+ | Soft-Delete |
 | `ea.invoice_preparation.read` | `ea.invoice_preparation.list`, `ea.invoice_preparation.next_number` | accounting+ | Lese |
 | `ea.invoice_preparation.create` | `ea.invoice_preparation.create` | accounting+ | Schreib, **Entwurf ohne Buchung** |
+| `ea.invoice_preparation.mark_paid` | `ea.invoice_preparation.mark_paid` | accounting+ | Schreib, Buchung ohne Abschluss oder Mail |
+| `ea.invoice_preparation.delete` | `ea.invoice_preparation.delete` | accounting+ | Soft-Delete |
 | `ea.entry.read` | `ea.entry.list`, `ea.month.get` | accounting+ | Lese |
+| `ea.entry.create` | `ea.entry.create` | accounting+ | Schreib, Buchung |
+| `ea.entry.update` | `ea.entry.update` | accounting+ | Schreib, Buchung im offenen Buchungsmonat |
+| `ea.entry.delete` | `ea.entry.delete` | accounting+ | Soft-Delete |
 | `ea.export.read` | `ea.export.month` | accounting+ | Lese |
 | `notification.read` | `notification.preferences_get` | alle | Lese |
 | `notification.opt_in.write` | `notification.opt_in_set` | alle | Schreib, nur eigene Abonnements |
@@ -170,20 +187,32 @@ Separataktion im Portal vorbehalten sind.
 | `workflow.project.update` | `workflow.project.update` | admin+ | Schreib, lokal |
 | `workflow.project.move` | `workflow.project.move` | admin+ | Schreib, lokal |
 | `workflow.project.handoff` | `workflow.project.handoff` | super_admin | Schreib, lokal |
+| `workflow.project.delete` | `workflow.project.delete` | admin+ | Soft-Delete |
 | `workflow.photo_job.create` | `workflow.photo_job.create` | photographer/super_admin | Schreib, lokal |
 | `workflow.photo_job.update` | `workflow.photo_job.update` | photographer/super_admin | Schreib, lokal |
 | `workflow.photo_job.move` | `workflow.photo_job.move` | photographer/super_admin | Schreib, lokal |
 | `workflow.photo_job.handoff` | `workflow.photo_job.handoff` | super_admin | Schreib, lokal |
+| `workflow.photo_job.delete` | `workflow.photo_job.delete` | photographer/super_admin | Soft-Delete |
+| `product.delete` | `product.delete` | super_admin | Soft-Delete |
+| `text_snippet.delete` | `text_snippet.delete` | super_admin | Soft-Delete |
+| `coupon.delete` | `coupon.delete` | admin+ | Soft-Delete |
+| `lightroom_catalog.delete` | `lightroom_catalog.delete` | photographer+ | Soft-Delete |
+| `trash.restore` | `trash.restore` | admin+ | Schreib, Wiederherstellung |
 | `invoice.manual_create` | `manual_invoice_create`, `manual_offer_create` | super_admin | PDF-Render, nicht persistiert |
 
 Die Workflow-Tools adressieren die kanonischen Basen
 `/api/management/workflow/projects` und `/api/management/workflow/photo-jobs`;
 Projekt-Board und Foto-Board teilen sich einen Datensatz, die Sichtbarkeit
 regelt `WorkflowBoardScopeService` (Super-Admin sieht alle, andere Rollen nur
-eigene oder zugewiesene Einträge). Einstellungen und einmalige
-Konfigurationsoperationen sind gemäß Owner-Entscheidung bewusst ausgeschlossen.
-Beide `destroy`-Routen sind Hard Delete und haben keine Permission-ID; die
-Handoff-Tools sind Super-Admins vorbehalten.
+eigene oder zugewiesene Einträge). Die Handoff-Tools sind Super-Admins
+vorbehalten. Die `delete`-Tools schreiben `deleted_at` und `deleted_by` statt zu
+zerstören; `trash.restore` stellt über `POST /api/management/trash/{domain}/{id}/restore`
+wieder her. `domain` ist eine der zehn ersten Wellen: `workflow_project`,
+`workflow_photo_job`, `action_draft`, `ea_invoice_preparation`, `ea_entry`,
+`gallery_group`, `product`, `text_snippet`, `coupon`, `lightroom_catalog`; die
+Registry führt sie als explizite Allowlist, damit kein beliebiger Pfad gebaut
+werden kann. Einstellungen und einmalige Konfigurationen sind bewusst
+ausgeschlossen.
 
 `ea.document.create`/`ea.document.classify` und `invoice.extract_offer` fehlen,
 weil ihre Routen einen hochgeladenen `file`-Parameter verlangen, den
@@ -195,33 +224,60 @@ bzw. Angebot direkt und geben die Bytes als MCP-Embedded-Resource
 weitergeben, der es an eine E-Mail anhängt; es wird weder persistiert noch
 gebucht oder versendet.
 
-`ea.invoice_preparation.mark_paid` (Buchung), `ea.document.manual_invoice_takeover`
-(Belegbuchung), Vertrags-`open`/`close`, alle `DELETE`-Routen, Monatsabschluss,
-`sign-all`, Zahlungen, Checkout, Mails, Einladungen und Benachrichtigungsversand
-sind **Mensch**-Operationen und haben keine Permission-ID. Für einen MCP-Zugang
-gibt es keinen Weg, sie auszuführen — auch nicht über einen anderen Tool-Namen
-oder direkten API-Aufruf mit dem Token.
+Buchungen (`ea.entry.create`, `ea.entry.update`) und `ea.invoice_preparation.mark_paid`
+sind erlaubt; `mark-paid` bucht ohne Mail und ohne Monatsabschluss. Kundensichtbare
+Artefakte dürfen erzeugt werden, solange keine Benachrichtigung hinausgeht:
+`invite.link.create` gibt einen Galerie-Einladungslink zurück, `quote.link.create`
+einen Angebotslink, `contract.open` einen Join-Link, die PDF-Tools ein Dokument.
+`contract.close` bleibt dagegen Mensch-Operation: `ContractCloseService` ruft
+`ContractClosedMailDispatcher` und queues `ContractClosedMail`.
 
-Die eigentliche Buchung (`ea.entry.create` und `ea.entry.update`) bleibt dauerhaft
-außerhalb des MCP-Zugangs; über MCP sind ausschließlich vorbereitete Entwürfe und
-Reservierungen möglich.
+**Mensch**-Operationen ohne Permission-ID sind alle Versandpfade und alle
+Benachrichtigungen: jede `/send`-Route, `/invites/send`, `/send-quote`,
+`/galleries/{id}/send-custom-email`, Org-/Model-Invite-Mailpfade,
+Aktivierungsmails, Vertrags-`close`, ferner
+`ea.document.manual_invoice_takeover`, Monatsabschluss, `sign-all`, Zahlungen,
+Checkout und Payouts. Kein Tool erreicht `/org-invites`, `/model-invites` oder
+`/month/close`, und kein Tool löscht eine Einladung. Ein Token kann diese
+Operationen auch nicht über einen anderen Tool-Namen oder einen direkten
+API-Aufruf ausführen.
 
-## 6. Entwurf statt Versand
+## 6. Entwurf statt Ausführung
 
-- Verträge besitzen bereits `status: "draft"`; `create`/`update` bleiben im
-  Entwurf, `open` (Veröffentlichung mit Join-Token) und `close` (Buchung plus
-  Mail) sind Mensch-Operationen.
+- Die Grenze ist die Benachrichtigung durch das Portal (D-140), nicht die
+  spätere Sichtbarkeit für einen Kunden. Ein Lesen oder eine Metadatenänderung
+  darf kundensichtbar sein; ein Versand darf es nicht.
+- Verträge besitzen `status: "draft"`; `create`/`update` bleiben im Entwurf,
+  `open` erzeugt einen Join-Link ohne Mail. `close` bucht und queues
+  `ContractClosedMail` und ist deshalb Mensch-Operation.
 - Die vorbereitete Rechnung (`ea_invoice_preparations`) ist die buchhalterische
   Entsprechung: sichtbar und bearbeitbar, aber ohne Buchung, bis `mark-paid`
-  außerhalb des MCP ausgeführt wird.
-- E-Mails haben **keinen** Entwurfsstatus. Ein versandbares `mail_draft` mit
-  getrenntem `send` ist erforderlich, damit die Metapher „Entwurf erstellen,
-  nicht senden" auch für Mail, Angebot und Einladung gilt; das ist eigene
-  Folgearbeit und keine Aufgabe dieses Tokens.
+  über MCP bucht — weiterhin ohne Mail und ohne Monatsabschluss.
+- Ein `action_draft` speichert nicht den Text einer generischen E-Mail, sondern
+  den vorbefüllten Payload einer konkreten Geschäftsaktion. `action` ist
+  `quote`, `invite`, `gallery_mail`, `collective_invoice` oder
+  `contract_close`; `payload` ist JSON, `summary` optional. Die Registry
+  führt die Action-Typen als explizite Allowlist. Es gibt keinen
+  E-Mail-Entwurf, keine `kind`-Auswahl und keine `send`-Route über MCP.
+- `POST /api/management/action-drafts` legt den Entwurf an, `GET` und `PUT`
+  lesen und ändern ihn, `GET …/preview` zeigt ihn, `DELETE` soft-deletet ihn.
+  `action.draft.create`, `action.draft.get` und `action.draft.preview` liefern
+  eine `confirmation_url` in `result`: Angebot `/admin-orders?draft=<id>`,
+  Galeriemail `/galleries/<slug>?mailDraft=<id>`, Einladung
+  `/galleries/<slug>?inviteDraft=<id>`, `/orgs/<id>?inviteDraft=<id>` oder
+  `/admin-models?inviteDraft=<id>`, Sammelrechnung
+  `/orgs/<id>?collectiveInvoiceDraft=<id>`, Vertragsabschluss
+  `/admin-contracts?closeDraft=<id>`.
+- Die `confirmation_url` ist die menschliche Prüffläche: Sie öffnet die
+  **bestehende Aktions-UI**, in der der Nutzer den vorbefüllten Vorgang prüft
+  und ausführt. Eine Liste der Entwürfe ist Teil dieses UI-Vertrags. Kein
+  MCP-Tool sendet, veröffentlicht oder führt einen Entwurf aus.
+- `invite.link.create` erzeugt einen Einladungslink ohne Mail; Versand und
+  Widerruf der Einladung bleiben Mensch-Aktionen. Ein Einladungsentwurf ist
+  eine zusätzliche Option, kein Ersatz für den Link.
 - Die PDF-Tools `manual_invoice_create` und `manual_offer_create` rendern das
   Dokument serverseitig und geben es als Base64-Blob zurück. Es wird nicht
-  persistiert, gebucht oder versendet; der Versand bleibt ein anderer MCP oder
-  eine Portalaktion. Ein persistierbarer Rechnungsentwurf ist Folgearbeit.
+  persistiert, gebucht oder versendet; der Versand bleibt eine Portalaktion.
 
 ## 7. Selbstverwaltungs-API
 
@@ -333,8 +389,84 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
 
 ## Related
 
-- [D-139](../owner-decisions.md#d-139-mcp-zugänge-sind-widerrufbare-capability-tokens-mit-rollen-obergrenze)
+- [D-139](01-access-tokens-and-tool-permissions.md#d-139-mcp-zugänge-sind-widerrufbare-capability-tokens-mit-rollen-obergrenze)
 - [Roles & Access Management](../auth/01-roles-and-access.md)
 - [Roles & RBAC](../auth/03-roles-and-rbac.md)
 - [Per-User Settings Pattern](../infrastructure/26-per-user-settings.md)
 - [EAR API contract](../ea/06-api-contracts.md)
+
+## Owner Decisions
+
+### D-139: MCP-Zugänge sind widerrufbare Capability-Tokens mit Rollen-Obergrenze
+
+Jeder authentifizierte Nutzer kann eigene MCP-Zugänge anlegen. Ein Zugang ist
+ein langes, serverseitig gehashtes Opaque-Token. Es wird als Pfadsegment einer
+URL (`/mcp/<secret>`) oder alternativ als `Authorization: Bearer` übergeben und
+**nie** als Query-Parameter — die MCP-Auth-Spezifikation verbietet Tokens in der
+Query, und im Gegensatz zur Query erscheint das Pfadsegment nicht in
+Referrer-Headers. Zugriffslogs müssen den Pfad maskieren. Das Token ist
+jederzeit widerrufbar und bleibt an den ausstellenden Nutzer gebunden. Der
+Nutzer kann die Rechte eines bestehenden Tokens jederzeit innerhalb seiner
+Rollen-Obergrenze ändern — hinzufügen wie entfernen; die Obergrenze bleibt hart.
+
+Die URL ist **mehrfach kopierbar**: Eine ausdrückliche, selbstbediente und
+auditierte Offenlegung gibt sie erneut zurück. Dafür wird eine verschlüsselte
+Kopie unter `APP_KEY` gespeichert; die Authentifizierung bleibt ausschließlich
+hashbasiert. Wer eine gültige Browser-Session des Ausstellers hat, kann den
+Zugang offenbaren — die Session ist die Autoritätsgrenze. Widerruf und Ablauf
+beenden auch die Offenlegung. In Kauf genommen wird, dass ein Datenbank-Dump
+zusammen mit `APP_KEY` die Secrets enthält; dafür sind sie nicht dauerhaft
+verloren, wenn ein Client neu konfiguriert werden muss.
+
+Zur Erkennung von Missbrauch speichert der Zugang Nutzungszähler, Zeitpunkt
+und Tool des letzten Aufrufs sowie die IP. Wiederholte ungültige Credentials
+werden pro IP kurz gesperrt (Fail2ban); ein Token wird dafür **nie**
+automatisch gelöscht oder widerrufen — sonst könnte ein Angreifer durch bloßes
+Raten fremder Secrets einen legitimen Zugang lahmlegen. Zusätzlich gelten
+Rate-Limits pro Token und global. Optional kann ein Zugang eine IPv4/IPv6-
+Allowlist tragen; sie ist standardmäßig leer, weil Cloud-Clients wie ChatGPT
+dynamische Egress-IPs nutzen und eine gesetzte Liste sie sofort blockieren
+würde.
+
+Die Rechte eines Tokens sind die **Schnittmenge** aus der Obergrenze der live
+Rollen des Nutzers und den für dieses Token einzeln opt-in gewählten
+Operationen. Der Nutzer kann Rechte nur innerhalb dieser Obergrenze ändern,
+nie darüber hinaus; Rollen werden wie überall im Portal bei jeder Anfrage live
+über `AuthorizationService` gelesen
+(D-78), nie aus gespeicherten Claims. Eine Rollenänderung wirkt damit sofort
+auf alle Tokens des Nutzers. Es gibt keine globale Super-Admin-Allowliste, die
+über die Rollenobergrenze hinausgeht, und kein Token kann Rechte ausüben, die
+der Nutzer selbst nicht hat. Der Super-Admin unterscheidet sich nur durch seine
+Rollenobergrenze, nicht durch eine Sonderregel für MCP.
+
+Die Grenze des Katalogs verläuft bei der **Benachrichtigung durch das Portal**,
+nicht bei der bloßen Sichtbarkeit für Kunden; sie wird in
+[D-140](01-access-tokens-and-tool-permissions.md#d-140-die-mcp-grenze-ist-die-portal-benachrichtigung-nicht-die-kunden-sichtbarkeit)
+normiert. Lesen und Metadaten-Änderungen bleiben erlaubt, auch wenn ein Kunde
+die Änderung später sieht. Buchungen und `mark-paid` sind erlaubt; der
+Monatsabschluss bleibt manuell. Die ausdrückliche Form ist „Entwurf statt
+Ausführung": Wo eine Benachrichtigung nötig ist, erzeugt das MCP nur einen
+persistierten Entwurf mit dem Payload der Geschäftsaktion, den ein Mensch in der
+bestehenden Portal-UI prüft und ausführt.
+
+Im Katalog sind auch Projektverwaltung und Fotoaufträge (Kanban-Boards)
+enthalten: Anlegen, Ändern, Verschieben, Handoff für Super-Admins und
+Soft-Delete mit Wiederherstellung. Einstellungen und einmalige
+Konfigurationen sind bewusst nicht Teil des MCP; sie sind keine
+Arbeitsvorfälle, die ein Assistent wiederholt erledigt. Eine manuelle Rechnung
+oder ein manuelles Angebot darf als PDF erzeugt und zurückgegeben werden; das
+PDF wird nicht persistiert, gebucht oder versendet — ein anderer Zugang kann
+es an eine E-Mail anhängen.
+
+Diese Entscheidung ist keine Wiederbelebung des Service-to-Service-Vertrags
+aus [D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract)
+und [D-72](../auth/01-roles-and-access.md#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client):
+Sie gilt ausschließlich für selbst verwaltete, widerrufbare Zugänge der eigenen
+Nutzer zum eigenen Portal, nicht für eine externe Server-zu-Server-Integration.
+Vertrag: [`features/mcp/01-access-tokens-and-tool-permissions.md`](01-access-tokens-and-tool-permissions.md).
+Jeder Tool-Aufruf erfolgt im Namen des ausstellenden Nutzers; die Audit-Zeilen tragen dessen `user_id`, und über Tools angelegte Datensätze gehören ihm.
+Issue [#326](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/326).
+
+### D-140: Die MCP-Grenze ist die Portal-Benachrichtigung, nicht die Kunden-Sichtbarkeit
+
+Über MCP dürfen kundensichtbare Artefakte und Links erzeugt werden — Einladungslink, Angebotslink, Vertrags-Join-Link, generiertes PDF — solange das Portal dabei keine Benachrichtigung verschickt. Verboten ist jede Operation, die eine Nachricht an einen Kunden sendet oder einen Versandpfad erreicht: E-Mail, In-App-Benachrichtigung, Einladungs-, Angebots-, Rechnungs-, Vertrags- und Aktivierungsversand, `send`-Routen und Vertrags-`close` mit Mail. Lesen und Metadaten-Änderungen (etwa Foto lesen und Foto-Metadaten setzen) sind auch dann erlaubt, wenn ein Kunde die Änderung später sieht. Wo eine Benachrichtigung nötig ist, erzeugt MCP ausschließlich einen persistierten Entwurf einer Geschäftsaktion mit deren Payload (`action_drafts`, `action` in `quote|invite|gallery_mail|collective_invoice|contract_close`); die Entwurfstools liefern eine `confirmation_url` auf die jeweilige bestehende Aktions-UI, und dieser Link ist die Fläche, auf der ein Mensch den Vorgang lädt, prüft und ausführt. Eine Liste der Entwürfe ist Teil des UI-Vertrags. Kein MCP-Tool sendet, veröffentlicht oder führt einen Entwurf aus; einen generischen E-Mail-Entwurf oder eine `send`-Route über MCP gibt es nicht. Invite-Links dürfen erzeugt, aber nicht versendet oder gelöscht werden; Einladungsentwürfe sind zusätzlich erlaubt, ohne Live-Token oder Mail. Buchungen und `mark-paid` sind erlaubt; der Monatsabschluss bleibt manuell. Löschen über MCP ist ausschließlich Soft-Delete mit Wiederherstellung über den Papierkorb; kein Tool erreicht eine endgültige Löschung. Präzisiert [D-139](01-access-tokens-and-tool-permissions.md#d-139-mcp-zugänge-sind-widerrufbare-capability-tokens-mit-rollen-obergrenze); Vertrag: [`features/mcp/01-access-tokens-and-tool-permissions.md`](01-access-tokens-and-tool-permissions.md). Issues [#329](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/329), [#332](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/332), [#333](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/333).

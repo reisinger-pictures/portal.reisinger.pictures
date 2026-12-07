@@ -258,7 +258,7 @@ EUE-056/057). `degressive-afa-coverage.json` markiert **alle 15 `covered`**
 und zitiert E2E-Namen, die im Portal-Repo **nicht existieren** (0 Treffer für
 „degressive" in `frontend/tests/e2e`). Nach der ku-online-Regel „covered
 erfordert Smoke **und** Playwright" ist diese Deklaration sachlich falsch.
-Divergenz: `features/owner-decisions.md:343` hat DEG in Scope entschieden,
+Divergenz: `features/ea/03-engine.md` (D-67) hat DEG in Scope entschieden,
 `ku-online/verification/requirements/deg-scope.md:3` sagt noch „offen" —
 dort nachziehen.
 
@@ -438,7 +438,7 @@ für alle Tabs und den Buchungsflow vorhanden.
 | **P3** | EUE-004/023/025…029 Stammdaten/Kontenplan | ÖNACE 11–990; 27-KZ-Artefakt inkl. 6 E1B-KZ; Duplikatwarnungen bzw. bewusst N/A | Matrix-Evidenz für EUE-004 ist irreführend |
 | **P3** | EUE-131 + Evidenz-Korrektur | Defekt parity-getreu oder genehmigter Fix; `rule-coverage.json` erfundene Testnamen entfernen; Matrixzeilen 116–118/123/124/127/129 → „teilweise", 130 → N/A; `degressive-afa-coverage.json` auf echte Portal-Tests umstellen | 32/131 „offen"; DEG-E2E-Namen existieren nicht |
 | **P3** | Fixture-Schärfung | `CleanRoomParityTest` gegen echte Engine (`YearTables`, `IncomeTaxTariff`, `EurOverviewService`) statt `RuleValues`/`BookkeepingTotals` | Aktuell Katalog-vs-Katalog |
-| **P3** | Ku-online-Doku | `verification/requirements/deg-scope.md:3` auf die getroffene Owner-Entscheidung (`features/owner-decisions.md:343`, DEG im Scope) aktualisieren | Dokumentationsdivergenz zwischen den Repos |
+| **P3** | Ku-online-Doku | `verification/requirements/deg-scope.md:3` auf die getroffene Owner-Entscheidung (`features/ea/03-engine.md`, D-67, DEG im Scope) aktualisieren | Dokumentationsdivergenz zwischen den Repos |
 
 ### 5.3 Reihenfolge-Empfehlung
 

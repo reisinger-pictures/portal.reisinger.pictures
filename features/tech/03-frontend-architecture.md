@@ -15,7 +15,7 @@ status: active
 - **Error Boundaries:** Critical UI sections are wrapped in React `ErrorBoundary` components to prevent total application crashes on localized data errors.
 
 ## 3. UI/UX Rules
-- **Modal Actions (Mobile First):** Modal-Buttons im Fußbereich liegen in einer gemeinsamen **Grid**-Aktionsleiste (`form-actions*`: `form-actions` und `form-actions-3` eine Spalte auf Mobilgeräten, `form-actions-5` zwei Spalten auf Mobilgeräten und fünf Spalten ab `sm`, damit die Fünf-Aktionen-Intake-Leiste ohne alleinstehende Aktion bleibt; zwei, drei oder fünf Spalten ab `sm`); jeder Button nimmt seine Zelle voll ein (Grid-Regel `form-actions > *`, ohne eigene `w-full`-Klasse an den Buttons). Flex-Reihen (`flex flex-col sm:flex-row gap-3 w-full`, `modal-action`, `flex justify-end gap-*`) sind damit ersetzt — [D-134](../owner-decisions.md#d-134-formulare-und-aktionsleisten-nutzen-grid).
+- **Modal Actions (Mobile First):** Modal-Buttons im Fußbereich liegen in einer gemeinsamen **Grid**-Aktionsleiste (`form-actions*`: `form-actions` und `form-actions-3` eine Spalte auf Mobilgeräten, `form-actions-5` zwei Spalten auf Mobilgeräten und fünf Spalten ab `sm`, damit die Fünf-Aktionen-Intake-Leiste ohne alleinstehende Aktion bleibt; zwei, drei oder fünf Spalten ab `sm`); jeder Button nimmt seine Zelle voll ein (Grid-Regel `form-actions > *`, ohne eigene `w-full`-Klasse an den Buttons). Flex-Reihen (`flex flex-col sm:flex-row gap-3 w-full`, `modal-action`, `flex justify-end gap-*`) sind damit ersetzt — [D-134](03-frontend-architecture.md#d-134-formulare-und-aktionsleisten-nutzen-grid).
   - **Dialog-Höhe:** daisyUI macht `.modal-box` zur Scrollregion (`max-height:100vh; overflow-y:auto`). Ein Dialog, dessen Inhalt eine Viewport-Höhe überschreiten kann, setzt `scrollableBody` auf `ModalShell`/`ModalDialogShell` — **opt-in, nicht Default**; Begründung und Regel: `features/tech/08-dialog-height-contract.md`.
   - **Form Standard Styling (STRICT):**
   - **Größen:** Alle Formularelemente (Inputs, Selects, Buttons) nutzen in regulären Formularen die Standardgröße 'md' (DaisyUI Default, kein `-sm` oder `-xs` Suffix). Dies sorgt für bessere Bedienbarkeit auf Touch-Geräten.
@@ -47,3 +47,15 @@ status: active
 - **Concept:** To accelerate the workflow, IPTC location fields provide smart auto-completion.
 - **Behavior:** Selecting a city from a static dataset automatically fills in the `state`, `country` (e.g., Österreich), and `iso_country` (e.g., AT). Manually typing a known country updates the `iso_country` field.
 - **UX Constraint:** All fields **must remain fully editable** (no `readonly`).
+
+## Owner Decisions
+
+### D-9: Sidebar portal name
+
+Let the portal name in the sidebar wrap; do not silently truncate it.
+
+### D-134: Formulare und Aktionsleisten nutzen Grid
+
+Alle Formulare und Dialoge des Frontends strukturieren ihre Felder und ihre Buttonreihen mit CSS-Grid. Die Feldcontainer bleiben beim Standard `grid grid-cols-1 md:grid-cols-2 gap-4`; einspaltige Formulare werden ausdrücklich als `grid grid-cols-1 gap-4` gefasst statt als `space-y-*`. Buttonreihen nutzen die gemeinsamen `form-actions*`-Utilities (`form-actions` und `form-actions-3` eine Spalte auf dem Telefon, `form-actions-5` zwei Spalten auf dem Telefon und fünf Spalten ab `sm`, damit die Fünf-Aktionen-Intake-Leiste ohne alleinstehende Aktion bleibt; zwei, drei oder fünf Spalten ab `sm`, Kinder füllen ihre Zelle); `modal-action`, `flex justify-end gap-*`, `flex flex-col sm:flex-row gap-3` und künstliche Zeilenumbrüche per `w-full`-Absatz entfallen. Damit ersetzt diese Entscheidung den Flex-Teil von [`features/tech/03-frontend-architecture.md`](03-frontend-architecture.md#3-uiux-rules) („Modal Actions (Mobile First)"). Tabellen-/Titelkontexte mit zeilengebundenen Kleinstbuttons und reine Filterleisten ohne Formular bleiben ausgenommen, solange sie innerhalb ihrer Zeile konsistent bleiben.
+
+Begründung: gleiche Feld- und Buttonbreiten sowie identischer Umbruch bei 390, 768 und 1280 px; ein zentrales Muster statt duplizierter Flex-Konstrukte in jedem Dialog. Issue [#306](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/306).

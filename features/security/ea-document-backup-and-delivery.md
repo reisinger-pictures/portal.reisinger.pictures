@@ -101,16 +101,16 @@ No `StrictHostKeyChecking=no` or host-key bypass was used at any point.
   (see [`content-security-policy.md`](content-security-policy.md)).
 - **Secrets:** `FILE_ENCRYPTION_KEY` and `FILE_ENCRYPTION_PREVIOUS_KEYS` are set
   in the host `.env` and passed into the container; they are never in Git.
-  Per owner decision [D-4](../owner-decisions.md#d-4-production-secret-handling)
+  Per owner decision [D-4](env-hardening.md#d-4-production-secret-handling)
   no secret manager is used — the production `.env` stays gitignored,
   unencrypted and unrotated. The issue #17 checklist item "Secrets aus
   Secret-Manager" is therefore **not** implemented by owner decision.
 - **TLS/mTLS to a Prüfdienst:** no external verification service is deployed and
   **no server-to-server contract exists yet**. The pinned OpenAPI document is
   reference information, not a portal API contract
-  ([D-71](../owner-decisions.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract));
+  ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract));
   the service-token scope requirement was removed
-  ([D-72](../owner-decisions.md#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client)).
+  ([D-72](../auth/01-roles-and-access.md#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client)).
   A future S2S integration needs its own decision and contract. There is no mTLS
   endpoint to measure, so this gate stays open until such a service and contract
   exist.

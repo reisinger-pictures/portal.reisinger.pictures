@@ -68,6 +68,22 @@ status: active
     (e.g., Magic Links), and confirm that navigating to these links resolves
     successfully (HTTP 200).
 
+## 3a. Backend test groups — smoke and feature runs
+
+`php artisan test` is the backend quality gate and stays the gate before a deployment. Two narrower runs exist for the daily loop; neither replaces the full suite.
+
+**The `smoke` group** is a small, deliberately chosen set of **existing** tests tagged `#[Group('smoke')]` on the single test method (the same PHPUnit attribute the `mailpit` group uses). It covers the critical paths whose breakage means "do not continue": the access/authorization path (`AuthorizationService`, org scope, brand filter, group chain), the notification subscriptions (gallery/group opt-in and their repair commands), the FTP import path (inbox importer and event chain), the model file path (store, encryption, image budget, contact sheet), and the order/payout path (checkout, money fields in cents, ZIP). Seventeen of the nineteen tagged methods live in `tests/Feature`; two (`PersistedMoneyTest`, `CleanRoomParityTest`) live in `tests/Unit`. The parity method is data-driven, so the group runs 63 cases.
+
+- A tag is an addition to a test: it never adds a test method and never changes an assertion.
+- Every tagged test asserts real behaviour; a skipped or assertion-free test does not belong.
+- A tagged test that turns flaky is removed from the group and reported — never retried into it.
+- `composer test:smoke` pins the Scout `collection` driver and the `array` mailer, so it needs neither Meilisearch nor Mailpit. Plain `php artisan test --group=smoke` uses the `phpunit.xml` environment (`meilisearch`/`smtp`) and needs both.
+- The group is a **3-second sanity subset**: green proves the critical paths and nothing about untagged tests.
+
+**The Feature-only run** carries feature work: `composer test:feature` (with `config:clear` in front) or `php artisan test --parallel --testsuite=Feature`. It runs `tests/Feature` only, so no `tests/Unit` coverage; each ParaTest worker gets its own PostgreSQL database. The full `php artisan test` runs both suites and is the only run that covers everything.
+
+**Local services for the full suite:** Meilisearch `127.0.0.1:7701` (the `search` container of the local Docker stack) and Mailpit on `127.0.0.1:1025` SMTP / `127.0.0.1:8025` API. Mailpit is not part of `docker-compose.test.yml`; it is a separate process (`brew install mailpit`) or any container binding those ports. CI starts both as workflow services. If the Docker daemon is down, mail and search tests fail with connection errors (`cURL error 7`, `TransportException`) — environmental, not defects. Measured 2026-10-21 with the daemon up: 3240 passed, 4 skipped, 14387 assertions, 0 failures. Start a Docker daemon before a full local run.
+
 ## 4. Resource Tracking & Isolation (CRITICAL)
 - **No Global Cleanups:** Never use global admin scripts to wipe all E2E data. This breaks parallelism.
 - **Instance-based Tracking:** Every test file must instantiate a fresh `E2ESessionHelper`.
@@ -162,3 +178,11 @@ Diese Regeln sind aus Fehlschlägen entstanden, nicht aus Vermutungen. Jede nenn
   contracts, including `verify-image-nonroot.sh`; its workflow job has no image
   dependency so it can continue checking the published image boundary when
   image-dependent jobs are unavailable.
+
+## Owner Decisions
+
+### D-19: Management organization view tests
+
+Maintain unit-test files for both `ManagementOrgsView` and `ManagementOrgDetailView`.
+
+## UI and dialog behavior

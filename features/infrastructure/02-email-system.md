@@ -106,7 +106,7 @@ Die eine Ausnahme: eine Datenbank, in der **überhaupt keine** geflaggte Zeile l
 
 Der Dry-Run nennt für jede Zeile Benutzer, Galerie, Galerietyp, Einstufung, Auswahl und Begründung, damit der Owner die Liste lesen und entscheiden kann. Ohne `--apply` wird nichts gelöscht.
 
-**Nicht Teil dieser Entscheidung.** Die Gruppen-Opt-in-Pivot `user_gallery_groups` trägt denselben strukturellen Fehler: ein Gruppen-Opt-in (`toggleGroupOptIn()`) erzeugt einen **Gruppen-Grant**, und der Gruppen-Grant umfasst den ganzen Subtree. Diese Entscheidung deckt nur das Galerie-Abonnement ab; für die Gruppen-Pivot ist eine eigene Owner-Entscheidung offen — sie liegt inzwischen vor: [D-46](owner-decisions.md#d-46-the-group-notification-subscription-has-its-own-table), [AD-10](tech/07-architectural-decisions.md) und Abschnitt 2.2.
+**Nicht Teil dieser Entscheidung.** Die Gruppen-Opt-in-Pivot `user_gallery_groups` trägt denselben strukturellen Fehler: ein Gruppen-Opt-in (`toggleGroupOptIn()`) erzeugt einen **Gruppen-Grant**, und der Gruppen-Grant umfasst den ganzen Subtree. Diese Entscheidung deckt nur das Galerie-Abonnement ab; für die Gruppen-Pivot ist eine eigene Owner-Entscheidung offen — sie liegt inzwischen vor: [D-46](02-email-system.md#d-46-the-group-notification-subscription-has-its-own-table), [AD-10](../tech/07-architectural-decisions.md) und Abschnitt 2.2.
 
 ### 2.2 Das Gruppen-Abonnement hat eine eigene Tabelle (Owner-Entscheidung 2026-10-21)
 
@@ -259,3 +259,17 @@ index prevents a second case variant. The cutover copy preserves that row
 verbatim. Repository migrations are not rolled back. Reverting the switch would
 be a restore from a PostgreSQL backup, not an `.env` flip to MariaDB, and needs
 no token-data rewrite.
+
+## Owner Decisions
+
+### D-17: Duplicate mail and prompt-injection policies
+
+Preserve valid activation/reset tokens instead of replacing them on duplicate requests and claim lifecycle reminders atomically before enqueue, without blanket queue uniqueness (an SMTP retry may duplicate a copy but never a charge or a state transition); and treat AI context as untrusted input whose model has no tools, retrieval or action authority, where delimiter encoding is no guarantee against prompt injection and the bounded metadata output is never saved without a human click. See [email system](02-email-system.md) and [AI service architecture](../ai/01-ai-service-architecture.md).
+
+### D-45: The gallery notification subscription has its own table
+
+A gallery notification opt-in is a subscription in its own table (`gallery_notification_subscriptions`), never a grant: it must not create access or keep a gallery reachable after the justifying membership was revoked, the migration moves the subscription state without deleting the ambiguous pivot rows, and that residual is cleared deliberately per verified row with `notifications:prune-legacy-opt-in-grants`. See [email system & notifications](02-email-system.md) and [AD-9](../tech/07-architectural-decisions.md).
+
+### D-46: The group notification subscription has its own table
+
+A group notification opt-in is likewise a subscription in its own table (`group_notification_subscriptions`), never a grant: it must not create access, must not outlive the membership and must not be destroyed with the grant, the migration moves the state without deleting the ambiguous pivot rows, that residual is cleared deliberately per verified row with `notifications:prune-legacy-group-opt-in-grants`, and the preferences endpoint names no group the caller can no longer reach. See [email system & notifications](02-email-system.md) and [AD-10](../tech/07-architectural-decisions.md).

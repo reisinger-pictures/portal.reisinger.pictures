@@ -118,3 +118,9 @@ frontend/
 - `locale/de/messages.po` enthält **969 Einträge** (msgid === msgstr) ✅
 - Alle UI-Texte sind unverändert auf Deutsch sichtbar ✅
 - Kein `any`, `@ts-ignore` oder `eslint-disable` ✅
+
+## Owner Decisions
+
+### D-7: Sentence-aware i18n check
+
+The i18n scanner groups adjacent `JsxText`/`JsxExpression` siblings into one prose run, ends it at a nested element or fragment, and stays a hard failure that favours under-counting over false positives. See [i18n contract](06-i18n-internationalization.md).

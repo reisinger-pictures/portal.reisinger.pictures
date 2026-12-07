@@ -285,3 +285,9 @@ als Gast öffnen).
 - Bestätigungs-/Bestätigungslink je Person (fremde personenbezogene Daten) als
   rechtlicher Ausbau.
 - **Formular-Performance / Sanity-Limit:** clientseitig umgesetzt; eine Registrierung kann im Browser maximal 10 Personen umfassen. Der Add-Button und die Zod-Validierung verhindern den 11. Eintrag und werden nach Reset/Reopen wieder aktiviert. Das ist bewusst nur ein UX-Schutz; der API-Vertrag bleibt `1..n` und besitzt serverseitig kein Maximum.
+
+## Owner Decisions
+
+### D-15: Age-proof retention
+
+The current policy has no age-proof deletion path or retention limit, and none is introduced without a new owner decision.

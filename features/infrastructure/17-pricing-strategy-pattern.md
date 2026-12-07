@@ -253,3 +253,35 @@ source are shown as a read-only hint. Full contract:
 - [`../ecommerce/09-stripe-checkout-flow.md`](../ecommerce/09-stripe-checkout-flow.md)
   — checkout/order state machine (the document's provider section is retired;
   online payments run through [Mollie](30-mollie-payments.md)).
+
+## Owner Decisions
+
+### D-27: Full license terms access
+
+`GET /api/settings/license-terms` requires `auth:api`, `throttle:api`, then `super_admin`, in that order (anonymous `401`, authenticated non-super-admin `403`). See [pricing strategy](17-pricing-strategy-pattern.md) and [volume licensing presets](27-volume-licensing-presets.md).
+
+### D-28: Public license pricing projection
+
+`GET /api/settings/license-pricing` stays public and returns only `pricing_strategy` and `volume_pricing` from the same context resolution and volume-pricing projection as the privileged endpoint. See [pricing strategy](17-pricing-strategy-pattern.md).
+
+### D-30: Management access to full pricing terms
+
+Gate every UI consumer of the full license-terms payload to super-admin users.
+
+### D-31: Website license-terms import (superseded by D-62)
+
+Superseded on 2026-11-01 by D-62: the website no longer imports the full terms and never holds portal credentials — it reads the nine package-calculator inputs from the public `calculator-terms` endpoint, while the full parameter set stays super-admin only (D-27).
+
+### D-32: Public license catalog
+
+`GET /api/settings/license-catalog` stays public with `throttle:api` and projects customer-facing catalog prices only, never internal calculation parameters. See [pricing strategy](17-pricing-strategy-pattern.md).
+
+### D-62: Public calculator terms endpoint
+
+`GET /api/settings/calculator-terms` stays public with `throttle:api` and serves exactly the nine package-calculator inputs under their public `calc_*`/`srp_*` wire names — deliberately public because the derived prices are published — while the full payload and its unprefixed internal keys remain `super_admin` only (D-27). See [pricing strategy](17-pricing-strategy-pattern.md).
+
+### D-47: The brand overlay wins over the settings row for the pricing strategy
+
+The per-brand pricing strategy is written through the brand-settings overlay (`brand_config.pricing_strategy`) and resolved in exactly one place (brand overlay → the brand's own settings row → the canonical `rp` row → `scope_licensing`), where `pricing_strategy` deliberately has no config default, unknown values are ignored, every direct read goes through the resolver, and the editor shows the mode in force with its source but carries the overlay value, never the effective one; the gallery's own `licensing_mode` still wins. See [pricing strategy](17-pricing-strategy-pattern.md) and [brand settings overlay](22-brand-settings-overlay.md).
+
+## FTP import
