@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 /**
- * The token claim of `password_reset_tokens` (D-17, AGENTS.md §14): a still
+ * The token claim of `password_reset_tokens` (D-17 in
+ * features/infrastructure/02-email-system.md): a still
  * valid token is never replaced, so a second issuance cannot invalidate the
  * link an earlier one already handed out.
  *

@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  * the first request, `Hash::check()` compares against the second token's hash
  * and answers "ungültig oder abgelaufen" — for a link that was valid a minute
  * ago. This is the only duplicate class in the mail paths whose consequence is a
- * *destroyed user action* (D-17, AGENTS.md §14).
+ * *destroyed user action* (D-17, features/infrastructure/02-email-system.md).
  *
  * The rule this class implements instead: **a still valid token is never
  * replaced.** `issue()` therefore returns `null` when one is already live, and

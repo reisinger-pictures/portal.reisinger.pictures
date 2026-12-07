@@ -14,8 +14,9 @@ use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
 
 /**
- * D-2 (AGENTS.md §14): the software creates `ftp/<ftp_slug>` itself when the
- * slug is set, and a slug is never stored without its directory.
+ * D-2 in features/infrastructure/19-ftp-upload-pipeline.md: the software
+ * creates `ftp/<ftp_slug>` itself when the slug is set, and a slug is never
+ * stored without its directory.
  *
  * SFTPGo's own documentation is explicit that the virtual folder is not created
  * for you ("you have to create the folder on disk yourself"), so before this the

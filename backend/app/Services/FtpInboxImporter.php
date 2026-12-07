@@ -74,7 +74,8 @@ class FtpInboxImporter
     public const IMPORT_COPY_CHUNK_BYTES = 64 * 1024;
 
     /**
-     * Documented import limits (D-35, AGENTS.md §14).
+     * Documented import limits (D-35,
+     * features/infrastructure/19-ftp-upload-pipeline.md).
      *
      * They live here and not in `config/ftp.php` because a config value can be
      * present but empty or malformed, and that case must fall back to exactly
@@ -615,7 +616,8 @@ class FtpInboxImporter
     /**
      * Choose the files of one batch from the inbox.
      *
-     * A batch is a work limit, not a validation rule (D-35, AGENTS.md §14): an
+     * A batch is a work limit, not a validation rule (D-35 in
+     * features/infrastructure/19-ftp-upload-pipeline.md): an
      * inbox holding more files than the per-run limit is an ordinary shooting,
      * so the first `maxFiles` candidates are imported and every unselected file
      * stays untouched for the next run. Walk order is directory order, which is

@@ -272,7 +272,7 @@ done
 
 # The seed must stay conditional. `DatabaseSeeder` writes its 28 declared
 # `settings` keys with `upsert` on (key, brand) and is therefore authoritative
-# for exactly those keys, while AGENTS.md §13 mandates `docker restart
+# for exactly those keys, while AGENTS.md §12 mandates `docker restart
 # portal_backend` after every sync with PHP changes. An unconditional
 # `db:seed --force` in the start sequence therefore rewrote 28 production keys
 # on every mandated restart, without a human ever running the seed — discovered

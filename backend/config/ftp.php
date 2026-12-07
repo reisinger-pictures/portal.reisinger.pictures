@@ -9,8 +9,8 @@
  * to a single file instead of restoring the documented default. Validation and
  * the documented defaults (20 files, 20 MiB per file, 100 MiB per run, 25 batches
  * and 3 failed attempts per chain, quarantine after 3 attempts) live in
- * `FtpInboxImporter`, the only reader of these keys — see AGENTS.md §14/D-35,
- * D-36 and D-37.
+ * `FtpInboxImporter`, the only reader of these keys — see D-35, D-36 and D-37
+ * in features/infrastructure/19-ftp-upload-pipeline.md.
  */
 
 /*

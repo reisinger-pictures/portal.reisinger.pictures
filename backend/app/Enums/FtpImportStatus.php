@@ -3,7 +3,8 @@
 namespace App\Enums;
 
 /**
- * Outcome of one FTP inbox import run (D-35/D-36/D-37, AGENTS.md §14).
+ * Outcome of one FTP inbox import run (D-35/D-36/D-37,
+ * features/infrastructure/19-ftp-upload-pipeline.md).
  *
  * The import path is shared by two callers with two different needs: the HTTP
  * endpoint (`FtpController::process()`) turns this into a status code and a

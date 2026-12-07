@@ -5,8 +5,9 @@ namespace Tests\Feature;
 use Tests\TestCase;
 
 /**
- * Guards D-6 (AGENTS.md §14): the CI fixture raises API_THROTTLE_LIMIT to 1000
- * while backend/.env.example keeps 60 as the documented production value.
+ * Guards D-6 in features/infrastructure/01-deployment.md: the CI fixture raises
+ * API_THROTTLE_LIMIT to 1000 while backend/.env.example keeps 60 as the
+ * documented production value.
  *
  * Both files are read as text and parsed here. Reading the value through env()
  * or config('app.throttle_api') would test the phpunit.xml environment instead

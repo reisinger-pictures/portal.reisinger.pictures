@@ -1989,7 +1989,7 @@ Die beiden Variablen gehören in den Backend-Service von
 (dieselbe Klasse wie C1–C4). `FTP_EVENT_URL` darf leer bleiben — der
 Default aus `config/ftp.php` ist der interne Listener `ftp-events:8080`.
 
-**Eine Compose-Änderung ist ein Recreate, kein Restart (AGENTS.md §13).** Die
+**Eine Compose-Änderung ist ein Recreate, kein Restart (AGENTS.md §12).** Die
 zwei neuen `environment:`-Zeilen werden von `docker restart` **nicht**
 übernommen — sie sind zum Erzeugungszeitpunkt in den Container gebacken. Nach der
 Änderung muss der Stack mit `./deployment/deploy.sh` aktualisiert werden, erst
