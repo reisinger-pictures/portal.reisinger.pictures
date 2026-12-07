@@ -2,7 +2,7 @@
   "version": 1,
   "rules": {
     "broken-feature-links": {
-      "value": 5
+      "value": 0
     },
     "gates-untouched": {
       "value": 0
@@ -21,8 +21,8 @@
       "value": 0
     },
     "rule-file-max-lines": {
-      "value": 122,
-      "reason": "Owner rule 2026-12-03: flaky tests must always be fixed and documented in the spec header; the one durable line this adds to the root AGENTS.md moves the rule-file ceiling from 121 to 122. The limit is now fixed so it cannot drift again. No product code is involved."
+      "value": 97,
+      "reason": "2026-12-07: the AGENTS.md shrink moved rationale and specification detail into the domain documents under features/ and dissolved the central owner-decisions file. The longest rule file (the root AGENTS.md) fell from 122 to 97 lines; the ceiling may only fall from here. No product code is involved."
     },
     "rule-file-name": {
       "value": 0
