@@ -1,0 +1,91 @@
+{
+  "exported_at": "2026-12-07T18:41:29.905Z",
+  "source": "https://portal.reisinger.pictures",
+  "snippets": [
+    {
+      "shortcut": "agb",
+      "title": "AGBs (bisher – nur Altverträge)",
+      "file": "agb.html"
+    },
+    {
+      "shortcut": "b2b",
+      "title": "Business Zusatz (bisher)",
+      "file": "b2b.html"
+    },
+    {
+      "shortcut": "b2c",
+      "title": "Private Zusatz (bisher)",
+      "file": "b2c.html"
+    },
+    {
+      "shortcut": "basis-b2b",
+      "title": "Basisvertrag – Unternehmen (B2B)",
+      "file": "basis-b2b.html"
+    },
+    {
+      "shortcut": "basis-b2c",
+      "title": "Basisvertrag – Privatkunde (B2C)",
+      "file": "basis-b2c.html"
+    },
+    {
+      "shortcut": "kern-datenschutz",
+      "title": "Kern – Datenschutz",
+      "file": "kern-datenschutz.html"
+    },
+    {
+      "shortcut": "kern-haftung",
+      "title": "Kern – Haftung",
+      "file": "kern-haftung.html"
+    },
+    {
+      "shortcut": "kern-leistung",
+      "title": "Kern – Leistung",
+      "file": "kern-leistung.html"
+    },
+    {
+      "shortcut": "kern-lieferung",
+      "title": "Kern – Lieferung",
+      "file": "kern-lieferung.html"
+    },
+    {
+      "shortcut": "kern-minderjaehrige",
+      "title": "Kern – Minderjährige",
+      "file": "kern-minderjaehrige.html"
+    },
+    {
+      "shortcut": "kern-parteien",
+      "title": "Kern – Parteien",
+      "file": "kern-parteien.html"
+    },
+    {
+      "shortcut": "kern-portfolio",
+      "title": "Kern – Eigenwerbung",
+      "file": "kern-portfolio.html"
+    },
+    {
+      "shortcut": "kern-preis",
+      "title": "Kern – Preis und Zahlung",
+      "file": "kern-preis.html"
+    },
+    {
+      "shortcut": "kern-schluss",
+      "title": "Kern – Schlussbestimmungen",
+      "file": "kern-schluss.html"
+    },
+    {
+      "shortcut": "kern-storno",
+      "title": "Kern – Termin und Absage",
+      "file": "kern-storno.html"
+    },
+    {
+      "shortcut": "kern-urheberrecht",
+      "title": "Kern – Urheberrecht und Nutzung",
+      "file": "kern-urheberrecht.html"
+    },
+    {
+      "shortcut": "tfp",
+      "title": "TFP Shooting",
+      "file": "tfp.html"
+    }
+  ]
+}
