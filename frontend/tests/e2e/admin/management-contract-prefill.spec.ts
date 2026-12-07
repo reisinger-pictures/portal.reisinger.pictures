@@ -84,7 +84,10 @@ test.describe('MCP contract_close prefill', () => {
         await main.getByRole('button', { name: 'Vertrag schließen' }).click();
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
-        await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+        // The shell renders both a close (X) button and the submit button with
+        // the confirm label, so the accessible name alone is ambiguous. The
+        // submit button is the confirmation.
+        await dialog.locator('button[type="submit"]').click();
 
         await expect.poll(async () => {
             const draftRead = await request.get(`/api/management/action-drafts/${draft.id}`, { headers });
