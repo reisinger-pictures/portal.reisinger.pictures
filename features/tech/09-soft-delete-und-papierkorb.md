@@ -56,7 +56,9 @@ Cleanup-Hooks (Dateien, Suchindex, Buchungen, Kaskaden; unter anderem
 `DB::afterCommit`-Pfade in den Modell-Hooks). Der Lauf selbst klammert keine
 Transaktion um alle Zeilen. Ein Fehler pro Zeile wird
 gefangen, protokolliert und führt zu Exit 1 (fail-closed); das Log enthält
-Domäne, Modell und ID, keine personenbezogenen Daten.
+Domäne, Modell, ID, den ausführenden Nutzer der Löschung und die
+Fehlermeldung — aber **keine Zeileninhalte** (kein Name, keine Adresse, kein
+Betrag).
 
 ## 5. Wiederherstellungs-Grenzen
 

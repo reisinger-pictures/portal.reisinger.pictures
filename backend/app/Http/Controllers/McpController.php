@@ -121,17 +121,10 @@ final class McpController extends Controller
             ];
             // A renamed field stays callable under its old name; the published
             // schema states that alternative instead of advertising a tool
-            // that looks like it takes no required argument at all.
-            $alternativeRequirements = $tool['required_any'] ?? [];
-            if ($alternativeRequirements !== []) {
-                // One subschema per alternative: a single subschema listing all
-                // fields would claim they are all required, while the dispatcher
-                // accepts at least one of them.
-                $inputSchema['anyOf'] = array_map(
-                    static fn (string $key): array => ['required' => [$key]],
-                    array_merge(...array_values($alternativeRequirements)),
-                );
-            }
+            // that looks like it takes no required argument at all. The
+            // registry builds the fragment so registry and dispatcher cannot
+            // drift apart on how several groups combine.
+            $inputSchema += McpToolRegistry::alternativeRequirementsSchema($tool['required_any'] ?? []);
             $descriptions[] = [
                 'name' => $tool['name'],
                 'description' => $tool['description'],

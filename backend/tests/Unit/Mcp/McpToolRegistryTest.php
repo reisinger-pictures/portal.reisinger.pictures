@@ -252,4 +252,32 @@ final class McpToolRegistryTest extends TestCase
             );
         }
     }
+
+    /**
+     * The dispatcher requires one member of **every** `required_any` group.
+     * The published schema has to express exactly that, not less.
+     */
+    public function test_alternative_requirements_are_published_as_disjunctions_of_conjunctions(): void
+    {
+        $this->assertSame([], McpToolRegistry::alternativeRequirementsSchema([]));
+
+        $this->assertSame(
+            ['anyOf' => [['required' => ['name']], ['required' => ['client_name']]]],
+            McpToolRegistry::alternativeRequirementsSchema([['name', 'client_name']]),
+        );
+
+        // Two groups mean "one of each", so the groups themselves are a
+        // conjunction. A flat anyOf would accept one field and drop the other
+        // group, which the dispatcher rejects.
+        $this->assertSame(
+            ['allOf' => [
+                ['anyOf' => [['required' => ['gallery_slug']], ['required' => ['org_id']]]],
+                ['anyOf' => [['required' => ['delivery']], ['required' => ['email']]]],
+            ]],
+            McpToolRegistry::alternativeRequirementsSchema([
+                ['gallery_slug', 'org_id'],
+                ['delivery', 'email'],
+            ]),
+        );
+    }
 }

@@ -969,6 +969,37 @@ final class McpToolRegistry
         ));
     }
 
+    /**
+     * The JSON Schema fragment for a tool's `required_any` groups.
+     *
+     * The dispatcher requires at least one member of **every** group, so a
+     * group is a disjunction and the groups together are a conjunction. One
+     * group is therefore a plain `anyOf`; several groups become `allOf` over
+     * their disjunctions. Publishing a single flat `anyOf` would promise less
+     * than the dispatcher enforces.
+     *
+     * @param  list<list<string>>  $groups
+     * @return array<string, mixed>
+     */
+    public static function alternativeRequirementsSchema(array $groups): array
+    {
+        $disjunctions = array_map(
+            static fn (array $group): array => [
+                'anyOf' => array_map(
+                    static fn (string $key): array => ['required' => [$key]],
+                    array_values($group),
+                ),
+            ],
+            array_values($groups),
+        );
+
+        return match (count($disjunctions)) {
+            0 => [],
+            1 => $disjunctions[0],
+            default => ['allOf' => $disjunctions],
+        };
+    }
+
     public function capabilityAllows(string $capability, User $user): bool
     {
         if (! $this->authorization->isPersistedRegisteredUser($user) || $this->authorization->isReservedNullBrandActor($user)) {
