@@ -37,6 +37,7 @@ final class McpToolDispatcher
         private readonly McpToolRegistry $registry,
         private readonly AuthorizationService $authorization,
         private readonly McpDocumentRenderService $documents,
+        private readonly McpExecutionContext $execution,
     ) {}
 
     /**
@@ -85,6 +86,20 @@ final class McpToolDispatcher
         } catch (McpInvalidParamsException $exception) {
             $this->audit($fresh, $tool, $permission, 'invalid', $arguments);
             throw $exception;
+        } catch (OutboundSendBlockedException $exception) {
+            // D-140: the runtime gate refused a notification. Report the real
+            // reason as a tool error; neither a success nor an HTTP 500.
+            try {
+                $this->audit($fresh, $tool, $permission, 'error', $arguments);
+            } catch (Throwable) {
+                // The structured tool error must survive a broken audit write.
+            }
+
+            return $this->result($tool, [
+                'tool' => $tool,
+                'status' => 'error',
+                'error' => $exception->getMessage(),
+            ], true);
         } catch (Throwable $exception) {
             // A tool failure is a structured result, not a 500. The audit write
             // is attempted after the failure and may itself be unavailable (for
@@ -278,7 +293,9 @@ final class McpToolDispatcher
 
         Auth::guard('api')->setUser($user);
         try {
-            $response = Route::dispatch($request);
+            // The marker spans the whole inner request, so any send path a
+            // controller or a service reaches is covered by the central gate.
+            $response = $this->execution->run(fn () => Route::dispatch($request));
         } finally {
             Auth::forgetGuards();
             if ($boundRequest !== null) {
