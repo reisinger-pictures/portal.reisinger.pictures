@@ -487,5 +487,3 @@ Escape and backdrop dismissal in `CouponFormDrawer` trigger the same unsaved-cha
 ### D-21: Domain editing state names
 
 Keep domain editing state distinct from generic shell state in `TextSnippetModal`, `ProductModal`, `CustomerModal`, `CouponFormDrawer`, `ProjectModal` and `PhotoJobModal` (`snippet`, `product`, `customer`, `coupon`, `project`, `photoJob`); external prop names change only by a new decision.
-
-## Product, privacy, and security

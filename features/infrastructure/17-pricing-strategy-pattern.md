@@ -283,5 +283,3 @@ Superseded on 2026-11-01 by D-62: the website no longer imports the full terms a
 ### D-47: The brand overlay wins over the settings row for the pricing strategy
 
 The per-brand pricing strategy is written through the brand-settings overlay (`brand_config.pricing_strategy`) and resolved in exactly one place (brand overlay → the brand's own settings row → the canonical `rp` row → `scope_licensing`), where `pricing_strategy` deliberately has no config default, unknown values are ignored, every direct read goes through the resolver, and the editor shows the mode in force with its source but carries the overlay value, never the effective one; the gallery's own `licensing_mode` still wins. See [pricing strategy](17-pricing-strategy-pattern.md) and [brand settings overlay](22-brand-settings-overlay.md).
-
-## FTP import

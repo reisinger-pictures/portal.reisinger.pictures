@@ -148,5 +148,3 @@ ftp:provision-folders` — oder einfach das nächste `up -d`.
 ### D-61: The certificate download reads the certificate the service actually presents
 
 The management download of the FTPS certificate is sourced from the live TLS handshake of the running SFTPGo binding, not from a file copy or a mounted volume, only the public certificate leaves the portal, and an unreachable service fails visibly instead of serving a stale file. See [camera setup](../../deployment/kamera-einrichtung.md).
-
-## Payouts

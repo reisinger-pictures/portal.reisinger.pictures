@@ -242,5 +242,3 @@ The guard name `api` stays unchanged and only the driver changes from `jwt` to S
 ### D-78: Roles are never copied into stored abilities
 
 Roles stay live database queries in `AuthorizationService` and are never copied into stored Sanctum abilities, which would create a second, drifting authority source; only transient rights travel as abilities (D-73). Issue [#9](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/9).
-
-## EÜR re-verification (issue #53)

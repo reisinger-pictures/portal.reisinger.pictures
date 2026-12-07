@@ -226,8 +226,9 @@ class SettingsController extends Controller
             'print' => $resolver->get('term_print'),
             'original' => $resolver->get('term_original'),
             // Money leaves this endpoint as a JSON **integer** in cents:
-            // features/infrastructure/28-settings-key-meaning.md types the
-            // API's money, and every monetary amount is cents (cents rule,
+            // the API typing is documented in
+            // features/infrastructure/28-settings-key-meaning.md, and every
+            // monetary amount is cents (cents rule,
             // AGENTS.md §5). `settings.value` is a `text` column, so these are
             // stored as the text `'8000'` and projected here — per key, via
             // moneyInCents(), never as a blanket cast over the response. The

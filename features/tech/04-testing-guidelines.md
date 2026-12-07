@@ -184,5 +184,3 @@ Diese Regeln sind aus Fehlschlägen entstanden, nicht aus Vermutungen. Jede nenn
 ### D-19: Management organization view tests
 
 Maintain unit-test files for both `ManagementOrgsView` and `ManagementOrgDetailView`.
-
-## UI and dialog behavior

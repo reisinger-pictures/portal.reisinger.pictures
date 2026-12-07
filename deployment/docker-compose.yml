@@ -68,9 +68,9 @@ services:
   backend:
     image: ghcr.io/reisinger-pictures/portal-base:8.5
     # UID 1002 = Eigentuemer des Website-Baums, GID 82 = webgroup.
-    # D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3, Issue
-    # #31): erst die Identitaet angleichen, dann die Dateirechte schliessen.
-    # Vorher stand hier 1000:82 —
+    # D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3,
+    # Issue #31): erst die Identitaet angleichen, dann die Dateirechte
+    # schliessen. Vorher stand hier 1000:82 —
     # der Prozess war nicht der Eigentuemer des Baums, und nur deshalb musste
     # sync.sh F666/D2777 schreiben, damit er ueberhaupt schreiben konnte.
     # Mit 1002:82 schreibt er als Eigentuemer; `App\Support\FtpInboxDirectory`
