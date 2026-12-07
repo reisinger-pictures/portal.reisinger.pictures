@@ -88,6 +88,27 @@ class ContractControllerTest extends TestCase
         ]);
     }
 
+    public function test_store_response_exposes_a_portal_url_for_the_created_contract(): void
+    {
+        config()->set('app.frontend_url', 'https://portal.example.test/');
+        $user = $this->createSuperAdmin();
+
+        $response = $this->withHeaders($this->authHeaders($user))->postJson('/api/management/contracts', [
+            'available_roles' => ['Model'],
+            'terms_html' => '<p>Test</p>',
+            'items' => [],
+            'discounts' => [],
+        ]);
+
+        $response->assertStatus(201);
+        $id = (string) $response->json('contract.id');
+        $this->assertNotSame('', $id);
+        $this->assertSame(
+            'https://portal.example.test/admin-contracts?contract='.rawurlencode($id),
+            $response->json('contract.portal_url'),
+        );
+    }
+
     public function test_store_rejects_mixed_item_and_discount_placement_before_persistence(): void
     {
         $user = $this->createSuperAdmin();

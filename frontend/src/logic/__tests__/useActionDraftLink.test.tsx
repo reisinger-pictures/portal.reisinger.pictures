@@ -18,6 +18,7 @@ function renderAt(path: string) {
         <MemoryRouter initialEntries={[path]}>
             <Routes>
                 <Route path="/admin-orders" element={<Entry />} />
+                <Route path="/admin-contracts" element={<Entry />} />
                 <Route path="/galleries/:slug" element={<Entry />} />
                 <Route path="/aktionen/:id" element={<Detail />} />
             </Routes>
@@ -30,13 +31,18 @@ const DRAFT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
 describe('useActionDraftLink', () => {
     it.each([
         `/admin-orders?draft=${DRAFT_ID}`,
-        `/admin-orders?closeDraft=${DRAFT_ID}`,
         `/galleries/sommer-2026?mailDraft=${DRAFT_ID}`,
         `/galleries/sommer-2026?inviteDraft=${DRAFT_ID}`,
         `/galleries/sommer-2026?collectiveInvoiceDraft=${DRAFT_ID}`,
     ])('opens the review surface for %s', (path) => {
         renderAt(path);
         expect(screen.getByTestId('draft-id')).toHaveTextContent(DRAFT_ID);
+    });
+
+    it('leaves closeDraft on the contract page for the contract prefill', () => {
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        expect(screen.getByText('Domain-Ansicht')).toBeInTheDocument();
+        expect(screen.queryByTestId('draft-id')).not.toBeInTheDocument();
     });
 
     it('leaves the domain page in place without a draft parameter', () => {

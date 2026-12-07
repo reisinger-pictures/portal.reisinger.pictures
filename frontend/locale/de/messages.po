@@ -4004,6 +4004,22 @@ msgstr "dem passenden Beleg"
 msgid "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 msgstr "Der Abschreibungsverlauf ist derzeit nicht verfügbar."
 
+#: src/logic/useContractPrefill.ts
+msgid "Der Aktions-Entwurf enthält keinen gültigen Vertrag."
+msgstr "Der Aktions-Entwurf enthält keinen gültigen Vertrag."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Der Aktions-Entwurf konnte nicht abgeschlossen werden."
+msgstr "Der Aktions-Entwurf konnte nicht abgeschlossen werden."
+
+#: src/logic/useContractPrefill.ts
+msgid "Der Aktions-Entwurf konnte nicht geladen werden."
+msgstr "Der Aktions-Entwurf konnte nicht geladen werden."
+
+#: src/logic/useContractPrefill.ts
+msgid "Der Aktions-Entwurf wurde bereits abgeschlossen oder parallel bearbeitet."
+msgstr "Der Aktions-Entwurf wurde bereits abgeschlossen oder parallel bearbeitet."
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Der aktuelle Beleg wird beim Speichern entfernt."
 #~ msgstr "Der aktuelle Beleg wird beim Speichern entfernt."
@@ -4019,6 +4035,10 @@ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie di
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 #~ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Der angegebene Vertrag wurde nicht gefunden."
+msgstr "Der angegebene Vertrag wurde nicht gefunden."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
@@ -4246,6 +4266,10 @@ msgstr "Der Inhaltsmarker bindet den SHA-256-Hash der Ursprungsbytes sowie Beleg
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 msgid "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
 msgstr "Der Leistungstausch konnte nicht gespeichert werden. Prüfen Sie die Pflichtfelder und die Betriebsanteile in 5-%-Schritten."
+
+#: src/logic/useContractPrefill.ts
+msgid "Der Link enthält keine gültige Vertrags- oder Entwurfskennung."
+msgstr "Der Link enthält keine gültige Vertrags- oder Entwurfskennung."
 
 #: src/ui/ModelContactSheetShareView.tsx
 msgid "Der Link ist gültig bis"

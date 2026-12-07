@@ -1,7 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {useState, useRef} from 'react';
+import {useEffect, useState, useRef} from 'react';
+import {useLocation, useNavigate} from 'react-router-dom';
 import {usePermissions} from '../../logic/usePermissions';
+import {CLOSE_DRAFT_QUERY_PARAM, useContractPrefill} from '../../logic/useContractPrefill';
 import {useUI} from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 import WysiwygEditor from '../components/WysiwygEditor';
@@ -50,6 +52,9 @@ export default function ManagementContractView() {
     const {isSuperAdmin} = usePermissions();
     const {contracts, isLoading: loadingContracts, mutate: mutateList} = useContracts();
     const {showToast, confirm} = useUI();
+    const {targetContractId, draftId, completeDraft, error: prefillError, isLoadingDraft} = useContractPrefill();
+    const navigate = useNavigate();
+    const {search} = useLocation();
 
     const [editingContract, setEditingContract] = useState<Contract | null>(null);
     const [isNew, setIsNew] = useState(true);
@@ -97,6 +102,8 @@ export default function ManagementContractView() {
     };
 
     const instancesReqIdRef = useRef(0);
+    const prefillAppliedRef = useRef(false);
+    const draftCompletionRef = useRef(false);
 
     const handleSelectContract = (contract: Contract) => {
         const normalized = normalizeManagementContract(contract);
@@ -114,6 +121,27 @@ export default function ManagementContractView() {
             setInstances([]);
         }
     };
+
+    // The link names a contract that may only appear once the list has loaded
+    // (and, for close drafts, after the draft request resolves). Selecting it
+    // once reuses the existing editor and its normalization path. The handler
+    // closes only over stable setters and refs, so the first render's function
+    // stays valid; the effect is keyed on data, not on a fresh handler.
+    const selectContractRef = useRef(handleSelectContract);
+
+    useEffect(() => {
+        if (prefillAppliedRef.current || loadingContracts || isLoadingDraft || targetContractId === null) return;
+        prefillAppliedRef.current = true;
+        const target = contracts.find(contract => contract.id === targetContractId);
+        if (!target) return;
+        let cancelled = false;
+        queueMicrotask(() => {
+            if (!cancelled) selectContractRef.current(target);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [contracts, loadingContracts, isLoadingDraft, targetContractId]);
 
     const handleNewContract = () => {
         setEditingContract(null);
@@ -178,6 +206,14 @@ export default function ManagementContractView() {
         setIsSaving(false);
     };
 
+    const clearCloseDraftParam = () => {
+        const params = new URLSearchParams(search);
+        if (!params.has(CLOSE_DRAFT_QUERY_PARAM)) return;
+        params.delete(CLOSE_DRAFT_QUERY_PARAM);
+        const nextSearch = params.toString();
+        navigate({search: nextSearch ? `?${nextSearch}` : ''}, {replace: true});
+    };
+
     const handleClose = async () => {
         if (!editingContract) return;
         const ok = await confirm({
@@ -192,6 +228,16 @@ export default function ManagementContractView() {
             const result = await closeContract(editingContract.id);
             setEditingContract(result.contract);
             showToast('success', t`Vertrag wurde geschlossen.`);
+            if (draftId !== null && !draftCompletionRef.current) {
+                draftCompletionRef.current = true;
+                try {
+                    await completeDraft();
+                } catch (err: unknown) {
+                    showToast('error', err instanceof Error ? err.message : t`Der Aktions-Entwurf konnte nicht abgeschlossen werden.`);
+                } finally {
+                    clearCloseDraftParam();
+                }
+            }
             await mutateList();
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Schließen.`);
@@ -275,6 +321,12 @@ export default function ManagementContractView() {
 
     const {subtotal, total} = getEditorTotals(items, discounts);
 
+    const targetMissing = targetContractId !== null
+        && !loadingContracts
+        && !isLoadingDraft
+        && editingContract?.id !== targetContractId
+        && !contracts.some(contract => contract.id === targetContractId);
+
     const statusBadge = (s: Contract['status']) => {
         const map: Record<string, string> = {
             draft: 'badge-ghost',
@@ -305,6 +357,12 @@ export default function ManagementContractView() {
                         <span className="iconify mdi--plus"></span> <Trans>Neuer Vertrag</Trans>
                     </button>
             </div>
+
+            {(prefillError || targetMissing) && (
+                <div role="alert" className="alert alert-error">
+                    <span>{prefillError ?? t`Der angegebene Vertrag wurde nicht gefunden.`}</span>
+                </div>
+            )}
 
             {/* Contract list */}
             {loadingContracts ? (

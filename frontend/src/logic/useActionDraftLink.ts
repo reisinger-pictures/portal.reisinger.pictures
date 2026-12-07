@@ -2,7 +2,9 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 /** Query parameters the backend puts on its `confirmation_url` values. */
-export const DRAFT_QUERY_PARAMS = ['draft', 'mailDraft', 'inviteDraft', 'collectiveInvoiceDraft', 'closeDraft'] as const;
+// `closeDraft` is deliberately absent: it opens the prefilled contract editor
+// and is consumed by `useContractPrefill` there.
+export const DRAFT_QUERY_PARAMS = ['draft', 'mailDraft', 'inviteDraft', 'collectiveInvoiceDraft'] as const;
 
 /** A draft id is a UUID; anything else is not followed. */
 const DRAFT_ID = /^[0-9a-fA-F-]{8,64}$/;

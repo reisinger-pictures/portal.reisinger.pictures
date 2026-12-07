@@ -33,6 +33,10 @@ trait SerializesContracts
         $data['items'] = $snapshot['items'];
         $data['discounts'] = $snapshot['discounts'];
         $data['total'] = $this->contractPricingService->processLines($snapshot['lines'])['total'];
+        // Agents hand this link to the human who reviews and executes the
+        // contract in the portal; it opens the editor prefilled with this row.
+        $data['portal_url'] = rtrim((string) config('app.frontend_url'), '/')
+            .'/admin-contracts?contract='.rawurlencode((string) $contract->getKey());
 
         return $data;
     }
