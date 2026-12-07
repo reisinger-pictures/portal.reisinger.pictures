@@ -234,11 +234,12 @@ set_env MEILISEARCH_HOST "${E2E_MEILISEARCH_HOST:-http://127.0.0.1:7701}"
 set_env MEILISEARCH_KEY "test_meili_secret"
 set_env SCOUT_PREFIX "e2e_"
 set_env MAIL_HOST "${E2E_MAIL_HOST:-127.0.0.1}"
-# An isolated E2E backend must not share a cache or session store with the
-# host's local `.env` (this host points both at a sqlite database that the
-# isolated PostgreSQL run does not have). Array stores keep the run self-contained.
-set_env CACHE_STORE "array"
-set_env SESSION_DRIVER "array"
+# The database cache/session stores must use the isolated PostgreSQL database.
+# A local `.env` may point them at sqlite (this host does), which the isolated
+# run does not have; CI already runs them on the primary connection.
+set_env DB_CACHE_CONNECTION "$E2E_DB_CONNECTION"
+set_env DB_CACHE_LOCK_CONNECTION "$E2E_DB_CONNECTION"
+set_env SESSION_CONNECTION "$E2E_DB_CONNECTION"
 set_env QUEUE_CONNECTION "sync"
 set_env MAIL_PORT "1025"
 set_env MAIL_SCHEME "smtp"
