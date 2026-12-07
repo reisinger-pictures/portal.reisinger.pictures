@@ -7,6 +7,7 @@ import ManagementContractView from '../ManagementContractView';
 import type {Contract} from '../../../logic/useContractManagement';
 
 const CONTRACT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
+const OTHER_CONTRACT_ID = '03a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
 const DRAFT_ID = '02a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
 
 const activeContract: Contract = {
@@ -105,6 +106,8 @@ describe('ManagementContractView prefill', () => {
         const user = userEvent.setup();
         renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        // An active target is never completed automatically.
+        expect(mocks.completeActionDraft).not.toHaveBeenCalled();
 
         await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
 
@@ -114,6 +117,87 @@ describe('ManagementContractView prefill', () => {
             .toBeLessThan(mocks.completeActionDraft.mock.invocationCallOrder[0]);
         await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
         expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it('completes only the contract named by the close draft', async () => {
+        const user = userEvent.setup();
+        const target = {...activeContract, available_roles: ['Zielrolle']};
+        const other = {...activeContract, id: OTHER_CONTRACT_ID, available_roles: ['Andere Rolle']};
+        mocks.contracts = [target, other];
+        mocks.closeContract.mockImplementation(async (id: string) => ({
+            success: true,
+            contract: {...(id === CONTRACT_ID ? target : other), status: 'closed' as const},
+        }));
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        await user.click(screen.getByText('Andere Rolle'));
+        await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
+        await waitFor(() => expect(mocks.closeContract).toHaveBeenCalledWith(OTHER_CONTRACT_ID));
+        expect(mocks.completeActionDraft).not.toHaveBeenCalled();
+        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
+
+        await user.click(screen.getByText('Zielrolle'));
+        await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
+        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledWith(DRAFT_ID));
+        await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
+    });
+
+    it('keeps the deep link and allows a retry when draft completion fails', async () => {
+        const user = userEvent.setup();
+        mocks.completeActionDraft
+            .mockRejectedValueOnce(Object.assign(new Error('Serverfehler'), {status: 500}))
+            .mockResolvedValueOnce({});
+        // Keep the editor actionable so the second attempt can be made here.
+        mocks.closeContract.mockImplementation(async (id: string) => ({
+            success: true, contract: {...activeContract, id},
+        }));
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
+        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1));
+        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
+        expect(mocks.showToast).toHaveBeenCalledWith(
+            'error',
+            expect.stringContaining('Der Aktions-Entwurf konnte nicht abgeschlossen werden.'),
+        );
+
+        await user.click(screen.getByRole('button', {name: /Vertrag schließen/i}));
+        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
+    });
+
+    it('completes the close draft when the target contract is already closed', async () => {
+        mocks.contracts = [{...activeContract, status: 'closed' as const}];
+        mocks.completeActionDraft.mockReset().mockResolvedValue({});
+
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+
+        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledWith(DRAFT_ID));
+        await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
+        expect(mocks.closeContract).not.toHaveBeenCalled();
+    });
+
+    it('keeps the deep link on a failed auto-retry and tries again after a reload', async () => {
+        mocks.contracts = [{...activeContract, status: 'closed' as const}];
+        mocks.completeActionDraft.mockReset()
+            .mockRejectedValueOnce(Object.assign(new Error('Serverfehler'), {status: 500}))
+            .mockResolvedValueOnce({});
+
+        const first = renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1));
+        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
+        expect(mocks.showToast).toHaveBeenCalledWith(
+            'error',
+            expect.stringContaining('Der Aktions-Entwurf konnte nicht abgeschlossen werden.'),
+        );
+        first.unmount();
+
+        // A reload remounts the view with the retained parameter: retry there.
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
     });
 
     it('shows a German alert for an unknown contract without rewriting the URL', async () => {

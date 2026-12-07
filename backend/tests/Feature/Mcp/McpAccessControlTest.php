@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mcp;
 
+use App\Enums\Brand;
 use App\Enums\UserRole;
+use App\Models\Contract;
 use App\Models\McpAccessToken;
 use App\Models\McpToolCall;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
+use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
@@ -139,6 +142,56 @@ final class McpAccessControlTest extends TestCase
         $this->assertSame('contract.get', $call->tool);
         $this->assertSame('denied', $call->status);
         $this->assertSame('127.0.0.1', $call->ip_address);
+    }
+
+    public function test_contract_tools_are_hidden_from_a_plain_admin_and_kept_for_super_admins(): void
+    {
+        $tools = [
+            'contract.get', 'contract.templates.list', 'contract.create_draft',
+            'contract.update_draft', 'contract.draft.append', 'contract.draft.patch',
+            'contract.open',
+        ];
+        BrandRegistry::set(Brand::B2B);
+        $contract = Contract::factory()->draft()->create(['brand' => Brand::B2B]);
+
+        $admin = $this->userWithRole(UserRole::ADMIN->value);
+        [$token, $secret] = $this->issue($admin, ['search.read']);
+        // Opt in explicitly so the denial proves the live capability, not a
+        // missing scope on the token.
+        $token->forceFill(['scopes' => ['contract.read']])->save();
+
+        $names = array_column($this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+        ])->assertOk()->json('result.tools'), 'name');
+        foreach ($tools as $tool) {
+            $this->assertNotContains($tool, $names, $tool.' listed for admin');
+        }
+
+        $this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
+            'params' => ['name' => 'contract.get', 'arguments' => ['id' => $contract->id]],
+        ])->assertOk()
+            ->assertJsonPath('error.code', -32601)
+            ->assertJsonPath('error.message', 'Method not found');
+
+        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN->value);
+        [, $superSecret] = $this->issue($superAdmin, [
+            'contract.read', 'contract.create', 'contract.update', 'contract.open',
+        ]);
+        $superNames = array_column($this->postJson('/api/mcp/'.$superSecret, [
+            'jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list',
+        ])->assertOk()->json('result.tools'), 'name');
+        foreach ($tools as $tool) {
+            $this->assertContains($tool, $superNames, $tool.' missing for super admin');
+        }
+
+        $this->postJson('/api/mcp/'.$superSecret, [
+            'jsonrpc' => '2.0', 'id' => 4, 'method' => 'tools/call',
+            'params' => ['name' => 'contract.get', 'arguments' => ['id' => $contract->id]],
+        ])->assertOk()
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonPath('result.structuredContent.result.contract.id', $contract->id);
     }
 
     public function test_invalid_guesses_are_blocked_without_touching_the_token(): void

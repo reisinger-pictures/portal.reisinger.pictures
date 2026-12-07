@@ -158,10 +158,11 @@ Benachrichtigungsversand.
 | `photo.metadata.update` | `photo.metadata_update` | photographer+ | Schreib, lokal |
 | `photo.metadata.revert` | `photo.metadata_revert` | photographer+ | Schreib, lokal |
 | `photo.rate` | `photo.rate` | client+ | Schreib, lokal |
-| `contract.read` | `contract.get` | admin+ | Lese |
-| `contract.create` | `contract.create_draft` | admin+ | Schreib, Entwurf |
-| `contract.update` | `contract.update_draft` | admin+ | Schreib, Entwurf |
-| `contract.open` | `contract.open` | admin+ | Schreib, Join-Link ohne Mail |
+| `contract.read` | `contract.get`, `contract.templates.list` | super_admin | Lese |
+| `contract.create` | `contract.create_draft` | super_admin | Schreib, Entwurf |
+| `contract.update` | `contract.update_draft`, `contract.draft.append`, `contract.draft.patch` | super_admin | Schreib, Entwurf |
+| `contract.open` | `contract.open` | super_admin | Schreib, Join-Link ohne Mail |
+| `text_snippet.read` | `text_snippet.list`, `text_snippet.get` | super_admin | Lese |
 | `quote.link.create` | `quote.link.create` | admin+ | Schreib, Angebotslink ohne Mail |
 | `invite.link.create` | `invite.link.create` | photographer+ | Schreib, Einladungslink ohne Mail |
 | `action.draft.create` | `action.draft.create` | admin+ | Schreib, Aktionsentwurf |
@@ -199,6 +200,34 @@ Benachrichtigungsversand.
 | `lightroom_catalog.delete` | `lightroom_catalog.delete` | photographer+ | Soft-Delete |
 | `trash.restore` | `trash.restore` | admin+ | Schreib, Wiederherstellung |
 | `invoice.manual_create` | `manual_invoice_create`, `manual_offer_create` | super_admin | PDF-Render, nicht persistiert |
+
+Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
+`super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von
+`backend/routes/api.php` liegen; ein reiner Admin sieht sie weder in
+`tools/list` noch erreicht er sie über `tools/call`.
+
+Jede Vertragsantwort aus dem Management — auch die der Entwurf-Endpunkte —
+enthält `portal_url` in der Form
+`<frontend_url>/admin-contracts?contract=<id>`. Sie führt den Menschen in die
+bestehende Editor-UI, in der er den Vertrag prüft und die Aktion ausführt; das
+MCP-Tool selbst führt sie nicht aus.
+
+Ein Vertragstext lässt sich mehrstufig aufbauen: `contract.create_draft` legt
+den Entwurf an, `contract.templates.list` und `text_snippet.list` bzw.
+`text_snippet.get` liefern Vorlagen und Bausteine der eigenen Marke,
+`contract.draft.append` hängt HTML und Bausteine in der angegebenen Reihenfolge
+an, und `contract.draft.patch` ersetzt einen eindeutigen Suchtext oder hängt
+HTML an. Bei `replace` wird ausschließlich der eingefügte Text sanitisiert; das
+bestehende Dokument bleibt außerhalb der ersetzten Stelle byte-genau erhalten.
+Alle Schreibschritte bleiben auf derselben Entwurf-Zeile: kein
+`content_version`-Bump, kein Lifecycle-Übergang, kein Versand. Für den
+Abschluss erzeugt MCP ausschließlich einen `contract_close`-Entwurf mit
+`payload.contract_id` und einer `confirmation_url`
+(`/admin-contracts?closeDraft=<id>`); die UI schließt erst den genannten
+Vertrag und markiert danach genau diesen Entwurf als ausgeführt. Scheitert
+diese Markierung, bleibt der Parameter erhalten; solange der Zielvertrag
+geschlossen ist, versucht ein erneuter Aufruf des Links die Markierung erneut.
+D-140 bleibt damit unangetastet: MCP sendet nie.
 
 Die Workflow-Tools adressieren die kanonischen Basen
 `/api/management/workflow/projects` und `/api/management/workflow/photo-jobs`;

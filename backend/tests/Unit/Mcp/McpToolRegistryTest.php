@@ -46,6 +46,27 @@ final class McpToolRegistryTest extends TestCase
         $this->assertSame($catalog['search.query'], $registry->resolve('search.query'));
     }
 
+    public function test_contract_tools_require_the_super_admin_capability(): void
+    {
+        $tools = [
+            'contract.get', 'contract.create_draft', 'contract.update_draft',
+            'contract.draft.append', 'contract.draft.patch',
+            'contract.templates.list', 'contract.open',
+        ];
+
+        // A plain admin still passes the management-role gate, but every
+        // contract MCP tool maps to a handler in the super_admin route block.
+        $admin = $this->registry(['isAdmin'])->catalogFor(new User);
+        foreach ($tools as $tool) {
+            $this->assertArrayNotHasKey($tool, $admin, $tool.' leaked to admin');
+        }
+
+        $superAdmin = $this->registry(['isAdmin', 'isSuperAdmin'])->catalogFor(new User);
+        foreach ($tools as $tool) {
+            $this->assertArrayHasKey($tool, $superAdmin, $tool.' missing for super admin');
+        }
+    }
+
     public function test_every_definition_has_explicit_annotations_and_no_forbidden_tool(): void
     {
         $registry = $this->registry([

@@ -13,8 +13,10 @@ use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
 use App\Support\BrandRegistry;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -129,6 +131,58 @@ final class ContractDraftDocumentTest extends TestCase
         Bus::assertNothingDispatched();
     }
 
+    public function test_draft_patch_locks_the_row_before_writing_it(): void
+    {
+        $contract = $this->draft(['terms_html' => '<p>Alt</p>']);
+
+        $statements = [];
+        DB::listen(function (QueryExecuted $query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+        try {
+            $this->patchOperations($contract, ['operations' => [[
+                'op' => 'replace', 'search' => 'Alt', 'replace' => 'Neu',
+            ]]])->assertOk();
+        } finally {
+            DB::getEventDispatcher()->forget(QueryExecuted::class);
+        }
+
+        $locks = array_values(array_filter(
+            $statements,
+            static fn (string $sql): bool => str_contains($sql, 'from "contracts"') && str_contains($sql, 'for update'),
+        ));
+        $this->assertCount(1, $locks, 'Ein Patch muss genau eine Sperre auf der Vertragszeile nehmen.');
+
+        $writes = array_values(array_filter(
+            $statements,
+            static fn (string $sql): bool => str_contains($sql, 'update "contracts"') && str_contains($sql, 'terms_html'),
+        ));
+        $this->assertCount(1, $writes, 'Ein Patch muss genau einen Schreibvorgang ausführen.');
+        $this->assertLessThan(
+            (int) array_search($writes[0], $statements, true),
+            (int) array_search($locks[0], $statements, true),
+            'Die Zeile muss vor dem Schreiben gesperrt werden.',
+        );
+    }
+
+    public function test_patch_replace_preserves_existing_markup_byte_for_byte(): void
+    {
+        $contract = $this->draft([
+            'terms_html' => '<blockquote>Zitat</blockquote><p>A <code>x</code></p><p>Alt</p>',
+        ]);
+
+        $this->patchOperations($contract, ['operations' => [[
+            'op' => 'replace', 'search' => 'Alt', 'replace' => 'Neu',
+        ]]])->assertOk()
+            ->assertJsonPath('contract.terms_html', '<blockquote>Zitat</blockquote><p>A <code>x</code></p><p>Neu</p>');
+
+        $stored = (string) $contract->fresh()->terms_html;
+        $this->assertStringContainsString('<blockquote>Zitat</blockquote>', $stored);
+        $this->assertStringContainsString('<p>A <code>x</code></p>', $stored);
+        $this->assertStringContainsString('Neu', $stored);
+        $this->assertStringNotContainsString('Alt', $stored);
+    }
+
     /** @return array<string, array{0: string, 1: int}> */
     public static function matchCountProvider(): array
     {
@@ -220,7 +274,7 @@ final class ContractDraftDocumentTest extends TestCase
         $this->assertStringNotContainsString('alert(1)', $stored);
     }
 
-    public function test_new_mcp_tools_build_a_draft_and_list_only_templates(): void
+    public function test_new_mcp_tools_build_a_draft_and_list_only_own_brand(): void
     {
         app(McpBruteForceGuard::class)->clear('127.0.0.1');
         [, $secret] = app(McpAccessTokenService::class)->issue('Welle 1', null, [
@@ -230,7 +284,11 @@ final class ContractDraftDocumentTest extends TestCase
         $snippet = TextSnippet::factory()->create([
             'brand' => Brand::B2B, 'shortcut' => 'agb', 'content_html' => '<p>AGB</p>',
         ]);
+        $foreignSnippet = TextSnippet::factory()->create([
+            'brand' => 'test-brand', 'shortcut' => 'fremd', 'content_html' => '<p>Fremder AGB</p>',
+        ]);
         $template = Contract::factory()->template()->create(['brand' => Brand::B2B]);
+        $foreignTemplate = Contract::factory()->template()->create(['brand' => 'test-brand']);
         $contract = $this->draft(['terms_html' => '<p>Start</p>']);
 
         $rpc = function (string $tool, array $arguments, int $id) use ($secret) {
@@ -247,17 +305,35 @@ final class ContractDraftDocumentTest extends TestCase
             ->json('result.structuredContent.result');
         $this->assertContains($template->id, array_column($templates, 'id'));
         $this->assertNotContains($contract->id, array_column($templates, 'id'));
+        $this->assertNotContains($foreignTemplate->id, array_column($templates, 'id'));
 
-        $rpc('text_snippet.get', ['id' => $snippet->id], 2)
+        $snippets = $rpc('text_snippet.list', [], 2)
+            ->json('result.structuredContent.result');
+        $this->assertContains($snippet->id, array_column($snippets, 'id'));
+        $this->assertNotContains($foreignSnippet->id, array_column($snippets, 'id'));
+
+        $rpc('text_snippet.get', ['id' => $snippet->id], 3)
             ->assertJsonPath('result.structuredContent.result.snippet.content_html', '<p>AGB</p>');
+
+        // The inner brand-scoped GET answers 404 for the foreign snippet; the
+        // dispatcher reports that as an MCP tool error without leaking its HTML.
+        $foreignRead = $this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 4, 'method' => 'tools/call',
+            'params' => ['name' => 'text_snippet.get', 'arguments' => ['id' => $foreignSnippet->id]],
+        ])->assertOk()
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.isError', true)
+            ->assertJsonPath('result.structuredContent.status', 'error');
+        $this->assertStringNotContainsString('Fremder AGB', (string) $foreignRead->getContent());
+
         $rpc('contract.draft.append', [
             'id' => $contract->id,
             'blocks' => [['kind' => 'snippet', 'shortcut' => 'agb']],
-        ], 3)->assertJsonPath('result.structuredContent.result.contract.terms_html', '<p>Start</p><p>AGB</p>');
+        ], 5)->assertJsonPath('result.structuredContent.result.contract.terms_html', '<p>Start</p><p>AGB</p>');
         $rpc('contract.draft.patch', [
             'id' => $contract->id,
             'operations' => [['op' => 'replace', 'search' => '<p>AGB</p>', 'replace' => '<p>Korrigiert</p>']],
-        ], 4)->assertJsonPath('result.structuredContent.result.contract.terms_html', '<p>Start</p><p>Korrigiert</p>');
+        ], 6)->assertJsonPath('result.structuredContent.result.contract.terms_html', '<p>Start</p><p>Korrigiert</p>');
 
         $this->assertSame('<p>Start</p><p>Korrigiert</p>', $contract->fresh()->terms_html);
         Mail::assertNothingSent();

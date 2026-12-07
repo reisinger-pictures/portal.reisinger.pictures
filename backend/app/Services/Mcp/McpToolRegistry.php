@@ -243,7 +243,7 @@ final class McpToolRegistry
         'contract.read' => [
             [
                 'name' => 'contract.get',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Zeigt einen Vertrag.',
                 'annotations' => self::READ,
                 'schema' => ['id' => 'string'],
@@ -252,7 +252,7 @@ final class McpToolRegistry
             ],
             [
                 'name' => 'contract.templates.list',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Listet die Vertragsvorlagen der eigenen Marke zum Einsetzen in Entwürfe auf.',
                 'annotations' => self::READ,
                 'schema' => [],
@@ -263,7 +263,7 @@ final class McpToolRegistry
         'contract.create' => [
             [
                 'name' => 'contract.create_draft',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Legt einen Vertragsentwurf an.',
                 'annotations' => self::WRITE,
                 'schema' => [
@@ -279,7 +279,7 @@ final class McpToolRegistry
         'contract.update' => [
             [
                 'name' => 'contract.update_draft',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Ändert einen Vertragsentwurf.',
                 'annotations' => self::WRITE,
                 'schema' => [
@@ -293,7 +293,7 @@ final class McpToolRegistry
             ],
             [
                 'name' => 'contract.draft.append',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Hängt HTML-Absätze und Textbausteine in Reihenfolge an einen Vertragsentwurf an.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'blocks' => 'json'],
@@ -302,7 +302,7 @@ final class McpToolRegistry
             ],
             [
                 'name' => 'contract.draft.patch',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Ändert einen Vertragsentwurf punktuell oder hängt zusätzliches HTML an.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'operations' => 'json'],
@@ -318,7 +318,7 @@ final class McpToolRegistry
         'contract.open' => [
             [
                 'name' => 'contract.open',
-                'capability' => 'admin',
+                'capability' => 'super_admin',
                 'description' => 'Öffnet einen Vertrag mit Join-Link ohne Mail; der Versand bleibt eine Mensch-Aktion.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string'],

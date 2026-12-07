@@ -12,6 +12,7 @@ use App\Services\ContractPricingService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 
@@ -20,7 +21,8 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
  *
  * Every write stays on the existing draft row: no new contract, no
  * `content_version` bump, no lifecycle transition and no delivery side effect.
- * The dispatcher reaches these endpoints with the token owner pinned on
+ * Status check and write share one transaction and a row lock, so a concurrent
+ * transition cannot slip between them. The dispatcher reaches these endpoints with the token owner pinned on
  * `auth:api`, so the same brand gate as ContractController::show applies.
  */
 class ContractDraftController extends Controller
@@ -36,57 +38,70 @@ class ContractDraftController extends Controller
 
     public function append(AppendContractDraftBlocksRequest $request, $id): JsonResponse
     {
-        $contract = $this->draftFor($request, $id);
-        $document = (string) ($contract->terms_html ?? '');
+        $contract = DB::transaction(function () use ($request, $id): Contract {
+            $contract = $this->draftFor($request, $id);
+            $document = (string) ($contract->terms_html ?? '');
 
-        foreach ($request->validated()['blocks'] as $block) {
-            $document .= $block['kind'] === 'html'
-                ? $this->htmlSanitizer->sanitize((string) $block['html'])
-                : $this->snippetHtml($block);
-        }
+            foreach ($request->validated()['blocks'] as $block) {
+                $document .= $block['kind'] === 'html'
+                    ? $this->htmlSanitizer->sanitize((string) $block['html'])
+                    : $this->snippetHtml($block);
+            }
 
-        $contract->update(['terms_html' => $document]);
+            $contract->update(['terms_html' => $document]);
+
+            return $contract;
+        });
 
         return $this->response($contract);
     }
 
     public function patch(PatchContractDraftRequest $request, $id): JsonResponse
     {
-        $contract = $this->draftFor($request, $id);
-        $document = (string) ($contract->terms_html ?? '');
+        $contract = DB::transaction(function () use ($request, $id): Contract {
+            $contract = $this->draftFor($request, $id);
+            $document = (string) ($contract->terms_html ?? '');
 
-        foreach ($request->validated()['operations'] as $operation) {
-            if ($operation['op'] === 'replace') {
-                $search = (string) $operation['search'];
-                $matches = substr_count($document, $search);
-                if ($matches !== 1) {
-                    throw ValidationException::withMessages([
-                        'operations' => sprintf(
-                            'Der Suchtext „%s“ wurde %d Mal gefunden; für einen Patch ist genau ein Treffer erforderlich.',
-                            $search,
-                            $matches,
-                        ),
-                    ]);
+            foreach ($request->validated()['operations'] as $operation) {
+                if ($operation['op'] === 'replace') {
+                    $search = (string) $operation['search'];
+                    $matches = substr_count($document, $search);
+                    if ($matches !== 1) {
+                        throw ValidationException::withMessages([
+                            'operations' => sprintf(
+                                'Der Suchtext „%s“ wurde %d Mal gefunden; für einen Patch ist genau ein Treffer erforderlich.',
+                                $search,
+                                $matches,
+                            ),
+                        ]);
+                    }
+
+                    // Sanitize only the inserted text. The existing document is
+                    // byte-for-byte preserved outside the replaced spot.
+                    $replacement = $this->htmlSanitizer->sanitize((string) $operation['replace']);
+                    $document = str_replace($search, $replacement, $document);
+
+                    continue;
                 }
 
-                $document = $this->htmlSanitizer->sanitize(
-                    str_replace($search, (string) $operation['replace'], $document),
-                );
-
-                continue;
+                $document .= $this->htmlSanitizer->sanitize((string) $operation['html']);
             }
 
-            $document .= $this->htmlSanitizer->sanitize((string) $operation['html']);
-        }
+            $contract->update(['terms_html' => $document]);
 
-        $contract->update(['terms_html' => $document]);
+            return $contract;
+        });
 
         return $this->response($contract);
     }
 
+    /**
+     * Load the draft under a row lock so the status check and the write below
+     * cannot be separated by a concurrent lifecycle transition.
+     */
     private function draftFor(Request $request, string $id): Contract
     {
-        $contract = Contract::findOrFail($id);
+        $contract = Contract::query()->whereKey($id)->lockForUpdate()->firstOrFail();
 
         if ($this->isBrandMismatch($request->user(), $contract)) {
             throw new HttpResponseException(response()->json(['error' => 'Forbidden (Brand Isolation)'], 403));

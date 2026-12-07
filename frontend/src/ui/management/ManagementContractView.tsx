@@ -214,6 +214,42 @@ export default function ManagementContractView() {
         navigate({search: nextSearch ? `?${nextSearch}` : ''}, {replace: true});
     };
 
+    const draftCompletionInFlightRef = useRef(false);
+    // Stable delegates: the effect below must re-run on list/target changes,
+    // not on every fresh render of the handlers from the prefill hook.
+    const completionRetryActionsRef = useRef({completeDraft, clearCloseDraftParam, showToast});
+
+    // Runs after every render: the delegates are handlers from this render,
+    // while the retry effect below intentionally depends only on data.
+    useEffect(() => {
+        completionRetryActionsRef.current = {completeDraft, clearCloseDraftParam, showToast};
+    });
+
+    // A failed completion leaves the close itself already done, so handleClose
+    // cannot be repeated. The retained `?closeDraft=` parameter is the retry:
+    // once the target is loaded and closed, finish the draft on the next render
+    // or reload. An active target is never completed automatically.
+    useEffect(() => {
+        if (draftId === null || draftCompletionRef.current || draftCompletionInFlightRef.current) return;
+        const target = contracts.find(contract => contract.id === targetContractId);
+        if (!target) return;
+        const status: string = target.status;
+        if (status !== 'closed' && status !== 'published') return;
+
+        draftCompletionInFlightRef.current = true;
+        const actions = completionRetryActionsRef.current;
+        void actions.completeDraft()
+            .then(() => {
+                draftCompletionRef.current = true;
+                draftCompletionInFlightRef.current = false;
+                actions.clearCloseDraftParam();
+            })
+            .catch(() => {
+                draftCompletionInFlightRef.current = false;
+                actions.showToast('error', t`Der Aktions-Entwurf konnte nicht abgeschlossen werden.`);
+            });
+    }, [contracts, draftId, targetContractId]);
+
     const handleClose = async () => {
         if (!editingContract) return;
         const ok = await confirm({
@@ -228,14 +264,23 @@ export default function ManagementContractView() {
             const result = await closeContract(editingContract.id);
             setEditingContract(result.contract);
             showToast('success', t`Vertrag wurde geschlossen.`);
-            if (draftId !== null && !draftCompletionRef.current) {
-                draftCompletionRef.current = true;
+            // `?closeDraft=` names exactly one target contract. Closing any
+            // other row must leave the draft untouched, even though the deep
+            // link is still present in the URL.
+            const closesDraftTarget = draftId !== null
+                && targetContractId !== null
+                && result.contract.id === targetContractId;
+            if (closesDraftTarget && !draftCompletionRef.current) {
                 try {
+                    // A 409 is tolerated inside the hook, so a resolved call
+                    // means success or an already-completed draft.
                     await completeDraft();
-                } catch (err: unknown) {
-                    showToast('error', err instanceof Error ? err.message : t`Der Aktions-Entwurf konnte nicht abgeschlossen werden.`);
-                } finally {
+                    draftCompletionRef.current = true;
                     clearCloseDraftParam();
+                } catch {
+                    // Fail closed: keep the parameter and the ref so the human
+                    // can retry the draft completion after the error.
+                    showToast('error', t`Der Aktions-Entwurf konnte nicht abgeschlossen werden.`);
                 }
             }
             await mutateList();
