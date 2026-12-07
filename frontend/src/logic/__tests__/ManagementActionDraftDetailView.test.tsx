@@ -1,0 +1,122 @@
+import { screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import type { ActionDraftDetail, ActionDraftPreview } from '../../api';
+import { renderWithProviders } from '../../test-setup';
+import ManagementActionDraftDetailView from '../../ui/management/ManagementActionDraftDetailView';
+import { useActionDraftDetail } from '../useActionDraftDetail';
+import { usePermissions } from '../usePermissions';
+
+const mocks = vi.hoisted(() => ({ sendActionDraft: vi.fn() }));
+vi.mock('../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../api')>();
+    return { ...actual, ...mocks };
+});
+vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../useActionDraftDetail', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../useActionDraftDetail')>();
+    return { ...actual, useActionDraftDetail: vi.fn() };
+});
+vi.mock('../../ui/components/PageLayout', () => ({
+    default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+}));
+
+const detail: ActionDraftDetail = {
+    id: 'draft-1',
+    action: 'gallery_mail',
+    status: 'draft',
+    summary: 'Galerie Sommer an kunde@example.de',
+    created_at: '2026-01-02T10:00:00Z',
+    created_by: 'user-1',
+    created_by_label: 'Ada Admin',
+    sent_at: null,
+    payload: { gallery_id: 'g-1' },
+};
+const preview: ActionDraftPreview = {
+    action: 'gallery_mail',
+    summary: detail.summary,
+    payload_preview: '<p>Hallo <strong>Kunde</strong></p><script>alert(1)</script>',
+    confirmation_url: '/galleries/g-1?mail=1',
+};
+
+function mockDetail(value: ActionDraftDetail | null, previewValue: ActionDraftPreview | null = preview, error: unknown = undefined) {
+    vi.mocked(useActionDraftDetail).mockReturnValue({
+        draft: value,
+        preview: previewValue,
+        confirmationUrl: previewValue?.confirmation_url ?? '',
+        error,
+        isLoading: false,
+    } as never);
+}
+
+function renderDetail(id = 'draft-1') {
+    return renderWithProviders(
+        <MemoryRouter initialEntries={[`/aktionen/${id}`]}>
+            <Routes>
+                <Route path="/aktionen/:id" element={<ManagementActionDraftDetailView />}/>
+            </Routes>
+        </MemoryRouter>,
+    );
+}
+
+describe('ManagementActionDraftDetailView', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(usePermissions).mockReturnValue({ isAdmin: true } as never);
+        mockDetail(detail);
+    });
+
+    it('renders the action, summary, creator, sanitized preview and the business-action link', () => {
+        renderDetail();
+        const main = within(screen.getByRole('main'));
+        const summary = main.getByTestId('action-draft-detail-summary');
+        expect(summary).toHaveTextContent('Galerie-Mail');
+        expect(summary).toHaveTextContent(detail.summary);
+        expect(summary).toHaveTextContent('Ada Admin');
+        expect(summary).toHaveTextContent('Freigabe ausstehend');
+        const renderedPreview = main.getByTestId('action-draft-detail-preview');
+        expect(renderedPreview).toHaveTextContent('Hallo Kunde');
+        expect(renderedPreview.querySelector('script')).toBeNull();
+        expect(main.getByTestId('action-draft-back-link')).toHaveAttribute('href', '/aktionen');
+        const cta = main.getByTestId('action-draft-confirm-link');
+        expect(cta).toHaveTextContent('Zur fachlichen Aktion');
+        expect(cta).toHaveAttribute('href', '/galleries/g-1?mail=1');
+        expect(screen.queryByRole('button', { name: /senden/i })).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('shows a hint instead of a CTA when no confirmation URL is provided', () => {
+        mockDetail(detail, { ...preview, confirmation_url: '' });
+        renderDetail();
+        expect(screen.getByTestId('action-draft-no-action')).toHaveTextContent(/keine fachliche Aktion verknüpft/);
+        expect(screen.queryByTestId('action-draft-confirm-link')).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('marks an executed draft without offering a CTA', () => {
+        mockDetail({ ...detail, status: 'sent', sent_at: '2026-01-03T10:00:00Z' });
+        renderDetail();
+        expect(screen.getByTestId('action-draft-executed')).toHaveTextContent(/Bereits ausgeführt/);
+        expect(screen.queryByTestId('action-draft-confirm-link')).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('marks a published draft as executed too', () => {
+        mockDetail({ ...detail, status: 'published' });
+        renderDetail();
+        expect(screen.getByTestId('action-draft-executed')).toBeInTheDocument();
+        expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('shows a German error state for an unknown id and never sends', () => {
+        mockDetail(null, null, new Error('404'));
+        renderDetail('unknown-id');
+        expect(screen.getByTestId('action-draft-unknown')).toHaveTextContent(
+            'Aktions-Entwurf nicht gefunden oder bereits ausgeführt.',
+        );
+        expect(screen.queryByTestId('action-draft-detail-summary')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('action-draft-action-slot')).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+});

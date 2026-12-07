@@ -32,6 +32,9 @@ const ManagementOrgDetailView = lazy(() => import('./ui/management/ManagementOrg
 const UserProfileView = lazy(() => import('./ui/UserProfileView'));
 const McpAccessView = lazy(() => import('./ui/McpAccessView'));
 const ManagementMcpUsageView = lazy(() => import('./ui/management/ManagementMcpUsageView'));
+const ManagementActionDraftsView = lazy(() => import('./ui/management/ManagementActionDraftsView'));
+const ManagementActionDraftDetailView = lazy(() => import('./ui/management/ManagementActionDraftDetailView'));
+const ManagementTrashView = lazy(() => import('./ui/management/ManagementTrashView'));
 const Privacy = lazy(() => import('./ui/Privacy'));
 const Impressum = lazy(() => import('./ui/Impressum'));
 const LicenseTerms = lazy(() => import('./ui/LicenseTerms'));
@@ -143,6 +146,12 @@ export default function App() {
                             <Route path="/mcp" element={<ProtectedRoute><ErrorBoundary><McpAccessView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/management/mcp-usage"
                                    element={<ProtectedRoute><ErrorBoundary><ManagementMcpUsageView/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/aktionen"
+                                   element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementActionDraftsView/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/aktionen/:id"
+                                   element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementActionDraftDetailView/></ErrorBoundary></ProtectedRoute>}/>
+                            <Route path="/papierkorb"
+                                   element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementTrashView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/settings"
                                 element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/stats"

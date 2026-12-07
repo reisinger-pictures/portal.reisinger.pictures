@@ -669,3 +669,122 @@ export interface RatingData { lr_uuid?: string; filename?: string; avg_rating?: 
 export interface MailpitMessage { ID: string; To: { Address: string }[]; HTML?: string; }
 export interface SystemInfo { laravel_build_time: string; php_version: string; laravel_version: string; db_version?: string; }
 export interface BreadcrumbItem { name: string; type?: string; full_path?: string; }
+
+/**
+ * Management action drafts: a business action is prepared with a pre-filled
+ * payload, a human reviews it, then continues in the real domain UI. There is
+ * deliberately no generic send endpoint in this contract.
+ */
+export type ActionDraftAction = 'quote' | 'invite' | 'gallery_mail' | 'collective_invoice' | 'contract_close';
+export type ActionDraftStatus = 'draft' | 'sent' | 'published' | 'cancelled';
+
+export interface ActionDraft {
+    id: string;
+    /** Machine value; unknown future actions stay visible as their raw id. */
+    action: string;
+    /** Raw server status; `actionDraftDisplayStatus` derives the display state. */
+    status: string;
+    /** Short summary / target of the business action. */
+    summary: string;
+    created_at: string;
+    created_by: string | null;
+    /** Human-readable creator (name, else e-mail); never a raw UUID. */
+    created_by_label?: string | null;
+    sent_at: string | null;
+    /** Optional server-provided excerpt of the payload for compact lists. */
+    payload_excerpt?: string | null;
+}
+
+/** Full row from `GET /api/management/action-drafts/{id}`. */
+export interface ActionDraftDetail extends ActionDraft {
+    payload: Record<string, unknown>;
+    sent_by?: string | null;
+}
+
+export interface ActionDraftDetailResponse {
+    draft: ActionDraftDetail;
+    confirmation_url: string;
+}
+
+/** `payload_preview` is already sanitized/rendered by the server; the UI sanitizes again. */
+export interface ActionDraftPreview {
+    action: string;
+    summary: string;
+    payload_preview: string;
+    confirmation_url: string;
+}
+
+export interface ActionDraftCreateInput {
+    action: ActionDraftAction;
+    payload: Record<string, unknown>;
+    summary?: string;
+}
+
+export interface ActionDraftUpdateInput {
+    payload?: Record<string, unknown>;
+    summary?: string;
+}
+
+export const ACTION_DRAFTS_ENDPOINT = '/api/management/action-drafts';
+
+export const fetchActionDrafts = (): Promise<{ drafts: ActionDraft[] }> =>
+    fetcher<{ drafts: ActionDraft[] }>(ACTION_DRAFTS_ENDPOINT);
+
+export const createActionDraft = (input: ActionDraftCreateInput): Promise<{ draft: ActionDraft; confirmation_url: string }> =>
+    apiMutate<{ draft: ActionDraft; confirmation_url: string }>(ACTION_DRAFTS_ENDPOINT, 'POST', input);
+
+export const updateActionDraft = (id: string, input: ActionDraftUpdateInput): Promise<{ draft: ActionDraft }> =>
+    apiMutate<{ draft: ActionDraft }>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}`, 'PUT', input);
+
+export const fetchActionDraft = (id: string): Promise<ActionDraftDetailResponse> =>
+    fetcher<ActionDraftDetailResponse>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}`);
+
+export const previewActionDraft = (id: string): Promise<ActionDraftPreview> =>
+    fetcher<ActionDraftPreview>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}/preview`);
+
+export const deleteActionDraft = (id: string): Promise<{ success: boolean }> =>
+    apiMutate<{ success: boolean }>(`${ACTION_DRAFTS_ENDPOINT}/${encodeURIComponent(id)}`, 'DELETE');
+
+/** Management trash: soft-deleted rows, grouped by their domain. */
+export type TrashDomain =
+    | 'workflow_project'
+    | 'workflow_photo_job'
+    | 'action_draft'
+    | 'ea_invoice_preparation'
+    | 'ea_entry'
+    | 'gallery_group'
+    | 'product'
+    | 'text_snippet'
+    | 'coupon'
+    | 'lightroom_catalog';
+
+export interface TrashItem {
+    /** Some domains use a bigint key delivered as a JSON number. */
+    id: string | number;
+    label: string;
+    deleted_at: string | null;
+    deleted_by: string | null;
+    /** Human-readable actor (name, else e-mail); never a raw UUID. */
+    deleted_by_label?: string | null;
+    domain: TrashDomain;
+}
+
+export interface TrashListResponse {
+    items: TrashItem[];
+}
+
+export interface TrashRestoreResponse {
+    restored: true;
+    item: TrashItem;
+}
+
+export const TRASH_ENDPOINT = '/api/management/trash';
+
+export const fetchTrash = (domain: TrashDomain): Promise<TrashListResponse> =>
+    fetcher<TrashListResponse>(`${TRASH_ENDPOINT}?domain=${encodeURIComponent(domain)}`);
+
+export const restoreTrashItem = (domain: TrashDomain, id: string | number): Promise<TrashRestoreResponse> =>
+    apiMutate<TrashRestoreResponse>(
+        `${TRASH_ENDPOINT}/${encodeURIComponent(domain)}/${encodeURIComponent(String(id))}/restore`,
+        'POST',
+    );

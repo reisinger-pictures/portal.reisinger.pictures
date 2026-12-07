@@ -188,8 +188,17 @@ async function applyNavStep(page: Page, step: UiReviewNavStep, seed: Record<stri
 
     if (step.kind === 'click') {
         if (!step.target) throw new Error('nav step "click" requires target');
+        // `{key}` placeholders come from the seed result, so a click can target
+        // the row this run created instead of a fixed, accumulating label.
+        const target = step.target.replace(/\{([A-Za-z]+)\}/g, (_match, key: string) => {
+            const value = seed[key];
+            if (value === undefined || value === null) {
+                throw new Error(`nav step "click": seed key "${key}" is missing for target "${step.target}"`);
+            }
+            return String(value);
+        });
         // A dialog leaves the URL untouched, so it is reachable only by activation.
-        await page.locator('main').locator(step.target).click();
+        await page.locator('main').locator(target).click();
         if (step.waitFor) {
             await expect(page.locator('main').locator(step.waitFor)).toBeVisible({ timeout: 10000 });
         }

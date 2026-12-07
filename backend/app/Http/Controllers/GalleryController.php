@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\GalleryGroupBudgetExceededException;
+use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
 use App\Http\Requests\StoreGalleryRequest;
 use App\Http\Requests\StoreGroupRequest;
 use App\Http\Requests\SyncGalleryAccessRequest;
@@ -33,6 +34,8 @@ use Illuminate\Support\Facades\Log;
 
 class GalleryController extends Controller
 {
+    use EnforcesBrandIsolation;
+
     public function __construct(
         private GalleryTreeService $galleryTreeService,
         private GalleryService $galleryService,
@@ -81,18 +84,42 @@ class GalleryController extends Controller
     }
 
     /**
-     * Löscht eine Meta-Galerie. Unterordner fallen durch DB-Constraints in die Root-Ebene.
+     * Löscht eine Meta-Galerie. Galleries and subgroups fall back to the root.
      */
     public function deleteGroup($id)
     {
-        $group = GalleryGroup::findOrFail($id);
         $user = auth('api')->user();
+
+        // Authorization is actor-based, not host-based: load the row first so
+        // a foreign/null brand group is a 403 for a brand-bound actor instead
+        // of a 404 that hides the mismatch. Only a trusted cross-brand actor
+        // may reach across brands; canManageGalleryGroup() still checks the
+        // full group tree and the actor's role/assignments below.
+        $group = GalleryGroup::query()->findOrFail($id);
+        if ($this->isBrandMismatch($user, $group)) {
+            return response()->json(['error' => 'Keine Berechtigung'], 403);
+        }
+
         $svc = app(AuthorizationService::class);
         if (! $user || ! $svc->canManageGalleryGroup($user, $group)) {
             return response()->json(['error' => 'Keine Berechtigung'], 403);
         }
 
-        $group->delete();
+        DB::transaction(function () use ($group, $user): void {
+            // A soft delete no longer fires the FK's ON DELETE SET NULL. Detach
+            // children explicitly in the same transaction, so galleries and
+            // subgroups end up at root exactly as with the former hard delete.
+            Gallery::query()
+                ->where('gallery_group_id', $group->id)
+                ->update(['gallery_group_id' => null]);
+
+            GalleryGroup::query()
+                ->where('parent_id', $group->id)
+                ->update(['parent_id' => null]);
+
+            // The model's deleted hook keeps the tree/cache invalidation.
+            $group->deleteBy($user);
+        });
 
         return response()->json(['success' => true]);
     }

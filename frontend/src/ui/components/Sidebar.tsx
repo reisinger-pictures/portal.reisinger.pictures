@@ -136,6 +136,8 @@ export default function Sidebar(props: SidebarProps) {
                                     </>
                                 )}
                                 <li><Link to="/stats" className={props.currentView === 'stats' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--chart-bar text-lg"></span> <Trans>Auswertungen</Trans></Link></li>
+                                <li><Link to="/aktionen" className={props.currentView === 'actions' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--clipboard-check-outline text-lg"></span> <Trans>Aktions-Entwürfe</Trans></Link></li>
+                                <li><Link to="/papierkorb" className={props.currentView === 'trash' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--trash-can-outline text-lg"></span> <Trans>Papierkorb</Trans></Link></li>
                                 {isAdmin && (
                                     <li><Link to="/settings" className={props.currentView === 'settings' ? 'active' : ''} onClick={props.onCloseMobile}><span className="mdi--cog text-lg"></span> <Trans>Einstellungen</Trans></Link></li>
                                 )}

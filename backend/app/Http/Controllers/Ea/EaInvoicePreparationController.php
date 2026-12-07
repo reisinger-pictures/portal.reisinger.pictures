@@ -8,6 +8,7 @@ use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
+use App\Models\User;
 use App\Services\Ea\EaInvoicePreparationService;
 use App\Support\BrandRegistry;
 use Closure;
@@ -114,8 +115,11 @@ class EaInvoicePreparationController extends Controller
     {
         $preparation = EaInvoicePreparation::forCurrentBrand()->findOrFail($id);
 
+        /** @var User $actor */
+        $actor = auth('api')->user();
+
         try {
-            $this->service->destroy($preparation);
+            $this->service->destroy($preparation, $actor);
         } catch (InvalidArgumentException $exception) {
             abort(422, $exception->getMessage());
         }

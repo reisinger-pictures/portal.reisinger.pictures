@@ -16,16 +16,34 @@ use App\Services\AuthorizationService;
  * is an existing portal route; the dispatcher invokes it with the token owner
  * pinned on `auth:api` and the inbound host/referer carried over, so the
  * portal's own FormRequests, role gates and brand middleware still decide the
- * outcome. No destructive, mail, checkout, payout, month-close, sign-all,
- * mark-paid, takeover, invite, FTP or file-upload tool is present. The workflow
- * boards offer read/create/update/move/handoff only; both hard-delete routes
- * stay outside the catalogue.
+ * outcome. D-140 draws the line at a portal-sent notification: no tool sends
+ * mail, notifications, invites, offers, invoices or activation messages, and
+ * no tool reaches `send`, checkout, payout, takeover, sign-all, month close,
+ * FTP or file upload. Customer-facing content exists only as a persisted draft
+ * that a human loads into the portal UI and releases there. Deletes are soft
+ * deletes with restore; business-action drafts and invite links can be created
+ * but never executed or delivered through MCP.
  */
 final class McpToolRegistry
 {
     private const READ = ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => false];
 
     private const WRITE = ['readOnlyHint' => false, 'destructiveHint' => false, 'openWorldHint' => false];
+
+    /** Soft deletes are annotated explicitly; they are restorable, not permanent. */
+    private const DESTRUCTIVE = ['readOnlyHint' => false, 'destructiveHint' => true, 'openWorldHint' => false];
+
+    /** @var list<string> */
+    private const TRASH_DOMAINS = [
+        'workflow_project', 'workflow_photo_job', 'action_draft',
+        'ea_invoice_preparation', 'ea_entry', 'gallery_group',
+        'product', 'text_snippet', 'coupon', 'lightroom_catalog',
+    ];
+
+    /** @var list<string> */
+    private const ACTION_TYPES = [
+        'quote', 'invite', 'gallery_mail', 'collective_invoice', 'contract_close',
+    ];
 
     /**
      * Permission-ID => ordered list of tool definitions.
@@ -161,6 +179,17 @@ final class McpToolRegistry
                     'body' => ['name', 'slug', 'parent_id', 'is_public', 'is_free_download', 'is_editorial_only', 'is_hidden']],
             ],
         ],
+        'gallery.group.delete' => [
+            [
+                'name' => 'gallery.group.delete',
+                'capability' => 'photographer',
+                'description' => 'Löscht eine Galeriegruppe vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/gallery-groups/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
         'photo.version.read' => [
             [
                 'name' => 'photo.metadata_get',
@@ -254,6 +283,110 @@ final class McpToolRegistry
                     'body' => ['available_roles', 'type', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
             ],
         ],
+        // Publishing a join token creates a customer-visible artifact but queues
+        // no mail: ContractController::open() (lines 133-175) only sets status
+        // and join_token. `close` stays human-only: ContractCloseService::close()
+        // calls ContractClosedMailDispatcher at line 259, which queues
+        // ContractClosedMail at ContractClosedMailDispatcher.php:51.
+        'contract.open' => [
+            [
+                'name' => 'contract.open',
+                'capability' => 'admin',
+                'description' => 'Öffnet einen Vertrag mit Join-Link ohne Mail; der Versand bleibt eine Mensch-Aktion.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/open', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        // QuoteLinkService::generateQuoteLink() only issues a signed token; it
+        // has no mail or notification path. `orders/send-quote` is excluded.
+        'quote.link.create' => [
+            [
+                'name' => 'quote.link.create',
+                'capability' => 'admin',
+                'description' => 'Erzeugt einen Angebotslink ohne Mail; das Versenden des Angebots bleibt eine Mensch-Aktion.',
+                'annotations' => self::WRITE,
+                'schema' => ['photo_ids' => 'json', 'custom_price' => 'int', 'rights_text' => 'string'],
+                'required' => ['photo_ids', 'custom_price'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/orders/quote-link', 'route' => [], 'query' => [], 'body' => ['photo_ids', 'custom_price', 'rights_text']],
+            ],
+        ],
+        // A draft carries the payload of a concrete business action. The
+        // `confirmation_url` returned by the handler opens the real action UI,
+        // where a human executes it; there is deliberately no send tool.
+        'action.draft.create' => [
+            [
+                'name' => 'action.draft.create',
+                'capability' => 'admin',
+                'description' => 'Legt einen Entwurf mit vorbefülltem Payload für eine Geschäftsaktion an.',
+                'annotations' => self::WRITE,
+                'schema' => ['action' => 'string', 'payload' => 'json', 'summary' => 'string'],
+                'required' => ['action', 'payload'],
+                'handler' => [
+                    'verb' => 'POST', 'uri' => '/api/management/action-drafts', 'route' => [], 'query' => [],
+                    'body' => ['action', 'payload', 'summary'],
+                    'allowed' => ['action' => self::ACTION_TYPES],
+                ],
+            ],
+        ],
+        'action.draft.get' => [
+            [
+                'name' => 'action.draft.get',
+                'capability' => 'admin',
+                'description' => 'Zeigt einen Aktionsentwurf und seinen Link zur Ausführung in der Portal-UI.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'action.draft.update' => [
+            [
+                'name' => 'action.draft.update',
+                'capability' => 'admin',
+                'description' => 'Ändert den Payload eines Aktionsentwurfs; die Ausführung bleibt eine Mensch-Aktion.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'payload' => 'json', 'summary' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [], 'body' => ['payload', 'summary']],
+            ],
+        ],
+        'action.draft.preview' => [
+            [
+                'name' => 'action.draft.preview',
+                'capability' => 'admin',
+                'description' => 'Zeigt eine Vorschau des Aktionsentwurfs ohne Ausführung.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/action-drafts/{id}/preview', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'action.draft.delete' => [
+            [
+                'name' => 'action.draft.delete',
+                'capability' => 'admin',
+                'description' => 'Löscht einen Aktionsentwurf vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        // A gallery invite link may be created but never delivered or revoked
+        // through MCP; generate() only stores a link-bearing invite row.
+        'invite.link.create' => [
+            [
+                'name' => 'invite.link.create',
+                'capability' => 'photographer',
+                'description' => 'Erzeugt einen Galerie-Einladungslink ohne Mail; Versand und Widerruf bleiben Mensch-Aktionen.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'name' => 'string', 'can_edit_metadata' => 'bool'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/galleries/{id}/invites', 'route' => ['id'], 'query' => [], 'body' => ['name', 'can_edit_metadata']],
+            ],
+        ],
         'ea.invoice_preparation.read' => [
             [
                 'name' => 'ea.invoice_preparation.list',
@@ -290,6 +423,28 @@ final class McpToolRegistry
                     'body' => ['year', 'month', 'day', 'amount_cents', 'invoice_number', 'document_id', 'note']],
             ],
         ],
+        'ea.invoice_preparation.mark_paid' => [
+            [
+                'name' => 'ea.invoice_preparation.mark_paid',
+                'capability' => 'accounting',
+                'description' => 'Bucht eine vorbereitete Rechnung als bezahlt, ohne Monatsabschluss oder Versand.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'int', 'paid_date' => 'string'],
+                'required' => ['id', 'paid_date'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/ea/invoice-preparations/{id}/mark-paid', 'route' => ['id'], 'query' => [], 'body' => ['paid_date']],
+            ],
+        ],
+        'ea.invoice_preparation.delete' => [
+            [
+                'name' => 'ea.invoice_preparation.delete',
+                'capability' => 'accounting',
+                'description' => 'Löscht eine Rechnungsvorbereitung vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'int'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/ea/invoice-preparations/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
         'ea.entry.read' => [
             [
                 'name' => 'ea.entry.list',
@@ -311,9 +466,39 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/month', 'route' => [], 'query' => ['month', 'year'], 'body' => []],
             ],
         ],
-        // Actual bookings (`ea.entry.create`, `ea.entry.update`) are permanently
-        // excluded: booking, sending and releasing stay human actions (D-139).
-        // Both IDs are retired and must never be reused for another tool.
+        'ea.entry.create' => [
+            [
+                'name' => 'ea.entry.create',
+                'capability' => 'accounting',
+                'description' => 'Legt eine einzelne Buchung an.',
+                'annotations' => self::WRITE,
+                'schema' => self::ENTRY_SCHEMA,
+                'required' => ['year', 'month', 'day', 'direction', 'kind_type', 'category', 'description', 'business_share', 'amount_cents', 'receipt_no'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/entries', 'route' => [], 'query' => [], 'body' => self::ENTRY_BODY],
+            ],
+        ],
+        'ea.entry.update' => [
+            [
+                'name' => 'ea.entry.update',
+                'capability' => 'accounting',
+                'description' => 'Ändert eine Buchung im offenen Buchungsmonat.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'int'] + self::ENTRY_SCHEMA,
+                'required' => ['id', 'year', 'month', 'day', 'direction', 'kind_type', 'category', 'description', 'business_share', 'amount_cents', 'receipt_no'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/ea/entries/{id}', 'route' => ['id'], 'query' => [], 'body' => self::ENTRY_BODY],
+            ],
+        ],
+        'ea.entry.delete' => [
+            [
+                'name' => 'ea.entry.delete',
+                'capability' => 'accounting',
+                'description' => 'Löscht eine Buchung vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'int'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/ea/entries/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
         'ea.export.read' => [
             [
                 'name' => 'ea.export.month',
@@ -471,6 +656,89 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/photo-jobs/{id}/handoff', 'route' => ['id'], 'query' => [], 'body' => ['status']],
             ],
         ],
+        'workflow.project.delete' => [
+            [
+                'name' => 'workflow.project.delete',
+                'capability' => 'admin',
+                'description' => 'Löscht ein Projekt des Workflow-Boards vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/workflow/projects/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'workflow.photo_job.delete' => [
+            [
+                'name' => 'workflow.photo_job.delete',
+                'capability' => 'workflow_photo_job',
+                'description' => 'Löscht einen Fotoauftrag des Workflow-Boards vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/workflow/photo-jobs/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'product.delete' => [
+            [
+                'name' => 'product.delete',
+                'capability' => 'super_admin',
+                'description' => 'Löscht ein Produkt vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/products/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'text_snippet.delete' => [
+            [
+                'name' => 'text_snippet.delete',
+                'capability' => 'super_admin',
+                'description' => 'Löscht einen Textbaustein vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/text-snippets/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'coupon.delete' => [
+            [
+                'name' => 'coupon.delete',
+                'capability' => 'admin',
+                'description' => 'Löscht einen Coupon vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'int'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/coupons/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'lightroom_catalog.delete' => [
+            [
+                'name' => 'lightroom_catalog.delete',
+                'capability' => 'photographer',
+                'description' => 'Löscht einen Lightroom-Katalog vorübergehend; Wiederherstellung über den Papierkorb.',
+                'annotations' => self::DESTRUCTIVE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/lightroom-catalogs/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'trash.restore' => [
+            [
+                'name' => 'trash.restore',
+                'capability' => 'admin',
+                'description' => 'Stellt einen vorübergehend gelöschten Datensatz aus dem Papierkorb wieder her.',
+                'annotations' => self::WRITE,
+                'schema' => ['domain' => 'string', 'id' => 'string'],
+                'required' => ['domain', 'id'],
+                // `domain` is restricted to the ten first-wave trash domains;
+                // the explicit allow-list prevents building an arbitrary path.
+                'handler' => [
+                    'verb' => 'POST', 'uri' => '/api/management/trash/{domain}/{id}/restore',
+                    'route' => ['domain', 'id'], 'query' => [], 'body' => [],
+                    'allowed' => ['domain' => self::TRASH_DOMAINS],
+                ],
+            ],
+        ],
         'invoice.manual_create' => [
             [
                 'name' => 'manual_invoice_create',
@@ -531,6 +799,23 @@ final class McpToolRegistry
 
     /** @var array<string, string> */
     private const MOVE_SCHEMA = ['id' => 'string', 'status' => 'string', 'position' => 'int'];
+
+    /** @var array<string, string> */
+    private const ENTRY_SCHEMA = [
+        'year' => 'int', 'month' => 'int', 'day' => 'int',
+        'direction' => 'string', 'kind_type' => 'string', 'category' => 'string',
+        'description' => 'string', 'business_share' => 'int', 'amount_cents' => 'int',
+        'receipt_no' => 'string', 'e1a_code' => 'string', 'vat_kind' => 'string',
+        'payment_method' => 'string', 'ea_project_id' => 'int', 'ea_customer_id' => 'int',
+        'note' => 'string', 'own_receipt_no' => 'string',
+    ];
+
+    /** @var list<string> */
+    private const ENTRY_BODY = [
+        'year', 'month', 'day', 'direction', 'kind_type', 'category', 'description',
+        'business_share', 'amount_cents', 'receipt_no', 'e1a_code', 'vat_kind',
+        'payment_method', 'ea_project_id', 'ea_customer_id', 'note', 'own_receipt_no',
+    ];
 
     /**
      * Manual document arguments. `items` is a JSON string or decoded array of

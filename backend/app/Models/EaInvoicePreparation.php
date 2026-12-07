@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Casts\AsBrand;
+use App\Models\Concerns\SoftDeletable;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class EaInvoicePreparation extends Model
 {
+    use SoftDeletable;
+
     protected $fillable = [
         'brand', 'invoice_number', 'year', 'month', 'day', 'amount_cents',
         'document_id', 'paid_at', 'note',

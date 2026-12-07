@@ -28,7 +28,7 @@ use Tests\TestCase;
  * galleries of the group and of every group below it reachable after the
  * membership that justified it was gone.
  *
- * Owner decision: D-46 in features/owner-decisions.md, AD-10 in
+ * Owner decision: D-46 in features/infrastructure/02-email-system.md, AD-10 in
  * features/tech/07-architectural-decisions.md, section 2.2 in
  * features/infrastructure/02-email-system.md.
  */

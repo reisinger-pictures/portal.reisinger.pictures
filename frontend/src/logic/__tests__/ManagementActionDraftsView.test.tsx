@@ -1,0 +1,158 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import type { ActionDraft } from '../../api';
+import { renderWithProviders } from '../../test-setup';
+import ManagementActionDraftsView from '../../ui/management/ManagementActionDraftsView';
+import { useActionDrafts } from '../useActionDrafts';
+import { usePermissions } from '../usePermissions';
+
+const mocks = vi.hoisted(() => ({ sendActionDraft: vi.fn() }));
+vi.mock('../../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../api')>();
+    return { ...actual, ...mocks };
+});
+vi.mock('../usePermissions', () => ({ usePermissions: vi.fn() }));
+vi.mock('../useActionDrafts', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../useActionDrafts')>();
+    return { ...actual, useActionDrafts: vi.fn() };
+});
+vi.mock('../../ui/components/PageLayout', () => ({
+    default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+}));
+vi.mock('../../ui/components/UIContext', () => ({ useUI: () => ({ showToast: vi.fn() }) }));
+
+const draft: ActionDraft = {
+    id: 'draft-1',
+    action: 'quote',
+    status: 'draft',
+    summary: 'Angebot 42 an kunde@example.de',
+    created_at: '2026-01-02T10:00:00Z',
+    created_by: 'user-1',
+    created_by_label: 'Ada Admin',
+    sent_at: null,
+};
+const sentDraft: ActionDraft = {
+    ...draft,
+    id: 'draft-2',
+    action: 'collective_invoice',
+    summary: 'Sammelrechnung 7',
+    status: 'sent',
+    sent_at: '2026-01-03T10:00:00Z',
+};
+
+const actions = {
+    loadDraft: vi.fn(async (id: string) => ({ ...draft, id, payload: { order_id: 7 } })),
+    createDraft: vi.fn(async () => draft),
+    updateDraft: vi.fn(async () => {}),
+    deleteDraft: vi.fn(async () => {}),
+};
+
+function mockDrafts(rows: ActionDraft[]) {
+    vi.mocked(useActionDrafts).mockReturnValue({
+        drafts: rows,
+        error: undefined,
+        isLoading: false,
+        ...actions,
+    } as never);
+}
+
+function renderView() {
+    return renderWithProviders(<MemoryRouter><ManagementActionDraftsView /></MemoryRouter>);
+}
+
+describe('ManagementActionDraftsView (action drafts)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(usePermissions).mockReturnValue({ isAdmin: true } as never);
+        mockDrafts([draft, sentDraft]);
+    });
+
+    it('renders German action labels, summary, status, creator, excerpt and deep links', () => {
+        renderView();
+        const main = within(screen.getByRole('main'));
+        expect(main.getByRole('heading', { name: 'Aktions-Entwürfe' })).toBeInTheDocument();
+        expect(main.getAllByTestId('action-draft-row')).toHaveLength(2);
+        const row = within(main.getAllByTestId('action-draft-row')[0]);
+        expect(row.getByText('Angebot')).toBeInTheDocument();
+        expect(row.getByTestId('action-draft-summary-link')).toHaveTextContent('Angebot 42 an kunde@example.de');
+        expect(row.getByText('Freigabe ausstehend')).toBeInTheDocument();
+        expect(row.getByText('Ada Admin')).toBeInTheDocument();
+        expect(row.getByTestId('action-draft-excerpt')).toHaveTextContent('Angebot 42 an kunde@example.de');
+        expect(row.getByTestId('action-draft-summary-link')).toHaveAttribute('href', '/aktionen/draft-1');
+        expect(row.getByTestId('action-draft-open-link')).toHaveAttribute('href', '/aktionen/draft-1');
+        expect(within(main.getAllByTestId('action-draft-row')[1]).getByText('Sammelrechnung')).toBeInTheDocument();
+        expect(main.queryByRole('button', { name: /senden/i })).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('truncates a long excerpt and renders no raw markup', () => {
+        const html = `<p>${'x'.repeat(130)} <script>alert(1)</script></p>`;
+        mockDrafts([{ ...draft, payload_excerpt: html }]);
+        renderView();
+        const cell = within(screen.getByTestId('action-draft-row')).getByTestId('action-draft-excerpt');
+        expect(cell.textContent).toHaveLength(122);
+        expect(cell.textContent?.endsWith(' …')).toBe(true);
+        expect(cell.querySelector('script')).toBeNull();
+    });
+
+    it('creates a draft without sending', async () => {
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('button', { name: 'Entwurf erstellen' }));
+        const dialog = within(screen.getByTestId('action-draft-create-dialog'));
+        expect(dialog.queryByRole('button', { name: /senden/i })).not.toBeInTheDocument();
+        await user.selectOptions(dialog.getByLabelText('Aktion'), 'invite');
+        await user.type(dialog.getByLabelText('Zusammenfassung'), 'Neue Einladung');
+        fireEvent.change(dialog.getByLabelText('Vorbefüllte Angaben'), {
+            target: { value: '{"gallery_id":"g-1"}' },
+        });
+        await user.click(dialog.getByRole('button', { name: 'Als Entwurf speichern' }));
+        await waitFor(() => expect(actions.createDraft).toHaveBeenCalledWith({
+            action: 'invite', summary: 'Neue Einladung', payload: { gallery_id: 'g-1' },
+        }));
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('edits the payload without sending', async () => {
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('button', { name: 'Aktions-Entwurf Angebot 42 an kunde@example.de bearbeiten' }));
+        await waitFor(() => expect(screen.getByTestId('action-draft-edit-dialog')).toBeInTheDocument());
+        const dialog = within(screen.getByTestId('action-draft-edit-dialog'));
+        expect(dialog.getByText('Angebot')).toBeInTheDocument();
+        await user.clear(dialog.getByLabelText('Zusammenfassung'));
+        await user.type(dialog.getByLabelText('Zusammenfassung'), 'Angebot 43');
+        fireEvent.change(dialog.getByLabelText('Vorbefüllte Angaben'), {
+            target: { value: '{"order_id":8}' },
+        });
+        await user.click(dialog.getByRole('button', { name: 'Als Entwurf speichern' }));
+        await waitFor(() => expect(actions.updateDraft).toHaveBeenCalledWith('draft-1', {
+            summary: 'Angebot 43', payload: { order_id: 8 },
+        }));
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('deletes only with confirmation and never sends', async () => {
+        const user = userEvent.setup();
+        renderView();
+        await user.click(screen.getByRole('button', { name: 'Aktions-Entwurf Angebot 42 an kunde@example.de löschen' }));
+        expect(actions.deleteDraft).not.toHaveBeenCalled();
+        const dialog = within(screen.getByTestId('action-draft-delete-dialog'));
+        await user.click(dialog.getByRole('button', { name: 'Löschen' }));
+        await waitFor(() => expect(actions.deleteDraft).toHaveBeenCalledWith(draft.id));
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('keeps executed rows read-only apart from the detail link', () => {
+        mockDrafts([sentDraft]);
+        renderView();
+        const row = within(screen.getByTestId('action-draft-row'));
+        expect(row.getByText('Bereits ausgeführt')).toBeInTheDocument();
+        expect(row.getByTestId('action-draft-open-link')).toBeInTheDocument();
+        expect(row.queryByRole('button', { name: /löschen/i })).not.toBeInTheDocument();
+        expect(row.queryByRole('button', { name: /bearbeiten/i })).not.toBeInTheDocument();
+        expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+});

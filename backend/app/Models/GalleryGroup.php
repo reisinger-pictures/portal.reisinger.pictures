@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\AsBrand;
+use App\Models\Concerns\SoftDeletable;
 use App\Services\GalleryTreeService;
 use App\Support\GalleryGroupSubtree;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class GalleryGroup extends Model
 {
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, SoftDeletable;
 
     public const UPDATED_AT = null;
 

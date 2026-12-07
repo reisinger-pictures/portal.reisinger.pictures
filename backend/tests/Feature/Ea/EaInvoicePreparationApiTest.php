@@ -203,7 +203,8 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
             ->assertOk()
             ->assertJsonPath('success', true);
 
-        $this->assertDatabaseMissing('ea_invoice_preparations', ['id' => $id]);
+        $this->assertSoftDeleted('ea_invoice_preparations', ['id' => $id]);
+        $this->assertNull(EaInvoicePreparation::query()->find($id));
         $this->assertSame(0, EaEntry::query()->count());
     }
 

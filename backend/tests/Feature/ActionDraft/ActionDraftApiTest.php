@@ -1,0 +1,265 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\ActionDraft;
+
+use App\Enums\Brand;
+use App\Enums\UserRole;
+use App\Models\ActionDraft;
+use App\Models\Role;
+use App\Models\User;
+use App\Support\BrandRegistry;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * #335: a draft is a pre-filled business action, not a generic email.
+ * The API creates/reviews/deletes payloads; no endpoint queues mail and a human
+ * executes the action in the domain UI named by confirmation_url.
+ */
+final class ActionDraftApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ENDPOINT = '/api/management/action-drafts';
+
+    private User $admin;
+
+    private User $superAdmin;
+
+    private User $photographer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set(['scout.driver' => 'collection', 'mail.default' => 'array', 'app.frontend_url' => 'https://portal.example.test']);
+        BrandRegistry::set(Brand::B2B);
+        Mail::fake();
+
+        $this->admin = $this->userWithRole(UserRole::ADMIN);
+        $this->superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $this->photographer = $this->userWithRole(UserRole::PHOTOGRAPHER);
+    }
+
+    private function userWithRole(UserRole $role): User
+    {
+        $user = User::factory()->create(['brand' => Brand::B2B]);
+        $user->roles()->attach(Role::firstOrCreate(['name' => $role->value]));
+
+        return $user;
+    }
+
+    /** @param array<string, mixed> $overrides @return array<string, mixed> */
+    private function payload(array $overrides = []): array
+    {
+        return array_merge([
+            'action' => ActionDraft::ACTION_QUOTE,
+            'payload' => ['order_id' => 'ORD-1'],
+        ], $overrides);
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function createDraft(array $overrides = [], ?User $actor = null): string
+    {
+        $response = $this->actingAs($actor ?? $this->admin, 'api')
+            ->postJson(self::ENDPOINT, $this->payload($overrides))
+            ->assertCreated();
+
+        return (string) $response->json('draft.id');
+    }
+
+    /** @return array<string, array{string, array<string, mixed>, string}> */
+    public static function actionCases(): array
+    {
+        return [
+            'quote' => [ActionDraft::ACTION_QUOTE, ['order_id' => 'ORD-1'], '/admin-orders?draft='],
+            'invite' => [ActionDraft::ACTION_INVITE, ['gallery_slug' => 'sommer-2026'], '/galleries/sommer-2026?inviteDraft='],
+            'gallery_mail' => [ActionDraft::ACTION_GALLERY_MAIL, [
+                'gallery_slug' => 'sommer-2026', 'subject' => 'Hallo', 'body' => '<p>Hallo Kunde</p>',
+            ], '/galleries/sommer-2026?mailDraft='],
+            'collective_invoice' => [ActionDraft::ACTION_COLLECTIVE_INVOICE, ['org_id' => 'ORG-9'], '/orgs/ORG-9?collectiveInvoiceDraft='],
+            'contract_close' => [ActionDraft::ACTION_CONTRACT_CLOSE, ['contract_id' => 'C-7'], '/admin-contracts?closeDraft='],
+        ];
+    }
+
+    #[DataProvider('actionCases')]
+    public function test_create_persists_each_business_action_without_sending_mail(
+        string $action,
+        array $payload,
+        string $confirmationPath,
+    ): void {
+        $response = $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT, ['action' => $action, 'payload' => $payload])
+            ->assertCreated()
+            ->assertJsonPath('draft.action', $action)
+            ->assertJsonPath('draft.status', ActionDraft::STATUS_DRAFT)
+            ->assertJsonPath('draft.created_by', (string) $this->admin->getKey())
+            ->assertJsonPath('draft.created_by_label', (string) $this->admin->name)
+            ->assertJsonPath('draft.sent_by', null)
+            ->assertJsonPath('draft.sent_at', null);
+
+        $id = (string) $response->json('draft.id');
+        $response->assertJsonPath('draft.payload', $payload);
+        $response->assertJsonPath('confirmation_url', 'https://portal.example.test'.$confirmationPath.$id);
+        $this->assertNotSame('', (string) $response->json('draft.summary'));
+        $this->assertSame(1, ActionDraft::query()->count());
+        $this->assertSame(Brand::B2B->value, BrandRegistry::normalizeId(ActionDraft::query()->firstOrFail()->brand));
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    public function test_create_rejects_missing_unknown_and_invalid_payload_keys_with_422(): void
+    {
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_QUOTE, 'payload' => [],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload');
+
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_QUOTE, 'payload' => ['subject' => 'Ohne Auftrag'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload.order_id');
+
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_QUOTE, 'payload' => ['order_id' => 'ORD-1', 'bogus' => 'x'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload');
+
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_INVITE, 'payload' => ['subject' => 'Einladung'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload');
+
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_GALLERY_MAIL, 'payload' => ['gallery_slug' => 'sommer-2026'],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['payload.subject', 'payload.body']);
+
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => 'unknown', 'payload' => ['order_id' => 'ORD-1'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('action');
+
+        $this->assertSame(0, ActionDraft::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    public function test_payload_is_sanitized_and_credentials_are_stripped(): void
+    {
+        $response = $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_GALLERY_MAIL,
+            'payload' => [
+                'gallery_slug' => 'sommer-2026',
+                'subject' => '<b>Betreff</b>',
+                'body' => '<script>alert(1)</script><p onclick="x()">Hallo <strong>Kunde</strong></p><img src=x onerror=alert(1)>',
+                'context' => ['api_secret' => 'never-persist', 'file_bytes' => 'AAAA', 'note' => 'ok'],
+            ],
+        ])->assertCreated();
+
+        $payload = (array) $response->json('draft.payload');
+        $body = (string) ($payload['body'] ?? '');
+        $this->assertStringContainsString('<p>Hallo <strong>Kunde</strong></p>', $body);
+        $this->assertStringNotContainsString('<script', $body);
+        $this->assertStringNotContainsString('onerror', $body);
+        $this->assertStringNotContainsString('<b>', (string) ($payload['subject'] ?? ''));
+        $this->assertStringContainsString('Betreff', (string) ($payload['subject'] ?? ''));
+        $this->assertSame(['note' => 'ok'], $payload['context']);
+
+        $preview = $this->actingAs($this->admin, 'api')
+            ->getJson(self::ENDPOINT.'/'.$response->json('draft.id').'/preview')
+            ->assertOk()
+            ->assertJsonPath('action', ActionDraft::ACTION_GALLERY_MAIL)
+            ->assertJsonCount(4);
+        $this->assertStringContainsString('<strong>Galerie:</strong> sommer-2026', (string) $preview->json('payload_preview'));
+        // The body is rendered as sanitized HTML, never as escaped literal tags.
+        $this->assertStringContainsString('<p>Hallo <strong>Kunde</strong></p>', (string) $preview->json('payload_preview'));
+        $this->assertStringNotContainsString('&lt;p&gt;', (string) $preview->json('payload_preview'));
+        $this->assertStringNotContainsString('<script', (string) $preview->json('payload_preview'));
+        Mail::assertNothingQueued();
+    }
+
+    public function test_update_preview_and_show_carry_the_confirmation_url_and_never_send(): void
+    {
+        $config = config('app.frontend_url');
+        $this->assertSame('https://portal.example.test', $config);
+        $id = $this->createDraft();
+        $expected = 'https://portal.example.test/admin-orders?draft='.$id;
+
+        $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT.'/'.$id)
+            ->assertOk()->assertJsonPath('draft.id', $id)->assertJsonPath('confirmation_url', $expected);
+
+        $this->actingAs($this->admin, 'api')->putJson(self::ENDPOINT.'/'.$id, [
+            'payload' => ['order_id' => 'ORD-2'], 'summary' => 'Angebot ORD-2',
+        ])->assertOk()
+            ->assertJsonPath('draft.payload.order_id', 'ORD-2')
+            ->assertJsonPath('draft.summary', 'Angebot ORD-2')
+            ->assertJsonPath('confirmation_url', 'https://portal.example.test/admin-orders?draft='.$id);
+
+        $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT.'/'.$id.'/preview')
+            ->assertOk()->assertJsonPath('confirmation_url', $expected);
+
+        $this->actingAs($this->admin, 'api')->putJson(self::ENDPOINT.'/'.$id, ['action' => ActionDraft::ACTION_INVITE])
+            ->assertUnprocessable()->assertJsonValidationErrors('action');
+        $this->actingAs($this->admin, 'api')->putJson(self::ENDPOINT.'/'.$id, ['status' => ActionDraft::STATUS_SENT])
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
+
+        $this->assertSame(ActionDraft::STATUS_DRAFT, ActionDraft::query()->findOrFail($id)->status);
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    public function test_foreign_brand_drafts_are_invisible_and_all_actions_return_404(): void
+    {
+        $foreignId = (string) ActionDraft::query()->create([
+            'brand' => 'other-brand',
+            'action' => ActionDraft::ACTION_QUOTE,
+            'payload' => ['order_id' => 'FOREIGN'],
+            'status' => ActionDraft::STATUS_DRAFT,
+            'created_by' => (string) $this->admin->getKey(),
+        ])->getKey();
+
+        $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT)->assertOk()->assertJsonCount(0, 'drafts');
+        $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT.'/'.$foreignId)->assertNotFound();
+        $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT.'/'.$foreignId.'/preview')->assertNotFound();
+        $this->actingAs($this->admin, 'api')->putJson(self::ENDPOINT.'/'.$foreignId, ['summary' => 'X'])->assertNotFound();
+        $this->actingAs($this->admin, 'api')->deleteJson(self::ENDPOINT.'/'.$foreignId)->assertNotFound();
+
+        Mail::assertNothingQueued();
+    }
+
+    public function test_non_admin_has_no_access_to_action_draft_endpoints(): void
+    {
+        $this->actingAs($this->photographer, 'api')->getJson(self::ENDPOINT)->assertForbidden();
+        $this->actingAs($this->photographer, 'api')->postJson(self::ENDPOINT, $this->payload())->assertForbidden();
+
+        $this->assertSame(0, ActionDraft::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    public function test_soft_delete_and_restore_run_through_the_action_draft_domain(): void
+    {
+        $id = $this->createDraft([], $this->superAdmin);
+
+        $this->actingAs($this->superAdmin, 'api')->deleteJson(self::ENDPOINT.'/'.$id)
+            ->assertOk()->assertJsonPath('success', true);
+
+        $row = DB::table('action_drafts')->where('id', $id)->first();
+        $this->assertNotNull($row);
+        $this->assertNotNull($row->deleted_at);
+        $this->assertSame((string) $this->superAdmin->getKey(), (string) $row->deleted_by);
+        $this->assertNull(ActionDraft::query()->find($id));
+        $this->assertNotNull(ActionDraft::withTrashed()->find($id));
+
+        $this->actingAs($this->superAdmin, 'api')->getJson('/api/management/trash?domain=action_draft')
+            ->assertOk()->assertJsonPath('items.0.id', $id)
+            ->assertJsonPath('items.0.domain', 'action_draft')
+            ->assertJsonPath('items.0.label', 'Angebot · ORD-1');
+
+        $this->actingAs($this->superAdmin, 'api')->postJson('/api/management/trash/action_draft/'.$id.'/restore')
+            ->assertOk()->assertJsonPath('restored', true);
+
+        $restored = DB::table('action_drafts')->where('id', $id)->first();
+        $this->assertNull($restored->deleted_at);
+        $this->assertNull($restored->deleted_by);
+        $this->assertNotNull(ActionDraft::query()->find($id));
+        Mail::assertNothingQueued();
+    }
+}

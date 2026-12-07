@@ -38,7 +38,8 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
+        $this->assertNull(WorkflowItem::query()->find($item->id));
     }
 
     public function test_old_storniert_project_is_deleted(): void
@@ -51,7 +52,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
     }
 
     public function test_bezahlt_is_not_a_cleanup_candidate(): void
@@ -78,7 +79,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
     }
 
     public function test_old_abgebrochen_photo_track_is_deleted(): void
@@ -92,7 +93,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
     }
 
     public function test_item_final_on_both_tracks_is_deleted_once(): void
@@ -108,10 +109,10 @@ class CleanupBoardItemsTest extends TestCase
             ->expectsOutputToContain('1 Workflow-Einträge')
             ->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
     }
 
-    public function test_cleanup_keeps_workflow_events_after_hard_delete(): void
+    public function test_cleanup_keeps_workflow_events_after_soft_delete(): void
     {
         $item = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
@@ -130,7 +131,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
         $this->assertDatabaseHas('workflow_events', [
             'item_id' => $item->id,
             'track' => 'project',
@@ -172,9 +173,9 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedProject->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deletedProject->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 0]);
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedPhoto->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deletedPhoto->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 0]);
     }
 
@@ -238,7 +239,7 @@ class CleanupBoardItemsTest extends TestCase
             ->expectsOutputToContain('1 Workflow-Einträge')
             ->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deleted->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remaining->id, 'photo_position' => 0]);
     }
 
@@ -270,7 +271,7 @@ class CleanupBoardItemsTest extends TestCase
             ->expectsOutputToContain('1 Workflow-Einträge')
             ->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deleted->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 0]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 0]);
     }
@@ -298,7 +299,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deleted->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $otherRemaining->id, 'project_position' => 9]);
     }
 
@@ -341,8 +342,8 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedACompleted->id]);
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedBCancelled->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deletedACompleted->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deletedBCancelled->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $ownerACancelled->id, 'project_position' => 11]);
         $this->assertDatabaseHas('workflow_items', ['id' => $ownerBCompleted->id, 'project_position' => 13]);
         $this->assertSame(
@@ -389,9 +390,9 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deleted->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deleted->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remaining->id, 'project_position' => 0]);
-        $this->assertDatabaseMissing('workflow_items', ['id' => $deletedPhoto->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $deletedPhoto->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remainingPhoto->id, 'photo_position' => 0]);
     }
 
@@ -422,7 +423,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $activeProject->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $activeProject->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $remainingProject->id, 'project_position' => 11]);
         $this->assertDatabaseHas('workflow_items', ['id' => $foreignProject->id, 'project_position' => 8]);
         $this->assertDatabaseHas('workflow_items', ['id' => $foreignRemainingProject->id, 'project_position' => 11]);
@@ -460,7 +461,7 @@ class CleanupBoardItemsTest extends TestCase
 
         $this->artisan('app:cleanup-board-items')->assertSuccessful();
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
     }
 
     public function test_young_exportiert_photo_job_is_kept(): void

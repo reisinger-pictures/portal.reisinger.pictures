@@ -25,7 +25,7 @@ use Tests\TestCase;
  * stayed reachable after the org membership that justified the subscription
  * was gone.
  *
- * Owner decision: D-45 in features/owner-decisions.md, AD-9 in
+ * Owner decision: D-45 in features/infrastructure/02-email-system.md, AD-9 in
  * features/tech/07-architectural-decisions.md, section 2.1 in
  * features/infrastructure/02-email-system.md.
  */

@@ -15,6 +15,8 @@
 import type { APIRequestContext } from '@playwright/test';
 import { SCREENSHOT_OUTPUT_DIR } from './harness';
 import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedEaIntakePdf, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery, seedWorkflowBoards } from './seeds';
+import { actionDraftUiRoutes } from './routes.action-drafts';
+import { trashUiRoutes } from './routes.trash';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -410,7 +412,7 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/mcp',
             states: ['filled'],
             auth: 'admin',
-            seeds: { filled: async () => ({ mcpTokenName: 'UIReview MCP Reveal Zugang' }) },
+            seeds: { filled: async () => ({ mcpTokenName: `UIReview MCP Reveal ${Date.now().toString(36)}` }) },
             nav: [
                 {
                     kind: 'fill',
@@ -425,8 +427,11 @@ export const uiReviewConfig: UiReviewConfig = {
                     waitFor: '[data-testid="mcp-create-result"]',
                 },
                 {
+                    // `{mcpTokenName}` is substituted from the seed result: the
+                    // access list keeps tokens from earlier runs, so a fixed
+                    // label would match several rows and fail strict mode.
                     kind: 'click',
-                    target: '[data-testid="mcp-token-row"]:has-text("UIReview MCP Reveal Zugang") >> button:has-text("URL anzeigen")',
+                    target: '[data-testid="mcp-token-row"]:has-text("{mcpTokenName}") >> button:has-text("URL anzeigen")',
                     waitFor: '[data-testid="mcp-reveal-dialog"]',
                 },
             ],
@@ -775,6 +780,8 @@ export const uiReviewConfig: UiReviewConfig = {
             ],
             note: 'The meta-gallery (folder) settings form as a dialog on the meta-gallery page. This is the group-level twin of `gallery-edit-dialog` and it lives on a DIFFERENT route: `/meta/:id` (App.tsx:106), where the id is the gallery group\'s primary id — not a `/galleries/*` slug, which the gallery route reads out of a splat. The trigger is the same icon-only heading pencil, gated on `isAdmin`, and the route mounts `GalleryModals` with `editingGroup={group}` (ManagementMetaGalleryView.tsx:227), so `GalleryGroupModal` renders its editing title "Meta-Galerie bearbeiten" (GalleryGroupModal.tsx:131) and its delete button. The seeded group has no child galleries, so the capture shows an empty meta-gallery behind the dialog.',
         },
+        ...actionDraftUiRoutes,
+        ...trashUiRoutes,
     ],
 };
 

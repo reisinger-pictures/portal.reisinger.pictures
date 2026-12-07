@@ -127,7 +127,8 @@ class GalleryUpdateDeleteTest extends TestCase
             ->deleteJson("/api/management/gallery-groups/{$group->id}");
 
         $response->assertStatus(200);
-        $this->assertDatabaseMissing('gallery_groups', ['id' => $group->id]);
+        $this->assertSoftDeleted('gallery_groups', ['id' => $group->id]);
+        $this->assertNull(GalleryGroup::query()->find($group->id));
         $this->assertDatabaseHas('galleries', [
             'id' => $gallery->id,
             'gallery_group_id' => null,

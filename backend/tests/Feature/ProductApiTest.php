@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,7 +51,12 @@ class ProductApiTest extends TestCase
         $resDelete = $this->withHeaders(['Authorization' => "Bearer $token"])
             ->deleteJson("/api/management/products/{$productId}");
         $resDelete->assertStatus(200);
-        $this->assertDatabaseMissing('products', ['id' => $productId]);
+        $this->assertSoftDeleted('products', ['id' => $productId]);
+        $this->assertNull(Product::query()->find($productId));
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->getJson('/api/management/products')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $productId]);
     }
 
     public function test_normal_admin_cannot_manage_products()

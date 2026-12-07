@@ -1,0 +1,446 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\ActionDraft;
+use App\Models\User;
+use App\Support\BrandRegistry;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+
+/**
+ * Lifecycle of a pre-filled business action, with no delivery path at all.
+ *
+ * create/update/preview/delete only: there is no send() method, no Mail facade
+ * and no queue dispatch. A human executes the action in the domain UI reached
+ * through the confirmation URL.
+ */
+final class ActionDraftService
+{
+    /** @var array<string, list<string>> */
+    private const ALLOWED_KEYS = [
+        ActionDraft::ACTION_QUOTE => ['order_id', 'subject', 'body', 'context'],
+        ActionDraft::ACTION_INVITE => ['gallery_slug', 'org_id', 'model_email', 'subject', 'body', 'context'],
+        ActionDraft::ACTION_GALLERY_MAIL => ['gallery_slug', 'gallery_id', 'subject', 'body', 'context'],
+        ActionDraft::ACTION_COLLECTIVE_INVOICE => ['org_id', 'subject', 'body', 'context'],
+        ActionDraft::ACTION_CONTRACT_CLOSE => ['contract_id', 'subject', 'body', 'context'],
+    ];
+
+    /** @var array<string, list<string>> */
+    private const REQUIRED_KEYS = [
+        ActionDraft::ACTION_QUOTE => ['order_id'],
+        ActionDraft::ACTION_GALLERY_MAIL => ['subject', 'body'],
+        ActionDraft::ACTION_COLLECTIVE_INVOICE => ['org_id'],
+        ActionDraft::ACTION_CONTRACT_CLOSE => ['contract_id'],
+    ];
+
+    /** @var array<string, list<string>> */
+    private const TARGET_KEYS = [
+        ActionDraft::ACTION_QUOTE => ['order_id'],
+        ActionDraft::ACTION_INVITE => ['gallery_slug', 'org_id', 'model_email'],
+        ActionDraft::ACTION_GALLERY_MAIL => ['gallery_slug', 'gallery_id'],
+        ActionDraft::ACTION_COLLECTIVE_INVOICE => ['org_id'],
+        ActionDraft::ACTION_CONTRACT_CLOSE => ['contract_id'],
+    ];
+
+    /** @var array<string, string> */
+    private const ACTION_LABELS = [
+        ActionDraft::ACTION_QUOTE => 'Angebot',
+        ActionDraft::ACTION_INVITE => 'Einladung',
+        ActionDraft::ACTION_GALLERY_MAIL => 'Galerie-Mail',
+        ActionDraft::ACTION_COLLECTIVE_INVOICE => 'Sammelrechnung',
+        ActionDraft::ACTION_CONTRACT_CLOSE => 'Vertragsabschluss',
+    ];
+
+    private const DENIED_KEY = '/(secret|password|passwort|token|api[_-]?key|private[_-]?key|credential|file[_-]?bytes|base64|binary|attach(ment)?)/i';
+
+    private const DENIED_VALUE = '/(base64,|data:[^;]*;base64|begin [a-z ]*private key)/i';
+
+    private const MAX_TEXT = 2000;
+
+    private const MAX_LIST_ITEMS = 50;
+
+    private const MAX_PAYLOAD_BYTES = 20000;
+
+    /** German preview labels; unknown keys fall back to their raw name. */
+    private const PREVIEW_LABELS = [
+        'order_id' => 'Auftrag',
+        'subject' => 'Betreff',
+        'body' => 'Text',
+        'gallery_slug' => 'Galerie',
+        'gallery_id' => 'Galerie',
+        'org_id' => 'Organisation',
+        'contract_id' => 'Vertrag',
+        'model_email' => 'E-Mail',
+        'context' => 'Kontext',
+    ];
+
+    /** @var array<string, string|null> */
+    private array $actorLabels = [];
+
+    public function __construct(
+        private readonly HtmlSanitizer $htmlSanitizer,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data, User $actor): ActionDraft
+    {
+        $action = (string) ($data['action'] ?? '');
+        $payload = $this->validatedPayload($action, $data['payload'] ?? null);
+
+        $draft = new ActionDraft([
+            'brand' => BrandRegistry::currentId(),
+            'action' => $action,
+            'payload' => $payload,
+            'status' => ActionDraft::STATUS_DRAFT,
+            'summary' => $this->summaryText($action, $payload, $data['summary'] ?? null),
+            'created_by' => (string) $actor->getKey(),
+        ]);
+        $draft->save();
+
+        Log::info('action_draft.created', [
+            'draft_id' => (string) $draft->getKey(),
+            'created_by' => (string) $actor->getKey(),
+            'brand' => BrandRegistry::normalizeId($draft->brand),
+            'action' => $action,
+        ]);
+
+        return $draft;
+    }
+
+    /**
+     * Only a draft may change. `action` and `status` are never writable here:
+     * the action is fixed at creation and execution stays a human domain action.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(ActionDraft $draft, array $data): ActionDraft
+    {
+        if (! $draft->isDraft()) {
+            throw new ConflictHttpException('Nur Entwürfe können bearbeitet werden.');
+        }
+        if (array_key_exists('action', $data) && (string) $data['action'] !== $draft->action) {
+            throw ValidationException::withMessages([
+                'action' => 'Die Aktion eines Entwurfs kann nicht geändert werden.',
+            ]);
+        }
+        if (array_key_exists('status', $data)) {
+            throw ValidationException::withMessages([
+                'status' => 'Der Status eines Entwurfs kann hier nicht geändert werden.',
+            ]);
+        }
+
+        $changes = [];
+        if (array_key_exists('payload', $data)) {
+            $changes['payload'] = $this->validatedPayload($draft->action, $data['payload']);
+        }
+        if (array_key_exists('summary', $data)) {
+            $changes['summary'] = $this->summaryText($draft->action, $this->payloadOf($draft), $data['summary']);
+        }
+
+        $draft->update($changes);
+
+        return $draft->refresh();
+    }
+
+    /**
+     * Render-only view: no persistence, no queueing, no delivery.
+     *
+     * @return array{action: string, summary: string, payload_preview: string}
+     */
+    public function preview(ActionDraft $draft): array
+    {
+        $payload = $this->payloadOf($draft);
+
+        return [
+            'action' => $draft->action,
+            'summary' => (string) ($draft->summary ?? ''),
+            'payload_preview' => $this->payloadPreview($payload),
+        ];
+    }
+
+    public function delete(ActionDraft $draft, User $actor): void
+    {
+        if (! $draft->isDraft()) {
+            throw new ConflictHttpException('Nur Entwürfe können gelöscht werden.');
+        }
+
+        $draft->deleteBy($actor);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function summary(ActionDraft $draft): array
+    {
+        $payload = $this->payloadOf($draft);
+        $excerpt = $this->targetValue($draft->action, $payload);
+
+        return [
+            'id' => (string) $draft->getKey(),
+            'action' => $draft->action,
+            'status' => $draft->status,
+            'summary' => (string) ($draft->summary ?? ''),
+            'payload_excerpt' => $excerpt === '' ? null : mb_substr($excerpt, 0, 120),
+            'created_at' => $draft->created_at?->toISOString(),
+            'created_by' => $draft->created_by === null ? null : (string) $draft->created_by,
+            'created_by_label' => $this->actorLabel($draft->created_by === null ? null : (string) $draft->created_by),
+            'sent_at' => $draft->sent_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function full(ActionDraft $draft): array
+    {
+        return array_merge($this->summary($draft), [
+            'payload' => $this->payloadOf($draft),
+            'sent_by' => $draft->sent_by === null ? null : (string) $draft->sent_by,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedPayload(string $action, mixed $payload): array
+    {
+        if (! array_key_exists($action, self::ALLOWED_KEYS)) {
+            throw ValidationException::withMessages([
+                'action' => 'Unbekannte Aktion. Zulässig: '.implode(', ', ActionDraft::ACTIONS).'.',
+            ]);
+        }
+        if (! is_array($payload) || array_is_list($payload) && $payload !== []) {
+            throw ValidationException::withMessages([
+                'payload' => 'Der Payload muss ein Objekt mit den Feldern der Aktion sein.',
+            ]);
+        }
+
+        $unknown = array_diff(array_keys($payload), self::ALLOWED_KEYS[$action]);
+        if ($unknown !== []) {
+            throw ValidationException::withMessages([
+                'payload' => 'Unbekannte Payload-Felder: '.implode(', ', array_map('strval', $unknown)).'.',
+            ]);
+        }
+
+        $clean = $this->cleanPayload($payload);
+
+        $missing = [];
+        foreach (self::REQUIRED_KEYS[$action] ?? [] as $key) {
+            if (! array_key_exists($key, $clean) || $clean[$key] === '' || $clean[$key] === null) {
+                $missing['payload.'.$key] = 'Für diese Aktion ist '.$key.' erforderlich.';
+            }
+        }
+        if ($action === ActionDraft::ACTION_INVITE && $this->targetValue($action, $clean) === '') {
+            $missing['payload'] = 'Für eine Einladung ist gallery_slug, org_id oder model_email erforderlich.';
+        }
+        if ($action === ActionDraft::ACTION_GALLERY_MAIL && $this->targetValue($action, $clean) === '') {
+            $missing['payload'] = 'Für eine Galerie-Mail ist gallery_slug oder gallery_id erforderlich.';
+        }
+        if ($missing !== []) {
+            throw ValidationException::withMessages($missing);
+        }
+
+        $encoded = json_encode($clean);
+        if ($encoded === false || strlen($encoded) > self::MAX_PAYLOAD_BYTES) {
+            throw ValidationException::withMessages([
+                'payload' => 'Der Payload ist zu gross.',
+            ]);
+        }
+
+        return $clean;
+    }
+
+    /**
+     * @param  array<mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function cleanPayload(array $payload): array
+    {
+        $clean = [];
+        foreach ($payload as $key => $value) {
+            $name = (string) $key;
+            if (preg_match(self::DENIED_KEY, $name) === 1) {
+                continue;
+            }
+            if (is_array($value)) {
+                $value = $name === 'context' ? $this->cleanMap($value) : $this->cleanList($value);
+            }
+            if (is_string($value)) {
+                if (preg_match(self::DENIED_VALUE, $value) === 1) {
+                    continue;
+                }
+                $value = mb_substr($value, 0, self::MAX_TEXT);
+                if ($name === 'subject') {
+                    // A subject is plain header text: no markup and no newline
+                    // injection. Only the body is HTML and uses the sanitizer.
+                    $value = trim((string) preg_replace('/[\r\n]+/u', ' ', strip_tags($value)));
+                } elseif ($name === 'body') {
+                    $value = $this->htmlSanitizer->sanitize($value);
+                }
+            }
+            if (! is_scalar($value) && ! is_array($value) && $value !== null) {
+                continue;
+            }
+            $clean[$name] = $value;
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Structured metadata keeps its keys, but credentials and file bytes are
+     * dropped recursively and text leaves are bounded.
+     *
+     * @param  array<mixed>  $values
+     * @return array<mixed>
+     */
+    private function cleanMap(array $values): array
+    {
+        $clean = [];
+        foreach ($values as $key => $value) {
+            $name = (string) $key;
+            if (preg_match(self::DENIED_KEY, $name) === 1) {
+                continue;
+            }
+            if (is_array($value)) {
+                $clean[$name] = $this->cleanMap($value);
+
+                continue;
+            }
+            if (is_string($value)) {
+                if (preg_match(self::DENIED_VALUE, $value) === 1) {
+                    continue;
+                }
+                $clean[$name] = mb_substr($value, 0, self::MAX_TEXT);
+
+                continue;
+            }
+            if (is_scalar($value) || $value === null) {
+                $clean[$name] = $value;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * @param  array<mixed>  $values
+     * @return array<mixed>
+     */
+    private function cleanList(array $values): array
+    {
+        $clean = [];
+        foreach (array_slice($values, 0, self::MAX_LIST_ITEMS) as $key => $value) {
+            if (preg_match(self::DENIED_KEY, (string) $key) === 1) {
+                continue;
+            }
+            if (is_array($value)) {
+                $clean[] = $this->cleanList($value);
+
+                continue;
+            }
+            if (is_string($value)) {
+                if (preg_match(self::DENIED_VALUE, $value) === 1) {
+                    continue;
+                }
+                $clean[] = mb_substr($value, 0, self::MAX_TEXT);
+            }
+        }
+
+        return $clean;
+    }
+
+    private function summaryText(string $action, array $payload, mixed $override): string
+    {
+        if (is_string($override) && trim($override) !== '') {
+            return mb_substr(trim(strip_tags($override)), 0, 255);
+        }
+
+        $target = $this->targetValue($action, $payload);
+        $label = self::ACTION_LABELS[$action] ?? $action;
+
+        return mb_substr($target === '' ? $label : $label.' · '.$target, 0, 255);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function targetValue(string $action, array $payload): string
+    {
+        foreach (self::TARGET_KEYS[$action] ?? [] as $key) {
+            $value = $payload[$key] ?? null;
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                return trim((string) $value);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Human-readable preview: only tags the frontend allow-list keeps
+     * (`p`, `strong`, …). A `body` value is already sanitized HTML and is
+     * rendered as such; every other value is escaped text.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function payloadPreview(array $payload): string
+    {
+        $html = '';
+        foreach ($payload as $key => $value) {
+            $label = self::PREVIEW_LABELS[$key] ?? (string) $key;
+            if ($key === 'body' && is_string($value)) {
+                $html .= '<p><strong>'.e($label).'</strong></p>'.$this->htmlSanitizer->sanitize($value);
+
+                continue;
+            }
+            $html .= '<p><strong>'.e($label).':</strong> '.e($this->stringify($value)).'</p>';
+        }
+
+        return $html;
+    }
+
+    /** Display name of an actor; falls back to the e-mail, never to a raw UUID. */
+    private function actorLabel(?string $userId): ?string
+    {
+        if ($userId === null || $userId === '') {
+            return null;
+        }
+        if (! array_key_exists($userId, $this->actorLabels)) {
+            $user = User::query()->select(['name', 'email'])->find($userId);
+            $name = $user === null ? '' : trim((string) $user->name);
+            $this->actorLabels[$userId] = $user === null
+                ? null
+                : ($name !== '' ? $name : (string) $user->email);
+        }
+
+        return $this->actorLabels[$userId];
+    }
+
+    private function stringify(mixed $value): string
+    {
+        if (is_array($value)) {
+            return implode(', ', array_map(fn (mixed $item): string => $this->stringify($item), $value));
+        }
+        if (is_bool($value)) {
+            return $value ? 'ja' : 'nein';
+        }
+
+        return $value === null ? '' : (string) $value;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadOf(ActionDraft $draft): array
+    {
+        return is_array($draft->payload) ? $draft->payload : [];
+    }
+}

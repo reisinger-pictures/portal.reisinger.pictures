@@ -280,7 +280,11 @@ class ProjectBoardTest extends TestCase
 
         $this->withHeaders($headers)->deleteJson("/api/management/workflow/projects/{$project->id}")->assertStatus(200);
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $project->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $project->id]);
+        $this->assertNull(WorkflowItem::query()->find($project->id));
+        $this->withHeaders($headers)->getJson('/api/management/workflow/projects')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $project->id]);
         $this->assertDatabaseHas('workflow_events', [
             'track' => 'project',
             'item_id' => $project->id,

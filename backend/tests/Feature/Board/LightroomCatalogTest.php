@@ -69,7 +69,11 @@ class LightroomCatalogTest extends TestCase
         $this->assertDatabaseHas('lightroom_catalogs', ['id' => $id, 'name' => '2026-09']);
 
         $this->withHeaders($headers)->deleteJson("/api/management/lightroom-catalogs/{$id}")->assertStatus(200);
-        $this->assertDatabaseMissing('lightroom_catalogs', ['id' => $id]);
+        $this->assertSoftDeleted('lightroom_catalogs', ['id' => $id]);
+        $this->assertNull(LightroomCatalog::query()->find($id));
+        $this->withHeaders($headers)->getJson('/api/management/lightroom-catalogs')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $id]);
     }
 
     public function test_photographer_can_get_own_catalog_list(): void

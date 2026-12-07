@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\AsBrand;
 use App\Enums\Brand;
+use App\Models\Concerns\SoftDeletable;
 use App\Support\BrandRegistry;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,7 +49,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Coupon extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletable;
 
     /**
      * Named ICU nondeterministic collation created by V057. It compares coupon

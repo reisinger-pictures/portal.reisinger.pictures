@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\AsBrand;
+use App\Models\Concerns\SoftDeletable;
 use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class EaEntry extends Model
 {
+    use SoftDeletable;
+
     protected $fillable = [
         'brand', 'year', 'month', 'day', 'direction', 'kind_type', 'category',
         'description', 'e1a_code', 'business_share', 'amount_cents',

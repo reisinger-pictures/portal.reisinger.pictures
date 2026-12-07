@@ -94,7 +94,7 @@ class LightroomCatalogController extends Controller
         $this->authorizeView($user);
 
         $catalog = $this->scopedQuery($user)->findOrFail($id);
-        $catalog->delete();
+        $catalog->deleteBy($user);
 
         return response()->json(['success' => true]);
     }

@@ -8,19 +8,26 @@ use App\Enums\PhotoJobStatus;
 use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
 use App\Models\Contract;
+use App\Models\Coupon;
+use App\Models\EaEntry;
+use App\Models\EaInvoicePreparation;
 use App\Models\Gallery;
 use App\Models\GalleryGroup;
+use App\Models\LightroomCatalog;
 use App\Models\McpAccessToken;
 use App\Models\Photo;
 use App\Models\PhotoMetadataVersion;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\Setting;
+use App\Models\TextSnippet;
 use App\Models\User;
 use App\Models\WorkflowItem;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
 use App\Services\Mcp\McpToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
@@ -102,6 +109,25 @@ final class McpEveryToolCoverageTest extends TestCase
     private function fixture(string $key, callable $factory): mixed
     {
         return $this->fixtures[$key] ??= $factory();
+    }
+
+    /** @return array<string, mixed> */
+    private function entryPayload(): array
+    {
+        return [
+            'year' => 2026, 'month' => 5, 'day' => 5,
+            'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software',
+            'description' => 'MCP Buchung', 'business_share' => 100,
+            'amount_cents' => 1000, 'receipt_no' => 'MCP-EVERY-1',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function actionDraftPayload(): array
+    {
+        return [
+            'action' => 'quote', 'payload' => ['order_id' => 1], 'summary' => 'MCP Entwurf',
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -195,6 +221,29 @@ final class McpEveryToolCoverageTest extends TestCase
                 return ['year' => 2026];
             case 'ea.invoice_preparation.create':
                 return ['year' => 2026, 'month' => 5, 'day' => 5, 'amount_cents' => 1000];
+            case 'ea.invoice_preparation.mark_paid':
+                return [
+                    'id' => $this->fixture('preparation', fn (): EaInvoicePreparation => EaInvoicePreparation::create([
+                        'brand' => 'rp', 'invoice_number' => 'MCP-EVERY-1', 'year' => 2026,
+                        'month' => 5, 'day' => 5, 'amount_cents' => 1000,
+                    ]))->id,
+                    'paid_date' => '2026-05-05',
+                ];
+            case 'ea.invoice_preparation.delete':
+                return ['id' => $this->fixture('preparation', fn (): EaInvoicePreparation => EaInvoicePreparation::create([
+                    'brand' => 'rp', 'invoice_number' => 'MCP-EVERY-1', 'year' => 2026,
+                    'month' => 5, 'day' => 5, 'amount_cents' => 1000,
+                ]))->id];
+            case 'ea.entry.create':
+                return $this->entryPayload();
+            case 'ea.entry.update':
+                return ['id' => $this->fixture('entry', fn (): EaEntry => EaEntry::create(
+                    ['brand' => 'rp', 'business_amount_cents' => 1000] + $this->entryPayload(),
+                ))->id] + $this->entryPayload();
+            case 'ea.entry.delete':
+                return ['id' => $this->fixture('entry', fn (): EaEntry => EaEntry::create(
+                    ['brand' => 'rp', 'business_amount_cents' => 1000] + $this->entryPayload(),
+                ))->id];
             case 'ea.month.get':
                 return ['year' => 2026, 'month' => 5];
             case 'ea.export.month':
@@ -211,6 +260,50 @@ final class McpEveryToolCoverageTest extends TestCase
                 return $arguments + ['id' => $item('photo')->id];
             case 'workflow.photo_job.create':
                 return ['title' => 'MCP Auftrag'];
+            case 'workflow.project.delete':
+                return ['id' => $item('project')->id];
+            case 'workflow.photo_job.delete':
+                return ['id' => $item('photo')->id];
+            case 'action.draft.create':
+                return $this->actionDraftPayload();
+            case 'action.draft.update':
+                return ['id' => 'draft-1', 'payload' => ['order_id' => 1], 'summary' => 'MCP Entwurf'];
+            case 'action.draft.get':
+            case 'action.draft.preview':
+            case 'action.draft.delete':
+                return ['id' => 'draft-1'];
+            case 'invite.link.create':
+                return ['id' => $gallery()->id, 'name' => 'MCP Einladung', 'can_edit_metadata' => false];
+            case 'quote.link.create':
+                $quotePhoto = $this->fixture('quote_photo', fn (): Photo => Photo::factory()->create([
+                    'gallery_id' => $gallery()->id, 'user_id' => $owner->id,
+                ]));
+
+                return ['photo_ids' => [(string) $quotePhoto->id], 'custom_price' => 1000];
+            case 'contract.open':
+                return ['id' => $this->fixture(
+                    'open_contract',
+                    fn (): Contract => Contract::factory()->draft()->create(['brand' => 'rp']),
+                )->id];
+            case 'gallery.group.delete':
+                return ['id' => $this->fixture('group', fn (): GalleryGroup => GalleryGroup::factory()->create(['brand' => 'rp']))->id];
+            case 'product.delete':
+                return ['id' => $this->fixture('product', fn (): Product => Product::factory()->create(['brand' => 'rp']))->id];
+            case 'text_snippet.delete':
+                return ['id' => $this->fixture('snippet', fn (): TextSnippet => TextSnippet::factory()->create(['brand' => 'rp']))->id];
+            case 'coupon.delete':
+                return ['id' => $this->fixture('coupon', fn (): Coupon => Coupon::factory()->create([
+                    'brand' => 'rp', 'code' => 'MCP-EVERY', 'type' => 'percentage', 'value' => 10,
+                ]))->id];
+            case 'lightroom_catalog.delete':
+                return ['id' => $this->fixture('catalog', fn (): LightroomCatalog => LightroomCatalog::factory()->create([
+                    'user_id' => $owner->id,
+                ]))->id];
+            case 'trash.restore':
+                $trashedGroup = $this->fixture('trash_group', fn (): GalleryGroup => GalleryGroup::factory()->create(['brand' => 'rp']));
+                $trashedGroup->deleteBy($owner);
+
+                return ['domain' => 'gallery_group', 'id' => (string) $trashedGroup->id];
             case 'manual_invoice_create':
             case 'manual_offer_create':
                 return [
@@ -308,26 +401,101 @@ final class McpEveryToolCoverageTest extends TestCase
             ->assertJsonPath('error.data.message', 'Fehlendes Argument: version_id');
     }
 
-    public function test_booking_tools_are_permanently_excluded_from_mcp(): void
+    public function test_notification_routes_have_no_tool_even_with_forced_scopes(): void
     {
-        // Booking, sending and releasing stay human actions (D-139). Both IDs
-        // are permanently excluded and must never be reused for another tool:
-        // even a stale SUPER-ADMIN token that still lists them gets -32601 and
-        // sees no such tool in `tools/list`. The service rejects unknown scopes
-        // at issue time, so force them onto a validly issued token.
+        // No token, not even a stale super-admin one, may send a notification
+        // or delete an invite. Unknown scopes cannot be issued, so force them.
+        $forbidden = [
+            'invite.create', 'invite.delete', 'invite.send', 'invite.send_email',
+            'mail.draft.send', 'action.draft.send', 'org.invite.create', 'model.invite.create',
+            'contract.close', 'ea.month.close', 'orders.send_quote',
+            'gallery.send_custom_email', 'activation.mail',
+        ];
         $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
         [$token, $secret] = $this->issue($owner, ['ea.entry.read']);
-        $token->forceFill(['scopes' => ['ea.entry.create', 'ea.entry.update']])->save();
+        $token->forceFill(['scopes' => $forbidden])->save();
 
         $names = array_column($this->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
         ])->assertOk()->json('result.tools'), 'name');
 
-        foreach (['ea.entry.create', 'ea.entry.update'] as $tool) {
+        foreach ($forbidden as $tool) {
             $this->assertNotContains($tool, $names);
+            $this->assertNull(app(McpToolRegistry::class)->resolve($tool));
             $this->rpcTool($secret, $tool, [], 2)
                 ->assertJsonPath('error.code', -32601)
                 ->assertJsonPath('error.message', 'Method not found');
         }
+
+        $tools = (new ReflectionClass(McpToolRegistry::class))->getConstant('TOOLS');
+        $this->assertIsArray($tools);
+        foreach ($tools as $definitions) {
+            foreach ($definitions as $definition) {
+                $uri = (string) $definition['handler']['uri'];
+                foreach (['/send', '/invites/send', '/send-quote', '/org-invites', '/model-invites', '/month/close'] as $needle) {
+                    $this->assertStringNotContainsString($needle, $uri, $definition['name'].' reaches '.$needle);
+                }
+            }
+        }
+    }
+
+    public function test_artifact_and_photo_tools_remain_allowed(): void
+    {
+        $registry = app(McpToolRegistry::class);
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $catalog = $registry->catalogFor($owner);
+        foreach ([
+            'manual_invoice_create', 'manual_offer_create', 'photo.metadata_get',
+            'photo.metadata_update', 'photo.rate', 'invite.link.create',
+            'quote.link.create', 'contract.open',
+        ] as $tool) {
+            $this->assertNotNull($registry->resolve($tool));
+            $this->assertArrayHasKey($tool, $catalog);
+            $this->assertFalse($catalog[$tool]['annotations']['destructiveHint']);
+            $this->assertStringNotContainsString('/send', (string) $catalog[$tool]['handler']['uri']);
+        }
+    }
+
+    public function test_artifact_tools_never_queue_mail(): void
+    {
+        Mail::fake();
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, [
+            'invite.link.create', 'quote.link.create', 'contract.open',
+            'invoice.manual_create',
+        ]);
+
+        foreach (['invite.link.create', 'quote.link.create', 'contract.open', 'manual_invoice_create'] as $index => $tool) {
+            $this->rpcTool($secret, $tool, $this->arguments($tool, $owner), $index + 1)
+                ->assertJsonMissingPath('error');
+        }
+
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    public function test_action_draft_tools_return_a_confirmation_url_without_sending(): void
+    {
+        Mail::fake();
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['action.draft.create', 'action.draft.get']);
+
+        $created = $this->rpcTool($secret, 'action.draft.create', $this->arguments('action.draft.create', $owner))
+            ->assertJsonMissingPath('error');
+        $draftId = $created->json('result.structuredContent.result.draft.id');
+        $this->assertNotNull($draftId);
+
+        foreach ([
+            ['action.draft.create', $created],
+            ['action.draft.get', $this->rpcTool($secret, 'action.draft.get', ['id' => $draftId], 2)],
+        ] as [$tool, $response]) {
+            $url = $response->json('result.structuredContent.result.confirmation_url');
+            $this->assertIsString($url, $tool.' has no confirmation_url');
+            $this->assertStringContainsString($draftId, $url);
+            $this->assertStringContainsString('?', $url);
+        }
+
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 }

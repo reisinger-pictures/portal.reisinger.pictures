@@ -12,6 +12,7 @@ use App\Models\EaCustomer;
 use App\Models\EaEntry;
 use App\Models\EaProject;
 use App\Models\EaWarehouseEntry;
+use App\Models\User;
 use App\Services\Ea\EaKindService;
 use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
@@ -246,8 +247,10 @@ class EaEntryController extends Controller
 
     public function destroy(int $id): JsonResponse
     {
+        /** @var User $actor */
+        $actor = auth('api')->user();
         $entry = EaEntry::forCurrentBrand()->findOrFail($id);
-        $entry->delete();
+        $entry->deleteBy($actor);
         $this->audit('deleted', $entry);
 
         return response()->json(['success' => true]);

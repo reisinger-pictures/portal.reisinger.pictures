@@ -168,7 +168,11 @@ class TextSnippetControllerTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
-        $this->assertDatabaseMissing('text_snippets', ['id' => $snippet->id]);
+        $this->assertSoftDeleted('text_snippets', ['id' => $snippet->id]);
+        $this->assertNull(TextSnippet::query()->find($snippet->id));
+        $this->actingAs($this->superAdmin, 'api')->getJson('/api/management/text-snippets')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $snippet->id]);
     }
 
     public function test_snippet_shortcut_is_globally_unique()

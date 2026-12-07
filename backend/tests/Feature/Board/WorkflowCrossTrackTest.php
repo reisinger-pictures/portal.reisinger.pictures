@@ -235,7 +235,8 @@ class WorkflowCrossTrackTest extends TestCase
             ->deleteJson("/api/management/workflow/projects/{$item->id}")
             ->assertStatus(200);
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
+        $this->assertNull(WorkflowItem::query()->find($item->id));
         $this->assertDatabaseHas('workflow_items', ['id' => $other->id, 'photo_position' => 0]);
         $this->assertDatabaseHas('workflow_events', ['item_id' => $item->id, 'track' => 'project']);
     }
@@ -250,7 +251,7 @@ class WorkflowCrossTrackTest extends TestCase
             ->deleteJson("/api/management/workflow/photo-jobs/{$item->id}")
             ->assertStatus(200);
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $item->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $item->id]);
         $this->assertDatabaseHas('workflow_items', ['id' => $other->id, 'project_position' => 0]);
         $this->assertCount(1, $this->withHeaders($this->headers($admin))
             ->getJson('/api/management/workflow/projects')->json('projects'));

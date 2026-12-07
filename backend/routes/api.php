@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActionDraftController;
 use App\Http\Controllers\AIController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CheckoutController;
@@ -75,6 +76,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\TextSnippetController;
+use App\Http\Controllers\TrashController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VolumePresetController;
 use App\Http\Controllers\WorkflowPhotoJobBoardController;
@@ -328,6 +330,21 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/galleries/{id}/invites/send', [InviteController::class, 'sendEmail'])->name('api.management.galleries.invites.send');
     Route::post('/management/upload', [ImageController::class, 'upload'])->name('api.management.upload');
     Route::post('/management/galleries/{id}/send-custom-email', [MailController::class, 'sendCustom'])->name('api.management.galleries.send-custom-email');
+
+    // Action drafts carry a pre-filled payload for a concrete business action.
+    // There is deliberately no send route: a human executes the action in its
+    // own domain UI, reached through the returned confirmation_url.
+    Route::get('/management/action-drafts', [ActionDraftController::class, 'index'])->name('api.management.action-drafts.index');
+    Route::post('/management/action-drafts', [ActionDraftController::class, 'store'])->name('api.management.action-drafts.store');
+    Route::get('/management/action-drafts/{id}', [ActionDraftController::class, 'show'])->name('api.management.action-drafts.show');
+    Route::put('/management/action-drafts/{id}', [ActionDraftController::class, 'update'])->name('api.management.action-drafts.update');
+    Route::get('/management/action-drafts/{id}/preview', [ActionDraftController::class, 'preview'])->name('api.management.action-drafts.preview');
+    Route::delete('/management/action-drafts/{id}', [ActionDraftController::class, 'destroy'])->name('api.management.action-drafts.destroy');
+
+    // #329/#330: human-only Papierkorb. Soft-deleted rows stay queryable here
+    // until the separate 30-day purge job removes them physically.
+    Route::get('/management/trash', [TrashController::class, 'index'])->name('api.management.trash.index');
+    Route::post('/management/trash/{domain}/{id}/restore', [TrashController::class, 'restore'])->name('api.management.trash.restore');
 
     Route::get('/management/roles', [UserController::class, 'roles'])->name('api.management.roles');
     Route::get('/management/users', [UserController::class, 'index'])->name('api.management.users.index');

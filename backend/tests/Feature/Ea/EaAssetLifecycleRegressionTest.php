@@ -106,7 +106,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseMissing('ea_assets', ['id' => $asset->id]);
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
-        $this->assertDatabaseMissing('ea_entries', ['receipt_no' => 'LIFE-DEL-1']);
+        $this->assertSoftDeleted('ea_entries', ['receipt_no' => 'LIFE-DEL-1']);
     }
 
     /**
@@ -245,7 +245,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseMissing('ea_assets', ['id' => $asset->id]);
         $this->assertDatabaseMissing('ea_asset_years', ['ea_asset_id' => $asset->id]);
-        $this->assertDatabaseMissing('ea_entries', ['id' => $entry->id]);
+        $this->assertSoftDeleted('ea_entries', ['id' => $entry->id]);
         $this->assertDatabaseHas('ea_audit_logs', [
             'action' => 'deleted',
             'subject_type' => 'ea_asset',

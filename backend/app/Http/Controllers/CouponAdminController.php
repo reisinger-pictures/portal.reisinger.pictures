@@ -175,7 +175,7 @@ class CouponAdminController extends Controller
             ], 422);
         }
 
-        $coupon->delete();
+        $coupon->deleteBy($user);
 
         return response()->json(['success' => true]);
     }

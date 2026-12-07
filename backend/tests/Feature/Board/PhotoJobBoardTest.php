@@ -269,7 +269,11 @@ class PhotoJobBoardTest extends TestCase
 
         $this->withHeaders($headers)->deleteJson("/api/management/workflow/photo-jobs/{$photoJob->id}")->assertStatus(200);
 
-        $this->assertDatabaseMissing('workflow_items', ['id' => $photoJob->id]);
+        $this->assertSoftDeleted('workflow_items', ['id' => $photoJob->id]);
+        $this->assertNull(WorkflowItem::query()->find($photoJob->id));
+        $this->withHeaders($headers)->getJson('/api/management/workflow/photo-jobs')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $photoJob->id]);
         $this->assertDatabaseHas('workflow_events', [
             'track' => 'photo',
             'item_id' => $photoJob->id,

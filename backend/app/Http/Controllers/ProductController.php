@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Models\User;
 use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
 
@@ -63,7 +64,9 @@ class ProductController extends Controller
 
     public function destroy($id)
     {
-        Product::forCurrentBrand()->findOrFail($id)->delete();
+        /** @var User $actor */
+        $actor = auth('api')->user();
+        Product::forCurrentBrand()->findOrFail($id)->deleteBy($actor);
 
         return response()->json(['success' => true]);
     }

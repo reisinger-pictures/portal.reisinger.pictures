@@ -10,7 +10,7 @@ use App\Services\Mcp\McpToolRegistry;
 use Mockery;
 use PHPUnit\Framework\TestCase;
 
-/** D-139 / contract §5: one static catalogue, explicit annotations, no human tools. */
+/** D-139/D-140 / contract §5: one static catalogue, explicit annotations, no notification tools. */
 final class McpToolRegistryTest extends TestCase
 {
     protected function tearDown(): void
@@ -40,7 +40,9 @@ final class McpToolRegistryTest extends TestCase
         $this->assertArrayHasKey('notification.preferences_get', $catalog);
         $this->assertArrayHasKey('photo.rate', $catalog);
         $this->assertArrayNotHasKey('contract.get', $catalog);
-        $this->assertArrayNotHasKey('ea.entry.update', $catalog);
+        foreach (['ea.entry.read', 'ea.entry.create', 'ea.entry.update', 'ea.invoice_preparation.mark_paid'] as $id) {
+            $this->assertArrayNotHasKey($id, $catalog);
+        }
         $this->assertSame($catalog['search.query'], $registry->resolve('search.query'));
     }
 
@@ -52,22 +54,91 @@ final class McpToolRegistryTest extends TestCase
         $all = $registry->catalogFor(new User);
         $this->assertNotEmpty($all);
 
+        // Notification and lifecycle tools are human-only (D-140). Artifacts
+        // (invite link, quote link, contract join link, PDF) are allowed as
+        // long as they do not notify; an invite *draft* is allowed too.
         $forbidden = [
-            'mark_paid', 'takeover', 'close', 'open', 'sign_all', 'checkout', 'pay',
-            'send', 'invite', 'delete', 'month.close', 'ftp', 'change_password',
+            'takeover', 'close', 'sign_all', 'checkout', 'pay',
+            'send', 'month.close', 'ftp', 'change_password', 'destroy',
         ];
         foreach ($all as $name => $tool) {
             foreach (['readOnlyHint', 'destructiveHint', 'openWorldHint'] as $key) {
                 $this->assertArrayHasKey($key, $tool['annotations']);
                 $this->assertIsBool($tool['annotations'][$key]);
-                $this->assertFalse($tool['annotations']['destructiveHint']);
                 $this->assertFalse($tool['annotations']['openWorldHint']);
             }
+            $this->assertSame(
+                str_ends_with($name, '.delete'),
+                $tool['annotations']['destructiveHint'],
+                $name.' carries the wrong destructiveHint',
+            );
             $this->assertNotEmpty($tool['description']);
             foreach ($forbidden as $needle) {
                 $this->assertStringNotContainsString($needle, $name);
             }
         }
+    }
+
+    public function test_no_handler_reaches_a_notification_or_invite_delivery_route(): void
+    {
+        $registry = $this->registry([
+            'isClient', 'isPowerUser', 'isOrgAdmin', 'isPhotographer', 'isAdmin', 'isAccounting', 'isSuperAdmin',
+        ]);
+        $all = $registry->catalogFor(new User);
+        $this->assertNotEmpty($all);
+
+        foreach ($all as $name => $tool) {
+            $uri = (string) $tool['handler']['uri'];
+            $verb = (string) $tool['handler']['verb'];
+            foreach (['/send', '/invites/send', '/org-invites', '/model-invites', '/month/close', '/send-quote'] as $needle) {
+                $this->assertStringNotContainsString($needle, $uri, $name.' reaches '.$needle);
+            }
+            $this->assertFalse(
+                $verb === 'DELETE' && str_contains($uri, '/invites'),
+                $name.' deletes an invite',
+            );
+        }
+    }
+
+    public function test_artifact_and_draft_tools_are_catalogued(): void
+    {
+        $registry = $this->registry([
+            'isClient', 'isPowerUser', 'isOrgAdmin', 'isPhotographer', 'isAdmin', 'isAccounting', 'isSuperAdmin',
+        ]);
+        $order = $registry->permissionOrder();
+        $expected = [
+            'invite.link.create' => '/api/management/galleries/{id}/invites',
+            'quote.link.create' => '/api/management/orders/quote-link',
+            'contract.open' => '/api/management/contracts/{id}/open',
+            'action.draft.create' => '/api/management/action-drafts',
+            'action.draft.get' => '/api/management/action-drafts/{id}',
+            'action.draft.update' => '/api/management/action-drafts/{id}',
+            'action.draft.preview' => '/api/management/action-drafts/{id}/preview',
+            'action.draft.delete' => '/api/management/action-drafts/{id}',
+        ];
+        foreach ($expected as $tool => $uri) {
+            $resolved = $registry->resolve($tool);
+            $this->assertNotNull($resolved);
+            $this->assertSame($uri, $resolved['handler']['uri']);
+        }
+        $create = $registry->resolve('action.draft.create');
+        $this->assertNotNull($create);
+        $this->assertSame(['action', 'payload'], $create['required']);
+        $this->assertSame([
+            'quote', 'invite', 'gallery_mail', 'collective_invoice', 'contract_close',
+        ], $create['handler']['allowed']['action']);
+        $this->assertNull($registry->resolve('mail.draft.create'));
+        $this->assertNull($registry->resolve('mail.invite_draft.create'));
+        $this->assertNull($registry->resolve('action.draft.send'));
+
+        $trash = $registry->resolve('trash.restore');
+        $this->assertNotNull($trash);
+        $this->assertCount(10, $trash['handler']['allowed']['domain']);
+        $this->assertContains('gallery_group', $trash['handler']['allowed']['domain']);
+        $this->assertContains('action_draft', $trash['handler']['allowed']['domain']);
+        $this->assertNotContains('mail_draft', $trash['handler']['allowed']['domain']);
+        $this->assertArrayHasKey('ea.entry.create', $order);
+        $this->assertArrayHasKey('ea.invoice_preparation.mark_paid', $order);
     }
 
     public function test_workflow_permissions_have_stable_ids_and_exactly_ten_tools(): void
@@ -102,9 +173,10 @@ final class McpToolRegistryTest extends TestCase
         foreach (array_keys($expected) as $permission) {
             $this->assertContains($permission, $registry->permissionsFor(new User));
         }
-        foreach (array_keys($catalog) as $name) {
-            $this->assertStringNotContainsString('destroy', $name);
-            $this->assertStringNotContainsString('delete', $name);
+        foreach (['workflow.project.delete', 'workflow.photo_job.delete'] as $name) {
+            $this->assertArrayHasKey($name, $catalog);
+            $this->assertTrue($catalog[$name]['annotations']['destructiveHint']);
+            $this->assertSame('DELETE', $catalog[$name]['handler']['verb']);
         }
     }
 
@@ -150,9 +222,13 @@ final class McpToolRegistryTest extends TestCase
             $this->assertArrayHasKey($tool, $superAdmin->catalogFor(new User));
         }
         $this->assertTrue($superAdmin->capabilityAllows('super_admin', new User));
-        foreach ($superAdmin->catalogFor(new User) as $tool) {
-            $this->assertFalse($tool['annotations']['destructiveHint']);
+        foreach ($superAdmin->catalogFor(new User) as $name => $tool) {
             $this->assertFalse($tool['annotations']['openWorldHint']);
+            $this->assertSame(
+                str_ends_with($name, '.delete'),
+                $tool['annotations']['destructiveHint'],
+                $name.' carries the wrong destructiveHint',
+            );
         }
     }
 }

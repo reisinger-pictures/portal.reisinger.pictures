@@ -160,7 +160,7 @@ class BrandIsolationTest extends TestCase
             ->deleteJson("/api/management/gallery-groups/{$group->id}")
             ->assertStatus(200);
 
-        $this->assertDatabaseMissing('gallery_groups', ['id' => $group->id]);
+        $this->assertSoftDeleted('gallery_groups', ['id' => $group->id]);
     }
 
     public function test_group_parent_id_must_match_brand(): void

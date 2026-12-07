@@ -105,7 +105,7 @@ return new class extends Migration
         if (! Schema::hasTable(self::CALLS)) {
             Schema::create(self::CALLS, function (Blueprint $table): void {
                 $table->uuid('id')->primary();
-                $table->string('token_id')->nullable();
+                $table->uuid('token_id')->nullable();
                 $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
                 $table->string('brand')->nullable();
                 $table->string('tool');
@@ -121,7 +121,7 @@ return new class extends Migration
 
         if (Schema::hasTable(self::CALLS) && ! Schema::hasColumn(self::CALLS, 'token_id')) {
             Schema::table(self::CALLS, static function (Blueprint $table): void {
-                $table->string('token_id')->nullable();
+                $table->uuid('token_id')->nullable();
             });
         }
 

@@ -293,7 +293,7 @@ class WorkflowProjectBoardController extends Controller
                 $projectStatus = $item->project_status;
                 $photoStatus = $item->photo_status;
 
-                $item->delete();
+                $item->deleteBy($user);
 
                 $positionQuery = $this->positionQuery($user, $ownerId);
                 if ($projectStatus !== null) {

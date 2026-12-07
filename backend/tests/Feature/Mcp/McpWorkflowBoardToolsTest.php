@@ -19,7 +19,7 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-/** Contract §5: project-management tools, direct enforcement and no hard delete. */
+/** Contract §5/D-140: project-management tools, direct enforcement and soft delete. */
 final class McpWorkflowBoardToolsTest extends TestCase
 {
     use RefreshDatabase;
@@ -50,6 +50,8 @@ final class McpWorkflowBoardToolsTest extends TestCase
         'workflow.photo_job.update' => 'workflow.photo_job.update',
         'workflow.photo_job.move' => 'workflow.photo_job.move',
         'workflow.photo_job.handoff' => 'workflow.photo_job.handoff',
+        'workflow.project.delete' => 'workflow.project.delete',
+        'workflow.photo_job.delete' => 'workflow.photo_job.delete',
     ];
 
     protected function setUp(): void
@@ -200,22 +202,65 @@ final class McpWorkflowBoardToolsTest extends TestCase
         $this->assertDatabaseHas('workflow_items', ['id' => $id, 'photo_status' => PhotoJobStatus::CULLING->value]);
     }
 
-    public function test_tools_list_exposes_all_ten_workflow_tools_but_no_destroy_or_settings_tool(): void
+    public function test_tools_list_exposes_workflow_tools_and_soft_deletes_but_no_settings_tool(): void
     {
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
         [, $secret] = $this->issue($admin, array_values(self::PERMISSIONS));
 
-        $names = array_column($this->postJson('/api/mcp/'.$secret, [
+        $tools = $this->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
-        ])->assertOk()->json('result.tools'), 'name');
+        ])->assertOk()->json('result.tools');
+        $names = array_column($tools, 'name');
 
-        foreach ([...self::PROJECT_TOOLS, ...self::PHOTO_JOB_TOOLS] as $tool) {
+        foreach ([...self::PROJECT_TOOLS, ...self::PHOTO_JOB_TOOLS, 'workflow.project.delete', 'workflow.photo_job.delete'] as $tool) {
             $this->assertContains($tool, $names);
         }
         foreach ($names as $name) {
             $this->assertStringNotContainsString('destroy', $name);
-            $this->assertStringNotContainsString('delete', $name);
             $this->assertStringNotContainsString('settings', $name);
         }
+        foreach (array_filter($tools, fn (array $tool): bool => str_ends_with((string) $tool['name'], '.delete')) as $tool) {
+            $this->assertTrue($tool['annotations']['destructiveHint']);
+            $this->assertFalse($tool['annotations']['readOnlyHint']);
+        }
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: string}> */
+    public static function deleteCases(): array
+    {
+        return [
+            'project' => ['workflow.project.delete', UserRole::ADMIN->value, 'project'],
+            'photo job' => ['workflow.photo_job.delete', UserRole::PHOTOGRAPHER->value, 'photo'],
+        ];
+    }
+
+    #[DataProvider('deleteCases')]
+    public function test_authorized_delete_soft_deletes_and_unauthorized_role_is_denied(
+        string $tool,
+        string $role,
+        string $track,
+    ): void {
+        $user = $this->userWithRole(UserRole::from($role));
+        $item = WorkflowItem::factory()->create([
+            'brand' => $user->brand,
+            'owner_id' => $user->id,
+            'project_status' => $track === 'project' ? ProjectStatus::ANFRAGE->value : null,
+            'photo_status' => $track === 'photo' ? PhotoJobStatus::IMPORTIERT->value : null,
+        ]);
+
+        [, $secret] = $this->issue($user, [self::PERMISSIONS[$tool]]);
+        $this->rpcTool($secret, $tool, ['id' => $item->id])
+            ->assertJsonMissingPath('error')
+            ->assertJsonPath('result.structuredContent.status', 'ok');
+
+        $this->assertNull(WorkflowItem::find($item->id));
+        $trashed = WorkflowItem::withTrashed()->findOrFail($item->id);
+        $this->assertNotNull($trashed->deleted_at);
+        $this->assertSame($user->id, $trashed->deleted_by);
+
+        $denied = $this->userWithRole(UserRole::CLIENT);
+        [, $deniedSecret] = $this->issue($denied, ['search.read']);
+        $this->rpcTool($deniedSecret, $tool, ['id' => self::UNKNOWN_ID], 2)
+            ->assertJsonPath('error.code', -32601);
     }
 }

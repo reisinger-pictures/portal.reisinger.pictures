@@ -7,6 +7,7 @@ namespace App\Services\Ea;
 use App\Ea\Reference\EaYear;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
+use App\Models\User;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
 use DateTimeImmutable;
@@ -250,13 +251,13 @@ class EaInvoicePreparationService
         });
     }
 
-    public function destroy(EaInvoicePreparation $preparation): void
+    public function destroy(EaInvoicePreparation $preparation, User $actor): void
     {
         if ($preparation->paid_at !== null) {
             throw new InvalidArgumentException(self::PAID_DELETE_MESSAGE);
         }
 
-        $preparation->delete();
+        $preparation->deleteBy($actor);
     }
 
     private function parsePaidDate(string $paidDate): DateTimeImmutable

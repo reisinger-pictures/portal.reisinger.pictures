@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\TextSnippetResource;
 use App\Models\TextSnippet;
+use App\Models\User;
 use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -75,7 +76,9 @@ class TextSnippetController extends Controller
 
     public function destroy($id)
     {
-        TextSnippet::forCurrentBrand()->findOrFail($id)->delete();
+        /** @var User $actor */
+        $actor = auth('api')->user();
+        TextSnippet::forCurrentBrand()->findOrFail($id)->deleteBy($actor);
 
         return response()->json(['success' => true]);
     }

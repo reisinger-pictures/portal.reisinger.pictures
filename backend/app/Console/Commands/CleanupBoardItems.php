@@ -103,7 +103,7 @@ class CleanupBoardItems extends Command
             $deletedCount += $this->reportDeleted($deleted);
         }
 
-        $this->info("Cleanup abgeschlossen. {$deletedCount} Workflow-Einträge wurden dauerhaft gelöscht.");
+        $this->info("Cleanup abgeschlossen. {$deletedCount} Workflow-Einträge wurden in den Papierkorb verschoben.");
 
         return self::SUCCESS;
     }

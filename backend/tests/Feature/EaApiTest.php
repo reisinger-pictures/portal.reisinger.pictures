@@ -321,7 +321,8 @@ class EaApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true);
 
-        $this->assertDatabaseMissing('ea_entries', ['id' => $entry->id]);
+        $this->assertSoftDeleted('ea_entries', ['id' => $entry->id]);
+        $this->assertNull(EaEntry::query()->find($entry->id));
         $this->assertDatabaseHas('ea_audit_logs', [
             'action' => 'deleted',
             'subject_type' => 'ea_entry',
