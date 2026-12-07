@@ -675,4 +675,50 @@ describe('ManagementOrgDetailView', () => {
         expect(screen.queryByRole('dialog', { name: 'Nutzer in Organisation einladen' })).not.toBeInTheDocument();
         expect(invitePrefill.current.completeDraft).not.toHaveBeenCalled();
     });
+
+    it('keeps a manually opened invite dialog independent of a foreign draft in the URL', async () => {
+        const eventUser = userEvent.setup();
+        invitePrefill.current = {
+            draft: { id: 'draft-foreign', action: 'invite' },
+            payload: { org_id: 'org-2', invite_type: 'org', email: 'draft@example.com' },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+        expect(screen.getByRole('alert')).toHaveTextContent('anderen Aktion oder Organisation');
+        const dialog = await openInviteDialog(eventUser);
+        expect(within(dialog).getByPlaceholderText('kollege@firma.de')).toHaveValue('');
+
+        await eventUser.type(within(dialog).getByPlaceholderText('kollege@firma.de'), 'manuell@example.de');
+        submitFormOf(dialog, 'Einladung Senden');
+        await waitFor(() => expect(apiMutate).toHaveBeenCalledWith('/api/management/orgs/org-1/invites', 'POST', {
+            email: 'manuell@example.de', send_email: true,
+        }));
+        expect(invitePrefill.current.completeDraft).not.toHaveBeenCalled();
+    });
+
+    it('reports an unexecuted draft when the prefilled invite dialog is cancelled', async () => {
+        const eventUser = userEvent.setup();
+        invitePrefill.current = {
+            draft: { id: 'draft-org', action: 'invite' },
+            payload: { org_id: 'org-1', invite_type: 'org', delivery: 'copy_link', email: 'draft@example.com' },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+        const dialog = await screen.findByRole('dialog', { name: 'Nutzer in Organisation einladen' });
+        expect(within(dialog).getByPlaceholderText('kollege@firma.de')).toHaveValue('draft@example.com');
+
+        await eventUser.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+
+        expect(uiContext.showToast).toHaveBeenCalledWith('info', 'Der Entwurf wurde nicht ausgeführt.');
+        expect(invitePrefill.current.clearParam).toHaveBeenCalledOnce();
+        expect(invitePrefill.current.completeDraft).not.toHaveBeenCalled();
+    });
 });

@@ -364,8 +364,17 @@ final class ActionDraftService
                     'org' => 'org_id',
                     'model' => 'model_email',
                 };
-                if (trim((string) ($payload[$targetKey] ?? '')) === '') {
-                    $errors['payload.invite_type'] = 'Der Einladungstyp passt nicht zum angegebenen Ziel.';
+                $targetValue = trim((string) ($payload[$targetKey] ?? ''));
+                $competing = array_diff(['gallery_slug', 'org_id', 'model_email'], [$targetKey]);
+                $conflicting = array_filter(
+                    $competing,
+                    static fn (string $key): bool => trim((string) ($payload[$key] ?? '')) !== '',
+                );
+                if ($targetValue === '' || $conflicting !== []) {
+                    // A declared type names exactly one target. Never keep a
+                    // competing target: the confirmation link would otherwise
+                    // open a different UI than the one the draft describes.
+                    $errors['payload.invite_type'] = 'Der Einladungstyp passt nicht zum angegebenen Ziel. Bitte gib genau ein passendes Ziel an.';
                 }
             }
         }

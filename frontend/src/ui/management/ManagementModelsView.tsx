@@ -193,6 +193,14 @@ export default function ManagementModelsView() {
         setAppliedInviteDraftId(invitePrefill.draft?.id ?? '');
         setInviteOpen(true);
     }
+    const completedInviteDraftIdRef = useRef('');
+    const closeInviteDialog = () => {
+        setInviteOpen(false);
+        if (invitePrefillActive && completedInviteDraftIdRef.current !== invitePrefill.draft?.id) {
+            showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
+        }
+        invitePrefill.clearParam();
+    };
     // Selection for the bulk contact sheet ("Ergebnis als Contact Sheet").
     // Genuine user state: the checkbox is the only source, the toolbar reads it.
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -707,11 +715,16 @@ export default function ManagementModelsView() {
 
             {inviteOpen && (
                 <ModelInviteDialog
-                    key={invitePrefill.draft?.id ?? 'manual'}
-                    onClose={() => { setInviteOpen(false); invitePrefill.clearParam(); }}
-                    initialEmail={draftText(invitePrefill.payload.model_email) || draftText(invitePrefill.payload.email)}
-                    initialLabel={draftText(invitePrefill.payload.name)}
-                    onInviteCreated={() => { void invitePrefill.completeDraft(); }}
+                    key={invitePrefillActive ? invitePrefill.draft?.id : 'manual'}
+                    onClose={closeInviteDialog}
+                    initialEmail={invitePrefillActive
+                        ? draftText(invitePrefill.payload.model_email) || draftText(invitePrefill.payload.email)
+                        : undefined}
+                    initialLabel={invitePrefillActive ? draftText(invitePrefill.payload.name) : undefined}
+                    onInviteCreated={invitePrefillActive ? () => {
+                        completedInviteDraftIdRef.current = invitePrefill.draft?.id ?? '';
+                        void invitePrefill.completeDraft();
+                    } : undefined}
                 />
             )}
         </div>

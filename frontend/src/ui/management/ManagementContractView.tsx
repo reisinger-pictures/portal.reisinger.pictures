@@ -214,41 +214,24 @@ export default function ManagementContractView() {
         navigate({search: nextSearch ? `?${nextSearch}` : ''}, {replace: true});
     };
 
-    const draftCompletionInFlightRef = useRef(false);
-    // Stable delegates: the effect below must re-run on list/target changes,
-    // not on every fresh render of the handlers from the prefill hook.
-    const completionRetryActionsRef = useRef({completeDraft, clearCloseDraftParam, showToast});
+    const closeDraftCompletionInFlightRef = useRef(false);
 
-    // Runs after every render: the delegates are handlers from this render,
-    // while the retry effect below intentionally depends only on data.
-    useEffect(() => {
-        completionRetryActionsRef.current = {completeDraft, clearCloseDraftParam, showToast};
-    });
-
-    // A failed completion leaves the close itself already done, so handleClose
-    // cannot be repeated. The retained `?closeDraft=` parameter is the retry:
-    // once the target is loaded and closed, finish the draft on the next render
-    // or reload. An active target is never completed automatically.
-    useEffect(() => {
-        if (draftId === null || draftCompletionRef.current || draftCompletionInFlightRef.current) return;
-        const target = contracts.find(contract => contract.id === targetContractId);
-        if (!target) return;
-        const status: string = target.status;
-        if (status !== 'closed' && status !== 'published') return;
-
-        draftCompletionInFlightRef.current = true;
-        const actions = completionRetryActionsRef.current;
-        void actions.completeDraft()
-            .then(() => {
-                draftCompletionRef.current = true;
-                draftCompletionInFlightRef.current = false;
-                actions.clearCloseDraftParam();
-            })
-            .catch(() => {
-                draftCompletionInFlightRef.current = false;
-                actions.showToast('error', t`Der Aktions-Entwurf konnte nicht abgeschlossen werden.`);
-            });
-    }, [contracts, draftId, targetContractId]);
+    // A closed target alone never proves that this session closed it. The human
+    // must confirm the draft explicitly; a failed attempt keeps the parameter.
+    const handleConfirmCloseDraft = async () => {
+        if (closeDraftCompletionInFlightRef.current || draftCompletionRef.current) return;
+        closeDraftCompletionInFlightRef.current = true;
+        try {
+            // A 409 is tolerated inside the hook, so a resolved call means
+            // success or an already-completed draft.
+            await completeDraft();
+            draftCompletionRef.current = true;
+            clearCloseDraftParam();
+        } catch {
+            showToast('error', t`Der Aktions-Entwurf konnte nicht abgeschlossen werden.`);
+        }
+        closeDraftCompletionInFlightRef.current = false;
+    };
 
     const handleClose = async () => {
         if (!editingContract) return;
@@ -372,6 +355,12 @@ export default function ManagementContractView() {
         && editingContract?.id !== targetContractId
         && !contracts.some(contract => contract.id === targetContractId);
 
+    const closeDraftTargetAlreadyClosed = draftId !== null
+        && targetContractId !== null
+        && !loadingContracts
+        && !isLoadingDraft
+        && contracts.find(contract => contract.id === targetContractId)?.status === 'closed';
+
     const statusBadge = (s: Contract['status']) => {
         const map: Record<string, string> = {
             draft: 'badge-ghost',
@@ -406,6 +395,15 @@ export default function ManagementContractView() {
             {(prefillError || targetMissing) && (
                 <div role="alert" className="alert alert-error">
                     <span>{prefillError ?? t`Der angegebene Vertrag wurde nicht gefunden.`}</span>
+                </div>
+            )}
+
+            {closeDraftTargetAlreadyClosed && (
+                <div role="status" data-testid="close-draft-confirmation" className="alert alert-info">
+                    <span><Trans>Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt.</Trans></span>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleConfirmCloseDraft()}>
+                        <Trans>Entwurf als ausgeführt markieren</Trans>
+                    </button>
                 </div>
             )}
 

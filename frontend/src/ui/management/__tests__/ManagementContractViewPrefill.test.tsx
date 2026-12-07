@@ -1,4 +1,4 @@
-import {screen, waitFor} from '@testing-library/react';
+import {screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
@@ -168,34 +168,52 @@ describe('ManagementContractView prefill', () => {
         await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
     });
 
-    it('completes the close draft when the target contract is already closed', async () => {
+    it('does not complete a close draft when the target contract is already closed', async () => {
         mocks.contracts = [{...activeContract, status: 'closed' as const}];
-        mocks.completeActionDraft.mockReset().mockResolvedValue({});
 
         renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+
+        expect(await screen.findByTestId('close-draft-confirmation'))
+            .toHaveTextContent('Der Vertrag ist bereits geschlossen');
+        expect(mocks.completeActionDraft).not.toHaveBeenCalled();
+        expect(mocks.closeContract).not.toHaveBeenCalled();
+        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
+    });
+
+    it('completes the draft only after the explicit confirmation is clicked', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [{...activeContract, status: 'closed' as const}];
+
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        const notice = await screen.findByTestId('close-draft-confirmation');
+        await user.click(within(notice).getByRole('button', {name: 'Entwurf als ausgeführt markieren'}));
 
         await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledWith(DRAFT_ID));
         await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
-        expect(mocks.closeContract).not.toHaveBeenCalled();
+        expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('close-draft-confirmation')).not.toBeInTheDocument();
     });
 
-    it('keeps the deep link on a failed auto-retry and tries again after a reload', async () => {
+    it('keeps the parameter and allows a retry when the explicit confirmation fails', async () => {
+        const user = userEvent.setup();
         mocks.contracts = [{...activeContract, status: 'closed' as const}];
-        mocks.completeActionDraft.mockReset()
+        mocks.completeActionDraft
             .mockRejectedValueOnce(Object.assign(new Error('Serverfehler'), {status: 500}))
             .mockResolvedValueOnce({});
 
-        const first = renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
-        await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1));
-        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
-        expect(mocks.showToast).toHaveBeenCalledWith(
+        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        const notice = await screen.findByTestId('close-draft-confirmation');
+        await user.click(within(notice).getByRole('button', {name: 'Entwurf als ausgeführt markieren'}));
+
+        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(
             'error',
             expect.stringContaining('Der Aktions-Entwurf konnte nicht abgeschlossen werden.'),
-        );
-        first.unmount();
+        ));
+        expect(screen.getByTestId('location-search')).toHaveTextContent(`?closeDraft=${DRAFT_ID}`);
+        expect(screen.getByTestId('close-draft-confirmation')).toBeInTheDocument();
 
-        // A reload remounts the view with the retained parameter: retry there.
-        renderAt(`/admin-contracts?closeDraft=${DRAFT_ID}`);
+        await user.click(within(screen.getByTestId('close-draft-confirmation'))
+            .getByRole('button', {name: 'Entwurf als ausgeführt markieren'}));
         await waitFor(() => expect(mocks.completeActionDraft).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
     });

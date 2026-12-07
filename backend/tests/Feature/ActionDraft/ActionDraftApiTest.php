@@ -201,6 +201,48 @@ final class ActionDraftApiTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_invite_type_rejects_competing_target_keys_with_a_german_message(): void
+    {
+        foreach ([
+            ['invite_type' => 'org', 'gallery_slug' => 'sommer-2026'],
+            ['invite_type' => 'org', 'org_id' => 'ORG-9', 'gallery_slug' => 'sommer-2026'],
+            ['invite_type' => 'model', 'model_email' => 'model@example.de', 'org_id' => 'ORG-9'],
+        ] as $payload) {
+            $response = $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+                'action' => ActionDraft::ACTION_INVITE,
+                'payload' => $payload,
+            ])->assertUnprocessable()->assertJsonValidationErrors('payload.invite_type');
+
+            $errors = $response->json('errors');
+            $this->assertStringContainsString(
+                'Bitte gib genau ein passendes Ziel an.',
+                (string) ($errors['payload.invite_type'][0] ?? ''),
+            );
+        }
+
+        $this->assertSame(0, ActionDraft::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    public function test_invite_confirmation_url_uses_only_the_declared_invite_type_target(): void
+    {
+        foreach ([
+            [['invite_type' => 'gallery', 'gallery_slug' => 'sommer-2026'], '/galleries/sommer-2026?inviteDraft='],
+            [['invite_type' => 'org', 'org_id' => 'ORG-9'], '/orgs/ORG-9?inviteDraft='],
+            [['invite_type' => 'model', 'model_email' => 'model@example.de'], '/admin-models?inviteDraft='],
+        ] as [$payload, $path]) {
+            $response = $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+                'action' => ActionDraft::ACTION_INVITE,
+                'payload' => $payload,
+            ])->assertCreated();
+
+            $this->assertSame(
+                'https://portal.example.test'.$path.(string) $response->json('draft.id'),
+                (string) $response->json('confirmation_url'),
+            );
+        }
+    }
+
     public function test_invite_prefill_validation_applies_to_updates_too(): void
     {
         $id = $this->createDraft([

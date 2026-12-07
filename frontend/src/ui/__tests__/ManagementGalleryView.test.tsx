@@ -63,26 +63,34 @@ vi.mock('../management/components/GalleryAccessModal', () => ({
     default: () => <div data-testid="gallery-access-modal" />,
 }));
 
+const { showToastMock } = vi.hoisted(() => ({ showToastMock: vi.fn() }));
+
+vi.mock('../components/UIContext', () => ({
+    useUI: () => ({ showToast: showToastMock, confirm: vi.fn(), hasUnsavedChanges: false, setUnsavedChanges: vi.fn() }),
+}));
+
 vi.mock('../management/components/EmailComposerModal', () => ({
-    default: ({ isOpen, initialSubject, initialBody, onSent }: {
-        isOpen: boolean; initialSubject?: string; initialBody?: string; onSent?: () => void;
+    default: ({ isOpen, initialSubject, initialBody, onSent, onClose }: {
+        isOpen: boolean; initialSubject?: string; initialBody?: string; onSent?: () => void; onClose: () => void;
     }) => isOpen ? (
         <div data-testid="email-composer-modal">
-            <span data-testid="mail-subject">{initialSubject ?? ''}</span>
-            <span data-testid="mail-body">{initialBody ?? ''}</span>
+            <span data-testid="mail-subject">{initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}'}</span>
+            <span data-testid="mail-body">{initialBody ?? '<p>Hallo {user_name},</p>'}</span>
             <button type="button" onClick={onSent}>Senden</button>
+            <button type="button" onClick={onClose}>Schließen</button>
         </div>
     ) : null,
 }));
 
 vi.mock('../management/components/InviteModal', () => ({
-    default: ({ initialName, initialCanEditMeta, onInviteCreated }: {
-        initialName?: string; initialCanEditMeta?: boolean; onInviteCreated?: () => void;
+    default: ({ initialName, initialCanEditMeta, onInviteCreated, onClose }: {
+        initialName?: string; initialCanEditMeta?: boolean; onInviteCreated?: () => void; onClose: () => void;
     }) => (
         <div data-testid="invite-modal">
             <span data-testid="invite-name">{initialName ?? ''}</span>
             <span data-testid="invite-meta">{String(initialCanEditMeta ?? false)}</span>
             <button type="button" onClick={onInviteCreated}>Link erzeugen</button>
+            <button type="button" onClick={onClose}>Schließen</button>
         </div>
     ),
 }));
@@ -121,7 +129,12 @@ vi.mock('../components/GalleryModals', () => ({
 }));
 
 vi.mock('../management/components/ManagementGalleryActions', () => ({
-    default: () => <div data-testid="management-gallery-actions" />,
+    default: ({ onOpenMail, onOpenInvite }: { onOpenMail: () => void; onOpenInvite: () => void }) => (
+        <div data-testid="management-gallery-actions">
+            <button type="button" onClick={onOpenMail}>Mail öffnen</button>
+            <button type="button" onClick={onOpenInvite}>Einladung öffnen</button>
+        </div>
+    ),
 }));
 
 vi.mock('../management/components/PhotographerTeamModal', () => ({
@@ -180,6 +193,7 @@ function renderView() {
 describe('ManagementGalleryView', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        showToastMock.mockClear();
         prefill.mail = {
             draft: null, payload: {}, error: null, isLoading: false,
             completeDraft: vi.fn(), clearParam: vi.fn(),
@@ -355,6 +369,63 @@ describe('ManagementGalleryView', () => {
 
         expect(screen.getByRole('alert')).toHaveTextContent('anderen Aktion oder Galerie');
         expect(screen.queryByTestId('email-composer-modal')).not.toBeInTheDocument();
+        expect(prefill.mail.completeDraft).not.toHaveBeenCalled();
+    });
+
+    it('keeps manual composer defaults with a foreign mail draft in the URL', () => {
+        prefill.mail = {
+            draft: { id: 'draft-foreign', action: 'invite' },
+            payload: { gallery_slug: 'test-gallery', subject: 'Fremder Entwurf', body: '<p>Fremd</p>' },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+        fireEvent.click(screen.getByRole('button', { name: 'Mail öffnen' }));
+
+        expect(screen.getByTestId('mail-subject')).toHaveTextContent('Neuigkeiten in deiner Galerie: {gallery_name}');
+        expect(screen.getByTestId('mail-body')).toHaveTextContent('Hallo {user_name}');
+        fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+        expect(prefill.mail.completeDraft).not.toHaveBeenCalled();
+    });
+
+    it('keeps manual invite defaults with a foreign invite draft in the URL', () => {
+        prefill.invite = {
+            draft: { id: 'draft-foreign', action: 'invite' },
+            payload: { org_id: 'org-2', name: 'Fremde Org', can_edit_metadata: true },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+        fireEvent.click(screen.getByRole('button', { name: 'Einladung öffnen' }));
+
+        expect(screen.getByTestId('invite-name')).toBeEmptyDOMElement();
+        expect(screen.getByTestId('invite-meta')).toHaveTextContent('false');
+        fireEvent.click(screen.getByRole('button', { name: 'Link erzeugen' }));
+        expect(prefill.invite.completeDraft).not.toHaveBeenCalled();
+    });
+
+    it('reports an unexecuted draft when the prefilled mail composer is closed', () => {
+        prefill.mail = {
+            draft: { id: 'draft-1', action: 'gallery_mail' },
+            payload: { gallery_slug: 'test-gallery', subject: 'Hallo Kunde', body: '<p>Entwurf</p>' },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+        expect(screen.getByTestId('mail-subject')).toHaveTextContent('Hallo Kunde');
+        fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+
+        expect(showToastMock).toHaveBeenCalledWith('info', 'Der Entwurf wurde nicht ausgeführt.');
+        expect(prefill.mail.clearParam).toHaveBeenCalledOnce();
         expect(prefill.mail.completeDraft).not.toHaveBeenCalled();
     });
 });

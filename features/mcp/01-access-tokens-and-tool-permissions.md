@@ -224,10 +224,13 @@ Alle Schreibschritte bleiben auf derselben Entwurf-Zeile: kein
 Abschluss erzeugt MCP ausschließlich einen `contract_close`-Entwurf mit
 `payload.contract_id` und einer `confirmation_url`
 (`/admin-contracts?closeDraft=<id>`); die UI schließt erst den genannten
-Vertrag und markiert danach genau diesen Entwurf als ausgeführt. Scheitert
-diese Markierung, bleibt der Parameter erhalten; solange der Zielvertrag
-geschlossen ist, versucht ein erneuter Aufruf des Links die Markierung erneut.
-D-140 bleibt damit unangetastet: MCP sendet nie.
+Vertrag und markiert danach genau diesen Entwurf als ausgeführt. Ist der
+Zielvertrag beim Öffnen des Links bereits geschlossen, behauptet die UI keine
+Handlung dieser Sitzung: sie zeigt innerhalb von `<main>` einen Hinweis mit
+genau einer expliziten Aktion „Entwurf als ausgeführt markieren". Nur dieser
+Klick markiert den Entwurf; bei einem Fehler bleibt der Parameter erhalten und
+der Hinweis bietet den erneuten Versuch an. D-140 bleibt damit unangetastet:
+MCP sendet nie.
 
 Die Workflow-Tools adressieren die kanonischen Basen
 `/api/management/workflow/projects` und `/api/management/workflow/photo-jobs`;
@@ -301,6 +304,12 @@ API-Aufruf ausführen.
   **bestehende Aktions-UI**, in der der Nutzer den vorbefüllten Vorgang prüft
   und ausführt. Eine Liste der Entwürfe ist Teil dieses UI-Vertrags. Kein
   MCP-Tool sendet, veröffentlicht oder führt einen Entwurf aus.
+- Vorbefüllung und Abschluss-Callback gelten nur für die passende Aktionsfläche.
+  Ein fremder `?mailDraft=`/`?inviteDraft=` in der URL darf ein manuell
+  geöffnetes Dialogfenster weder befüllen noch dessen Aktion als Ausführung des
+  Entwurfs markieren. Wird ein aktives Prefill-Dialogfenster ohne Abschluss
+  geschlossen, bleibt der Entwurf unangetastet; die UI meldet „Der Entwurf wurde
+  nicht ausgeführt." und entfernt nur den URL-Parameter.
 - `invite.link.create` erzeugt einen Einladungslink ohne Mail; Versand und
   Widerruf der Einladung bleiben Mensch-Aktionen. Ein Einladungsentwurf ist
   eine zusätzliche Option, kein Ersatz für den Link.

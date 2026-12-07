@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
 import {Org, OrgUser, useOrgs} from '../../logic/useOrgs';
 import {useUsers, UserRole} from '../../logic/useUsers';
@@ -302,6 +302,14 @@ export default function ManagementOrgDetailView() {
         setCreatedInviteLink('');
         setInviteModalOpen(true);
     }
+    const completedInviteDraftIdRef = useRef('');
+    const closeInviteModal = () => {
+        setInviteModalOpen(false);
+        if (invitePrefillActive && completedInviteDraftIdRef.current !== invitePrefill.draft?.id) {
+            showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
+        }
+        invitePrefill.clearParam();
+    };
 
     const [prevOrgId, setPrevOrgId] = useState<string | null>(null);
     if (org && org.id !== prevOrgId) {
@@ -381,7 +389,10 @@ export default function ManagementOrgDetailView() {
                 setInviteModalOpen(false);
                 setInviteEmail('');
             }
-            void invitePrefill.completeDraft();
+            if (invitePrefillActive) {
+                completedInviteDraftIdRef.current = invitePrefill.draft?.id ?? '';
+                void invitePrefill.completeDraft();
+            }
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : String(err) || t`Fehler beim Versenden der Einladung.`);
         } finally {
@@ -519,7 +530,7 @@ export default function ManagementOrgDetailView() {
             {isInviteModalOpen && (
                 <ModalDialogShell
                     title={<Trans>Nutzer in Organisation einladen</Trans>}
-                    onClose={() => { setInviteModalOpen(false); invitePrefill.clearParam(); }}
+                    onClose={closeInviteModal}
                     // Inviting only — no delete action for an existing member,
                     // so there is no `onDelete` and the shell renders no delete
                     // button.

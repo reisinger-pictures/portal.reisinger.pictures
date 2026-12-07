@@ -182,6 +182,29 @@ class OrgInviteBrandIsolationTest extends TestCase
         $this->assertDatabaseMissing('org_invites', ['email' => 'someone@example.com']);
     }
 
+    public function test_link_only_invite_points_at_the_host_of_the_own_brand(): void
+    {
+        // With no environment override the brand config decides the host: a
+        // brand-bound admin must get a link on their own brand's host.
+        config()->set('app.frontend_url', null);
+        $org = Org::factory()->create(['brand' => 'rp']);
+        $actor = $this->login(UserRole::ADMIN, 'rp');
+        $token = AuthTokenFactory::forUser($actor);
+
+        $response = $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->postJson("/api/management/orgs/{$org->id}/invites", [
+                'email' => 'link-own-brand@example.com',
+                'send_email' => false,
+            ])
+            ->assertOk();
+
+        $this->assertStringStartsWith(
+            'https://portal.reisinger.pictures/org-invite/',
+            (string) $response->json('link'),
+        );
+        Mail::assertNothingQueued();
+    }
+
     public function test_link_only_invite_still_respects_brand_isolation(): void
     {
         $org = Org::factory()->create(['brand' => self::OTHER_BRAND]);

@@ -8,8 +8,9 @@ import { renderWithProviders } from '../../../test-setup';
 // Regressionstests am Extern-Link unten. `vi.hoisted` hebt die Deklaration
 // über den `vi.mock`-Aufruf (der Factory läuft beim Import des Moduls, bevor
 // der Modul-Body ausgeführt wäre).
-const { searchParams } = vi.hoisted(() => ({
+const { searchParams, showToastMock } = vi.hoisted(() => ({
     searchParams: { current: new URLSearchParams() },
+    showToastMock: vi.fn(),
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -126,7 +127,7 @@ describe('ManagementModelsView selection toolbar', () => {
             revokeInvite: vi.fn(),
         });
         vi.mocked(useUI).mockReturnValue({
-            showToast: vi.fn(),
+            showToast: showToastMock,
             confirm: vi.fn().mockResolvedValue(true),
             hasUnsavedChanges: false,
             setUnsavedChanges: vi.fn(),
@@ -242,7 +243,7 @@ describe('ManagementModelsView profile-scoped share link', () => {
         vi.clearAllMocks();
         searchParams.current = new URLSearchParams();
         vi.mocked(useUI).mockReturnValue({
-            showToast: vi.fn(),
+            showToast: showToastMock,
             confirm: vi.fn().mockResolvedValue(true),
             hasUnsavedChanges: false,
             setUnsavedChanges: vi.fn(),
@@ -314,7 +315,7 @@ describe('ManagementModelsView invite draft prefill', () => {
         vi.clearAllMocks();
         searchParams.current = new URLSearchParams(`inviteDraft=${DRAFT_ID}`);
         vi.mocked(useUI).mockReturnValue({
-            showToast: vi.fn(),
+            showToast: showToastMock,
             confirm: vi.fn().mockResolvedValue(true),
             hasUnsavedChanges: false,
             setUnsavedChanges: vi.fn(),
@@ -375,5 +376,64 @@ describe('ManagementModelsView invite draft prefill', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Einladung erstellen' }));
         await waitFor(() => expect(completeActionDraft).toHaveBeenCalledWith(DRAFT_ID));
         expect(await screen.findByTestId('model-invite-link')).toHaveValue(modelInvite.link);
+    });
+
+    it('keeps manual invite defaults with a foreign draft in the URL', async () => {
+        const createInvite = vi.fn().mockResolvedValue({
+            success: true, link: modelInvite.link, invite: modelInvite,
+        });
+        vi.mocked(useModelInvites).mockReturnValue({
+            invites: [], error: null, isLoading: false, mutate: vi.fn(),
+            createInvite, revokeInvite: vi.fn(),
+        });
+        vi.mocked(fetchActionDraft).mockResolvedValue({
+            draft: {
+                id: DRAFT_ID,
+                action: 'invite',
+                status: 'draft',
+                summary: 'Einladung',
+                created_at: '2026-01-01T00:00:00Z',
+                created_by: 'user-1',
+                sent_at: null,
+                payload: { invite_type: 'org', org_id: 'org-2', model_email: 'fremd@example.de', name: 'Fremd' },
+            },
+            confirmation_url: '',
+        });
+
+        renderView();
+        expect(await screen.findByRole('alert')).toHaveTextContent('anderen Aktion oder hat kein Model-Ziel');
+        expect(screen.queryByTestId('model-invite-dialog')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Neue Einladung' }));
+        const dialog = await screen.findByTestId('model-invite-dialog');
+        expect(within(dialog).getByLabelText('E-Mail der eingeladenen Person')).toHaveValue('');
+        expect(within(dialog).getByLabelText('Name / Notiz')).toHaveValue('');
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Einladung erstellen' }));
+        await waitFor(() => expect(createInvite).toHaveBeenCalled());
+        expect(completeActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('reports an unexecuted draft when the prefilled invite dialog is closed', async () => {
+        vi.mocked(fetchActionDraft).mockResolvedValue({
+            draft: {
+                id: DRAFT_ID,
+                action: 'invite',
+                status: 'draft',
+                summary: 'Einladung',
+                created_at: '2026-01-01T00:00:00Z',
+                created_by: 'user-1',
+                sent_at: null,
+                payload: { model_email: 'anna@example.de', name: 'Draft Anna', invite_type: 'model' },
+            },
+            confirmation_url: '',
+        });
+
+        renderView();
+        const dialog = await screen.findByTestId('model-invite-dialog');
+        fireEvent.click(within(dialog).getByTestId('model-invite-close'));
+
+        expect(showToastMock).toHaveBeenCalledWith('info', 'Der Entwurf wurde nicht ausgeführt.');
+        expect(completeActionDraft).not.toHaveBeenCalled();
     });
 });

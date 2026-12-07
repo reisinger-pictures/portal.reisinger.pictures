@@ -4230,6 +4230,12 @@ msgstr "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
 msgid "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
 msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
 
+#: src/ui/management/ManagementGalleryView.tsx
+#: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Der Entwurf wurde nicht ausgeführt."
+msgstr "Der Entwurf wurde nicht ausgeführt."
+
 #: src/ui/LicenseTerms.tsx
 msgid "Der Fotograf haftet für Schäden, die durch Vorsatz oder grobe Fahrlässigkeit verursacht werden, sowie nach den zwingenden gesetzlichen Bestimmungen. Die Haftung für leichte Fahrlässigkeit ist auf die bei Vertragsabschluss vorhersehbaren und vertragstypischen Schäden beschränkt, soweit keine zwingenden gesetzlichen Haftungsbestimmungen entgegenstehen."
 msgstr "Der Fotograf haftet für Schäden, die durch Vorsatz oder grobe Fahrlässigkeit verursacht werden, sowie nach den zwingenden gesetzlichen Bestimmungen. Die Haftung für leichte Fahrlässigkeit ist auf die bei Vertragsabschluss vorhersehbaren und vertragstypischen Schäden beschränkt, soweit keine zwingenden gesetzlichen Haftungsbestimmungen entgegenstehen."
@@ -4414,6 +4420,10 @@ msgstr "Der Upload funktioniert, aber der Import findet nichts, weil die Datei i
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Der Upload kam nicht an"
 msgstr "Der Upload kam nicht an"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
+msgstr "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
@@ -5928,6 +5938,10 @@ msgstr "Entwurf"
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Entwurf aktualisiert"
 #~ msgstr "Entwurf aktualisiert"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Entwurf als ausgeführt markieren"
+msgstr "Entwurf als ausgeführt markieren"
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Entwurf als ausgeführt markiert"

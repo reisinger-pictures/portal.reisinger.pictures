@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import GalleryAccessModal from './components/GalleryAccessModal';
 import {useRef, useState} from 'react';
 import ErrorMessage from '../components/ErrorMessage';
+import {useUI} from '../components/UIContext';
 import { usePhotoSwipe } from '../../logic/usePhotoSwipe';
 import {useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {useGallery} from '../../logic/useGallery';
@@ -49,6 +50,7 @@ export default function ManagementGalleryView() {
     const {tree, updateGallery, deleteGallery} = useProtectedGalleries();
     const {user} = useAuth();
     const {isAdmin, isPhotographer} = usePermissions();
+    const {showToast} = useUI();
     const licensingMode = useLicensingMode(gallery?.id);
     const isVolumeLicensing = licensingMode === 'volume_licensing';
     // `?mailDraft=`/`?inviteDraft=` open the real action UI with the draft
@@ -101,6 +103,25 @@ export default function ManagementGalleryView() {
     const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
     const [isPhotographerTeamModalOpen, setIsPhotographerTeamModalOpen] = useState(false);
     const [isAIBatchModalOpen, setIsAIBatchModalOpen] = useState(false);
+
+    // Only a completion reached from a matching draft may complete it. A
+    // manually opened dialog never inherits a foreign `?mailDraft=`/`?inviteDraft=`.
+    const completedMailDraftIdRef = useRef('');
+    const completedInviteDraftIdRef = useRef('');
+    const closeMailModal = () => {
+        setIsMailModalOpen(false);
+        if (mailPrefillActive && completedMailDraftIdRef.current !== mailPrefill.draft?.id) {
+            showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
+        }
+        mailPrefill.clearParam();
+    };
+    const closeInviteModal = () => {
+        setIsInviteModalOpen(false);
+        if (invitePrefillActive && completedInviteDraftIdRef.current !== invitePrefill.draft?.id) {
+            showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
+        }
+        invitePrefill.clearParam();
+    };
 
     usePhotoSwipe({ galleryRef, trigger: photos.length });
 
@@ -215,23 +236,29 @@ export default function ManagementGalleryView() {
                 )}
 
                 <EmailComposerModal
-                    key={mailPrefill.draft?.id ?? 'manual'}
+                    key={mailPrefillActive ? mailPrefill.draft?.id : 'manual'}
                     isOpen={isMailModalOpen || mailPrefillActive}
-                    onClose={() => { setIsMailModalOpen(false); mailPrefill.clearParam(); }}
+                    onClose={closeMailModal}
                     galleryId={gallery.id}
-                    initialSubject={draftText(mailPrefill.payload.subject) || undefined}
-                    initialBody={draftText(mailPrefill.payload.body) || undefined}
-                    onSent={() => { void mailPrefill.completeDraft(); }}
+                    initialSubject={mailPrefillActive ? draftText(mailPrefill.payload.subject) || undefined : undefined}
+                    initialBody={mailPrefillActive ? draftText(mailPrefill.payload.body) || undefined : undefined}
+                    onSent={mailPrefillActive ? () => {
+                        completedMailDraftIdRef.current = mailPrefill.draft?.id ?? '';
+                        void mailPrefill.completeDraft();
+                    } : undefined}
                 />
                 {(isInviteModalOpen || invitePrefillActive) && (
                     <InviteModal
-                        key={invitePrefill.draft?.id ?? 'manual'}
+                        key={invitePrefillActive ? invitePrefill.draft?.id : 'manual'}
                         galleryId={gallery.id}
                         galleryType={gallery.type}
-                        onClose={() => { setIsInviteModalOpen(false); invitePrefill.clearParam(); }}
-                        initialName={draftText(invitePrefill.payload.name) || undefined}
-                        initialCanEditMeta={invitePrefill.payload.can_edit_metadata === true}
-                        onInviteCreated={() => { void invitePrefill.completeDraft(); }}
+                        onClose={closeInviteModal}
+                        initialName={invitePrefillActive ? draftText(invitePrefill.payload.name) || undefined : undefined}
+                        initialCanEditMeta={invitePrefillActive ? invitePrefill.payload.can_edit_metadata === true : false}
+                        onInviteCreated={invitePrefillActive ? () => {
+                            completedInviteDraftIdRef.current = invitePrefill.draft?.id ?? '';
+                            void invitePrefill.completeDraft();
+                        } : undefined}
                     />
                 )}
                 <RatingStatusModal galleryId={gallery.id} isOpen={showRatingsModal} onClose={() => setShowRatingsModal(false)} />

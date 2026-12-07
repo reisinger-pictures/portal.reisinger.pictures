@@ -132,7 +132,7 @@ class ActionDraftController extends Controller
             ActionDraft::ACTION_GALLERY_MAIL => $target('gallery_slug') !== ''
                 ? '/galleries/'.rawurlencode($target('gallery_slug')).'?mailDraft='.rawurlencode($id)
                 : null,
-            ActionDraft::ACTION_INVITE => $this->invitePath($target, $id),
+            ActionDraft::ACTION_INVITE => $this->invitePath($target, $id, $target('invite_type')),
             ActionDraft::ACTION_COLLECTIVE_INVOICE => $target('org_id') !== ''
                 ? '/orgs/'.rawurlencode($target('org_id')).'?collectiveInvoiceDraft='.rawurlencode($id)
                 : null,
@@ -146,18 +146,36 @@ class ActionDraftController extends Controller
     }
 
     /**
+     * A declared `invite_type` selects exactly its own target key; competing
+     * keys are rejected on write and must never produce a dead link here.
+     * Payloads without a type keep the legacy priority for existing drafts.
+     *
      * @param  callable(string): string  $target
      */
-    private function invitePath(callable $target, string $id): string
+    private function invitePath(callable $target, string $id, string $inviteType = ''): string
     {
-        if ($target('gallery_slug') !== '') {
-            return '/galleries/'.rawurlencode($target('gallery_slug')).'?inviteDraft='.rawurlencode($id);
-        }
-        if ($target('org_id') !== '') {
-            return '/orgs/'.rawurlencode($target('org_id')).'?inviteDraft='.rawurlencode($id);
-        }
-        if ($target('model_email') !== '') {
-            return '/admin-models?inviteDraft='.rawurlencode($id);
+        $targetKey = match ($inviteType) {
+            'gallery' => 'gallery_slug',
+            'org' => 'org_id',
+            'model' => 'model_email',
+            default => null,
+        };
+
+        $keys = $targetKey !== null
+            ? [$targetKey]
+            : ['gallery_slug', 'org_id', 'model_email'];
+
+        foreach ($keys as $key) {
+            $value = $target($key);
+            if ($value === '') {
+                continue;
+            }
+
+            return match ($key) {
+                'gallery_slug' => '/galleries/'.rawurlencode($value).'?inviteDraft='.rawurlencode($id),
+                'org_id' => '/orgs/'.rawurlencode($value).'?inviteDraft='.rawurlencode($id),
+                'model_email' => '/admin-models?inviteDraft='.rawurlencode($id),
+            };
         }
 
         return '/aktionen/'.rawurlencode($id);

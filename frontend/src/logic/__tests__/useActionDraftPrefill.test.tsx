@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { completeActionDraft, fetchActionDraft, type ActionDraftDetail } from '../../api';
 import { useActionDraftPrefill } from '../useActionDraftPrefill';
@@ -82,6 +82,58 @@ describe('useActionDraftPrefill', () => {
         await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('Entwurf nicht gefunden.'));
         expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
         expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+
+    it('shows a fetch error for a server failure without opening anything', async () => {
+        vi.mocked(fetchActionDraft).mockRejectedValue(apiError(500));
+
+        renderAt(`/admin-models?inviteDraft=${ID}`);
+
+        await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('server rejected'));
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
+        expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+
+    it('does not set state after unmount while the draft is still loading', async () => {
+        let resolveFetch!: (value: { draft: ActionDraftDetail; confirmation_url: string }) => void;
+        vi.mocked(fetchActionDraft).mockImplementation(() => new Promise(resolve => {
+            resolveFetch = resolve;
+        }));
+        let renders = 0;
+        function CountingProbe() {
+            renders += 1;
+            return <Probe />;
+        }
+
+        const view = render(
+            <MemoryRouter initialEntries={[`/admin-models?inviteDraft=${ID}`]}>
+                <CountingProbe />
+            </MemoryRouter>,
+        );
+        view.unmount();
+        const rendersAfterUnmount = renders;
+
+        await act(async () => {
+            resolveFetch({ draft: draftWith(), confirmation_url: '' });
+        });
+
+        expect(renders).toBe(rendersAfterUnmount);
+        expect(fetchActionDraft).toHaveBeenCalledOnce();
+    });
+
+    it('does not fetch twice when rerendered with the same draft id', async () => {
+        const path = `/admin-models?inviteDraft=${ID}`;
+        const view = renderAt(path);
+        await waitFor(() => expect(screen.getByTestId('draft-action')).toHaveTextContent('invite'));
+
+        view.rerender(
+            <MemoryRouter initialEntries={[path]}>
+                <Probe />
+            </MemoryRouter>,
+        );
+        await act(async () => {});
+
+        expect(fetchActionDraft).toHaveBeenCalledOnce();
     });
 
     it('tolerates a concurrent completion and still removes the parameter', async () => {
