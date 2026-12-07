@@ -715,7 +715,7 @@ export default function ManagementModelsView() {
 
             {inviteOpen && (
                 <ModelInviteDialog
-                    key={invitePrefillActive ? invitePrefill.draft?.id : 'manual'}
+                    key={appliedInviteDraftId || 'manual'}
                     onClose={closeInviteDialog}
                     initialEmail={invitePrefillActive
                         ? draftText(invitePrefill.payload.model_email) || draftText(invitePrefill.payload.email)
