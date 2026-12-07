@@ -8,10 +8,11 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
  * Fixtures are created through the API with the logged-in admin session before
  * the view mounts: SWR revalidates on mount, not on focus change.
  *
- * All locators are scoped to <main>, except the single global confirmation
- * dialog rendered by UIProvider outside the route landmark (existing E2E
- * convention) and the one permitted page.goto() on the redirect test.
- * This suite is too memory-heavy for the development host; CI is its gate.
+ * All locators are scoped to <main>, except the global confirmation dialog
+ * rendered by UIProvider outside the route landmark (existing E2E convention).
+ * Deliberately no query-parameter redirect test: the owner wants the
+ * confirmation link to open the pre-filled domain page, which is a follow-up
+ * change. This suite is too memory-heavy for the development host; CI is its gate.
  */
 test.describe('MCP · Aktions-Entwürfe', () => {
     function uniqueSuffix(): string {
@@ -33,7 +34,12 @@ test.describe('MCP · Aktions-Entwürfe', () => {
             headers,
             data: {
                 action: 'gallery_mail',
-                payload: { subject, body: `<p>${summary}</p>` },
+                // The service also requires a target: gallery_slug or gallery_id.
+                payload: {
+                    gallery_slug: summary.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+                    subject,
+                    body: `<p>${summary}</p>`,
+                },
                 summary,
             },
         });
@@ -101,24 +107,5 @@ test.describe('MCP · Aktions-Entwürfe', () => {
             expect(stored.ok()).toBe(true);
             const body = await stored.json() as { draft?: { status?: string } };
             expect(body.draft?.status).toBe('sent');
-        });
-
-    test('draft query parameters on the orders dashboard redirect to the detail page',
-        { tag: ['@feature:mcp'] }, async ({ page }) => {
-            const headers = await login(page);
-            const summary = `E2E-MCP-Deep-Link-${uniqueSuffix()}`;
-            const draft = await createGalleryMailDraft(page, headers, summary);
-
-            // Deliberate page.goto() exception: this test's subject is exactly the
-            // query-parameter redirect from an externally supplied confirmation URL.
-            for (const parameter of ['draft', 'closeDraft']) {
-                await page.goto(`/admin-orders?${parameter}=${draft.id}`);
-                await expect(page).toHaveURL(url =>
-                    url.pathname === `/aktionen/${draft.id}` && url.search === '');
-
-                const detail = page.getByRole('main').getByTestId('action-draft-detail-view');
-                await expect(detail).toBeVisible();
-                await expect(detail.getByTestId('action-draft-detail-summary')).toContainText(summary);
-            }
         });
 });
