@@ -52,6 +52,7 @@ class OrgInviteController extends Controller
 
         $request->validate([
             'email' => 'required|email',
+            'send_email' => 'nullable|boolean',
         ]);
 
         $token = Str::random(64);
@@ -65,9 +66,23 @@ class OrgInviteController extends Controller
 
         $orgBrand = $org->brand instanceof Brand ? $org->brand : BrandRegistry::currentOrDefault();
         $link = BrandRegistry::frontendUrl($orgBrand).'/org-invite/'.$token;
-        Mail::to($request->email)->queue(new OrgInviteMail($org->name, $link));
 
-        return response()->json(['success' => true]);
+        // A link-only invite is still created by a human in the domain UI; it
+        // simply has no delivery channel. The default keeps the old behaviour.
+        if ($request->boolean('send_email', true)) {
+            Mail::to($request->email)->queue(new OrgInviteMail($org->name, $link));
+        }
+
+        return response()->json([
+            'success' => true,
+            'link' => $link,
+            'invite' => [
+                'id' => (string) $invite->getKey(),
+                'email' => (string) $invite->email,
+                'org_id' => (string) $invite->org_id,
+                'expires_at' => $invite->expires_at?->toISOString(),
+            ],
+        ]);
     }
 
     public function check($token)

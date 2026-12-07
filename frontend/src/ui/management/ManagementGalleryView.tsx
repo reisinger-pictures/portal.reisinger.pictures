@@ -10,7 +10,7 @@ import {flattenGroups} from '../../logic/utils';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import {useAuth} from '../../logic/useAuth';
 import {usePermissions} from '../../logic/usePermissions';
-import {useActionDraftLink} from '../../logic/useActionDraftLink';
+import {useActionDraftPrefill} from '../../logic/useActionDraftPrefill';
 import {useLicensingMode} from '../../logic/useLicensingMode';
 import EmailComposerModal from './components/EmailComposerModal';
 import InviteModal from './components/InviteModal';
@@ -26,10 +26,23 @@ import AIBatchEditModal from './components/AIBatchEditModal';
 import GalleryCouponsTab from './components/GalleryCouponsTab';
 import EmptyState from '../components/EmptyState';
 
+function draftText(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function targetsGallery(payload: Record<string, unknown>, slug: string, galleryId: string): boolean {
+    return draftText(payload.gallery_slug) === slug || draftText(payload.gallery_id) === galleryId;
+}
+
+function inviteTargetsGallery(payload: Record<string, unknown>, slug: string, galleryId: string): boolean {
+    const type = draftText(payload.invite_type);
+    return type === '' || type === 'gallery' ? targetsGallery(payload, slug, galleryId) : false;
+}
+
 export default function ManagementGalleryView() {
     const params = useParams();
     const splat = params['*'];
-    const slug = splat ? splat.split('/').pop() : '';
+    const slug = splat ? splat.split('/').pop() ?? '' : '';
 
     const navigate = useNavigate();
     const { gallery, photos, downloadsCount, notified_count, isLoading, isError, size, setSize, isReachingEnd, mutate, breadcrumbs } = useGallery(slug);
@@ -38,9 +51,10 @@ export default function ManagementGalleryView() {
     const {isAdmin, isPhotographer} = usePermissions();
     const licensingMode = useLicensingMode(gallery?.id);
     const isVolumeLicensing = licensingMode === 'volume_licensing';
-    // `?mailDraft=`/`?inviteDraft=` from an MCP confirmation link open the
-    // draft review surface instead of leaving the id unused.
-    useActionDraftLink();
+    // `?mailDraft=`/`?inviteDraft=` open the real action UI with the draft
+    // payload. A wrong action or target is reported, never executed.
+    const mailPrefill = useActionDraftPrefill('mailDraft');
+    const invitePrefill = useActionDraftPrefill('inviteDraft');
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab: 'bilder' | 'coupons' =
         isVolumeLicensing && searchParams.get('tab') === 'coupons' ? 'coupons' : 'bilder';
@@ -55,6 +69,26 @@ export default function ManagementGalleryView() {
             return updated;
         });
     };
+
+    const galleryId = gallery?.id ?? '';
+    const galleryPath = gallery?.full_path ?? '';
+    const mailTargetMatches = targetsGallery(mailPrefill.payload, slug, galleryId)
+        || targetsGallery(mailPrefill.payload, galleryPath, galleryId);
+    const inviteTargetMatches = inviteTargetsGallery(invitePrefill.payload, slug, galleryId)
+        || inviteTargetsGallery(invitePrefill.payload, galleryPath, galleryId);
+    const mailPrefillActive = mailPrefill.draft?.action === 'gallery_mail' && mailTargetMatches;
+    const invitePrefillActive = invitePrefill.draft?.action === 'invite' && inviteTargetMatches;
+    const mailPrefillNotice = mailPrefill.draft !== null && !mailPrefillActive
+        ? t`Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts versendet.`
+        : '';
+    const invitePrefillNotice = invitePrefill.draft !== null && !invitePrefillActive
+        ? t`Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts unternommen.`
+        : '';
+
+    const prefillNotices = [
+        {param: 'mailDraft', message: mailPrefill.error?.message ?? mailPrefillNotice, clear: mailPrefill.clearParam},
+        {param: 'inviteDraft', message: invitePrefill.error?.message ?? invitePrefillNotice, clear: invitePrefill.clearParam},
+    ].filter(notice => notice.message !== '');
 
     const [isGalleryEditModalOpen, setGalleryEditModalOpen] = useState(false);
     const availableGroups = tree ? flattenGroups(tree.groups) : [];
@@ -76,6 +110,14 @@ export default function ManagementGalleryView() {
     return (
         <PageLayout>
             <div className="container mx-auto p-4 md:p-8">
+                {prefillNotices.map(notice => (
+                    <div key={notice.param} role="alert" className="alert alert-error mb-6">
+                        <span>{notice.message}</span>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={notice.clear}>
+                            <Trans>Hinweis schließen</Trans>
+                        </button>
+                    </div>
+                ))}
                 <GalleryHeader gallery={gallery} breadcrumbs={breadcrumbs} canManage={true} />
 
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
@@ -172,8 +214,26 @@ export default function ManagementGalleryView() {
                     <GalleryCouponsTab galleryId={gallery.id} />
                 )}
 
-                <EmailComposerModal isOpen={isMailModalOpen} onClose={() => setIsMailModalOpen(false)} galleryId={gallery.id} />
-                {isInviteModalOpen && <InviteModal galleryId={gallery.id} galleryType={gallery.type} onClose={() => setIsInviteModalOpen(false)}/>}
+                <EmailComposerModal
+                    key={mailPrefill.draft?.id ?? 'manual'}
+                    isOpen={isMailModalOpen || mailPrefillActive}
+                    onClose={() => { setIsMailModalOpen(false); mailPrefill.clearParam(); }}
+                    galleryId={gallery.id}
+                    initialSubject={draftText(mailPrefill.payload.subject) || undefined}
+                    initialBody={draftText(mailPrefill.payload.body) || undefined}
+                    onSent={() => { void mailPrefill.completeDraft(); }}
+                />
+                {(isInviteModalOpen || invitePrefillActive) && (
+                    <InviteModal
+                        key={invitePrefill.draft?.id ?? 'manual'}
+                        galleryId={gallery.id}
+                        galleryType={gallery.type}
+                        onClose={() => { setIsInviteModalOpen(false); invitePrefill.clearParam(); }}
+                        initialName={draftText(invitePrefill.payload.name) || undefined}
+                        initialCanEditMeta={invitePrefill.payload.can_edit_metadata === true}
+                        onInviteCreated={() => { void invitePrefill.completeDraft(); }}
+                    />
+                )}
                 <RatingStatusModal galleryId={gallery.id} isOpen={showRatingsModal} onClose={() => setShowRatingsModal(false)} />
                 <GalleryAccessModal isOpen={isAccessModalOpen} onClose={() => setIsAccessModalOpen(false)} galleryId={gallery.id} galleryName={gallery.name} galleryType={gallery.type} />
                 <PhotographerTeamModal isOpen={isPhotographerTeamModalOpen} onClose={() => setIsPhotographerTeamModalOpen(false)} item={gallery} isGroup={false} onUpdateState={() => mutate()} />

@@ -144,6 +144,77 @@ final class ActionDraftApiTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_invite_payload_accepts_person_data_rights_and_delivery_hints_without_sending(): void
+    {
+        $payload = [
+            'gallery_slug' => 'sommer-2026',
+            'invite_type' => 'gallery',
+            'name' => 'Oma Erna',
+            'can_edit_metadata' => true,
+            'delivery' => 'email',
+            'email' => 'erna@example.de',
+        ];
+
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_INVITE, 'payload' => $payload,
+        ])->assertCreated()
+            ->assertJsonPath('draft.payload', $payload)
+            ->assertJsonPath('draft.status', ActionDraft::STATUS_DRAFT);
+
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+
+        foreach ([
+            ['org_id' => 'ORG-9', 'invite_type' => 'org', 'delivery' => 'copy_link', 'email' => 'team@example.de'],
+            ['model_email' => 'model@example.de', 'invite_type' => 'model', 'name' => 'Anna'],
+        ] as $otherPayload) {
+            $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+                'action' => ActionDraft::ACTION_INVITE, 'payload' => $otherPayload,
+            ])->assertCreated()->assertJsonPath('draft.payload', $otherPayload);
+        }
+        Mail::assertNothingQueued();
+    }
+
+    /** @return array<string, array{array<string, mixed>, string}> */
+    public static function invalidInvitePayloadCases(): array
+    {
+        return [
+            'unknown type' => [['invite_type' => 'customer'], 'payload.invite_type'],
+            'type without matching target' => [['invite_type' => 'org'], 'payload.invite_type'],
+            'type with a different target' => [['invite_type' => 'model'], 'payload.invite_type'],
+            'unknown delivery' => [['delivery' => 'sms'], 'payload.delivery'],
+            'invalid email' => [['email' => 'not-an-email'], 'payload.email'],
+            'name too long' => [['name' => str_repeat('a', 256)], 'payload.name'],
+            'rights not boolean' => [['can_edit_metadata' => 'yes'], 'payload.can_edit_metadata'],
+        ];
+    }
+
+    #[DataProvider('invalidInvitePayloadCases')]
+    public function test_invite_payload_rejects_invalid_prefill_fields(array $overrides, string $errorKey): void
+    {
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_INVITE,
+            'payload' => array_merge(['gallery_slug' => 'sommer-2026'], $overrides),
+        ])->assertUnprocessable()->assertJsonValidationErrors($errorKey);
+
+        $this->assertSame(0, ActionDraft::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    public function test_invite_prefill_validation_applies_to_updates_too(): void
+    {
+        $id = $this->createDraft([
+            'action' => ActionDraft::ACTION_INVITE,
+            'payload' => ['gallery_slug' => 'sommer-2026'],
+        ]);
+
+        $this->actingAs($this->admin, 'api')->putJson(self::ENDPOINT.'/'.$id, [
+            'payload' => ['gallery_slug' => 'sommer-2026', 'delivery' => 'push'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload.delivery');
+
+        $this->assertSame(['gallery_slug' => 'sommer-2026'], ActionDraft::query()->findOrFail($id)->payload);
+    }
+
     public function test_payload_is_sanitized_and_credentials_are_stripped(): void
     {
         $response = $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [

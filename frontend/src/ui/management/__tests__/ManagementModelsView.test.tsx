@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../../test-setup';
 
 // Der Deep-Link-Parameter `model` bestimmt, welches Profil der Detail-Dialog
@@ -34,10 +34,23 @@ vi.mock('../../../logic/modelContactSheet', async importOriginal => ({
     createModelContactSheetShare: vi.fn(),
 }));
 
+vi.mock('../../../api', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../api')>()),
+    fetchActionDraft: vi.fn(),
+    completeActionDraft: vi.fn(),
+}));
+
+vi.mock('../../../logic/useModelInvites', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../logic/useModelInvites')>()),
+    useModelInvites: vi.fn(),
+}));
+
 import { useModels, type ManagedModel } from '../../../logic/useModels';
 import { usePermissions } from '../../../logic/usePermissions';
 import { useUI } from '../../components/UIContext';
 import { createModelContactSheetShare } from '../../../logic/modelContactSheet';
+import { completeActionDraft, fetchActionDraft } from '../../../api';
+import { useModelInvites, type ModelInvite } from '../../../logic/useModelInvites';
 import ManagementModelsView from '../ManagementModelsView';
 
 const basePermissions = {
@@ -102,6 +115,16 @@ describe('ManagementModelsView selection toolbar', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         searchParams.current = new URLSearchParams();
+        vi.mocked(fetchActionDraft).mockReset();
+        vi.mocked(completeActionDraft).mockReset();
+        vi.mocked(useModelInvites).mockReturnValue({
+            invites: [],
+            error: null,
+            isLoading: false,
+            mutate: vi.fn(),
+            createInvite: vi.fn(),
+            revokeInvite: vi.fn(),
+        });
         vi.mocked(useUI).mockReturnValue({
             showToast: vi.fn(),
             confirm: vi.fn().mockResolvedValue(true),
@@ -267,5 +290,90 @@ describe('ManagementModelsView profile-scoped share link', () => {
         // (Der Kartentitel trägt denselben Namen — deshalb der Dialog-Scope.)
         const dialog = within(screen.getByRole('dialog'));
         expect(dialog.getByRole('heading', { name: 'E2E Model 2' })).toBeInTheDocument();
+    });
+});
+
+describe('ManagementModelsView invite draft prefill', () => {
+    const DRAFT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
+    const modelInvite: ModelInvite = {
+        id: 'inv-1',
+        email: 'anna@example.de',
+        label: 'Draft Anna',
+        link: 'https://portal.example/i/abc',
+        brand: null,
+        status: 'open',
+        expires_at: null,
+        used_at: null,
+        act_id: null,
+        customer_id: null,
+        invited_by: null,
+        created_at: null,
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        searchParams.current = new URLSearchParams(`inviteDraft=${DRAFT_ID}`);
+        vi.mocked(useUI).mockReturnValue({
+            showToast: vi.fn(),
+            confirm: vi.fn().mockResolvedValue(true),
+            hasUnsavedChanges: false,
+            setUnsavedChanges: vi.fn(),
+        });
+        vi.mocked(usePermissions).mockReturnValue(basePermissions);
+        vi.mocked(useModels).mockReturnValue({
+            models: [model],
+            error: undefined,
+            isLoading: false,
+            mutate: vi.fn(),
+        });
+        vi.mocked(useModelInvites).mockReturnValue({
+            invites: [],
+            error: null,
+            isLoading: false,
+            mutate: vi.fn(),
+            createInvite: vi.fn().mockResolvedValue({
+                success: true, link: modelInvite.link, invite: modelInvite,
+            }),
+            revokeInvite: vi.fn(),
+        });
+    });
+
+    it('opens the dialog from the draft and completes it after creating the link', async () => {
+        vi.mocked(fetchActionDraft).mockResolvedValue({
+            draft: {
+                id: DRAFT_ID,
+                action: 'invite',
+                status: 'draft',
+                summary: 'Einladung',
+                created_at: '2026-01-01T00:00:00Z',
+                created_by: 'user-1',
+                sent_at: null,
+                payload: { model_email: 'anna@example.de', name: 'Draft Anna', invite_type: 'model' },
+            },
+            confirmation_url: '',
+        });
+        vi.mocked(completeActionDraft).mockResolvedValue({
+            draft: {
+                id: DRAFT_ID,
+                action: 'invite',
+                status: 'sent',
+                summary: 'Einladung',
+                created_at: '2026-01-01T00:00:00Z',
+                created_by: 'user-1',
+                sent_at: '2026-01-01T00:00:00Z',
+                payload: {},
+            },
+            confirmation_url: '',
+        });
+
+        renderView();
+        const dialog = await screen.findByTestId('model-invite-dialog');
+
+        expect(within(dialog).getByLabelText('E-Mail der eingeladenen Person')).toHaveValue('anna@example.de');
+        expect(within(dialog).getByLabelText('Name / Notiz')).toHaveValue('Draft Anna');
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Einladung erstellen' }));
+        await waitFor(() => expect(completeActionDraft).toHaveBeenCalledWith(DRAFT_ID));
+        expect(await screen.findByTestId('model-invite-link')).toHaveValue(modelInvite.link);
     });
 });

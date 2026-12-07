@@ -24,7 +24,10 @@ final class ActionDraftService
     /** @var array<string, list<string>> */
     private const ALLOWED_KEYS = [
         ActionDraft::ACTION_QUOTE => ['order_id', 'subject', 'body', 'context'],
-        ActionDraft::ACTION_INVITE => ['gallery_slug', 'org_id', 'model_email', 'subject', 'body', 'context'],
+        ActionDraft::ACTION_INVITE => [
+            'gallery_slug', 'org_id', 'model_email', 'subject', 'body', 'context',
+            'name', 'can_edit_metadata', 'invite_type', 'delivery', 'email',
+        ],
         ActionDraft::ACTION_GALLERY_MAIL => ['gallery_slug', 'gallery_id', 'subject', 'body', 'context'],
         ActionDraft::ACTION_COLLECTIVE_INVOICE => ['org_id', 'subject', 'body', 'context'],
         ActionDraft::ACTION_CONTRACT_CLOSE => ['contract_id', 'subject', 'body', 'context'],
@@ -77,6 +80,11 @@ final class ActionDraftService
         'contract_id' => 'Vertrag',
         'model_email' => 'E-Mail',
         'context' => 'Kontext',
+        'name' => 'Name',
+        'can_edit_metadata' => 'Metadaten bearbeiten',
+        'invite_type' => 'Einladungstyp',
+        'delivery' => 'Zustellung',
+        'email' => 'E-Mail',
     ];
 
     /** @var array<string, string|null> */
@@ -315,6 +323,9 @@ final class ActionDraftService
         if ($missing !== []) {
             throw ValidationException::withMessages($missing);
         }
+        if ($action === ActionDraft::ACTION_INVITE) {
+            $this->validateInvitePayload($clean);
+        }
 
         $encoded = json_encode($clean);
         if ($encoded === false || strlen($encoded) > self::MAX_PAYLOAD_BYTES) {
@@ -324,6 +335,55 @@ final class ActionDraftService
         }
 
         return $clean;
+    }
+
+    /**
+     * Invite prefills carry human-facing person data and rights. They are only
+     * stored for the UI: no field here triggers a send or grants a permission.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function validateInvitePayload(array $payload): void
+    {
+        $errors = [];
+
+        if (array_key_exists('name', $payload)
+            && (! is_string($payload['name']) || mb_strlen($payload['name']) > 255)) {
+            $errors['payload.name'] = 'Der Name darf höchstens 255 Zeichen lang sein.';
+        }
+        if (array_key_exists('can_edit_metadata', $payload) && ! is_bool($payload['can_edit_metadata'])) {
+            $errors['payload.can_edit_metadata'] = 'Metadaten-Rechte müssen wahr oder falsch sein.';
+        }
+        if (array_key_exists('invite_type', $payload)) {
+            $type = $payload['invite_type'];
+            if (! is_string($type) || ! in_array($type, ['gallery', 'org', 'model'], true)) {
+                $errors['payload.invite_type'] = 'Zulässig sind gallery, org und model.';
+            } else {
+                $targetKey = match ($type) {
+                    'gallery' => 'gallery_slug',
+                    'org' => 'org_id',
+                    'model' => 'model_email',
+                };
+                if (trim((string) ($payload[$targetKey] ?? '')) === '') {
+                    $errors['payload.invite_type'] = 'Der Einladungstyp passt nicht zum angegebenen Ziel.';
+                }
+            }
+        }
+        if (array_key_exists('delivery', $payload)
+            && (! is_string($payload['delivery']) || ! in_array($payload['delivery'], ['copy_link', 'email'], true))) {
+            $errors['payload.delivery'] = 'Zulässig sind copy_link und email.';
+        }
+        if (array_key_exists('email', $payload)) {
+            $email = $payload['email'];
+            if ($email !== null && $email !== ''
+                && (! is_string($email) || filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false)) {
+                $errors['payload.email'] = 'Bitte eine gültige E-Mail-Adresse angeben.';
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**
@@ -337,6 +397,9 @@ final class ActionDraftService
             $name = (string) $key;
             if (preg_match(self::DENIED_KEY, $name) === 1) {
                 continue;
+            }
+            if ($name === 'can_edit_metadata' && in_array($value, [0, 1, '0', '1'], true)) {
+                $value = (bool) $value;
             }
             if (is_array($value)) {
                 $value = $name === 'context' ? $this->cleanMap($value) : $this->cleanList($value);

@@ -63,15 +63,43 @@ class OrgInviteControllerTest extends TestCase
         $org = Org::factory()->create(['name' => 'Test Mandant']);
         $token = $this->adminToken();
 
-        $this->withHeaders(['Authorization' => "Bearer $token"])
+        $response = $this->withHeaders(['Authorization' => "Bearer $token"])
             ->postJson("/api/management/orgs/{$org->id}/invites", [
                 'email' => 'guest@example.com',
             ])
-            ->assertStatus(200);
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
 
+        $this->assertStringContainsString('/org-invite/', (string) $response->json('link'));
         Mail::assertQueued(OrgInviteMail::class, function ($mail) {
             return $mail->hasTo('guest@example.com') && $mail->orgName === 'Test Mandant';
         });
+    }
+
+    public function test_link_only_invite_creates_a_copyable_link_without_mail(): void
+    {
+        $org = Org::factory()->create(['name' => 'Link Org']);
+        $token = $this->adminToken();
+
+        $response = $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->postJson("/api/management/orgs/{$org->id}/invites", [
+                'email' => 'link-only@example.com',
+                'send_email' => false,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('invite.email', 'link-only@example.com')
+            ->assertJsonPath('invite.org_id', $org->id);
+
+        $link = (string) $response->json('link');
+        $this->assertStringContainsString('/org-invite/', $link);
+        $this->assertNotEmpty($response->json('invite.id'));
+        $this->assertDatabaseHas('org_invites', [
+            'email' => 'link-only@example.com',
+            'org_id' => $org->id,
+        ]);
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_invite_has_expiration(): void

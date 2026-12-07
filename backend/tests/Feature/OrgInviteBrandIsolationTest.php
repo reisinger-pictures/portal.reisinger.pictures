@@ -181,4 +181,21 @@ class OrgInviteBrandIsolationTest extends TestCase
 
         $this->assertDatabaseMissing('org_invites', ['email' => 'someone@example.com']);
     }
+
+    public function test_link_only_invite_still_respects_brand_isolation(): void
+    {
+        $org = Org::factory()->create(['brand' => self::OTHER_BRAND]);
+        $actor = $this->login(UserRole::ADMIN, 'rp');
+        $token = AuthTokenFactory::forUser($actor);
+
+        $this->withHeaders(['Authorization' => "Bearer $token"])
+            ->postJson("/api/management/orgs/{$org->id}/invites", [
+                'email' => 'link-only@example.com',
+                'send_email' => false,
+            ])
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('org_invites', ['email' => 'link-only@example.com']);
+        Mail::assertNothingQueued();
+    }
 }

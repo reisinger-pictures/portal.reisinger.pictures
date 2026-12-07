@@ -9,12 +9,22 @@ import {flattenGroups} from '../../logic/utils';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import {usePermissions} from '../../logic/usePermissions';
 import {useActionDraftLink} from '../../logic/useActionDraftLink';
+import {useActionDraftPrefill} from '../../logic/useActionDraftPrefill';
 import {apiMutate} from '../../api';
 import {formatGermanEuroInput, parseGermanEuroCents} from '../../logic/eaPaymentBalancesApi';
 import {useUI} from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 import PageLayout from '../components/PageLayout';
 import ModalDialogShell from '../components/ModalDialogShell';
+
+function draftText(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+interface OrgInviteResponse {
+    success?: boolean;
+    link?: string;
+}
 
 interface OrgSettingsProps {
     name: string;
@@ -237,8 +247,10 @@ const OrgRelations = ({
 );
 
 export default function ManagementOrgDetailView() {
-    // `?inviteDraft=`/`?collectiveInvoiceDraft=` from an MCP confirmation link.
+    // `?collectiveInvoiceDraft=` still opens the review surface; `?inviteDraft=`
+    // is consumed here and prefills this view's own invite form.
     useActionDraftLink();
+    const invitePrefill = useActionDraftPrefill('inviteDraft');
     const {id} = useParams<{ id: string }>();
     const navigate = useNavigate();
     const {showToast, confirm} = useUI();
@@ -268,6 +280,28 @@ export default function ManagementOrgDetailView() {
     const [isInviteModalOpen, setInviteModalOpen] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
     const [isInviting, setIsInviting] = useState(false);
+    const [onlyCreateLink, setOnlyCreateLink] = useState(false);
+    const [createdInviteLink, setCreatedInviteLink] = useState('');
+    const [appliedInviteDraftId, setAppliedInviteDraftId] = useState('');
+
+    const inviteType = draftText(invitePrefill.payload.invite_type);
+    const inviteOrgTarget = draftText(invitePrefill.payload.org_id);
+    const invitePrefillActive = invitePrefill.draft?.action === 'invite'
+        && (inviteType === '' || inviteType === 'org')
+        && inviteOrgTarget === (id ?? '');
+    const invitePrefillNotice = invitePrefill.draft !== null && !invitePrefillActive
+        ? t`Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts unternommen.`
+        : '';
+
+    // Same render-time sync as the org fields below: the draft arrives after
+    // the first render, and applying it once keeps a human edit in place.
+    if (invitePrefillActive && appliedInviteDraftId !== invitePrefill.draft?.id) {
+        setAppliedInviteDraftId(invitePrefill.draft?.id ?? '');
+        setInviteEmail(draftText(invitePrefill.payload.email) || draftText(invitePrefill.payload.model_email));
+        setOnlyCreateLink(draftText(invitePrefill.payload.delivery) === 'copy_link');
+        setCreatedInviteLink('');
+        setInviteModalOpen(true);
+    }
 
     const [prevOrgId, setPrevOrgId] = useState<string | null>(null);
     if (org && org.id !== prevOrgId) {
@@ -330,14 +364,37 @@ export default function ManagementOrgDetailView() {
         e.preventDefault();
         setIsInviting(true);
         try {
-            await apiMutate(`/api/management/orgs/${id}/invites`, 'POST', {email: inviteEmail});
-            showToast('success', t`Einladung erfolgreich versendet.`);
-            setInviteModalOpen(false);
-            setInviteEmail('');
+            const response = await apiMutate<OrgInviteResponse | undefined>(
+                `/api/management/orgs/${id}/invites`, 'POST',
+                {email: inviteEmail, send_email: !onlyCreateLink},
+            );
+            if (onlyCreateLink) {
+                const link = response?.link ?? '';
+                if (link === '') {
+                    showToast('error', t`Es wurde kein Einladungslink zurückgegeben.`);
+                    return;
+                }
+                setCreatedInviteLink(link);
+                showToast('success', t`Einladungslink erstellt. Bitte selbst kopieren und teilen.`);
+            } else {
+                showToast('success', t`Einladung erfolgreich versendet.`);
+                setInviteModalOpen(false);
+                setInviteEmail('');
+            }
+            void invitePrefill.completeDraft();
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : String(err) || t`Fehler beim Versenden der Einladung.`);
         } finally {
             setIsInviting(false);
+        }
+    };
+
+    const copyInviteLink = async () => {
+        try {
+            await navigator.clipboard.writeText(createdInviteLink);
+            showToast('success', t`Link kopiert.`);
+        } catch {
+            showToast('error', t`Konnte Link nicht kopieren.`);
         }
     };
 
@@ -397,6 +454,7 @@ export default function ManagementOrgDetailView() {
     if (!org) return <div className="p-10"><ErrorMessage message={t`Organisation nicht gefunden.`}/></div>;
 
     const flatGroups = tree ? flattenGroups(tree.groups) : [];
+    const prefillNotice = invitePrefill.error?.message ?? invitePrefillNotice;
 
     // SEC-20261018-02: an org admin may only manage the groups the org already
     // owns (the server rejects attaching an out-of-scope group). The tree is
@@ -417,6 +475,14 @@ export default function ManagementOrgDetailView() {
     return (
         <PageLayout currentView="orgs">
             <div className="p-6 md:p-10 max-w-6xl mx-auto w-full relative">
+                {prefillNotice !== '' && (
+                    <div role="alert" className="alert alert-error mb-6">
+                        <span>{prefillNotice}</span>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={invitePrefill.clearParam}>
+                            <Trans>Hinweis schließen</Trans>
+                        </button>
+                    </div>
+                )}
                 <div className="flex items-center gap-4 mb-8">
                     <button onClick={() => navigate('/orgs')} className="btn btn-circle btn-ghost shrink-0"><span
                         className="iconify mdi--arrow-left text-2xl"></span></button>
@@ -453,7 +519,7 @@ export default function ManagementOrgDetailView() {
             {isInviteModalOpen && (
                 <ModalDialogShell
                     title={<Trans>Nutzer in Organisation einladen</Trans>}
-                    onClose={() => setInviteModalOpen(false)}
+                    onClose={() => { setInviteModalOpen(false); invitePrefill.clearParam(); }}
                     // Inviting only — no delete action for an existing member,
                     // so there is no `onDelete` and the shell renders no delete
                     // button.
@@ -462,10 +528,13 @@ export default function ManagementOrgDetailView() {
                     // No `noValidate` on purpose: the e-mail field is `required`
                     // and this form was written to keep native constraint
                     // validation, so the shell must leave it on.
-                    submitText={t`Einladung Senden`}
+                    submitText={onlyCreateLink ? t`Link erzeugen` : t`Einladung Senden`}
                 >
-                        <p className="text-sm opacity-70 mb-4"><Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein
-                            Passwort festzulegen und wird automatisch dieser Organisation zugewiesen.</Trans></p>
+                        <p className="text-sm opacity-70 mb-4">
+                            {onlyCreateLink
+                                ? <Trans>Es wird nur ein Einladungslink erzeugt. Du kopierst ihn und teilst ihn selbst.</Trans>
+                                : <Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen.</Trans>}
+                        </p>
                         <div className="grid grid-cols-1 gap-4">
                             <div className="form-control">
                                 <label className="label"><span
@@ -474,6 +543,29 @@ export default function ManagementOrgDetailView() {
                                        onChange={e => setInviteEmail(e.target.value)}
                                         className="input input-bordered w-full" placeholder={t`kollege@firma.de`}/>
                             </div>
+                            <label className="label cursor-pointer justify-start gap-3">
+                                <input type="checkbox" className="checkbox checkbox-primary"
+                                       checked={onlyCreateLink}
+                                       onChange={e => {
+                                           setOnlyCreateLink(e.target.checked);
+                                           setCreatedInviteLink('');
+                                       }}
+                                       aria-label={t`Nur Link erzeugen (keine E-Mail)`}/>
+                                <span className="label-text"><Trans>Nur Link erzeugen (keine E-Mail)</Trans></span>
+                            </label>
+                            {createdInviteLink !== '' && (
+                                <div className="rounded-box border border-success p-3" data-testid="org-invite-created-link">
+                                    <p className="font-bold text-success mb-2"><Trans>Einladungslink (zum Kopieren)</Trans></p>
+                                    <div className="flex gap-2">
+                                        <input type="text" readOnly value={createdInviteLink}
+                                               aria-label={t`Einladungslink`}
+                                               className="input input-bordered input-sm w-full font-mono"
+                                               onFocus={e => e.currentTarget.select()}/>
+                                        <button type="button" className="btn btn-sm btn-success text-white"
+                                                onClick={() => void copyInviteLink()}><Trans>Kopieren</Trans></button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                 </ModalDialogShell>
             )}

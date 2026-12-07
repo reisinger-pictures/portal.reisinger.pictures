@@ -11,11 +11,20 @@ interface EmailComposerModalProps {
     isOpen: boolean;
     onClose: () => void;
     galleryId: string;
+    initialSubject?: string;
+    initialBody?: string;
+    onSent?: () => void;
 }
 
-export default function EmailComposerModal({ isOpen, onClose, galleryId }: EmailComposerModalProps) {
-    const [mailSubject, setMailSubject] = useState('Neuigkeiten in deiner Galerie: {gallery_name}');
-    const [mailBody, setMailBody] = useState('<p>Hallo {user_name},</p><p>Es gibt Neuigkeiten in deiner Galerie <strong>{gallery_name}</strong>.</p><p><a href="{link}">Hier geht es zur Galerie</a></p>');
+export default function EmailComposerModal({
+    isOpen, onClose, galleryId, initialSubject, initialBody, onSent,
+}: EmailComposerModalProps) {
+    const [mailSubject, setMailSubject] = useState(
+        initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}',
+    );
+    const [mailBody, setMailBody] = useState(
+        initialBody ?? '<p>Hallo {user_name},</p><p>Es gibt Neuigkeiten in deiner Galerie <strong>{gallery_name}</strong>.</p><p><a href="{link}">Hier geht es zur Galerie</a></p>',
+    );
     const [sendingMail, setSendingMail] = useState(false);
     const { showToast } = useUI();
 
@@ -31,6 +40,7 @@ export default function EmailComposerModal({ isOpen, onClose, galleryId }: Email
             );
             const notifiedCount = data.notified_count;
             showToast('success', t`Erfolg! ${notifiedCount} E-Mails versendet.`);
+            onSent?.();
             onClose();
         } catch (err: unknown) {
             const emailError = err instanceof Error ? err.message : 'Unbekannter Fehler';

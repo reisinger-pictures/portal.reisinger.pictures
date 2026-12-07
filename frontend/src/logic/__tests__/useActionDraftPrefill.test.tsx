@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { completeActionDraft, fetchActionDraft, type ActionDraftDetail } from '../../api';
+import { useActionDraftPrefill } from '../useActionDraftPrefill';
+
+vi.mock('../../api', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../api')>()),
+    fetchActionDraft: vi.fn(),
+    completeActionDraft: vi.fn(),
+}));
+
+const ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
+
+function draftWith(action = 'invite'): ActionDraftDetail {
+    return {
+        id: ID,
+        action,
+        status: 'draft',
+        summary: 'Einladung',
+        created_at: '2026-01-01T00:00:00Z',
+        created_by: 'user-1',
+        sent_at: null,
+        payload: { name: 'Anna', email: 'anna@example.de' },
+    };
+}
+
+function apiError(status: number): Error & { status: number } {
+    return Object.assign(new Error('server rejected'), { status });
+}
+
+function Probe() {
+    const { draft, payload, error, isLoading, completeDraft, clearParam } = useActionDraftPrefill('inviteDraft');
+    const { search } = useLocation();
+
+    return (
+        <div>
+            <span data-testid="draft-action">{draft?.action ?? 'none'}</span>
+            <span data-testid="payload-name">{typeof payload.name === 'string' ? payload.name : ''}</span>
+            <span data-testid="error">{error?.message ?? ''}</span>
+            <span data-testid="loading">{String(isLoading)}</span>
+            <span data-testid="search">{search}</span>
+            <button type="button" onClick={() => void completeDraft()}>Abschließen</button>
+            <button type="button" onClick={clearParam}>Parameter entfernen</button>
+        </div>
+    );
+}
+
+function renderAt(path: string) {
+    return render(
+        <MemoryRouter initialEntries={[path]}>
+            <Probe />
+        </MemoryRouter>,
+    );
+}
+
+describe('useActionDraftPrefill', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(fetchActionDraft).mockResolvedValue({ draft: draftWith(), confirmation_url: '' });
+        vi.mocked(completeActionDraft).mockResolvedValue({ draft: draftWith(), confirmation_url: '' });
+    });
+
+    it('loads a valid draft, exposes its payload and consumes the link after completion', async () => {
+        renderAt(`/admin-models?inviteDraft=${ID}`);
+
+        expect(screen.getByTestId('loading')).toHaveTextContent('true');
+        await waitFor(() => expect(screen.getByTestId('draft-action')).toHaveTextContent('invite'));
+        expect(screen.getByTestId('payload-name')).toHaveTextContent('Anna');
+        expect(fetchActionDraft).toHaveBeenCalledWith(ID);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }));
+        await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(''));
+        expect(completeActionDraft).toHaveBeenCalledWith(ID);
+    });
+
+    it('reports a missing draft without opening anything', async () => {
+        vi.mocked(fetchActionDraft).mockRejectedValue(apiError(404));
+
+        renderAt(`/admin-models?inviteDraft=${ID}`);
+
+        await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('Entwurf nicht gefunden.'));
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
+        expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+
+    it('tolerates a concurrent completion and still removes the parameter', async () => {
+        vi.mocked(completeActionDraft).mockRejectedValue(apiError(409));
+
+        renderAt(`/admin-models?inviteDraft=${ID}`);
+        await waitFor(() => expect(screen.getByTestId('draft-action')).toHaveTextContent('invite'));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }));
+        await waitFor(() => {
+            expect(screen.getByTestId('error')).toHaveTextContent('bereits abgeschlossen');
+            expect(screen.getByTestId('search')).toHaveTextContent('');
+        });
+    });
+
+    it('rejects a malformed id without a request', () => {
+        renderAt('/admin-models?inviteDraft=not-a-uuid');
+
+        expect(screen.getByTestId('error')).toHaveTextContent('Ungültige Entwurfskennung.');
+        expect(fetchActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('clears the parameter on demand', () => {
+        renderAt(`/admin-models?inviteDraft=${ID}&q=anna`);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Parameter entfernen' }));
+
+        expect(screen.getByTestId('search')).toHaveTextContent('?q=anna');
+    });
+});

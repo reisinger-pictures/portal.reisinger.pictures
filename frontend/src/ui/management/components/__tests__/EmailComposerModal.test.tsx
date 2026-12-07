@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test-setup';
+import { apiMutate } from '../../../../api';
 import EmailComposerModal from '../EmailComposerModal';
 
 vi.mock('../../../../api', () => ({
@@ -39,5 +40,33 @@ describe('EmailComposerModal variable hint', () => {
         expect(hintText).toContain('{link}');
         expect(hintText).not.toContain('Variablen: , ,');
         expect(hintText).toBe('Variablen: {user_name}, {gallery_name}, {link}');
+    });
+});
+
+describe('EmailComposerModal draft prefill', () => {
+    it('starts from the draft subject/body and reports a successful send', async () => {
+        const onSent = vi.fn();
+        vi.mocked(apiMutate).mockResolvedValue({ notified_count: 3 });
+
+        renderWithProviders(
+            <EmailComposerModal
+                isOpen
+                onClose={vi.fn()}
+                galleryId="gallery-1"
+                initialSubject="Entwurf Betreff"
+                initialBody="<p>Entwurf Text</p>"
+                onSent={onSent}
+            />,
+        );
+
+        expect(screen.getByDisplayValue('Entwurf Betreff')).toBeInTheDocument();
+        expect(screen.getByLabelText('Inhalt (HTML)')).toHaveValue('<p>Entwurf Text</p>');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Nachricht Senden' }));
+        await waitFor(() => expect(onSent).toHaveBeenCalledOnce());
+        expect(apiMutate).toHaveBeenCalledWith(
+            '/api/management/galleries/gallery-1/send-custom-email', 'POST',
+            { subject: 'Entwurf Betreff', body: '<p>Entwurf Text</p>' },
+        );
     });
 });

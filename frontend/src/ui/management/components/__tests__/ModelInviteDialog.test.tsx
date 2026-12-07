@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test-setup';
 import ModelInviteDialog from '../ModelInviteDialog';
 import { UIContext, type UIContextType } from '../../../components/UIContext';
-import type { ModelInvite } from '../../../../logic/useModelInvites';
+import {
+    useModelInvites,
+    type ModelInvite,
+} from '../../../../logic/useModelInvites';
 
 /**
  * The E2E contract of `data-testid="model-invite-dialog"`.
@@ -124,5 +127,47 @@ describe('ModelInviteDialog testid contract', () => {
         expect(body).toContainElement(screen.getByRole('button', { name: 'Einladung erstellen' }));
         // One element carries the id, not a box plus a wrapper.
         expect(document.querySelectorAll('[data-testid="model-invite-dialog"]')).toHaveLength(1);
+    });
+});
+
+describe('ModelInviteDialog draft prefill', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('uses the draft email/label as defaults and reports a created link', async () => {
+        const createInvite = vi.fn().mockResolvedValue({
+            success: true,
+            link: 'https://portal.example/i/anna',
+            invite: invites[0],
+        });
+        vi.mocked(useModelInvites).mockReturnValue({
+            invites: [],
+            error: null,
+            isLoading: false,
+            mutate: vi.fn(),
+            createInvite,
+            revokeInvite: vi.fn(),
+        });
+        const onInviteCreated = vi.fn();
+
+        renderWithProviders(
+            <UIContext.Provider value={uiContext}>
+                <ModelInviteDialog
+                    onClose={vi.fn()}
+                    initialEmail="anna@example.de"
+                    initialLabel="Draft Anna"
+                    onInviteCreated={onInviteCreated}
+                />
+            </UIContext.Provider>,
+        );
+
+        expect(screen.getByLabelText('E-Mail der eingeladenen Person')).toHaveValue('anna@example.de');
+        expect(screen.getByLabelText('Name / Notiz')).toHaveValue('Draft Anna');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Einladung erstellen' }));
+        await waitFor(() => expect(onInviteCreated).toHaveBeenCalledOnce());
+        expect(createInvite).toHaveBeenCalledWith({ email: 'anna@example.de', label: 'Draft Anna' });
+        expect(screen.getByTestId('model-invite-link')).toHaveValue('https://portal.example/i/anna');
     });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import ManagementGalleryView from '../management/ManagementGalleryView';
@@ -64,11 +64,44 @@ vi.mock('../management/components/GalleryAccessModal', () => ({
 }));
 
 vi.mock('../management/components/EmailComposerModal', () => ({
-    default: () => <div data-testid="email-composer-modal" />,
+    default: ({ isOpen, initialSubject, initialBody, onSent }: {
+        isOpen: boolean; initialSubject?: string; initialBody?: string; onSent?: () => void;
+    }) => isOpen ? (
+        <div data-testid="email-composer-modal">
+            <span data-testid="mail-subject">{initialSubject ?? ''}</span>
+            <span data-testid="mail-body">{initialBody ?? ''}</span>
+            <button type="button" onClick={onSent}>Senden</button>
+        </div>
+    ) : null,
 }));
 
 vi.mock('../management/components/InviteModal', () => ({
-    default: () => <div data-testid="invite-modal" />,
+    default: ({ initialName, initialCanEditMeta, onInviteCreated }: {
+        initialName?: string; initialCanEditMeta?: boolean; onInviteCreated?: () => void;
+    }) => (
+        <div data-testid="invite-modal">
+            <span data-testid="invite-name">{initialName ?? ''}</span>
+            <span data-testid="invite-meta">{String(initialCanEditMeta ?? false)}</span>
+            <button type="button" onClick={onInviteCreated}>Link erzeugen</button>
+        </div>
+    ),
+}));
+
+const { prefill } = vi.hoisted(() => {
+    const empty = () => ({
+        draft: null as unknown,
+        payload: {} as Record<string, unknown>,
+        error: null as Error | null,
+        isLoading: false,
+        completeDraft: vi.fn(),
+        clearParam: vi.fn(),
+    });
+    return { prefill: { mail: empty(), invite: empty() } };
+});
+
+vi.mock('../../logic/useActionDraftPrefill', () => ({
+    useActionDraftPrefill: (param: 'mailDraft' | 'inviteDraft') =>
+        param === 'mailDraft' ? prefill.mail : prefill.invite,
 }));
 
 vi.mock('../management/components/UploadDropzone', () => ({
@@ -147,6 +180,14 @@ function renderView() {
 describe('ManagementGalleryView', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        prefill.mail = {
+            draft: null, payload: {}, error: null, isLoading: false,
+            completeDraft: vi.fn(), clearParam: vi.fn(),
+        };
+        prefill.invite = {
+            draft: null, payload: {}, error: null, isLoading: false,
+            completeDraft: vi.fn(), clearParam: vi.fn(),
+        };
 
         vi.mocked(useAuth).mockReturnValue({
             user: {
@@ -262,5 +303,58 @@ describe('ManagementGalleryView', () => {
 
         renderView();
         expect(screen.getByText('Mehr laden')).toBeInTheDocument();
+    });
+
+    it('prefills the composer from a matching gallery mail draft and completes it after sending', () => {
+        prefill.mail = {
+            draft: { id: 'draft-1', action: 'gallery_mail' },
+            payload: { gallery_slug: 'test-gallery', subject: 'Hallo Kunde', body: '<p>Entwurf</p>' },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+
+        expect(screen.getByTestId('mail-subject')).toHaveTextContent('Hallo Kunde');
+        expect(screen.getByTestId('mail-body')).toHaveTextContent('<p>Entwurf</p>');
+        fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+        expect(prefill.mail.completeDraft).toHaveBeenCalledOnce();
+    });
+
+    it('prefills the invite modal from a matching gallery invite draft', () => {
+        prefill.invite = {
+            draft: { id: 'draft-2', action: 'invite' },
+            payload: { gallery_slug: 'test-gallery', name: 'Oma Erna', can_edit_metadata: true },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+
+        expect(screen.getByTestId('invite-name')).toHaveTextContent('Oma Erna');
+        expect(screen.getByTestId('invite-meta')).toHaveTextContent('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Link erzeugen' }));
+        expect(prefill.invite.completeDraft).toHaveBeenCalledOnce();
+    });
+
+    it('shows an alert and opens nothing for a draft of the wrong action or gallery', () => {
+        prefill.mail = {
+            draft: { id: 'draft-3', action: 'invite' },
+            payload: { gallery_slug: 'andere-galerie', subject: 'Falsch' },
+            error: null,
+            isLoading: false,
+            completeDraft: vi.fn(),
+            clearParam: vi.fn(),
+        };
+
+        renderView();
+
+        expect(screen.getByRole('alert')).toHaveTextContent('anderen Aktion oder Galerie');
+        expect(screen.queryByTestId('email-composer-modal')).not.toBeInTheDocument();
+        expect(prefill.mail.completeDraft).not.toHaveBeenCalled();
     });
 });

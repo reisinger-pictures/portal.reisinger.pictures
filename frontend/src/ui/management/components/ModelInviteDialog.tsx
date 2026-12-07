@@ -78,13 +78,16 @@ function formatDate(value: string | null): string {
 
 interface Props {
     onClose: () => void;
+    initialEmail?: string;
+    initialLabel?: string;
+    onInviteCreated?: () => void;
 }
 
 /**
  * Invite creation + magic-link copy + invite list as a modal on the Models page
  * (the former standalone `/admin-model-invites` page).
  */
-export default function ModelInviteDialog({ onClose }: Props) {
+export default function ModelInviteDialog({ onClose, initialEmail, initialLabel, onInviteCreated }: Props) {
     const { invites, error, isLoading, createInvite, revokeInvite } = useModelInvites();
     const { showToast, confirm } = useUI();
     const { isAdmin } = usePermissions();
@@ -95,7 +98,7 @@ export default function ModelInviteDialog({ onClose }: Props) {
     const schema = createInviteSchema();
     const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<CreateInviteValues>({
         resolver: zodResolver(schema),
-        defaultValues: { label: '', email: '' },
+        defaultValues: { label: initialLabel ?? '', email: initialEmail ?? '' },
     });
     const requestClose = useGuardedClose(onClose, isDirty);
 
@@ -116,6 +119,7 @@ export default function ModelInviteDialog({ onClose }: Props) {
             setCreatedEmail(values.email.trim());
             showToast('success', t`Einladung wurde angelegt.`);
             reset({ label: '', email: '' });
+            onInviteCreated?.();
         } catch (err: unknown) {
             showToast('error', err instanceof Error ? err.message : t`Fehler beim Erstellen der Einladung.`);
         } finally {

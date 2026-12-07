@@ -10,14 +10,19 @@ export interface InviteModalProps {
     galleryId: string;
     galleryType: string;
     onClose: () => void;
+    initialName?: string;
+    initialCanEditMeta?: boolean;
+    onInviteCreated?: () => void;
 }
 
-export default function InviteModal({galleryId, galleryType, onClose}: InviteModalProps) {
-    const [name, setName] = useState('');
-    const [canEditMeta, setCanEditMeta] = useState(false);
+export default function InviteModal({
+    galleryId, galleryType, onClose, initialName, initialCanEditMeta, onInviteCreated,
+}: InviteModalProps) {
+    const [name, setName] = useState(initialName ?? '');
+    const [canEditMeta, setCanEditMeta] = useState(initialCanEditMeta ?? false);
     const [loading, setLoading] = useState(false);
     const [newLink, setNewLink] = useState('');
-    const [linkType, setLinkType] = useState<'mass' | 'personal'>('mass');
+    const [linkType, setLinkType] = useState<'mass' | 'personal'>(initialName ? 'personal' : 'mass');
     const {showToast, confirm} = useUI();
 
     const {data: invites, isLoading, mutate} = useSWR<InviteData[]>(`/api/management/galleries/${galleryId}/invites`, fetcher);
@@ -34,6 +39,7 @@ export default function InviteModal({galleryId, galleryType, onClose}: InviteMod
                 setNewLink(data.link);
                 setName('');
                 mutate(); // Liste aktualisieren
+                onInviteCreated?.();
             }
         } catch {
             showToast('error', t`Netzwerkfehler`);

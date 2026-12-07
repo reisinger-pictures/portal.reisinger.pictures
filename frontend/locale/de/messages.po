@@ -4210,6 +4210,18 @@ msgstr "Der Download steht bei den FTPS-Einstellungen."
 #~ msgid "Der Eigenbeleg wurde erfasst."
 #~ msgstr "Der Eigenbeleg wurde erfasst."
 
+#: src/ui/management/ManagementGalleryView.tsx
+msgid "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts unternommen."
+msgstr "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts unternommen."
+
+#: src/ui/management/ManagementModelsView.tsx
+msgid "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder hat kein Model-Ziel. Es wurde nichts unternommen."
+msgstr "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder hat kein Model-Ziel. Es wurde nichts unternommen."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts unternommen."
+msgstr "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts unternommen."
+
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
@@ -4278,6 +4290,10 @@ msgstr "Der Link ist gültig bis"
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Link wird sofort ungültig und kann nicht mehr verwendet werden."
+
+#: src/ui/management/ManagementGalleryView.tsx
+msgid "Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts versendet."
+msgstr "Der Mail-Entwurf gehört zu einer anderen Aktion oder Galerie. Es wurde nichts versendet."
 
 #: src/ui/Impressum.tsx
 msgid "Der Medieninhaber übernimmt keine Haftung für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte dieser Website. Trotz sorgfältiger Kontrolle wird keine Haftung für die Inhalte externer Links übernommen. Für den Inhalt verlinkter Seiten sind ausschließlich deren Betreiber verantwortlich."
@@ -5649,12 +5665,18 @@ msgid "Einladungen verwalten"
 msgstr "Einladungen verwalten"
 
 #: src/ui/management/components/ModelInviteDialog.tsx
+#: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Einladungslink"
 msgstr "Einladungslink"
 
 #: src/ui/management/components/ModelInviteDialog.tsx
+#: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Einladungslink (zum Kopieren)"
 msgstr "Einladungslink (zum Kopieren)"
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Einladungslink erstellt. Bitte selbst kopieren und teilen."
+msgstr "Einladungslink erstellt. Bitte selbst kopieren und teilen."
 
 #: src/ui/management/components/ManagementGalleryActions.tsx
 msgid "Einladungslink..."
@@ -6305,6 +6327,14 @@ msgstr "Es werden nur vollständige Monate bis einschließlich des aktuellen Mon
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
 #~ msgstr "Es wird ein vorhandenes signierbares Monats-PDF wiederverwendet. Es entsteht kein zweites Dokument."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Es wird nur ein Einladungslink erzeugt. Du kopierst ihn und teilst ihn selbst."
+msgstr "Es wird nur ein Einladungslink erzeugt. Du kopierst ihn und teilst ihn selbst."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Es wurde kein Einladungslink zurückgegeben."
+msgstr "Es wurde kein Einladungslink zurückgegeben."
 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Es wurde nichts belastet. Du kannst die Bestellung erneut bezahlen."
@@ -7668,6 +7698,12 @@ msgstr "Hinweis (informativ): "
 msgid "Hinweis nicht verfügbar"
 msgstr "Hinweis nicht verfügbar"
 
+#: src/ui/management/ManagementGalleryView.tsx
+#: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Hinweis schließen"
+msgstr "Hinweis schließen"
+
 #: src/ui/management/ea/EaHelpPopover.tsx
 msgid "Hinweis:"
 msgstr "Hinweis:"
@@ -8649,6 +8685,7 @@ msgstr "Konkret bedeutet dies für Bestellungen in diesem Portal: Wenn Sie beim 
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Konnte Link nicht kopieren."
 msgstr "Konnte Link nicht kopieren."
 
@@ -8670,6 +8707,7 @@ msgstr "Konto einrichten"
 #: src/ui/management/components/ModelInviteDialog.tsx
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Kopieren"
 msgstr "Kopieren"
 
@@ -9048,10 +9086,18 @@ msgstr "Linear vollständig abgeschrieben im Jahr {completedYear}."
 msgid "Link einfügen"
 msgstr "Link einfügen"
 
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Link erzeugen"
+msgstr "Link erzeugen"
+
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
 msgid "Link kopieren"
 msgstr "Link kopieren"
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Link kopiert."
+msgstr "Link kopiert."
 
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -10470,6 +10516,10 @@ msgstr "Nur Kleinbuchstaben, Ziffern, - und _, 3 bis 32 Zeichen, Start mit Buchs
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "Nur lesen"
 msgstr "Nur lesen"
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Nur Link erzeugen (keine E-Mail)"
+msgstr "Nur Link erzeugen (keine E-Mail)"
 
 #: src/logic/modelRegistration.ts
 #: src/ui/ModelProfileAccessView.tsx

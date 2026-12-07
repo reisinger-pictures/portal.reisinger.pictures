@@ -8,6 +8,7 @@ import ModelDetailModal from './components/ModelDetailModal';
 import ModelInviteDialog from './components/ModelInviteDialog';
 import { useUI } from '../components/UIContext';
 import { usePermissions } from '../../logic/usePermissions';
+import { useActionDraftPrefill } from '../../logic/useActionDraftPrefill';
 import {
     EMPTY_MODEL_FILTERS,
     isRestrictedLifecycleFilter,
@@ -47,6 +48,10 @@ import {
     type ModelContactSheetShare,
     type ModelContactSheetVariant,
 } from '../../logic/modelContactSheet';
+
+function draftText(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
 
 function formatDateTime(value: string | null): string {
     if (!value) return '–';
@@ -172,6 +177,22 @@ export default function ManagementModelsView() {
     const { isAdmin, isSuperAdmin } = usePermissions();
     const { showToast } = useUI();
     const [inviteOpen, setInviteOpen] = useState(false);
+    const invitePrefill = useActionDraftPrefill('inviteDraft');
+    const [appliedInviteDraftId, setAppliedInviteDraftId] = useState('');
+    const prefillType = draftText(invitePrefill.payload.invite_type);
+    const invitePrefillActive = invitePrefill.draft?.action === 'invite'
+        && (prefillType === '' || prefillType === 'model')
+        && draftText(invitePrefill.payload.model_email) !== '';
+    const invitePrefillNotice = invitePrefill.draft !== null && !invitePrefillActive
+        ? t`Der Einladungs-Entwurf gehört zu einer anderen Aktion oder hat kein Model-Ziel. Es wurde nichts unternommen.`
+        : '';
+
+    // The draft is fetched asynchronously; applying it once keeps the dialog
+    // from reopening after the human closed it.
+    if (invitePrefillActive && appliedInviteDraftId !== invitePrefill.draft?.id) {
+        setAppliedInviteDraftId(invitePrefill.draft?.id ?? '');
+        setInviteOpen(true);
+    }
     // Selection for the bulk contact sheet ("Ergebnis als Contact Sheet").
     // Genuine user state: the checkbox is the only source, the toolbar reads it.
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -356,6 +377,14 @@ export default function ManagementModelsView() {
 
     return (
         <div className="p-6 md:p-10 max-w-7xl mx-auto w-full">
+            {(invitePrefill.error?.message ?? invitePrefillNotice) !== '' && (
+                <div role="alert" className="alert alert-error mb-6">
+                    <span>{invitePrefill.error?.message ?? invitePrefillNotice}</span>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={invitePrefill.clearParam}>
+                        <Trans>Hinweis schließen</Trans>
+                    </button>
+                </div>
+            )}
             <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h1 className="text-4xl font-bold mb-2"><Trans>Models</Trans></h1>
@@ -676,7 +705,15 @@ export default function ManagementModelsView() {
                 pinnedCategories={pinnedCategories}
             />
 
-            {inviteOpen && <ModelInviteDialog onClose={() => setInviteOpen(false)} />}
+            {inviteOpen && (
+                <ModelInviteDialog
+                    key={invitePrefill.draft?.id ?? 'manual'}
+                    onClose={() => { setInviteOpen(false); invitePrefill.clearParam(); }}
+                    initialEmail={draftText(invitePrefill.payload.model_email) || draftText(invitePrefill.payload.email)}
+                    initialLabel={draftText(invitePrefill.payload.name)}
+                    onInviteCreated={() => { void invitePrefill.completeDraft(); }}
+                />
+            )}
         </div>
     );
 }
