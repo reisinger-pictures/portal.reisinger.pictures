@@ -252,6 +252,19 @@ final class McpWorkflowBoardToolsTest extends TestCase
             $this->assertTrue($tool['annotations']['destructiveHint']);
             $this->assertFalse($tool['annotations']['readOnlyHint']);
         }
+
+        // The renamed name field is an alternative requirement; the published
+        // schema must say so instead of advertising no required argument.
+        $byName = array_column($tools, null, 'name');
+        $this->assertSame([], $byName['workflow.project.create']['inputSchema']['required']);
+        $this->assertSame(
+            [['required' => ['name', 'client_name']]],
+            $byName['workflow.project.create']['inputSchema']['anyOf'],
+        );
+        $this->assertSame(
+            [['required' => ['name', 'title']]],
+            $byName['workflow.photo_job.create']['inputSchema']['anyOf'],
+        );
     }
 
     /** @return array<string, array{0: string, 1: string, 2: string}> */

@@ -20,9 +20,14 @@ use Illuminate\Support\Facades\Schema;
  * Schema: one nullable `string(255)` column with a `hasColumn` guard.
  *
  * Backfill: set-based, preferring a non-empty `client_name` over a non-empty
- * `title`. Only rows that actually carry one of those values are touched; rows
- * with both legacy columns null or empty keep `name = null` instead of getting
- * an invented name. No row is created or deleted.
+ * `title`. "Empty" means null, an empty string, or a value that consists only
+ * of spaces: `TRIM()` (the portable subset — spaces, not every Unicode space)
+ * runs before the comparison *and* before the copy, so a padded `client_name`
+ * never wins over a real `title` and never becomes a name of spaces. Only rows
+ * that carry a real value are touched; rows without one keep `name = null`
+ * instead of getting an invented name. No row is created or deleted. The
+ * expression is limited to `TRIM`/`NULLIF`, which PostgreSQL, MariaDB and
+ * SQLite all implement.
  *
  * Rollback: `down()` is empty; deployed migrations are not rolled back.
  */
@@ -40,16 +45,17 @@ return new class extends Migration
             });
         }
 
+        // The same expression selects a row and produces its name, so a
+        // whitespace-only legacy value can neither win nor be copied.
         DB::table('workflow_items')
             ->whereNull('name')
             ->where(static function (QueryBuilder $query): void {
-                $query->whereNotNull('client_name')
-                    ->where('client_name', '!=', '')
-                    ->orWhere(static function (QueryBuilder $query): void {
-                        $query->whereNotNull('title')->where('title', '!=', '');
-                    });
+                $query->whereRaw("NULLIF(TRIM(client_name), '') IS NOT NULL")
+                    ->orWhereRaw("NULLIF(TRIM(title), '') IS NOT NULL");
             })
-            ->update(['name' => DB::raw("COALESCE(NULLIF(client_name, ''), NULLIF(title, ''))")]);
+            ->update([
+                'name' => DB::raw("COALESCE(NULLIF(TRIM(client_name), ''), NULLIF(TRIM(title), ''))"),
+            ]);
     }
 
     public function down(): void

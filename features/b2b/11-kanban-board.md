@@ -178,7 +178,9 @@ ausschließlich `name`; die Beschriftung bleibt je Board „Kundenname“ bzw.
 weder auf einer Karte noch in einem Löschdialog. Handoffs und Statuswechsel
 sind namensneutral: sie ändern den Namen weder noch leiten sie ihn aus einer
 Altspalte ab. Bestandsnamen wurden einmalig aus `client_name` (bevorzugt)
-oder `title` in `name` übernommen; Zeilen ohne nichtleeren Alt-Namen bleiben
+oder `title` in `name` übernommen; dabei zählt nur ein echter Wert, also weder
+leer noch ausschließlich aus Leerzeichen bestehend, und der übernommene Name
+wird von umgebenden Leerzeichen befreit. Zeilen ohne echten Alt-Namen bleiben
 ohne Namen.
 
 ### Feldmaskierung (Sicherheitsgrenze)

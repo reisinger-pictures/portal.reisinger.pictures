@@ -7,6 +7,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\AuthTokenFactory;
 use Tests\TestCase;
 
@@ -36,6 +38,79 @@ class WorkflowSharedNameTest extends TestCase
     private function headers(User $user): array
     {
         return ['Authorization' => 'Bearer '.AuthTokenFactory::forUser($user), 'Accept' => 'application/json'];
+    }
+
+    /**
+     * The backfill is the only data-changing, non-rollback step of V099, and
+     * `RefreshDatabase` only runs it against empty tables. Run it explicitly
+     * against legacy rows: a real `client_name` wins, a real `title` is the
+     * fallback, whitespace is not a name, and an existing `name` is untouched.
+     */
+    public function test_the_backfill_copies_real_legacy_names_once_and_ignores_blank_values(): void
+    {
+        $owner = $this->superAdmin();
+        $migration = require database_path('migrations/V099__shared_workflow_item_name.php');
+
+        $onlyClient = $this->insertLegacyItem($owner, clientName: 'Nur Kunde');
+        $onlyTitle = $this->insertLegacyItem($owner, title: 'Nur Titel');
+        $both = $this->insertLegacyItem($owner, clientName: 'Beide', title: 'Verliert');
+        $bothBlank = $this->insertLegacyItem($owner, clientName: '', title: '');
+        $paddedClient = $this->insertLegacyItem($owner, clientName: '   ', title: 'Gewinnt');
+        $paddedOnly = $this->insertLegacyItem($owner, clientName: '   ');
+        $alreadyNamed = $this->insertLegacyItem($owner, clientName: 'Alt', title: 'Alt', name: 'Bleibt');
+
+        $migration->up();
+
+        $this->assertSame('Nur Kunde', $this->nameOf($onlyClient));
+        $this->assertSame('Nur Titel', $this->nameOf($onlyTitle));
+        $this->assertSame('Beide', $this->nameOf($both));
+        $this->assertNull($this->nameOf($bothBlank));
+        // A padded `client_name` is empty, so the real title is used and the
+        // copied name is trimmed instead of being a name of spaces.
+        $this->assertSame('Gewinnt', $this->nameOf($paddedClient));
+        $this->assertNull($this->nameOf($paddedOnly));
+        $this->assertSame('Bleibt', $this->nameOf($alreadyNamed));
+
+        // A second run is a no-op: no name is derived a second time.
+        $migration->up();
+
+        $this->assertSame('Nur Kunde', $this->nameOf($onlyClient));
+        $this->assertSame('Nur Titel', $this->nameOf($onlyTitle));
+        $this->assertSame('Beide', $this->nameOf($both));
+        $this->assertNull($this->nameOf($bothBlank));
+        $this->assertSame('Gewinnt', $this->nameOf($paddedClient));
+        $this->assertNull($this->nameOf($paddedOnly));
+        $this->assertSame('Bleibt', $this->nameOf($alreadyNamed));
+    }
+
+    private function insertLegacyItem(
+        User $owner,
+        ?string $clientName = null,
+        ?string $title = null,
+        ?string $name = null,
+    ): string {
+        $id = (string) Str::uuid();
+        DB::table('workflow_items')->insert([
+            'id' => $id,
+            'brand' => BrandRegistry::currentId(),
+            'owner_id' => $owner->id,
+            'project_status' => 'lead',
+            'project_position' => 0,
+            'client_name' => $clientName,
+            'title' => $title,
+            'name' => $name,
+            'total_count' => 0,
+            'selected_count' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $id;
+    }
+
+    private function nameOf(string $id): ?string
+    {
+        return DB::table('workflow_items')->where('id', $id)->value('name');
     }
 
     public function test_project_created_with_only_name_appears_in_the_photo_payload(): void

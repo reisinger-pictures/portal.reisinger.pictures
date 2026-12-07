@@ -113,15 +113,26 @@ final class McpController extends Controller
             foreach ($tool['schema'] as $key => $type) {
                 $properties[$key] = ['type' => $type === 'int' ? 'integer' : 'string'];
             }
+            $inputSchema = [
+                'type' => 'object',
+                'properties' => $properties,
+                'required' => $tool['required'],
+                'additionalProperties' => false,
+            ];
+            // A renamed field stays callable under its old name; the published
+            // schema states that alternative instead of advertising a tool
+            // that looks like it takes no required argument at all.
+            $alternativeRequirements = $tool['required_any'] ?? [];
+            if ($alternativeRequirements !== []) {
+                $inputSchema['anyOf'] = array_map(
+                    static fn (array $group): array => ['required' => array_values($group)],
+                    $alternativeRequirements,
+                );
+            }
             $descriptions[] = [
                 'name' => $tool['name'],
                 'description' => $tool['description'],
-                'inputSchema' => [
-                    'type' => 'object',
-                    'properties' => $properties,
-                    'required' => $tool['required'],
-                    'additionalProperties' => false,
-                ],
+                'inputSchema' => $inputSchema,
                 'annotations' => [
                     'readOnlyHint' => $tool['annotations']['readOnlyHint'],
                     'destructiveHint' => $tool['annotations']['destructiveHint'],
