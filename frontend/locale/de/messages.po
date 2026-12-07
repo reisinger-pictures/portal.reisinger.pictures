@@ -2220,6 +2220,7 @@ msgstr "Berechtigungen"
 msgid "Berechtigungen konnten nicht geladen werden."
 msgstr "Berechtigungen konnten nicht geladen werden."
 
+#: src/ui/components/McpPermissionPicker.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Berechtigungen werden geladen …"
 msgstr "Berechtigungen werden geladen …"
@@ -4763,6 +4764,10 @@ msgstr "Die Telefonnummer ist zu lang."
 #~ msgid "Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen."
 #~ msgstr "Die unbezahlte Rechnung konnte nicht gelöscht werden. Bitte erneut versuchen."
 
+#: src/ui/McpAccessView.tsx
+msgid "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCount} Aufrufe insgesamt)."
+msgstr "Die URL enthält das Secret. Dieser Abruf wurde protokolliert ({revealCount} Aufrufe insgesamt)."
+
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
 #~ msgstr "Die vollständige Buchhaltungs-UI entsteht in Folgetickets. Die Parität ist über die gepinnte Fixture der Clean-Room-Basis abgesichert."
@@ -4885,8 +4890,12 @@ msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete
 msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 
 #: src/ui/McpAccessView.tsx
-msgid "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
-msgstr "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
+#~ msgid "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
+#~ msgstr "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
+
+#: src/ui/McpAccessView.tsx
+msgid "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert. Gib sie nicht in Chats, Tickets oder Repositorys ein."
+msgstr "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert. Gib sie nicht in Chats, Tickets oder Repositorys ein."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #~ msgid "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
@@ -5825,8 +5834,12 @@ msgid "Erstelle einen kopierbaren Einladungslink und teile ihn z. B. per WhatsAp
 msgstr "Erstelle einen kopierbaren Einladungslink und teile ihn z. B. per WhatsApp. Eine E-Mail ist optional."
 
 #: src/ui/McpAccessView.tsx
-msgid "Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret, ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
-msgstr "Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret, ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
+#~ msgid "Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret, ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
+#~ msgstr "Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret, ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
+
+#: src/ui/McpAccessView.tsx
+msgid "Erstelle einen Zugang für deinen KI-Assistenten. Die URL enthält das Secret und ist wie ein Passwort zu behandeln. Du kannst sie über „URL anzeigen“ erneut kopieren; jedes Anzeigen wird protokolliert. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
+msgstr "Erstelle einen Zugang für deinen KI-Assistenten. Die URL enthält das Secret und ist wie ein Passwort zu behandeln. Du kannst sie über „URL anzeigen“ erneut kopieren; jedes Anzeigen wird protokolliert. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Erstellen"
@@ -6273,6 +6286,10 @@ msgstr "Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit
 #: src/ui/management/ea/EaReferencePanel.tsx
 msgid "Feiertage"
 msgstr "Feiertage"
+
+#: src/ui/McpAccessView.tsx
+msgid "Fertig"
+msgstr "Fertig"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
@@ -11488,8 +11505,8 @@ msgid "SE {incomeSollTotal} · SA {expenseSollTotal}"
 msgstr "SE {incomeSollTotal} · SA {expenseSollTotal}"
 
 #: src/ui/McpAccessView.tsx
-msgid "Secret:"
-msgstr "Secret:"
+#~ msgid "Secret:"
+#~ msgstr "Secret:"
 
 #: src/logic/modelRegistration.ts
 msgid "Sehr gerne"
@@ -12902,8 +12919,20 @@ msgid "URL"
 msgstr "URL"
 
 #: src/ui/McpAccessView.tsx
+msgid "URL anzeigen"
+msgstr "URL anzeigen"
+
+#: src/ui/McpAccessView.tsx
+msgid "URL für {revealTokenName} anzeigen"
+msgstr "URL für {revealTokenName} anzeigen"
+
+#: src/ui/McpAccessView.tsx
 msgid "URL für den MCP-Client:"
 msgstr "URL für den MCP-Client:"
+
+#: src/ui/McpAccessView.tsx
+msgid "URL konnte nicht angezeigt werden."
+msgstr "URL konnte nicht angezeigt werden."
 
 #: src/ui/McpAccessView.tsx
 msgid "URL kopieren"
@@ -12917,6 +12946,10 @@ msgstr "URL kopiert"
 #: src/ui/components/GalleryModal.tsx
 msgid "URL Slug"
 msgstr "URL Slug"
+
+#: src/ui/McpAccessView.tsx
+msgid "URL von {tokenName} anzeigen"
+msgstr "URL von {tokenName} anzeigen"
 
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "URLs"

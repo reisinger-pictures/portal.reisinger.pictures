@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\McpAccessToken;
+use App\Models\McpTokenReveal;
 use App\Models\McpToolCall;
 use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
@@ -13,6 +14,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -92,12 +94,64 @@ final class McpAccessController extends Controller
         }
 
         // Frontend payload: `{token, url, name, scopes, expires_at, allowed_ip_ranges}`.
-        // The URL contains the secret and is shown exactly once; `token` is its
-        // id, never the hash. Do not store the URL or the secret anywhere.
+        // The URL contains the secret; `token` is its id, never the hash. The
+        // encrypted copy exists only for the owner's audited re-copy flow.
         return response()->json(self::serialize($token) + [
             'token' => $token->id,
             'url' => url('/api/mcp/'.$secret),
-        ], 201);
+        ], 201)->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Re-copy an existing URL for its owner. Self-scoped via `own()`; a foreign
+     * or unknown id, a revoked/expired token and a legacy row without a viable
+     * ciphertext all answer 404 — token existence and state are not probeable.
+     * Response: `{token, secret, url, revealed_at, reveal_count}`.
+     */
+    public function reveal(Request $request, string $id): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $bucket = hash('sha256', 'mcp-reveal:'.$user->getKey().':'.$id);
+        $max = max(1, (int) config('mcp.reveal_max_attempts', 10));
+        $decay = max(1, (int) config('mcp.reveal_decay_seconds', 60));
+        if (RateLimiter::tooManyAttempts($bucket, $max)) {
+            return response()->json(['message' => 'Zu viele Aufrufe. Bitte später erneut versuchen.'], 429)
+                ->header('Retry-After', (string) RateLimiter::availableIn($bucket));
+        }
+        RateLimiter::hit($bucket, $decay);
+
+        $token = $this->tokens->own($user)->whereKey($id)->first();
+        if (! $token instanceof McpAccessToken) {
+            abort(404);
+        }
+        if ($token->revoked_at !== null || ($token->expires_at !== null && $token->expires_at->isPast())) {
+            abort(404);
+        }
+
+        $secret = $token->revealableSecret();
+        if ($secret === null) {
+            abort(404);
+        }
+
+        $revealedAt = now();
+        McpTokenReveal::query()->create([
+            'token_id' => $token->id,
+            'user_id' => $user->getKey(),
+            'ip_address' => substr((string) $request->ip(), 0, 45),
+            'created_at' => $revealedAt,
+        ]);
+        $count = McpTokenReveal::query()->where('token_id', $token->id)->count();
+
+        // Never log the secret, the URL or its hash: only the audited ids and IP
+        // above are persisted. `no-store` keeps proxies from caching the answer.
+        return response()->json([
+            'token' => $token->id,
+            'secret' => $secret,
+            'url' => url('/api/mcp/'.$secret),
+            'revealed_at' => $revealedAt->toIso8601String(),
+            'reveal_count' => (int) $count,
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -338,6 +392,8 @@ final class McpAccessController extends Controller
             'last_tool' => $token->last_tool,
             'usage_count' => (int) $token->usage_count,
             'last_used_ip_masked' => self::maskIp($token->last_used_ip),
+            // A boolean only: no partial URL, ciphertext or secret hint.
+            'secret_available' => $token->revealableSecret() !== null,
             'revoked_at' => $token->revoked_at?->toIso8601String(),
             'created_at' => $token->created_at?->toIso8601String(),
         ];

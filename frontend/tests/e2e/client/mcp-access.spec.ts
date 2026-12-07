@@ -6,8 +6,9 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
 /**
  * D-139 / issue #326: self-service MCP access tokens. A plain client (no staff
  * roles) must be able to reach the page, opt into exactly one permission, see
- * the one-time URL and revoke the token again. Later cases cover editing the
- * rights after creation, the optional IP allowlist and the super-admin usage
+ * the URL at creation, re-copy it through the audited reveal dialog and revoke
+ * the token again. Later cases cover editing the rights after creation, the
+ * optional IP allowlist and the super-admin usage
  * evaluation. No full E2E run on this host — the suite is executed in CI.
  */
 
@@ -18,6 +19,7 @@ interface McpTokenResponse {
         scopes: string[];
         allowed_ip_ranges?: string[];
         revoked_at: string | null;
+        secret_available: boolean;
     }>;
 }
 
@@ -48,7 +50,7 @@ test.describe('MCP access self-service', () => {
         if (helper) await helper.teardown();
     });
 
-    test('create with one permission, show the secret once, revoke', { tag: ['@feature:mcp'] }, async ({ page }) => {
+    test('create with one permission, reveal and copy the URL again, revoke', { tag: ['@feature:mcp'] }, async ({ page }) => {
         const user = await helper.createIsolatedUser('client');
         const tokenName = uniqueName();
         const main = await openMcpPage(page, user.email, user.password);
@@ -58,24 +60,39 @@ test.describe('MCP access self-service', () => {
         await main.getByTestId('mcp-permission-search.read').check();
         await main.getByRole('button', { name: 'Zugang erstellen' }).click();
 
-        // The URL is the secret. It appears only in this result card.
+        // The URL is the secret. The create card shows it once; the row can
+        // reveal the same URL again through an audited request.
         const result = main.getByTestId('mcp-create-result');
         await expect(result).toBeVisible();
-        const secretUrl = (await main.getByTestId('mcp-secret-url').textContent()) ?? '';
+        const secretUrl = await main.getByTestId('mcp-secret-url').inputValue();
         expect(secretUrl).toContain('/api/mcp/');
         expect(secretUrl.length).toBeGreaterThan(40);
 
         const createdToken = (await readTokens(page)).tokens.find(token => token.name === tokenName);
         expect(createdToken).toBeDefined();
         expect(createdToken?.scopes).toEqual(['search.read']);
+        expect(createdToken?.secret_available).toBe(true);
 
         await result.getByRole('button', { name: 'Verstanden, ausblenden' }).click();
         await expect(main.getByTestId('mcp-create-result')).toHaveCount(0);
         await expect(main.getByText(secretUrl, { exact: true })).toHaveCount(0);
 
-        // The revoke confirmation is rendered inside <main> (D-10).
         const row = main.getByTestId('mcp-token-row').filter({ hasText: tokenName });
         await expect(row).toBeVisible();
+        await row.getByRole('button', { name: `URL von ${tokenName} anzeigen` }).click();
+
+        // The reveal dialog is rendered inside <main> (D-10) and repeats the
+        // identical URL; copying it succeeds with the granted clipboard access.
+        const revealDialog = main.getByRole('dialog');
+        await expect(revealDialog).toBeVisible();
+        await expect(revealDialog.getByTestId('mcp-revealed-url')).toHaveValue(secretUrl);
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await revealDialog.getByRole('button', { name: 'URL kopieren' }).click();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secretUrl);
+        await revealDialog.getByRole('button', { name: 'Fertig' }).click();
+        await expect(main.getByRole('dialog')).toHaveCount(0);
+
+        // The revoke confirmation is rendered inside <main> (D-10).
         await row.getByRole('button', { name: `Zugang ${tokenName} widerrufen` }).click();
         const dialog = main.getByRole('dialog');
         await expect(dialog).toBeVisible();

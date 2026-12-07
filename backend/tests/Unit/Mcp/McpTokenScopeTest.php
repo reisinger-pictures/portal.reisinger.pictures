@@ -28,7 +28,7 @@ final class McpTokenScopeTest extends TestCase
         $auth->shouldReceive('isPersistedRegisteredUser')->andReturn(true);
         $auth->shouldReceive('isReservedNullBrandActor')->andReturn(false);
         $auth->shouldReceive('isClient')->andReturn(true);
-        foreach (['isPowerUser', 'isOrgAdmin', 'isPhotographer', 'isAdmin', 'isAccounting'] as $method) {
+        foreach (['isPowerUser', 'isOrgAdmin', 'isPhotographer', 'isAdmin', 'isAccounting', 'isSuperAdmin'] as $method) {
             $auth->shouldReceive($method)->andReturn(false);
         }
 

@@ -291,6 +291,7 @@ Route::middleware(['auth:api', 'throttle:api'])->group(function () {
     Route::post('/mcp/tokens', [McpAccessController::class, 'store'])->name('api.mcp.tokens.store');
     Route::put('/mcp/tokens/{id}', [McpAccessController::class, 'update'])->name('api.mcp.tokens.update');
     Route::delete('/mcp/tokens/{id}', [McpAccessController::class, 'destroy'])->name('api.mcp.tokens.destroy');
+    Route::post('/mcp/tokens/{id}/secret', [McpAccessController::class, 'reveal'])->name('api.mcp.tokens.secret');
 });
 
 // D-139: single POST-only JSON-RPC endpoint; deliberately outside `auth:api`

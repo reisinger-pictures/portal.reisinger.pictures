@@ -36,6 +36,7 @@ final class McpToolDispatcher
         private readonly McpAccessTokenService $tokens,
         private readonly McpToolRegistry $registry,
         private readonly AuthorizationService $authorization,
+        private readonly McpDocumentRenderService $documents,
     ) {}
 
     /**
@@ -77,6 +78,9 @@ final class McpToolDispatcher
 
         try {
             $this->validateArguments($definition, $arguments);
+            if ($this->isBinary($definition)) {
+                $this->documents->validateItems($arguments['items']);
+            }
             $payload = $this->invokeHandler($fresh, $user, $definition, $arguments);
         } catch (McpInvalidParamsException $exception) {
             $this->audit($fresh, $tool, $permission, 'invalid', $arguments);
@@ -91,9 +95,31 @@ final class McpToolDispatcher
             ], true);
         }
 
+        // An oversized PDF is a tool error (not a JSON-RPC error): the call
+        // itself was valid, only the produced document cannot be returned.
+        if (isset($payload['tool_error']) && is_string($payload['tool_error'])) {
+            $this->audit($fresh, $tool, $permission, 'error', $arguments);
+
+            return $this->result($tool, [
+                'tool' => $tool,
+                'status' => 'error',
+                'error' => $payload['tool_error'],
+            ], true);
+        }
+
         $this->audit($fresh, $tool, $permission, 'ok', $arguments);
 
+        if ($this->isBinary($definition)) {
+            return $this->binaryResult($tool, $payload);
+        }
+
         return $this->result($tool, ['tool' => $tool, 'status' => 'ok', 'result' => $payload]);
+    }
+
+    /** @param  array<string, mixed>  $definition */
+    private function isBinary(array $definition): bool
+    {
+        return ($definition['handler']['mode'] ?? '') === 'binary';
     }
 
     /**
@@ -181,6 +207,10 @@ final class McpToolDispatcher
                 $body[$key] = $arguments[$key];
             }
         }
+        // Server-owned values (e.g. `type=invoice`) always win over arguments.
+        foreach ($handler['fixed'] ?? [] as $key => $value) {
+            $body[$key] = $value;
+        }
 
         // BrandContextMiddleware resolves the brand from the request host (and
         // in local mode from the referer). Carrying both over keeps the inner
@@ -191,7 +221,16 @@ final class McpToolDispatcher
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT' => 'application/json',
             'HTTP_HOST' => $inbound->getHost(),
+            // D-50: `ip()` is the trusted-proxy-resolved client address of the
+            // outer call. This becomes the inner peer so controller-owned audit
+            // rows do not name loopback. Carry the original header as context,
+            // but never let its client-supplied entries become `REMOTE_ADDR`.
+            'REMOTE_ADDR' => (string) $inbound->ip(),
         ];
+        $forwardedFor = $inbound->header('X-Forwarded-For');
+        if (is_string($forwardedFor) && $forwardedFor !== '') {
+            $server['HTTP_X_FORWARDED_FOR'] = $forwardedFor;
+        }
         $referer = $inbound->header('referer');
         if (is_string($referer) && $referer !== '') {
             $server['HTTP_REFERER'] = $referer;
@@ -232,9 +271,63 @@ final class McpToolDispatcher
             throw new McpToolNotAllowedException('Die angeforderte Ressource ist nicht verfügbar.');
         }
 
-        $decoded = json_decode($response->getContent(), true);
+        if ($this->isBinary($definition)) {
+            // The controller returns a StreamedResponse: `getContent()` would
+            // discard its body. Capture the bytes, then return them as an
+            // embedded MCP resource from `binaryResult()`.
+            return $this->documents->capture($response) + [
+                'document_type' => (string) ($handler['document_type'] ?? 'invoice'),
+                'invoice_number' => (string) ($arguments['invoice_number'] ?? ''),
+            ];
+        }
+
+        // A StreamedResponse has no retrievable body (`getContent()` returns
+        // false); decoding it would throw a TypeError that the broad catch
+        // misreports as a generic tool error. Fall back to the status instead.
+        $content = $response->getContent();
+        $decoded = is_string($content) && $content !== ''
+            ? json_decode($content, true)
+            : null;
 
         return is_array($decoded) ? $decoded : ['status' => $status];
+    }
+
+    /**
+     * Embed a PDF as a base64 resource block next to a short text block. No
+     * document bytes or customer fields are logged by this path.
+     *
+     * @param  array<string, mixed>  $document
+     * @return array<string, mixed>
+     */
+    private function binaryResult(string $tool, array $document): array
+    {
+        $filename = (string) $document['filename'];
+        $size = (int) $document['size_bytes'];
+        $index = 1;
+
+        return [
+            'content' => [
+                ['type' => 'text', 'text' => sprintf('PDF erstellt: %s (%d Bytes).', $filename, $size)],
+                [
+                    'type' => 'resource',
+                    'resource' => [
+                        'uri' => 'mcp:document/'.rawurlencode($filename),
+                        'mimeType' => 'application/pdf',
+                        'blob' => base64_encode((string) $document['bytes']),
+                    ],
+                ],
+            ],
+            'structuredContent' => [
+                'tool' => $tool,
+                'status' => 'ok',
+                'document_type' => (string) $document['document_type'],
+                'invoice_number' => (string) $document['invoice_number'],
+                'filename' => $filename,
+                'mimeType' => 'application/pdf',
+                'size_bytes' => $size,
+                'pdf_content_index' => $index,
+            ],
+        ];
     }
 
     /**

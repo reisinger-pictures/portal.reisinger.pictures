@@ -7,7 +7,6 @@ namespace Tests\Feature\Mcp;
 use App\Enums\UserRole;
 use App\Http\Middleware\BrandContextMiddleware;
 use App\Models\Contract;
-use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Models\Gallery;
 use App\Models\McpAccessToken;
@@ -129,21 +128,19 @@ final class McpBrandWriteAndCookieTest extends TestCase
         ], 2)->assertJsonPath('result.structuredContent.status', 'ok');
         $this->assertSame(1, Contract::query()->where('status', 'draft')->count());
 
+        // An accounting write tool runs with a minimal valid payload; the
+        // preparation stays a draft without booking (booking is a human action).
         $accountant = $this->userWithRole(UserRole::ACCOUNTING);
         [, $preparationSecret] = $this->issue($accountant, ['ea.invoice_preparation.create']);
         $this->rpcTool($preparationSecret, 'ea.invoice_preparation.create', [
             'year' => 2026, 'month' => 5, 'day' => 5, 'amount_cents' => 1000,
         ], 3)->assertJsonPath('result.structuredContent.status', 'ok');
         $this->assertSame(1, EaInvoicePreparation::query()->count());
-
-        [, $entrySecret] = $this->issue($accountant, ['ea.entry.create']);
-        $this->rpcTool($entrySecret, 'ea.entry.create', [
-            'year' => 2026, 'month' => 5, 'day' => 5,
-            'direction' => 'income', 'kind_type' => 'Dienstleistung', 'category' => 'Dienstleistung',
-            'description' => 'MCP Buchung', 'business_share' => 100,
-            'amount_cents' => 1000, 'receipt_no' => 'R-MCP-1',
-        ], 4)->assertJsonPath('result.structuredContent.status', 'ok');
-        $this->assertSame(1, EaEntry::query()->count());
+        $preparation = EaInvoicePreparation::query()->firstOrFail();
+        $this->assertSame(2026, $preparation->year);
+        $this->assertSame(5, $preparation->month);
+        $this->assertSame(1000, $preparation->amount_cents);
+        $this->assertNull($preparation->paid_at);
     }
 
     public function test_browser_cookie_works_on_self_service_routes_but_not_on_the_rpc_route(): void

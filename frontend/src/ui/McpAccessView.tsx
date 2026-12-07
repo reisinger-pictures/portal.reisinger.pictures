@@ -4,9 +4,11 @@ import { useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import type { McpToken } from '../api';
+import type { McpRevealResponse, McpToken } from '../api';
 import { useAuth } from '../logic/useAuth';
+import { copyTextToClipboard } from '../logic/modelContactSheet';
 import {
+    canRevealMcpToken,
     formatMcpRelativeTime,
     maskMcpIp,
     mcpScopesWithinCatalog,
@@ -30,18 +32,7 @@ type McpFormValues = z.infer<ReturnType<typeof createMcpFormSchema>>;
 
 interface McpCreateResult {
     name: string;
-    secret: string;
     url: string;
-}
-
-/** Clipboard access is best-effort; the visible URL stays selectable either way. */
-async function copyMcpUrl(url: string): Promise<boolean> {
-    try {
-        await navigator.clipboard.writeText(url);
-        return true;
-    } catch {
-        return false;
-    }
 }
 
 function formatMcpDate(value: string | null | undefined): string {
@@ -57,6 +48,7 @@ export default function McpAccessView() {
     const enabled = !!user && !authLoading;
     const {
         catalog,
+        permissionGroups,
         catalogError,
         catalogLoading,
         tokens,
@@ -65,6 +57,7 @@ export default function McpAccessView() {
         createToken,
         updateToken,
         revokeToken,
+        revealToken,
     } = useMcpAccess(enabled);
     const formId = useId();
     const editFormId = useId();
@@ -73,6 +66,9 @@ export default function McpAccessView() {
     const editNameId = `${editFormId}-name`;
     const editTtlId = `${editFormId}-ttl`;
     const [result, setResult] = useState<McpCreateResult | null>(null);
+    const [copiedField, setCopiedField] = useState<'create' | 'reveal' | null>(null);
+    const [reveal, setReveal] = useState<{tokenName: string; response: McpRevealResponse} | null>(null);
+    const [isRevealing, setIsRevealing] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
     const [isRevoking, setIsRevoking] = useState(false);
@@ -94,14 +90,16 @@ export default function McpAccessView() {
     const allowedIpRanges = useWatch({control: mcpForm.control, name: 'allowed_ip_ranges'}) ?? [];
 
     const permissionLabels = new Map<string, string>();
-    for (const group of catalog?.groups ?? []) {
-        for (const permission of group.permissions ?? []) {
+    for (const group of permissionGroups) {
+        for (const permission of group.permissions) {
             permissionLabels.set(permission.id, permission.label);
         }
     }
 
     // Lingui messages only accept plain variables, not property accesses.
     const pendingRevokeName = pendingRevoke?.name ?? '';
+    const revealTokenName = reveal?.tokenName ?? '';
+    const revealCount = reveal?.response.reveal_count ?? 0;
 
     const scopeSummary = (scopes: string[]): string =>
         scopes.map(id => permissionLabels.get(id) ?? id).join(', ');
@@ -128,7 +126,8 @@ export default function McpAccessView() {
                 scopes: values.scopes,
                 allowed_ip_ranges: values.allowed_ip_ranges,
             });
-            setResult({name: values.name, secret: response.secret, url: response.url});
+            setResult({name: values.name, url: response.url});
+            setCopiedField(null);
             mcpForm.reset({name: '', ttl_days: '', scopes: [], allowed_ip_ranges: []});
             showToast('success', t`MCP-Zugang erstellt`);
         } catch (cause) {
@@ -138,12 +137,32 @@ export default function McpAccessView() {
         }
     };
 
+    const copyUrl = async (url: string, field: 'create' | 'reveal') => {
+        try {
+            await copyTextToClipboard(url);
+            showToast('success', t`URL kopiert`);
+            setCopiedField(field);
+        } catch {
+            showToast('error', t`Kopieren nicht möglich. Bitte die URL manuell markieren.`);
+        }
+    };
+
     const handleCopy = async () => {
-        if (!result) return;
-        const copied = await copyMcpUrl(result.url);
-        showToast(copied ? 'success' : 'error', copied
-            ? t`URL kopiert`
-            : t`Kopieren nicht möglich. Bitte die URL manuell markieren.`);
+        if (result) await copyUrl(result.url, 'create');
+    };
+
+    const handleReveal = async (token: McpToken) => {
+        if (isRevealing) return;
+        setIsRevealing(true);
+        try {
+            const response = await revealToken(token.id);
+            setReveal({tokenName: token.name, response});
+            setCopiedField(null);
+        } catch (cause) {
+            showToast('error', cause instanceof Error ? cause.message : t`URL konnte nicht angezeigt werden.`);
+        } finally {
+            setIsRevealing(false);
+        }
     };
 
     const openEdit = (token: McpToken) => {
@@ -212,9 +231,10 @@ export default function McpAccessView() {
                     <h1 className="text-3xl font-bold"><Trans>MCP-Zugänge</Trans></h1>
                     <p className="mt-2 opacity-80">
                         <Trans>
-                            Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret,
-                            ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur
-                            Berechtigungen vergeben, die deine eigene Rolle erlaubt.
+                            Erstelle einen Zugang für deinen KI-Assistenten. Die URL enthält das Secret und ist wie
+                            ein Passwort zu behandeln. Du kannst sie über „URL anzeigen“ erneut kopieren; jedes
+                            Anzeigen wird protokolliert. Du kannst nur Berechtigungen vergeben, die deine eigene
+                            Rolle erlaubt.
                         </Trans>
                     </p>
                 </header>
@@ -303,21 +323,36 @@ export default function McpAccessView() {
                                     </h2>
                                     <p role="alert" className="alert alert-warning">
                                         <Trans>
-                                            Diese URL enthält das Secret und wird nicht erneut angezeigt.
-                                            Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust
-                                            musst du einen neuen Zugang erstellen.
+                                            Diese URL enthält das Secret. Bei Verlust kannst du sie über
+                                            „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert.
+                                            Gib sie nicht in Chats, Tickets oder Repositorys ein.
                                         </Trans>
                                     </p>
                                     <p className="text-sm font-bold mt-2"><Trans>URL für den MCP-Client:</Trans></p>
-                                    <code
-                                        data-testid="mcp-secret-url"
-                                        className="font-mono text-sm select-all break-all p-2 bg-base-200 rounded-box"
-                                    >{result.url}</code>
-                                    <p className="text-sm mt-2"><Trans>Secret:</Trans> <code className="font-mono text-sm select-all break-all">{result.secret}</code></p>
-                                    <div className="flex flex-wrap gap-2 mt-4">
-                                        <button type="button" className="btn btn-primary" onClick={handleCopy}>
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-2">
+                                        <input
+                                            data-testid="mcp-secret-url"
+                                            type="password"
+                                            readOnly
+                                            value={result.url}
+                                            aria-label={t`URL für den MCP-Client:`}
+                                            onClick={event => event.currentTarget.select()}
+                                            className="input input-bordered font-mono text-sm w-full min-w-0 flex-1"
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary shrink-0"
+                                            onClick={handleCopy}
+                                        >
                                             <Trans>URL kopieren</Trans>
                                         </button>
+                                        {copiedField === 'create' && (
+                                            <span role="status" className="text-success text-sm self-center">
+                                                <Trans>URL kopiert</Trans>
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-2 mt-4">
                                         <button
                                             type="button"
                                             className="btn btn-outline"
@@ -389,6 +424,17 @@ export default function McpAccessView() {
                                                     </span>
                                                     {!token.revoked_at && (
                                                         <>
+                                                            {canRevealMcpToken(token) && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn btn-sm btn-outline"
+                                                                    disabled={isRevealing}
+                                                                    aria-label={t`URL von ${tokenName} anzeigen`}
+                                                                    onClick={() => handleReveal(token)}
+                                                                >
+                                                                    <Trans>URL anzeigen</Trans>
+                                                                </button>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 className="btn btn-sm btn-outline"
@@ -419,6 +465,51 @@ export default function McpAccessView() {
                             </div>
                         </div>
                     </>
+                )}
+
+                {reveal && (
+                    <ModalShell
+                        title={<Trans>URL für {revealTokenName} anzeigen</Trans>}
+                        onClose={() => setReveal(null)}
+                        testId="mcp-reveal-dialog"
+                        footer={
+                            <div className="form-actions col-span-full mt-6">
+                                <button type="button" className="btn btn-ghost" onClick={() => setReveal(null)}>
+                                    <Trans>Fertig</Trans>
+                                </button>
+                            </div>
+                        }
+                    >
+                        <p className="opacity-80">
+                            <Trans>
+                                Die URL enthält das Secret. Dieser Abruf wurde protokolliert
+                                ({revealCount} Aufrufe insgesamt).
+                            </Trans>
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-2">
+                            <input
+                                data-testid="mcp-revealed-url"
+                                type="password"
+                                readOnly
+                                value={reveal.response.url}
+                                aria-label={t`URL für den MCP-Client:`}
+                                onClick={event => event.currentTarget.select()}
+                                className="input input-bordered font-mono text-sm w-full min-w-0 flex-1"
+                            />
+                            <button
+                                type="button"
+                                className="btn btn-primary shrink-0"
+                                onClick={() => void copyUrl(reveal.response.url, 'reveal')}
+                            >
+                                <Trans>URL kopieren</Trans>
+                            </button>
+                            {copiedField === 'reveal' && (
+                                <span role="status" className="text-success text-sm self-center">
+                                    <Trans>URL kopiert</Trans>
+                                </span>
+                            )}
+                        </div>
+                    </ModalShell>
                 )}
 
                 {pendingRevoke && (

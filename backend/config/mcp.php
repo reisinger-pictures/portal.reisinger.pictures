@@ -19,6 +19,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Secret reveal budget (D-139)
+    |--------------------------------------------------------------------------
+    |
+    | Reveals are per user AND token, keyed by ids — never by the secret or
+    | the URL. The limit bounds how often one owner can re-copy one credential;
+    | every reveal is additionally written to `mcp_token_reveals`.
+    |
+    */
+    'reveal_max_attempts' => max(1, (int) env('MCP_REVEAL_MAX_ATTEMPTS', 10)),
+    'reveal_decay_seconds' => max(1, (int) env('MCP_REVEAL_DECAY_SECONDS', 60)),
+
+    /*
+    |--------------------------------------------------------------------------
     | Invalid-credential block (D-38 atomic counter pattern)
     |--------------------------------------------------------------------------
     |
@@ -30,6 +43,17 @@ return [
     'brute_force_max_failures' => max(1, (int) env('MCP_BRUTE_FORCE_MAX_FAILURES', 10)),
     'brute_force_window_seconds' => max(1, (int) env('MCP_BRUTE_FORCE_WINDOW_SECONDS', 300)),
     'brute_force_block_seconds' => max(1, (int) env('MCP_BRUTE_FORCE_BLOCK_SECONDS', 900)),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Manual document response cap (D-139)
+    |--------------------------------------------------------------------------
+    |
+    | Hard ceiling for a single PDF returned by the manual invoice/offer tools.
+    | A larger render becomes a tool error; no partial bytes are embedded.
+    |
+    */
+    'document_max_bytes' => max(1, (int) env('MCP_DOCUMENT_MAX_BYTES', 2 * 1024 * 1024)),
 
     /** Default lookback for the super-admin usage report. */
     'usage_days_default' => 30,

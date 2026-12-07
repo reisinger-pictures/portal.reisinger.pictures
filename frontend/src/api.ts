@@ -531,23 +531,29 @@ export interface AuthMeUser extends User {
 /**
  * MCP self-service contracts (D-139). The catalog is already capped at the
  * caller's live roles by the backend; it is the frontend's ceiling as well.
+ *
+ * Exact `GET /api/mcp/catalog` payload (McpAccessController::catalog): a flat
+ * permission list — there is deliberately no `groups` field. The German display
+ * labels are derived in `useMcpAccess` from the stable permission ids.
  */
-export interface McpPermission {
-    id: string;
-    label: string;
+export interface McpCatalogTool {
+    name: string;
     description: string;
-    tool_names: string[];
-    read_only: boolean;
+    annotations: {
+        readOnlyHint?: boolean;
+        destructiveHint?: boolean;
+        openWorldHint?: boolean;
+    };
 }
 
-export interface McpPermissionGroup {
+export interface McpCatalogPermission {
     id: string;
-    label: string;
-    permissions: McpPermission[];
+    tools: McpCatalogTool[];
 }
 
 export interface McpCatalog {
-    groups: McpPermissionGroup[];
+    permissions: McpCatalogPermission[];
+    ttl_days_max: number;
 }
 
 /** A token as listed by `/api/mcp/tokens` — never contains the secret. */
@@ -567,6 +573,8 @@ export interface McpToken {
     last_used_ip_masked: string | null;
     expires_at: string | null;
     revoked_at: string | null;
+    /** True only when a decryptable, hash-verified copy of the secret exists. */
+    secret_available: boolean;
 }
 
 /** A row of the super-admin usage evaluation (`GET /api/management/mcp/usage`). */
@@ -586,11 +594,19 @@ export interface McpUsageResponse {
     days?: number;
 }
 
-/** The single response that carries the one-time secret and the MCP URL. */
+/** The single response that carries the MCP URL (which contains the secret) at creation. */
 export interface McpCreateResponse {
     token: McpToken;
+    url: string;
+}
+
+/** Audited re-copy: never rotated, never cached (`Cache-Control: no-store`). */
+export interface McpRevealResponse {
+    token: string;
     secret: string;
     url: string;
+    revealed_at: string;
+    reveal_count: number;
 }
 
 export interface TextSnippet { id: string; title: string; shortcut?: string | null; content_html: string; }

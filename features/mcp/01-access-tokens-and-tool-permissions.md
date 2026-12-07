@@ -32,8 +32,9 @@ der gepinnten OpenAPI ([D-71](../owner-decisions.md#d-71-the-pinned-openapi-cont
 - **Secret:** langes Opaque-Token als Pfadsegment. Alternativ akzeptiert derselbe
   Endpunkt `Authorization: Bearer <secret>` ohne Pfadsegment (`/api/mcp`). Ein
   Query-Parameter ist **nicht** erlaubt — die Auth-Spezifikation verbietet Tokens
-  in der Query. Das Secret erscheint nie in Logs, Audit-Einträgen oder Antworten;
-  Zugriffslogs maskieren das Pfadsegment.
+  in der Query. Das Secret erscheint nie in Logs oder Audit-Einträgen und nie in
+  einer Listenantwort; die einzige Ausnahme ist die ausdrückliche Offenlegung mit
+  `Cache-Control: no-store`. Zugriffslogs maskieren das Pfadsegment.
 - **Dual-Era:** Der Server antwortet auf die Legacy-Sequenz
   `initialize` → `notifications/initialized` → `tools/list` → `tools/call`
   (Protokollversion `2025-11-25`) und zusätzlich auf `server/discover` mit
@@ -64,7 +65,8 @@ leeres `down()`, kein Backfill; Frontier und Anzahl nur in AD-2):
 | `user_id` | `foreignUuid → users` | ausstellender Nutzer, Self-Scope |
 | `brand` | string, nullable | Marken-Bindung zum Ausstellungszeitpunkt |
 | `name` | string | Nutzer-Label |
-| `token_hash` | string(64), unique | SHA-256 des Secrets; das Secret selbst wird nie gespeichert |
+| `token_hash` | string(64), unique | SHA-256 des Secrets; einziger Auth-Lookup |
+| `secret_encrypted` | text, nullable | Eloquent-`encrypted`-Kopie für die wiederholte Offenlegung; kein Klartext in der DB |
 | `scopes` | JSON | opt-in gewählte Permission-IDs |
 | `expires_at` | timestamp, nullable | harte Ablaufgrenze |
 | `last_used_at` | timestamp, nullable | bei jedem erfolgreichen Abruf |
@@ -75,10 +77,16 @@ leeres `down()`, kein Backfill; Frontier und Anzahl nur in AD-2):
 | `allowed_ip_ranges` | JSON, nullable | optionale IPv4/IPv6-Adressen oder CIDR-Blöcke; leer/unrestricted |
 | `created_at`, `updated_at` | timestamps | |
 
-Zusätzlich schreibt dieselbe Migration `mcp_tool_calls`: `id` (UUID PK), `token_id` (nullable FK `mcp_access_tokens`, `set null on delete`), `user_id` (FK `users`), `brand`, `tool`, `permission`, `status` (`ok|denied|error`), `ip_address` (45), `user_agent` (text) und `created_at`, mit Indizes auf `(user_id, created_at)`, `(tool, created_at)` und `(token_id, created_at)`.
+Zusätzlich schreibt dieselbe Migration `mcp_tool_calls`: `id` (UUID PK), `token_id` (nullable FK `mcp_access_tokens`, `set null on delete`), `user_id` (FK `users`), `brand`, `tool`, `permission`, `status` (`ok|denied|error`), `ip_address` (45), `user_agent` (text) und `created_at`, mit Indizes auf `(user_id, created_at)`, `(tool, created_at)` und `(token_id, created_at)`. Dieselbe Migration legt `mcp_token_reveals` an: `id` (UUID PK), `token_id` (nullable FK, `set null on delete`), `user_id` (FK `users`), `ip_address` (45, nullable) und `created_at` — ohne Secret, Hash oder URL.
 
-- Erzeugung: `Str::random(64)`, nur in der Erstantwort zurückgegeben; danach ist
-  nur noch der Hash vorhanden. Der Klartext ist nicht wiederherstellbar.
+- Erzeugung: `Str::random(64)`; die Antwort enthält den Klartext. Gespeichert
+  werden der Hash und eine unter `APP_KEY` verschlüsselte Kopie. Die URL ist
+  mehrfach kopierbar: `POST /api/mcp/tokens/{id}/secret` gibt sie nach
+  ausdrücklicher, auditierter Offenlegung erneut zurück. Bei der Offenlegung
+  wird der entschlüsselte Wert gegen den gespeicherten Hash geprüft; weicht er
+  ab, wird fail-closed abgelehnt. Bestehende Zeilen ohne verschlüsselte Kopie
+  sind nicht offenlegbar (`secret_available: false`) und müssen neu erzeugt
+  werden.
 - Widerruf setzt `revoked_at`; ein gelöschter Nutzer macht alle seine Tokens
   ungültig. Ablauf und Widerruf werden bei **jeder** Anfrage geprüft, nicht
   gecacht.
@@ -120,6 +128,13 @@ Zusätzlich schreibt dieselbe Migration `mcp_tool_calls`: `id` (UUID PK), `token
    außerhalb der Browser-Cookie-Kette: `AuthenticateJwtCookie` darf dort keinen
    Cookie-Header erzeugen, sonst könnte ein Browser-Cookie den Token ersetzen.
    Die Self-Service-Verwaltungsrouten bleiben regulär `auth:api`.
+ 8. Jeder Tool-Aufruf wird im Namen des ausstellenden Nutzers ausgeführt: Der
+    Dispatcher setzt den Token-Owner für die innere Route und entfernt die
+    Bindung danach wieder. Audit-Zeilen in `mcp_tool_calls` tragen seine
+    `user_id` und `token_id` — auch bei Ablehnung —, und über Tools angelegte
+    Datensätze gehören ihm. Künftige Audit-Log-Arbeit muss diese Identität
+    wiederverwenden; eine System- oder Sammelidentität für Super-Admins gibt es
+    nicht.
 
 ## 5. Tool-Katalog
 
@@ -145,19 +160,40 @@ Separataktion im Portal vorbehalten sind.
 | `ea.invoice_preparation.read` | `ea.invoice_preparation.list`, `ea.invoice_preparation.next_number` | accounting+ | Lese |
 | `ea.invoice_preparation.create` | `ea.invoice_preparation.create` | accounting+ | Schreib, **Entwurf ohne Buchung** |
 | `ea.entry.read` | `ea.entry.list`, `ea.month.get` | accounting+ | Lese |
-| `ea.entry.create` | `ea.entry.create` | accounting+ | Schreib, lokal |
-| `ea.entry.update` | `ea.entry.update` | accounting+ | Schreib, aktueller Monat |
 | `ea.export.read` | `ea.export.month` | accounting+ | Lese |
 | `notification.read` | `notification.preferences_get` | alle | Lese |
 | `notification.opt_in.write` | `notification.opt_in_set` | alle | Schreib, nur eigene Abonnements |
 | `user.read` | `user.list_managed` | admin+ | Lese |
+| `workflow.project.read` | `workflow.project.list` | admin+ | Lese |
+| `workflow.photo_job.read` | `workflow.photo_job.list` | photographer/super_admin | Lese |
+| `workflow.project.create` | `workflow.project.create` | admin+ | Schreib, lokal |
+| `workflow.project.update` | `workflow.project.update` | admin+ | Schreib, lokal |
+| `workflow.project.move` | `workflow.project.move` | admin+ | Schreib, lokal |
+| `workflow.project.handoff` | `workflow.project.handoff` | super_admin | Schreib, lokal |
+| `workflow.photo_job.create` | `workflow.photo_job.create` | photographer/super_admin | Schreib, lokal |
+| `workflow.photo_job.update` | `workflow.photo_job.update` | photographer/super_admin | Schreib, lokal |
+| `workflow.photo_job.move` | `workflow.photo_job.move` | photographer/super_admin | Schreib, lokal |
+| `workflow.photo_job.handoff` | `workflow.photo_job.handoff` | super_admin | Schreib, lokal |
+| `invoice.manual_create` | `manual_invoice_create`, `manual_offer_create` | super_admin | PDF-Render, nicht persistiert |
 
-`ea.document.create`/`ea.document.classify` fehlen, weil ihre Routen einen
-hochgeladenen `file`-Parameter verlangen, den JSON-RPC-Argumente nicht
-übertragen können; die manuelle Rechnung wird über
-`ea.invoice_preparation.create` vorbereitet. `invoice.manual_render` ist
-entfernt, weil die Route `super_admin` verlangt und ohne Upload-Payload
-ausführbar wäre — die vorbereitete Rechnung ist der vorgesehene Weg.
+Die Workflow-Tools adressieren die kanonischen Basen
+`/api/management/workflow/projects` und `/api/management/workflow/photo-jobs`;
+Projekt-Board und Foto-Board teilen sich einen Datensatz, die Sichtbarkeit
+regelt `WorkflowBoardScopeService` (Super-Admin sieht alle, andere Rollen nur
+eigene oder zugewiesene Einträge). Einstellungen und einmalige
+Konfigurationsoperationen sind gemäß Owner-Entscheidung bewusst ausgeschlossen.
+Beide `destroy`-Routen sind Hard Delete und haben keine Permission-ID; die
+Handoff-Tools sind Super-Admins vorbehalten.
+
+`ea.document.create`/`ea.document.classify` und `invoice.extract_offer` fehlen,
+weil ihre Routen einen hochgeladenen `file`-Parameter verlangen, den
+JSON-RPC-Argumente nicht übertragen können. Die vorbereitete Buchhaltung läuft
+über `ea.invoice_preparation.create`. Die beiden PDF-Tools rendern Rechnung
+bzw. Angebot direkt und geben die Bytes als MCP-Embedded-Resource
+(`mimeType: application/pdf`, Basis64-Blob) zurück, mit Dateiname und Größe in
+`structuredContent`. Ein Super-Admin kann das PDF so an einen anderen MCP
+weitergeben, der es an eine E-Mail anhängt; es wird weder persistiert noch
+gebucht oder versendet.
 
 `ea.invoice_preparation.mark_paid` (Buchung), `ea.document.manual_invoice_takeover`
 (Belegbuchung), Vertrags-`open`/`close`, alle `DELETE`-Routen, Monatsabschluss,
@@ -165,6 +201,10 @@ ausführbar wäre — die vorbereitete Rechnung ist der vorgesehene Weg.
 sind **Mensch**-Operationen und haben keine Permission-ID. Für einen MCP-Zugang
 gibt es keinen Weg, sie auszuführen — auch nicht über einen anderen Tool-Namen
 oder direkten API-Aufruf mit dem Token.
+
+Die eigentliche Buchung (`ea.entry.create` und `ea.entry.update`) bleibt dauerhaft
+außerhalb des MCP-Zugangs; über MCP sind ausschließlich vorbereitete Entwürfe und
+Reservierungen möglich.
 
 ## 6. Entwurf statt Versand
 
@@ -178,9 +218,10 @@ oder direkten API-Aufruf mit dem Token.
   getrenntem `send` ist erforderlich, damit die Metapher „Entwurf erstellen,
   nicht senden" auch für Mail, Angebot und Einladung gilt; das ist eigene
   Folgearbeit und keine Aufgabe dieses Tokens.
-- Ein manuelles Rechnungs-PDF wird serverseitig gerendert, aber nicht persistiert
-  und nicht versendet; ein persistierbarer Rechnungsentwurf ist ebenfalls
-  Folgearbeit.
+- Die PDF-Tools `manual_invoice_create` und `manual_offer_create` rendern das
+  Dokument serverseitig und geben es als Base64-Blob zurück. Es wird nicht
+  persistiert, gebucht oder versendet; der Versand bleibt ein anderer MCP oder
+  eine Portalaktion. Ein persistierbarer Rechnungsentwurf ist Folgearbeit.
 
 ## 7. Selbstverwaltungs-API
 
@@ -192,7 +233,12 @@ Alle Routen unter `auth:api`, self-scoped; fremde IDs ergeben 404.
 | `GET /api/mcp/tokens` | eigene Tokens ohne Secret |
 | `POST /api/mcp/tokens` | `{name, ttl_days?, scopes[], allowed_ip_ranges?}` → 201 mit `token`, `url`, `name`, `scopes`, `expires_at`, `allowed_ip_ranges` |
 | `PUT /api/mcp/tokens/{id}` | `{name?, ttl_days?, scopes[], allowed_ip_ranges?}` → 200 mit dem aktualisierten Token (ohne Secret) |
+| `POST /api/mcp/tokens/{id}/secret` | ausdrückliche, auditierte Offenlegung → 200 `{token, secret, url, revealed_at, reveal_count}` mit `Cache-Control: no-store`; fremde, widerrufene oder abgelaufene Zugänge → 404 |
 | `DELETE /api/mcp/tokens/{id}` | Widerruf, 200, idempotent |
+
+Response von `GET /api/mcp/catalog` (exakt, ohne `groups`-Feld):
+`{permissions: [{id: string, tools: [{name: string, description: string, annotations: {readOnlyHint?: boolean, destructiveHint?: boolean, openWorldHint?: boolean}}]}], ttl_days_max: number}`.
+`permissions` ist die bereits auf die **live** Rollen des Nutzers begrenzte, flache Liste; `id` ist die stabile Permission-ID (z. B. `search.read`), `tools` enthält die zugehörigen Tool-Namen mit deutscher Beschreibung, und `ttl_days_max` ist die maximale Laufzeit in Tagen (365). Das Frontend leitet Anzeigegruppen aus dem ID-Präfix und `read_only` aus `annotations.readOnlyHint` ab; die Permission-IDs bleiben die einzige Obergrenze.
 
 `scopes` wird serverseitig gegen die **live** Obergrenze validiert; Hinzufügen
 und Entfernen sind innerhalb dieser Obergrenze erlaubt, ein unbekanntes oder
@@ -202,8 +248,11 @@ Rollenverkleinerung wirkt sofort. `allowed_ip_ranges` ist optional und muss aus
 IPv4/IPv6-Adressen oder CIDR-Blöcken bestehen; ungültige Einträge sind ein
 422-Feldfehler. `ttl_days` ist optional; ohne Ablauf wird `expires_at = null`
 gespeichert. Token-Payloads enthalten nie `token_hash`, das Secret oder die
-Roh-IP; sie liefern `last_used_ip_masked` (IPv4 `x.x.x.*`, IPv6 `…:*`).
-`allowed_ip_ranges` ist Konfiguration und wird mitgeliefert.
+Roh-IP; sie liefern `last_used_ip_masked` (IPv4 `x.x.x.*`, IPv6 `…:*`) und
+`secret_available`. `allowed_ip_ranges` ist Konfiguration und wird mitgeliefert.
+Die Offenlegung ist absichtlich kein GET: sie ist eine explizite Aktion, wird
+gedrosselt und auditiert und kann nicht durch Prefetch oder Proxies ausgelöst
+werden.
 
 Super-Admin-Auswertung: `GET /api/management/mcp/usage?days=30` hinter
 `auth:api`, `management` und `super_admin`. Antwort: `{days, totals, per_user,
@@ -224,7 +273,9 @@ E-Mail-Adressen und Dateiinhalte erscheinen nie; der begleitende Log-Eintrag
 enthält nur explizit erlaubte, PII-freie **Schlüssel** (etwa IDs), niemals
 Werte. Fehlgeschlagene Scope-Prüfungen werden auditiert, damit ein
 Abfrageversuch eines fremden Tools nachvollziehbar bleibt. Die IP wird nur in
-der Super-Admin-Aggregation als Anzahl ausgewiesen.
+der Super-Admin-Aggregation als Anzahl ausgewiesen. Jede Offenlegung schreibt
+zusätzlich eine Zeile in `mcp_token_reveals` mit `token_id`, `user_id`, IP und
+Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
 
 ## 8.1 Drosselung und ungültige Zugänge
 
@@ -241,18 +292,18 @@ der Super-Admin-Aggregation als Anzahl ausgewiesen.
   einheitlicher `429` mit `Retry-After`, unabhängig davon, ob der vorgelegte
   Token existierte. Der Sperr-Log enthält nur die IP. **Ungültige Versuche
   löschen oder widerrufen kein Token** — ein Ratenlimit darf keine
-  Bestandsdaten verändern. Eine Per-Token-CIDR-Allowliste ist bewusst nicht
-  Teil dieses Tokens; die optionale IP-Liste pro Zugang ist Nutzerkonfiguration
-  und keine Sperre.
+  Bestandsdaten verändern. Die optionale IP-Liste pro Zugang ist
+  Nutzerkonfiguration und wirkt als Allowlist; sie ist nicht die Fail2ban-Sperre.
 
 ## 9. Einrichtung (DE)
 
 1. Im Portal unter **Profil → MCP-Zugänge** auf „Zugang erstellen" klicken,
    einen Namen vergeben und genau die Operationen auswählen, die der AI-Assistent
    brauchen darf. Weniger ist immer sicher als mehr.
-2. Die angezeigte URL einmalig kopieren. Sie enthält das Secret und ist wie ein
-   Passwort zu behandeln: nicht in Chats, Tickets oder Repositories einfügen.
-   Sie wird nicht erneut angezeigt.
+2. Die angezeigte URL kopieren. Sie enthält das Secret und ist wie ein Passwort
+   zu behandeln: nicht in Chats, Tickets oder Repositories einfügen. Falls sie
+   später erneut gebraucht wird, **URL anzeigen** am Zugang aufrufen — die
+   Offenlegung ist auditiert, dreht das Secret nicht und setzt keine neue URL.
 3. In ChatGPT: **Einstellungen → Connectors → Custom MCP server hinzufügen**,
    die URL einfügen und den Hinweis zu Drittanbieter-Servern bestätigen. Danach den
    Connector aktivieren. Tools, die das Portal als schreibend markiert, fragen
@@ -265,11 +316,16 @@ der Super-Admin-Aggregation als Anzahl ausgewiesen.
 
 ## 10. Nachweise
 
-- Backend Feature-Tests: Token-Erzeugung (Secret nur einmal), Hash statt
-  Klartext, Widerruf/Ablauf, Rollen-Obergrenze, `tools/list` entspricht Scopes,
-  **direkter `tools/call` ohne Scope wird abgelehnt**, Markenisolation,
-  Audit-Eintrag ohne Secret. Unit-Tests für Registry und Permission-Schnitt.
-- Frontend Unit-Tests für die Ableitungslogik (Obergrenze, nur Reduktion).
+- Backend Feature-Tests: Token-Erzeugung, verschlüsselte Kopie statt Klartext,
+  erneute Offenlegung nur für den Owner (fremde ID → 404, `no-store`, Audit ohne
+  Secret), Hash bleibt Auth-Lookup, Widerruf/Ablauf, Rollen-Obergrenze,
+  `tools/list` entspricht Scopes, **direkter `tools/call` ohne Scope wird
+  abgelehnt**, Markenisolation, Audit ohne Secret. Unit-Tests für Registry,
+  Permission-Schnitt, `encrypted`-Cast und Schlüsselrotation.
+- Tool-Tests: Happy-Path und Rollenablehnung für Workflow-, PDF- und
+  Buchhaltungs-Tools; PDF-Antwort mit `application/pdf`-Blob ohne Persistenz.
+- Frontend Unit-Tests für Ableitungslogik (Obergrenze, nur Änderung innerhalb
+  der Obergrenze), Offenlegung und `secret_available`.
 - Playwright: `frontend/tests/e2e/client/mcp-access.spec.ts` mit
   `{ tag: ['@feature:mcp'] }`, Main-scoped Dialoge. Die Suite läuft in der CI;
   auf diesem Host wird sie nicht lokal ausgeführt.

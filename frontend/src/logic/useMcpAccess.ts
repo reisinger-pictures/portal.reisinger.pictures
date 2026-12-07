@@ -4,6 +4,7 @@ import {
     fetcher,
     type McpCatalog,
     type McpCreateResponse,
+    type McpRevealResponse,
     type McpToken,
     type McpUsageResponse,
 } from '../api';
@@ -58,14 +59,104 @@ export function mcpTtlSelectForExpiry(createdAt: string, expiresAt: string | nul
     return (MCP_TTL_SELECT_VALUES as readonly string[]).includes(value) ? value : '';
 }
 
-/** Flatten the grouped catalog into the set of permission ids the caller may use. */
+/** One checkbox option as rendered by the picker, derived from the flat payload. */
+export interface McpPermissionOption {
+    id: string;
+    label: string;
+    description: string;
+    tool_names: string[];
+    read_only: boolean;
+}
+
+/** A display group derived from the permission-id prefix (`search.read` → `search`). */
+export interface McpPermissionGroupView {
+    id: string;
+    label: string;
+    permissions: McpPermissionOption[];
+}
+
+const MCP_GROUP_LABELS: Readonly<Record<string, string>> = {
+    search: 'Suche',
+    gallery: 'Galerien',
+    photo: 'Fotos',
+    contract: 'Verträge',
+    ea: 'Buchhaltung',
+    notification: 'Benachrichtigungen',
+    user: 'Nutzer',
+    workflow: 'Workflow',
+    invoice: 'Rechnungen',
+};
+
+/** Known ids get a German label; an unknown future id still renders as its id. */
+const MCP_PERMISSION_LABELS: Readonly<Record<string, string>> = {
+    'search.read': 'Suche lesen',
+    'gallery.read': 'Galerien lesen',
+    'gallery.create': 'Galerien anlegen',
+    'gallery.update': 'Galerien bearbeiten',
+    'gallery.group.create': 'Galeriegruppen anlegen',
+    'gallery.group.update': 'Galeriegruppen bearbeiten',
+    'photo.version.read': 'Foto-Versionen lesen',
+    'photo.metadata.update': 'Foto-Metadaten bearbeiten',
+    'photo.metadata.revert': 'Foto-Metadaten zurücksetzen',
+    'photo.rate': 'Fotos bewerten',
+    'contract.read': 'Verträge lesen',
+    'contract.create': 'Verträge erstellen',
+    'contract.update': 'Verträge bearbeiten',
+    'ea.invoice_preparation.read': 'Rechnungsvorbereitung lesen',
+    'ea.invoice_preparation.create': 'Rechnungsvorbereitung erstellen',
+    'ea.entry.read': 'Buchungen lesen',
+    'ea.export.read': 'Buchhaltungsexport lesen',
+    'notification.read': 'Benachrichtigungen lesen',
+    'notification.opt_in.write': 'Galerie-Abonnement setzen',
+    'user.read': 'Nutzer auflisten',
+    'workflow.project.read': 'Projekte lesen',
+    'workflow.project.create': 'Projekte anlegen',
+    'workflow.project.update': 'Projekte bearbeiten',
+    'workflow.project.move': 'Projekte verschieben',
+    'workflow.project.handoff': 'Projekt übergeben',
+    'workflow.photo_job.read': 'Fotoaufträge lesen',
+    'workflow.photo_job.create': 'Fotoaufträge anlegen',
+    'workflow.photo_job.update': 'Fotoaufträge bearbeiten',
+    'workflow.photo_job.move': 'Fotoaufträge verschieben',
+    'workflow.photo_job.handoff': 'Fotoauftrag übergeben',
+    'invoice.manual_create': 'Dokument manuell erstellen',
+};
+
+const mcpGroupId = (permissionId: string): string => permissionId.split('.')[0] ?? permissionId;
+
+/**
+ * The backend sends `{permissions: [{id, tools}], ttl_days_max}`, not groups.
+ * Derive the picker's display model from that flat list; the ids remain the
+ * authoritative ceiling and are never widened here.
+ */
+export function mcpCatalogGroups(catalog: McpCatalog | null | undefined): McpPermissionGroupView[] {
+    const groups = new Map<string, McpPermissionGroupView>();
+    for (const permission of catalog?.permissions ?? []) {
+        if (typeof permission?.id !== 'string' || permission.id.length === 0) continue;
+        const tools = Array.isArray(permission.tools) ? permission.tools : [];
+        const groupId = mcpGroupId(permission.id);
+        let group = groups.get(groupId);
+        if (!group) {
+            group = {id: groupId, label: MCP_GROUP_LABELS[groupId] ?? groupId, permissions: []};
+            groups.set(groupId, group);
+        }
+        group.permissions.push({
+            id: permission.id,
+            label: MCP_PERMISSION_LABELS[permission.id] ?? permission.id,
+            description: tools.map(tool => tool?.description ?? '').filter(Boolean).join(' '),
+            tool_names: tools.map(tool => tool?.name ?? '').filter(Boolean),
+            read_only: tools.length > 0 && tools.every(tool => tool?.annotations?.readOnlyHint === true),
+        });
+    }
+    return [...groups.values()];
+}
+
+/** Flatten the real (flat) catalog into the set of permission ids the caller may use. */
 export function mcpCatalogPermissionIds(catalog: McpCatalog | null | undefined): string[] {
     const ids = new Set<string>();
-    for (const group of catalog?.groups ?? []) {
-        for (const permission of group.permissions ?? []) {
-            if (typeof permission.id === 'string' && permission.id.length > 0) {
-                ids.add(permission.id);
-            }
+    for (const permission of catalog?.permissions ?? []) {
+        if (typeof permission?.id === 'string' && permission.id.length > 0) {
+            ids.add(permission.id);
         }
     }
     return [...ids];
@@ -78,6 +169,11 @@ export function mcpCatalogPermissionIds(catalog: McpCatalog | null | undefined):
 export function effectiveMcpScopes(maximum: readonly string[], selected: readonly string[]): string[] {
     const allowed = new Set(maximum);
     return [...new Set(selected)].filter(id => allowed.has(id));
+}
+
+/** A reveal action exists only for a live token with a verified stored copy. */
+export function canRevealMcpToken(token: Pick<McpToken, 'revoked_at' | 'secret_available'>): boolean {
+    return token.revoked_at === null && token.secret_available === true;
 }
 
 /** Default deny: with no catalog (or an unknown permission) nothing is allowed. */
@@ -207,6 +303,11 @@ export async function revokeMcpToken(id: string): Promise<void> {
     await apiMutate<{success: boolean}>(`${MCP_TOKENS_KEY}/${encodeURIComponent(id)}`, 'DELETE');
 }
 
+/** The owner's audited re-copy flow. Never cached or written into SWR state. */
+export async function revealMcpToken(id: string): Promise<McpRevealResponse> {
+    return apiMutate<McpRevealResponse>(`${MCP_TOKENS_KEY}/${encodeURIComponent(id)}/secret`, 'POST');
+}
+
 export function fetchMcpUsage(days: number): Promise<McpUsageResponse> {
     return fetcher<McpUsageResponse>(mcpUsageKey(days));
 }
@@ -246,8 +347,14 @@ export function useMcpAccess(enabled: boolean) {
         await revalidate();
     };
 
+    // A reveal adds an audit row only; the token itself is unchanged, so no
+    // SWR revalidation is needed and the URL never enters a cache key.
+    const revealToken = async (id: string): Promise<McpRevealResponse> => revealMcpToken(id);
+
     return {
         catalog: catalog.data,
+        /** Display groups derived from the real flat payload, for view + picker. */
+        permissionGroups: mcpCatalogGroups(catalog.data),
         catalogError: catalog.error,
         catalogLoading: catalog.isLoading,
         tokens: tokens.data?.tokens ?? [],
@@ -256,6 +363,7 @@ export function useMcpAccess(enabled: boolean) {
         createToken,
         updateToken,
         revokeToken,
+        revealToken,
     };
 }
 

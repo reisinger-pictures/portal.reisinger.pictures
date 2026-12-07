@@ -19,8 +19,9 @@ use Symfony\Component\HttpFoundation\IpUtils;
 /**
  * Token lifecycle for owner-managed MCP credentials (D-139).
  *
- * The plain secret exists only in the issuing response. Storage, lookup,
- * throttling and audit all use its SHA-256 hash. Optional IP/CIDR ranges are
+ * Authentication, throttling and call audit use the SHA-256 hash ONLY. The
+ * encrypted column supports the owner's re-copy flow and is verified against
+ * that hash on every reveal. Optional IP/CIDR ranges are
  * enforced against the trusted-proxy-resolved request IP; an empty list means
  * unrestricted (cloud MCP clients have dynamic egress IPs).
  */
@@ -34,7 +35,8 @@ final class McpAccessTokenService
     /**
      * @param  list<string>  $scopes
      * @param  list<string>|null  $allowedIpRanges
-     * @return array{0: McpAccessToken, 1: string} row and one-time plain secret
+     * @return array{0: McpAccessToken, 1: string} row and plaintext secret (also
+     *                                             returned once in the issuing response; later via audited reveal)
      */
     public function issue(
         string $name,
@@ -55,6 +57,8 @@ final class McpAccessTokenService
             'brand' => BrandRegistry::normalizeId($brand ?? $user->brand),
             'name' => $name,
             'token_hash' => McpAccessToken::hashSecret($plain),
+            // Eloquent 'encrypted' cast: ciphertext at rest, never a lookup key.
+            'secret_encrypted' => $plain,
             'scopes' => array_values(array_unique($scopes)),
             'expires_at' => $ttlDays !== null && $ttlDays > 0 ? now()->addDays($ttlDays) : null,
             'allowed_ip_ranges' => $allowedIpRanges,

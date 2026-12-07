@@ -381,7 +381,7 @@ export const uiReviewConfig: UiReviewConfig = {
             path: '/mcp',
             states: ['filled'],
             auth: 'admin',
-            note: 'Self-Service-Seite für MCP-Zugänge: Erklärung zum einmaligen Secret, Erstellungsformular mit gruppierten Berechtigungs-Checkboxen und TTL-Auswahl sowie die Liste eigener Zugänge (leer, solange keiner erstellt wurde). Für jeden angemeldeten Nutzer erreichbar.',
+            note: 'Self-Service-Seite für MCP-Zugänge: Erstellungsformular mit gruppierten Berechtigungs-Checkboxen und TTL-Auswahl sowie die Liste eigener Zugänge (leer, solange keiner erstellt wurde). Das Secret erscheint nur bei der Erstellung einmal; die URL kann über „URL anzeigen“ pro Zeile erneut abgerufen werden. Jeder Abruf wird protokolliert und rotiert das Secret nicht; der Dialog liegt innerhalb von <main>. Für jeden angemeldeten Nutzer erreichbar.',
         },
         {
             name: 'mcp-access-create-result',
@@ -403,7 +403,34 @@ export const uiReviewConfig: UiReviewConfig = {
                     waitFor: '[data-testid="mcp-create-result"]',
                 },
             ],
-            note: 'Die Ergebniskarte direkt nach dem Erstellen: URL und Secret als auswählbarer Code, Copy-Button und der ausdrückliche Warnhinweis, dass die URL wie ein Passwort zu behandeln und nur einmal sichtbar ist. Der Seed legt einen echten Zugang an; das Secret existiert nur in dieser Ansicht.',
+            note: 'Die Ergebniskarte direkt nach dem Erstellen: URL und Secret als auswählbarer Code, Copy-Button und der Warnhinweis, dass die URL wie ein Passwort zu behandeln ist. Das Secret selbst ist nur hier einmal sichtbar; die URL lässt sich später über „URL anzeigen“ in der Zugangsliste erneut abrufen (protokolliert, ohne Rotation). Der Seed legt einen echten Zugang an.',
+        },
+        {
+            name: 'mcp-access-reveal-result',
+            path: '/mcp',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: { filled: async () => ({ mcpTokenName: 'UIReview MCP Reveal Zugang' }) },
+            nav: [
+                {
+                    kind: 'fill',
+                    target: 'input[name="name"]',
+                    valueKey: 'mcpTokenName',
+                    reason: 'The name field is a controlled form value, so the seed must be typed into it before the create button can submit.',
+                },
+                { kind: 'click', target: '[data-testid="mcp-permission-search.read"]' },
+                {
+                    kind: 'click',
+                    target: 'role=button[name="Zugang erstellen"]',
+                    waitFor: '[data-testid="mcp-create-result"]',
+                },
+                {
+                    kind: 'click',
+                    target: '[data-testid="mcp-token-row"]:has-text("UIReview MCP Reveal Zugang") >> button:has-text("URL anzeigen")',
+                    waitFor: '[data-testid="mcp-reveal-dialog"]',
+                },
+            ],
+            note: 'Der protokollierte URL-Abruf: Nach dem Erstellen eines echten Zugangs öffnet „URL anzeigen“ in dessen Zeile den Dialog innerhalb von <main>. Zu prüfen: die erneut angezeigte URL als auswählbarer Code (mcp-revealed-url), der Hinweis, dass dieser Abruf protokolliert wurde, und die Copy-Aktion. Das Secret bleibt unverändert und wird nicht rotiert.',
         },
         {
             name: 'mcp-usage',

@@ -17,7 +17,9 @@ use App\Services\AuthorizationService;
  * pinned on `auth:api` and the inbound host/referer carried over, so the
  * portal's own FormRequests, role gates and brand middleware still decide the
  * outcome. No destructive, mail, checkout, payout, month-close, sign-all,
- * mark-paid, takeover, invite, FTP or file-upload tool is present.
+ * mark-paid, takeover, invite, FTP or file-upload tool is present. The workflow
+ * boards offer read/create/update/move/handoff only; both hard-delete routes
+ * stay outside the catalogue.
  */
 final class McpToolRegistry
 {
@@ -120,9 +122,11 @@ final class McpToolRegistry
                 'capability' => 'photographer',
                 'description' => 'Synchronisiert den Galeriezugriff.',
                 'annotations' => self::WRITE,
-                'schema' => ['id' => 'string'],
-                'required' => ['id'],
-                'handler' => ['verb' => 'POST', 'uri' => '/api/management/galleries/{id}/sync-access', 'route' => ['id'], 'query' => [], 'body' => []],
+                // SyncGalleryAccessRequest: user_id (string) and action
+                // (`attach`|`detach`) are mandatory on the request body.
+                'schema' => ['id' => 'string', 'user_id' => 'string', 'action' => 'string'],
+                'required' => ['id', 'user_id', 'action'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/galleries/{id}/sync-access', 'route' => ['id'], 'query' => [], 'body' => ['user_id', 'action']],
             ],
         ],
         'gallery.group.create' => [
@@ -190,7 +194,8 @@ final class McpToolRegistry
                 'capability' => 'photographer',
                 'description' => 'Setzt Metadaten auf eine frühere Version zurück.',
                 'annotations' => self::WRITE,
-                'schema' => ['id' => 'string', 'version_id' => 'int'],
+                // photo_metadata_versions.id is a UUID (HasUuids).
+                'schema' => ['id' => 'string', 'version_id' => 'string'],
                 'required' => ['id', 'version_id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/photos/{id}/revert/{version_id}', 'route' => ['id', 'version_id'], 'query' => [], 'body' => []],
             ],
@@ -264,9 +269,10 @@ final class McpToolRegistry
                 'capability' => 'accounting',
                 'description' => 'Zeigt die nächste Rechnungsnummer.',
                 'annotations' => self::READ,
-                'schema' => [],
-                'required' => [],
-                'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/invoice-preparations/next-number', 'route' => [], 'query' => [], 'body' => []],
+                // nextNumber() validates a bookable `year` from the query.
+                'schema' => ['year' => 'int'],
+                'required' => ['year'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/invoice-preparations/next-number', 'route' => [], 'query' => ['year'], 'body' => []],
             ],
         ],
         'ea.invoice_preparation.create' => [
@@ -300,41 +306,25 @@ final class McpToolRegistry
                 'description' => 'Zeigt einen Buchungsmonat.',
                 'annotations' => self::READ,
                 'schema' => ['month' => 'int', 'year' => 'int'],
-                'required' => [],
+                // `month` is mandatory; `year` falls back to currentOrLast().
+                'required' => ['month'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/month', 'route' => [], 'query' => ['month', 'year'], 'body' => []],
             ],
         ],
-        'ea.entry.create' => [
-            [
-                'name' => 'ea.entry.create',
-                'capability' => 'accounting',
-                'description' => 'Legt eine einzelne Buchung an.',
-                'annotations' => self::WRITE,
-                'schema' => self::ENTRY_SCHEMA,
-                'required' => ['year', 'month', 'day', 'direction', 'kind_type', 'category', 'description', 'business_share', 'amount_cents', 'receipt_no'],
-                'handler' => ['verb' => 'POST', 'uri' => '/api/management/ea/entries', 'route' => [], 'query' => [], 'body' => self::ENTRY_BODY],
-            ],
-        ],
-        'ea.entry.update' => [
-            [
-                'name' => 'ea.entry.update',
-                'capability' => 'accounting',
-                'description' => 'Ändert eine Buchung des aktuellen Monats.',
-                'annotations' => self::WRITE,
-                'schema' => ['id' => 'int'] + self::ENTRY_SCHEMA,
-                'required' => ['id', 'year', 'month', 'day', 'direction', 'kind_type', 'category', 'description', 'business_share', 'amount_cents', 'receipt_no'],
-                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/ea/entries/{id}', 'route' => ['id'], 'query' => [], 'body' => self::ENTRY_BODY],
-            ],
-        ],
+        // Actual bookings (`ea.entry.create`, `ea.entry.update`) are permanently
+        // excluded: booking, sending and releasing stay human actions (D-139).
+        // Both IDs are retired and must never be reused for another tool.
         'ea.export.read' => [
             [
                 'name' => 'ea.export.month',
                 'capability' => 'accounting',
                 'description' => 'Exportiert die Buchungen eines Monats.',
                 'annotations' => self::READ,
-                'schema' => ['month' => 'int', 'year' => 'int'],
-                'required' => [],
-                'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/export/month', 'route' => [], 'query' => ['month', 'year'], 'body' => []],
+                // The export validates year, month and scope (`signed`|`all`)
+                // as required query parameters.
+                'schema' => ['month' => 'int', 'year' => 'int', 'scope' => 'string'],
+                'required' => ['year', 'month', 'scope'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/ea/export/month', 'route' => [], 'query' => ['month', 'year', 'scope'], 'body' => []],
             ],
         ],
         'notification.read' => [
@@ -354,9 +344,10 @@ final class McpToolRegistry
                 'capability' => 'all',
                 'description' => 'Setzt das eigene Abonnement einer Galerie.',
                 'annotations' => self::WRITE,
-                'schema' => ['id' => 'string'],
-                'required' => ['id'],
-                'handler' => ['verb' => 'POST', 'uri' => '/api/galleries/{id}/opt-in', 'route' => ['id'], 'query' => [], 'body' => []],
+                // toggleGalleryOptIn() validates a required boolean body field.
+                'schema' => ['id' => 'string', 'wants_notifications' => 'bool'],
+                'required' => ['id', 'wants_notifications'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/galleries/{id}/opt-in', 'route' => ['id'], 'query' => [], 'body' => ['wants_notifications']],
             ],
         ],
         'user.read' => [
@@ -370,23 +361,198 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/users', 'route' => [], 'query' => [], 'body' => []],
             ],
         ],
+        'workflow.project.read' => [
+            [
+                'name' => 'workflow.project.list',
+                'capability' => 'admin',
+                'description' => 'Listet die Projekte des Workflow-Boards auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/workflow/projects', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'workflow.photo_job.read' => [
+            [
+                'name' => 'workflow.photo_job.list',
+                'capability' => 'workflow_photo_job',
+                'description' => 'Listet die Fotoaufträge des Workflow-Boards auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/workflow/photo-jobs', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'workflow.project.create' => [
+            [
+                'name' => 'workflow.project.create',
+                'capability' => 'admin',
+                'description' => 'Legt ein Projekt im Workflow-Board an.',
+                'annotations' => self::WRITE,
+                'schema' => self::PROJECT_FIELDS,
+                'required' => ['client_name'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/projects', 'route' => [], 'query' => [], 'body' => self::PROJECT_BODY],
+            ],
+        ],
+        'workflow.project.update' => [
+            [
+                'name' => 'workflow.project.update',
+                'capability' => 'admin',
+                'description' => 'Ändert die Daten eines Projekts im Workflow-Board.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::PROJECT_FIELDS,
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/workflow/projects/{id}', 'route' => ['id'], 'query' => [], 'body' => self::PROJECT_BODY],
+            ],
+        ],
+        'workflow.project.move' => [
+            [
+                'name' => 'workflow.project.move',
+                'capability' => 'admin',
+                'description' => 'Verschiebt ein Projekt im Workflow-Board.',
+                'annotations' => self::WRITE,
+                'schema' => self::MOVE_SCHEMA,
+                'required' => ['id', 'status', 'position'],
+                'handler' => ['verb' => 'PATCH', 'uri' => '/api/management/workflow/projects/{id}/move', 'route' => ['id'], 'query' => [], 'body' => ['status', 'position']],
+            ],
+        ],
+        'workflow.project.handoff' => [
+            [
+                'name' => 'workflow.project.handoff',
+                'capability' => 'super_admin',
+                'description' => 'Übergibt ein Projekt an das Foto-Board.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/projects/{id}/handoff', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'workflow.photo_job.create' => [
+            [
+                'name' => 'workflow.photo_job.create',
+                'capability' => 'workflow_photo_job',
+                'description' => 'Legt einen Fotoauftrag im Workflow-Board an.',
+                'annotations' => self::WRITE,
+                'schema' => self::PHOTO_JOB_FIELDS,
+                'required' => ['title'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/photo-jobs', 'route' => [], 'query' => [], 'body' => self::PHOTO_JOB_BODY],
+            ],
+        ],
+        'workflow.photo_job.update' => [
+            [
+                'name' => 'workflow.photo_job.update',
+                'capability' => 'workflow_photo_job',
+                'description' => 'Ändert die Daten eines Fotoauftrags im Workflow-Board.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::PHOTO_JOB_FIELDS,
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/workflow/photo-jobs/{id}', 'route' => ['id'], 'query' => [], 'body' => self::PHOTO_JOB_BODY],
+            ],
+        ],
+        'workflow.photo_job.move' => [
+            [
+                'name' => 'workflow.photo_job.move',
+                'capability' => 'workflow_photo_job',
+                'description' => 'Verschiebt einen Fotoauftrag im Workflow-Board.',
+                'annotations' => self::WRITE,
+                'schema' => self::MOVE_SCHEMA,
+                'required' => ['id', 'status', 'position'],
+                'handler' => ['verb' => 'PATCH', 'uri' => '/api/management/workflow/photo-jobs/{id}/move', 'route' => ['id'], 'query' => [], 'body' => ['status', 'position']],
+            ],
+        ],
+        'workflow.photo_job.handoff' => [
+            [
+                'name' => 'workflow.photo_job.handoff',
+                'capability' => 'super_admin',
+                'description' => 'Übergibt einen Fotoauftrag an das Projekt-Board.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'status' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/photo-jobs/{id}/handoff', 'route' => ['id'], 'query' => [], 'body' => ['status']],
+            ],
+        ],
+        'invoice.manual_create' => [
+            [
+                'name' => 'manual_invoice_create',
+                'capability' => 'super_admin',
+                'description' => 'Erstellt eine Rechnung als PDF, ohne sie zu speichern oder zu versenden.',
+                'annotations' => self::WRITE,
+                'schema' => self::MANUAL_DOCUMENT_SCHEMA,
+                'required' => ['invoice_number', 'date', 'due_date', 'items'],
+                // `type` is fixed server-side: a client cannot turn the invoice
+                // tool into an offer tool (or choose any other document type).
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'invoice', 'fixed' => ['type' => 'invoice'],
+                    'verb' => 'POST', 'uri' => '/api/management/invoices/manual', 'route' => [], 'query' => [],
+                    'body' => self::MANUAL_DOCUMENT_BODY,
+                ],
+            ],
+            [
+                'name' => 'manual_offer_create',
+                'capability' => 'super_admin',
+                'description' => 'Erstellt ein Angebot als PDF, ohne es zu speichern oder zu versenden.',
+                'annotations' => self::WRITE,
+                'schema' => self::MANUAL_DOCUMENT_SCHEMA,
+                'required' => ['invoice_number', 'date', 'due_date', 'items'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'offer', 'fixed' => ['type' => 'offer'],
+                    'verb' => 'POST', 'uri' => '/api/management/invoices/manual', 'route' => [], 'query' => [],
+                    'body' => self::MANUAL_DOCUMENT_BODY,
+                ],
+            ],
+        ],
     ];
 
     /** @var array<string, string> */
-    private const ENTRY_SCHEMA = [
-        'year' => 'int', 'month' => 'int', 'day' => 'int',
-        'direction' => 'string', 'kind_type' => 'string', 'category' => 'string',
-        'description' => 'string', 'business_share' => 'int', 'amount_cents' => 'int',
-        'receipt_no' => 'string', 'e1a_code' => 'string', 'vat_kind' => 'string',
-        'payment_method' => 'string', 'ea_project_id' => 'int', 'ea_customer_id' => 'int',
-        'note' => 'string', 'own_receipt_no' => 'string',
+    private const PROJECT_FIELDS = [
+        'client_name' => 'string', 'email' => 'string', 'phone' => 'string', 'package' => 'string',
+        'price_cents' => 'int', 'assignee_id' => 'string', 'notes' => 'string',
+        'status' => 'string', 'payment_status' => 'string',
     ];
 
     /** @var list<string> */
-    private const ENTRY_BODY = [
-        'year', 'month', 'day', 'direction', 'kind_type', 'category', 'description',
-        'business_share', 'amount_cents', 'receipt_no', 'e1a_code', 'vat_kind',
-        'payment_method', 'ea_project_id', 'ea_customer_id', 'note', 'own_receipt_no',
+    private const PROJECT_BODY = [
+        'client_name', 'email', 'phone', 'package', 'price_cents', 'assignee_id',
+        'notes', 'status', 'payment_status',
+    ];
+
+    /** @var array<string, string> */
+    private const PHOTO_JOB_FIELDS = [
+        'title' => 'string', 'lightroom_catalog' => 'string', 'total_count' => 'int',
+        'selected_count' => 'int', 'target_gallery_id' => 'string', 'assignee_id' => 'string',
+        'notes' => 'string', 'status' => 'string',
+    ];
+
+    /** @var list<string> */
+    private const PHOTO_JOB_BODY = [
+        'title', 'lightroom_catalog', 'total_count', 'selected_count',
+        'target_gallery_id', 'assignee_id', 'notes', 'status',
+    ];
+
+    /** @var array<string, string> */
+    private const MOVE_SCHEMA = ['id' => 'string', 'status' => 'string', 'position' => 'int'];
+
+    /**
+     * Manual document arguments. `items` is a JSON string or decoded array of
+     * `{type, description, price, qty, quantity_scale?, notes?}` objects; money
+     * stays in whole cents. `type` is deliberately absent — see `fixed` above.
+     *
+     * @var array<string, string>
+     */
+    private const MANUAL_DOCUMENT_SCHEMA = [
+        'invoice_number' => 'string', 'date' => 'string', 'due_date' => 'string',
+        'service_date' => 'string', 'validity' => 'string',
+        'customer_name' => 'string', 'customer_company' => 'string', 'customer_street' => 'string',
+        'customer_zip' => 'string', 'customer_city' => 'string', 'customer_country' => 'string',
+        'customer_email' => 'string', 'customer_uid' => 'string', 'terms_html' => 'string',
+        'items' => 'json',
+    ];
+
+    /** @var list<string> */
+    private const MANUAL_DOCUMENT_BODY = [
+        'invoice_number', 'date', 'due_date', 'service_date', 'validity',
+        'customer_name', 'customer_company', 'customer_street', 'customer_zip', 'customer_city',
+        'customer_country', 'customer_email', 'customer_uid', 'terms_html', 'items',
     ];
 
     public function __construct(private readonly AuthorizationService $authorization) {}
@@ -455,6 +621,11 @@ final class McpToolRegistry
                 || $this->authorization->isAccounting($user),
             'admin' => $this->authorization->isAdmin($user),
             'accounting' => $this->authorization->isAccounting($user),
+            // Photo jobs are photographer/super-admin only: the plain
+            // photographer capability above also covers admin and accounting.
+            'workflow_photo_job' => $this->authorization->isPhotographer($user)
+                || $this->authorization->isSuperAdmin($user),
+            'super_admin' => $this->authorization->isSuperAdmin($user),
             default => false,
         };
     }

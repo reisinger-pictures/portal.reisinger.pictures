@@ -669,11 +669,19 @@ ein langes, serverseitig gehashtes Opaque-Token. Es wird als Pfadsegment einer
 URL (`/mcp/<secret>`) oder alternativ als `Authorization: Bearer` übergeben und
 **nie** als Query-Parameter — die MCP-Auth-Spezifikation verbietet Tokens in der
 Query, und im Gegensatz zur Query erscheint das Pfadsegment nicht in
-Referrer-Headers. Zugriffslogs müssen den Pfad maskieren. Das Token wird
-nur bei der Erstellung angezeigt, ist jederzeit widerrufbar und bleibt an den
-ausstellenden Nutzer gebunden. Der Nutzer kann die Rechte eines bestehenden
-Tokens jederzeit innerhalb seiner Rollen-Obergrenze ändern — hinzufügen wie
-entfernen; die Obergrenze bleibt hart.
+Referrer-Headers. Zugriffslogs müssen den Pfad maskieren. Das Token ist
+jederzeit widerrufbar und bleibt an den ausstellenden Nutzer gebunden. Der
+Nutzer kann die Rechte eines bestehenden Tokens jederzeit innerhalb seiner
+Rollen-Obergrenze ändern — hinzufügen wie entfernen; die Obergrenze bleibt hart.
+
+Die URL ist **mehrfach kopierbar**: Eine ausdrückliche, selbstbediente und
+auditierte Offenlegung gibt sie erneut zurück. Dafür wird eine verschlüsselte
+Kopie unter `APP_KEY` gespeichert; die Authentifizierung bleibt ausschließlich
+hashbasiert. Wer eine gültige Browser-Session des Ausstellers hat, kann den
+Zugang offenbaren — die Session ist die Autoritätsgrenze. Widerruf und Ablauf
+beenden auch die Offenlegung. In Kauf genommen wird, dass ein Datenbank-Dump
+zusammen mit `APP_KEY` die Secrets enthält; dafür sind sie nicht dauerhaft
+verloren, wenn ein Client neu konfiguriert werden muss.
 
 Zur Erkennung von Missbrauch speichert der Zugang Nutzungszähler, Zeitpunkt
 und Tool des letzten Aufrufs sowie die IP. Wiederholte ungültige Credentials
@@ -687,8 +695,9 @@ würde.
 
 Die Rechte eines Tokens sind die **Schnittmenge** aus der Obergrenze der live
 Rollen des Nutzers und den für dieses Token einzeln opt-in gewählten
-Operationen. Der Nutzer kann nur reduzieren, nie erhöhen; Rollen werden wie
-überall im Portal bei jeder Anfrage live über `AuthorizationService` gelesen
+Operationen. Der Nutzer kann Rechte nur innerhalb dieser Obergrenze ändern,
+nie darüber hinaus; Rollen werden wie überall im Portal bei jeder Anfrage live
+über `AuthorizationService` gelesen
 (D-78), nie aus gespeicherten Claims. Eine Rollenänderung wirkt damit sofort
 auf alle Tokens des Nutzers. Es gibt keine globale Super-Admin-Allowliste, die
 über die Rollenobergrenze hinausgeht, und kein Token kann Rechte ausüben, die
@@ -701,9 +710,18 @@ oder -signatur, keine Zahlung/checkout, kein Löschen und kein Monatsabschluss.
 Die ausdrückliche Form ist „Entwurf statt Versand": Ein Beleg oder eine
 vorbereitete Rechnung wird als Entwurf angelegt und ist in der Buchhaltung
 sichtbar; das Buchen, Versenden oder Freigeben bleibt eine separate Aktion
-außerhalb des MCP-Zugangs. Für Verträge und E-Mails, die heute keinen
-Entwurfsstatus haben, ist die Erweiterung ein eigener, zurückgestellter
-Arbeitspunkt — sie wird nicht durch ein MCP-Token kompensiert.
+außerhalb des MCP-Zugangs. Ein fehlender Entwurfsstatus — etwa bei E-Mails —
+ist ein eigener, zurückgestellter Arbeitspunkt und wird nicht durch ein
+MCP-Token kompensiert.
+
+Im Katalog sind auch Projektverwaltung und Fotoaufträge (Kanban-Boards)
+enthalten: Anlegen, Ändern und Verschieben sowie Handoff für Super-Admins.
+Hartes Löschen bleibt ausgeschlossen. Einstellungen und einmalige
+Konfigurationen sind bewusst nicht Teil des MCP; sie sind keine
+Arbeitsvorfälle, die ein Assistent wiederholt erledigt. Eine manuelle Rechnung
+oder ein manuelles Angebot darf als PDF erzeugt und zurückgegeben werden; das
+PDF wird nicht persistiert, gebucht oder versendet — ein anderer Zugang kann
+es an eine E-Mail anhängen.
 
 Diese Entscheidung ist keine Wiederbelebung des Service-to-Service-Vertrags
 aus [D-71](#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract)
@@ -711,4 +729,5 @@ und [D-72](#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client):
 Sie gilt ausschließlich für selbst verwaltete, widerrufbare Zugänge der eigenen
 Nutzer zum eigenen Portal, nicht für eine externe Server-zu-Server-Integration.
 Vertrag: [`features/mcp/01-access-tokens-and-tool-permissions.md`](mcp/01-access-tokens-and-tool-permissions.md).
+Jeder Tool-Aufruf erfolgt im Namen des ausstellenden Nutzers; die Audit-Zeilen tragen dessen `user_id`, und über Tools angelegte Datensätze gehören ihm.
 Issue [#326](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/326).
