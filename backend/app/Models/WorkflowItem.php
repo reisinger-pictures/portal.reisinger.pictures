@@ -38,6 +38,7 @@ class WorkflowItem extends Model
         'photo_status',
         'project_position',
         'photo_position',
+        'name',
         'client_name',
         'email',
         'phone',

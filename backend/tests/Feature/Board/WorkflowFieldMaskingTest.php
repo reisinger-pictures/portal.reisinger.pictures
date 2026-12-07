@@ -65,6 +65,7 @@ class WorkflowFieldMaskingTest extends TestCase
             'owner_id' => $photographer->id,
             'project_status' => 'beauftragt',
             'photo_status' => 'importiert',
+            'name' => 'Hochzeit',
             'title' => 'Hochzeit',
             'lightroom_catalog' => '2026-12',
             'client_name' => 'Geheimer Kunde',
@@ -82,10 +83,12 @@ class WorkflowFieldMaskingTest extends TestCase
         }
         $this->assertTrue($index->json('photo_jobs.0.lightroom_catalog_is_mine'));
         $this->assertSame('beauftragt', $index->json('photo_jobs.0.other_track_status'));
+        $this->assertSame('Hochzeit', $index->json('photo_jobs.0.name'));
 
         $update = $this->withHeaders($headers)
-            ->putJson("/api/management/workflow/photo-jobs/{$item->id}", ['title' => 'Neuer Titel']);
+            ->putJson("/api/management/workflow/photo-jobs/{$item->id}", ['name' => 'Neuer Titel']);
         $update->assertStatus(200);
+        $this->assertSame('Neuer Titel', $update->json('photo_job.name'));
         foreach (self::CUSTOMER_FIELDS as $field) {
             $this->assertArrayNotHasKey($field, $update->json('photo_job'), "update leaked {$field}");
         }
@@ -113,7 +116,8 @@ class WorkflowFieldMaskingTest extends TestCase
 
         $response = $this->withHeaders($this->headers($photographer))
             ->postJson('/api/management/workflow/photo-jobs', [
-                'title' => 'Hochzeit',
+                'name' => 'Hochzeit',
+                'title' => 'Eingeschmuggelt',
                 'client_name' => 'Eingeschmuggelt',
                 'email' => 'einschmuggeln@example.com',
                 'price_cents' => 999999,
@@ -124,9 +128,12 @@ class WorkflowFieldMaskingTest extends TestCase
         foreach (self::CUSTOMER_FIELDS as $field) {
             $this->assertArrayNotHasKey($field, $response->json('photo_job'), "store leaked {$field}");
         }
+        $this->assertSame('Hochzeit', $response->json('photo_job.name'));
         $this->assertDatabaseHas('workflow_items', [
             'id' => $response->json('photo_job.id'),
+            'name' => 'Hochzeit',
             'client_name' => null,
+            'title' => null,
             'email' => null,
             'price_cents' => null,
             'project_status' => null,
@@ -144,6 +151,7 @@ class WorkflowFieldMaskingTest extends TestCase
             'owner_id' => $admin->id,
             'project_status' => 'anfrage',
             'photo_status' => 'importiert',
+            'name' => 'Geheimer Auftrag',
             'title' => 'Geheimer Auftrag',
             'lightroom_catalog' => '2026-12',
             'total_count' => 500,
@@ -156,11 +164,12 @@ class WorkflowFieldMaskingTest extends TestCase
             $this->assertArrayNotHasKey($field, $index->json('projects.0'), "index leaked {$field}");
         }
         $this->assertSame('importiert', $index->json('projects.0.other_track_status'));
+        $this->assertSame('Geheimer Auftrag', $index->json('projects.0.name'));
 
         foreach (['store', 'update', 'move'] as $case) {
             $response = match ($case) {
                 'store' => $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-                    'client_name' => 'Neuer Kunde',
+                    'name' => 'Neuer Kunde',
                 ]),
                 'update' => $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$item->id}", [
                     'notes' => 'Notiz',

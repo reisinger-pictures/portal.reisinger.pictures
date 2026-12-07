@@ -56,6 +56,18 @@ class WorkflowPhotoJobBoardController extends Controller
         return 'in:'.implode(',', array_column(PhotoJobStatus::cases(), 'value'));
     }
 
+    /**
+     * `title` is the retired photo-side name field. Accept it as an alias so
+     * existing callers keep working, but validate and persist only the shared
+     * `name`. A canonical `name` always wins when both are sent.
+     */
+    private function normalizeLegacyName(Request $request): void
+    {
+        if (! $request->exists('name') && $request->exists('title')) {
+            $request->merge(['name' => $request->input('title')]);
+        }
+    }
+
     public function index(Request $request)
     {
         $user = Auth::guard('api')->user();
@@ -74,9 +86,10 @@ class WorkflowPhotoJobBoardController extends Controller
     {
         $user = Auth::guard('api')->user();
         $this->authorizeUser($user);
+        $this->normalizeLegacyName($request);
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'name' => 'required|string|max:255',
             'lightroom_catalog' => 'nullable|string|max:255',
             // The NOT NULL counters default to zero: omit them or send an
             // integer, never an explicit null.
@@ -125,9 +138,10 @@ class WorkflowPhotoJobBoardController extends Controller
         $this->authorizeUser($user);
 
         $this->scopedQuery($user)->findOrFail($id);
+        $this->normalizeLegacyName($request);
 
         $validated = $request->validate([
-            'title' => 'sometimes|string|max:255',
+            'name' => 'sometimes|string|max:255',
             'lightroom_catalog' => 'nullable|string|max:255',
             'total_count' => 'sometimes|integer|min:0',
             'selected_count' => 'sometimes|integer|min:0',

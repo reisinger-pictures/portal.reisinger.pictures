@@ -78,10 +78,10 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
     };
 
     const handleDelete = async (item: PhotoJob) => {
-        const title = item.title;
+        const name = item.name ?? '';
         if (!(await confirm({
             title: t`Auftrag löschen?`,
-            message: t`Möchtest du den Auftrag "${title}" wirklich löschen?`,
+            message: t`Möchtest du den Auftrag "${name}" wirklich löschen?`,
             confirmText: t`Löschen`,
             confirmColor: 'error',
         }))) return;
@@ -108,7 +108,7 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
     const renderCard = (item: PhotoJob) => (
         <div className={`card card-body p-3 bg-base-100 shadow-sm border border-base-300 rounded-lg hover:border-primary ${item.status === 'abgebrochen' ? 'opacity-70' : ''}`}>
             <div className="flex items-start justify-between gap-2">
-                <div className="font-semibold leading-tight">{item.title}</div>
+                <div className="font-semibold leading-tight">{item.name}</div>
                 <button type="button" className="btn btn-circle btn-xs btn-ghost" onClick={() => handleDelete(item)}>
                     <span className="iconify mdi--trash-can-outline text-error"></span>
                 </button>

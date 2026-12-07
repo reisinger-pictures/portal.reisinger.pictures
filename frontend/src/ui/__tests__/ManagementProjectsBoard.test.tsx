@@ -51,7 +51,7 @@ const unlinkedProject = {
     owner,
     assignee: null,
     created_at: '2026-08-02T10:00:00Z',
-    client_name: 'Muster GmbH',
+    name: 'Muster GmbH',
     email: '',
     phone: null,
     package: null,
@@ -64,7 +64,7 @@ const unlinkedProject = {
 const handedOffProject = {
     ...unlinkedProject,
     id: 'p2',
-    client_name: 'Beispiel AG',
+    name: 'Beispiel AG',
     other_track_status: 'nicht_importiert',
 };
 
@@ -167,6 +167,22 @@ describe('ManagementProjectsBoard', () => {
         const badgeContent = screen.getByText('Sarah');
         expect(badgeContent.closest('.badge')).not.toBeNull();
         expect(screen.queryByText('Florian')).not.toBeInTheDocument();
+    });
+
+    it('renders the shared name on the project card', () => {
+        setupMocks({ projects: [{ ...unlinkedProject, name: 'Gemeinsamer Projektname' }] });
+
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        expect(screen.getByText('Gemeinsamer Projektname')).toBeInTheDocument();
+    });
+
+    it('does not invent a project name from the retired client_name column', () => {
+        setupMocks({ projects: [{ ...unlinkedProject, name: null, client_name: 'Legacy Kunde' }] });
+
+        renderWithProviders(<ManagementProjectsBoard />);
+
+        expect(screen.queryByText('Legacy Kunde')).not.toBeInTheDocument();
     });
 
     it('renders a status select on each card and moves the project to the selected column', async () => {

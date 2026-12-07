@@ -9645,8 +9645,12 @@ msgid "Möchtest du deine Auswahl wirklich abschließen? Der Fotograf wird benac
 msgstr "Möchtest du deine Auswahl wirklich abschließen? Der Fotograf wird benachrichtigt."
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
-msgid "Möchtest du den Auftrag \"{title}\" wirklich löschen?"
-msgstr "Möchtest du den Auftrag \"{title}\" wirklich löschen?"
+msgid "Möchtest du den Auftrag \"{name}\" wirklich löschen?"
+msgstr "Möchtest du den Auftrag \"{name}\" wirklich löschen?"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+#~ msgid "Möchtest du den Auftrag \"{title}\" wirklich löschen?"
+#~ msgstr "Möchtest du den Auftrag \"{title}\" wirklich löschen?"
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx

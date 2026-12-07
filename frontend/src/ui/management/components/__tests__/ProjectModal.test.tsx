@@ -49,7 +49,7 @@ const editingProject: Project = {
     owner: { id: 'o1', name: 'Owner' },
     assignee: null,
     created_at: '2026-01-01T00:00:00.000Z',
-    client_name: 'Max Mustermann',
+    name: 'Max Mustermann',
     email: 'max@example.com',
     phone: null,
     package: null,

@@ -58,6 +58,18 @@ class WorkflowProjectBoardController extends Controller
         return 'in:'.implode(',', array_column(ProjectStatus::cases(), 'value'));
     }
 
+    /**
+     * `client_name` is the retired project-side name field. Accept it as an
+     * alias so existing callers keep working, but validate and persist only
+     * the shared `name`. A canonical `name` always wins when both are sent.
+     */
+    private function normalizeLegacyName(Request $request): void
+    {
+        if (! $request->exists('name') && $request->exists('client_name')) {
+            $request->merge(['name' => $request->input('client_name')]);
+        }
+    }
+
     public function index(Request $request)
     {
         $user = Auth::guard('api')->user();
@@ -76,9 +88,10 @@ class WorkflowProjectBoardController extends Controller
     {
         $user = Auth::guard('api')->user();
         $this->authorizeUser($user);
+        $this->normalizeLegacyName($request);
 
         $validated = $request->validate([
-            'client_name' => 'required|string|max:255',
+            'name' => 'required|string|max:255',
             'email' => 'nullable|email|max:255',
             'phone' => 'nullable|string|max:255',
             'package' => 'nullable|string|max:255',
@@ -129,9 +142,10 @@ class WorkflowProjectBoardController extends Controller
         // Resolve the item before validating relationship IDs so an item
         // outside the actor's scope stays a 404, not a data oracle.
         $this->scopedQuery($user)->findOrFail($id);
+        $this->normalizeLegacyName($request);
 
         $validated = $request->validate([
-            'client_name' => 'sometimes|string|max:255',
+            'name' => 'sometimes|string|max:255',
             'email' => 'nullable|email|max:255',
             'phone' => 'nullable|string|max:255',
             'package' => 'nullable|string|max:255',

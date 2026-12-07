@@ -37,7 +37,7 @@ const editingJob: PhotoJob = {
     created_at: '2026-01-01T00:00:00.000Z',
     other_track_status: null,
     events: [],
-    title: 'Auftrag',
+    name: 'Auftrag',
     lightroom_catalog: null,
     lightroom_catalog_is_mine: false,
     total_count: 24,

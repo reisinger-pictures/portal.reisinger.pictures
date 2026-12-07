@@ -249,8 +249,8 @@ final class TrashService
     private function label(string $domain, EloquentModel $item): string
     {
         $value = match ($domain) {
-            'workflow_project' => $item->getAttribute('client_name') ?: $item->getAttribute('title'),
-            'workflow_photo_job' => $item->getAttribute('title'),
+            'workflow_project' => $item->getAttribute('name'),
+            'workflow_photo_job' => $item->getAttribute('name'),
             'action_draft' => $item->getAttribute('summary'),
             'ea_invoice_preparation' => $item->getAttribute('invoice_number'),
             'ea_entry' => $item->getAttribute('description') ?: $item->getAttribute('receipt_no'),

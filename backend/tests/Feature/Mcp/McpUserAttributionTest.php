@@ -109,10 +109,10 @@ final class McpUserAttributionTest extends TestCase
                     'project_status' => 'anfrage',
                 ]);
 
-                return ['id' => $item->id, 'client_name' => 'Geändert'];
+                return ['id' => $item->id, 'name' => 'Geändert'];
             })(),
-            'workflow.project.create' => ['client_name' => 'MCP Projekt'],
-            'workflow.photo_job.create' => ['title' => 'MCP Auftrag'],
+            'workflow.project.create' => ['name' => 'MCP Projekt'],
+            'workflow.photo_job.create' => ['name' => 'MCP Auftrag'],
             'manual_invoice_create' => $this->invoiceArguments('R-MCP-ATTR-001'),
             'contract.get' => ['id' => self::UNKNOWN_ID],
             default => [],
@@ -140,7 +140,7 @@ final class McpUserAttributionTest extends TestCase
 
         Auth::guard('api')->setUser($outerActor);
 
-        $id = $this->rpcTool($secret, 'workflow.project.create', ['client_name' => 'Attribution'])
+        $id = $this->rpcTool($secret, 'workflow.project.create', ['name' => 'Attribution'])
             ->assertJsonMissingPath('error')
             ->assertJsonPath('result.structuredContent.status', 'ok')
             ->json('result.structuredContent.result.project.id');
@@ -192,7 +192,7 @@ final class McpUserAttributionTest extends TestCase
             },
         )->andReturnNull();
 
-        $this->rpcTool($secret, 'workflow.project.create', ['client_name' => 'Log Attribution']);
+        $this->rpcTool($secret, 'workflow.project.create', ['name' => 'Log Attribution']);
         $this->rpcTool($secret, 'workflow.project.list', [], 2);
 
         $this->assertNotEmpty($contexts);

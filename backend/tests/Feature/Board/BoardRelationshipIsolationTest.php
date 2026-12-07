@@ -36,7 +36,7 @@ class BoardRelationshipIsolationTest extends TestCase
         foreach ([$foreignAssignee->id, $brandlessAssignee->id] as $assigneeId) {
             $this->withHeaders($this->headers($admin))
                 ->postJson('/api/management/workflow/projects', [
-                    'client_name' => 'Nicht erlaubt',
+                    'name' => 'Nicht erlaubt',
                     'assignee_id' => $assigneeId,
                 ])
                 ->assertStatus(422)
@@ -55,7 +55,7 @@ class BoardRelationshipIsolationTest extends TestCase
         foreach ([$foreignAssignee->id, $brandlessAssignee->id] as $assigneeId) {
             $this->withHeaders($this->headers($photographer))
                 ->postJson('/api/management/workflow/photo-jobs', [
-                    'title' => 'Nicht erlaubt',
+                    'name' => 'Nicht erlaubt',
                     'assignee_id' => $assigneeId,
                 ])
                 ->assertStatus(422)
@@ -72,7 +72,7 @@ class BoardRelationshipIsolationTest extends TestCase
         foreach ([$foreignGallery->id, $brandlessGallery->id, $restrictedGallery->id] as $galleryId) {
             $this->withHeaders($this->headers($photographer))
                 ->postJson('/api/management/workflow/photo-jobs', [
-                    'title' => 'Nicht erlaubt',
+                    'name' => 'Nicht erlaubt',
                     'target_gallery_id' => $galleryId,
                 ])
                 ->assertStatus(422)
@@ -85,7 +85,7 @@ class BoardRelationshipIsolationTest extends TestCase
         $sameBrandGallery = Gallery::factory()->create(['brand' => Brand::B2B->value]);
         $response = $this->withHeaders($this->headers($photographer))
             ->postJson('/api/management/workflow/photo-jobs', [
-                'title' => 'Erlaubt',
+                'name' => 'Erlaubt',
                 'assignee_id' => $sameBrandAssignee->id,
                 'target_gallery_id' => $sameBrandGallery->id,
             ]);
@@ -109,7 +109,7 @@ class BoardRelationshipIsolationTest extends TestCase
 
             $this->withHeaders($this->headers($photographer))
                 ->postJson('/api/management/workflow/photo-jobs', [
-                    'title' => 'Fremder Galeriebaum',
+                    'name' => 'Fremder Galeriebaum',
                     'target_gallery_id' => $gallery->id,
                 ])
                 ->assertStatus(422)
@@ -127,7 +127,7 @@ class BoardRelationshipIsolationTest extends TestCase
 
         $this->withHeaders($this->headers($photographer))
             ->postJson('/api/management/workflow/photo-jobs', [
-                'title' => 'Null zählt nicht',
+                'name' => 'Null zählt nicht',
                 'total_count' => null,
                 'selected_count' => null,
             ])
@@ -136,7 +136,7 @@ class BoardRelationshipIsolationTest extends TestCase
 
         $created = $this->withHeaders($this->headers($photographer))
             ->postJson('/api/management/workflow/photo-jobs', [
-                'title' => 'Null wird zu null',
+                'name' => 'Null wird zu null',
                 'total_count' => 0,
                 'selected_count' => 0,
                 'assignee_id' => $assignee->id,
@@ -197,7 +197,7 @@ class BoardRelationshipIsolationTest extends TestCase
         PhotoJob::create([
             'brand' => Brand::B2B,
             'owner_id' => $owner->id,
-            'title' => 'Direkter Null-Write',
+            'name' => 'Direkter Null-Write',
             'total_count' => null,
         ]);
     }

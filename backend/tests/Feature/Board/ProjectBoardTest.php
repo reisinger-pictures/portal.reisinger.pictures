@@ -93,7 +93,7 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'email' => 'kunde@example.com',
         ]);
 
@@ -114,14 +114,14 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'notes' => 'Erste interne Notiz',
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('project.notes', 'Erste interne Notiz');
         $this->assertDatabaseHas('workflow_items', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'notes' => 'Erste interne Notiz',
         ]);
     }
@@ -224,17 +224,17 @@ class ProjectBoardTest extends TestCase
         $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $admin->id, 'price_cents' => 0]);
 
         $response = $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
-            'client_name' => 'Neuer Kunde',
+            'name' => 'Neuer Kunde',
             'price_cents' => 99900,
         ]);
 
         $response->assertStatus(200);
-        $response->assertJsonPath('project.client_name', 'Neuer Kunde');
+        $response->assertJsonPath('project.name', 'Neuer Kunde');
         $response->assertJsonPath('project.price_cents', 99900);
         $response->assertJsonPath('project.owner.id', $admin->id);
         $this->assertDatabaseHas('workflow_items', [
             'id' => $project->id,
-            'client_name' => 'Neuer Kunde',
+            'name' => 'Neuer Kunde',
             'price_cents' => 99900,
             'owner_id' => $admin->id,
         ]);
@@ -252,7 +252,7 @@ class ProjectBoardTest extends TestCase
         $project = WorkflowItem::factory()->create(['brand' => Brand::B2B, 'owner_id' => $otherUser->id]);
 
         $this->withHeaders($headers)->putJson("/api/management/workflow/projects/{$project->id}", [
-            'client_name' => 'Hijack',
+            'name' => 'Hijack',
         ])->assertStatus(404);
     }
 
@@ -367,8 +367,8 @@ class ProjectBoardTest extends TestCase
         $id = (string) Str::uuid();
 
         $this->getJson('/api/management/workflow/projects')->assertStatus(401);
-        $this->postJson('/api/management/workflow/projects', ['client_name' => 'X'])->assertStatus(401);
-        $this->putJson("/api/management/workflow/projects/{$id}", ['client_name' => 'X'])->assertStatus(401);
+        $this->postJson('/api/management/workflow/projects', ['name' => 'X'])->assertStatus(401);
+        $this->putJson("/api/management/workflow/projects/{$id}", ['name' => 'X'])->assertStatus(401);
         $this->patchJson("/api/management/workflow/projects/{$id}/move", ['status' => 'anfrage', 'position' => 0])->assertStatus(401);
         $this->deleteJson("/api/management/workflow/projects/{$id}")->assertStatus(401);
     }
@@ -379,7 +379,7 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $first = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'A',
+            'name' => 'A',
             'status' => ProjectStatus::ANGEBOT->value,
         ]);
         $first->assertStatus(201);
@@ -387,7 +387,7 @@ class ProjectBoardTest extends TestCase
         $first->assertJsonPath('project.position', 0);
 
         $second = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'B',
+            'name' => 'B',
             'status' => ProjectStatus::ANGEBOT->value,
         ]);
         $second->assertStatus(201);
@@ -395,7 +395,7 @@ class ProjectBoardTest extends TestCase
         $second->assertJsonPath('project.position', 1);
 
         $other = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'C',
+            'name' => 'C',
             'status' => ProjectStatus::ANFRAGE->value,
         ]);
         $other->assertStatus(201);
@@ -409,7 +409,7 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
         ]);
 
         $response->assertStatus(201);
@@ -533,14 +533,14 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'payment_status' => PaymentStatus::PAID->value,
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('project.payment_status', PaymentStatus::PAID->value);
         $this->assertDatabaseHas('workflow_items', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'payment_status' => PaymentStatus::PAID->value,
         ]);
     }
@@ -551,13 +551,13 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('project.payment_status', PaymentStatus::OPEN->value);
         $this->assertDatabaseHas('workflow_items', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'payment_status' => PaymentStatus::OPEN->value,
         ]);
     }
@@ -605,7 +605,7 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'payment_status' => 'bezahlt',
         ])->assertStatus(422);
     }
@@ -627,7 +627,7 @@ class ProjectBoardTest extends TestCase
         $headers = $this->authHeaders($admin);
 
         $this->withHeaders($headers)->postJson('/api/management/workflow/projects', [
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'payment_status' => null,
         ])->assertStatus(422);
     }

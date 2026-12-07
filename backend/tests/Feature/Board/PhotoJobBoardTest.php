@@ -93,7 +93,7 @@ class PhotoJobBoardTest extends TestCase
         $headers = $this->authHeaders($photographer);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Hochzeit Paar',
+            'name' => 'Hochzeit Paar',
         ]);
 
         $response->assertStatus(201);
@@ -113,14 +113,14 @@ class PhotoJobBoardTest extends TestCase
         $headers = $this->authHeaders($photographer);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Hochzeit Paar',
+            'name' => 'Hochzeit Paar',
             'notes' => 'Erste interne Notiz',
         ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('photo_job.notes', 'Erste interne Notiz');
         $this->assertDatabaseHas('workflow_items', [
-            'title' => 'Hochzeit Paar',
+            'name' => 'Hochzeit Paar',
             'notes' => 'Erste interne Notiz',
         ]);
     }
@@ -224,18 +224,18 @@ class PhotoJobBoardTest extends TestCase
         $photoJob = WorkflowItem::factory()->create(['photo_status' => 'importiert', 'brand' => Brand::B2B, 'owner_id' => $photographer->id, 'total_count' => 0]);
 
         $response = $this->withHeaders($headers)->putJson("/api/management/workflow/photo-jobs/{$photoJob->id}", [
-            'title' => 'Neuer Titel',
+            'name' => 'Neuer Titel',
             'total_count' => 1200,
             'lightroom_catalog' => '2026-08',
         ]);
 
         $response->assertStatus(200);
-        $response->assertJsonPath('photo_job.title', 'Neuer Titel');
+        $response->assertJsonPath('photo_job.name', 'Neuer Titel');
         $response->assertJsonPath('photo_job.total_count', 1200);
         $response->assertJsonPath('photo_job.owner.id', $photographer->id);
         $this->assertDatabaseHas('workflow_items', [
             'id' => $photoJob->id,
-            'title' => 'Neuer Titel',
+            'name' => 'Neuer Titel',
             'total_count' => 1200,
             'owner_id' => $photographer->id,
         ]);
@@ -252,7 +252,7 @@ class PhotoJobBoardTest extends TestCase
         $photoJob = WorkflowItem::factory()->create(['photo_status' => 'importiert', 'brand' => Brand::B2B]);
 
         $this->withHeaders($headers)->putJson("/api/management/workflow/photo-jobs/{$photoJob->id}", [
-            'title' => 'Hijack',
+            'name' => 'Hijack',
         ])->assertStatus(403);
     }
 
@@ -382,17 +382,17 @@ class PhotoJobBoardTest extends TestCase
         $headers = $this->authHeaders($photographer);
 
         $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Legacy',
+            'name' => 'Legacy',
             'status' => 'shooting',
         ])->assertStatus(422);
 
         $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Legacy',
+            'name' => 'Legacy',
             'status' => 'export',
         ])->assertStatus(422);
 
         $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Legacy',
+            'name' => 'Legacy',
             'status' => 'veroeffentlicht',
         ])->assertStatus(422);
     }
@@ -421,8 +421,8 @@ class PhotoJobBoardTest extends TestCase
         $id = (string) Str::uuid();
 
         $this->getJson('/api/management/workflow/photo-jobs')->assertStatus(401);
-        $this->postJson('/api/management/workflow/photo-jobs', ['title' => 'X'])->assertStatus(401);
-        $this->putJson("/api/management/workflow/photo-jobs/{$id}", ['title' => 'X'])->assertStatus(401);
+        $this->postJson('/api/management/workflow/photo-jobs', ['name' => 'X'])->assertStatus(401);
+        $this->putJson("/api/management/workflow/photo-jobs/{$id}", ['name' => 'X'])->assertStatus(401);
         $this->patchJson("/api/management/workflow/photo-jobs/{$id}/move", ['status' => 'importiert', 'position' => 0])->assertStatus(401);
         $this->deleteJson("/api/management/workflow/photo-jobs/{$id}")->assertStatus(401);
     }
@@ -433,7 +433,7 @@ class PhotoJobBoardTest extends TestCase
         $headers = $this->authHeaders($photographer);
 
         $first = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Job A',
+            'name' => 'Job A',
             'status' => PhotoJobStatus::CULLING->value,
         ]);
         $first->assertStatus(201);
@@ -441,7 +441,7 @@ class PhotoJobBoardTest extends TestCase
         $first->assertJsonPath('photo_job.position', 0);
 
         $second = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Job B',
+            'name' => 'Job B',
             'status' => PhotoJobStatus::CULLING->value,
         ]);
         $second->assertStatus(201);
@@ -449,7 +449,7 @@ class PhotoJobBoardTest extends TestCase
         $second->assertJsonPath('photo_job.position', 1);
 
         $other = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Job C',
+            'name' => 'Job C',
             'status' => PhotoJobStatus::IMPORTIERT->value,
         ]);
         $other->assertStatus(201);
@@ -463,7 +463,7 @@ class PhotoJobBoardTest extends TestCase
         $headers = $this->authHeaders($photographer);
 
         $response = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Hochzeit Paar',
+            'name' => 'Hochzeit Paar',
         ]);
 
         $response->assertStatus(201);
@@ -662,7 +662,7 @@ class PhotoJobBoardTest extends TestCase
         LightroomCatalog::factory()->create(['user_id' => $photographer->id, 'name' => '2026-08']);
 
         $store = $this->withHeaders($headers)->postJson('/api/management/workflow/photo-jobs', [
-            'title' => 'Hochzeit Paar',
+            'name' => 'Hochzeit Paar',
             'lightroom_catalog' => '2026-08',
         ]);
         $store->assertStatus(201);

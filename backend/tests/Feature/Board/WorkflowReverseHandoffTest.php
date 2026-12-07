@@ -58,7 +58,7 @@ class WorkflowReverseHandoffTest extends TestCase
             'project_status' => ProjectStatus::initial()->value,
             'project_position' => 0,
         ]);
-        $item = $this->photoItem($admin, ['title' => 'Hochzeit Sommer']);
+        $item = $this->photoItem($admin, ['name' => 'Hochzeit Sommer']);
 
         $response = $this->withHeaders($this->headers($admin))
             ->postJson("/api/management/workflow/photo-jobs/{$item->id}/handoff");
@@ -196,6 +196,7 @@ class WorkflowReverseHandoffTest extends TestCase
     {
         $admin = $this->userWithRole('super_admin');
         $item = $this->photoItem($admin, [
+            'name' => 'Vertraulich',
             'client_name' => 'Vertraulich',
             'email' => 'geheim@example.com',
             'price_cents' => 12345,
@@ -209,7 +210,7 @@ class WorkflowReverseHandoffTest extends TestCase
         foreach (['title', 'lightroom_catalog', 'total_count', 'selected_count', 'target_gallery_id'] as $key) {
             $this->assertArrayNotHasKey($key, $photo);
         }
-        $this->assertSame('Vertraulich', $photo['client_name']);
+        $this->assertSame('Vertraulich', $photo['name']);
 
         $jobs = $this->withHeaders($this->headers($admin))
             ->getJson('/api/management/workflow/photo-jobs')->json('photo_jobs');

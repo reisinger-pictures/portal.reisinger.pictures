@@ -46,7 +46,7 @@ const job = {
     created_at: '2026-08-02T10:00:00Z',
     other_track_status: null,
     events: [],
-    title: 'Hochzeit Sommer',
+    name: 'Hochzeit Sommer',
     lightroom_catalog: null,
     lightroom_catalog_is_mine: false,
     total_count: 0,
@@ -96,6 +96,38 @@ describe('PhotographerProductionBoard', () => {
     it('renders a job card when data is present', () => {
         renderWithProviders(<PhotographerProductionBoard />);
         expect(screen.getByText('Hochzeit Sommer')).toBeInTheDocument();
+    });
+
+    it('renders the shared name on the photo card', () => {
+        vi.mocked(useProductionBoard).mockReturnValue({
+            photoJobs: [jobWith({ name: 'Gemeinsamer Auftragsname' })],
+            isLoading: false,
+            error: undefined,
+            create: vi.fn(),
+            update: vi.fn(),
+            move: vi.fn(),
+            remove: vi.fn(),
+            handoffToProject: vi.fn(),
+        } as never);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+        expect(screen.getByText('Gemeinsamer Auftragsname')).toBeInTheDocument();
+    });
+
+    it('does not invent a photo name from the retired title column', () => {
+        vi.mocked(useProductionBoard).mockReturnValue({
+            photoJobs: [jobWith({ name: null, title: 'Legacy Auftrag' })],
+            isLoading: false,
+            error: undefined,
+            create: vi.fn(),
+            update: vi.fn(),
+            move: vi.fn(),
+            remove: vi.fn(),
+            handoffToProject: vi.fn(),
+        } as never);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+        expect(screen.queryByText('Legacy Auftrag')).not.toBeInTheDocument();
     });
 
     it('shows the catalog name when it belongs to the viewer', () => {

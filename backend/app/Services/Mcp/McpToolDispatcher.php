@@ -188,6 +188,14 @@ final class McpToolDispatcher
                 throw new McpInvalidParamsException('Fehlendes Argument: '.$key);
             }
         }
+
+        // Alias groups let a renamed field stay callable by its old name
+        // (e.g. `client_name` for `name`) without requiring both.
+        foreach ($definition['required_any'] ?? [] as $group) {
+            if (array_intersect_key($arguments, array_flip($group)) === []) {
+                throw new McpInvalidParamsException('Fehlendes Argument: '.implode(' oder ', $group));
+            }
+        }
     }
 
     /**

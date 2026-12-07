@@ -15,7 +15,7 @@ import WorkflowEventHistory from '../../components/WorkflowEventHistory';
 export interface BoardStatusOption { value: string; label: string; }
 
 const createProjectSchema = () => z.object({
-    client_name: z.string().min(1, t`Kundenname ist erforderlich`),
+    name: z.string().min(1, t`Kundenname ist erforderlich`),
     email: z.string().email(t`Bitte eine gültige E-Mail angeben`).optional().or(z.literal('')),
     phone: z.string().optional(),
     package: z.string().optional(),
@@ -44,7 +44,7 @@ interface Props {
     statusOptions: BoardStatusOption[];
     editing?: Project | null;
     onSave: (payload: ProjectInput & { status?: string }) => Promise<void>;
-    initial?: { client_name?: string; email?: string };
+    initial?: { name?: string; email?: string };
 }
 
 // This one renames more than the others: the prop was literally called `editing`
@@ -58,7 +58,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
     const { register, control, handleSubmit, reset, setValue, formState: { errors, isSubmitting, isDirty } } = useForm<ProjectFormValues>({
         resolver: zodResolver(projectSchema),
         defaultValues: {
-            client_name: '',
+            name: '',
             email: '',
             phone: '',
             package: '',
@@ -75,7 +75,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
     useEffect(() => {
         if (isOpen) {
             reset({
-                client_name: project?.client_name ?? initial?.client_name ?? '',
+                name: project?.name ?? initial?.name ?? '',
                 email: project?.email ?? initial?.email ?? '',
                 phone: project?.phone ?? '',
                 package: project?.package ?? '',
@@ -93,7 +93,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
     const onSubmit = async (data: ProjectFormValues) => {
         const priceEa = data.price_eur === undefined || data.price_eur === '' ? undefined : Number(data.price_eur);
         const input: ProjectInput = {
-            client_name: data.client_name,
+            name: data.name,
             email: data.email || '',
             phone: data.phone || null,
             package: data.package || null,
@@ -132,11 +132,11 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
                             {project ? (
                                 <>
                                     <label className="label"><span className="label-text font-bold"><Trans>Kundenname</Trans></span></label>
-                                    <input required type="text" {...register('client_name')} className={`input input-bordered w-full ${errors.client_name ? 'input-error' : ''}`} />
+                                    <input required type="text" {...register('name')} className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`} />
                                 </>
                             ) : (
                                 <Controller
-                                    name="client_name"
+                                    name="name"
                                     control={control}
                                     render={({ field }) => (
                                         <AutocompleteInput<Customer>
@@ -154,7 +154,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
                                     )}
                                 />
                             )}
-                            {errors.client_name && <span className="text-error text-xs mt-1">{errors.client_name.message}</span>}
+                            {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
                         </div>
                         <div className="form-control">
                             <label className="label"><span className="label-text font-bold"><Trans>E-Mail</Trans></span></label>

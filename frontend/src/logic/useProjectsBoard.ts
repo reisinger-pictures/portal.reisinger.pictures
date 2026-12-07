@@ -13,7 +13,7 @@ export interface Project {
     created_at: string;
     other_track_status: string | null;
     events: WorkflowEvent[];
-    client_name: string;
+    name: string | null;
     email: string;
     phone: string | null;
     package: string | null;
@@ -23,7 +23,7 @@ export interface Project {
 }
 
 export interface ProjectInput {
-    client_name: string;
+    name: string;
     email?: string;
     phone?: string | null;
     package?: string | null;

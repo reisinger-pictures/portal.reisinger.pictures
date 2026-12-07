@@ -65,14 +65,14 @@ class ProjectHandoffTest extends TestCase
         $item = WorkflowItem::factory()->create([
             'brand' => Brand::B2B,
             'owner_id' => $superAdmin->id,
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'project_status' => ProjectStatus::BEAUFTRAGT->value,
         ]);
 
         $response = $this->withHeaders($headers)->postJson("/api/management/workflow/projects/{$item->id}/handoff");
 
         $response->assertStatus(201);
-        $response->assertJsonPath('photo_job.title', $item->title);
+        $response->assertJsonPath('photo_job.name', $item->name);
         $response->assertJsonPath('photo_job.status', PhotoJobStatus::initial()->value);
         $response->assertJsonPath('photo_job.owner.id', $superAdmin->id);
         $response->assertJsonPath('photo_job.id', $item->id);
@@ -82,7 +82,7 @@ class ProjectHandoffTest extends TestCase
         $this->assertDatabaseHas('workflow_items', [
             'id' => $item->id,
             'brand' => Brand::B2B->value,
-            'client_name' => 'Testkunde',
+            'name' => 'Testkunde',
             'photo_status' => PhotoJobStatus::initial()->value,
         ]);
         $this->assertDatabaseHas('workflow_events', [

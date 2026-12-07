@@ -71,9 +71,12 @@ erfolgreicher Übernahme. Migrationsnummern und die Frontier stehen nur in
   des anderen Tracks bleibt unverändert. Die Board-Antworten behalten bewusst
   den Schlüssel `position` mit dem Wert der jeweiligen Track-Spalte, damit das
   Frontend unverändert bleibt.
-- Projekt-Domäne: `client_name`, `email`, `phone`, `package`, `price_cents`
+- Gemeinsam: `name` (nullable, `string(255)`) als einzige Namensquelle beider
+  Views; `client_name` und `title` bleiben nur als historische Spalten und
+  akzeptierte Schreib-Aliase liegen (siehe §6 „Namensfeld“).
+- Projekt-Domäne: `email`, `phone`, `package`, `price_cents`
   (ganze Cent, integer), `payment_status`.
-- Foto-Domäne: `title`, `lightroom_catalog` (weiterhin String, kein FK),
+- Foto-Domäne: `lightroom_catalog` (weiterhin String, kein FK),
   `total_count`, `selected_count`, `target_gallery_id` (nullable).
 - `notes` ist gemeinsam und wird in beiden Views angezeigt.
 
@@ -159,16 +162,35 @@ Die Handoff-Namen sind `api.management.workflow.projects.handoff` bzw.
 `api.management.workflow.photo-jobs.handoff`, die Aliase
 `api.management.projects.handoff` bzw. `api.management.photo-jobs.handoff`.
 
+#### Namensfeld
+
+Beide Boards lesen und schreiben **denselben Wert** `name` des
+`workflow_items`-Datensatzes. `client_name` (Projekte) und `title`
+(Bildbearbeitung) sind retired Spalten: Sie bleiben in Bestandszeilen liegen
+und werden von allen Lesepfaden ignoriert. Die Schreibpfade akzeptieren sie
+weiterhin als Aliase, bilden sie aber ausschließlich auf `name` ab; kein
+Schreibpfad ändert die Altspalten. Ist `name` und ein Alias im selben Request
+enthalten, gewinnt `name`. Beide Anlege-Pfade verlangen einen nichtleeren
+Namen (`required|string|max:255`), beide Update-Pfade erlauben das Auslassen
+(`sometimes|string|max:255`). Karten, Detail-Dialoge und Formulare nutzen
+ausschließlich `name`; die Beschriftung bleibt je Board „Kundenname“ bzw.
+„Titel“. Ein Datensatz ohne gesetzten Namen zeigt erfundenen Ersatznamen
+weder auf einer Karte noch in einem Löschdialog. Handoffs und Statuswechsel
+sind namensneutral: sie ändern den Namen weder noch leiten sie ihn aus einer
+Altspalte ab. Bestandsnamen wurden einmalig aus `client_name` (bevorzugt)
+oder `title` in `name` übernommen; Zeilen ohne nichtleeren Alt-Namen bleiben
+ohne Namen.
+
 ### Feldmaskierung (Sicherheitsgrenze)
 
 Die Antworten sind explizite Allow-Listen, niemals ein vollständiges Model.
 
 - Projekte-Response: `id`, `status`, `position`, `owner`, `assignee`,
-  `created_at`, `other_track_status`, `notes`, `client_name`, `email`,
+  `created_at`, `other_track_status`, `notes`, `name`, `email`,
   `phone`, `package`, `price_cents`, `payment_status`, `events` (nur
   `track=project`). Keine Foto-Domänenfelder.
 - Foto-Response: `id`, `status`, `position`, `owner`, `assignee`,
-  `created_at`, `other_track_status`, `notes`, `title`,
+  `created_at`, `other_track_status`, `notes`, `name`,
   `lightroom_catalog`, `lightroom_catalog_is_mine`, `total_count`,
   `selected_count`, `target_gallery_id`, `events` (nur `track=photo`).
   **Nie** `client_name`, `email`, `phone`, `package`, `price_cents` oder
@@ -245,7 +267,8 @@ kein Endstatus und löst keinen Cleanup mehr aus; Finalzustände sind
 
 Track-scoped DTOs sind die Sicherheitsgrenze: der Foto-Endpoint liefert nie
 `client_name`, `email`, `phone`, `package`, `price_cents` oder
-`payment_status`, der Projekte-Endpoint keine Foto-Domänenfelder. Die
+`payment_status`, der Projekte-Endpoint keine Foto-Domänenfelder. Der
+gemeinsame Name erscheint in beiden DTOs ausschließlich als `name`. Die
 Frontend-Berechtigung `canAccessProjectsBoard` wird auf
 `isAdmin || isSuperAdmin` korrigiert und entspricht damit dem Backend-Gate
 (Projekte Admin + Super-Admin, Fotos Fotograf + Super-Admin). Die alten

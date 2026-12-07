@@ -61,7 +61,7 @@ class WorkflowPayloadService
             'created_at' => $item->created_at?->toJSON(),
             'other_track_status' => $item->photo_status,
             'notes' => $item->notes,
-            'client_name' => $item->client_name,
+            'name' => $item->name,
             'email' => $item->email,
             'phone' => $item->phone,
             'package' => $item->package,
@@ -88,7 +88,7 @@ class WorkflowPayloadService
             'created_at' => $item->created_at?->toJSON(),
             'other_track_status' => $item->project_status,
             'notes' => $item->notes,
-            'title' => $item->title,
+            'name' => $item->name,
             'lightroom_catalog' => $catalog,
             'lightroom_catalog_is_mine' => $catalog !== null
                 && $catalog !== ''

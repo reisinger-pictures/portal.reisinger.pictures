@@ -164,6 +164,15 @@ final class McpEveryToolCoverageTest extends TestCase
                 default => 'test',
             };
         }
+        foreach ($definition['required_any'] ?? [] as $group) {
+            $key = (string) $group[0];
+            $arguments[$key] ??= match ($definition['schema'][$key]) {
+                'int' => 1,
+                'bool' => true,
+                'json' => '[]',
+                default => 'test',
+            };
+        }
 
         $gallery = fn (): Gallery => $this->fixture(
             'gallery',
@@ -288,13 +297,13 @@ final class McpEveryToolCoverageTest extends TestCase
                 // The schema-derived `id` is the literal 'test'; it must not win.
                 return ['id' => $item('project')->id] + $arguments;
             case 'workflow.project.create':
-                return ['client_name' => 'MCP Projekt'];
+                return ['name' => 'MCP Projekt'];
             case 'workflow.photo_job.update':
             case 'workflow.photo_job.move':
             case 'workflow.photo_job.handoff':
                 return ['id' => $item('photo')->id] + $arguments;
             case 'workflow.photo_job.create':
-                return ['title' => 'MCP Auftrag'];
+                return ['name' => 'MCP Auftrag'];
             case 'workflow.project.delete':
                 return ['id' => $item('project')->id];
             case 'workflow.photo_job.delete':

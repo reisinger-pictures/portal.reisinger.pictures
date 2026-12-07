@@ -44,7 +44,7 @@ export interface BoardStatusOption { value: string; label: string; }
 const createPhotoJobSchema = () => {
     const countMessage = t`Bitte eine gültige Anzahl eingeben`;
     return z.object({
-        title: z.string().min(1, t`Titel ist erforderlich`),
+        name: z.string().min(1, t`Titel ist erforderlich`),
         lightroom_catalog: z.string().optional(),
         total_count: z.string().optional().refine(
             (val) => val === undefined || val === '' || (Number.isInteger(Number(val)) && Number(val) >= 0),
@@ -82,7 +82,7 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
     const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<PhotoJobFormValues>({
         resolver: zodResolver(photoJobSchema),
         defaultValues: {
-            title: '',
+            name: '',
             lightroom_catalog: '',
             total_count: '',
             selected_count: '',
@@ -104,7 +104,7 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
     useEffect(() => {
         if (isOpen) {
             reset({
-                title: photoJob?.title ?? '',
+                name: photoJob?.name ?? '',
                 lightroom_catalog: photoJob?.lightroom_catalog ?? '',
                 total_count: photoJob?.total_count != null ? String(photoJob.total_count) : '',
                 selected_count: photoJob?.selected_count != null ? String(photoJob.selected_count) : '',
@@ -122,7 +122,7 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
         const total = data.total_count === undefined || data.total_count === '' ? 0 : Number(data.total_count);
         const selected = data.selected_count === undefined || data.selected_count === '' ? 0 : Number(data.selected_count);
         const input: PhotoJobInput = {
-            title: data.title,
+            name: data.name,
             lightroom_catalog: data.lightroom_catalog || null,
             total_count: total,
             selected_count: selected,
@@ -156,8 +156,8 @@ export default function PhotoJobModal({ isOpen, onClose, editing: photoJob, onSa
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="form-control md:col-span-2">
                     <label className="label"><span className="label-text font-bold"><Trans>Titel</Trans></span></label>
-                    <input required type="text" {...register('title')} className={`input input-bordered w-full ${errors.title ? 'input-error' : ''}`} />
-                    {errors.title && <span className="text-error text-xs mt-1">{errors.title.message}</span>}
+                    <input required type="text" {...register('name')} className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`} />
+                    {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
                 </div>
                 <div className="form-control">
                     <label className="label"><span className="label-text font-bold"><Trans>Lightroom-Katalog</Trans></span></label>

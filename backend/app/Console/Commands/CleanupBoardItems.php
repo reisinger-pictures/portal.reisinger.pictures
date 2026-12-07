@@ -62,7 +62,7 @@ class CleanupBoardItems extends Command
                         $track = $item->project_status !== null ? 'project' : 'photo';
                         $status = (string) $item->{WorkflowPositionService::columnForTrack($track)};
                         $deleted[] = [
-                            'label' => $item->client_name ?? $item->title ?? (string) $item->getKey(),
+                            'label' => $item->name ?? (string) $item->getKey(),
                             'status' => $status,
                             'track' => $track,
                             'id' => (string) $item->getKey(),

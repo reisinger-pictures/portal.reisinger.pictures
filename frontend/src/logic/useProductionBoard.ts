@@ -13,7 +13,7 @@ export interface PhotoJob {
     created_at: string;
     other_track_status: string | null;
     events: WorkflowEvent[];
-    title: string;
+    name: string | null;
     lightroom_catalog: string | null;
     lightroom_catalog_is_mine: boolean;
     total_count: number;
@@ -23,7 +23,7 @@ export interface PhotoJob {
 }
 
 export interface PhotoJobInput {
-    title: string;
+    name: string;
     lightroom_catalog?: string | null;
     total_count?: number;
     selected_count?: number;

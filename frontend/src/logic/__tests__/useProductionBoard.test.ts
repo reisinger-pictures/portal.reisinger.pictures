@@ -20,7 +20,7 @@ const events = [
 ];
 const mockJobs = {
     photo_jobs: [
-        { id: 'j1', status: 'importiert', position: 0, owner, assignee: null, created_at: '2026-08-02T10:00:00Z', other_track_status: 'beauftragt', events, title: 'Hochzeit Müller', lightroom_catalog: '2026-08', lightroom_catalog_is_mine: true, total_count: 1200, selected_count: 400, target_gallery_id: null },
+        { id: 'j1', status: 'importiert', position: 0, owner, assignee: null, created_at: '2026-08-02T10:00:00Z', other_track_status: 'beauftragt', events, name: 'Hochzeit Müller', lightroom_catalog: '2026-08', lightroom_catalog_is_mine: true, total_count: 1200, selected_count: 400, target_gallery_id: null },
     ],
 };
 
@@ -40,7 +40,7 @@ describe('useProductionBoard', () => {
         const { result } = renderHook(() => useProductionBoard());
         expect(useSWR).toHaveBeenCalledWith('/api/management/workflow/photo-jobs', fetcher);
         expect(result.current.photoJobs).toHaveLength(1);
-        expect(result.current.photoJobs?.[0].title).toBe('Hochzeit Müller');
+        expect(result.current.photoJobs?.[0].name).toBe('Hochzeit Müller');
         expect(result.current.photoJobs?.[0].lightroom_catalog_is_mine).toBe(true);
         expect(result.current.photoJobs?.[0].other_track_status).toBe('beauftragt');
         expect(result.current.photoJobs?.[0].events).toEqual(events);
@@ -70,8 +70,8 @@ describe('useProductionBoard', () => {
         vi.mocked(apiMutate).mockResolvedValue({ photo_job: { id: 'new-1' } } as never);
 
         const { result } = renderHook(() => useProductionBoard());
-        await result.current.create({ title: 'Neuer Job' });
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs', 'POST', { title: 'Neuer Job' });
+        await result.current.create({ name: 'Neuer Job' });
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs', 'POST', { name: 'Neuer Job' });
         expect(mutate).toHaveBeenCalled();
     });
 
@@ -100,8 +100,8 @@ describe('useProductionBoard', () => {
         } as never);
 
         const { result } = renderHook(() => useProductionBoard());
-        await result.current.update('j1', { title: 'X' });
-        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1', 'PUT', { title: 'X' });
+        await result.current.update('j1', { name: 'X' });
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1', 'PUT', { name: 'X' });
 
         await result.current.remove('j1');
         expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1', 'DELETE');

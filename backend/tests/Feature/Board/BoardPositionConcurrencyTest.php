@@ -45,7 +45,7 @@ class BoardPositionConcurrencyTest extends TestCase
         // append path must normalize the column before inserting.
         $created = $this->withHeaders($this->headers($admin))
             ->postJson('/api/management/workflow/projects', [
-                'client_name' => 'Neuer Eintrag',
+                'name' => 'Neuer Eintrag',
                 'status' => 'anfrage',
             ]);
         $created->assertStatus(201);
@@ -98,7 +98,7 @@ class BoardPositionConcurrencyTest extends TestCase
 
         $created = $this->withHeaders($this->headers($photographer))
             ->postJson('/api/management/workflow/photo-jobs', [
-                'title' => 'Neuer Auftrag',
+                'name' => 'Neuer Auftrag',
                 'status' => 'importiert',
             ]);
         $created->assertStatus(201);
@@ -230,7 +230,7 @@ class BoardPositionConcurrencyTest extends TestCase
         ]);
         $project = $this->withHeaders($this->headers($superAdmin))
             ->postJson('/api/management/workflow/projects', [
-                'client_name' => 'Super-Admin-Projekt',
+                'name' => 'Super-Admin-Projekt',
                 'status' => 'anfrage',
             ]);
         $project->assertStatus(201);
@@ -245,7 +245,7 @@ class BoardPositionConcurrencyTest extends TestCase
         ]);
         $photoJob = $this->withHeaders($this->headers($superAdmin))
             ->postJson('/api/management/workflow/photo-jobs', [
-                'title' => 'Super-Admin-Auftrag',
+                'name' => 'Super-Admin-Auftrag',
                 'status' => 'importiert',
             ]);
         $photoJob->assertStatus(201);

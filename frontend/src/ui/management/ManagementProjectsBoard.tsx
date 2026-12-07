@@ -49,11 +49,11 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<Project | null>(null);
     const [defaultStatus, setDefaultStatus] = useState(columns[0].status);
-    const [prefill, setPrefill] = useState<{ client_name?: string; email?: string } | undefined>(undefined);
+    const [prefill, setPrefill] = useState<{ name?: string; email?: string } | undefined>(undefined);
 
     const handlePdfExtracted = (data: ExtractedData) => {
         setPrefill({
-            client_name: data.customer_name || undefined,
+            name: data.customer_name || undefined,
             email: data.customer_email || undefined,
         });
         setEditing(null);
@@ -99,7 +99,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
     };
 
     const handleDelete = async (item: Project) => {
-        const name = item.client_name;
+        const name = item.name ?? '';
         if (!(await confirm({
             title: t`Projekt löschen?`,
             message: t`Möchtest du das Projekt "${name}" wirklich löschen?`,
@@ -138,7 +138,7 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
     const renderCard = (item: Project) => (
         <div className={`card card-body p-3 bg-base-100 shadow-sm border border-base-300 rounded-lg hover:border-primary ${item.status === 'storniert' ? 'opacity-70' : ''}`}>
             <div className="flex items-start justify-between gap-2">
-                <div className="font-semibold leading-tight">{item.client_name}</div>
+                <div className="font-semibold leading-tight">{item.name}</div>
                 <button type="button" className="btn btn-circle btn-xs btn-ghost" onClick={() => handleDelete(item)}>
                     <span className="iconify mdi--trash-can-outline text-error"></span>
                 </button>

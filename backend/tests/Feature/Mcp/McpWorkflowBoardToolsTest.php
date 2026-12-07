@@ -91,13 +91,13 @@ final class McpWorkflowBoardToolsTest extends TestCase
     {
         return [
             'project list' => ['workflow.project.list', UserRole::ADMIN->value, UserRole::PHOTOGRAPHER->value, [], 'project'],
-            'project create' => ['workflow.project.create', UserRole::ADMIN->value, UserRole::PHOTOGRAPHER->value, ['client_name' => 'MCP Projekt'], 'project'],
-            'project update' => ['workflow.project.update', UserRole::ADMIN->value, UserRole::PHOTOGRAPHER->value, ['id' => self::UNKNOWN_ID, 'client_name' => 'Geändert'], 'project'],
+            'project create' => ['workflow.project.create', UserRole::ADMIN->value, UserRole::PHOTOGRAPHER->value, ['name' => 'MCP Projekt'], 'project'],
+            'project update' => ['workflow.project.update', UserRole::ADMIN->value, UserRole::PHOTOGRAPHER->value, ['id' => self::UNKNOWN_ID, 'name' => 'Geändert'], 'project'],
             'project move' => ['workflow.project.move', UserRole::ADMIN->value, UserRole::PHOTOGRAPHER->value, ['id' => self::UNKNOWN_ID, 'status' => 'angebot', 'position' => 0], 'project'],
             'project handoff' => ['workflow.project.handoff', UserRole::SUPER_ADMIN->value, UserRole::ADMIN->value, ['id' => self::UNKNOWN_ID], 'project'],
             'photo job list' => ['workflow.photo_job.list', UserRole::PHOTOGRAPHER->value, UserRole::ACCOUNTING->value, [], 'photo'],
-            'photo job create' => ['workflow.photo_job.create', UserRole::PHOTOGRAPHER->value, UserRole::ACCOUNTING->value, ['title' => 'MCP Auftrag'], 'photo'],
-            'photo job update' => ['workflow.photo_job.update', UserRole::PHOTOGRAPHER->value, UserRole::ACCOUNTING->value, ['id' => self::UNKNOWN_ID, 'title' => 'Geändert'], 'photo'],
+            'photo job create' => ['workflow.photo_job.create', UserRole::PHOTOGRAPHER->value, UserRole::ACCOUNTING->value, ['name' => 'MCP Auftrag'], 'photo'],
+            'photo job update' => ['workflow.photo_job.update', UserRole::PHOTOGRAPHER->value, UserRole::ACCOUNTING->value, ['id' => self::UNKNOWN_ID, 'name' => 'Geändert'], 'photo'],
             'photo job move' => ['workflow.photo_job.move', UserRole::PHOTOGRAPHER->value, UserRole::ACCOUNTING->value, ['id' => self::UNKNOWN_ID, 'status' => 'culling', 'position' => 0], 'photo'],
             'photo job handoff' => ['workflow.photo_job.handoff', UserRole::SUPER_ADMIN->value, UserRole::ADMIN->value, ['id' => self::UNKNOWN_ID], 'photo'],
         ];
@@ -167,13 +167,13 @@ final class McpWorkflowBoardToolsTest extends TestCase
         $admin = $this->userWithRole(UserRole::ADMIN);
         [, $secret] = $this->issue($admin, ['workflow.project.create', 'workflow.project.move']);
 
-        $created = $this->rpcTool($secret, 'workflow.project.create', ['client_name' => 'MCP Projekt'])
+        $created = $this->rpcTool($secret, 'workflow.project.create', ['name' => 'MCP Projekt'])
             ->assertJsonMissingPath('error')
             ->assertJsonPath('result.structuredContent.status', 'ok');
         $id = $created->json('result.structuredContent.result.project.id');
         $this->assertNotNull($id);
         $this->assertDatabaseHas('workflow_items', [
-            'id' => $id, 'client_name' => 'MCP Projekt', 'brand' => 'rp', 'owner_id' => $admin->id,
+            'id' => $id, 'name' => 'MCP Projekt', 'brand' => 'rp', 'owner_id' => $admin->id,
         ]);
 
         $this->rpcTool($secret, 'workflow.project.move', [
@@ -187,19 +187,48 @@ final class McpWorkflowBoardToolsTest extends TestCase
         $photographer = $this->userWithRole(UserRole::PHOTOGRAPHER);
         [, $secret] = $this->issue($photographer, ['workflow.photo_job.create', 'workflow.photo_job.move']);
 
-        $created = $this->rpcTool($secret, 'workflow.photo_job.create', ['title' => 'MCP Auftrag'])
+        $created = $this->rpcTool($secret, 'workflow.photo_job.create', ['name' => 'MCP Auftrag'])
             ->assertJsonMissingPath('error')
             ->assertJsonPath('result.structuredContent.status', 'ok');
         $id = $created->json('result.structuredContent.result.photo_job.id');
         $this->assertNotNull($id);
         $this->assertDatabaseHas('workflow_items', [
-            'id' => $id, 'title' => 'MCP Auftrag', 'brand' => 'rp', 'owner_id' => $photographer->id,
+            'id' => $id, 'name' => 'MCP Auftrag', 'brand' => 'rp', 'owner_id' => $photographer->id,
         ]);
 
         $this->rpcTool($secret, 'workflow.photo_job.move', [
             'id' => $id, 'status' => PhotoJobStatus::CULLING->value, 'position' => 0,
         ], 2)->assertJsonMissingPath('error')->assertJsonPath('result.structuredContent.status', 'ok');
         $this->assertDatabaseHas('workflow_items', ['id' => $id, 'photo_status' => PhotoJobStatus::CULLING->value]);
+    }
+
+    public function test_workflow_create_tools_accept_legacy_name_aliases_and_require_one_of_them(): void
+    {
+        // `workflow.photo_job.*` is photographer/super-admin only; a plain
+        // admin cannot hold that scope. A super admin covers both capabilities.
+        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($superAdmin, ['workflow.project.create', 'workflow.photo_job.create']);
+
+        $project = $this->rpcTool($secret, 'workflow.project.create', ['client_name' => 'Alias Projekt'])
+            ->assertJsonMissingPath('error');
+        $this->assertDatabaseHas('workflow_items', [
+            'id' => $project->json('result.structuredContent.result.project.id'),
+            'name' => 'Alias Projekt', 'client_name' => null,
+        ]);
+
+        $photo = $this->rpcTool($secret, 'workflow.photo_job.create', ['title' => 'Alias Auftrag'], 2)
+            ->assertJsonMissingPath('error');
+        $this->assertDatabaseHas('workflow_items', [
+            'id' => $photo->json('result.structuredContent.result.photo_job.id'),
+            'name' => 'Alias Auftrag', 'title' => null,
+        ]);
+
+        $this->rpcTool($secret, 'workflow.project.create', [], 3)
+            ->assertJsonPath('error.code', -32602)
+            ->assertJsonPath('error.data.message', 'Fehlendes Argument: name oder client_name');
+        $this->rpcTool($secret, 'workflow.photo_job.create', [], 4)
+            ->assertJsonPath('error.code', -32602)
+            ->assertJsonPath('error.data.message', 'Fehlendes Argument: name oder title');
     }
 
     public function test_tools_list_exposes_workflow_tools_and_soft_deletes_but_no_settings_tool(): void

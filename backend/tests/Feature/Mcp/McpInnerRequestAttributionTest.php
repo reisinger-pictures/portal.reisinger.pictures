@@ -97,11 +97,11 @@ final class McpInnerRequestAttributionTest extends TestCase
         [$adminToken, $adminSecret] = $this->issue($admin, ['workflow.project.create']);
         [$photoToken, $photoSecret] = $this->issue($photographer, ['workflow.photo_job.create']);
 
-        $projectId = $this->rpcTool($adminSecret, 'workflow.project.create', ['client_name' => 'Erster'], 1)
+        $projectId = $this->rpcTool($adminSecret, 'workflow.project.create', ['name' => 'Erster'], 1)
             ->assertJsonMissingPath('error')
             ->assertJsonPath('result.structuredContent.status', 'ok')
             ->json('result.structuredContent.result.project.id');
-        $jobId = $this->rpcTool($photoSecret, 'workflow.photo_job.create', ['title' => 'Zweiter'], 2)
+        $jobId = $this->rpcTool($photoSecret, 'workflow.photo_job.create', ['name' => 'Zweiter'], 2)
             ->assertJsonMissingPath('error')
             ->assertJsonPath('result.structuredContent.status', 'ok')
             ->json('result.structuredContent.result.photo_job.id');

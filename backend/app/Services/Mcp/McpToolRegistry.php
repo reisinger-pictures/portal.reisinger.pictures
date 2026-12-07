@@ -604,7 +604,8 @@ final class McpToolRegistry
                 'description' => 'Legt ein Projekt im Workflow-Board an.',
                 'annotations' => self::WRITE,
                 'schema' => self::PROJECT_FIELDS,
-                'required' => ['client_name'],
+                'required' => [],
+                'required_any' => [['name', 'client_name']],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/projects', 'route' => [], 'query' => [], 'body' => self::PROJECT_BODY],
             ],
         ],
@@ -648,7 +649,8 @@ final class McpToolRegistry
                 'description' => 'Legt einen Fotoauftrag im Workflow-Board an.',
                 'annotations' => self::WRITE,
                 'schema' => self::PHOTO_JOB_FIELDS,
-                'required' => ['title'],
+                'required' => [],
+                'required_any' => [['name', 'title']],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/workflow/photo-jobs', 'route' => [], 'query' => [], 'body' => self::PHOTO_JOB_BODY],
             ],
         ],
@@ -823,27 +825,28 @@ final class McpToolRegistry
 
     /** @var array<string, string> */
     private const PROJECT_FIELDS = [
-        'client_name' => 'string', 'email' => 'string', 'phone' => 'string', 'package' => 'string',
-        'price_cents' => 'int', 'assignee_id' => 'string', 'notes' => 'string',
+        'name' => 'string', 'client_name' => 'string', 'email' => 'string',
+        'phone' => 'string', 'package' => 'string', 'price_cents' => 'int',
+        'assignee_id' => 'string', 'notes' => 'string',
         'status' => 'string', 'payment_status' => 'string',
     ];
 
     /** @var list<string> */
     private const PROJECT_BODY = [
-        'client_name', 'email', 'phone', 'package', 'price_cents', 'assignee_id',
-        'notes', 'status', 'payment_status',
+        'name', 'client_name', 'email', 'phone', 'package', 'price_cents',
+        'assignee_id', 'notes', 'status', 'payment_status',
     ];
 
     /** @var array<string, string> */
     private const PHOTO_JOB_FIELDS = [
-        'title' => 'string', 'lightroom_catalog' => 'string', 'total_count' => 'int',
-        'selected_count' => 'int', 'target_gallery_id' => 'string', 'assignee_id' => 'string',
-        'notes' => 'string', 'status' => 'string',
+        'name' => 'string', 'title' => 'string', 'lightroom_catalog' => 'string',
+        'total_count' => 'int', 'selected_count' => 'int', 'target_gallery_id' => 'string',
+        'assignee_id' => 'string', 'notes' => 'string', 'status' => 'string',
     ];
 
     /** @var list<string> */
     private const PHOTO_JOB_BODY = [
-        'title', 'lightroom_catalog', 'total_count', 'selected_count',
+        'name', 'title', 'lightroom_catalog', 'total_count', 'selected_count',
         'target_gallery_id', 'assignee_id', 'notes', 'status',
     ];
 

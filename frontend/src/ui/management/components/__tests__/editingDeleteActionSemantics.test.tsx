@@ -75,7 +75,7 @@ const project: Project = {
     owner: { id: 'u1', name: 'Max Mustermann' },
     assignee: null,
     created_at: '2026-01-02T10:00:00Z',
-    client_name: 'Max Mustermann',
+    name: 'Max Mustermann',
     email: 'max@example.de',
     phone: null,
     package: 'hochzeit',
