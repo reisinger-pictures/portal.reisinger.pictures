@@ -136,7 +136,7 @@ test.describe('MCP domain prefill', () => {
             rights_text: rightsText,
         });
 
-        await new AuthHelper(page).login(admin.email, admin.password, { brand: 'rp' });
+        await new AuthHelper(page).login(admin.email, admin.password);
         await page.goto(`/admin-orders?draft=${draftId}`);
 
         const main = page.getByRole('main');
@@ -166,7 +166,7 @@ test.describe('MCP domain prefill', () => {
             body,
         });
 
-        await new AuthHelper(page).login(admin.email, admin.password, { brand: 'rp' });
+        await new AuthHelper(page).login(admin.email, admin.password);
         await page.goto(`/orgs/${org.id}?collectiveInvoiceDraft=${draftId}`);
 
         const main = page.getByRole('main');
