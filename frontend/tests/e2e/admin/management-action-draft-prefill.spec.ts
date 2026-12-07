@@ -54,10 +54,12 @@ test.describe('MCP domain prefill', () => {
     test('?draft= opens the order view with the quote prefilled', { tag: ['@feature:mcp'] }, async ({ page, request }) => {
         test.setTimeout(120000);
         const suffix = Math.random().toString(36).substring(2, 9);
-        const admin = await helper.createIsolatedUser('super_admin', { brand: 'rp' });
+        // A super admin is always cross-brand; assigning a brand is rejected
+        // with 422. The default host brand already scopes the draft API.
+        const admin = await helper.createIsolatedUser('super_admin');
         const photographer = await helper.createIsolatedUser('photographer', { brand: 'rp' });
         const buyer = await helper.createIsolatedUser('power_user', { brand: 'rp' });
-        const adminCookie = await helper.loginAs(admin.email, admin.password, { brand: 'rp' });
+        const adminCookie = await helper.loginAs(admin.email, admin.password);
         const photographerCookie = await helper.loginAs(photographer.email, photographer.password, { brand: 'rp' });
         const buyerCookie = await helper.loginAs(buyer.email, buyer.password, { brand: 'rp' });
 
@@ -132,8 +134,10 @@ test.describe('MCP domain prefill', () => {
     test('?collectiveInvoiceDraft= opens the org view with the draft text', { tag: ['@feature:mcp'] }, async ({ page, request }) => {
         test.setTimeout(120000);
         const suffix = Math.random().toString(36).substring(2, 9);
-        const admin = await helper.createIsolatedUser('super_admin', { brand: 'rp' });
-        const adminCookie = await helper.loginAs(admin.email, admin.password, { brand: 'rp' });
+        // A super admin is always cross-brand; assigning a brand is rejected
+        // with 422. The default host brand already scopes the draft API.
+        const admin = await helper.createIsolatedUser('super_admin');
+        const adminCookie = await helper.loginAs(admin.email, admin.password);
         const org = await createOrgFixture(request, helper, `Invoice Prefill ${suffix}`);
 
         const subject = `Sammelrechnung ${suffix}`;
