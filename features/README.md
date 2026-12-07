@@ -106,6 +106,7 @@ This directory serves as the single source of truth for all technical concepts, 
 * [06-i18n-internationalization.md](tech/06-i18n-internationalization.md) - Internationalization policy and Lingui integration.
 * [07-architectural-decisions.md](tech/07-architectural-decisions.md) - Historical and current architecture decisions.
 * [08-dialog-height-contract.md](tech/08-dialog-height-contract.md) - **Dialog-Höhenvertrag:** `ModalShell`/`ModalDialogShell`, opt-in `scrollableBody` gegen `.modal-box` als Scrollregion, plus offene Migrationswellen.
+* [09-soft-delete-und-papierkorb.md](tech/09-soft-delete-und-papierkorb.md) - **Papierkorb-Vertrag:** abgedeckte Entitäten, bewusst ausgenommene Domänen, 30-Tage-Purge und die Restore-Grenzen.
 
 ### 🧪 E2E Test Strategy
 * [e2e-test-strategy.md](e2e-test-strategy.md) - Playwright topology, functional-tag policy, isolation rules, and CI shard selection.
