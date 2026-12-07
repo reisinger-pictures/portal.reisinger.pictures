@@ -52,6 +52,8 @@ use App\Http\Controllers\InvoiceDownloadController;
 use App\Http\Controllers\LicenseCatalogController;
 use App\Http\Controllers\LightroomCatalogController;
 use App\Http\Controllers\MailController;
+use App\Http\Controllers\McpAccessController;
+use App\Http\Controllers\McpController;
 use App\Http\Controllers\ModelContactSheetPublicController;
 use App\Http\Controllers\ModelInviteController;
 use App\Http\Controllers\ModelManagementController;
@@ -280,7 +282,25 @@ Route::middleware(['auth:api', 'throttle:api'])->group(function () {
     // Coupon validation (public, auth-required)
     // D-38: billing-relevant path, counts before it decides (SEC-20261018-12).
     Route::post('/coupons/validate', [CouponCheckoutController::class, 'validateCoupon'])->name('api.coupons.validate')->middleware(AtomicThrottleRequests::class.':coupon-validate');
+
+    // D-139: self-service token administration stays on the browser/sanctum
+    // credential. Registered before the optional-secret MCP route below, so
+    // `POST /api/mcp/tokens` is never mistaken for an MCP secret.
+    Route::get('/mcp/catalog', [McpAccessController::class, 'catalog'])->name('api.mcp.catalog');
+    Route::get('/mcp/tokens', [McpAccessController::class, 'index'])->name('api.mcp.tokens.index');
+    Route::post('/mcp/tokens', [McpAccessController::class, 'store'])->name('api.mcp.tokens.store');
+    Route::put('/mcp/tokens/{id}', [McpAccessController::class, 'update'])->name('api.mcp.tokens.update');
+    Route::delete('/mcp/tokens/{id}', [McpAccessController::class, 'destroy'])->name('api.mcp.tokens.destroy');
 });
+
+// D-139: single POST-only JSON-RPC endpoint; deliberately outside `auth:api`
+// and the management groups. `auth:mcp` resolves the opaque secret; the global
+// AuthenticateJwtCookie middleware skips this path (no cookie -> credential).
+// Registered after the self-service routes so a Bearer call to `/api/mcp` and
+// a secret in the path segment both reach the same controller.
+Route::post('/mcp/{secret?}', [McpController::class, 'handle'])
+    ->middleware(['auth:mcp', 'throttle:mcp', 'throttle:mcp-global'])
+    ->name('api.mcp.rpc');
 
 // #94/D-97: `ea_month_writable` sitzt auf der ganzen Management-Gruppe und
 // greift selbst nur für mutierende Requests unter /api/management/ea/*; so ist
@@ -489,6 +509,10 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         // Methodenliste, eine authentifizierte Kontoabfrage und die
         // serverseitige Zahlungsbereitschaft (fünf stabile Befunde).
         Route::post('/management/settings/mollie-check', [MolliePaymentCheckController::class, 'check'])->name('api.management.settings.mollie-check');
+
+        // D-139: super-admin usage evaluation of MCP tool calls. Inside the
+        // management + super_admin groups; no raw secrets and no per-row IPs.
+        Route::get('/management/mcp/usage', [McpAccessController::class, 'usage'])->name('api.management.mcp.usage');
     });
 
     Route::get('/management/settings/system', [SettingsController::class, 'getSystemInfo'])->name('api.management.settings.system');

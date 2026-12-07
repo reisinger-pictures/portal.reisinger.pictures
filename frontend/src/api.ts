@@ -528,6 +528,71 @@ export interface AuthMeUser extends User {
     photographer_gallery_groups: Array<{ id: string; name: string }>;
     org_scope?: OrgScope | null;
 }
+/**
+ * MCP self-service contracts (D-139). The catalog is already capped at the
+ * caller's live roles by the backend; it is the frontend's ceiling as well.
+ */
+export interface McpPermission {
+    id: string;
+    label: string;
+    description: string;
+    tool_names: string[];
+    read_only: boolean;
+}
+
+export interface McpPermissionGroup {
+    id: string;
+    label: string;
+    permissions: McpPermission[];
+}
+
+export interface McpCatalog {
+    groups: McpPermissionGroup[];
+}
+
+/** A token as listed by `/api/mcp/tokens` — never contains the secret. */
+export interface McpToken {
+    id: string;
+    name: string;
+    brand: string | null;
+    scopes: string[];
+    allowed_ip_ranges: string[];
+    created_at: string;
+    last_used_at: string | null;
+    /** Number of authenticated MCP requests made with this token. */
+    usage_count: number;
+    /** The most recently called tool name, or null before the first call. */
+    last_tool: string | null;
+    /** Already redacted by the server; the view masks it again defensively. */
+    last_used_ip_masked: string | null;
+    expires_at: string | null;
+    revoked_at: string | null;
+}
+
+/** A row of the super-admin usage evaluation (`GET /api/management/mcp/usage`). */
+export interface McpUsageRow {
+    user_id: string;
+    user_name: string;
+    user_email?: string | null;
+    token_id: string;
+    token_name: string;
+    usage_count: number;
+    last_used_at: string | null;
+    top_tool: string | null;
+}
+
+export interface McpUsageResponse {
+    rows: McpUsageRow[];
+    days?: number;
+}
+
+/** The single response that carries the one-time secret and the MCP URL. */
+export interface McpCreateResponse {
+    token: McpToken;
+    secret: string;
+    url: string;
+}
+
 export interface TextSnippet { id: string; title: string; shortcut?: string | null; content_html: string; }
 export interface OrderItem { id?: string; order_id?: string; photo_id?: string; tier: string; price: number; use_case_id?: string; qty?: number; filename?: string; notes?: string; row_total?: number; type?: string; description?: string; calculated_percentage?: number | string; }
 export interface InvoiceItem { type: string; description: string; notes: string; qty: number; price: number; row_total?: number; filename?: string; tier?: string; }

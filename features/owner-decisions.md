@@ -661,3 +661,54 @@ Positionsspalte und Cleanup. Vertrag:
 [`features/b2b/11-kanban-board.md`](b2b/11-kanban-board.md). Issue
 [#322](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/322),
 [#324](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/324).
+
+### D-139: MCP-Zugänge sind widerrufbare Capability-Tokens mit Rollen-Obergrenze
+
+Jeder authentifizierte Nutzer kann eigene MCP-Zugänge anlegen. Ein Zugang ist
+ein langes, serverseitig gehashtes Opaque-Token. Es wird als Pfadsegment einer
+URL (`/mcp/<secret>`) oder alternativ als `Authorization: Bearer` übergeben und
+**nie** als Query-Parameter — die MCP-Auth-Spezifikation verbietet Tokens in der
+Query, und im Gegensatz zur Query erscheint das Pfadsegment nicht in
+Referrer-Headers. Zugriffslogs müssen den Pfad maskieren. Das Token wird
+nur bei der Erstellung angezeigt, ist jederzeit widerrufbar und bleibt an den
+ausstellenden Nutzer gebunden. Der Nutzer kann die Rechte eines bestehenden
+Tokens jederzeit innerhalb seiner Rollen-Obergrenze ändern — hinzufügen wie
+entfernen; die Obergrenze bleibt hart.
+
+Zur Erkennung von Missbrauch speichert der Zugang Nutzungszähler, Zeitpunkt
+und Tool des letzten Aufrufs sowie die IP. Wiederholte ungültige Credentials
+werden pro IP kurz gesperrt (Fail2ban); ein Token wird dafür **nie**
+automatisch gelöscht oder widerrufen — sonst könnte ein Angreifer durch bloßes
+Raten fremder Secrets einen legitimen Zugang lahmlegen. Zusätzlich gelten
+Rate-Limits pro Token und global. Optional kann ein Zugang eine IPv4/IPv6-
+Allowlist tragen; sie ist standardmäßig leer, weil Cloud-Clients wie ChatGPT
+dynamische Egress-IPs nutzen und eine gesetzte Liste sie sofort blockieren
+würde.
+
+Die Rechte eines Tokens sind die **Schnittmenge** aus der Obergrenze der live
+Rollen des Nutzers und den für dieses Token einzeln opt-in gewählten
+Operationen. Der Nutzer kann nur reduzieren, nie erhöhen; Rollen werden wie
+überall im Portal bei jeder Anfrage live über `AuthorizationService` gelesen
+(D-78), nie aus gespeicherten Claims. Eine Rollenänderung wirkt damit sofort
+auf alle Tokens des Nutzers. Es gibt keine globale Super-Admin-Allowliste, die
+über die Rollenobergrenze hinausgeht, und kein Token kann Rechte ausüben, die
+der Nutzer selbst nicht hat. Der Super-Admin unterscheidet sich nur durch seine
+Rollenobergrenze, nicht durch eine Sonderregel für MCP.
+
+Kundenwirksame und destruktive Operationen sind aus dem MCP-Katalog
+ausgeschlossen: keine E-Mails, Benachrichtigungen, Einladungen, Vertragsversand
+oder -signatur, keine Zahlung/checkout, kein Löschen und kein Monatsabschluss.
+Die ausdrückliche Form ist „Entwurf statt Versand": Ein Beleg oder eine
+vorbereitete Rechnung wird als Entwurf angelegt und ist in der Buchhaltung
+sichtbar; das Buchen, Versenden oder Freigeben bleibt eine separate Aktion
+außerhalb des MCP-Zugangs. Für Verträge und E-Mails, die heute keinen
+Entwurfsstatus haben, ist die Erweiterung ein eigener, zurückgestellter
+Arbeitspunkt — sie wird nicht durch ein MCP-Token kompensiert.
+
+Diese Entscheidung ist keine Wiederbelebung des Service-to-Service-Vertrags
+aus [D-71](#d-71-the-pinned-openapi-contract-is-reference-information-not-a-portal-api-contract)
+und [D-72](#d-72-no-service-to-service-scope-tokens-for-the-ku-online-client):
+Sie gilt ausschließlich für selbst verwaltete, widerrufbare Zugänge der eigenen
+Nutzer zum eigenen Portal, nicht für eine externe Server-zu-Server-Integration.
+Vertrag: [`features/mcp/01-access-tokens-and-tool-permissions.md`](mcp/01-access-tokens-and-tool-permissions.md).
+Issue [#326](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/326).

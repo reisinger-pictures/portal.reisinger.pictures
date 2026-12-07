@@ -43,6 +43,12 @@ return [
             'driver' => 'sanctum_transient',
             'provider' => 'users',
         ],
+        'mcp' => [
+            // D-139: separate opaque credential. Never falls back to the
+            // browser cookie/api guard, and never becomes the default guard.
+            'driver' => 'mcp_opaque',
+            'provider' => 'users',
+        ],
     ],
 
     'providers' => [

@@ -1,0 +1,271 @@
+import useSWR, {useSWRConfig} from 'swr';
+import {
+    apiMutate,
+    fetcher,
+    type McpCatalog,
+    type McpCreateResponse,
+    type McpToken,
+    type McpUsageResponse,
+} from '../api';
+
+export const MCP_CATALOG_KEY = '/api/mcp/catalog';
+export const MCP_TOKENS_KEY = '/api/mcp/tokens';
+export const mcpUsageKey = (days: number): string => `/api/management/mcp/usage?days=${days}`;
+
+/** The select values stay machine values; their German labels live in the views. */
+export const MCP_TTL_SELECT_VALUES = ['', '7', '30', '90', '365'] as const;
+export type McpTtlSelectValue = (typeof MCP_TTL_SELECT_VALUES)[number];
+
+export interface McpCreateInput {
+    name: string;
+    scopes: readonly string[];
+    ttl_days: number | null;
+    allowed_ip_ranges: readonly string[];
+}
+
+export interface McpUpdateInput {
+    id: string;
+    name?: string;
+    ttl_days?: number | null;
+    scopes: readonly string[];
+    allowed_ip_ranges: readonly string[];
+}
+
+/** Unknown select values fail closed to "no expiry" instead of inventing a TTL. */
+export function mcpTtlDaysFromSelect(value: string): number | null {
+    switch (value) {
+        case '7':
+            return 7;
+        case '30':
+            return 30;
+        case '90':
+            return 90;
+        case '365':
+            return 365;
+        default:
+            return null;
+    }
+}
+
+/** Prefill the edit select from an existing expiry, or "no expiry" if it is not a preset. */
+export function mcpTtlSelectForExpiry(createdAt: string, expiresAt: string | null): string {
+    if (!expiresAt) return '';
+    const created = Date.parse(createdAt);
+    const expires = Date.parse(expiresAt);
+    if (Number.isNaN(created) || Number.isNaN(expires)) return '';
+    const days = Math.round((expires - created) / 86_400_000);
+    const value = String(days);
+    return (MCP_TTL_SELECT_VALUES as readonly string[]).includes(value) ? value : '';
+}
+
+/** Flatten the grouped catalog into the set of permission ids the caller may use. */
+export function mcpCatalogPermissionIds(catalog: McpCatalog | null | undefined): string[] {
+    const ids = new Set<string>();
+    for (const group of catalog?.groups ?? []) {
+        for (const permission of group.permissions ?? []) {
+            if (typeof permission.id === 'string' && permission.id.length > 0) {
+                ids.add(permission.id);
+            }
+        }
+    }
+    return [...ids];
+}
+
+/**
+ * D-139 §4: the role maximum is the ceiling; the user may only reduce it.
+ * Nothing outside `maximum` survives, and duplicate selections collapse.
+ */
+export function effectiveMcpScopes(maximum: readonly string[], selected: readonly string[]): string[] {
+    const allowed = new Set(maximum);
+    return [...new Set(selected)].filter(id => allowed.has(id));
+}
+
+/** Default deny: with no catalog (or an unknown permission) nothing is allowed. */
+export function filterMcpScopes(scopes: readonly string[], catalog: McpCatalog | null | undefined): string[] {
+    return effectiveMcpScopes(mcpCatalogPermissionIds(catalog), scopes);
+}
+
+/** True only when every requested id is a catalog permission — never widens. */
+export function mcpScopesWithinCatalog(scopes: readonly string[], catalog: McpCatalog | null | undefined): boolean {
+    const allowed = new Set(mcpCatalogPermissionIds(catalog));
+    return scopes.every(id => allowed.has(id));
+}
+
+const isValidIPv4 = (value: string): boolean => {
+    const octets = value.split('.');
+    return octets.length === 4 && octets.every(octet =>
+        /^\d{1,3}$/.test(octet) && Number(octet) <= 255,
+    );
+};
+
+const isValidIPv6 = (value: string): boolean => {
+    const halves = value.split('::');
+    if (halves.length > 2) return false;
+    const groupsOf = (part: string): string[] => part === '' ? [] : part.split(':');
+    const groups = [...groupsOf(halves[0]), ...(halves.length === 2 ? groupsOf(halves[1]) : [])];
+    if (halves.length === 1 && groups.length !== 8) return false;
+    if (halves.length === 2 && groups.length >= 8) return false;
+    return groups.every(group => group.includes('.') ? isValidIPv4(group) : /^[0-9a-fA-F]{1,4}$/.test(group));
+};
+
+/**
+ * Basic client-side validation only — the server remains authoritative and
+ * answers 422 for anything it rejects. Returns null for invalid input.
+ * IPv6 is lowercased and whitespace is removed before it is sent.
+ */
+export function normalizeMcpIpRange(input: string): string | null {
+    const trimmed = input.trim().replace(/\s+/g, '');
+    if (trimmed === '') return null;
+    const parts = trimmed.split('/');
+    if (parts.length > 2) return null;
+    const [address, prefix] = parts;
+    if (prefix !== undefined && (!/^\d{1,3}$/.test(prefix))) return null;
+    if (isValidIPv4(address)) {
+        if (prefix !== undefined && Number(prefix) > 32) return null;
+        return prefix === undefined ? address : `${address}/${Number(prefix)}`;
+    }
+    if (isValidIPv6(address)) {
+        if (prefix !== undefined && Number(prefix) > 128) return null;
+        const normalized = address.toLowerCase();
+        return prefix === undefined ? normalized : `${normalized}/${Number(prefix)}`;
+    }
+    return null;
+}
+
+export interface McpIpRangeResult {
+    ranges: string[];
+    error: 'empty' | 'invalid' | 'duplicate' | null;
+}
+
+/** Adds one validated range without mutating the caller's array. */
+export function addMcpIpRange(ranges: readonly string[], input: string): McpIpRangeResult {
+    if (input.trim() === '') return {ranges: [...ranges], error: 'empty'};
+    const normalized = normalizeMcpIpRange(input);
+    if (normalized === null) return {ranges: [...ranges], error: 'invalid'};
+    if (ranges.includes(normalized)) return {ranges: [...ranges], error: 'duplicate'};
+    return {ranges: [...ranges, normalized], error: null};
+}
+
+/**
+ * Redacts a last-used address before it reaches the DOM. Even if a backend
+ * accidentally returned a raw value, only a prefix is rendered; unrecognised
+ * values are dropped entirely rather than guessed at.
+ */
+export function maskMcpIp(value: string | null | undefined): string | null {
+    if (!value) return null;
+    const raw = value.trim();
+    if (raw === '') return null;
+    if (/[*•×]/.test(raw) || /redacted|maskiert/i.test(raw)) return raw.slice(0, 64);
+    const [address, prefix] = raw.split('/');
+    const maskedSuffix = prefix === undefined ? '' : `/${prefix}`;
+    const v4 = /^(\d{1,3}\.\d{1,3})\.[\d*×x]{1,3}\.[\d*×x]{1,3}$/i.exec(address);
+    if (v4) return `${v4[1]}.*.*${maskedSuffix}`;
+    if (address.includes(':') && /^[0-9a-fA-F:.]*$/.test(address)) {
+        const head = /^[0-9a-fA-F]{1,4}/.exec(address);
+        if (head) return `${head[0]}::****${maskedSuffix}`;
+    }
+    return null;
+}
+
+/** German relative time for recent calls, an absolute date beyond seven days. */
+export function formatMcpRelativeTime(value: string | null | undefined, now: Date = new Date()): string | null {
+    if (!value) return null;
+    const date = new Date(value);
+    const diff = date.getTime() - now.getTime();
+    if (Number.isNaN(diff)) return null;
+    const formatter = new Intl.RelativeTimeFormat('de', {numeric: 'auto'});
+    const absolute = Math.abs(diff);
+    if (absolute < 60_000) return formatter.format(Math.round(diff / 1000), 'second');
+    if (absolute < 3_600_000) return formatter.format(Math.round(diff / 60_000), 'minute');
+    if (absolute < 86_400_000) return formatter.format(Math.round(diff / 3_600_000), 'hour');
+    if (absolute < 7 * 86_400_000) return formatter.format(Math.round(diff / 86_400_000), 'day');
+    return new Intl.DateTimeFormat('de-DE', {dateStyle: 'medium'}).format(date);
+}
+
+export const fetchMcpCatalog = (): Promise<McpCatalog> => fetcher<McpCatalog>(MCP_CATALOG_KEY);
+export const fetchMcpTokens = (): Promise<{tokens: McpToken[]}> => fetcher<{tokens: McpToken[]}>(MCP_TOKENS_KEY);
+
+export async function createMcpToken(input: McpCreateInput, catalog: McpCatalog | null | undefined): Promise<McpCreateResponse> {
+    return apiMutate<McpCreateResponse>(MCP_TOKENS_KEY, 'POST', {
+        name: input.name,
+        ttl_days: input.ttl_days,
+        scopes: filterMcpScopes(input.scopes, catalog),
+        allowed_ip_ranges: input.allowed_ip_ranges,
+    });
+}
+
+export async function updateMcpToken(input: McpUpdateInput, catalog: McpCatalog | null | undefined): Promise<{token: McpToken}> {
+    return apiMutate<{token: McpToken}>(`${MCP_TOKENS_KEY}/${encodeURIComponent(input.id)}`, 'PUT', {
+        name: input.name,
+        ttl_days: input.ttl_days,
+        scopes: filterMcpScopes(input.scopes, catalog),
+        allowed_ip_ranges: input.allowed_ip_ranges,
+    });
+}
+
+export async function revokeMcpToken(id: string): Promise<void> {
+    await apiMutate<{success: boolean}>(`${MCP_TOKENS_KEY}/${encodeURIComponent(id)}`, 'DELETE');
+}
+
+export function fetchMcpUsage(days: number): Promise<McpUsageResponse> {
+    return fetcher<McpUsageResponse>(mcpUsageKey(days));
+}
+
+/**
+ * SWR state for the self-service page. `enabled` is false until /api/auth/me
+ * has resolved a user, so an anonymous render cannot issue the protected reads.
+ * The one-time secret is deliberately NOT written to any SWR key: it only ever
+ * lives in the view's component state.
+ */
+export function useMcpAccess(enabled: boolean) {
+    const {mutate} = useSWRConfig();
+    const catalog = useSWR<McpCatalog>(enabled ? MCP_CATALOG_KEY : null, fetchMcpCatalog, {
+        shouldRetryOnError: false,
+    });
+    const tokens = useSWR<{tokens: McpToken[]}>(enabled ? MCP_TOKENS_KEY : null, fetchMcpTokens, {
+        shouldRetryOnError: false,
+    });
+
+    const revalidate = async () => {
+        await Promise.all([mutate(MCP_CATALOG_KEY), mutate(MCP_TOKENS_KEY)]);
+    };
+
+    const createToken = async (input: McpCreateInput): Promise<McpCreateResponse> => {
+        const response = await createMcpToken(input, catalog.data);
+        await revalidate();
+        return response;
+    };
+
+    const updateToken = async (input: McpUpdateInput): Promise<void> => {
+        await updateMcpToken(input, catalog.data);
+        await revalidate();
+    };
+
+    const revokeToken = async (id: string): Promise<void> => {
+        await revokeMcpToken(id);
+        await revalidate();
+    };
+
+    return {
+        catalog: catalog.data,
+        catalogError: catalog.error,
+        catalogLoading: catalog.isLoading,
+        tokens: tokens.data?.tokens ?? [],
+        tokensError: tokens.error,
+        tokensLoading: tokens.isLoading,
+        createToken,
+        updateToken,
+        revokeToken,
+    };
+}
+
+export function useMcpUsage(days: number, enabled = true) {
+    const usage = useSWR<McpUsageResponse>(enabled ? mcpUsageKey(days) : null, () => fetchMcpUsage(days), {
+        shouldRetryOnError: false,
+    });
+    return {
+        rows: usage.data?.rows ?? [],
+        error: usage.error,
+        isLoading: usage.isLoading,
+    };
+}

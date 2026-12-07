@@ -20,6 +20,9 @@ This directory serves as the single source of truth for all technical concepts, 
 * [03-roles-and-rbac.md](auth/03-roles-and-rbac.md) - Enterprise Role Model (B2B).
 * [04-permissions-hook.md](auth/04-permissions-hook.md) - Frontend permissions hook separation.
 
+### 🔌 MCP
+* [01-access-tokens-and-tool-permissions.md](mcp/01-access-tokens-and-tool-permissions.md) - Revocable capability tokens, role ceiling ∩ per-token opt-in, dual-era Streamable HTTP, tool catalog and customer-facing exclusions.
+
 ### 📦 Delivery & Downloads
 * [01-downloads-and-injection.md](delivery/01-downloads-and-injection.md) - ExifTool injection and watermarking.
 * [02-audit-logs.md](delivery/02-audit-logs.md) - GDPR-compliant download tracking.

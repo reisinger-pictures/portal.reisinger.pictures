@@ -24,6 +24,21 @@ class AuthenticateJwtCookie
 {
     public function handle(Request $request, Closure $next): Response
     {
+        // D-139: only the JSON-RPC endpoint has its own opaque credential.
+        // The self-service routes below /api/mcp are regular browser `auth:api`
+        // routes and MUST keep cookie promotion, otherwise the SPA gets 401.
+        // Global middleware runs before route matching, so the named route is
+        // used when available; the path fallback explicitly excludes those
+        // self-service paths.
+        $isRpc = $request->routeIs('api.mcp.rpc')
+            || ($request->is('api/mcp')
+                || ($request->is('api/mcp/*')
+                    && ! $request->is('api/mcp/catalog', 'api/mcp/tokens', 'api/mcp/tokens/*')));
+
+        if ($isRpc) {
+            return $next($request);
+        }
+
         $cookieName = (string) config('auth.migration.cookie_access', 'rp_jwt');
         $token = $request->cookie($cookieName);
 

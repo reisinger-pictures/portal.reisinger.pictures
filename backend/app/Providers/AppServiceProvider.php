@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Auth\McpOpaqueGuard;
 use App\Auth\SanctumApiGuard;
 use App\Auth\SanctumTransientGuard;
 use App\Contracts\DnsResolver;
@@ -9,11 +10,17 @@ use App\Contracts\PricingStrategy;
 use App\Enums\UserRole;
 use App\Mail\Transports\GmailRestTransport;
 use App\Models\Customer;
+use App\Models\McpAccessToken;
+use App\Models\User;
 use App\Observers\CustomerObserver;
 use App\Pricing\ScopeLicensingStrategy;
 use App\Pricing\VolumeLicensingStrategy;
 use App\Services\AuthorizationService;
 use App\Services\CouponService;
+use App\Services\Mcp\McpAccessTokenService;
+use App\Services\Mcp\McpBruteForceGuard;
+use App\Services\Mcp\McpTokenException;
+use App\Services\Mcp\McpToolRegistry;
 use App\Services\MolliePaymentService;
 use App\Services\PricingStrategyResolver;
 use App\Services\VolumePresetService;
@@ -250,6 +257,64 @@ class AppServiceProvider extends ServiceProvider
             return $guard;
         });
 
+        // D-139: `mcp_opaque` is a dedicated credential driver. It resolves the
+        // secret from the URL segment or an explicit Bearer header, re-reads
+        // the owner and brand on every request and exposes the effective
+        // permission IDs to the controller. The browser cookie and the `api`
+        // guard are never consulted here.
+        Auth::extend('mcp_opaque', function ($app, string $name, array $config) {
+            $tokens = $app->make(McpAccessTokenService::class);
+            $registry = $app->make(McpToolRegistry::class);
+            $bruteForce = $app->make(McpBruteForceGuard::class);
+            $provider = $app->make('auth')->createUserProvider($config['provider'] ?? null);
+
+            $guard = new McpOpaqueGuard(function (Request $request) use ($tokens, $registry, $bruteForce, $provider) {
+                // Trusted-proxy boundary (D-50): only REMOTE_ADDR and the
+                // proxy-set X-Forwarded-For are trusted by the kernel.
+                $ip = (string) $request->ip();
+                $bruteForce->assertNotBlocked($ip);
+
+                if (! $tokens->credentialAllowed($request)) {
+                    return null;
+                }
+
+                $secret = $tokens->credentialFrom($request);
+                $token = $secret !== null ? $tokens->resolve($secret) : null;
+                $user = $token !== null ? $provider?->retrieveById((string) $token->user_id) : null;
+
+                try {
+                    if ($token !== null && $user instanceof User) {
+                        $tokens->assertUsable($token, $user);
+                        $tokens->assertIpAllowed($token, $ip);
+                    }
+                } catch (McpTokenException) {
+                    $token = null;
+                }
+
+                if ($token === null || ! $user instanceof User) {
+                    // Count invalid guesses only. No lookup outcome is exposed
+                    // and no token is modified: guessing cannot revoke a token.
+                    $bruteForce->recordFailure($ip);
+                    $bruteForce->assertNotBlocked($ip);
+
+                    return null;
+                }
+
+                $permissions = array_values(array_intersect(
+                    $registry->permissionsFor($user),
+                    $token->scopes ?? [],
+                ));
+                $tokens->recordUse($token, $request);
+                $request->attributes->set('mcp_token', $token);
+                $request->attributes->set('mcp_permissions', $permissions);
+
+                return $user;
+            }, $app['request'], $provider);
+            $app->refresh('request', $guard, 'setRequest');
+
+            return $guard;
+        });
+
         // Den neuen Custom Transport in Laravel's Mail-Manager integrieren
         Mail::extend('gmail_rest', function (array $config) {
             return new GmailRestTransport(
@@ -264,6 +329,28 @@ class AppServiceProvider extends ServiceProvider
                 ? ActorIdentity::cacheIdentifier($request->user('api'))
                 : $request->ip()
         ));
+
+        // D-139: default per-token budget is 120 req/min (config/mcp.php).
+        // The bucket is keyed by the token hash, never the raw secret. Without
+        // a usable credential the key is an IP bucket; no browser cookie can
+        // promote itself into an MCP identity here.
+        RateLimiter::for('mcp', static function (Request $request): Limit {
+            $tokens = app(McpAccessTokenService::class);
+            $secret = $tokens->credentialAllowed($request) ? $tokens->credentialFrom($request) : null;
+
+            return Limit::perMinute(max(1, (int) config('mcp.throttle_per_token', 120)))->by(
+                $secret !== null ? McpAccessToken::hashSecret($secret) : 'mcp-anon-'.$request->ip()
+            );
+        });
+
+        // Default global budget is 600 req/min (config/mcp.php). Brand-bound
+        // traffic shares one bucket; with no host brand the trusted source IP
+        // is used. Neither key contains a secret or a client-supplied header.
+        RateLimiter::for('mcp-global', static function (Request $request): Limit {
+            $key = BrandRegistry::currentIdOrNull() ?? 'ip:'.$request->ip();
+
+            return Limit::perMinute(max(1, (int) config('mcp.throttle_global', 600)))->by('mcp-global:'.$key);
+        });
 
         // Not a dead registration: no route carries `throttle:checkout` — the
         // checkout quota is enforced in `CheckoutRiskService::assertCheckoutQuotaAllowed()`,

@@ -33,6 +33,10 @@ msgstr "„Beste Übereinstimmung\" gewichtet Lust stärker als Erfahrung."
 msgid "„Jahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
 msgstr "„Jahr übernehmen\" ergänzt für aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert."
 
+#: src/ui/McpAccessView.tsx
+msgid "„Kein Ablauf“ entfernt ein bestehendes Ablaufdatum."
+msgstr "„Kein Ablauf“ entfernt ein bestehendes Ablaufdatum."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "„Verzeichnisstruktur: Standard\" ist zwingend"
 msgstr "„Verzeichnisstruktur: Standard\" ist zwingend"
@@ -263,6 +267,10 @@ msgstr "{quarantineCount} Dateien liegen im Quarantäne-Ordner"
 msgid "{ratedCount} von {totalGalleryPhotos} Bildern"
 msgstr "{ratedCount} von {totalGalleryPhotos} Bildern"
 
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "{removeLabel} entfernen"
+msgstr "{removeLabel} entfernen"
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "{rowCount, plural, one {# Buchung} other {# Buchungen}}"
 msgstr "{rowCount, plural, one {# Buchung} other {# Buchungen}}"
@@ -477,9 +485,17 @@ msgstr "3. Übertragen und importieren"
 msgid "3. Zustandekommen des Vertrages"
 msgstr "3. Zustandekommen des Vertrages"
 
+#: src/ui/McpAccessView.tsx
+msgid "30 Tage"
+msgstr "30 Tage"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "31.12."
 msgstr "31.12."
+
+#: src/ui/McpAccessView.tsx
+msgid "365 Tage"
+msgstr "365 Tage"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "4. Drei stille Fehler"
@@ -533,6 +549,10 @@ msgstr "6. Ihre Rechte"
 msgid "6. SFTP zuerst probieren"
 msgstr "6. SFTP zuerst probieren"
 
+#: src/ui/McpAccessView.tsx
+msgid "7 Tage"
+msgstr "7 Tage"
+
 #: src/ui/LicenseTerms.tsx
 msgid "7. Widerrufsrecht"
 msgstr "7. Widerrufsrecht"
@@ -548,6 +568,10 @@ msgstr "8. Lizenzbedingungen und Nutzungsrechte"
 #: src/ui/LicenseTerms.tsx
 msgid "9. Urheberrecht"
 msgstr "9. Urheberrecht"
+
+#: src/ui/McpAccessView.tsx
+msgid "90 Tage"
+msgstr "90 Tage"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Ab"
@@ -579,6 +603,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaSignaturePanel.tsx
 #: src/ui/management/ManagementFtpInbox.tsx
 #: src/ui/management/ManagementOrdersView.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Abbrechen"
 msgstr "Abbrechen"
 
@@ -616,6 +641,10 @@ msgstr "Abgleich"
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Abgleich je Monat"
 msgstr "Abgleich je Monat"
+
+#: src/ui/McpAccessView.tsx
+msgid "Ablauf"
+msgstr "Ablauf"
 
 #: src/ui/components/GalleryModal.tsx
 msgid "Ablaufdatum"
@@ -826,6 +855,7 @@ msgstr "Aktionen"
 #: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Aktiv"
 msgstr "Aktiv"
 
@@ -1465,6 +1495,14 @@ msgstr "Aufenthalt"
 msgid "Aufnahmedatum"
 msgstr "Aufnahmedatum"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Aufrufe"
+msgstr "Aufrufe"
+
+#: src/ui/McpAccessView.tsx
+msgid "Aufrufe:"
+msgstr "Aufrufe:"
+
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Aufschlag"
 msgstr "Aufschlag"
@@ -1658,6 +1696,10 @@ msgstr "Auswahl entfernen"
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Auswertung der MCP-Aufrufe je Nutzer und Zugang. IP-Adressen werden hier nicht angezeigt."
+msgstr "Auswertung der MCP-Aufrufe je Nutzer und Zugang. IP-Adressen werden hier nicht angezeigt."
+
 #: src/ui/components/Sidebar.tsx
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -1783,6 +1825,7 @@ msgstr "Baustein gelöscht"
 #: src/ui/management/ManagementEaView.tsx
 #: src/ui/management/ManagementStructureView.tsx
 #: src/ui/management/ManagementTextSnippetsView.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Bearbeiten"
 msgstr "Bearbeiten"
 
@@ -2169,6 +2212,22 @@ msgstr "Berechnen & Hinzufügen"
 msgid "Berechnungsmonat"
 msgstr "Berechnungsmonat"
 
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "Berechtigungen"
+msgstr "Berechtigungen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Berechtigungen konnten nicht geladen werden."
+msgstr "Berechtigungen konnten nicht geladen werden."
+
+#: src/ui/McpAccessView.tsx
+msgid "Berechtigungen werden geladen …"
+msgstr "Berechtigungen werden geladen …"
+
+#: src/ui/McpAccessView.tsx
+msgid "Berechtigungen:"
+msgstr "Berechtigungen:"
+
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Bereich"
 msgstr "Bereich"
@@ -2289,6 +2348,10 @@ msgstr "Bestätigen"
 msgid "Beste Übereinstimmung"
 msgstr "Beste Übereinstimmung"
 
+#: src/ui/McpAccessView.tsx
+msgid "Bestehende Client-Verbindungen verlieren damit sofort ihre Berechtigung."
+msgstr "Bestehende Client-Verbindungen verlieren damit sofort ihre Berechtigung."
+
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Bestehende Freigaben außerhalb des verfügbaren Bereichs bleiben erhalten. Abwählen, um sie zu entfernen."
 msgstr "Bestehende Freigaben außerhalb des verfügbaren Bereichs bleiben erhalten. Abwählen, um sie zu entfernen."
@@ -2296,6 +2359,10 @@ msgstr "Bestehende Freigaben außerhalb des verfügbaren Bereichs bleiben erhalt
 #: src/ui/management/components/InviteModal.tsx
 msgid "Bestehende Links"
 msgstr "Bestehende Links"
+
+#: src/ui/McpAccessView.tsx
+msgid "Bestehende Zugänge"
+msgstr "Bestehende Zugänge"
 
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Bestellung"
@@ -2826,6 +2893,10 @@ msgstr "Bitte ein im Katalog definiertes Transportmittel wählen."
 msgid "Bitte ein Reiseziel wählen"
 msgstr "Bitte ein Reiseziel wählen"
 
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "Bitte eine Adresse oder einen CIDR-Block eingeben."
+msgstr "Bitte eine Adresse oder einen CIDR-Block eingeben."
+
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Bitte eine Art angeben"
 msgstr "Bitte eine Art angeben"
@@ -3061,6 +3132,10 @@ msgstr "Bitte ganze Minuten für die Fahrtzeit angeben"
 msgid "Bitte gib deine Daten an und wähle deine Rolle."
 msgstr "Bitte gib deine Daten an und wähle deine Rolle."
 
+#: src/ui/McpAccessView.tsx
+msgid "Bitte gib einen Namen für den Zugang ein."
+msgstr "Bitte gib einen Namen für den Zugang ein."
+
 #: src/ui/management/ManagementDashboard.tsx
 msgid "Bitte hinterlege deine Firmendaten in den"
 msgstr "Bitte hinterlege deine Firmendaten in den"
@@ -3096,6 +3171,10 @@ msgstr "Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Bitte laden Sie eine PDF-Datei hoch."
 msgstr "Bitte laden Sie eine PDF-Datei hoch."
+
+#: src/ui/McpAccessView.tsx
+msgid "Bitte melde dich an, um Zugänge zu verwalten."
+msgstr "Bitte melde dich an, um Zugänge zu verwalten."
 
 #: src/logic/modelRegistration.ts
 msgid "Bitte mindestens eine Option wählen."
@@ -3248,6 +3327,10 @@ msgstr "Canon EOS R1 / R6 Mark II → Portal. Menüpfade und Nummerierung aus de
 #: src/ui/components/WorkflowEventHistory.tsx
 msgid "Chronik"
 msgstr "Chronik"
+
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "Cloud-Clients wie ChatGPT oder Claude nutzen dynamische ausgehende IPs. Eine aktive Liste blockiert diese Clients. Leer gelassen ist der Zugang uneingeschränkt."
+msgstr "Cloud-Clients wie ChatGPT oder Claude nutzen dynamische ausgehende IPs. Eine aktive Liste blockiert diese Clients. Leer gelassen ist der Zugang uneingeschränkt."
 
 #: src/ui/client/components/TurnstileWidget.tsx
 msgid "Cloudflare Turnstile"
@@ -4801,6 +4884,10 @@ msgstr "Diese Galerie inklusive aller Bilder wirklich löschen? Dieser Schritt k
 msgid "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldete Benutzer sicher zu authentifizieren. Diese Cookies speichern einen Authentifizierungs-Token (JWT) und sind für die technische Funktion des Portals (Zugriff auf private Galerien, Speichern von Bewertungen) zwingend erforderlich. Sie können nicht durch clientseitige Skripte (JavaScript) ausgelesen werden."
 
+#: src/ui/McpAccessView.tsx
+msgid "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
+msgstr "Diese URL enthält das Secret und wird nicht erneut angezeigt. Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust musst du einen neuen Zugang erstellen."
+
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 #~ msgid "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
 #~ msgstr "Dieser Beleg der Nutzungseinlage dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
@@ -4824,6 +4911,10 @@ msgstr "Dieser Beleg ist mit keiner Buchung verknüpft. Das Löschen entfernt nu
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Dieser Bereich ist aktuell für <0>alle Fotografen</0> freigegeben. Du musst keine expliziten Zuweisungen vornehmen."
 msgstr "Dieser Bereich ist aktuell für <0>alle Fotografen</0> freigegeben. Du musst keine expliziten Zuweisungen vornehmen."
+
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "Dieser Bereich ist bereits eingetragen."
+msgstr "Dieser Bereich ist bereits eingetragen."
 
 #: src/ui/management/ea/EaEigenbelegDialog.tsx
 #~ msgid "Dieser Eigenbeleg dokumentiert die private Nutzung des Anlageguts. Er ist keine Ausgabe und verändert den Gewinn nicht."
@@ -5195,6 +5286,10 @@ msgstr "Ein unerwarteter Serverfehler ist aufgetreten."
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "eine"
 msgstr "eine"
+
+#: src/ui/McpAccessView.tsx
+msgid "Eine ausgewählte Berechtigung ist nicht verfügbar."
+msgstr "Eine ausgewählte Berechtigung ist nicht verfügbar."
 
 #: src/ui/management/ea/EaInvoiceCorrectionPanel.tsx
 #~ msgid "Eine extern bereits erstattete Teilrückzahlung wird als negative Einnahme (Erlösminderung) gebucht. Es wird keine Zahlung ausgelöst; die Umsatzsteuer-Korrektur bleibt außerhalb dieser Buchung."
@@ -5729,6 +5824,10 @@ msgstr "Erstelle eine freie PDF-Rechnung."
 msgid "Erstelle einen kopierbaren Einladungslink und teile ihn z. B. per WhatsApp. Eine E-Mail ist optional."
 msgstr "Erstelle einen kopierbaren Einladungslink und teile ihn z. B. per WhatsApp. Eine E-Mail ist optional."
 
+#: src/ui/McpAccessView.tsx
+msgid "Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret, ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
+msgstr "Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret, ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur Berechtigungen vergeben, die deine eigene Rolle erlaubt."
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Erstellen"
 msgstr "Erstellen"
@@ -5760,6 +5859,7 @@ msgid "Erstellt am"
 msgstr "Erstellt am"
 
 #: src/ui/management/ManagementContractView.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Erstellt:"
 msgstr "Erstellt:"
 
@@ -6417,6 +6517,10 @@ msgstr "Für {year} bleibt „B-…“ bewusst die Vorgabe; E/A-Präfixe gelten 
 msgid "Für das Anlagenverzeichnis sind keine Anlagen erfasst."
 msgstr "Für das Anlagenverzeichnis sind keine Anlagen erfasst."
 
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "Für deine Rolle sind keine Berechtigungen verfügbar."
+msgstr "Für deine Rolle sind keine Berechtigungen verfügbar."
+
 #: src/ui/Privacy.tsx
 msgid "Für den Checkout-Missbrauchsschutz werden aus der IP-Adresse abgeleitete Risikoschlüssel (IP-Risikoschlüssel) zur Überwachung und Limitierung von Versuchen verwendet. Diese Schlüssel dienen nicht als seitenübergreifendes Browser-Fingerprinting. Webserver-Logs können technisch bedingt IP-Adressen enthalten."
 msgstr "Für den Checkout-Missbrauchsschutz werden aus der IP-Adresse abgeleitete Risikoschlüssel (IP-Risikoschlüssel) zur Überwachung und Limitierung von Versuchen verwendet. Diese Schlüssel dienen nicht als seitenübergreifendes Browser-Fingerprinting. Webserver-Logs können technisch bedingt IP-Adressen enthalten."
@@ -6464,6 +6568,10 @@ msgstr "Für diesen Monat sind keine Prüfhinweise hinterlegt."
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchungen oder Wareneingänge, damit der Monat geprüft werden kann."
 msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchungen oder Wareneingänge, damit der Monat geprüft werden kann."
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Für diesen Zeitraum liegen keine Nutzungsdaten vor."
+msgstr "Für diesen Zeitraum liegen keine Nutzungsdaten vor."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Für dieses Jahr gibt es keine AfA-Zeile"
@@ -6969,6 +7077,7 @@ msgid "Gültig bis {validUntil}"
 msgstr "Gültig bis {validUntil}"
 
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Gültig bis:"
 msgstr "Gültig bis:"
 
@@ -7096,6 +7205,7 @@ msgid "Hinweistext (Gültigkeit & Annahme)"
 msgstr "Hinweistext (Gültigkeit & Annahme)"
 
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
+#: src/ui/components/McpIpAllowlistEditor.tsx
 #: src/ui/management/components/GalleryAccessModal.tsx
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
@@ -7392,6 +7502,18 @@ msgstr "Interne Ausgabe erstellen"
 msgid "Interne Ausgabe speichern"
 msgstr "Interne Ausgabe speichern"
 
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "IP-Adresse oder CIDR-Block"
+msgstr "IP-Adresse oder CIDR-Block"
+
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "IP-Beschränkung (optional)"
+msgstr "IP-Beschränkung (optional)"
+
+#: src/ui/McpAccessView.tsx
+msgid "IP-Beschränkung:"
+msgstr "IP-Beschränkung:"
+
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "IPTC Metadaten"
 msgstr "IPTC Metadaten"
@@ -7651,6 +7773,10 @@ msgstr "Kategorien (beliebige)"
 msgid "Kauf auf Rechnung"
 msgstr "Kauf auf Rechnung"
 
+#: src/ui/McpAccessView.tsx
+msgid "Kein Ablauf"
+msgstr "Kein Ablauf"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "kein AfA-Plan – Grund und Boden"
 msgstr "kein AfA-Plan – Grund und Boden"
@@ -7685,6 +7811,7 @@ msgstr "keine"
 
 #: src/logic/modelRegistration.ts
 #: src/ui/components/GalleryGroupModal.tsx
+#: src/ui/McpAccessView.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Keine"
 msgstr "Keine"
@@ -7795,6 +7922,10 @@ msgstr "Keine generelle Nachricht"
 #~ msgid "Keine Gleitkomma-Beträge und keine Betrags-Eingabefelder: Hier werden keine Geldbeträge gespeichert oder übergeben."
 #~ msgstr "Keine Gleitkomma-Beträge und keine Betrags-Eingabefelder: Hier werden keine Geldbeträge gespeichert oder übergeben."
 
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "Keine gültige IPv4-/IPv6-Adresse oder kein gültiger CIDR-Block."
+msgstr "Keine gültige IPv4-/IPv6-Adresse oder kein gültiger CIDR-Block."
+
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Keine Gutscheincodes gefunden. Lege den ersten Gutscheincode an."
 msgstr "Keine Gutscheincodes gefunden. Lege den ersten Gutscheincode an."
@@ -7806,6 +7937,10 @@ msgstr "Keine Gutscheincodes vorhanden."
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Keine Hinweise erkannt"
 #~ msgstr "Keine Hinweise erkannt"
+
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "Keine IP-Beschränkung – alle Clients können die URL nutzen."
+msgstr "Keine IP-Beschränkung – alle Clients können die URL nutzen."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Keine Kennzahl"
@@ -8052,6 +8187,10 @@ msgstr "Konto einrichten"
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Kopieren"
 msgstr "Kopieren"
+
+#: src/ui/McpAccessView.tsx
+msgid "Kopieren nicht möglich. Bitte die URL manuell markieren."
+msgstr "Kopieren nicht möglich. Bitte die URL manuell markieren."
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Kopiert!"
@@ -8345,6 +8484,18 @@ msgstr "Leistungsdatum / Zeitraum"
 msgid "Leistungstausch speichern"
 msgstr "Leistungstausch speichern"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Letzte 30 Tage"
+msgstr "Letzte 30 Tage"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Letzte 7 Tage"
+msgstr "Letzte 7 Tage"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Letzte 90 Tage"
+msgstr "Letzte 90 Tage"
+
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Letzte Aktivitäten"
 msgstr "Letzte Aktivitäten"
@@ -8357,6 +8508,22 @@ msgstr "Letzte Bestätigung"
 #: src/ui/MyModelsView.tsx
 msgid "Letzte Bestätigung:"
 msgstr "Letzte Bestätigung:"
+
+#: src/ui/McpAccessView.tsx
+msgid "Letzte IP:"
+msgstr "Letzte IP:"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Letzte Nutzung"
+msgstr "Letzte Nutzung"
+
+#: src/ui/McpAccessView.tsx
+msgid "Letzte Nutzung:"
+msgstr "Letzte Nutzung:"
+
+#: src/ui/McpAccessView.tsx
+msgid "Letztes Tool:"
+msgstr "Letztes Tool:"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -8619,6 +8786,20 @@ msgstr "Maximal 900%"
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Maximale Beitragsgrundlage"
 msgstr "Maximale Beitragsgrundlage"
+
+#: src/ui/components/Sidebar.tsx
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "MCP-Nutzung"
+msgstr "MCP-Nutzung"
+
+#: src/ui/McpAccessView.tsx
+msgid "MCP-Zugang erstellt"
+msgstr "MCP-Zugang erstellt"
+
+#: src/ui/components/Sidebar.tsx
+#: src/ui/McpAccessView.tsx
+msgid "MCP-Zugänge"
+msgstr "MCP-Zugänge"
 
 #: src/ui/components/Sidebar.tsx
 msgid "Medien"
@@ -9241,6 +9422,10 @@ msgstr "Name des Gastes"
 msgid "Name des Inhabers"
 msgstr "Name des Inhabers"
 
+#: src/ui/McpAccessView.tsx
+msgid "Name des Zugangs"
+msgstr "Name des Zugangs"
+
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
@@ -9405,6 +9590,10 @@ msgstr "Neuen Textbaustein anlegen"
 #: src/ui/management/ManagementContractView.tsx
 msgid "Neuen Vertrag erstellen"
 msgstr "Neuen Vertrag erstellen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Neuen Zugang erstellen"
+msgstr "Neuen Zugang erstellen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Neuer Anteil (%)"
@@ -9696,9 +9885,18 @@ msgstr "Noch keine Wareneingänge erfasst. Legen Sie unten den ersten Eintrag an
 msgid "Noch keine Zahlungsflüsse vorhanden."
 msgstr "Noch keine Zahlungsflüsse vorhanden."
 
+#: src/ui/McpAccessView.tsx
+msgid "Noch keine Zugänge vorhanden."
+msgstr "Noch keine Zugänge vorhanden."
+
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Noch keine Zuschläge angelegt."
 msgstr "Noch keine Zuschläge angelegt."
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+#: src/ui/McpAccessView.tsx
+msgid "Noch nie verwendet"
+msgstr "Noch nie verwendet"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Notiere das Passwort sofort. Es wird genau einmal angezeigt, nicht gespeichert und nicht wiederherstellbar. Bei Verlust gibt es nur ein neues, und das alte entfällt."
@@ -9759,6 +9957,10 @@ msgstr "Nur Kleinbuchstaben, Zahlen, - und _"
 msgid "Nur Kleinbuchstaben, Ziffern, - und _, 3 bis 32 Zeichen, Start mit Buchstabe oder Ziffer."
 msgstr "Nur Kleinbuchstaben, Ziffern, - und _, 3 bis 32 Zeichen, Start mit Buchstabe oder Ziffer."
 
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "Nur lesen"
+msgstr "Nur lesen"
+
 #: src/logic/modelRegistration.ts
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Nur öffentliche Fotos können als Hauptbild dienen."
@@ -9797,6 +9999,10 @@ msgstr "nur Unfallversicherung"
 msgid "Nur Vermietung"
 msgstr "Nur Vermietung"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Nutzer"
+msgstr "Nutzer"
+
 #: src/ui/management/components/CreateUserModal.tsx
 msgid "Nutzer angelegt! Eine E-Mail zur Einrichtung wurde verschickt."
 msgstr "Nutzer angelegt! Eine E-Mail zur Einrichtung wurde verschickt."
@@ -9828,6 +10034,14 @@ msgstr "Nutzerrechte gespeichert."
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Nutzung"
 msgstr "Nutzung"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Nutzungsdaten konnten nicht geladen werden."
+msgstr "Nutzungsdaten konnten nicht geladen werden."
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Nutzungsdaten werden geladen …"
+msgstr "Nutzungsdaten werden geladen …"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "Nutzungsdauer"
@@ -11273,6 +11487,10 @@ msgstr "SE {incomeSoll} · SA {expenseSoll} · K {correction}"
 msgid "SE {incomeSollTotal} · SA {expenseSollTotal}"
 msgstr "SE {incomeSollTotal} · SA {expenseSollTotal}"
 
+#: src/ui/McpAccessView.tsx
+msgid "Secret:"
+msgstr "Secret:"
+
 #: src/logic/modelRegistration.ts
 msgid "Sehr gerne"
 msgstr "Sehr gerne"
@@ -11567,6 +11785,15 @@ msgstr "Soll der Beleg {name} dauerhaft gelöscht werden? Die Datei wird gelösc
 #~ msgid "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
 #~ msgstr "Soll der Beleg {name} dauerhaft von dieser Buchung entfernt werden? Die Datei wird gelöscht."
 
+#. placeholder {0}: pendingRevoke.name
+#: src/ui/McpAccessView.tsx
+#~ msgid "Soll der Zugang „{0}“ wirklich widerrufen werden?"
+#~ msgstr "Soll der Zugang „{0}“ wirklich widerrufen werden?"
+
+#: src/ui/McpAccessView.tsx
+msgid "Soll der Zugang „{pendingRevokeName}“ wirklich widerrufen werden?"
+msgstr "Soll der Zugang „{pendingRevokeName}“ wirklich widerrufen werden?"
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."
 msgstr "Soll die Gruppe {name} wirklich gelöscht werden? Sie enthält {memberCount} Anlagegüter. Die Anlagegüter werden anschließend einzeln abgerechnet."
@@ -11653,6 +11880,7 @@ msgstr "Special Deal OGs (50%)"
 #: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/components/UserPermissionsModal.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
+#: src/ui/McpAccessView.tsx
 #: src/ui/PhotoDetailView.tsx
 msgid "Speichern"
 msgstr "Speichern"
@@ -12308,6 +12536,10 @@ msgstr "Top Domains"
 msgid "Top-Kategorien & Bereitschaft"
 msgstr "Top-Kategorien & Bereitschaft"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Top-Tool"
+msgstr "Top-Tool"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Transportmittel ist im Katalog nicht definiert."
 msgstr "Transportmittel ist im Katalog nicht definiert."
@@ -12669,6 +12901,18 @@ msgstr "Urheberrecht"
 msgid "URL"
 msgstr "URL"
 
+#: src/ui/McpAccessView.tsx
+msgid "URL für den MCP-Client:"
+msgstr "URL für den MCP-Client:"
+
+#: src/ui/McpAccessView.tsx
+msgid "URL kopieren"
+msgstr "URL kopieren"
+
+#: src/ui/McpAccessView.tsx
+msgid "URL kopiert"
+msgstr "URL kopiert"
+
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
 msgid "URL Slug"
@@ -12766,6 +13010,7 @@ msgid "Version wiederherstellen?"
 msgstr "Version wiederherstellen?"
 
 #: src/ui/management/components/ShowOncePassword.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Verstanden, ausblenden"
 msgstr "Verstanden, ausblenden"
 
@@ -13094,6 +13339,10 @@ msgstr "Vorschlag:"
 msgid "Wähle deine Favoriten aus."
 msgstr "Wähle deine Favoriten aus."
 
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "Wähle nur die Operationen, die der Assistent wirklich braucht. Weniger ist sicherer."
+msgstr "Wähle nur die Operationen, die der Assistent wirklich braucht. Weniger ist sicherer."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Wählen Sie eine Datei und tragen Sie Monat sowie Belegnummer ein."
 msgstr "Wählen Sie eine Datei und tragen Sie Monat sowie Belegnummer ein."
@@ -13282,6 +13531,7 @@ msgstr "Wichtiger Hinweis zu Metadaten:"
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Widerrufen"
 msgstr "Widerrufen"
 
@@ -13412,6 +13662,10 @@ msgstr "z.B. 150"
 msgid "z.B. 2026-08"
 msgstr "z.B. 2026-08"
 
+#: src/ui/components/McpIpAllowlistEditor.tsx
+msgid "z.B. 203.0.113.7 oder 2001:db8::/32"
+msgstr "z.B. 203.0.113.7 oder 2001:db8::/32"
+
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "z.B. 2500.00"
 msgstr "z.B. 2500.00"
@@ -13431,6 +13685,10 @@ msgstr "z.B. 500,00"
 #: src/ui/management/ManagementOrgDetailView.tsx
 #~ msgid "z.B. 50000 für 500€"
 #~ msgstr "z.B. 50000 für 500€"
+
+#: src/ui/McpAccessView.tsx
+msgid "z.B. ChatGPT Reiseplanung"
+msgstr "z.B. ChatGPT Reiseplanung"
 
 #: src/ui/client/components/LicenseSelectorCard.tsx
 msgid "Z.B. Exklusivrecht erforderlich..."
@@ -13611,6 +13869,7 @@ msgid "Zeitpunkt"
 msgstr "Zeitpunkt"
 
 #: src/ui/management/ea/EaVatPanel.tsx
+#: src/ui/management/ManagementMcpUsageView.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Zeitraum"
@@ -13671,6 +13930,63 @@ msgstr "zuerst „Vertrauenswürdige Zielserver\" auf Aktivieren"
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 #~ msgid "Zuflüsse"
 #~ msgstr "Zuflüsse"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Zugang"
+msgstr "Zugang"
+
+#. placeholder {0}: token.name
+#: src/ui/McpAccessView.tsx
+#~ msgid "Zugang {0} widerrufen"
+#~ msgstr "Zugang {0} widerrufen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang {tokenName} bearbeiten"
+msgstr "Zugang {tokenName} bearbeiten"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang {tokenName} widerrufen"
+msgstr "Zugang {tokenName} widerrufen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang aktualisiert"
+msgstr "Zugang aktualisiert"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang bearbeiten"
+msgstr "Zugang bearbeiten"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang erstellen"
+msgstr "Zugang erstellen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang erstellt – URL jetzt speichern"
+msgstr "Zugang erstellt – URL jetzt speichern"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang konnte nicht aktualisiert werden."
+msgstr "Zugang konnte nicht aktualisiert werden."
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang konnte nicht erstellt werden."
+msgstr "Zugang konnte nicht erstellt werden."
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang konnte nicht widerrufen werden."
+msgstr "Zugang konnte nicht widerrufen werden."
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugang widerrufen"
+msgstr "Zugang widerrufen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugänge konnten nicht geladen werden."
+msgstr "Zugänge konnten nicht geladen werden."
+
+#: src/ui/McpAccessView.tsx
+msgid "Zugänge werden geladen …"
+msgstr "Zugänge werden geladen …"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Zugangsdaten für die Kamera"

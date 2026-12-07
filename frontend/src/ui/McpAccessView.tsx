@@ -1,0 +1,517 @@
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useId, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import type { McpToken } from '../api';
+import { useAuth } from '../logic/useAuth';
+import {
+    formatMcpRelativeTime,
+    maskMcpIp,
+    mcpScopesWithinCatalog,
+    mcpTtlDaysFromSelect,
+    mcpTtlSelectForExpiry,
+    useMcpAccess,
+} from '../logic/useMcpAccess';
+import PageLayout from './components/PageLayout';
+import ModalShell from './components/ModalShell';
+import McpPermissionPicker from './components/McpPermissionPicker';
+import McpIpAllowlistEditor from './components/McpIpAllowlistEditor';
+import { useUI } from './components/UIContext';
+
+const createMcpFormSchema = () => z.object({
+    name: z.string().min(1, t`Bitte gib einen Namen für den Zugang ein.`),
+    ttl_days: z.string(),
+    scopes: z.array(z.string()),
+    allowed_ip_ranges: z.array(z.string()),
+});
+type McpFormValues = z.infer<ReturnType<typeof createMcpFormSchema>>;
+
+interface McpCreateResult {
+    name: string;
+    secret: string;
+    url: string;
+}
+
+/** Clipboard access is best-effort; the visible URL stays selectable either way. */
+async function copyMcpUrl(url: string): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText(url);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function formatMcpDate(value: string | null | undefined): string {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('de-DE');
+}
+
+export default function McpAccessView() {
+    "use no memo";
+    const { user, isLoading: authLoading } = useAuth();
+    const { showToast } = useUI();
+    const enabled = !!user && !authLoading;
+    const {
+        catalog,
+        catalogError,
+        catalogLoading,
+        tokens,
+        tokensError,
+        tokensLoading,
+        createToken,
+        updateToken,
+        revokeToken,
+    } = useMcpAccess(enabled);
+    const formId = useId();
+    const editFormId = useId();
+    const nameInputId = `${formId}-name`;
+    const ttlSelectId = `${formId}-ttl`;
+    const editNameId = `${editFormId}-name`;
+    const editTtlId = `${editFormId}-ttl`;
+    const [result, setResult] = useState<McpCreateResult | null>(null);
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
+    const [isRevoking, setIsRevoking] = useState(false);
+    const [editingToken, setEditingToken] = useState<McpToken | null>(null);
+    const [editName, setEditName] = useState('');
+    const [editTtl, setEditTtl] = useState('');
+    const [editScopes, setEditScopes] = useState<string[]>([]);
+    const [editRanges, setEditRanges] = useState<string[]>([]);
+    const [editError, setEditError] = useState<string | null>(null);
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+    const mcpFormSchema = createMcpFormSchema();
+    const mcpForm = useForm<McpFormValues>({
+        resolver: zodResolver(mcpFormSchema),
+        defaultValues: {name: '', ttl_days: '', scopes: [], allowed_ip_ranges: []},
+    });
+    const { errors, isSubmitting } = mcpForm.formState;
+    const selectedScopes = useWatch({control: mcpForm.control, name: 'scopes'}) ?? [];
+    const allowedIpRanges = useWatch({control: mcpForm.control, name: 'allowed_ip_ranges'}) ?? [];
+
+    const permissionLabels = new Map<string, string>();
+    for (const group of catalog?.groups ?? []) {
+        for (const permission of group.permissions ?? []) {
+            permissionLabels.set(permission.id, permission.label);
+        }
+    }
+
+    // Lingui messages only accept plain variables, not property accesses.
+    const pendingRevokeName = pendingRevoke?.name ?? '';
+
+    const scopeSummary = (scopes: string[]): string =>
+        scopes.map(id => permissionLabels.get(id) ?? id).join(', ');
+
+    const toggleCreateScope = (id: string) => {
+        const next = selectedScopes.includes(id)
+            ? selectedScopes.filter(candidate => candidate !== id)
+            : [...selectedScopes, id];
+        mcpForm.setValue('scopes', next, {shouldDirty: true});
+    };
+
+    const onSubmit = async (values: McpFormValues) => {
+        setSubmitError(null);
+        // Defense in depth: the backend validates against the live role ceiling
+        // too, but an unknown id must never leave this form in the first place.
+        if (!mcpScopesWithinCatalog(values.scopes, catalog)) {
+            setSubmitError(t`Eine ausgewählte Berechtigung ist nicht verfügbar.`);
+            return;
+        }
+        try {
+            const response = await createToken({
+                name: values.name,
+                ttl_days: mcpTtlDaysFromSelect(values.ttl_days),
+                scopes: values.scopes,
+                allowed_ip_ranges: values.allowed_ip_ranges,
+            });
+            setResult({name: values.name, secret: response.secret, url: response.url});
+            mcpForm.reset({name: '', ttl_days: '', scopes: [], allowed_ip_ranges: []});
+            showToast('success', t`MCP-Zugang erstellt`);
+        } catch (cause) {
+            const message = cause instanceof Error ? cause.message : t`Zugang konnte nicht erstellt werden.`;
+            setSubmitError(message);
+            showToast('error', message);
+        }
+    };
+
+    const handleCopy = async () => {
+        if (!result) return;
+        const copied = await copyMcpUrl(result.url);
+        showToast(copied ? 'success' : 'error', copied
+            ? t`URL kopiert`
+            : t`Kopieren nicht möglich. Bitte die URL manuell markieren.`);
+    };
+
+    const openEdit = (token: McpToken) => {
+        setPendingRevoke(null);
+        setEditingToken(token);
+        setEditName(token.name);
+        setEditTtl(mcpTtlSelectForExpiry(token.created_at, token.expires_at));
+        setEditScopes([...token.scopes]);
+        setEditRanges([...token.allowed_ip_ranges]);
+        setEditError(null);
+    };
+
+    const toggleEditScope = (id: string) => {
+        setEditScopes(previous => previous.includes(id)
+            ? previous.filter(candidate => candidate !== id)
+            : [...previous, id]);
+    };
+
+    const saveEdit = async () => {
+        if (!editingToken || isSavingEdit) return;
+        if (editName.trim() === '') {
+            setEditError(t`Bitte gib einen Namen für den Zugang ein.`);
+            return;
+        }
+        if (!mcpScopesWithinCatalog(editScopes, catalog)) {
+            setEditError(t`Eine ausgewählte Berechtigung ist nicht verfügbar.`);
+            return;
+        }
+        setIsSavingEdit(true);
+        setEditError(null);
+        try {
+            await updateToken({
+                id: editingToken.id,
+                name: editName,
+                ttl_days: mcpTtlDaysFromSelect(editTtl),
+                scopes: editScopes,
+                allowed_ip_ranges: editRanges,
+            });
+            showToast('success', t`Zugang aktualisiert`);
+            setEditingToken(null);
+        } catch (cause) {
+            setEditError(cause instanceof Error ? cause.message : t`Zugang konnte nicht aktualisiert werden.`);
+        } finally {
+            setIsSavingEdit(false);
+        }
+    };
+
+    const handleRevoke = async () => {
+        if (!pendingRevoke || isRevoking) return;
+        setIsRevoking(true);
+        try {
+            await revokeToken(pendingRevoke.id);
+            showToast('success', t`Zugang widerrufen`);
+            setPendingRevoke(null);
+        } catch (cause) {
+            showToast('error', cause instanceof Error ? cause.message : t`Zugang konnte nicht widerrufen werden.`);
+        } finally {
+            setIsRevoking(false);
+        }
+    };
+
+    return (
+        <PageLayout currentView="mcp">
+            <div className="p-4 md:p-8 w-full max-w-5xl mx-auto flex flex-col gap-6">
+                <header>
+                    <h1 className="text-3xl font-bold"><Trans>MCP-Zugänge</Trans></h1>
+                    <p className="mt-2 opacity-80">
+                        <Trans>
+                            Erstelle einen Zugang für deinen KI-Assistenten. Die angezeigte URL enthält das Secret,
+                            ist wie ein Passwort zu behandeln und wird nur einmal angezeigt. Du kannst nur
+                            Berechtigungen vergeben, die deine eigene Rolle erlaubt.
+                        </Trans>
+                    </p>
+                </header>
+
+                {authLoading ? (
+                    <p role="status"><Trans>Zugänge werden geladen …</Trans></p>
+                ) : !user ? (
+                    <p role="alert"><Trans>Bitte melde dich an, um Zugänge zu verwalten.</Trans></p>
+                ) : (
+                    <>
+                        <div className="card bg-base-200 border border-base-300">
+                            <div className="card-body">
+                                <h2 className="card-title text-2xl"><Trans>Neuen Zugang erstellen</Trans></h2>
+                                {catalogLoading && <p role="status"><Trans>Berechtigungen werden geladen …</Trans></p>}
+                                {catalogError && (
+                                    <p role="alert" className="alert alert-error">
+                                        <Trans>Berechtigungen konnten nicht geladen werden.</Trans>
+                                    </p>
+                                )}
+                                <form
+                                    onSubmit={mcpForm.handleSubmit(onSubmit)}
+                                    className="grid grid-cols-1 gap-4"
+                                    noValidate
+                                >
+                                    <div className="form-control">
+                                        <label className="label" htmlFor={nameInputId}>
+                                            <span className="label-text font-bold"><Trans>Name des Zugangs</Trans></span>
+                                        </label>
+                                        <input
+                                            id={nameInputId}
+                                            type="text"
+                                            required
+                                            placeholder={t`z.B. ChatGPT Reiseplanung`}
+                                            {...mcpForm.register('name')}
+                                            className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`}
+                                        />
+                                        {errors.name && <span className="text-error text-sm mt-1">{errors.name.message}</span>}
+                                    </div>
+
+                                    <div className="form-control max-w-xs">
+                                        <label className="label" htmlFor={ttlSelectId}>
+                                            <span className="label-text font-bold"><Trans>Ablauf</Trans></span>
+                                        </label>
+                                        <select
+                                            id={ttlSelectId}
+                                            className="select select-bordered w-full"
+                                            {...mcpForm.register('ttl_days')}
+                                        >
+                                            <option value=""><Trans>Kein Ablauf</Trans></option>
+                                            <option value="7"><Trans>7 Tage</Trans></option>
+                                            <option value="30"><Trans>30 Tage</Trans></option>
+                                            <option value="90"><Trans>90 Tage</Trans></option>
+                                            <option value="365"><Trans>365 Tage</Trans></option>
+                                        </select>
+                                    </div>
+
+                                    <McpPermissionPicker
+                                        catalog={catalog}
+                                        selected={selectedScopes}
+                                        onToggle={toggleCreateScope}
+                                        idPrefix={formId}
+                                    />
+                                    <McpIpAllowlistEditor
+                                        ranges={allowedIpRanges}
+                                        onChange={next => mcpForm.setValue('allowed_ip_ranges', next, {shouldDirty: true})}
+                                        idPrefix={`${formId}-ip`}
+                                    />
+
+                                    {submitError && <p role="alert" className="alert alert-error">{submitError}</p>}
+                                    <div>
+                                        <button type="submit" disabled={isSubmitting} className="btn btn-primary">
+                                            {isSubmitting
+                                                ? <span className="loading loading-spinner"></span>
+                                                : <Trans>Zugang erstellen</Trans>}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        {result && (
+                            <div className="card border border-warning bg-base-100" data-testid="mcp-create-result">
+                                <div className="card-body">
+                                    <h2 className="card-title text-warning">
+                                        <Trans>Zugang erstellt – URL jetzt speichern</Trans>
+                                    </h2>
+                                    <p role="alert" className="alert alert-warning">
+                                        <Trans>
+                                            Diese URL enthält das Secret und wird nicht erneut angezeigt.
+                                            Gib sie nicht in Chats, Tickets oder Repositorys ein. Bei Verlust
+                                            musst du einen neuen Zugang erstellen.
+                                        </Trans>
+                                    </p>
+                                    <p className="text-sm font-bold mt-2"><Trans>URL für den MCP-Client:</Trans></p>
+                                    <code
+                                        data-testid="mcp-secret-url"
+                                        className="font-mono text-sm select-all break-all p-2 bg-base-200 rounded-box"
+                                    >{result.url}</code>
+                                    <p className="text-sm mt-2"><Trans>Secret:</Trans> <code className="font-mono text-sm select-all break-all">{result.secret}</code></p>
+                                    <div className="flex flex-wrap gap-2 mt-4">
+                                        <button type="button" className="btn btn-primary" onClick={handleCopy}>
+                                            <Trans>URL kopieren</Trans>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline"
+                                            onClick={() => setResult(null)}
+                                        >
+                                            <Trans>Verstanden, ausblenden</Trans>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="card bg-base-200 border border-base-300">
+                            <div className="card-body">
+                                <h2 className="card-title text-2xl"><Trans>Bestehende Zugänge</Trans></h2>
+                                {tokensLoading && <p role="status"><Trans>Zugänge werden geladen …</Trans></p>}
+                                {tokensError && (
+                                    <p role="alert" className="alert alert-error">
+                                        <Trans>Zugänge konnten nicht geladen werden.</Trans>
+                                    </p>
+                                )}
+                                {!tokensLoading && !tokensError && tokens.length === 0 && (
+                                    <p className="opacity-70"><Trans>Noch keine Zugänge vorhanden.</Trans></p>
+                                )}
+                                {!tokensLoading && !tokensError && tokens.length > 0 && (
+                                    <ul className="divide-y divide-base-300">
+                                        {tokens.map(token => {
+                                            const tokenName = token.name;
+                                            const lastUsed = formatMcpRelativeTime(token.last_used_at);
+                                            const maskedIp = maskMcpIp(token.last_used_ip_masked);
+                                            return (
+                                            <li
+                                                key={token.id}
+                                                data-testid="mcp-token-row"
+                                                className="py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="font-bold break-words">{token.name}</p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Erstellt:</Trans> {formatMcpDate(token.created_at)}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Berechtigungen:</Trans> {scopeSummary(token.scopes)}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Aufrufe:</Trans> {token.usage_count ?? 0}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Letzte Nutzung:</Trans> {lastUsed ?? <Trans>Noch nie verwendet</Trans>}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Letztes Tool:</Trans> {token.last_tool ?? '—'}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Letzte IP:</Trans> {maskedIp ?? '—'}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>IP-Beschränkung:</Trans> {token.allowed_ip_ranges.length > 0
+                                                            ? token.allowed_ip_ranges.join(', ')
+                                                            : <Trans>Keine</Trans>}
+                                                    </p>
+                                                    <p className="text-sm opacity-70">
+                                                        <Trans>Gültig bis:</Trans> {formatMcpDate(token.expires_at)}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <span className={`badge ${token.revoked_at ? 'badge-error' : 'badge-success'}`}>
+                                                        {token.revoked_at ? <Trans>Widerrufen</Trans> : <Trans>Aktiv</Trans>}
+                                                    </span>
+                                                    {!token.revoked_at && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline"
+                                                                aria-label={t`Zugang ${tokenName} bearbeiten`}
+                                                                onClick={() => openEdit(token)}
+                                                            >
+                                                                <Trans>Bearbeiten</Trans>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-error"
+                                                                aria-label={t`Zugang ${tokenName} widerrufen`}
+                                                                onClick={() => {
+                                                                    setEditingToken(null);
+                                                                    setPendingRevoke(token);
+                                                                }}
+                                                            >
+                                                                <Trans>Widerrufen</Trans>
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+                            </div>
+                        </div>
+                    </>
+                )}
+
+                {pendingRevoke && (
+                    <ModalShell
+                        title={<Trans>Zugang widerrufen</Trans>}
+                        onClose={() => setPendingRevoke(null)}
+                        footer={
+                            <div className="form-actions col-span-full mt-6">
+                                <button type="button" className="btn btn-ghost" onClick={() => setPendingRevoke(null)}>
+                                    <Trans>Abbrechen</Trans>
+                                </button>
+                                <button type="button" className="btn btn-error" disabled={isRevoking} onClick={handleRevoke}>
+                                    <Trans>Widerrufen</Trans>
+                                </button>
+                            </div>
+                        }
+                    >
+                        <p><Trans>Soll der Zugang „{pendingRevokeName}“ wirklich widerrufen werden?</Trans></p>
+                        <p className="text-sm opacity-70 mt-2">
+                            <Trans>Bestehende Client-Verbindungen verlieren damit sofort ihre Berechtigung.</Trans>
+                        </p>
+                    </ModalShell>
+                )}
+
+                {editingToken && (
+                    <ModalShell
+                        title={<Trans>Zugang bearbeiten</Trans>}
+                        onClose={() => setEditingToken(null)}
+                        boxClassName="max-w-3xl"
+                        scrollableBody
+                        footer={
+                            <div className="form-actions col-span-full mt-6">
+                                <button type="button" className="btn btn-ghost" onClick={() => setEditingToken(null)}>
+                                    <Trans>Abbrechen</Trans>
+                                </button>
+                                <button type="button" className="btn btn-primary" disabled={isSavingEdit} onClick={saveEdit}>
+                                    <Trans>Speichern</Trans>
+                                </button>
+                            </div>
+                        }
+                    >
+                        <div className="grid grid-cols-1 gap-4">
+                            <div className="form-control">
+                                <label className="label" htmlFor={editNameId}>
+                                    <span className="label-text font-bold"><Trans>Name des Zugangs</Trans></span>
+                                </label>
+                                <input
+                                    id={editNameId}
+                                    type="text"
+                                    required
+                                    value={editName}
+                                    onChange={event => setEditName(event.target.value)}
+                                    className="input input-bordered w-full"
+                                />
+                            </div>
+                            <div className="form-control max-w-xs">
+                                <label className="label" htmlFor={editTtlId}>
+                                    <span className="label-text font-bold"><Trans>Ablauf</Trans></span>
+                                </label>
+                                <select
+                                    id={editTtlId}
+                                    className="select select-bordered w-full"
+                                    value={editTtl}
+                                    onChange={event => setEditTtl(event.target.value)}
+                                >
+                                    <option value=""><Trans>Kein Ablauf</Trans></option>
+                                    <option value="7"><Trans>7 Tage</Trans></option>
+                                    <option value="30"><Trans>30 Tage</Trans></option>
+                                    <option value="90"><Trans>90 Tage</Trans></option>
+                                    <option value="365"><Trans>365 Tage</Trans></option>
+                                </select>
+                                <span className="label-text-alt opacity-70 mt-1 pl-1">
+                                    <Trans>„Kein Ablauf“ entfernt ein bestehendes Ablaufdatum.</Trans>
+                                </span>
+                            </div>
+                            <McpPermissionPicker
+                                catalog={catalog}
+                                selected={editScopes}
+                                onToggle={toggleEditScope}
+                                idPrefix={editFormId}
+                                testIdPrefix="mcp-edit-permission"
+                            />
+                            <McpIpAllowlistEditor
+                                ranges={editRanges}
+                                onChange={setEditRanges}
+                                idPrefix={`${editFormId}-ip`}
+                                testIdPrefix="mcp-edit-ip"
+                            />
+                            {editError && <p role="alert" className="alert alert-error">{editError}</p>}
+                        </div>
+                    </ModalShell>
+                )}
+            </div>
+        </PageLayout>
+    );
+}

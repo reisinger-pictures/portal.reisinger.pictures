@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Mcp;
+
+use App\Models\McpAccessToken;
+use App\Models\McpToolCall;
+use App\Models\User;
+use App\Services\AuthorizationService;
+use App\Support\BrandRegistry;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Throwable;
+
+/**
+ * Central enforcement point for every `tools/call` (D-139, contract §4.5).
+ *
+ * The token row is re-read from the database (no cache). Existence, token
+ * opt-in, live role, brand binding and argument shape are checked before any
+ * handler runs. Handlers are dispatched to the portal's *existing* routes
+ * with the token owner pinned on `auth:api`: the same FormRequests, role gates
+ * and brand-scoped queries as a portal request decide the outcome. Nothing is
+ * re-implemented here, and no token secret is ever forwarded to a handler.
+ */
+final class McpToolDispatcher
+{
+    /** Keys that may appear in an audit entry. Values are never logged. */
+    private const AUDIT_ARGUMENT_KEYS = [
+        'id', 'slug', 'photoId', 'version_id', 'year', 'month', 'limit', 'rating',
+    ];
+
+    public function __construct(
+        private readonly McpAccessTokenService $tokens,
+        private readonly McpToolRegistry $registry,
+        private readonly AuthorizationService $authorization,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    public function call(McpAccessToken $token, string $tool, array $arguments): array
+    {
+        $fresh = McpAccessToken::query()->findOrFail($token->getKey());
+        $user = User::query()->findOrFail($fresh->user_id);
+
+        try {
+            $this->tokens->assertUsable($fresh, $user);
+        } catch (McpTokenException) {
+            $this->audit($fresh, $tool, null, 'denied', $arguments);
+            throw new McpToolNotAllowedException('Zugang nicht mehr gültig.');
+        }
+
+        $definition = $this->registry->resolve($tool);
+        if ($definition === null) {
+            $this->audit($fresh, $tool, null, 'denied', $arguments);
+            throw new McpToolNotAllowedException('Unbekanntes Tool.');
+        }
+
+        $permission = (string) $definition['permission'];
+        try {
+            // `assertAllowed` recomputes the role ceiling through
+            // AuthorizationService; it is deliberately not read from the request.
+            $this->registry->assertAllowed($permission, $user, $fresh);
+            if (! $this->authorization->isPersistedRegisteredUser($user)
+                || $this->authorization->isReservedNullBrandActor($user)
+                || ! $this->registry->capabilityAllows((string) $definition['capability'], $user)) {
+                throw new McpToolNotAllowedException('Tool ist für diesen Zugang nicht freigegeben.');
+            }
+        } catch (McpToolNotAllowedException $exception) {
+            $this->audit($fresh, $tool, $permission, 'denied', $arguments);
+            throw $exception;
+        }
+
+        try {
+            $this->validateArguments($definition, $arguments);
+            $payload = $this->invokeHandler($fresh, $user, $definition, $arguments);
+        } catch (McpInvalidParamsException $exception) {
+            $this->audit($fresh, $tool, $permission, 'invalid', $arguments);
+            throw $exception;
+        } catch (Throwable) {
+            $this->audit($fresh, $tool, $permission, 'error', $arguments);
+
+            return $this->result($tool, [
+                'tool' => $tool,
+                'status' => 'error',
+                'error' => 'Die Operation konnte nicht ausgeführt werden.',
+            ], true);
+        }
+
+        $this->audit($fresh, $tool, $permission, 'ok', $arguments);
+
+        return $this->result($tool, ['tool' => $tool, 'status' => 'ok', 'result' => $payload]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  array<string, mixed>  $arguments
+     */
+    private function validateArguments(array $definition, array &$arguments): void
+    {
+        $schema = $definition['schema'];
+        foreach ($arguments as $key => $value) {
+            if (! is_string($key) || ! array_key_exists($key, $schema)) {
+                throw new McpInvalidParamsException('Unbekanntes Argument: '.(is_string($key) ? $key : (string) $key));
+            }
+            $type = $schema[$key];
+
+            if ($type === 'json') {
+                if (is_string($value)) {
+                    try {
+                        $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+                    } catch (\JsonException) {
+                        throw new McpInvalidParamsException('Ungültiges JSON-Argument: '.$key);
+                    }
+                    $value = $decoded;
+                }
+                if (! is_array($value)) {
+                    throw new McpInvalidParamsException('Ungültiger Argumenttyp: '.$key);
+                }
+                $arguments[$key] = $value;
+
+                continue;
+            }
+
+            $isInt = $type === 'int';
+            $isBool = $type === 'bool';
+            if ($isInt && ! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
+                throw new McpInvalidParamsException('Ungültiger Argumenttyp: '.$key);
+            }
+            if ($isBool && ! is_bool($value) && ! in_array($value, ['true', 'false', 0, 1, '0', '1'], true)) {
+                throw new McpInvalidParamsException('Ungültiger Argumenttyp: '.$key);
+            }
+            if (! $isInt && ! $isBool && ! is_string($value)) {
+                throw new McpInvalidParamsException('Ungültiger Argumenttyp: '.$key);
+            }
+            if ($isInt && is_string($value)) {
+                $arguments[$key] = (int) $value;
+            }
+            if ($isBool && ! is_bool($value)) {
+                $arguments[$key] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+            }
+        }
+
+        foreach ($definition['required'] as $key) {
+            if (! array_key_exists($key, $arguments)) {
+                throw new McpInvalidParamsException('Fehlendes Argument: '.$key);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function invokeHandler(McpAccessToken $token, User $user, array $definition, array $arguments): array
+    {
+        $handler = $definition['handler'];
+        $uri = (string) $handler['uri'];
+        foreach ($handler['route'] as $key) {
+            $value = (string) $arguments[$key];
+            if ($value === '' || preg_match('/[.\/\\\\?&#]/', $value) === 1) {
+                throw new McpInvalidParamsException('Ungültiger Bezeichner: '.$key);
+            }
+            $uri = str_replace('{'.$key.'}', rawurlencode($value), $uri);
+        }
+
+        $query = [];
+        foreach ($handler['query'] as $key) {
+            if (array_key_exists($key, $arguments)) {
+                $query[$key] = $arguments[$key];
+            }
+        }
+        $body = [];
+        foreach ($handler['body'] as $key) {
+            if (array_key_exists($key, $arguments)) {
+                $body[$key] = $arguments[$key];
+            }
+        }
+
+        // BrandContextMiddleware resolves the brand from the request host (and
+        // in local mode from the referer). Carrying both over keeps the inner
+        // call in the exact same brand context as the authenticated MCP call;
+        // a bare `Request::create()` would silently fall back to localhost.
+        $inbound = request();
+        $server = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_HOST' => $inbound->getHost(),
+        ];
+        $referer = $inbound->header('referer');
+        if (is_string($referer) && $referer !== '') {
+            $server['HTTP_REFERER'] = $referer;
+        }
+
+        $request = Request::create(
+            $uri,
+            (string) $handler['verb'],
+            $query,
+            [],
+            [],
+            $server,
+            $body === [] ? null : json_encode($body, JSON_THROW_ON_ERROR),
+        );
+
+        // Existing portal code reads `auth('api')`. Pinning the token owner is
+        // the only identity bridge; all validation and brand checks stay live.
+        // Forget every guard afterwards so this identity cannot leak into the
+        // next request in a long-lived worker or the reused test application.
+        // `Router::dispatch()` does not rebind the container's `request`.
+        // Without this, an injected FormRequest validates the OUTER JSON-RPC
+        // envelope instead of the tool arguments and every write tool 422s.
+        $boundRequest = app()->bound('request') ? app('request') : null;
+        app()->instance('request', $request);
+
+        Auth::guard('api')->setUser($user);
+        try {
+            $response = Route::dispatch($request);
+        } finally {
+            Auth::forgetGuards();
+            if ($boundRequest !== null) {
+                app()->instance('request', $boundRequest);
+            }
+        }
+
+        $status = $response->getStatusCode();
+        if ($status >= 400) {
+            throw new McpToolNotAllowedException('Die angeforderte Ressource ist nicht verfügbar.');
+        }
+
+        $decoded = json_decode($response->getContent(), true);
+
+        return is_array($decoded) ? $decoded : ['status' => $status];
+    }
+
+    /**
+     * @param  array<string, mixed>  $structured
+     * @return array<string, mixed>
+     */
+    private function result(string $tool, array $structured, bool $isError = false): array
+    {
+        return [
+            'content' => [[
+                'type' => 'text',
+                'text' => json_encode($structured, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            ]],
+            'structuredContent' => $structured + ['tool' => $tool],
+            ...($isError ? ['isError' => true] : []),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function audit(McpAccessToken $token, string $tool, ?string $permission, string $status, array $arguments): void
+    {
+        $storedStatus = $status === 'ok' ? McpToolCall::STATUS_OK
+            : ($status === 'error' ? McpToolCall::STATUS_ERROR : McpToolCall::STATUS_DENIED);
+
+        McpToolCall::query()->create([
+            'token_id' => $token->id,
+            'user_id' => $token->user_id,
+            'brand' => BrandRegistry::normalizeId($token->brand),
+            'tool' => substr($tool, 0, 255),
+            'permission' => $permission ?? 'unknown',
+            'status' => $storedStatus,
+            'ip_address' => substr((string) request()->ip(), 0, 45),
+            'user_agent' => substr((string) request()->userAgent(), 0, 2048),
+            'created_at' => now(),
+        ]);
+
+        // The log holds only PII-free keys, never values, the secret or a file
+        // body. The durable row above is the auditable record.
+        Log::info('mcp.tool_call', [
+            'token_id' => $token->id,
+            'tool' => $tool,
+            'permission' => $permission,
+            'status' => $status,
+            'brand' => BrandRegistry::normalizeId($token->brand),
+            'user_id' => $token->user_id,
+            'argument_keys' => array_values(array_intersect(
+                array_filter(array_keys($arguments), 'is_string'),
+                self::AUDIT_ARGUMENT_KEYS,
+            )),
+            'created_at' => now()->toIso8601String(),
+        ]);
+    }
+}

@@ -375,6 +375,44 @@ export const uiReviewConfig: UiReviewConfig = {
             note: 'ManagementSettingsView (Einstellungen).',
         },
 
+        // ---- MCP self-service (D-139 / #326) ---------------------------------
+        {
+            name: 'mcp-access',
+            path: '/mcp',
+            states: ['filled'],
+            auth: 'admin',
+            note: 'Self-Service-Seite für MCP-Zugänge: Erklärung zum einmaligen Secret, Erstellungsformular mit gruppierten Berechtigungs-Checkboxen und TTL-Auswahl sowie die Liste eigener Zugänge (leer, solange keiner erstellt wurde). Für jeden angemeldeten Nutzer erreichbar.',
+        },
+        {
+            name: 'mcp-access-create-result',
+            path: '/mcp',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: { filled: async () => ({ mcpTokenName: 'UIReview MCP Zugang' }) },
+            nav: [
+                {
+                    kind: 'fill',
+                    target: 'input[name="name"]',
+                    valueKey: 'mcpTokenName',
+                    reason: 'The name field is a controlled form value, so the seed must be typed into it before the create button can submit.',
+                },
+                { kind: 'click', target: '[data-testid="mcp-permission-search.read"]' },
+                {
+                    kind: 'click',
+                    target: 'role=button[name="Zugang erstellen"]',
+                    waitFor: '[data-testid="mcp-create-result"]',
+                },
+            ],
+            note: 'Die Ergebniskarte direkt nach dem Erstellen: URL und Secret als auswählbarer Code, Copy-Button und der ausdrückliche Warnhinweis, dass die URL wie ein Passwort zu behandeln und nur einmal sichtbar ist. Der Seed legt einen echten Zugang an; das Secret existiert nur in dieser Ansicht.',
+        },
+        {
+            name: 'mcp-usage',
+            path: '/management/mcp-usage',
+            states: ['filled'],
+            auth: 'admin',
+            note: 'Super-Admin-Auswertung der MCP-Nutzung: Zeitraum-Auswahl und kompakte Tabelle mit Nutzer, Zugang, Aufrufzahl, letzter Nutzung (deutsche Relativzeit) und Top-Tool. Roh-IP-Adressen erscheinen bewusst nicht.',
+        },
+
         // ---- Model registration ----------------------------------------------
         {
             name: 'model-registration-public',
