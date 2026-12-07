@@ -9,10 +9,10 @@ name: CI
 # `secrets.GITHUB_TOKEN` mergen. Der
 # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
 # sondern bewusst: die neunteilige E2E-Matrix soll pro Dependabot-PR einmal
-# statt zweimal laufen (Owner-Entscheidung 2026-10-18). Autoritativ ist der
-# Push-Lauf auf demselben Head-SHA — `automerge.yml` wartet exakt auf
-# `CI gate (push)`. `pull_request` deckt normale Same-Repo-PRs weiterhin
-# fail-closed ab.
+# statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
+# Autoritativ ist der Push-Lauf auf demselben Head-SHA — `automerge.yml` wartet
+# exakt auf `CI gate (push)`. `pull_request` deckt normale Same-Repo-PRs
+# weiterhin fail-closed ab.
 # Docs-only commits have run all jobs (incl. 8 Playwright shards) — 3352977
 # is one example. The trigger block below re-includes `features/infrastructure/**`,
 # `features/ai/**`, `features/security/**` and `features/e2e-test-strategy.md`, so
@@ -679,13 +679,12 @@ jobs:
     # des PRs von Dependabot stammt; bei einem Dependabot-PR gegen main greift
     # das nicht (`automerge.yml` mergt dort mit `secrets.GITHUB_TOKEN`). Der
     # PR-seitige Lauf wird deshalb nicht wegen fehlender Secrets uebersprungen,
-    # sondern bewusst: die
-    # neunteilige E2E-Matrix soll pro Dependabot-PR einmal statt zweimal laufen
-    # (Owner-Entscheidung 2026-10-18). Autoritativ ist der Push-Lauf auf dem
-    # Dependabot-Branch (dort greifen die Dependabot-Secrets) — `automerge.yml`
-    # wartet exakt auf `CI gate (push)`. Fork-PRs bleiben ebenfalls uebersprungen,
-    # normale Same-Repo-PRs laufen. Der eigentliche Missing-Secret-Check bleibt im
-    # ersten Step unten.
+    # sondern bewusst: die neunteilige E2E-Matrix soll pro Dependabot-PR einmal
+    # statt zweimal laufen (features/infrastructure/28-ci-test-image.md).
+    # Autoritativ ist der Push-Lauf auf dem Dependabot-Branch (dort greifen die
+    # Dependabot-Secrets) — `automerge.yml` wartet exakt auf `CI gate (push)`.
+    # Fork-PRs bleiben ebenfalls uebersprungen, normale Same-Repo-PRs laufen. Der
+    # eigentliche Missing-Secret-Check bleibt im ersten Step unten.
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork == false)
     runs-on: ubuntu-latest
     # Gesamter E2E-Job laeuft im Test-Image portal-e2e (portal-base + Node/
@@ -1030,11 +1029,11 @@ jobs:
     # run; only pull_request_target is excluded, and only when the PR base ref
     # was created by Dependabot — not the case for a Dependabot PR against main,
     # which is why automerge.yml merges with secrets.GITHUB_TOKEN), but to run
-    # the nine-part
-    # E2E matrix once per Dependabot PR instead of twice (Owner-Entscheidung
-    # 2026-10-18). The push aggregate on the Dependabot branch is
-    # authoritative — it reads the Dependabot secret store and runs the full
-    # E2E, and `automerge.yml` waits for exactly `CI gate (push)`.
+    # the nine-part E2E matrix once per Dependabot PR instead of twice (see
+    # features/infrastructure/28-ci-test-image.md). The push aggregate on the
+    # Dependabot branch is authoritative — it reads the Dependabot secret store
+    # and runs the full E2E, and `automerge.yml` waits for exactly
+    # `CI gate (push)`.
     if: ${{ always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]')) }}
     needs:
       - security-contract
