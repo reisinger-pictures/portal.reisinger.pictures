@@ -53,10 +53,10 @@ final class McpBruteForceGuard
     /**
      * Count one invalid attempt first, decide second — never a blind put().
      *
-     * `max_failures` is the number of tolerated guesses, so the failure that
-     * reaches it blocks immediately (fail2ban `maxretry` semantics): with the
-     * default of 10 the tenth invalid attempt is answered with 429, not the
-     * eleventh.
+     * `max_failures` is a fail2ban-style `maxretry`: the failure that reaches
+     * the limit blocks immediately, with no tolerated guesses beyond it. With
+     * the default of 10 the tenth invalid attempt answers 429, not the
+     * eleventh; with a limit of 1 even the first failure blocks.
      */
     public function recordFailure(string $ip): void
     {

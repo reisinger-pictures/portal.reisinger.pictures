@@ -258,6 +258,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $response = $this->store($token, $this->payload());
         $tripId = (int) $response['trip']['id'];
+        $entryIds = array_column($response['entries'], 'id');
 
         $storagePaths = EaDocument::forCurrentBrand()->pluck('storage_path')->all();
         $this->assertNotEmpty($storagePaths);
@@ -271,7 +272,13 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
             ->assertOk();
 
         $this->assertDatabaseCount('ea_travel_trips', 0);
-        $this->assertDatabaseCount('ea_entries', 0);
+        // The booking cascade closes the entries for all normal queries while
+        // keeping a restorable row until the 30-day purge (MCP soft-delete
+        // contract). Only their documents are removed outright.
+        $this->assertSame(0, EaEntry::query()->count());
+        foreach ($entryIds as $entryId) {
+            $this->assertSoftDeleted('ea_entries', ['id' => $entryId]);
+        }
         $this->assertDatabaseCount('ea_documents', 0);
         foreach ($storagePaths as $path) {
             $this->assertFalse($disk->exists($path), 'Interne Ausgabe file survived the trip delete: '.$path);
@@ -328,6 +335,7 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
         $token = $this->tokenFor();
         $response = $this->store($token, $this->payload(['receipt_no' => 'R-REISE-DELETE-FEHLER']));
         $tripId = (int) $response['trip']['id'];
+        $entryIds = array_column($response['entries'], 'id');
 
         $storagePaths = EaDocument::forCurrentBrand()->pluck('storage_path')->all();
         $disk = Storage::disk(BoundFileEncryption::DISK);
@@ -353,7 +361,12 @@ class EaTravelBookingTest extends EaBookkeepingTestCase
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseCount('ea_travel_trips', 0);
-        $this->assertDatabaseCount('ea_entries', 0);
+        // Even when the file delete throws, the entries are closed, not lost:
+        // no active rows, restorable trashed rows.
+        $this->assertSame(0, EaEntry::query()->count());
+        foreach ($entryIds as $entryId) {
+            $this->assertSoftDeleted('ea_entries', ['id' => $entryId]);
+        }
         $this->assertDatabaseCount('ea_documents', 0);
         foreach ($storagePaths as $path) {
             $this->assertTrue($disk->exists($path), 'A failed storage delete must not keep the DB rows hostage: '.$path);

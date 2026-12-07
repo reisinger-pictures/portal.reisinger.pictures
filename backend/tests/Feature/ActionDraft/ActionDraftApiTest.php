@@ -9,11 +9,13 @@ use App\Enums\UserRole;
 use App\Models\ActionDraft;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ActionDraftService;
 use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
 /**
@@ -258,6 +260,31 @@ final class ActionDraftApiTest extends TestCase
             ->putJson(self::ENDPOINT.'/'.$id, ['summary' => 'Zu spät'])
             ->assertStatus(409);
         $this->assertSame(ActionDraft::STATUS_SENT, ActionDraft::query()->findOrFail($id)->status);
+        Mail::assertNothingQueued();
+    }
+
+    /**
+     * The status write is conditional: a competing transition that landed
+     * after the row was loaded must not be overwritten by a stale actor.
+     */
+    public function test_a_stale_confirmation_cannot_overwrite_a_competing_transition(): void
+    {
+        $id = $this->createDraft();
+        $stale = ActionDraft::query()->findOrFail($id);
+
+        $stale->newQuery()->whereKey($id)->update(['status' => ActionDraft::STATUS_CANCELLED]);
+
+        try {
+            app(ActionDraftService::class)->complete($stale, $this->admin);
+            $this->fail('A stale confirmation must not succeed.');
+        } catch (ConflictHttpException) {
+            // expected
+        }
+
+        $this->assertSame(
+            ActionDraft::STATUS_CANCELLED,
+            ActionDraft::query()->findOrFail($id)->status,
+        );
         Mail::assertNothingQueued();
     }
 

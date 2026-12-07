@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 /** Query parameters the backend puts on its `confirmation_url` values. */
-const DRAFT_PARAMS = ['draft', 'mailDraft', 'inviteDraft', 'collectiveInvoiceDraft', 'closeDraft'] as const;
+export const DRAFT_QUERY_PARAMS = ['draft', 'mailDraft', 'inviteDraft', 'collectiveInvoiceDraft', 'closeDraft'] as const;
 
 /** A draft id is a UUID; anything else is not followed. */
 const DRAFT_ID = /^[0-9a-fA-F-]{8,64}$/;
@@ -23,7 +23,7 @@ export function useActionDraftLink(): void {
 
     useEffect(() => {
         const params = new URLSearchParams(search);
-        for (const name of DRAFT_PARAMS) {
+        for (const name of DRAFT_QUERY_PARAMS) {
             const id = params.get(name);
             if (id !== null && DRAFT_ID.test(id)) {
                 navigate(`/aktionen/${encodeURIComponent(id)}`, { replace: true });

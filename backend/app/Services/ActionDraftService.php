@@ -188,20 +188,31 @@ final class ActionDraftService
             throw new ConflictHttpException('Nur Entwürfe können als ausgeführt markiert werden.');
         }
 
-        $draft->update([
-            'status' => $draft->action === ActionDraft::ACTION_CONTRACT_CLOSE
-                ? ActionDraft::STATUS_PUBLISHED
-                : ActionDraft::STATUS_SENT,
-            'sent_by' => (string) $actor->getKey(),
-            'sent_at' => now(),
-        ]);
+        $status = $draft->action === ActionDraft::ACTION_CONTRACT_CLOSE
+            ? ActionDraft::STATUS_PUBLISHED
+            : ActionDraft::STATUS_SENT;
+
+        // Conditional write: two concurrent confirmations must not both
+        // succeed. Without the guard the later update would overwrite the
+        // first one's status silently.
+        $changed = $draft->newQuery()
+            ->whereKey($draft->getKey())
+            ->where('status', ActionDraft::STATUS_DRAFT)
+            ->update([
+                'status' => $status,
+                'sent_by' => (string) $actor->getKey(),
+                'sent_at' => now(),
+            ]);
+        if ($changed === 0) {
+            throw new ConflictHttpException('Nur Entwürfe können als ausgeführt markiert werden.');
+        }
 
         Log::info('action_draft.completed', [
             'draft_id' => (string) $draft->getKey(),
             'completed_by' => (string) $actor->getKey(),
             'brand' => BrandRegistry::normalizeId($draft->brand),
             'action' => $draft->action,
-            'status' => $draft->status,
+            'status' => $status,
         ]);
 
         return $draft->refresh();
@@ -214,7 +225,13 @@ final class ActionDraftService
             throw new ConflictHttpException('Nur Entwürfe können abgebrochen werden.');
         }
 
-        $draft->update(['status' => ActionDraft::STATUS_CANCELLED]);
+        $changed = $draft->newQuery()
+            ->whereKey($draft->getKey())
+            ->where('status', ActionDraft::STATUS_DRAFT)
+            ->update(['status' => ActionDraft::STATUS_CANCELLED]);
+        if ($changed === 0) {
+            throw new ConflictHttpException('Nur Entwürfe können abgebrochen werden.');
+        }
 
         Log::info('action_draft.cancelled', [
             'draft_id' => (string) $draft->getKey(),

@@ -33,15 +33,17 @@ export function useActionDraftDetail(id: string, enabled: boolean) {
     const [isMutating, setIsMutating] = useState(false);
     const [mutationError, setMutationError] = useState<Error | null>(null);
 
-    const run = async (operation: (draftId: string) => Promise<ActionDraftDetailResponse>) => {
-        if (!active) return;
+    const run = async (operation: (draftId: string) => Promise<ActionDraftDetailResponse>): Promise<boolean> => {
+        if (!active) return false;
         setIsMutating(true);
         setMutationError(null);
         try {
             await operation(id);
             await Promise.all([detail.mutate(), preview.mutate()]);
+            return true;
         } catch (cause) {
             setMutationError(cause instanceof Error ? cause : new Error(String(cause)));
+            return false;
         } finally {
             setIsMutating(false);
         }

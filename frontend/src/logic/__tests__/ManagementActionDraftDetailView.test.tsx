@@ -77,6 +77,8 @@ describe('ManagementActionDraftDetailView', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.confirm.mockResolvedValue(true);
+        mocks.completeActionDraft.mockResolvedValue(true);
+        mocks.cancelActionDraft.mockResolvedValue(true);
         vi.mocked(usePermissions).mockReturnValue({ isAdmin: true } as never);
         mockDetail(detail);
     });
@@ -98,6 +100,27 @@ describe('ManagementActionDraftDetailView', () => {
         expect(cta).toHaveAttribute('href', '/galleries/g-1?mail=1');
         expect(screen.queryByRole('button', { name: /senden/i })).not.toBeInTheDocument();
         expect(mocks.sendActionDraft).not.toHaveBeenCalled();
+    });
+
+    it('links to the domain UI without the draft id that bounces back here', () => {
+        mockDetail(detail, {
+            ...preview,
+            confirmation_url: '/admin-orders?draft=01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff&tab=offen',
+        });
+        renderDetail();
+        expect(screen.getByTestId('action-draft-confirm-link')).toHaveAttribute(
+            'href', '/admin-orders?tab=offen',
+        );
+    });
+
+    it('does not claim success when the status transition failed', async () => {
+        mocks.completeActionDraft.mockResolvedValueOnce(false);
+        const user = userEvent.setup();
+        renderDetail();
+        await user.click(screen.getByTestId('action-draft-complete'));
+
+        expect(mocks.completeActionDraft).toHaveBeenCalledTimes(1);
+        expect(mocks.showToast).not.toHaveBeenCalledWith('success', expect.anything());
     });
 
     it('records the human confirmation only after the confirmation dialog', async () => {

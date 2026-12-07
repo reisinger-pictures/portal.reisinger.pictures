@@ -15,14 +15,22 @@ import { useActionDraftDetail } from '../../logic/useActionDraftDetail';
 import { usePermissions } from '../../logic/usePermissions';
 import PageLayout from '../components/PageLayout';
 import { useUI } from '../components/UIContext';
+import { DRAFT_QUERY_PARAMS } from '../../logic/useActionDraftLink';
 
-/** Only same-origin http(s) links are accepted; no javascript:/foreign target. */
+/**
+ * Only same-origin http(s) links are accepted; no javascript:/foreign target.
+ * The draft id is removed from the query: the redirect hook consumes it to
+ * open this review page, so keeping it on the CTA would bounce straight back.
+ */
 function safeActionHref(value: string | null | undefined): string | null {
     if (!value || value.trim() === '') return null;
     try {
         const url = new URL(value, window.location.origin);
         if (url.origin !== window.location.origin) return null;
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+        for (const name of DRAFT_QUERY_PARAMS) {
+            url.searchParams.delete(name);
+        }
         return `${url.pathname}${url.search}${url.hash}`;
     } catch {
         return null;
@@ -155,8 +163,9 @@ export default function ManagementActionDraftDetailView() {
                                             title: t`Als ausgeführt markieren?`,
                                             message: t`Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet.`,
                                         }))) return;
-                                        await complete();
-                                        showToast('success', t`Entwurf als ausgeführt markiert`);
+                                        if (await complete()) {
+                                            showToast('success', t`Entwurf als ausgeführt markiert`);
+                                        }
                                     }}
                                 >
                                     <Trans>Als ausgeführt markieren</Trans>
@@ -172,8 +181,9 @@ export default function ManagementActionDraftDetailView() {
                                             message: t`Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet.`,
                                             confirmColor: 'error',
                                         }))) return;
-                                        await cancel();
-                                        showToast('success', t`Entwurf verworfen`);
+                                        if (await cancel()) {
+                                            showToast('success', t`Entwurf verworfen`);
+                                        }
                                     }}
                                 >
                                     <Trans>Entwurf verwerfen</Trans>
