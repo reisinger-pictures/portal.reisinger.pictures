@@ -114,7 +114,9 @@ test.describe('Custom Quotes Full Workflow', () => {
         await expect(quoteModal).toContainText('Das ist die globale Nachricht.');
         await expect(quoteModal).toContainText('Exklusiv für Kampagne.');
         
-        await quoteModal.locator('input[type="number"]').fill('1500');
+        // The price field is a German decimal input (comma allowed), not a
+        // native number input; the test id is the stable handle.
+        await quoteModal.getByTestId('quote-custom-price').fill('1500');
         await quoteModal.locator('textarea').fill('Hallo, hier ist mein Angebot: 1500 Euro.');
         await quoteModal.getByRole('button', { name: 'Kalkulieren & E-Mail senden' }).click();
         

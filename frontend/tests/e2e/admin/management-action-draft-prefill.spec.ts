@@ -91,8 +91,15 @@ test.describe('MCP domain prefill', () => {
         if (!galleryBody.gallery?.id) throw new Error('Gallery creation returned no id');
         helper.trackGallery(galleryBody.gallery.id);
 
+        // No `Content-Type` here: Playwright sets the multipart boundary, and a
+        // forced JSON header makes the server read an empty form.
         const upload = await request.post('/api/management/upload', {
-            headers: { ...headers(photographerCookie) },
+            headers: {
+                Accept: 'application/json',
+                Cookie: photographerCookie,
+                ...browserAuthHeaders(photographerCookie),
+                Referer: 'http://localhost:4321/',
+            },
             multipart: {
                 gallery_id: galleryBody.gallery.id,
                 lr_uuid: `quote-prefill-${suffix}`,
@@ -129,7 +136,7 @@ test.describe('MCP domain prefill', () => {
             rights_text: rightsText,
         });
 
-        await new AuthHelper(page).login(admin.email, admin.password);
+        await new AuthHelper(page).login(admin.email, admin.password, { brand: 'rp' });
         await page.goto(`/admin-orders?draft=${draftId}`);
 
         const main = page.getByRole('main');
@@ -144,10 +151,10 @@ test.describe('MCP domain prefill', () => {
     test('?collectiveInvoiceDraft= opens the org view with the draft text', { tag: ['@feature:mcp'] }, async ({ page, request }) => {
         test.setTimeout(120000);
         const suffix = Math.random().toString(36).substring(2, 9);
-        // A super admin is always cross-brand; assigning a brand is rejected
-        // with 422. The default host brand already scopes the draft API.
-        const admin = await helper.createIsolatedUser('super_admin');
-        const adminCookie = await helper.loginAs(admin.email, admin.password);
+        // Brand-bound admin, see the first test: one brand for the draft, the
+        // org fixture and the browser session.
+        const admin = await helper.createIsolatedUser('admin', { brand: 'rp' });
+        const adminCookie = await helper.loginAs(admin.email, admin.password, { brand: 'rp' });
         cleanupCookie = adminCookie;
         const org = await createOrgFixture(request, helper, `Invoice Prefill ${suffix}`);
 
@@ -159,7 +166,7 @@ test.describe('MCP domain prefill', () => {
             body,
         });
 
-        await new AuthHelper(page).login(admin.email, admin.password);
+        await new AuthHelper(page).login(admin.email, admin.password, { brand: 'rp' });
         await page.goto(`/orgs/${org.id}?collectiveInvoiceDraft=${draftId}`);
 
         const main = page.getByRole('main');
