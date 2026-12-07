@@ -351,10 +351,14 @@ export function fetchMcpUsage(days: number, userId: string | null = null): Promi
     return fetcher<McpUsageResponse>(mcpUsageKey(days, userId));
 }
 
-/** CSV cells are always quoted; leading formula characters cannot execute. */
+/**
+ * CSV cells are always quoted; leading formula characters cannot execute.
+ * `-` belongs to the set as well: a cell like `-2+3` is evaluated by
+ * spreadsheet software even without a leading `=`.
+ */
 function csvCell(value: string | number | null | undefined): string {
     const raw = value === null || value === undefined ? '' : String(value);
-    const safe = /^[=+@\t\r]/.test(raw) ? `'${raw}` : raw;
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
 
     return `"${safe.replace(/"/g, '""')}"`;
 }

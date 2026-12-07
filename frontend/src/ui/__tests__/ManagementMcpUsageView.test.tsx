@@ -133,6 +133,21 @@ describe('ManagementMcpUsageView (issue #328)', () => {
         expect(csv).not.toContain('mcp-secret-value');
         expect(csv).not.toContain('internal');
         expect(csv).not.toContain('hash-value');
+    });
+
+    it('neutralises every leading formula character, including a minus', () => {
+        const csv = mcpUsageCsv([
+            { ...alice, user_name: '=cmd()' },
+            { ...alice, user_name: '+1+1' },
+            { ...alice, user_name: '-2+3' },
+            { ...alice, user_name: '@SUM(A1)' },
+        ]);
+        const lines = csv.split('\r\n').slice(1, 5);
+
+        expect(lines[0]).toContain('"\'=cmd()"');
+        expect(lines[1]).toContain('"\'+1+1"');
+        expect(lines[2]).toContain('"\'-2+3"');
+        expect(lines[3]).toContain('"\'@SUM(A1)"');
         expect(mcpUsageCsvFilename(30, new Date('2026-12-07T09:00:00.000Z')))
             .toBe('mcp-nutzung-30-tage-2026-12-07.csv');
     });

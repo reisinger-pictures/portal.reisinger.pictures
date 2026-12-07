@@ -44,7 +44,7 @@ final class McpUsageByUserTest extends TestCase
     }
 
     /** @param array<string, mixed> $overrides */
-    private function recordCall(User $user, ?McpAccessToken $token, string $brand, string $tool, array $overrides = []): McpToolCall
+    private function recordCall(User $user, ?McpAccessToken $token, ?string $brand, string $tool, array $overrides = []): McpToolCall
     {
         return McpToolCall::query()->create(array_merge([
             'user_id' => $user->id,
@@ -88,7 +88,7 @@ final class McpUsageByUserTest extends TestCase
             'status' => McpToolCall::STATUS_DENIED,
         ]);
         // A legacy row without a brand must not widen the current brand either.
-        $this->recordCall($foreignUser, null, '', 'trash.restore');
+        $this->recordCall($foreignUser, null, null, 'trash.restore');
 
         $response = $this->withHeader('Authorization', 'Bearer '.$apiToken)
             ->getJson('/api/management/mcp/usage?days=30')

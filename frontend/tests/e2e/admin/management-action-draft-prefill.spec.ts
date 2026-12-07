@@ -18,12 +18,20 @@ const sampleImage = readFileSync(path.resolve(process.cwd(), '../backend/tests/F
 
 test.describe('MCP domain prefill', () => {
     let helper: E2ESessionHelper;
+    // The shared helper teardown does not own `action_drafts`, so this suite
+    // deletes the drafts it created itself.
+    const createdDrafts: string[] = [];
+    let cleanupCookie: string | null = null;
 
     test.beforeEach(async ({ request }) => {
         helper = new E2ESessionHelper(request);
     });
 
-    test.afterEach(async () => {
+    test.afterEach(async ({ request }) => {
+        while (createdDrafts.length > 0) {
+            const id = createdDrafts.pop();
+            if (id) await request.delete(`/api/management/action-drafts/${id}`, { headers: headers(cleanupCookie ?? '') });
+        }
         if (helper) await helper.teardown();
     });
 
@@ -48,6 +56,7 @@ test.describe('MCP domain prefill', () => {
         const body = await response.json() as { draft?: { id?: string } };
         expect(response.ok(), JSON.stringify(body)).toBeTruthy();
         if (!body.draft?.id) throw new Error(`Draft for ${action} has no id`);
+        createdDrafts.push(body.draft.id);
         return body.draft.id;
     }
 
@@ -60,6 +69,7 @@ test.describe('MCP domain prefill', () => {
         const photographer = await helper.createIsolatedUser('photographer', { brand: 'rp' });
         const buyer = await helper.createIsolatedUser('power_user', { brand: 'rp' });
         const adminCookie = await helper.loginAs(admin.email, admin.password);
+        cleanupCookie = adminCookie;
         const photographerCookie = await helper.loginAs(photographer.email, photographer.password, { brand: 'rp' });
         const buyerCookie = await helper.loginAs(buyer.email, buyer.password, { brand: 'rp' });
 
@@ -138,6 +148,7 @@ test.describe('MCP domain prefill', () => {
         // with 422. The default host brand already scopes the draft API.
         const admin = await helper.createIsolatedUser('super_admin');
         const adminCookie = await helper.loginAs(admin.email, admin.password);
+        cleanupCookie = adminCookie;
         const org = await createOrgFixture(request, helper, `Invoice Prefill ${suffix}`);
 
         const subject = `Sammelrechnung ${suffix}`;
