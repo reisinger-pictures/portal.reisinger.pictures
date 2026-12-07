@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractDownloadController;
+use App\Http\Controllers\ContractDraftController;
 use App\Http\Controllers\ContractJoinController;
 use App\Http\Controllers\CouponAdminController;
 use App\Http\Controllers\CouponCheckoutController;
@@ -518,6 +519,8 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::get('/management/contracts/{id}', [ContractController::class, 'show'])->name('api.management.contracts.show');
         Route::put('/management/contracts/{id}', [ContractController::class, 'update'])->name('api.management.contracts.update');
         Route::post('/management/contracts/{id}/open', [ContractController::class, 'open'])->name('api.management.contracts.open');
+        Route::post('/management/contracts/{id}/draft/append', [ContractDraftController::class, 'append'])->name('api.management.contracts.draft.append');
+        Route::post('/management/contracts/{id}/draft/patch', [ContractDraftController::class, 'patch'])->name('api.management.contracts.draft.patch');
         Route::post('/management/contracts/{id}/close', [ContractController::class, 'close'])->name('api.management.contracts.close');
         Route::get('/management/contracts/{id}/instances', [ContractController::class, 'instances'])->name('api.management.contracts.instances');
         Route::get('/management/contracts/{id}/download', [ContractDownloadController::class, 'downloadContract'])->name('api.management.contracts.download');
@@ -607,6 +610,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::delete('/management/models/{customer}', [ModelManagementController::class, 'destroyModel'])->name('api.management.models.destroy');
 
         Route::get('/management/text-snippets', [TextSnippetController::class, 'index'])->name('api.management.text-snippets.index');
+        Route::get('/management/text-snippets/{id}', [TextSnippetController::class, 'show'])->name('api.management.text-snippets.show');
         Route::post('/management/text-snippets', [TextSnippetController::class, 'store'])->name('api.management.text-snippets.store');
         Route::put('/management/text-snippets/{id}', [TextSnippetController::class, 'update'])->name('api.management.text-snippets.update');
         Route::delete('/management/text-snippets/{id}', [TextSnippetController::class, 'destroy'])->name('api.management.text-snippets.destroy');

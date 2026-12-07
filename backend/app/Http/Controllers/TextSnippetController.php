@@ -38,6 +38,13 @@ class TextSnippetController extends Controller
         return response()->json($snippets->map(fn ($s) => new TextSnippetResource($s))->values());
     }
 
+    public function show($id)
+    {
+        $snippet = TextSnippet::forCurrentBrand()->findOrFail($id);
+
+        return response()->json(['snippet' => new TextSnippetResource($snippet)]);
+    }
+
     public function store(Request $request)
     {
         $brand = BrandRegistry::currentOrDefault()->value;

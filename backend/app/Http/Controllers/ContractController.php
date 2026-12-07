@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ContractCloseConflictException;
 use App\Http\Controllers\Concerns\EnforcesBrandIsolation;
+use App\Http\Controllers\Concerns\SerializesContracts;
 use App\Http\Requests\StoreContractRequest;
 use App\Http\Requests\UpdateContractRequest;
 use App\Models\Contract;
@@ -19,13 +20,11 @@ use InvalidArgumentException;
 
 class ContractController extends Controller
 {
-    use EnforcesBrandIsolation;
+    use EnforcesBrandIsolation, SerializesContracts;
 
     private ContractAuditService $contractAuditService;
 
     private ContractCloseService $contractCloseService;
-
-    private ContractPricingService $contractPricingService;
 
     public function __construct(
         ContractAuditService $contractAuditService,
@@ -304,27 +303,6 @@ class ContractController extends Controller
         // also migrates a legacy mixed row without clearing an omitted field.
         $data['items'] = $snapshot['items'];
         $data['discounts'] = $snapshot['discounts'];
-
-        return $data;
-    }
-
-    /**
-     * Serialize the same normalized snapshot used by the signer and invoice
-     * paths, including the authoritative cents total for management clients.
-     *
-     * @return array<string, mixed>
-     */
-    private function serializeContract(Contract $contract): array
-    {
-        $snapshot = $this->contractPricingService->normalizeSnapshot(
-            $contract->items,
-            $contract->discounts,
-        );
-
-        $data = $contract->toArray();
-        $data['items'] = $snapshot['items'];
-        $data['discounts'] = $snapshot['discounts'];
-        $data['total'] = $this->contractPricingService->processLines($snapshot['lines'])['total'];
 
         return $data;
     }

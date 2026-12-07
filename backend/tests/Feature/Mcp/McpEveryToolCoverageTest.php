@@ -227,12 +227,30 @@ final class McpEveryToolCoverageTest extends TestCase
                 return ['photoId' => $photo->id, 'rating' => 5];
             case 'contract.get':
             case 'contract.update_draft':
-                return ['id' => $this->fixture(
+            case 'contract.draft.append':
+            case 'contract.draft.patch':
+                $contract = $this->fixture(
                     'contract',
                     fn (): Contract => Contract::factory()->draft()->create(['brand' => 'rp']),
-                )->id];
+                );
+                if ($tool === 'contract.draft.append') {
+                    return ['id' => $contract->id, 'blocks' => [['kind' => 'html', 'html' => '<p>MCP Anhang</p>']]];
+                }
+                if ($tool === 'contract.draft.patch') {
+                    return ['id' => $contract->id, 'operations' => [['op' => 'append_html', 'html' => '<p>MCP Patch</p>']]];
+                }
+
+                return ['id' => $contract->id];
             case 'contract.create_draft':
                 return ['available_roles' => ['Kunde']];
+            case 'contract.templates.list':
+            case 'text_snippet.list':
+                return [];
+            case 'text_snippet.get':
+                return ['id' => $this->fixture(
+                    'snippet',
+                    fn (): TextSnippet => TextSnippet::factory()->create(['brand' => 'rp']),
+                )->id];
             case 'ea.invoice_preparation.next_number':
                 return ['year' => 2026];
             case 'ea.invoice_preparation.create':

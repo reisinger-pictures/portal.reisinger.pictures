@@ -250,6 +250,15 @@ final class McpToolRegistry
                 'required' => ['id'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/contracts/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
+            [
+                'name' => 'contract.templates.list',
+                'capability' => 'admin',
+                'description' => 'Listet die Vertragsvorlagen der eigenen Marke zum Einsetzen in Entwürfe auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/contracts?type=template', 'route' => [], 'query' => [], 'body' => []],
+            ],
         ],
         'contract.create' => [
             [
@@ -281,6 +290,24 @@ final class McpToolRegistry
                 'required' => ['id'],
                 'handler' => ['verb' => 'PUT', 'uri' => '/api/management/contracts/{id}', 'route' => ['id'], 'query' => [],
                     'body' => ['available_roles', 'type', 'terms_html', 'billing_details', 'items', 'discounts', 'expires_at', 'closes_at', 'allow_multiple_roles_per_signer']],
+            ],
+            [
+                'name' => 'contract.draft.append',
+                'capability' => 'admin',
+                'description' => 'Hängt HTML-Absätze und Textbausteine in Reihenfolge an einen Vertragsentwurf an.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'blocks' => 'json'],
+                'required' => ['id', 'blocks'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/draft/append', 'route' => ['id'], 'query' => [], 'body' => ['blocks']],
+            ],
+            [
+                'name' => 'contract.draft.patch',
+                'capability' => 'admin',
+                'description' => 'Ändert einen Vertragsentwurf punktuell oder hängt zusätzliches HTML an.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'operations' => 'json'],
+                'required' => ['id', 'operations'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/draft/patch', 'route' => ['id'], 'query' => [], 'body' => ['operations']],
             ],
         ],
         // Publishing a join token creates a customer-visible artifact but queues
@@ -689,6 +716,26 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/products/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'text_snippet.read' => [
+            [
+                'name' => 'text_snippet.list',
+                'capability' => 'super_admin',
+                'description' => 'Listet die Textbausteine der eigenen Marke mit Titel, Kürzel und HTML-Inhalt auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/text-snippets', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'text_snippet.get',
+                'capability' => 'super_admin',
+                'description' => 'Zeigt einen Textbaustein der eigenen Marke mit Titel, Kürzel und HTML-Inhalt.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/text-snippets/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
         'text_snippet.delete' => [
