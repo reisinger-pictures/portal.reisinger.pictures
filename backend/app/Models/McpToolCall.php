@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\BrandRegistry;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -34,6 +36,21 @@ class McpToolCall extends Model
     protected $casts = [
         'created_at' => 'datetime',
     ];
+
+    /**
+     * Restrict an audit query to the active brand.
+     *
+     * A null brand is deliberately NOT treated as "all brands": legacy rows
+     * cannot be attributed to the current host, and including them would expose
+     * foreign-brand calls to a super admin of another brand. Such rows stay
+     * out of every aggregate until they are explicitly backfilled.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeForCurrentBrand(Builder $query): Builder
+    {
+        return $query->where($query->getQuery()->from.'.brand', BrandRegistry::currentId());
+    }
 
     public function token()
     {

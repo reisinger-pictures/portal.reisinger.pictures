@@ -7,11 +7,13 @@ import {
     type McpRevealResponse,
     type McpToken,
     type McpUsageResponse,
+    type McpUsageRow,
 } from '../api';
 
 export const MCP_CATALOG_KEY = '/api/mcp/catalog';
 export const MCP_TOKENS_KEY = '/api/mcp/tokens';
-export const mcpUsageKey = (days: number): string => `/api/management/mcp/usage?days=${days}`;
+export const mcpUsageKey = (days: number, userId: string | null = null): string =>
+    `/api/management/mcp/usage?days=${days}${userId ? `&user_id=${encodeURIComponent(userId)}` : ''}`;
 
 /** The select values stay machine values; their German labels live in the views. */
 export const MCP_TTL_SELECT_VALUES = ['', '7', '30', '90', '365'] as const;
@@ -345,8 +347,40 @@ export async function revealMcpToken(id: string): Promise<McpRevealResponse> {
     return apiMutate<McpRevealResponse>(`${MCP_TOKENS_KEY}/${encodeURIComponent(id)}/secret`, 'POST');
 }
 
-export function fetchMcpUsage(days: number): Promise<McpUsageResponse> {
-    return fetcher<McpUsageResponse>(mcpUsageKey(days));
+export function fetchMcpUsage(days: number, userId: string | null = null): Promise<McpUsageResponse> {
+    return fetcher<McpUsageResponse>(mcpUsageKey(days, userId));
+}
+
+/** CSV cells are always quoted; leading formula characters cannot execute. */
+function csvCell(value: string | number | null | undefined): string {
+    const raw = value === null || value === undefined ? '' : String(value);
+    const safe = /^[=+@\t\r]/.test(raw) ? `'${raw}` : raw;
+
+    return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/**
+ * The export is built from the already loaded table rows only. Its columns are
+ * an explicit allowlist: no IP, no secret, no token hash, no tool arguments and
+ * no extra fetch. ISO timestamps keep the values machine-readable.
+ */
+export function mcpUsageCsv(rows: readonly McpUsageRow[]): string {
+    const header = ['Nutzer', 'E-Mail', 'Zugang', 'Tool', 'Letzte Nutzung', 'Aufrufe'].join(';');
+    const lines = rows.map(row => [
+        csvCell(row.user_name),
+        csvCell(row.user_email),
+        csvCell(row.token_name),
+        csvCell(row.top_tool),
+        csvCell(row.last_used_at),
+        csvCell(row.usage_count),
+    ].join(';'));
+
+    return [header, ...lines].join('\r\n') + '\r\n';
+}
+
+/** Filename carries both the selected period and the export date. */
+export function mcpUsageCsvFilename(days: number, now: Date = new Date()): string {
+    return `mcp-nutzung-${days}-tage-${now.toISOString().slice(0, 10)}.csv`;
 }
 
 /**
@@ -404,12 +438,14 @@ export function useMcpAccess(enabled: boolean) {
     };
 }
 
-export function useMcpUsage(days: number, enabled = true) {
-    const usage = useSWR<McpUsageResponse>(enabled ? mcpUsageKey(days) : null, () => fetchMcpUsage(days), {
-        shouldRetryOnError: false,
-    });
+export function useMcpUsage(days: number, userId: string | null = null, enabled = true) {
+    const usage = useSWR<McpUsageResponse>(enabled ? mcpUsageKey(days, userId) : null,
+        () => fetchMcpUsage(days, userId), {shouldRetryOnError: false});
     return {
         rows: usage.data?.rows ?? [],
+        /** Brand-wide overview: stays complete while a user filter is active. */
+        perUser: usage.data?.per_user ?? [],
+        perTool: usage.data?.per_tool ?? [],
         error: usage.error,
         isLoading: usage.isLoading,
     };

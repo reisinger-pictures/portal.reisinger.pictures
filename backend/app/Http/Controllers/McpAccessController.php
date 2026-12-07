@@ -10,11 +10,13 @@ use App\Models\McpToolCall;
 use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpToolRegistry;
+use App\Support\BrandRegistry;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -197,7 +199,14 @@ final class McpAccessController extends Controller
 
     /**
      * Super-admin usage evaluation over `mcp_tool_calls`, default 30 days.
-     * Payload: `{days, totals:{calls, ok, denied, error, unique_users,
+     *
+     * Every aggregate is brand-scoped: even a super admin never sees another
+     * brand's calls. The optional `user_id` UUID filter narrows totals,
+     * `per_token`, `per_tool`, `daily` and `rows` to that one user. `per_user`
+     * deliberately stays the brand-wide overview so the frontend's user picker
+     * keeps all choices while a filter is active; the response echoes `user_id`.
+     *
+     * Payload: `{days, user_id, totals:{calls, ok, denied, error, unique_users,
      * unique_tokens, unique_ips}, per_user, per_token, per_tool, daily, rows}`.
      * `rows` is the frontend-facing usage table grouped by user + token with
      * `{user_id, user_name, user_email, token_id, token_name, usage_count,
@@ -210,12 +219,25 @@ final class McpAccessController extends Controller
     {
         $data = $request->validate([
             'days' => 'nullable|integer|min:1|max:'.(int) config('mcp.usage_days_max', 365),
+            // Brand-scoped existence check: a foreign user id is rejected just
+            // like an unknown one instead of becoming a cross-brand oracle.
+            'user_id' => ['nullable', 'uuid', Rule::exists('users', 'id')
+                ->where('brand', BrandRegistry::currentId())],
         ]);
         $days = (int) ($data['days'] ?? config('mcp.usage_days_default', 30));
+        $userId = $data['user_id'] ?? null;
         $since = now()->subDays($days);
-        $base = McpToolCall::query()->where('mcp_tool_calls.created_at', '>=', $since);
+        $base = McpToolCall::query()
+            ->forCurrentBrand()
+            ->where('mcp_tool_calls.created_at', '>=', $since);
+        $scoped = clone $base;
+        if ($userId !== null) {
+            $scoped->where('mcp_tool_calls.user_id', $userId);
+        }
 
-        $totals = (clone $base)->selectRaw(
+        $countSql = static fn (string $status): string => "SUM(CASE WHEN status = '$status' THEN 1 ELSE 0 END) as $status";
+
+        $totals = (clone $scoped)->selectRaw(
             'COUNT(*) as calls, '
             ."SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) as ok, "
             ."SUM(CASE WHEN status = 'denied' THEN 1 ELSE 0 END) as denied, "
@@ -225,13 +247,17 @@ final class McpAccessController extends Controller
             .'COUNT(DISTINCT ip_address) as unique_ips'
         )->firstOrFail();
 
-        $countSql = static fn (string $status): string => "SUM(CASE WHEN status = '$status' THEN 1 ELSE 0 END) as $status";
-
         $perUser = (clone $base)
-            ->selectRaw('user_id, COUNT(*) as calls, '.$countSql('ok').', '.$countSql('denied').', '.$countSql('error').', MAX(created_at) as last_call_at')
-            ->groupBy('user_id')->orderByDesc('calls')->limit(100)->get()
+            ->leftJoin('users', 'mcp_tool_calls.user_id', '=', 'users.id')
+            ->selectRaw('mcp_tool_calls.user_id, users.name as user_name, users.email as user_email, '
+                .'COUNT(*) as calls, '.$countSql('ok').', '.$countSql('denied').', '.$countSql('error')
+                .', MAX(mcp_tool_calls.created_at) as last_call_at')
+            ->groupBy('mcp_tool_calls.user_id', 'users.name', 'users.email')
+            ->orderByDesc('calls')->limit(100)->get()
             ->map(static fn ($row): array => [
                 'user_id' => $row->user_id,
+                'user_name' => $row->user_name,
+                'user_email' => $row->user_email,
                 'calls' => (int) $row->calls,
                 'ok' => (int) $row->ok,
                 'denied' => (int) $row->denied,
@@ -239,7 +265,7 @@ final class McpAccessController extends Controller
                 'last_used_at' => self::iso($row->last_call_at),
             ])->all();
 
-        $perToken = (clone $base)
+        $perToken = (clone $scoped)
             ->leftJoin('mcp_access_tokens', 'mcp_tool_calls.token_id', '=', 'mcp_access_tokens.id')
             ->selectRaw('mcp_tool_calls.token_id, mcp_access_tokens.name as token_name, COUNT(*) as calls, '
                 .$countSql('ok').', '.$countSql('denied').', '.$countSql('error').', MAX(mcp_tool_calls.created_at) as last_call_at')
@@ -255,7 +281,7 @@ final class McpAccessController extends Controller
                 'last_used_at' => self::iso($row->last_call_at),
             ])->all();
 
-        $perTool = (clone $base)
+        $perTool = (clone $scoped)
             ->selectRaw('tool, permission, COUNT(*) as calls, '.$countSql('ok').', '.$countSql('denied').', '.$countSql('error'))
             ->groupBy('tool', 'permission')->orderByDesc('calls')->limit(100)->get()
             ->map(static fn ($row): array => [
@@ -272,14 +298,14 @@ final class McpAccessController extends Controller
             'mysql', 'mariadb' => "DATE_FORMAT(mcp_tool_calls.created_at, '%Y-%m-%d')",
             default => "strftime('%Y-%m-%d', mcp_tool_calls.created_at)",
         };
-        $daily = (clone $base)
+        $daily = (clone $scoped)
             ->selectRaw($dayExpression.' as day, COUNT(*) as calls')
             ->groupBy('day')->orderBy('day')->get()
             ->map(static fn ($row): array => ['day' => $row->day, 'calls' => (int) $row->calls])->all();
 
         // Frontend table: one row per user + token. The most frequent tool is
         // resolved per group; a deterministic secondary sort breaks ties.
-        $rows = (clone $base)
+        $rows = (clone $scoped)
             ->leftJoin('users', 'mcp_tool_calls.user_id', '=', 'users.id')
             ->leftJoin('mcp_access_tokens', 'mcp_tool_calls.token_id', '=', 'mcp_access_tokens.id')
             ->selectRaw(
@@ -289,9 +315,10 @@ final class McpAccessController extends Controller
             )
             ->groupBy('mcp_tool_calls.user_id', 'users.name', 'users.email', 'mcp_tool_calls.token_id', 'mcp_access_tokens.name')
             ->orderByDesc('calls')->limit(100)->get()
-            ->map(function ($row) use ($since): array {
-                $top = McpToolCall::query()->where('mcp_tool_calls.created_at', '>=', $since)
-                    ->where('mcp_tool_calls.user_id', $row->user_id);
+            // The top-tool lookup reuses the same scoped builder: brand, time
+            // window and active user filter must match the surrounding row.
+            ->map(function ($row) use ($scoped): array {
+                $top = (clone $scoped)->where('mcp_tool_calls.user_id', $row->user_id);
                 if ($row->token_id === null) {
                     $top->whereNull('mcp_tool_calls.token_id');
                 } else {
@@ -314,6 +341,7 @@ final class McpAccessController extends Controller
 
         return response()->json([
             'days' => $days,
+            'user_id' => $userId,
             'totals' => [
                 'calls' => (int) $totals->calls,
                 'ok' => (int) $totals->ok,

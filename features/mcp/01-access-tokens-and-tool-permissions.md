@@ -374,12 +374,17 @@ gedrosselt und auditiert und kann nicht durch Prefetch oder Proxies ausgelöst
 werden.
 
 Super-Admin-Auswertung: `GET /api/management/mcp/usage?days=30` hinter
-`auth:api`, `management` und `super_admin`. Antwort: `{days, totals, per_user,
-per_token, per_tool, daily, rows}` mit Aufrufzahlen, Statusanteilen,
-`last_used_at` und Tageszahlen aus `mcp_tool_calls`. `rows` ist die
-Frontend-Tabelle mit genau `{user_id, user_name, user_email, token_id,
+`auth:api`, `management` und `super_admin`. Antwort: `{days, user_id, totals,
+per_user, per_token, per_tool, daily, rows}` mit Aufrufzahlen, Statusanteilen,
+`last_used_at` und Tageszahlen aus `mcp_tool_calls`. Alle Aggregate sind auf die
+aktive Marke begrenzt (§8.2). Der optionale Filter `user_id` ist eine
+UUID-Existenzprüfung in `users` der aktuellen Marke; bei 422 bleibt die Antwort
+ohne Daten. `rows`
+ist die Frontend-Tabelle mit genau `{user_id, user_name, user_email, token_id,
 token_name, usage_count, last_used_at, top_tool}`, gruppiert nach Nutzer und
-Token, nach Aufrufzahl sortiert und auf 100 Zeilen begrenzt. IPs erscheinen
+Token, nach Aufrufzahl sortiert und auf 100 Zeilen begrenzt. `per_user` bleibt
+die markenweite Übersicht mit `user_name`/`user_email`, damit die
+Nutzerauswahl auch bei aktivem Filter vollständig bleibt. IPs erscheinen
 ausschließlich als Anzahl (`unique_ips`), nie zeilenweise; Secrets und
 Argumente kommen nicht vor. `days` ist auf 1–365 begrenzt.
 
@@ -414,6 +419,38 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   Bestandsdaten verändern. Die optionale IP-Liste pro Zugang ist
   Nutzerkonfiguration und wirkt als Allowlist; sie ist nicht die Fail2ban-Sperre.
 
+### 8.2 Auswertung nach ausführendem Nutzer (Issue #328)
+
+- Die Super-Admin-Auswertung liest ausschließlich `mcp_tool_calls` der **aktiven
+  Marke** (`BrandRegistry::currentId()`), und zwar in `totals`, `per_user`,
+  `per_token`, `per_tool`, `daily` und `rows` einschließlich der
+  Top-Tool-Unterabfrage. Ein Super-Admin fremder Marken sieht deren Aufrufe
+  nicht. Altzeilen mit `brand = null` bleiben bewusst außen vor: sie lassen sich
+  nicht einer Marke zuordnen, und eine stillschweigende Aufnahme würde fremde
+  Aufrufe sichtbar machen. Sichtbarkeit entsteht nur durch ausdrücklichen
+  Backfill.
+- `user_id` ist ein optionaler, UUID-validierter Filter mit einer auf die aktive
+  Marke eingeschränkten `exists:users,id`-Prüfung; ein unbekannter Wert oder ein
+  Nutzer einer fremden Marke ist 422, kein leeres Ergebnis mit anderer Bedeutung. Ist er gesetzt, spiegeln `totals`, `per_token`,
+  `per_tool`, `daily` und `rows` genau diesen Nutzer wider. `per_user` bleibt
+  die markenweite Übersicht, damit das Auswahlfeld beim Drilldown alle Nutzer
+  behält; die Antwort spiegelt den aktiven Filter als `user_id` wider.
+- Die UI bietet eine Nutzerauswahl (Name und E-Mail aus `per_user`), den
+  unveränderten Zeitraum und einen Drilldown: Klick auf einen Nutzer setzt
+  denselben Filter und zeigt dessen Zugänge (Token-Namen), Top-Tools und letzte
+  Aktivität; „Filter zurücksetzen" stellt die Gesamtübersicht wieder her.
+- Der CSV-Export wird clientseitig aus genau den bereits geladenen Tabellenzeilen
+  gebaut (`;`-getrennt, ISO-Zeitstempel, Dateiname `mcp-nutzung-<days>-tage-<Datum>.csv`).
+  Erlaubt sind nur Nutzer-Name, E-Mail, Token-Name, Tool, Zeitpunkt und Zähler;
+  führende Formelzeichen werden entschärft. `ip_address`, Token-Secrets/-Hash,
+  Tool-Argumente und alle nicht geladenen Felder kommen nicht vor — der Export
+  führt keine zweite Abfrage aus.
+- Abgrenzung: Das ist keine neue Audit-Infrastruktur, sondern die Auswertung
+  bereits vorhandener, nutzerverknüpfter `mcp_tool_calls`-Zeilen. Ein künftiges
+  portalweites Audit-Log muss die dortige Identität (`user_id`, `token_id`,
+  Marke, Zeitpunkt) wiederverwenden; es gibt keine Super-Admin-Sammelidentität
+  und keine zweite, parallele Nutzerdimension.
+
 ## 9. Einrichtung (DE)
 
 1. Im Portal unter **Profil → MCP-Zugänge** auf „Zugang erstellen" klicken,
@@ -443,8 +480,12 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   Permission-Schnitt, `encrypted`-Cast und Schlüsselrotation.
 - Tool-Tests: Happy-Path und Rollenablehnung für Workflow-, PDF- und
   Buchhaltungs-Tools; PDF-Antwort mit `application/pdf`-Blob ohne Persistenz.
+- Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
+  in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
+  ID, Antwort ohne Roh-IP und Argumente.
 - Frontend Unit-Tests für Ableitungslogik (Obergrenze, nur Änderung innerhalb
-  der Obergrenze), Offenlegung und `secret_available`.
+  der Obergrenze), Offenlegung, `secret_available`, Nutzerfilter/Drilldown und
+  CSV-PII-Grenze der Usage-Ansicht.
 - Playwright: `frontend/tests/e2e/client/mcp-access.spec.ts` und
   `frontend/tests/e2e/admin/management-action-draft-prefill.spec.ts` mit
   `{ tag: ['@feature:mcp'] }`, Main-scoped Dialoge; die Deep-Links nutzen

@@ -1075,6 +1075,10 @@ msgstr "Alle Modi"
 msgid "Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen."
 msgstr "Alle Monate des Jahres sind wählbar; ein Marker kennzeichnet Monate mit Buchungen."
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Alle Nutzer"
+msgstr "Alle Nutzer"
+
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Alle offenen Monate signieren"
 msgstr "Alle offenen Monate signieren"
@@ -3564,6 +3568,10 @@ msgstr "Coupon löschen?"
 #: src/ui/management/ManagementMetaGalleryView.tsx
 msgid "Coupons"
 msgstr "Coupons"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "CSV exportieren"
+msgstr "CSV exportieren"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "CSV importieren"
@@ -6757,6 +6765,7 @@ msgstr "Festpreis in € (Y)"
 msgid "Fett"
 msgstr "Fett"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Filter zurücksetzen"
 msgstr "Filter zurücksetzen"
@@ -8563,6 +8572,10 @@ msgstr "Keine Tages-/Nachtaufteilung gespeichert"
 msgid "Keine Textbausteine vorhanden."
 msgstr "Keine Textbausteine vorhanden."
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Keine Tools im Zeitraum"
+msgstr "Keine Tools im Zeitraum"
+
 #: src/ui/components/GalleryGroupModal.tsx
 msgid "Keine Vorgabe (Unterordner entscheiden selbst)"
 msgstr "Keine Vorgabe (Unterordner entscheiden selbst)"
@@ -8574,6 +8587,10 @@ msgstr "Keine vorherigen Versionen gefunden."
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Keine weiteren Versicherungen für diesen Filter hinterlegt."
 msgstr "Keine weiteren Versicherungen für diesen Filter hinterlegt."
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Keine Zugänge im Zeitraum"
+msgstr "Keine Zugänge im Zeitraum"
 
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/photographer/components/PhotoJobModal.tsx
@@ -9050,6 +9067,10 @@ msgstr "Letzte 7 Tage"
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Letzte 90 Tage"
 msgstr "Letzte 90 Tage"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Letzte Aktivität"
+msgstr "Letzte Aktivität"
 
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Letzte Aktivitäten"
@@ -10619,6 +10640,10 @@ msgstr "Nutzer suchen..."
 msgid "Nutzer-Zugriff verwalten"
 msgstr "Nutzer-Zugriff verwalten"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Nutzerauswertung"
+msgstr "Nutzerauswertung"
+
 #: src/ui/management/ManagementUserView.tsx
 msgid "Nutzerrechte gespeichert."
 msgstr "Nutzerrechte gespeichert."
@@ -10845,6 +10870,10 @@ msgstr "ohne KZ"
 #: src/ui/management/ea/EaWarehousePanel.tsx
 #~ msgid "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
 #~ msgstr "Ohne passende A-Buchung ist die Ausgaben-Art erforderlich."
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Ohne Zugang"
+msgstr "Ohne Zugang"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "OK"
@@ -13187,6 +13216,10 @@ msgstr "Top-Kategorien & Bereitschaft"
 msgid "Top-Tool"
 msgstr "Top-Tool"
 
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Top-Tools"
+msgstr "Top-Tools"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Transportmittel ist im Katalog nicht definiert."
 msgstr "Transportmittel ist im Katalog nicht definiert."
@@ -14687,6 +14720,10 @@ msgstr "Zugang konnte nicht widerrufen werden."
 #: src/ui/McpAccessView.tsx
 msgid "Zugang widerrufen"
 msgstr "Zugang widerrufen"
+
+#: src/ui/management/ManagementMcpUsageView.tsx
+msgid "Zugänge"
+msgstr "Zugänge"
 
 #: src/ui/McpAccessView.tsx
 msgid "Zugänge konnten nicht geladen werden."

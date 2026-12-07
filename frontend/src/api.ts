@@ -582,16 +582,52 @@ export interface McpUsageRow {
     user_id: string;
     user_name: string;
     user_email?: string | null;
-    token_id: string;
-    token_name: string;
+    token_id: string | null;
+    token_name: string | null;
     usage_count: number;
     last_used_at: string | null;
     top_tool: string | null;
 }
 
+export interface McpUsageUser {
+    user_id: string;
+    user_name: string | null;
+    user_email: string | null;
+    calls: number;
+    ok: number;
+    denied: number;
+    error: number;
+    last_used_at: string | null;
+}
+
+export interface McpUsageToken {
+    token_id: string | null;
+    name: string | null;
+    calls: number;
+    ok: number;
+    denied: number;
+    error: number;
+    last_used_at: string | null;
+}
+
+export interface McpUsageTool {
+    tool: string;
+    permission: string;
+    calls: number;
+    ok: number;
+    denied: number;
+    error: number;
+}
+
 export interface McpUsageResponse {
     rows: McpUsageRow[];
     days?: number;
+    /** Echo of the active user filter, or null for the brand-wide overview. */
+    user_id?: string | null;
+    per_user?: McpUsageUser[];
+    per_token?: McpUsageToken[];
+    per_tool?: McpUsageTool[];
+    daily?: {day: string; calls: number}[];
 }
 
 /**

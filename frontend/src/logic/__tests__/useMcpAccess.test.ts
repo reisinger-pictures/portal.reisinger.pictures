@@ -7,6 +7,7 @@ import {
     formatMcpRelativeTime,
     maskMcpIp,
     mcpCatalogGroups,
+    mcpUsageKey,
     mcpCatalogPermissionIds,
     mcpScopesWithinCatalog,
     mcpTtlDaysFromSelect,
@@ -187,5 +188,13 @@ describe('MCP IP allowlist input helper (issue #326)', () => {
         const result = addMcpIpRange(original, '198.51.100.4');
         expect(original).toEqual(['2001:db8::/32']);
         expect(result.ranges).toEqual(['2001:db8::/32', '198.51.100.4']);
+    });
+});
+
+describe('MCP usage filter key (issue #328)', () => {
+    it('encodes the optional user filter without changing the overview key', () => {
+        expect(mcpUsageKey(30)).toBe('/api/management/mcp/usage?days=30');
+        expect(mcpUsageKey(30, null)).toBe('/api/management/mcp/usage?days=30');
+        expect(mcpUsageKey(7, 'user a')).toBe('/api/management/mcp/usage?days=7&user_id=user%20a');
     });
 });
