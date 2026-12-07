@@ -35,9 +35,13 @@ BACKEND="$ROOT/backend"
 E2E_ENV="$BACKEND/.env.e2e"
 PORT="${E2E_PORT:-8001}"
 readonly E2E_DB_CONNECTION=pgsql
-readonly E2E_DB_HOST=127.0.0.1
-readonly E2E_DB_PORT=5433
-readonly E2E_DB_DATABASE=portal_test_db
+# Overridable for hosts where the test services run in a container network
+# (this Linux host uses Docker-in-Docker, so published ports live on `dind`).
+readonly E2E_DB_HOST="${E2E_DB_HOST:-127.0.0.1}"
+# Likewise overridable: a host whose test PostgreSQL publishes a different
+# host port (this Linux/DinD host runs it on 5432) must not be forced onto 5433.
+readonly E2E_DB_PORT="${E2E_DB_PORT:-5433}"
+readonly E2E_DB_DATABASE="${E2E_DB_DATABASE:-portal_test_db}"
 readonly E2E_DB_USERNAME=portal_user
 readonly E2E_DB_PASSWORD=admin
 readonly E2E_POSTGRES_READY_TIMEOUT_SECONDS="${E2E_POSTGRES_READY_TIMEOUT_SECONDS:-60}"
@@ -215,7 +219,9 @@ set_env() { # key value
 
 set_env APP_ENV "local"
 set_env APP_URL "http://localhost:${PORT}"
-set_env FRONTEND_URL "http://localhost:4321"
+# The screenshot/UI-review harness serves the SPA on 4322 by default; links in
+# mails and confirmation URLs must point at the port actually in use.
+set_env FRONTEND_URL "${E2E_FRONTEND_URL:-http://localhost:4321}"
 set_env DB_CONNECTION "$E2E_DB_CONNECTION"
 set_env DB_HOST "$E2E_DB_HOST"
 set_env DB_PORT "$E2E_DB_PORT"
@@ -224,10 +230,16 @@ set_env DB_USERNAME "$E2E_DB_USERNAME"
 set_env DB_PASSWORD "$E2E_DB_PASSWORD"
 set_env ADMIN_EMAIL "admin@example.com"
 set_env ADMIN_PASSWORD "admin"
-set_env MEILISEARCH_HOST "http://127.0.0.1:7701"
+set_env MEILISEARCH_HOST "${E2E_MEILISEARCH_HOST:-http://127.0.0.1:7701}"
 set_env MEILISEARCH_KEY "test_meili_secret"
 set_env SCOUT_PREFIX "e2e_"
-set_env MAIL_HOST "127.0.0.1"
+set_env MAIL_HOST "${E2E_MAIL_HOST:-127.0.0.1}"
+# An isolated E2E backend must not share a cache or session store with the
+# host's local `.env` (this host points both at a sqlite database that the
+# isolated PostgreSQL run does not have). Array stores keep the run self-contained.
+set_env CACHE_STORE "array"
+set_env SESSION_DRIVER "array"
+set_env QUEUE_CONNECTION "sync"
 set_env MAIL_PORT "1025"
 set_env MAIL_SCHEME "smtp"
 set_env MAIL_REQUIRE_TLS "false"
