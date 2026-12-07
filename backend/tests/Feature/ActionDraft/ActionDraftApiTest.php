@@ -159,7 +159,8 @@ final class ActionDraftApiTest extends TestCase
             ->postJson(self::ENDPOINT, ['action' => ActionDraft::ACTION_QUOTE, 'payload' => $payload])
             ->assertCreated()
             ->assertJsonPath('draft.action', ActionDraft::ACTION_QUOTE)
-            ->assertJsonPath('draft.payload', $payload);
+            ->assertJsonPath('draft.payload', $payload)
+            ->assertJsonPath('draft.summary', 'Angebot · ORD-1 · 149,00 €');
 
         $id = (string) $response->json('draft.id');
         $preview = $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT.'/'.$id.'/preview')

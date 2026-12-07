@@ -168,4 +168,23 @@ describe('useActionDraftPrefill', () => {
 
         expect(screen.getByTestId('search')).toHaveTextContent('?q=anna');
     });
+
+    it('clears the draft and the hint together with the parameter', async () => {
+        vi.mocked(completeActionDraft).mockRejectedValue(apiError(500));
+
+        renderAt(`/admin-models?inviteDraft=${ID}`);
+        await waitFor(() => expect(screen.getByTestId('draft-action')).toHaveTextContent('invite'));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }));
+        await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('server rejected'));
+        // A non-409 failure keeps both hint sources active until the link is cleared.
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('invite');
+        expect(screen.getByTestId('search')).toHaveTextContent(`?inviteDraft=${ID}`);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Parameter entfernen' }));
+
+        await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(''));
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
+        expect(screen.getByTestId('error')).toHaveTextContent('');
+    });
 });

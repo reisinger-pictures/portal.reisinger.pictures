@@ -565,10 +565,26 @@ final class ActionDraftService
         $target = $this->targetValue($action, $payload);
         $label = self::ACTION_LABELS[$action] ?? $action;
 
+        if ($action === ActionDraft::ACTION_QUOTE) {
+            // The order alone does not tell two quote drafts apart; the stored
+            // cents are the distinguishing detail. Format only here at the
+            // display boundary, exactly as payloadPreview() does.
+            $cents = $payload['custom_price_cents'] ?? null;
+            if (is_int($cents)) {
+                $price = PersistedMoney::formatEuroCents($cents);
+                $target = $target === '' ? $price : $target.' · '.$price;
+            }
+        }
+
         return mb_substr($target === '' ? $label : $label.' · '.$target, 0, 255);
     }
 
     /**
+     * Names the one target a draft points at (for a quote: its order id). A
+     * quote's price is a distinguishing detail rather than a second target:
+     * summaryText() appends it as euro text, while this stays the single target
+     * used by validation and the payload excerpt.
+     *
      * @param  array<string, mixed>  $payload
      */
     private function targetValue(string $action, array $payload): string

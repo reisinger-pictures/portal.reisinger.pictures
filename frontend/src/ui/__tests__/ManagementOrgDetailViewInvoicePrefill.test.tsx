@@ -170,6 +170,22 @@ describe('ManagementOrgDetailView collective invoice prefill', () => {
         expect(prefill.invoice.clearParam).not.toHaveBeenCalled();
     });
 
+    it('keeps the draft and the link when generation fails and shows the error', async () => {
+        generateCollectiveInvoice.mockRejectedValueOnce(new Error('Server lehnt die Sammelrechnung ab'));
+        prefill.invoice.draft = draft({ org_id: 'org-1', subject: 'Sammelrechnung Mai', body: '<p>Bitte prüfen.</p>' });
+        prefill.invoice.payload = prefill.invoice.draft.payload as Record<string, unknown>;
+
+        renderView();
+        fireEvent.click(screen.getByRole('button', { name: 'Sammelrechnung erstellen' }));
+
+        await waitFor(() => expect(showToast).toHaveBeenCalledWith(
+            'error', expect.stringContaining('Server lehnt die Sammelrechnung ab'),
+        ));
+        expect(prefill.invoice.completeDraft).not.toHaveBeenCalled();
+        expect(prefill.invoice.clearParam).not.toHaveBeenCalled();
+        expect(screen.getByTestId('collective-invoice-prefill')).toHaveTextContent('Sammelrechnung Mai');
+    });
+
     it('does not complete the draft when the confirmation is dismissed', async () => {
         prefill.invoice.draft = draft({ org_id: 'org-1', subject: 'Sammelrechnung Mai' });
         prefill.invoice.payload = prefill.invoice.draft.payload as Record<string, unknown>;

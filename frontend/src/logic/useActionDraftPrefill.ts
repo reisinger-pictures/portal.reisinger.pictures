@@ -66,6 +66,10 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
     }, [id]);
 
     const clearParam = () => {
+        // The domain views derive their hint from `draft` and `error`, so
+        // removing only the URL parameter would leave an unclosable alert.
+        setDraft(null);
+        setError(null);
         setSearchParams(previous => {
             if (!previous.has(paramName)) return previous;
             const next = new URLSearchParams(previous);
@@ -88,11 +92,13 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
             // failure of the human action: keep the domain result, show a hint
             // and still consume the link.
             const status = (cause as ApiError).status;
-            setError(prefillError(cause, 'Der Entwurf konnte nicht abgeschlossen werden.'));
             if (status === 409) {
                 setDraft(null);
                 clearParam();
             }
+            // Set the hint after clearParam: clearing the parameter also clears
+            // `error`, but the 409 message must stay visible until dismissed.
+            setError(prefillError(cause, 'Der Entwurf konnte nicht abgeschlossen werden.'));
             return false;
         }
     };

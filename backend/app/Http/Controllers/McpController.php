@@ -124,9 +124,12 @@ final class McpController extends Controller
             // that looks like it takes no required argument at all.
             $alternativeRequirements = $tool['required_any'] ?? [];
             if ($alternativeRequirements !== []) {
+                // One subschema per alternative: a single subschema listing all
+                // fields would claim they are all required, while the dispatcher
+                // accepts at least one of them.
                 $inputSchema['anyOf'] = array_map(
-                    static fn (array $group): array => ['required' => array_values($group)],
-                    $alternativeRequirements,
+                    static fn (string $key): array => ['required' => [$key]],
+                    array_merge(...array_values($alternativeRequirements)),
                 );
             }
             $descriptions[] = [

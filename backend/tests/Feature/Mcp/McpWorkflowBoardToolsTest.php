@@ -258,13 +258,14 @@ final class McpWorkflowBoardToolsTest extends TestCase
         $byName = array_column($tools, null, 'name');
         $this->assertSame([], $byName['workflow.project.create']['inputSchema']['required']);
         $this->assertSame(
-            [['required' => ['name', 'client_name']]],
+            [['required' => ['name']], ['required' => ['client_name']]],
             $byName['workflow.project.create']['inputSchema']['anyOf'],
         );
         $this->assertSame(
-            [['required' => ['name', 'title']]],
+            [['required' => ['name']], ['required' => ['title']]],
             $byName['workflow.photo_job.create']['inputSchema']['anyOf'],
         );
+        $this->assertArrayNotHasKey('anyOf', $byName['workflow.project.delete']['inputSchema']);
     }
 
     /** @return array<string, array{0: string, 1: string, 2: string}> */

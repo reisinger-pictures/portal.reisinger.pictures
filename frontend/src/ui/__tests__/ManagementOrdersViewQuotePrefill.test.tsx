@@ -152,6 +152,23 @@ describe('ManagementOrdersView quote prefill', () => {
         expect(prefill.completeDraft).not.toHaveBeenCalled();
     });
 
+    it('keeps the draft and the link when sending fails and shows the error', async () => {
+        apiMutate.mockRejectedValueOnce(new Error('Server lehnt das Angebot ab'));
+        prefill.draft = draft({ order_id: 'order-1', custom_price_cents: 125000, body: '<p>Hallo</p>' });
+        prefill.payload = prefill.draft.payload as Record<string, unknown>;
+
+        renderView();
+
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Kalkulieren & E-Mail senden/ }));
+
+        await waitFor(() => expect(showToast).toHaveBeenCalledWith(
+            'error', expect.stringContaining('Server lehnt das Angebot ab'),
+        ));
+        expect(prefill.completeDraft).not.toHaveBeenCalled();
+        expect(prefill.clearParam).not.toHaveBeenCalled();
+        expect(within(screen.getByRole('dialog')).getByTestId('quote-custom-price')).toHaveValue('1.250,00');
+    });
+
     it('still sends a manually opened quote with parsed whole cents', async () => {
         renderView();
         fireEvent.click(screen.getByRole('button', { name: 'Kalkulieren & Antworten' }));

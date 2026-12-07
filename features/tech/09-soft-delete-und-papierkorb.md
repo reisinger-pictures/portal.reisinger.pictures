@@ -51,8 +51,10 @@ Zeilen endgültig, sobald die Aufbewahrungsfrist abgelaufen ist; der Scheduler
 ruft ihn täglich um 03:30 mit `withoutOverlapping()` und `onOneServer()`.
 29 Tage sind kein Purge, 31 Tage sind ein Purge, `--dry-run` lässt alle Daten
 stehen. Der Purge ruft nie `delete()` erneut auf, sondern erzwingt die
-endgültige Löschung samt der bestehenden Cleanup-Hooks (Dateien, Suchindex,
-Buchungen, Kaskaden) in Transaktionsgrenzen. Ein Fehler pro Zeile wird
+endgültige Löschung pro Zeile über `forceDelete()` samt der bestehenden
+Cleanup-Hooks (Dateien, Suchindex, Buchungen, Kaskaden; unter anderem
+`DB::afterCommit`-Pfade in den Modell-Hooks). Der Lauf selbst klammert keine
+Transaktion um alle Zeilen. Ein Fehler pro Zeile wird
 gefangen, protokolliert und führt zu Exit 1 (fail-closed); das Log enthält
 Domäne, Modell und ID, keine personenbezogenen Daten.
 
