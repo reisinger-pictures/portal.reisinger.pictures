@@ -423,11 +423,11 @@ export async function seedSelectionGallery(request: APIRequestContext): Promise<
  * (ManagementGalleryView.tsx:89). `notified_count` is the number of
  * `gallery_notification_subscriptions` rows for that gallery
  * (GalleryFrontendController::show) — the subscription has its own table since
- * the owner decision of 2026-10-20 (D-45), because a subscription must never be
- * a client grant — so a gallery with no recipient therefore renders a disabled
- * button and the manifest's `click` step would sit in Playwright's
- * actionability wait until the test times out, with a timeout as the only
- * symptom.
+ * D-45 in features/infrastructure/02-email-system.md, because a subscription
+ * must never be a client grant — so a gallery with no recipient therefore
+ * renders a disabled button and the manifest's `click` step would sit in
+ * Playwright's actionability wait until the test times out, with a timeout as
+ * the only symptom.
  *
  * The recipient is produced by `E2ESessionHelper::createIsolatedUser` with
  * `assignGalleryId` + `wantsNotifications`, which runs the whole chain: create a

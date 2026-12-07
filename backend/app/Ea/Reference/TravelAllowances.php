@@ -64,7 +64,7 @@ final class TravelAllowances
     {
         // Die Ländertabelle ist nur für das gepinnte Wirtschaftsjahr
         // eingepflegt; ein Buchungsjahr ohne Basis liest sie über den
-        // Fallback (Owner-Entscheidung #75/#78).
+        // Fallback (#75/#78 in features/ea/07-verification-matrix.md).
         if (EaYear::effective($year) !== $this->businessYear) {
             throw new InvalidArgumentException(sprintf(
                 'Nur das Wirtschaftsjahr %d ist gepinnt, erhalten: %d.',

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * Make `gallery_groups.slug` unique per `(brand, slug)` instead of globally.
  *
  * V001 enforces `UNIQUE (slug)` (`gallery_groups_slug_unique`), so two brands
- * cannot own the same group slug. The owner decision is per-brand uniqueness:
+ * cannot own the same group slug. The rule is per-brand uniqueness:
  * a slug is scoped to its brand. This migration is the schema half of that
  * decision; `SlugService::makeUnique()` is the application half and is
  * brand-scoped by the same change, because an application-level check that

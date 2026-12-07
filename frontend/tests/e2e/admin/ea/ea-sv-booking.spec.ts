@@ -16,7 +16,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * verlangt das Speichern eine ausdrückliche Bestätigung, bei einem Treffer
  * nicht. Der Beleg trägt die Belegnummer der Buchung und belegt sie damit.
  *
- * Die Erinnerung ist bis zu einer Owner-Entscheidung bewusst auf Q2 begrenzt
+ * Die Erinnerung ist bis zu einer neuen Entscheidung bewusst auf Q2 begrenzt
  * (features/ea/05-ui.md); Q1/Q3/Q4 erscheinen hier nicht.
  */
 test.describe('EAR Übersicht — fehlende SV-Zahlung vorbereiten', () => {

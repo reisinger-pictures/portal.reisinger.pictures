@@ -36,16 +36,17 @@ use Throwable;
  * - **No special characters.** Unchanged from the original rule: a camera cannot
  *   type `-`, `&` or `!` into its configuration screen, so the alphabet is
  *   strictly alphanumeric.
- * - **Mixed case is allowed, which reverses the original rule** (owner decision,
- *   2026-09-27). The original rationale — mixed case would turn a keyboard
- *   layout into a support case — was a considered trade-off, recorded here
- *   because it is being *overridden*, not because it was an oversight. It
- *   assumes a human retyping the password. The password is displayed in a
- *   monospace face, so characters are read one at a time and the case is
- *   legible; nobody has to retype it from memory. **Do not restore the
- *   lowercase-only alphabet from that sentence** — the mixed-case shape was
- *   requested, the entropy cost below is the price that was accepted for it,
- *   and the ambiguous five are excluded as the second half of the same deal.
+ * - **Mixed case is allowed, which reverses the original rule** (see
+ *   features/infrastructure/19-ftp-upload-pipeline.md §7.3). The original
+ *   rationale — mixed case would turn a keyboard layout into a support case —
+ *   was a considered trade-off, recorded here because it is being *overridden*,
+ *   not because it was an oversight. It assumes a human retyping the password.
+ *   The password is displayed in a monospace face, so characters are read one
+ *   at a time and the case is legible; nobody has to retype it from memory.
+ *   **Do not restore the lowercase-only alphabet from that sentence** — the
+ *   mixed-case shape was requested, the entropy cost below is the price that
+ *   was accepted for it, and the ambiguous five are excluded as the second
+ *   half of the same deal.
  * - **The ambiguous five are removed, not merely made visible.** On a camera
  *   screen a misread `0`/`O` or `1`/`l` is not a mistake the photographer can
  *   notice, it is a failed authentication and a regeneration. Rendering them
@@ -61,15 +62,16 @@ use Throwable;
  * it, the floor by ~24 bits and the ceiling by ~54. Stated plainly, because a
  * docblock that hides this is worse than no docblock: **the minimum strength of
  * a camera password went down**, and that is a real reduction in brute-force
- * space, not a rounding difference. It was accepted knowingly (owner decision,
- * 2026-09-27) for two reasons. An online attacker gains nothing from the
- * alphabet: the hourly quota below bounds how fast one account can rotate its
- * **own** credential, and this class never stores the password, so there is no
- * offline target here at all — an offline attack would have to target SFTPGo's
- * own credential store, a separate system with its own protection that this
- * class neither writes nor reads. What the reduction buys is the point of the
- * change: 16–24 characters is "extrem schwer auf der Kamera einzugeben", and a
- * password that cannot be entered is a camera that never uploads.
+ * space, not a rounding difference. It was accepted knowingly (see
+ * features/infrastructure/19-ftp-upload-pipeline.md §7.3) for two reasons. An
+ * online attacker gains nothing from the alphabet: the hourly quota below
+ * bounds how fast one account can rotate its **own** credential, and this class
+ * never stores the password, so there is no offline target here at all — an
+ * offline attack would have to target SFTPGo's own credential store, a separate
+ * system with its own protection that this class neither writes nor reads.
+ * What the reduction buys is the point of the change: 16–24 characters is
+ * "extrem schwer auf der Kamera einzugeben", and a password that cannot be
+ * entered is a camera that never uploads.
  *
  * The string is 37 % shorter at the bottom of the old range (16 → 10) and 50 %
  * at the top (24 → 12). That shortening is the *compensation* for mixed case,
@@ -140,14 +142,15 @@ class FtpCredentialService
      * recovery path off.
      *
      * **Raising it from three to ten weakens the guard, and that is the honest
-     * headline** (owner decision, 2026-09-27). Three was measured against a
-     * photographer who already knows what they are doing, and it fails the case
-     * that actually arrives: someone at a camera, fumbling a dial, mistyping a
-     * password they cannot re-read. Every retry re-issues the credential, so a
-     * low quota turns a transcription problem into an hour-long lockout with no
-     * way out. The trade was accepted deliberately, not by accident — the
-     * compensation is the audit row below, and the two have to be read
-     * together: a wider quota means a longer trail, not a quieter one.
+     * headline** (see features/infrastructure/19-ftp-upload-pipeline.md §7.6a).
+     * Three was measured against a photographer who already knows what they are
+     * doing, and it fails the case that actually arrives: someone at a camera,
+     * fumbling a dial, mistyping a password they cannot re-read. Every retry
+     * re-issues the credential, so a low quota turns a transcription problem
+     * into an hour-long lockout with no way out. The trade was accepted
+     * deliberately, not by accident — the compensation is the audit row below,
+     * and the two have to be read together: a wider quota means a longer trail,
+     * not a quieter one.
      *
      * What the quota bounds is worth stating precisely, because the obvious
      * phrasing is wrong. A reset **replaces** the password, so at any moment
@@ -218,8 +221,8 @@ class FtpCredentialService
      * checked.
      *
      * The mixed case the factory produces is **kept** (see the class docblock) —
-     * lowercasing here would quietly undo the owner decision, which is why there
-     * is no `Str::lower()` left in the generation path.
+     * lowercasing here would quietly undo the mixed-case rule above, which is
+     * why there is no `Str::lower()` left in the generation path.
      */
     private const NON_CAMERA_CHARACTERS = '/[^a-km-zA-HJ-NP-Z2-9]/';
 

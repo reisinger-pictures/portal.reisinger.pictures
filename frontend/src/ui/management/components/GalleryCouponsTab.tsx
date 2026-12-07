@@ -37,7 +37,7 @@ const formatValue = (coupon: Coupon): string => {
     if (Number.isNaN(numeric)) return String(coupon.value);
     switch (coupon.type) {
         case 'fixed':
-            // `value` is cents for `fixed` (owner decision 2026-09-28) and
+            // `value` is cents for `fixed` (cents rule, AGENTS.md §5) and
             // `formatEuro` takes euros, so this is the one place the two meet.
             // The percentage branch reads the same column in the other unit and
             // is therefore not scaled.

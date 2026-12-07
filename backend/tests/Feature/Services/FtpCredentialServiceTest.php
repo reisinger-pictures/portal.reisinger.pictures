@@ -60,9 +60,9 @@ class FtpCredentialServiceTest extends TestCase
             $this->assertGreaterThanOrEqual(FtpCredentialService::PASSWORD_MIN_LENGTH, strlen($password));
             $this->assertLessThanOrEqual(FtpCredentialService::PASSWORD_MAX_LENGTH, strlen($password));
             // A camera cannot type a special character, mixed case is deliberate
-            // (monospace display, owner decision 2026-09-27), and the five
-            // ambiguous symbols are gone — a misread 0/O or 1/l is a failed
-            // authentication and a regeneration on a camera screen.
+            // (monospace display, features/infrastructure/19-ftp-upload-pipeline.md),
+            // and the five ambiguous symbols are gone — a misread 0/O or 1/l is
+            // a failed authentication and a regeneration on a camera screen.
             $this->assertMatchesRegularExpression('/^[a-km-zA-HJ-NP-Z2-9]+$/', $password);
             $this->assertDoesNotMatchRegularExpression('/[0O1lI]/', $password);
 

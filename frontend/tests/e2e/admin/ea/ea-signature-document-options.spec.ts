@@ -11,8 +11,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * the assertion covers the labels the user actually sees.
  *
  * Navigation is SPA-only and all locators are scoped to the <main> landmark
- * (owner decision D-10). The dialog is only opened; no signature is written, so
- * no month is locked by this spec. E2E runs in CI only on this host (RAM policy).
+ * (D-10 in features/e2e-test-strategy.md). The dialog is only opened; no
+ * signature is written, so no month is locked by this spec. E2E runs in CI only
+ * on this host (RAM policy).
  */
 test.describe('EAR Signatur — eindeutige Belegoptionen (#249)', () => {
     let helper: E2ESessionHelper;

@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The refunded amount becomes a persisted order fact.
  *
- * Owner decision 2026-10-25 (GitHub issue #27 / finding PAY-5): a partial refund
- * changes nothing for the customer — the order stays `paid` and the download
+ * D-58 (GitHub issue #27 / finding PAY-5,
+ * features/infrastructure/04-payout-system.md): a partial refund changes
+ * nothing for the customer — the order stays `paid` and the download
  * access stays granted — but it does change what the photographer is paid.
  * Before this column existed, `charge.refunded` only branched on full vs.
  * partial: a partial refund was logged and then dropped, so the refunded money

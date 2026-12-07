@@ -60,7 +60,8 @@ class InfrastructureSupplyChainPolicyTest extends TestCase
      *
      * An undeclared extension is an undocumented runtime assumption: nothing
      * checks it, and the first sign of it is a fatal error inside a
-     * production job. See owner decision D-42.
+     * production job. See D-42 in
+     * features/crm/07-model-contact-sheet-export.md.
      *
      * @var list<string>
      */
@@ -555,10 +556,11 @@ PHP;
         );
         // Der Seed darf nicht unbedingt laufen. `DatabaseSeeder` ist fuer die 28
         // von ihm deklarierten `settings`-Keys autoritativ (upsert auf key/brand),
-        // und `AGENTS.md` §13 schreibt `docker restart portal_backend` nach jedem
+        // und `AGENTS.md` §12 schreibt `docker restart portal_backend` nach jedem
         // PHP-Sync vor — mit `db:seed --force` im Entrypoint hat damit jeder
         // Neustart 28 Produktions-Keys ueberschrieben, ohne dass ein Mensch den
-        // Seed ausgeloest haette. Owner-Entscheidung 2026-09-28.
+        // Seed ausgeloest haette (features/infrastructure/01-deployment.md,
+        // "Bedingter Seed").
         $this->assertStringNotContainsString('artisan db:seed', $compose);
         $this->assertStringNotContainsString('app:import-locations', $compose);
     }
@@ -700,8 +702,8 @@ PHP;
     }
 
     /**
-     * Owner decision D-42: `ext-gd` is a declared platform requirement, not
-     * an undocumented runtime assumption.
+     * D-42 in features/crm/07-model-contact-sheet-export.md: `ext-gd` is a
+     * declared platform requirement, not an undocumented runtime assumption.
      *
      * The declaration is what makes a plain `composer install` fail fast on
      * a host without GD. The CI and production install paths pass

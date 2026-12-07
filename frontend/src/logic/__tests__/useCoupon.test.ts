@@ -2,7 +2,7 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {renderHook, act, waitFor} from '@testing-library/react';
 import useCoupon, {calculateCouponDiscount} from '../useCoupon';
 
-// `value` is cents for `fixed` (owner decision 2026-09-28), so 10 € is 1000 —
+// `value` is cents for `fixed` (cents rule, AGENTS.md §5), so 10 € is 1000 —
 // the same 1000 the server's `discount_cents` reports for its sample cart.
 const VALID_RESPONSE = {
     valid: true,
@@ -458,7 +458,7 @@ describe('calculateCouponDiscount', () => {
     /**
      * The conversion boundary, pinned on the fixture's magnitude.
      *
-     * `value` is cents for `fixed` (owner decision 2026-09-28). The old fixture
+     * `value` is cents for `fixed` (cents rule, AGENTS.md §5). The old fixture
      * said `value: 10` and meant 10 €; it now says `value: 1000` and means the
      * same 10 €, against the same 3500-cent cart. The chosen number is the
      * conversion of the old one rather than a new round figure, so the

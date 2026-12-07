@@ -28,7 +28,7 @@ export interface CouponSummary {
     /**
      * The unit is defined by `type`, never by this field alone: a count of
      * CENTS for `fixed` (a whole-euro discount is e.g. 1000, not 10), a
-     * PERCENT for `percentage`. Owner decision 2026-09-28.
+     * PERCENT for `percentage` (cents rule, AGENTS.md §5).
      */
     value: number;
     /** Photo-package: number of photos (N). */
@@ -226,7 +226,7 @@ export function calculateCouponDiscount(
     const value = finiteNumber(coupon.value);
 
     if (coupon.type === 'fixed') {
-        // `value` is CENTS for `fixed` (owner decision 2026-09-28), so it is
+        // `value` is CENTS for `fixed` (cents rule, AGENTS.md §5), so it is
         // the discount as-is. Multiplying here again would make every fixed
         // coupon a hundredfold its price — clamped to the cart, i.e. free.
         return Math.min(total, Math.max(0, Math.round(value)));

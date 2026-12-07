@@ -168,7 +168,7 @@ test.describe('Coupon Checkout Re-validation', () => {
     test('Valid coupon applies discount', {tag: ['@feature:client:coupon']}, async ({page}) => {
         const {galleryName} = await setupGalleryWithPhoto(page);
         const code = `DISCOUNT${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-        // `value` is cents for `fixed` (owner decision 2026-09-28): 1000 is
+        // `value` is cents for `fixed` (cents rule, AGENTS.md §5): 1000 is
         // 10,00 €, which is the amount the cart discount below asserts. The
         // fixture number is the conversion of the pre-migration `10` and the
         // rendered amount is unchanged, so this line survives a change of unit

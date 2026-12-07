@@ -232,7 +232,7 @@ test.describe('Cart pricing and coupon integration', () => {
                 code,
                 type,
                 // `value` is cents for `fixed` and a percent for `percentage`
-                // (owner decision 2026-09-28). The two branches of the same
+                // (cents rule, AGENTS.md §5). The two branches of the same
                 // column are created side by side here, so a change that scaled
                 // the wrong one — 10 % becoming 1000 % — is visible in the
                 // expectations below rather than hidden by a shared helper.

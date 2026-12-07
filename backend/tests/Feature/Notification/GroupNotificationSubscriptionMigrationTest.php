@@ -11,7 +11,8 @@ use Tests\TestCase;
 
 /**
  * Contract coverage for V048, the own table of the group notification
- * subscription (owner decision 2026-10-21, D-46 / AD-10).
+ * subscription (D-46 in features/infrastructure/02-email-system.md, AD-10 in
+ * features/tech/07-architectural-decisions.md).
  *
  * The migration is load-bearing in both directions: the schema has to hold the
  * subscription apart from the client group grant, and the backfill has to move

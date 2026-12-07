@@ -25,8 +25,8 @@ use Illuminate\Support\Facades\Schema;
  * Rollback: `down()` ist nach Repository-Policy absichtlich leer.
  *
  * Schema-/Backfill-/Rollback-Entscheidung:
- * features/eur/04-data-model.md, Abschnitt „Schema-Entscheidung V074";
- * Eigentümer-Entscheidung D-90 in features/owner-decisions.md, Issue #59.
+ * features/ea/04-data-model.md, Abschnitt „Schema-Entscheidung V074";
+ * D-90 in features/ea/04-data-model.md, Issue #59.
  */
 return new class extends Migration
 {

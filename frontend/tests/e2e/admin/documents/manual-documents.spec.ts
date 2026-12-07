@@ -165,7 +165,7 @@ test.describe('Manual Documents & CRM Workflow', () => {
         // access is inside it: the write has to precede the navigation, because
         // `ShootingCalculatorModal` fetches the terms when the page mounts.
         await withGlobalSettingsLock(SHOOTING_CALCULATOR_SETTINGS_LOCK, async () => {
-            // Money is cents (owner decision 2026-09-28, whole-euro amounts
+            // Money is cents (cents rule, AGENTS.md §5, whole-euro amounts
             // included), so 50 € is 5000 and 80 €/h is 8000. `E2ESessionHelper`
             // rejects a non-integer or sub-minimum cent amount on both the read
             // and the write leg, so this fixture cannot silently go back to euros
@@ -213,7 +213,7 @@ test.describe('Manual Documents & CRM Workflow', () => {
             await expect(itemTitleInput).toHaveValue('Individuelles Shooting-Paket', { timeout: 10000 });
 
             // Gesamtsumme prüfen. Mit den oben gesetzten Faktoren, in Cent
-            // gerechnet (Owner-Entscheidung 2026-09-28) und für den Beleg
+            // gerechnet (Cent-Regel, AGENTS.md §5) und für den Beleg
             // zurück in Euro:
             // Basis 5000 + Zeit (1 h × 8000) + Bilder ((8000/6) × 6) = 21000 →
             // psychologisch 20900; davon 50 % Rabatt: 10450 → 10500.

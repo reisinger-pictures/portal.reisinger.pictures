@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Convert `coupons.value` to cents for the `fixed` branch (owner decision
- * 2026-09-28: every monetary amount is cents, in storage and in the API,
+ * Convert `coupons.value` to cents for the `fixed` branch (`AGENTS.md` §5:
+ * every monetary amount is cents, in storage and in the API,
  * including whole-euro amounts).
  *
  * `coupons.value` is ONE column whose unit is defined by its sibling

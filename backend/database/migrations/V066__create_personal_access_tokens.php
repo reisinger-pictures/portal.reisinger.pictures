@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * JWT → Sanctum (Portal #9, Phase 1): Sanctum-Token-Speicher als neue Tabelle.
  *
- * owner decisions 2026-11-23 (D-72..D-78, features/owner-decisions.md):
+ * D-72..D-78 (features/auth/01-roles-and-access.md and
+ * features/security/csrf-strategy.md):
  * - D-73: transiente Gastrechte werden als strukturierte Sanctum-Abilities
  *   hinter dem Custom-Guard `sanctum_transient` transportiert.
  * - D-74: der Guard-Name `api` bleibt, nur der Treiber wechselt von jwt zu Sanctum.

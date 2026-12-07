@@ -176,7 +176,7 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
         const payload: Partial<Coupon> = {
             code: data.code.trim(),
             type: data.type,
-            // The wire is cents (owner decision 2026-09-28), so the euro the
+            // The wire is cents (cents rule, AGENTS.md §5), so the euro the
             // admin typed is converted here and nowhere else. For `percentage`
             // the value passes through untouched — it is a percent, and
             // multiplying it by 100 would turn 10 % into 1000 %.

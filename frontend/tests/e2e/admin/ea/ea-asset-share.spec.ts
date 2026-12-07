@@ -10,9 +10,10 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * ausdrückliche Bestätigung speichert die geänderten Anteile.
  *
  * Navigation ist SPA-only; alle Locators sind auf <main> und die Zeile des
- * Anlageguts begrenzt (Owner decision D-10). Der globale Bestätigungsdialog
- * liegt bewusst außerhalb von <main>. Playwright läuft auf dem
- * Entwicklungsrechner nicht (RAM-Policy); die CI ist das Gate für diese Spec.
+ * Anlageguts begrenzt (D-10 in features/e2e-test-strategy.md). Der globale
+ * Bestätigungsdialog liegt bewusst außerhalb von <main>. Playwright läuft auf
+ * dem Entwicklungsrechner nicht (RAM-Policy); die CI ist das Gate für diese
+ * Spec.
  */
 test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
     let helper: E2ESessionHelper;

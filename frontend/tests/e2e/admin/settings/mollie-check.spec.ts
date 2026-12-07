@@ -7,9 +7,10 @@ import { mollieConfiguredApiKey } from '../../helpers/MollieE2E';
 /**
  * Super-Admin „Mollie-Verbindungstest" (`POST /api/management/settings/mollie-check`).
  *
- * New online payments go through Mollie's hosted checkout (owner decision
- * D-63); the card answers the question an operator actually has: *can this
- * installation take a payment right now, and in which mode?*
+ * New online payments go through Mollie's hosted checkout (D-63 in
+ * features/infrastructure/30-mollie-payments.md); the card answers the question
+ * an operator actually has: *can this installation take a payment right now,
+ * and in which mode?*
  *
  * Was diese Spec NICHT behauptet, und warum:
  * Fünf Befunde sind immer vorhanden, aber ihr Status hängt an der Umgebung.

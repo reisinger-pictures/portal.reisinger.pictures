@@ -10,11 +10,11 @@ import { createDeliveryGallery, STUDIO_ADMIN, type FixtureGallery } from '../../
  * The subscriber count of a gallery is what the "E-Mail senden" dialog reports.
  *
  * `notified_count` is read from `gallery_notification_subscriptions` — the
- * table of the owner decision D-45 — and not from the grant pivot. The count
- * decides two things: whether the "E-Mail senden..." button is enabled at all
- * (`canSendMail = notified_count > 0`) and how many mails a manual send
- * actually delivers (`MailController::sendCustom()` counts the subscribers that
- * may still reach the gallery).
+ * table of D-45 in features/infrastructure/02-email-system.md — and not from
+ * the grant pivot. The count decides two things: whether the "E-Mail senden..."
+ * button is enabled at all (`canSendMail = notified_count > 0`) and how many
+ * mails a manual send actually delivers (`MailController::sendCustom()` counts
+ * the subscribers that may still reach the gallery).
  *
  * The spec pins both: the button follows the subscriptions, and the number the
  * API reports is the number of mails that arrive.

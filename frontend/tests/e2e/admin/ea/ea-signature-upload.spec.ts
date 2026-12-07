@@ -18,8 +18,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * real writes — the former reopen endpoint no longer exists.
  *
  * Navigation is SPA-only (sidebar + tabs). All views are scoped to <main>
- * (owner decision D-10). This spec was written by inspection: Playwright cannot
- * run on the development host, so its gates belong to CI.
+ * (D-10 in features/e2e-test-strategy.md). This spec was written by inspection:
+ * Playwright cannot run on the development host, so its gates belong to CI.
  *
  * Flaky history (CI 45282235119) — file:
  * frontend/tests/e2e/admin/ea/ea-signature-upload.spec.ts

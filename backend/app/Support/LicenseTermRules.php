@@ -29,7 +29,7 @@ final class LicenseTermRules
     public const RULES = [
         'base_price' => 'nullable|integer|min:500',
         // The two studio-calculator money fields, in cents like every other
-        // money key (owner decision 2026-09-28) and held to exactly the rule
+        // money key (cents rule, AGENTS.md §5) and held to exactly the rule
         // `base_price` already carries. `integer` is the unit guard: a
         // fractional amount means the caller sent euros, and storing that
         // would be off by two decimal orders of magnitude. It was `numeric`

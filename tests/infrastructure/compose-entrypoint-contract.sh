@@ -170,9 +170,9 @@ fi
 # Identity and path guards must read the environment without expansion.
 # The uid and gid literals are pinned independently because they have to agree
 # with the backend's `user:` — a stale gid literal makes the container refuse to
-# start while every other assertion here stays green. D-1 (Owner-Entscheidung
-# 2026-10-25, OPS-3): the backend runs 1002:82, the uid of the website tree it
-# writes, group webgroup.
+# start while every other assertion here stays green. D-1 (OPS-3, see
+# features/infrastructure/19-ftp-upload-pipeline.md): the backend runs 1002:82,
+# the uid of the website tree it writes, group webgroup.
 for needed in 'id -u | grep -qx 1002' 'id -g | grep -qx 82' 'printenv APP_ENV' \
               'printenv APP_KEY' 'printenv JWT_SECRET' 'printenv FILE_ENCRYPTION_KEY' \
               'printenv ADMIN_EMAIL' 'printenv ADMIN_PASSWORD' 'printenv PHOTO_STORAGE_PATH' \
@@ -276,8 +276,10 @@ done
 # portal_backend` after every sync with PHP changes. An unconditional
 # `db:seed --force` in the start sequence therefore rewrote 28 production keys
 # on every mandated restart, without a human ever running the seed — discovered
-# during a real deploy on 2026-09-28. Owner decision: the seed stays for a
-# first install, but only a never-seeded database is seeded.
+# during a real deploy on 2026-09-28. Per section 13 of
+# features/infrastructure/01-deployment.md (see also
+# features/infrastructure/28-settings-key-meaning.md) the seed stays for a first
+# install, but only a never-seeded database is seeded.
 if grep -qF 'artisan db:seed' <<<"$CMD_BLOCK"; then
     fail 'the start sequence seeds unconditionally; it must call app:seed-if-fresh'
 fi

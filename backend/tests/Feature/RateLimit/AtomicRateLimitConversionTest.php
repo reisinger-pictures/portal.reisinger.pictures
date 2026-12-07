@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
- * The prioritized rate-limit paths of owner decision D-38.
+ * The prioritized rate-limit paths of D-38 in
+ * features/security/2026-10-18-review-closure.md.
  *
  * D-38 converts the security- and billing-relevant paths to the count-first
  * pattern and leaves the remaining `throttle:` routes on the framework

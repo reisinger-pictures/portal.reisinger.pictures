@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * EAR · Eindeutiger Projektstamm pro Brand (EUE-026, Owner-Entscheidung 2026-11-24).
+ * EAR · Eindeutiger Projektstamm pro Brand (EUE-026).
  *
  * Projekte werden jahresübergreifend als eine Zeile pro Brand gespeichert;
  * Buchungen und Stunden tragen ihr eigenes Jahr. Ein Projektname ist damit pro

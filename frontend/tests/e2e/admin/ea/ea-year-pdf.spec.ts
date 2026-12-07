@@ -9,7 +9,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * einliefern und die signierte Fassung herunterladen.
  *
  * Navigation is SPA-only (sidebar + tabs). All views are scoped to <main>
- * (owner decision D-10). No `page.goto`, no `force`.
+ * (D-10 in features/e2e-test-strategy.md). No `page.goto`, no `force`.
  */
 test.describe('EAR Belege — Jahresbericht als PDF', () => {
     let helper: E2ESessionHelper;

@@ -5,8 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * V088 · Tages-/Nachtaufteilung gespeicherter Reisen (Issue #285,
- * Owner-Entscheidung 2026-12-02).
+ * V088 · Tages-/Nachtaufteilung gespeicherter Reisen (Issue #285).
  *
  * Schema: additive Spalten an `ea_travel_trips` — `nights`, `business_days`
  * und `business_nights` (ganze Einheiten), `day_plan` und `night_plan` (JSON

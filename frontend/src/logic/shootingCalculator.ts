@@ -3,7 +3,7 @@
 
 /**
  * Cents per euro — the single scale between the euro-facing UI and the
- * cent-valued money the API serves and stores (owner decision 2026-09-28:
+ * cent-valued money the API serves and stores (cents rule, AGENTS.md §5:
  * every monetary amount is cents, in storage and on the wire, whole-euro
  * amounts included).
  *
@@ -33,10 +33,10 @@ export function safeParseInt(value: string | undefined | null, fallback: number)
  * Tolerant float read for a settings value.
  *
  * Accepts a `number` because the licence-terms API types its money fields as
- * JSON integers (owner decision 2026-09-27) — a `string` is still accepted
- * because SWR caches, the E2E session helper and hand-written callers hand
- * over the raw `settings.value` text, and because a non-numeric string has to
- * fall back rather than produce `NaN`.
+ * JSON integers (features/infrastructure/28-settings-key-meaning.md) — a
+ * `string` is still accepted because SWR caches, the E2E session helper and
+ * hand-written callers hand over the raw `settings.value` text, and because a
+ * non-numeric string has to fall back rather than produce `NaN`.
  */
 export function safeParseFloat(value: string | number | undefined | null, fallback: number): number {
     const parsed = typeof value === 'number' ? value : parseFloat(value ?? '');
@@ -67,15 +67,16 @@ export interface ShootingPriceInput {
  * Price triple of a calculator.
  *
  * The unit is the calculator's own, and the two differ on purpose:
- * `calculateCustomStudioPrice()` computes in **cents** (owner decision
- * 2026-09-28) and returns cents; `calculateB2CFlexPrice()` reads euro amounts
+ * `calculateCustomStudioPrice()` computes in **cents** (cents rule,
+ * AGENTS.md §5) and returns cents; `calculateB2CFlexPrice()` reads euro amounts
  * and returns euros. Every caller states which one it holds — `ShootingCalculatorModal`
  * divides the studio result by {@link CENTS_PER_EURO} for display and for the
  * invoice line, and passes the flex result through unchanged.
  *
  * Both calculators apply the same {@link roundToPsychologicalValue} to their
- * final sum (owner decision 2026-10-18); they only differ in the unit they
- * speak when they enter and leave that shared rule.
+ * final sum (shared rounding rule,
+ * features/ecommerce/07-psychological-pricing.md); they only differ in the
+ * unit they speak when they enter and leave that shared rule.
  */
 export interface ShootingPriceResult {
     packagePrice: number;
@@ -86,7 +87,7 @@ export interface ShootingPriceResult {
 /**
  * Psychological rounding, in **cents** (features/ecommerce/07-psychological-pricing.md).
  *
- * Owner decision 2026-09-28: the calculator computes in cents, and the rounding
+ * Cents rule (AGENTS.md §5): the calculator computes in cents, and the rounding
  * must go on producing the price it produced before. Every threshold and grid
  * below is the pre-conversion euro value scaled by {@link CENTS_PER_EURO}.
  * Two of those are not scales and are where this conversion can silently
@@ -137,8 +138,8 @@ export function roundToPsychologicalValue(value: number): number {
 export function calculateShootingPrice(input: ShootingPriceInput): ShootingPriceResult { return calculateCustomStudioPrice(input); }
 
 /**
- * Computes the RP/studio package price entirely in **cents** (owner decision
- * 2026-09-28) and returns cents.
+ * Computes the RP/studio package price entirely in **cents** (cents rule,
+ * AGENTS.md §5) and returns cents.
  *
  * Only the two money *inputs* change unit, and everything downstream inherits
  * that unit through them — which is exactly why no line below carries a `× 100`
@@ -229,7 +230,8 @@ export function calculateB2CFlexPrice(input: B2CFlexInput): ShootingPriceResult 
     // The flex calculator reads and returns **euros**, while the shared
     // psychological rounding works in **cents** — the one explicit boundary of
     // this function, and the reason the conversion is written out on both
-    // sides of the call instead of a bare `100` (owner decision 2026-10-18).
+    // sides of the call instead of a bare `100` (shared rounding rule,
+    // features/ecommerce/07-psychological-pricing.md).
     // The sum is rounded as a whole, never component by component: rounding
     // each line would move every line by up to 1 € and shift the total a
     // second time. See features/ecommerce/07-psychological-pricing.md.

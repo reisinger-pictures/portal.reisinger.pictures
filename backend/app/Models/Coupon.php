@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Coupons are brand-isolated and can be scoped globally, to a gallery,
  * to a meta-gallery (gallery group), or to a photographer's galleries.
  *
- * Money units (owner decision 2026-09-28: every monetary amount is cents, in
+ * Money units (cents rule, AGENTS.md §5: every monetary amount is cents, in
  * storage and in the API, whole-euro amounts included). `value` is one column
  * with a unit defined by `type`, never by the column alone: a count of cents
  * for `fixed`, a percentage for `percentage`, an unused placeholder `0` for

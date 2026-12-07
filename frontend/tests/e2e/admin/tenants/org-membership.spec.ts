@@ -26,8 +26,9 @@ import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
  *
  *  - **the sync** (`PUT /api/management/orgs/{id}/users`): the submitted users
  *    are the members and the omitted ones are not. This is the user-visible
- *    half of the lock order of owner decision D-40 — the two-connection proof
- *    of the order itself is a backend test, this is what the owner sees.
+ *    half of the lock order of D-40 in features/auth/01-roles-and-access.md —
+ *    the two-connection proof of the order itself is a backend test, this is
+ *    what the owner sees.
  *  - **the delete** (`DELETE /api/management/orgs/{id}`): the members of a
  *    deleted organisation are no longer bound to it, and the values the
  *    organisation gave them are taken back.

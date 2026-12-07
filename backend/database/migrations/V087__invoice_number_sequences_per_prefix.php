@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * V087 · getrennte Nummernkreise für Rechnung (P-) und Lieferschein (L-)
- * (Issue #266, Owner-Entscheidung 2026-12-01).
+ * (Issue #266).
  *
  * Schema: neue Tabelle `invoice_number_sequences` mit `prefix` (string 8),
  * `year` und `current_value` (Default 0). Der zusammengesetzte Primärschlüssel

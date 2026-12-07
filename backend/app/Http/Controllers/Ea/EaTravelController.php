@@ -821,8 +821,9 @@ class EaTravelController extends Controller
         $purpose = isset($data['purpose']) ? (string) $data['purpose'] : null;
         $isPrivate = self::isPrivatePurpose($purpose);
         $days = (int) $data['days'];
-        // Bestandsreisen ohne Nachtfeld zählen mit `days` (Owner-Entscheidung
-        // 2026-12-02); das neue Formular schickt immer eine eigene Zahl.
+        // Bestandsreisen ohne Nachtfeld zählen mit `days` (Default laut
+        // features/ea/06-api-contracts.md, Issue #285); das neue Formular
+        // schickt immer eine eigene Zahl.
         $nights = isset($data['nights']) ? (int) $data['nights'] : $days;
         $businessDays = $isPrivate ? 0 : (isset($data['business_days']) ? (int) $data['business_days'] : $days);
         $businessNights = $isPrivate ? 0 : (isset($data['business_nights']) ? (int) $data['business_nights'] : $nights);

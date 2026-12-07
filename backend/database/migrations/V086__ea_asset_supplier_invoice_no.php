@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * V086 · Lieferanten-Rechnungsnummer der Anlagegüter (#211, Owner-Entscheidung 2026-12-02).
+ * V086 · Lieferanten-Rechnungsnummer der Anlagegüter (#211).
  *
  * Schema: neue nullable Spalte `ea_assets.supplier_invoice_no` (string 64) für
  * die echte, vom Lieferanten vergebene Rechnungsnummer als Freitext. Der

@@ -4,10 +4,10 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * Portal #90 / Owner decision D-93: der Abschreibungsverlauf zeigt linear vs.
- * degressiv je Kalenderjahr, der degressive Satz bleibt ein Eingabefeld
- * (1–30 %, DEG-002), und degressiv ist nur für Neuware im Betriebsverzeichnis
- * zulässig.
+ * Portal #90 / D-93 in features/ea/04-data-model.md: der Abschreibungsverlauf
+ * zeigt linear vs. degressiv je Kalenderjahr, der degressive Satz bleibt ein
+ * Eingabefeld (1–30 %, DEG-002), und degressiv ist nur für Neuware im
+ * Betriebsverzeichnis zulässig.
  *
  * Gerechnet wird gegen `GET /ea/assets/compare`; gebucht wird in diesem Test
  * nichts, die Anlage wird nur projiziert.

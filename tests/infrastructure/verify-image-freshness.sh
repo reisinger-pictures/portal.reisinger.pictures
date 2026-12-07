@@ -3,9 +3,10 @@
 #
 # Policy (documented here and in deployment/image-pin-freshness.md):
 #   `base-image.yml` and `e2e-image.yml` publish mutable tags (portal-base:8.5,
-#   portal-e2e:<playwright-version>). Since the owner decision of 2026-09-26 the
-#   consumers pin a concrete tag (no `latest`) and follow it, so a rebuild
-#   reaches CI and production without a manual pin bump. A mutable tag is
+#   portal-e2e:<playwright-version>). Per
+#   features/infrastructure/29-production-operations-runbook.md the consumers
+#   pin a concrete tag (no `latest`) and follow it, so a rebuild reaches CI and
+#   production without a manual pin bump. A mutable tag is
 #   deliberately NOT an immutable digest pin: the earlier `@sha256` guarantee is
 #   traded for automatic bugfix delivery. The remaining barrier is the artifact's
 #   age. This gate resolves the digest the consumed tag currently points at,

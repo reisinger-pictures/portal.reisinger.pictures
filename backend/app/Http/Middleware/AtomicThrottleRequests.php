@@ -49,10 +49,11 @@ use Symfony\Component\HttpFoundation\Response;
  * until it is migrated on purpose. No controller work is wrapped in a lock, so
  * queue `withoutOverlapping` semantics are untouched.
  *
- * Owner decision D-38 keeps that conversion bounded: the counting primitive
- * lives in `App\Support\AtomicRateCounter` and is shared with the checkout
- * quota and the Turnstile attempt counters, while the remaining `throttle:`
- * routes stay on the framework middleware as a documented limit.
+ * D-38 in features/security/2026-10-18-review-closure.md keeps that conversion
+ * bounded: the counting primitive lives in `App\Support\AtomicRateCounter` and
+ * is shared with the checkout quota and the Turnstile attempt counters, while
+ * the remaining `throttle:` routes stay on the framework middleware as a
+ * documented limit.
  */
 class AtomicThrottleRequests extends ThrottleRequests
 {
@@ -135,7 +136,8 @@ class AtomicThrottleRequests extends ThrottleRequests
 
     /**
      * The shared count-first primitive. The same unit backs the checkout
-     * quota and the Turnstile attempt counters (owner decision D-38).
+     * quota and the Turnstile attempt counters (D-38 in
+     * features/security/2026-10-18-review-closure.md).
      */
     private function counter(): AtomicRateCounter
     {

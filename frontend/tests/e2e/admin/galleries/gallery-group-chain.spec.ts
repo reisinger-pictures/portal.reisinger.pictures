@@ -16,9 +16,9 @@ import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
  *
  * `AuthorizationService::canManageGalleryGroup()` decides who may rename,
  * reparent or delete a group. It resolves the chain of the group and the chain
- * of every gallery of its subtree **set-based** (owner decision: the read path
- * and the management path resolve once, features/auth/01-roles-and-access.md
- * §6). The optimisation must not change a single decision.
+ * of every gallery of its subtree **set-based** (the read path and the
+ * management path resolve once, features/auth/01-roles-and-access.md §6).
+ * The optimisation must not change a single decision.
  *
  * The spec pins that decision on the shape the owner checks: a group that
  * **holds galleries** and a photographer who is **assigned** to it.

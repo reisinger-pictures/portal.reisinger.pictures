@@ -19,7 +19,10 @@ use Tests\TestCase;
 /**
  * Contract characterization for the Sanctum auth flow (issue #9).
  *
- * Each contract is tied to an owner decision:
+ * Each contract is tied to a documented decision — D-73, D-75, D-76 and D-77 in
+ * features/auth/01-roles-and-access.md, D-75 also in
+ * features/security/csrf-strategy.md, and D-48 in
+ * features/crm/07-model-contact-sheet-export.md:
  *
  *  - D-73 (guest identity): an anonymous invite redeem resolves to a DB-less
  *    user with a `guest_id`; no `users` row is created.

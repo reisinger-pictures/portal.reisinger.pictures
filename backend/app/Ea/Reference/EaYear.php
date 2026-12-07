@@ -9,8 +9,8 @@ use InvalidArgumentException;
 /**
  * EAR · Wirtschaftsjahr — Regeljahre und Buchungsjahre (EUE-001 … EUE-003).
  *
- * Regeljahre und Buchungsjahre sind nicht deckungsgleich (Owner-Entscheidungen
- * #75/#78):
+ * Regeljahre und Buchungsjahre sind nicht deckungsgleich (#75/#78 in
+ * features/ea/07-verification-matrix.md):
  *
  * - **Regeljahre** sind die Jahre mit eingepflegter, gepinnter Regelbasis
  *   (Tarif, SV-Tabellen, Kilometergeld, AfA). 2024 und 2025 bleiben erhalten,

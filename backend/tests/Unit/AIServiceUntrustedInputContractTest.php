@@ -27,10 +27,10 @@ use Tests\TestCase;
  *
  * What this file deliberately does **not** claim: that the model follows the
  * policy. That is a property of a third-party service and is not testable here
- * (owner decision D-17). Citing this file as evidence for it would be wrong —
- * a mangled delimiter would leave it just as green. The measured limits of the
- * risk are recorded in AGENTS.md §14/D-17; the human review that closes the loop
- * is the actual mitigation, not this file.
+ * (D-17 in features/infrastructure/02-email-system.md). Citing this file as
+ * evidence for it would be wrong — a mangled delimiter would leave it just as
+ * green. The measured limits of the risk are recorded with that decision; the
+ * human review that closes the loop is the actual mitigation, not this file.
  */
 class AIServiceUntrustedInputContractTest extends TestCase
 {

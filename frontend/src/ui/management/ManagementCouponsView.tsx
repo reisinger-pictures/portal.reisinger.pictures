@@ -46,7 +46,7 @@ const formatValue = (coupon: Coupon): string => {
     if (Number.isNaN(numeric)) return String(coupon.value);
     switch (coupon.type) {
         case 'fixed':
-            // `value` is cents for `fixed` (owner decision 2026-09-28), so it is
+            // `value` is cents for `fixed` (cents rule, AGENTS.md §5), so it is
             // already the amount `formatMoney` wants. The percentage branch
             // below reads the same column in the other unit.
             return formatMoney(Math.round(numeric));

@@ -176,10 +176,11 @@ class User extends Authenticatable
      *
      * This is the client grant pivot. Its `wants_notifications` column is a
      * legacy column: the notification subscription has its own table
-     * (`group_notification_subscriptions`, V048) since the owner decision of
-     * 2026-10-21 (D-46 / AD-10), and the application neither reads nor writes
-     * that column for groups. It is therefore not selected here; the repair
-     * command reads it from the table directly.
+     * (`group_notification_subscriptions`, V048) since D-46 in
+     * features/infrastructure/02-email-system.md §2.2 (AD-10), and the
+     * application neither reads nor writes that column for groups. It is
+     * therefore not selected here; the repair command reads it from the table
+     * directly.
      */
     public function galleryGroups()
     {
@@ -191,10 +192,11 @@ class User extends Authenticatable
      *
      * This is the client grant pivot. Its `wants_notifications` column is a
      * legacy column: the notification subscription has its own table
-     * (`gallery_notification_subscriptions`, V047) since the owner decision of
-     * 2026-10-20 (D-45 / AD-9), and the application neither reads nor writes
-     * that column for galleries. It is therefore not selected here; the repair
-     * command reads it from the table directly.
+     * (`gallery_notification_subscriptions`, V047) since D-45 in
+     * features/infrastructure/02-email-system.md §2.1 (AD-9), and the
+     * application neither reads nor writes that column for galleries. It is
+     * therefore not selected here; the repair command reads it from the table
+     * directly.
      */
     public function galleries()
     {
@@ -207,7 +209,7 @@ class User extends Authenticatable
      * A subscription is not a grant. It lives in its own table
      * (`gallery_notification_subscriptions`, V047), because writing the opt-in
      * into `user_galleries` turned every subscription into a client grant — see
-     * the owner decision of 2026-10-20 (D-45 / AD-9).
+     * D-45 in features/infrastructure/02-email-system.md §2.1 (AD-9).
      *
      * @return HasMany<GalleryNotificationSubscription, $this>
      */
@@ -222,8 +224,8 @@ class User extends Authenticatable
      * A subscription is not a grant. It lives in its own table
      * (`group_notification_subscriptions`, V048), because writing the opt-in into
      * `user_gallery_groups` turned every subscription into a group grant over
-     * the whole subtree of the group — see the owner decision of 2026-10-21
-     * (D-46 / AD-10).
+     * the whole subtree of the group — see D-46 in
+     * features/infrastructure/02-email-system.md §2.2 (AD-10).
      *
      * @return HasMany<GroupNotificationSubscription, $this>
      */

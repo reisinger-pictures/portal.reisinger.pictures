@@ -31,7 +31,8 @@ final class RuleValues
     {
         self::assertYear($year);
         // Fehlt die gepinnte Basis für das Jahr, gelten die Regeln des letzten
-        // Regeljahres (EaYear::effective, Owner-Entscheidung #75/#78).
+        // Regeljahres (EaYear::effective, #75/#78 in
+        // features/ea/07-verification-matrix.md).
         $year = EaYear::effective($year);
 
         $rule = self::findRule($ruleId);

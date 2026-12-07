@@ -409,7 +409,8 @@ class SettingsControllerTest extends TestCase
         $this->assertDatabaseHas('settings', ['key' => 'price_original', 'brand' => 'rp', 'value' => '89999']);
 
         // Read leg: the full endpoint returns the same cents, as JSON
-        // integers (owner decision 2026-09-27: the API types its money).
+        // integers (the API types its money; see
+        // features/infrastructure/28-settings-key-meaning.md).
         $terms = $this->getLicenseTermsJson()->assertStatus(200);
         $this->assertSame(12345, $terms->json('price_web'));
         $this->assertSame(24901, $terms->json('price_print'));
@@ -429,11 +430,12 @@ class SettingsControllerTest extends TestCase
      * price factor is missing. Pin both the presence and the JSON *type*.
      *
      * The type used to be pinned as a **string**, which was true while every
-     * value on this endpoint was the raw `settings.value` text. Owner decision
-     * 2026-09-27 inverted it: money leaves the API as a JSON integer, so that
-     * a client cannot mistake a cent amount for anything else. The non-money
-     * members of the same response stay text — that is what keeps them
-     * distinguishable — and are pinned in `ShootingCalculatorSettingsTest`.
+     * value on this endpoint was the raw `settings.value` text. The contract in
+     * features/infrastructure/28-settings-key-meaning.md inverted it: money
+     * leaves the API as a JSON integer, so that a client cannot mistake a cent
+     * amount for anything else. The non-money members of the same response stay
+     * text — that is what keeps them distinguishable — and are pinned in
+     * `ShootingCalculatorSettingsTest`.
      */
     public function test_get_license_terms_exposes_the_resolution_prices_as_cent_integers(): void
     {

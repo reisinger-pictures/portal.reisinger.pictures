@@ -11,10 +11,10 @@ use Tests\TestCase;
 /**
  * EAR · Wirtschaftsjahr — Regeljahre 2024–2026, Buchungsjahre ab 2026.
  *
- * Owner-Entscheidungen #75/#78: 2024 und 2025 bleiben als Regeljahre
- * eingepflegt, sind aber kein Buchungsjahr; ein Buchungsjahr ohne gepinnte
- * Basis (heute 2027) rechnet über den Fallback des letzten Regeljahres, und es
- * gibt keinen Lizenz- oder Versionshinweis mehr.
+ * #75/#78 in features/ea/07-verification-matrix.md: 2024 und 2025 bleiben als
+ * Regeljahre eingepflegt, sind aber kein Buchungsjahr; ein Buchungsjahr ohne
+ * gepinnte Basis (heute 2027) rechnet über den Fallback des letzten
+ * Regeljahres, und es gibt keinen Lizenz- oder Versionshinweis mehr.
  *
  * Request-Fallbacks kommen aus {@see EaYear::currentOrLast()}; der Test nutzt
  * die Laravel-Basisklasse, weil `travelTo()` die Uhr von `now()` stellt.

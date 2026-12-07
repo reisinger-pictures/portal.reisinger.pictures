@@ -225,14 +225,15 @@ class SettingsController extends Controller
             'web' => $resolver->get('term_web'),
             'print' => $resolver->get('term_print'),
             'original' => $resolver->get('term_original'),
-            // Money leaves this endpoint as a JSON **integer** in cents
-            // (owner decisions 2026-09-27/28: the API types its money, and
-            // every monetary amount is cents). `settings.value` is a `text`
-            // column, so these are stored as the text `'8000'` and projected
-            // here — per key, via moneyInCents(), never as a blanket cast over
-            // the response. The factors, the counts and the licence texts in
-            // the same payload keep the stored string, because their typing is
-            // exactly what tells a consumer which is which.
+            // Money leaves this endpoint as a JSON **integer** in cents:
+            // features/infrastructure/28-settings-key-meaning.md types the
+            // API's money, and every monetary amount is cents (cents rule,
+            // AGENTS.md §5). `settings.value` is a `text` column, so these are
+            // stored as the text `'8000'` and projected here — per key, via
+            // moneyInCents(), never as a blanket cast over the response. The
+            // factors, the counts and the licence texts in the same payload
+            // keep the stored string, because their typing is exactly what
+            // tells a consumer which is which.
             'price_web' => $this->moneyInCents($resolver, 'price_web'),
             'price_print' => $this->moneyInCents($resolver, 'price_print'),
             'price_original' => $this->moneyInCents($resolver, 'price_original'),

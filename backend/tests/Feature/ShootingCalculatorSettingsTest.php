@@ -106,9 +106,11 @@ class ShootingCalculatorSettingsTest extends TestCase
      *
      * Money leaves this endpoint as a JSON **integer** in cents — including
      * whole-euro amounts, which is why `calc_base_price` is 5000 and not 50
-     * (owner decisions 2026-09-27/28). Everything that is not money keeps the
-     * stored `settings.value` text, because that typing is the only thing on
-     * the wire that distinguishes a cent amount from a factor or a count.
+     * (cents rule, AGENTS.md §5; API typing in
+     * features/infrastructure/28-settings-key-meaning.md). Everything that is
+     * not money keeps the stored `settings.value` text, because that typing is
+     * the only thing on the wire that distinguishes a cent amount from a
+     * factor or a count.
      */
     public function test_get_license_terms_serves_money_as_cent_integers_and_everything_else_as_text(): void
     {
@@ -238,8 +240,8 @@ class ShootingCalculatorSettingsTest extends TestCase
     }
 
     // ------------------------------------------------------------------
-    // Der Einheitenwechsel der beiden `calc_*`-Geldfelder (Owner-Entscheidung
-    // 2026-09-28): Euro → Cent, Speicher und API, ohne Ausnahme.
+    // Der Einheitenwechsel der beiden `calc_*`-Geldfelder (Cent-Regel,
+    // AGENTS.md §5): Euro → Cent, Speicher und API, ohne Ausnahme.
     // ------------------------------------------------------------------
 
     /**

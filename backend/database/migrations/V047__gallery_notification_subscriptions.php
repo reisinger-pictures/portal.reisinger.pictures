@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The gallery notification subscription gets its own table.
  *
- * Owner decision 2026-10-20 (D-45 / AD-9, features/tech/07-architectural-decisions.md
- * and features/infrastructure/02-email-system.md §2.1).
+ * D-45 / AD-9, features/infrastructure/02-email-system.md §2.1 and
+ * features/tech/07-architectural-decisions.md.
  *
  * The defect this migration exists for: `NotificationController::toggleGalleryOptIn()`
  * wrote the subscription into `user_galleries` — the pivot that carries the client

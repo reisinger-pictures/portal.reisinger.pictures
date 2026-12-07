@@ -19,7 +19,7 @@ const defaults = (overrides: Partial<ShootingPriceInput> = {}): ShootingPriceInp
 
 /**
  * The pre-conversion implementation, verbatim, in **euros** — the reference
- * the cent implementation is measured against (owner decision 2026-09-28:
+ * the cent implementation is measured against (cents rule, AGENTS.md §5:
  * the calculator computes in cents, the rounding must not change a price).
  *
  * Kept as an independent copy on purpose. Asserting the cent function against

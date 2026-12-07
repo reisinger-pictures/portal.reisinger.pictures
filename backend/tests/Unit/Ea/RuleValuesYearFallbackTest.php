@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * EAR · Regel-Fallback — ein Buchungsjahr ohne gepinnte Basis rechnet mit dem
- * letzten Regeljahr (Owner-Entscheidungen #75/#78).
+ * letzten Regeljahr (#75/#78 in features/ea/07-verification-matrix.md).
  *
  * Die Parameterliste kommt aus dem gepinnten Katalog (`RuleCatalogue`), die
  * Werte werden ausschließlich über `RuleValues::parameterFor` gelesen. Damit

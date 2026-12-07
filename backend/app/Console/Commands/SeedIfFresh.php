@@ -13,12 +13,12 @@ use Throwable;
  * Seed the database, but only when it has never been seeded.
  *
  * Replaces the unconditional `php artisan db:seed --force` in
- * `deployment/docker-compose.yml` (owner decision 2026-09-28).
+ * `deployment/docker-compose.yml` (backend/AGENTS.md, "Database Setup Policy").
  *
  * WHY: `DatabaseSeeder::seedCatalogForBrand()` writes its 28 declared `settings`
  * rows with `upsert` on (key, brand), so the seeder is authoritative for
  * exactly those keys and a `db:seed` overwrites what an operator set through
- * the UI. `AGENTS.md` §13 makes `docker restart portal_backend` mandatory after
+ * the UI. `AGENTS.md` §12 makes `docker restart portal_backend` mandatory after
  * any sync with PHP changes, and the entrypoint runs on every start — so the
  * mandated restart silently rewrote 28 production keys, including the pricing
  * terms, while the "check for differing values before `db:seed` in production"

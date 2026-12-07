@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The group notification subscription gets its own table.
  *
- * Owner decision 2026-10-21 (D-46 / AD-10, features/tech/07-architectural-decisions.md
- * and features/infrastructure/02-email-system.md §2.2).
+ * D-46 / AD-10, features/infrastructure/02-email-system.md §2.2 and
+ * features/tech/07-architectural-decisions.md.
  *
  * The defect this migration exists for: `NotificationController::toggleGroupOptIn()`
  * wrote the subscription into `user_gallery_groups` — the pivot that carries the

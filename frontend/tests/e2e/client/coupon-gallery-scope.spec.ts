@@ -54,7 +54,7 @@ test.describe('Gallery-Scoped Coupons', () => {
         const couponCode = `GAL-${Math.random().toString(36).substring(2, 8)}`;
         const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
         const createRes = await request.post('/api/management/coupons', {
-            // `value` is cents for `fixed` (owner decision 2026-09-28): 1000 is
+            // `value` is cents for `fixed` (cents rule, AGENTS.md §5): 1000 is
             // 10,00 €, which is the amount the assertion below pins.
             data: { code: couponCode, type: 'fixed', value: 1000, scope_type: 'gallery', scope_id: galleryId, active: true },
             headers: couHeaders,

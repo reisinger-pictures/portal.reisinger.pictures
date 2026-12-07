@@ -121,9 +121,9 @@ class GalleryFrontendController extends Controller
             'breadcrumbs' => $breadcrumbs,
             'downloads_count' => DownloadLog::where('gallery_id', $gallery->id)->count(),
             // ✨ FIX: Notified Count für den "E-Mail senden" Button im Management
-            // Die Abonnenten stehen in der eigenen Tabelle (Owner-Entscheidung
-            // 2026-10-20, D-45 / AD-9); der Grant-Pivot `user_galleries` wird
-            // hier nicht mehr gelesen.
+            // Die Abonnenten stehen in der eigenen Tabelle (D-45 in
+            // features/infrastructure/02-email-system.md, AD-9); der
+            // Grant-Pivot `user_galleries` wird hier nicht mehr gelesen.
             'notified_count' => DB::table('gallery_notification_subscriptions')->where('gallery_id', $gallery->id)->count(),
             'wants_notifications' => $user ? DB::table('gallery_notification_subscriptions')->where('gallery_id', $gallery->id)->where('user_id', $user->id)->exists() : false,
             'photos' => $photos->items() ? collect($photos->items())->map(fn ($p) => new PhotoResource($p))->values() : [],

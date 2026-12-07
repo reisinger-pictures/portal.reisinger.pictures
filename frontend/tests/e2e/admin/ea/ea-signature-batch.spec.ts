@@ -15,9 +15,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * month list; it asserts that the UI renders the response it received.
  *
  * Navigation is SPA-only (sidebar + tab), and every locator is scoped to the
- * <main> landmark (owner decision D-10). Desktop only: the flow is identical
- * on mobile and the batch writes brand-wide signature rows, so running both
- * projects would duplicate the same evidence.
+ * <main> landmark (D-10 in features/e2e-test-strategy.md). Desktop only: the
+ * flow is identical on mobile and the batch writes brand-wide signature rows,
+ * so running both projects would duplicate the same evidence.
  *
  * 2027 is reserved for this batch signature test: no other spec may write into
  * 2027, because `sign-all` signs every complete month `1…current month` of the

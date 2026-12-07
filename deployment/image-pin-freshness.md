@@ -8,9 +8,9 @@ application pipelines and published as **mutable tags**:
 | `portal-base` | `8.5`, `latest` | `.github/workflows/base-image.yml` (push to `main`, nightly cron, manual) | `deployment/docker-compose.yml` (production) and `.github/workflows/ci.yml` (backend job) |
 | `portal-e2e` | `<playwright-version>`, `latest` | `.github/workflows/e2e-image.yml` (push to `main`, weekly cron, manual) | `.github/workflows/ci.yml` (e2e job `container:`) |
 
-Since the owner decision of 2026-09-26 the consumers pin a **concrete tag**
-(`portal-base:8.5`, `portal-e2e:<playwright-version>`) and never `latest`. The
-earlier `@sha256` digest pin was dropped: a digest froze an image to one build
+Per `features/infrastructure/29-production-operations-runbook.md` the consumers
+pin a **concrete tag** (`portal-base:8.5`, `portal-e2e:<playwright-version>`)
+and never `latest`. The earlier `@sha256` digest pin was dropped: a digest froze
 and required a manual update for every patch release, so a base-image security
 fix stayed on the tag while the repository kept booting the older digest.
 

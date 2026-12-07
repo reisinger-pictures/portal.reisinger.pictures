@@ -12,8 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The repair command for the legacy opt-in rows of `user_galleries`.
  *
- * Owner decision 2026-10-20 (D-45 / AD-9) and
- * features/infrastructure/02-email-system.md §2.1.
+ * D-45 in features/infrastructure/02-email-system.md §2.1 (AD-9).
  *
  * The defect: the gallery notification opt-in was written into `user_galleries`,
  * the pivot that carries the client grant. A subscription therefore created a

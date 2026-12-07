@@ -115,7 +115,8 @@ class EaSvBookingReminderTest extends TestCase
 
         $this->assertSame('missing', $result['quarters'][1]['status']);
         // Q1 ist ebenfalls unbebucht, wird aber ohne belegten Zahlungstermin
-        // nicht gemahnt (#179 hält die Q2-Beschränkung bis zur Owner-Entscheidung).
+        // nicht gemahnt (#179 hält die Q2-Beschränkung, bis eine Entscheidung zu
+        // Q1/Q3/Q4 vorliegt — offen, siehe features/ea/05-ui.md).
         $this->assertSame('missing', $result['quarters'][0]['status']);
         $this->assertSame([2], $result['open_quarters']);
 

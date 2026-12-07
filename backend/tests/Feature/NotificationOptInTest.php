@@ -32,7 +32,8 @@ class NotificationOptInTest extends TestCase
 
         // Das Abonnement liegt in der eigenen Tabelle. Der Grant-Pivot
         // `user_galleries` darf nicht beschrieben werden — dort würde das
-        // Abonnement zu einem Grant (Owner-Entscheidung 2026-10-20, D-45).
+        // Abonnement zu einem Grant (D-45 in
+        // features/infrastructure/02-email-system.md).
         $this->assertDatabaseHas('gallery_notification_subscriptions', [
             'user_id' => $client->id,
             'gallery_id' => $gallery->id,

@@ -4,8 +4,8 @@ import { renderWithProviders } from '../../test-setup';
 import { MemoryRouter } from 'react-router-dom';
 import ManagementCouponsView from '../management/ManagementCouponsView';
 
-// `value` is cents for `fixed` and a percent for `percentage` (owner decision
-// 2026-09-28) — the same column, two units, discriminated by `type`.
+// `value` is cents for `fixed` and a percent for `percentage` (cents rule,
+// AGENTS.md §5) — the same column, two units, discriminated by `type`.
 const COUPONS = [
     { id: 1, code: 'ORG10', type: 'fixed', value: 1000, scope_type: 'organisation', active: true, used_count: 0 },
     { id: 2, code: 'PCT10', type: 'percentage', value: 10, scope_type: 'organisation', active: true, used_count: 0 },

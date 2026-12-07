@@ -8,10 +8,11 @@ use App\Exceptions\FtpCredentialException;
  * The per-slug FTP inbox directory (`ftp/<ftp_slug>`) on disk.
  *
  * SFTPGo does not create it: its own documentation is explicit — "you have to
- * create the folder on disk yourself". Per owner decision D-2 (AGENTS.md §14)
- * the software does it, at the moment a slug is set, and a slug is never stored
- * without its directory. A slug whose folder is missing is not visible as an
- * error from the portal: it looks like an empty inbox.
+ * create the folder on disk yourself". Per D-2 in
+ * features/infrastructure/19-ftp-upload-pipeline.md the software does it, at the
+ * moment a slug is set, and a slug is never stored without its directory. A
+ * slug whose folder is missing is not visible as an error from the portal: it
+ * looks like an empty inbox.
  *
  * This class is the single place that knows the path, the mode and the failure
  * shape, so the slug write path and the `ftp:provision-folders` repair path

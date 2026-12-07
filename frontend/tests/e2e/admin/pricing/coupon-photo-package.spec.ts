@@ -12,7 +12,7 @@ import { ToastHelper } from '../../helpers/ToastHelper';
 // unnoticed while this test kept passing.
 //
 // The amount the admin TYPES is euros ("Festpreis in € (Y)"), the amount the API
-// and the column hold is cents (owner decision 2026-09-28) — the form is the
+// and the column hold is cents (cents rule, AGENTS.md §5) — the form is the
 // boundary that converts. This spec therefore types 40.00 and asserts 40,00 €,
 // which is the same pairing as before the change: the fixture literal is
 // unchanged, and that is the point. The conversion is proven at the API/column
@@ -68,7 +68,7 @@ test.describe('Coupon photo_package (Foto-Paket)', () => {
         await drawer.getByRole('button', { name: 'Speichern' }).click();
         await toast.expectToast('Gutscheincode angelegt');
 
-        // The wire value is cents (owner decision 2026-09-28) and the form is
+        // The wire value is cents (cents rule, AGENTS.md §5) and the form is
         // the only place that converts 40,00 € into it. Asserting the request
         // body is what makes this a round-trip test: a backend that scaled
         // again would store 400000 here and render "4.000,00 €" below, and a

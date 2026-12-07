@@ -6,8 +6,9 @@ FROM php:${PHP_VERSION}-fpm
 # Runtime identity. The image's own user is www-data 1000:1000 (the CI and E2E
 # jobs override it with `--user root` for the mounted workspace). Production
 # does not use it: deployment/docker-compose.yml runs every service that writes
-# the website tree as `user: "1002:82"` (D-1, owner decision 2026-10-25), which
-# overrides this build-time identity.
+# the website tree as `user: "1002:82"` (D-1 in
+# features/infrastructure/19-ftp-upload-pipeline.md), which overrides this
+# build-time identity.
 #
 # No passwd entry for 1002 is needed, and none is created here on purpose:
 #   - php-fpm resolves the pool's `user`/`group` only while running as root

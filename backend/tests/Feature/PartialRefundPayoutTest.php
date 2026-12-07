@@ -22,7 +22,8 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * PAY-5 / PAY-6 (owner decisions D-58 and 2026-10-25).
+ * PAY-5 / PAY-6 (D-58 and the 2026-10-25 refund rule in
+ * features/infrastructure/04-payout-system.md).
  *
  * A partial refund does not change anything for the customer — the order stays
  * `paid` and keeps its download access — but it does change what the

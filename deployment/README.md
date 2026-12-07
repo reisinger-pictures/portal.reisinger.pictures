@@ -70,7 +70,7 @@ weder der Deploy-Ablauf noch das Frontend-Bundle kennt einen Stripe-Wert: der
 Provider-Key (`MOLLIE_KEY`) ist serverseitig und wird nicht ins Bundle
 gebacken. Neue Online-Zahlungen laufen ausschließlich über Mollies gehostete
 Checkout-Seite
-([D-63](../features/owner-decisions.md#d-63-mollie-collects-the-payment-the-portal-issues-the-invoice-and-offers-only-non-bnpl-methods));
+([D-63](../features/infrastructure/30-mollie-payments.md#d-63-mollie-collects-the-payment-the-portal-issues-the-invoice-and-offers-only-non-bnpl-methods));
 es gibt keinen Parallelbetrieb und keinen Rückfall auf einen anderen Anbieter.
 
 > **Retired (Historie, kein Soll-Zustand):** Bis 2026-11-11 lagen hier drei
@@ -251,8 +251,9 @@ docker logs portal_backend 2>&1 | grep -E 'Event-Aktion|Event-Regel'
 
 ### Einmalige Host-Voraussetzung: Fotospeicher
 
-Der Backend läuft als `1002:82` (Owner-Entscheidung 2026-10-25, OPS-3), der
-Fotospeicher gehörte `33:33` mit `755`. Ohne diesen Schritt verweigert der
+Der Backend läuft als `1002:82` (D-1 in
+`features/infrastructure/19-ftp-upload-pipeline.md`), der Fotospeicher gehörte
+`33:33` mit `755`. Ohne diesen Schritt verweigert der
 fail-closed Guard den Start mit
 `PHOTO_STORAGE_PATH ist fuer UID 1002 nicht schreibbar`:
 
@@ -479,7 +480,7 @@ Grund: PHP kompiliert Klassen und hält das Ergebnis im Prozess. Ein rsync
 aktualisiert die Dateien, der laufende Prozess behält aber die alten Klassen
 im Speicher — das Backend führt dann teils den neuen, teils den alten Code
 aus, und das sieht aus wie ein inkonsistenter Zustand, nicht wie ein
-Caching-Problem. Steht als STRICT-Regel in `AGENTS.md` §13.
+Caching-Problem. Steht als STRICT-Regel in `AGENTS.md` §12.
 
 Der Frontend-Sync braucht keinen Neustart (`dist/` ist statisch), und
 Migrationen laufen nicht mit — die gehören bewusst und getrennt dazu.
@@ -507,10 +508,10 @@ Restore-Test für Belege stehen in
 
 #### Rechte-Modell: UID 1002 und geschlossene Dateirechte (OPS-3)
 
-Owner-Entscheidung 2026-10-25 (Issue #31): erst die Identität angleichen, dann
-die Dateirechte schließen. Der `backend`-Container läuft seitdem als
-`1002:82` — der **Eigentümer** des Website-Baums, nicht mehr `1000:82`
-(D-1). `sync.sh` schreibt deshalb `1002:82`, Dateien `0644`, Verzeichnisse
+D-1 in `features/infrastructure/19-ftp-upload-pipeline.md` (Issue #31): erst die
+Identität angleichen, dann die Dateirechte schließen. Der `backend`-Container
+läuft seitdem als `1002:82` — der **Eigentümer** des Website-Baums, nicht mehr
+`1000:82`. `sync.sh` schreibt deshalb `1002:82`, Dateien `0644`, Verzeichnisse
 `0755`; `2775` mit setgid bleibt ausschließlich auf den zwei Bäumen, die
 Laravel zur Laufzeit beschreibt (`storage/`, `bootstrap/cache/` — dieselbe
 Konvention wie `App\Support\FtpInboxDirectory::MODE`). Vorher stand dort
@@ -569,7 +570,7 @@ find "$API/storage" "$API/bootstrap/cache" -type f -exec setfacl -m o::r-- {} +
 
    Das Compose-Verzeichnis bestimmt den Projektnamen und den Volume-Namespace;
    es darf nicht umbenannt werden. `docker compose` liest dort die Host-`.env`.
-   `docker restart` behält alte Laufzeitkonfiguration; `AGENTS.md` §13 verlangt
+   `docker restart` behält alte Laufzeitkonfiguration; `AGENTS.md` §12 verlangt
    deshalb einen Recreate bei den genannten Compose-Änderungen.
 4. Health: `curl -sS -o /dev/null -w '%{http_code}\n' https://portal.reisinger.pictures/up`
 5. Schreibnachweis — Identität, beide beschreibbaren Bäume und ein echter
@@ -677,13 +678,15 @@ Seiteneffekt, sondern die Übergabe des Prozesses an den Supervisor. Jeder der
 Schritte 1-10 bricht den Start bei Fehler ab (`|| exit 1`); Schritt 6 ist eine
 `&&`-Kette mit 5 und 7.
 
-#### Der Seed ist bedingt (Owner-Entscheidung 2026-09-28)
+#### Der Seed ist bedingt (Abschnitt 13 in `features/infrastructure/01-deployment.md`)
 
 Bis 2026-09-28 stand hier `php artisan db:seed --force` — **unbedingt bei jedem
 Start**. Der `DatabaseSeeder` ist für die 28 von ihm deklarierten `settings`-Keys
 (`price_*`, `mult_*`, `term_*`, `calc_*`, `base_price`, `setup_fee`,
 `privacy_fee`, `extra_image_fee`, `bank_*`, `company_*`) autoritativ und
-überschreibt sie per `upsert`. Da `AGENTS.md` §13 nach **jedem** Sync mit
+überschreibt sie per `upsert`; ihre Bedeutung steht in
+`features/infrastructure/28-settings-key-meaning.md`. Da `AGENTS.md` §12 nach
+**jedem** Sync mit
 PHP-Änderungen `docker restart portal_backend` vorschreibt, überschrieb jeder
 vorgeschriebene Neustart diese 28 Produktions-Keys — ohne dass ein Mensch den
 Seed ausgelöst hätte, und damit auch außerhalb der Reichweite der Warnung

@@ -126,7 +126,7 @@ describe('CouponFormDrawer', () => {
         });
 
         // 25 € typed, 2500 cents sent: the form is the boundary where the wire
-        // becomes money (owner decision 2026-09-28).
+        // becomes money (cents rule, AGENTS.md §5).
         expect(onSave).toHaveBeenCalledWith(
             expect.objectContaining({
                 code: 'TESTCODE',

@@ -21,10 +21,11 @@ use Tests\TestCase;
  * Contract of `php artisan app:seed-if-fresh`, the command the backend
  * entrypoint runs instead of an unconditional `db:seed --force`.
  *
- * Why the command exists (owner decision 2026-09-28): `DatabaseSeeder::now`
+ * Why the command exists (features/infrastructure/01-deployment.md,
+ * "Bedingter Seed"): `DatabaseSeeder::now`
  * writes its 28 declared `settings` rows with `upsert` on (key, brand), so it
  * is authoritative for exactly those keys. `deployment/docker-compose.yml` ran
- * `db:seed --force` on *every* container start, and `AGENTS.md` §13 makes
+ * `db:seed --force` on *every* container start, and `AGENTS.md` §12 makes
  * `docker restart portal_backend` mandatory after any sync with PHP changes.
  * Every mandated restart therefore overwrote 28 production keys, including the
  * pricing terms, without a human ever running the seed — the warning in

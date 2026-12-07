@@ -1015,10 +1015,11 @@ for file in "${config_files[@]}"; do
         [[ "$stripped" == \#* ]] && continue
 
         if [[ "$line" =~ ^[[:space:]]*(image:[[:space:]]|FROM[[:space:]]|COPY[[:space:]]+--from=) ]]; then
-            # P1-M37 (Owner-Entscheidung 2026-09-26): Image werden auf Minor-Tags
-            # gepinnt, nicht auf @sha256-Digests. Ein Digest gefror den Stand und
-            # liess jeden Bugfix im Release-Zweig aus; ein expliziter Tag holt
-            # Bugfixes automatisch und springt nie auf eine neue Minor-Version.
+            # P1-M37 (features/infrastructure/29-production-operations-runbook.md):
+            # Image werden auf Minor-Tags gepinnt, nicht auf @sha256-Digests. Ein
+            # Digest gefror den Stand und liess jeden Bugfix im Release-Zweig aus;
+            # ein expliziter Tag holt Bugfixes automatisch und springt nie auf eine
+            # neue Minor-Version.
             # Der unvermeidbare Nachteil — ein Tag kann sich unter den Fussen
             # verschieben — wird von verify-image-freshness.sh (INFRA-10) und
             # verify-image-nonroot.sh aufgefangen, die genau diesen Tag

@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\Storage;
  * owner stays whoever created it. A `chown` of the user would be wrong: the
  * creating process is the web process, the host tree belongs to 1002:82, and
  * the group (with setgid) is what keeps new files readable by the importing
- * process. Since D-1 (owner decision 2026-10-25) both processes run as the
- * tree's uid, so the owner the kernel assigns is the right one as well.
+ * process. Since D-1 in features/infrastructure/19-ftp-upload-pipeline.md,
+ * both processes run as the tree's uid, so the owner the kernel assigns is the
+ * right one as well.
  */
 class ProvisionFtpFolders extends Command
 {

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * V085 · gemeinsame Nummernkreise für Eigenbelege (#267, Owner-Entscheidung 2026-12-02).
+ * V085 · gemeinsame Nummernkreise für Eigenbelege (#267).
  *
  * Schema: neue Tabelle `ea_number_sequences` mit `id`, `brand` (16, indexiert),
  * `circle` (16, z. B. `eb`), `year`, `current_value` (Default 0) und Timestamps.

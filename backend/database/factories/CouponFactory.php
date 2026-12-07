@@ -36,7 +36,7 @@ class CouponFactory extends Factory
      * Set the coupon type to a fixed amount, expressed in CENTS.
      *
      * The parameter is cents because that is what `value` holds for `fixed`
-     * (owner decision 2026-09-28). Naming it `amountEuros` and multiplying here
+     * (cents rule, AGENTS.md §5). Naming it `amountEuros` and multiplying here
      * would put the conversion this change removed straight back into the test
      * fixtures, where it would hide a wrong unit instead of surfacing it: a
      * test that seeds `fixed(10)` expecting 1000 cents has to mean it.

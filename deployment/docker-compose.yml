@@ -68,8 +68,9 @@ services:
   backend:
     image: ghcr.io/reisinger-pictures/portal-base:8.5
     # UID 1002 = Eigentuemer des Website-Baums, GID 82 = webgroup.
-    # Owner-Entscheidung 2026-10-25 (OPS-3, Issue #31): erst die Identitaet
-    # angleichen, dann die Dateirechte schliessen. Vorher stand hier 1000:82 —
+    # D-1 in features/infrastructure/19-ftp-upload-pipeline.md (OPS-3, Issue
+    # #31): erst die Identitaet angleichen, dann die Dateirechte schliessen.
+    # Vorher stand hier 1000:82 —
     # der Prozess war nicht der Eigentuemer des Baums, und nur deshalb musste
     # sync.sh F666/D2777 schreiben, damit er ueberhaupt schreiben konnte.
     # Mit 1002:82 schreibt er als Eigentuemer; `App\Support\FtpInboxDirectory`
@@ -297,8 +298,9 @@ services:
     # er eine bindende Regel (kein `chown -R` im Baum) nur scheinbar pruefen
     # wuerde und die Schreibbarkeit das eigentliche Kriterium ist. Die
     # Identitaet selbst ist ueber die `user:`-Zeile dieses Stanzas erzwungen:
-    # UID 1002, GID 82 (D-1, Owner-Entscheidung 2026-10-25). Die UID- und
-    # GID-Zeile des Guards weiter unten muessen dieselben Zahlen nennen, sonst
+    # UID 1002, GID 82 (D-1 in
+    # features/infrastructure/19-ftp-upload-pipeline.md). Die UID- und GID-Zeile
+    # des Guards weiter unten muessen dieselben Zahlen nennen, sonst
     # verweigert der Container den Start.
     # ACHTUNG — zwei Compose-v5-Fallen in diesem Block, beide schon produktiv
     # aufgefallen. 1) KEIN `#` innerhalb von `command:`, auch nicht als
@@ -384,7 +386,7 @@ services:
   # liest den Baum nur (`:ro`); die Identitaet ist trotzdem dieselbe wie im
   # Backend, damit die Compose-Datei genau eine Identitaet kennt und ein
   # Lesefehler nicht von einer zweiten, zufaelligen uid abhaengt
-  # (Owner-Entscheidung 2026-10-25, OPS-3).
+  # (D-1 in features/infrastructure/19-ftp-upload-pipeline.md, OPS-3).
   # Der Caddyfile-Mount ist ABSOLUT: die Datei wird von sync.sh unter dem
   # festen Host-Pfad abgelegt. Ein relatives Bind-Ziel würde relativ zum
   # Compose-Projektverzeichnis /opt/stacks/portal-reisinger-pictures aufgelöst
@@ -593,9 +595,10 @@ services:
       # Der Backend pinnt seine IP nur auf webnet, weil Caddy darauf routet.
       - portal_internal
     # Non-root wie der Backend (verify-image-nonroot.sh ist CI-Gate) und mit
-    # derselben Identitaet wie der Baum: 1002:82 (Owner-Entscheidung
-    # 2026-10-25, OPS-3) — vorher lief nur dieser Dienst als Baum-Eigentuemer,
-    # waehrend das Backend mit 1000 daneben lag.
+    # derselben Identitaet wie der Baum: 1002:82 (D-1 in
+    # features/infrastructure/19-ftp-upload-pipeline.md, OPS-3) — vorher lief nur
+    # dieser Dienst als Baum-Eigentuemer, waehrend das Backend mit 1000 daneben
+    # lag.
     # features/infrastructure/19-ftp-upload-pipeline.md 7.9 verbietet
     # ausdruecklich, /home/webadmin/websites per chown -R umzuschreiben
     # (Vorfall 2026-09-26: 38.969 Dateien); 2775+setgid bleibt die Konvention,

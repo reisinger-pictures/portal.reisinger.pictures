@@ -49,8 +49,8 @@ class DatabaseSeeder extends Seeder
         'term_original' => 'Originalauflösung. Kommerzielle Werbung & uneingeschränkte Nutzung.',
         'term_territory_national' => 'Nutzung nur im Inland (national).',
         'term_territory_international' => 'Weltweite, uneingeschränkte räumliche Nutzung.',
-        // Money is cents, whole-euro amounts included (owner decision
-        // 2026-09-28). These two were euros — `'50'` / `'80'` — until
+        // Money is cents, whole-euro amounts included (cents rule,
+        // AGENTS.md §5). These two were euros — `'50'` / `'80'` — until
         // V045__calculator_money_fields_to_cents converted the stored rows;
         // V016__calculator_settings_defaults still seeds the euro values and
         // must not be edited, so the migration supersedes it.

@@ -13,9 +13,10 @@ namespace App\Services;
  * middleware) can reject the request.
  *
  * The answer an operator actually needs is "can this installation take a
- * payment right now, and in which mode?" (owner decision D-63). That is the
- * checkout gate {@see MolliePaymentService::canCreatePayment()}, reported
- * directly as the last finding.
+ * payment right now, and in which mode?" (D-63 in
+ * features/infrastructure/30-mollie-payments.md). That is the checkout gate
+ * {@see MolliePaymentService::canCreatePayment()}, reported directly as the
+ * last finding.
  *
  * No secret ever reaches a message: the key value is never printed, and every
  * assembled sentence runs through {@see self::redactSecrets()} so a future

@@ -284,8 +284,8 @@ class CouponServiceTest extends TestCase
     }
 
     /**
-     * The whole-euro case the owner decision calls out explicitly. A 10 €
-     * discount is `1000` cents, not `10` — and `10` cents (0,10 €) is a
+     * The whole-euro case the cents rule calls out explicitly (AGENTS.md §5).
+     * A 10 € discount is `1000` cents, not `10` — and `10` cents (0,10 €) is a
      * perfectly valid, very different discount. Both have to be honoured, so
      * the test cannot pass by ignoring the value.
      */

@@ -41,9 +41,10 @@ class NotificationController extends Controller
             $q->select('gallery_groups.id', 'gallery_groups.name');
         }]);
 
-        // The opt-in state lives in its own table (owner decision 2026-10-20,
-        // D-45 / AD-9). The grant pivot `user_galleries` is not read here
-        // anymore: a subscription is not a grant.
+        // The opt-in state lives in its own table (D-45 in
+        // features/infrastructure/02-email-system.md, AD-9). The grant pivot
+        // `user_galleries` is not read here anymore: a subscription is not a
+        // grant.
         $subscribedGalleryIds = $this->subscribedGalleryIds((string) $user->id);
 
         // The list is the delivery galleries the user may subscribe to (the
@@ -78,9 +79,10 @@ class NotificationController extends Controller
             ];
         })->values();
 
-        // The group opt-in state lives in its own table as well (owner decision
-        // 2026-10-21, D-46 / AD-10). The grant pivot `user_gallery_groups` is
-        // not read here anymore: a subscription is not a grant.
+        // The group opt-in state lives in its own table as well (D-46 in
+        // features/infrastructure/02-email-system.md, AD-10). The grant pivot
+        // `user_gallery_groups` is not read here anymore: a subscription is not
+        // a grant.
         $subscribedGroupIds = $this->subscribedGroupIds((string) $user->id);
 
         // The list is the groups the user is assigned to (the granted ones)
@@ -163,8 +165,8 @@ class NotificationController extends Controller
         if ($request->boolean('wants_notifications')) {
             // The subscription lives in its own table. It must never be written
             // into `user_galleries`: that pivot carries the client grant, and
-            // a subscription would turn into one (owner decision 2026-10-20,
-            // D-45 / AD-9).
+            // a subscription would turn into one (D-45 in
+            // features/infrastructure/02-email-system.md, AD-9).
             //
             // The write is an atomic upsert: two requests of the same user
             // that race each other cannot produce a unique constraint
@@ -210,8 +212,8 @@ class NotificationController extends Controller
             // The subscription lives in its own table. It must never be written
             // into `user_gallery_groups`: that pivot carries the client group
             // grant, and a group grant covers the whole subtree of the group —
-            // a subscription would turn into one (owner decision 2026-10-21,
-            // D-46 / AD-10).
+            // a subscription would turn into one (D-46 in
+            // features/infrastructure/02-email-system.md, AD-10).
             //
             // The write is an atomic upsert: two requests of the same user
             // that race each other cannot produce a unique constraint

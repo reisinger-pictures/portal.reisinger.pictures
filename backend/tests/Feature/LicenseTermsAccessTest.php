@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 /**
  * Access contract of the license endpoints after the access split
- * (owner decisions D-27/D-28/D-32):
+ * (D-27/D-28/D-32 in features/infrastructure/17-pricing-strategy-pattern.md):
  *
  * - `GET /api/settings/license-terms` carries the complete price parameter set
  *   and is therefore `auth:api` + `super_admin` (anonymous → 401, wrong role →

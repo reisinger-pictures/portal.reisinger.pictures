@@ -28,8 +28,9 @@ class MolliePaymentService
     /**
      * Payment families that require order lines and/or issue their own
      * customer document (invoice or credit note). Mollie collects only the
-     * money; the portal issues the invoice (owner decision D-63). A configured
-     * forbidden id disables payment creation instead of being dropped.
+     * money; the portal issues the invoice (D-63 in
+     * features/infrastructure/30-mollie-payments.md). A configured forbidden id
+     * disables payment creation instead of being dropped.
      *
      * @var array<int, string>
      */

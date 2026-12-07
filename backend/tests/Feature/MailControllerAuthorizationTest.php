@@ -56,9 +56,9 @@ class MailControllerAuthorizationTest extends TestCase
         $client = User::factory()->create(['email' => 'optin@example.com', 'brand' => 'rp']);
         $client->roles()->attach(Role::firstOrCreate(['name' => UserRole::CLIENT->value]));
         // The client is a subscriber of the gallery. The subscription lives in
-        // its own table (owner decision 2026-10-20, D-45 / AD-9); the pivot
-        // `user_galleries` carries the grant that lets the client see the
-        // gallery at all.
+        // its own table (D-45 in features/infrastructure/02-email-system.md,
+        // AD-9); the pivot `user_galleries` carries the grant that lets the
+        // client see the gallery at all.
         $client->galleries()->attach($gallery->id);
         GalleryNotificationSubscription::create([
             'user_id' => $client->id,

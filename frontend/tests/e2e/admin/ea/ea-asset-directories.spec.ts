@@ -11,8 +11,9 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * created through the API — the SPA has no asset dialog.
  *
  * Navigation is SPA-only (sidebar + tabs); all locators are scoped to <main>
- * and the `ea-assets-panel` testid (owner decision D-10). Playwright cannot
- * run on the development host (RAM policy), so CI is the gate for this spec.
+ * and the `ea-assets-panel` testid (D-10 in features/e2e-test-strategy.md).
+ * Playwright cannot run on the development host (RAM policy), so CI is the
+ * gate for this spec.
  */
 test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
     // Der Test „Verzeichnisse, Beleg der Nutzungseinlage und Jahrübernahme" legt über

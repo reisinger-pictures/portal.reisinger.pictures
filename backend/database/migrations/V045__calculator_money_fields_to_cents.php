@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Log;
 /**
  * `calc_base_price` and `calc_hourly_rate` move from euros to cents.
  *
- * Owner decision 2026-09-28: every monetary amount is cents, in storage and in
- * the API, whole-euro amounts included. These were the last two of the nine
- * money fields `GET /api/settings/license-terms` serves that were not —
+ * The cents rule (`AGENTS.md` §5): every monetary amount is cents, in storage
+ * and in the API, whole-euro amounts included. These were the last two of the
+ * nine money fields `GET /api/settings/license-terms` serves that were not —
  * `V016__calculator_settings_defaults` seeded `'50'` / `'80'` as euros, and
  * `DatabaseSeeder` still declared them that way. Every other money key
  * (`base_price`, `setup_fee`, `privacy_fee`, `extra_image_fee`, `price_*`) has
@@ -53,7 +53,7 @@ return new class extends Migration
      * The settings keys whose stored amount changes unit. Deliberately narrow:
      * the counts (`calc_images_per_hour`, `calc_outdoor_images_per_hour`) and
      * the dimensionless factor (`calc_flatrate_multiplier`) are not money and
-     * are not touched — the owner decision named factors and counts as
+     * are not touched — the cents rule named factors and counts as
      * explicitly excluded.
      */
     private const EURO_MONEY_KEYS = ['calc_base_price', 'calc_hourly_rate'];

@@ -12,7 +12,8 @@ use Illuminate\Support\Carbon;
  * The framework's `RateLimiter::hit()` counts *after* the decision and repairs
  * a lost `add()` race with an unconditional `put($key, 1, $decay)`. That write
  * can land after other workers already counted and rolls the counter back,
- * which re-opens the budget (SEC-20261018-12, owner decision D-38).
+ * which re-opens the budget (SEC-20261018-12, D-38 in
+ * features/security/2026-10-18-review-closure.md).
  *
  * This counter is built from two primitives without such a write:
  *

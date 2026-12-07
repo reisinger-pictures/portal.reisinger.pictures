@@ -9,7 +9,8 @@ use Illuminate\Cache\Repository;
 use Tests\TestCase;
 
 /**
- * The count-first counting primitive (SEC-20261018-12, owner decision D-38).
+ * The count-first counting primitive (SEC-20261018-12, D-38 in
+ * features/security/2026-10-18-review-closure.md).
  *
  * `RateLimiter::hit()` repairs exactly one state with an unconditional
  * `put($key, 1, $decay)`: a worker that lost the `add()` race and increments

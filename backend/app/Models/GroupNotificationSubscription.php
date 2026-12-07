@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
  * A subscription is not a grant: it says "this user wants to be informed about
  * new galleries in this group", nothing more. It therefore lives in its own table
  * (`group_notification_subscriptions`, V048) and not in `user_gallery_groups`, the
- * pivot that carries the client group grant — see the owner decision of 2026-10-21
- * (D-46 / AD-10) and features/infrastructure/02-email-system.md §2.2.
+ * pivot that carries the client group grant — see D-46 in
+ * features/infrastructure/02-email-system.md §2.2 (AD-10).
  *
  * The row *is* the subscription: there is no flag column. A row exists exactly
  * while the subscription exists.

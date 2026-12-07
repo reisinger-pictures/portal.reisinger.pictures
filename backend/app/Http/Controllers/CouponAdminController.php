@@ -92,10 +92,10 @@ class CouponAdminController extends Controller
      * `package_price_cents` needs no mapping: the wire is cents and the column
      * is cents, and the request rules already reject a non-integer amount, so
      * the value that arrives is the value that is stored. The conversion that
-     * used to live here (euro in, × 100 on the way to the column) is gone as of
-     * the owner decision on 2026-09-28 — every monetary amount is cents in
-     * storage and in the API, whole-euro amounts included. A `*_cents` field
-     * that speaks euros is the exact class of defect this removes.
+     * used to live here (euro in, × 100 on the way to the column) is gone:
+     * every monetary amount is cents in storage and in the API, whole-euro
+     * amounts included (cents rule, AGENTS.md §5). A `*_cents` field that
+     * speaks euros is the exact class of defect this removes.
      *
      * For `photo_package` coupons, `value` / `max_items` are unused (the
      * `value` column is NOT NULL, so default it to 0).

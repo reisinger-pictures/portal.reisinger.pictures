@@ -17,10 +17,10 @@ import {
 import {browserAuthHeaders} from '../helpers/BrowserAuthHeaders';
 
 /**
- * A notification opt-in is a **subscription**, never a grant (owner decisions
- * D-45 of 2026-10-20 and D-46 of 2026-10-21).
+ * A notification opt-in is a **subscription**, never a grant (D-45 and D-46
+ * in features/infrastructure/02-email-system.md).
  *
- * Before those decisions the opt-in was written into the grant pivots
+ * Before those changes the opt-in was written into the grant pivots
  * (`user_galleries` / `user_gallery_groups`): a gallery opt-in became a client
  * grant and a group opt-in became a grant over the whole subtree of the group.
  * A subscription therefore outlived the membership that had justified it and

@@ -12,8 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The repair command for the legacy opt-in rows of `user_gallery_groups`.
  *
- * Owner decision 2026-10-21 (D-46 / AD-10) and
- * features/infrastructure/02-email-system.md §2.2.
+ * D-46 in features/infrastructure/02-email-system.md §2.2 (AD-10).
  *
  * The defect: the group notification opt-in was written into `user_gallery_groups`,
  * the pivot that carries the client group grant. A subscription therefore produced

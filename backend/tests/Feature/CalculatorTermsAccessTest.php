@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
- * Access contract of the public calculator input endpoint (owner decision
- * D-62):
+ * Access contract of the public calculator input endpoint (D-62 in
+ * features/infrastructure/17-pricing-strategy-pattern.md):
  *
  * `GET /api/settings/calculator-terms` is public by design and carries exactly
  * the nine parameters the package calculator derives its prices from. Those

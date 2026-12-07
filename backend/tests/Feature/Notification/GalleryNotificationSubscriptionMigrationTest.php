@@ -11,7 +11,8 @@ use Tests\TestCase;
 
 /**
  * Contract coverage for V047, the own table of the gallery notification
- * subscription (owner decision 2026-10-20, D-45 / AD-9).
+ * subscription (D-45 in features/infrastructure/02-email-system.md, AD-9 in
+ * features/tech/07-architectural-decisions.md).
  *
  * The migration is load-bearing in both directions: the schema has to hold the
  * subscription apart from the client grant, and the backfill has to move the

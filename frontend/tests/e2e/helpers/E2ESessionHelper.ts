@@ -29,8 +29,8 @@ const SHOOTING_CALCULATOR_SETTING_KEYS = [
 ] as const;
 
 /**
- * The subset that is money, and therefore in **cents** (owner decision
- * 2026-09-28: every monetary amount is cents, whole-euro amounts included).
+ * The subset that is money, and therefore in **cents** (cents rule,
+ * AGENTS.md §5: every monetary amount is cents, whole-euro amounts included).
  *
  * `calc_images_per_hour` / `calc_outdoor_images_per_hour` are counts and
  * `calc_flatrate_multiplier` a dimensionless factor; none of them is scaled.
@@ -279,7 +279,7 @@ export class E2ESessionHelper {
      * Writing is only safe while holding `SHOOTING_CALCULATOR_SETTINGS_LOCK`:
      * the row is shared by every worker of the run.
      *
-     * The two money keys are in **cents** (owner decision 2026-09-28), and both
+     * The two money keys are in **cents** (cents rule, AGENTS.md §5), and both
      * this method and {@link E2ESessionHelper.getShootingCalculatorSettings}
      * enforce it, so a spec cannot write euros and then read euros back and call
      * the round trip a success.

@@ -33,9 +33,9 @@ class MailController extends Controller
         }
 
         // The recipients are the subscribers of this gallery. The subscription
-        // lives in its own table (owner decision 2026-10-20, D-45 / AD-9); the
-        // row in `user_galleries` carries the client grant and is not read
-        // here.
+        // lives in its own table (D-45 in
+        // features/infrastructure/02-email-system.md, AD-9); the row in
+        // `user_galleries` carries the client grant and is not read here.
         $userIds = DB::table('gallery_notification_subscriptions')->where('gallery_id', $gallery->id)->pluck('user_id')->toArray();
         $groupIds = [];
         $currentGroup = $gallery->galleryGroup;
@@ -53,9 +53,10 @@ class MailController extends Controller
             $currentGroup = GalleryGroup::find($currentGroup->parent_id);
         }
         if (! empty($groupIds)) {
-            // The group subscription lives in its own table (owner decision
-            // 2026-10-21, D-46 / AD-10). The row in `user_gallery_groups`
-            // carries the client group grant and is not read here.
+            // The group subscription lives in its own table (D-46 in
+            // features/infrastructure/02-email-system.md, AD-10). The row in
+            // `user_gallery_groups` carries the client group grant and is not
+            // read here.
             $groupUserIds = DB::table('group_notification_subscriptions')->whereIn('gallery_group_id', $groupIds)->pluck('user_id')->toArray();
             $userIds = array_merge($userIds, $groupUserIds);
         }
@@ -115,7 +116,8 @@ class MailController extends Controller
         // Strikte Logik: Wir informieren NUR Fotografen/Admins, die explizit dieser Galerie
         // zugewiesen sind UND diese Galerie abonniert haben.
         // Die Zuweisung ist der Grant-Pivot `user_galleries`, das Abonnement die eigene
-        // Tabelle `gallery_notification_subscriptions` (Owner-Entscheidung 2026-10-20).
+        // Tabelle `gallery_notification_subscriptions` (D-45 in
+        // features/infrastructure/02-email-system.md).
         $notifiedUsers = User::whereHas('roles', function ($q) {
             $q->whereIn('name', [UserRole::PHOTOGRAPHER->value, UserRole::ADMIN->value]);
         })
