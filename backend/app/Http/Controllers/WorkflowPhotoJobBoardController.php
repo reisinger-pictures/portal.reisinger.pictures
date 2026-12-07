@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PhotoJobStatus;
+use App\Enums\ProjectStatus;
 use App\Models\User;
 use App\Models\WorkflowItem;
 use App\Services\AuthorizationService;
@@ -10,6 +11,7 @@ use App\Services\WorkflowBoardScopeService;
 use App\Services\WorkflowPayloadService;
 use App\Services\WorkflowPositionService;
 use App\Services\WorkflowTransitionService;
+use App\Support\BrandRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -221,6 +223,59 @@ class WorkflowPhotoJobBoardController extends Controller
         );
 
         return response()->json(['photo_job' => $this->payload->photo($moved->load(['owner', 'assignee', 'events.user']))]);
+    }
+
+    public function handoff(Request $request, $id)
+    {
+        $user = Auth::guard('api')->user();
+        $this->authorizeUser($user);
+        if (! app(AuthorizationService::class)->isSuperAdmin($user)) {
+            abort(403, 'Forbidden');
+        }
+
+        $validated = $request->validate([
+            'status' => 'sometimes|string|in:'.implode(',', array_column(ProjectStatus::cases(), 'value')),
+        ]);
+        $status = $validated['status'] ?? ProjectStatus::initial()->value;
+
+        $item = $this->boardPositions->transaction(
+            $this->boardScope->brand(),
+            function () use ($user, $id, $status): WorkflowItem {
+                /** @var WorkflowItem $item */
+                $item = $this->scopedQuery($user)->lockForUpdate()->findOrFail($id);
+
+                if ($item->project_status !== null) {
+                    abort(422, 'already_handed_off');
+                }
+
+                $brand = BrandRegistry::normalizeId($item->brand);
+                if ($brand === null) {
+                    abort(404);
+                }
+
+                $positionQuery = $this->positionQuery($user, $item->owner_id);
+                $this->transitions->applyStatus(
+                    $item,
+                    'project',
+                    $status,
+                    $user,
+                    $this->boardPositions,
+                    $positionQuery,
+                );
+                $this->boardPositions->positionItem(
+                    $positionQuery->where('project_status', $item->project_status),
+                    $item,
+                    'project',
+                    null,
+                );
+
+                return $item;
+            },
+        );
+
+        return response()->json([
+            'project' => $this->payload->project($item->load(['owner', 'assignee', 'events.user'])),
+        ], 201);
     }
 
     public function destroy($id)

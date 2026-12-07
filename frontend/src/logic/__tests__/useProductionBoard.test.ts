@@ -107,6 +107,41 @@ describe('useProductionBoard', () => {
         expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1', 'DELETE');
     });
 
+    it('handoffToProject posts to the handoff endpoint and reloads', async () => {
+        const mutate = vi.fn();
+        vi.mocked(useSWR).mockReturnValue({
+            data: undefined,
+            error: undefined,
+            isLoading: false,
+            mutate,
+        } as never);
+        vi.mocked(apiMutate).mockResolvedValue({ project: { id: 'j1' } } as never);
+
+        const { result } = renderHook(() => useProductionBoard());
+        await result.current.handoffToProject('j1');
+        expect(apiMutate).toHaveBeenCalledWith('/api/management/workflow/photo-jobs/j1/handoff', 'POST', {});
+        expect(mutate).toHaveBeenCalledTimes(1);
+
+        await result.current.handoffToProject('j1', 'bezahlt');
+        expect(apiMutate).toHaveBeenLastCalledWith('/api/management/workflow/photo-jobs/j1/handoff', 'POST', { status: 'bezahlt' });
+        expect(mutate).toHaveBeenCalledTimes(2);
+    });
+
+    it('handoffToProject propagates api errors and does not reload', async () => {
+        const mutate = vi.fn();
+        vi.mocked(useSWR).mockReturnValue({
+            data: undefined,
+            error: undefined,
+            isLoading: false,
+            mutate,
+        } as never);
+        vi.mocked(apiMutate).mockRejectedValue(new Error('Übernahme fehlgeschlagen'));
+
+        const { result } = renderHook(() => useProductionBoard());
+        await expect(result.current.handoffToProject('j1')).rejects.toThrow('Übernahme fehlgeschlagen');
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
     it('move propagates api errors and does not reload', async () => {
         const mutate = vi.fn();
         vi.mocked(useSWR).mockReturnValue({

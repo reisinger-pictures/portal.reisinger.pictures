@@ -98,6 +98,72 @@ test.describe('Unified Workflow (WF-1)', () => {
         expect(secondHandoff.status()).toBe(422);
     });
 
+    test('Reverse-Handoff hängt den Projekt-Track am selben Fotoauftrag an', { tag: ['@feature:workflow'] }, async ({ page, request }) => {
+        const superAdmin = await helper.createIsolatedUser('super_admin');
+        const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);
+        const title = `WF1 Reverse ${Math.random().toString(36).substring(2, 8)}`;
+        const created = await request.post(workflowPhotoJobs, {
+            data: { title },
+            headers: authHeaders(cookie),
+        });
+        expect(created.ok()).toBeTruthy();
+        const { photo_job } = await created.json() as { photo_job: WorkflowPayload };
+        const id = photo_job.id as string;
+        expectNoCustomerData(photo_job);
+
+        const handoff = await request.post(`${workflowPhotoJobs}/${id}/handoff`, {
+            data: {},
+            headers: authHeaders(cookie),
+        });
+        expect(handoff.status()).toBe(201);
+        const { project } = await handoff.json() as { project: WorkflowPayload };
+        expect(project.id).toBe(id);
+        expect(project.status).toBe('anfrage');
+        expect(project.other_track_status).toBe('nicht_importiert');
+        for (const key of ['title', 'lightroom_catalog', 'total_count', 'selected_count', 'target_gallery_id']) {
+            expect(project).not.toHaveProperty(key);
+        }
+        const events = project.events as WorkflowPayload[];
+        expect(events).toHaveLength(1);
+        expect(events[0].track).toBe('project');
+        expect(events[0].from_status).toBeNull();
+        expect(events[0].to_status).toBe('anfrage');
+
+        const job = byId(await index(request, workflowPhotoJobs, cookie), id);
+        expect(job?.status).toBe('nicht_importiert');
+        expectNoCustomerData(job ?? {});
+        expect(byId(await index(request, workflowProjects, cookie), id)).toBeDefined();
+
+        const secondHandoff = await request.post(`${workflowPhotoJobs}/${id}/handoff`, {
+            data: {},
+            headers: authHeaders(cookie),
+        });
+        expect(secondHandoff.status()).toBe(422);
+
+        const uiTitle = `WF1 Reverse UI ${Math.random().toString(36).substring(2, 8)}`;
+        const uiCreated = await request.post(workflowPhotoJobs, {
+            data: { title: uiTitle },
+            headers: authHeaders(cookie),
+        });
+        expect(uiCreated.ok()).toBeTruthy();
+        const { photo_job: uiJob } = await uiCreated.json() as { photo_job: WorkflowPayload };
+
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+        await auth.login(superAdmin.email, superAdmin.password);
+        await sidebar.navigateTo('Bildbearbeitung');
+        await expect(page.locator('main .kanban-grid')).toBeVisible({ timeout: 15000 });
+
+        const card = page.locator('main').getByText(uiTitle, { exact: false }).first()
+            .locator('xpath=ancestor::div[contains(@class,"card")][1]');
+        const button = card.getByRole('button', { name: 'In Projekt übernehmen' });
+        await expect(button).toBeVisible();
+        await button.click();
+        await expect(page.locator('.toast')).toContainText('In Projekt übernommen');
+        await expect(card.getByText('Übernommen')).toBeVisible();
+        expect(byId(await index(request, workflowProjects, cookie), uiJob.id)?.status).toBe('anfrage');
+    });
+
     test('Cross-Track: storniert und abgebrochen räumen den jeweils anderen Track', { tag: ['@feature:workflow', '@regression'] }, async ({ request }) => {
         const superAdmin = await helper.createIsolatedUser('super_admin');
         const cookie = await helper.loginAs(superAdmin.email, superAdmin.password);

@@ -1,7 +1,7 @@
 # Kanban-Board (Projekte & Bildbearbeitung) — verbindlicher Vertrag
 
 Status: SOLL (Target State)
-Stand: 2026-12-06
+Stand: 2026-12-07
 
 Dieses Dokument ist die verbindliche Referenz für das vereinheitlichte
 Workflow-Modell. Die vorherige Fassung mit zwei Entitäten ist als
@@ -125,6 +125,19 @@ bereits gesetzter Foto-Track führt zu 422 `already_handed_off`. Ein reines
 Projekt ohne Foto-Track bleibt direkt im Projekte-Board möglich, ist aber
 fachlich die Ausnahme und wird nicht durch einen Guard erzwungen.
 
+Der umgekehrte Handoff hängt den Projekt-Track an einen bestehenden
+Foto-Auftrag: Nur ein Super-Admin setzt `project_status` auf `anfrage`
+**desselben Items**, optional auf einen anderen gültigen Projektstatus.
+Für Status außer `storniert` und `abgeschlossen` bleibt `photo_status`
+unverändert; für diese beiden Werte gelten die Cross-Track-Regeln aus §5, der
+Foto-Track wird also geleert und ein zweites Ereignis mit `track=photo`
+geschrieben, sodass das Item das Foto-Board verlässt. Ein bereits gesetzter
+Projekt-Track führt zu 422 `already_handed_off`. Auch dieser Handoff erzeugt
+kein zweites Item und schreibt für den Projekt-Track genau ein Ereignis mit
+`track=project`, `from_status=null` und `to_status` dem gesetzten
+Projektstatus (Standard `anfrage`) — zusätzlich zu dem Foto-Ereignis, wenn der
+Status den Foto-Track leert.
+
 ## 6. API-Vertrag
 
 Alle Routen liegen in der Gruppe `auth:api` + `management` unter
@@ -137,10 +150,14 @@ Alle Routen liegen in der Gruppe `auth:api` + `management` unter
 
 Beide Basis-Pfade unterstützen `GET` (Liste), `POST` (Anlegen),
 `PUT /{id}` (Update), `PATCH /{id}/move` mit `{status, position}`,
-`DELETE /{id}`; die Projekte-Basis zusätzlich `POST /{id}/handoff`.
-Die Antwortschlüssel bleiben `projects`/`project` bzw.
-`photo_jobs`/`photo_job`. Die alte Route-Kennung bleibt für Bookmarks
-erhalten; die neuen Pfade tragen `api.management.workflow.*`.
+`DELETE /{id}` und `POST /{id}/handoff` (Projekte → Foto bzw. Foto →
+Projekt; nur Super-Admin). Die Handoff-Antwort ist bei der Projekte-Basis
+`photo_job`, bei der Foto-Basis `project`. Die Antwortschlüssel der Listen
+bleiben `projects` bzw. `photo_jobs`. Die alte Route-Kennung bleibt für
+Bookmarks erhalten; die neuen Pfade tragen `api.management.workflow.*`.
+Die Handoff-Namen sind `api.management.workflow.projects.handoff` bzw.
+`api.management.workflow.photo-jobs.handoff`, die Aliase
+`api.management.projects.handoff` bzw. `api.management.photo-jobs.handoff`.
 
 ### Feldmaskierung (Sicherheitsgrenze)
 

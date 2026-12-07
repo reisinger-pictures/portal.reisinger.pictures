@@ -7288,6 +7288,14 @@ msgstr "In Flatrates inkludieren"
 msgid "In Flatrates inkludiert"
 msgstr "In Flatrates inkludiert"
 
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "In Projekt übernehmen"
+msgstr "In Projekt übernehmen"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "In Projekt übernommen"
+msgstr "In Projekt übernommen"
+
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "In Prüfung"
 msgstr "In Prüfung"
@@ -10768,6 +10776,10 @@ msgstr "Projekte"
 msgid "Projekte-Auswertung (EUE-121)"
 msgstr "Projekte-Auswertung (EUE-121)"
 
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Projektübernahme fehlgeschlagen"
+msgstr "Projektübernahme fehlgeschlagen"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
@@ -12349,6 +12361,7 @@ msgid "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht v
 msgstr "Übernimmt AfA-Plan, Restbuchwert und Betriebsanteil der aktiven, nicht veräußerten Güter aus {previousYear}; vorhandene und gebuchte Jahre bleiben unverändert."
 
 #: src/ui/management/ManagementProjectsBoard.tsx
+#: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Übernommen"
 msgstr "Übernommen"
 

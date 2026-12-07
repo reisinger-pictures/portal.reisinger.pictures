@@ -12,8 +12,10 @@ vi.mock('../../logic/usePermissions', () => ({
     usePermissions: vi.fn(),
 }));
 
+const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }));
+
 vi.mock('../components/UIContext', () => ({
-    useUI: () => ({ showToast: vi.fn(), confirm: vi.fn().mockResolvedValue(true) }),
+    useUI: () => ({ showToast, confirm: vi.fn().mockResolvedValue(true) }),
 }));
 
 vi.mock('../components/KanbanBoard', () => ({
@@ -71,6 +73,7 @@ describe('PhotographerProductionBoard', () => {
             update: vi.fn(),
             move: vi.fn(),
             remove: vi.fn(),
+            handoffToProject: vi.fn(),
         } as never);
     });
 
@@ -242,5 +245,77 @@ describe('PhotographerProductionBoard', () => {
         const badgeContent = screen.getByText('Sarah');
         expect(badgeContent.closest('.badge')).not.toBeNull();
         expect(screen.queryByText('Florian')).not.toBeInTheDocument();
+    });
+
+    it('offers the reverse handoff to a super admin and calls the hook', async () => {
+        const user = userEvent.setup();
+        const handoffToProject = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(usePermissions).mockReturnValue({
+            canAccessProductionBoard: true,
+            isSuperAdmin: true,
+        } as never);
+        vi.mocked(useProductionBoard).mockReturnValue({
+            photoJobs: [job],
+            isLoading: false,
+            error: undefined,
+            create: vi.fn(),
+            update: vi.fn(),
+            move: vi.fn(),
+            remove: vi.fn(),
+            handoffToProject,
+        } as never);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+        await user.click(screen.getByRole('button', { name: 'In Projekt übernehmen' }));
+
+        expect(handoffToProject).toHaveBeenCalledWith('j1');
+        expect(showToast).toHaveBeenCalledWith('success', 'In Projekt übernommen');
+    });
+
+    it('hides the reverse handoff for non-super-admins and for items with a project track', () => {
+        renderWithProviders(<PhotographerProductionBoard />);
+        expect(screen.queryByRole('button', { name: 'In Projekt übernehmen' })).not.toBeInTheDocument();
+
+        vi.mocked(usePermissions).mockReturnValue({
+            canAccessProductionBoard: true,
+            isSuperAdmin: true,
+        } as never);
+        vi.mocked(useProductionBoard).mockReturnValue({
+            photoJobs: [jobWith({ other_track_status: 'anfrage' })],
+            isLoading: false,
+            error: undefined,
+            create: vi.fn(),
+            update: vi.fn(),
+            move: vi.fn(),
+            remove: vi.fn(),
+            handoffToProject: vi.fn(),
+        } as never);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+        expect(screen.queryByRole('button', { name: 'In Projekt übernehmen' })).not.toBeInTheDocument();
+        expect(screen.getAllByText('Übernommen')).toHaveLength(1);
+    });
+
+    it('shows an error toast when the reverse handoff fails', async () => {
+        const user = userEvent.setup();
+        vi.mocked(usePermissions).mockReturnValue({
+            canAccessProductionBoard: true,
+            isSuperAdmin: true,
+        } as never);
+        vi.mocked(useProductionBoard).mockReturnValue({
+            photoJobs: [job],
+            isLoading: false,
+            error: undefined,
+            create: vi.fn(),
+            update: vi.fn(),
+            move: vi.fn(),
+            remove: vi.fn(),
+            handoffToProject: vi.fn().mockRejectedValue(new Error('Netzwerkfehler')),
+        } as never);
+
+        renderWithProviders(<PhotographerProductionBoard />);
+        await user.click(screen.getByRole('button', { name: 'In Projekt übernehmen' }));
+
+        expect(showToast).toHaveBeenCalledWith('error', 'Netzwerkfehler');
     });
 });

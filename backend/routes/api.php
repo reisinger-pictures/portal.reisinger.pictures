@@ -596,6 +596,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/workflow/photo-jobs', [WorkflowPhotoJobBoardController::class, 'store'])->name('api.management.workflow.photo-jobs.store');
     Route::put('/management/workflow/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'update'])->name('api.management.workflow.photo-jobs.update');
     Route::patch('/management/workflow/photo-jobs/{id}/move', [WorkflowPhotoJobBoardController::class, 'move'])->name('api.management.workflow.photo-jobs.move');
+    Route::post('/management/workflow/photo-jobs/{id}/handoff', [WorkflowPhotoJobBoardController::class, 'handoff'])->name('api.management.workflow.photo-jobs.handoff');
     Route::delete('/management/workflow/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'destroy'])->name('api.management.workflow.photo-jobs.destroy');
 
     Route::get('/management/projects', [WorkflowProjectBoardController::class, 'index'])->name('api.management.projects.index');
@@ -609,6 +610,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     Route::post('/management/photo-jobs', [WorkflowPhotoJobBoardController::class, 'store'])->name('api.management.photo-jobs.store');
     Route::put('/management/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'update'])->name('api.management.photo-jobs.update');
     Route::patch('/management/photo-jobs/{id}/move', [WorkflowPhotoJobBoardController::class, 'move'])->name('api.management.photo-jobs.move');
+    Route::post('/management/photo-jobs/{id}/handoff', [WorkflowPhotoJobBoardController::class, 'handoff'])->name('api.management.photo-jobs.handoff');
     Route::delete('/management/photo-jobs/{id}', [WorkflowPhotoJobBoardController::class, 'destroy'])->name('api.management.photo-jobs.destroy');
 
     Route::get('/management/lightroom-catalogs', [LightroomCatalogController::class, 'index'])->name('api.management.lightroom-catalogs.index');

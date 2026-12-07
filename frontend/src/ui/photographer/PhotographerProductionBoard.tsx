@@ -23,7 +23,7 @@ interface PhotographerProductionBoardProps {
 }
 
 export default function PhotographerProductionBoard({ embedded = false }: PhotographerProductionBoardProps) {
-    const { photoJobs, isLoading, error, create, update, move, remove } = useProductionBoard();
+    const { photoJobs, isLoading, error, create, update, move, remove, handoffToProject } = useProductionBoard();
     const { canAccessProductionBoard, isSuperAdmin } = usePermissions();
     const isDesktop = useIsDesktop();
     const disallowDrag = !isSuperAdmin || !isDesktop;
@@ -65,6 +65,15 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
         } else {
             await create(input);
             showToast('success', t`Auftrag angelegt`);
+        }
+    };
+
+    const handleHandoffToProject = async (item: PhotoJob) => {
+        try {
+            await handoffToProject(item.id);
+            showToast('success', t`In Projekt übernommen`);
+        } catch (err: unknown) {
+            showToast('error', err instanceof Error ? err.message : t`Projektübernahme fehlgeschlagen`);
         }
     };
 
@@ -142,7 +151,16 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
                     <option key={col.status} value={col.status}>{col.label}</option>
                 ))}
             </select>
-            <button type="button" onClick={() => openEdit(item)} className="mt-2 btn btn-xs btn-outline"><Trans>Details</Trans></button>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+                <button type="button" onClick={() => openEdit(item)} className="btn btn-xs btn-outline"><Trans>Details</Trans></button>
+                {isSuperAdmin && (item.other_track_status !== null
+                    ? <span className="badge badge-success"><Trans>Übernommen</Trans></span>
+                    : (
+                        <button type="button" onClick={() => handleHandoffToProject(item)} className="btn btn-xs btn-outline btn-success">
+                            <Trans>In Projekt übernehmen</Trans>
+                        </button>
+                    ))}
+            </div>
         </div>
     );
 

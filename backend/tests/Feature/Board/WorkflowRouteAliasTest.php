@@ -29,6 +29,7 @@ class WorkflowRouteAliasTest extends TestCase
         $this->assertSame('/api/management/projects/abc/handoff', route('api.management.projects.handoff', ['id' => 'abc'], false));
         $this->assertSame('/api/management/photo-jobs', route('api.management.photo-jobs.index', absolute: false));
         $this->assertSame('/api/management/photo-jobs/abc/move', route('api.management.photo-jobs.move', ['id' => 'abc'], false));
+        $this->assertSame('/api/management/photo-jobs/abc/handoff', route('api.management.photo-jobs.handoff', ['id' => 'abc'], false));
     }
 
     public function test_new_paths_have_their_own_route_names(): void
@@ -37,6 +38,7 @@ class WorkflowRouteAliasTest extends TestCase
         $this->assertSame('/api/management/workflow/projects/abc/handoff', route('api.management.workflow.projects.handoff', ['id' => 'abc'], false));
         $this->assertSame('/api/management/workflow/photo-jobs', route('api.management.workflow.photo-jobs.index', absolute: false));
         $this->assertSame('/api/management/workflow/photo-jobs/abc/move', route('api.management.workflow.photo-jobs.move', ['id' => 'abc'], false));
+        $this->assertSame('/api/management/workflow/photo-jobs/abc/handoff', route('api.management.workflow.photo-jobs.handoff', ['id' => 'abc'], false));
     }
 
     public function test_old_paths_are_aliases_of_the_unified_boards(): void

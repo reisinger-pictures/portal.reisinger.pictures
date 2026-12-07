@@ -56,5 +56,10 @@ export function useProductionBoard() {
         await mutate();
     };
 
-    return { photoJobs: data?.photo_jobs, isLoading, error, create, update, move, remove };
+    const handoffToProject = async (id: string, status?: string) => {
+        await apiMutate(`/api/management/workflow/photo-jobs/${id}/handoff`, 'POST', status ? { status } : {});
+        await mutate();
+    };
+
+    return { photoJobs: data?.photo_jobs, isLoading, error, create, update, move, remove, handoffToProject };
 }
