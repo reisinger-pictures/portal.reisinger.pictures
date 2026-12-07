@@ -10,7 +10,6 @@ import {usePermissions} from '../../logic/usePermissions';
 import {useSearch} from '../../logic/useSearch';
 import DashboardLayout from '../components/DashboardLayout';
 import {useDashboard} from '../components/DashboardContext';
-import {useActionDraftLink} from '../../logic/useActionDraftLink';
 import ErrorBoundary from '../components/ErrorBoundary';
 import SearchBarWithSuggestions from '../components/SearchBarWithSuggestions';
 import MobileBrandLink from '../components/MobileBrandLink';
@@ -87,9 +86,6 @@ export default function ManagementDashboard() {
     const location = useLocation();
     const pathView = location.pathname.replace('/', '');
     const currentView = pathView || 'structure';
-    // MCP confirmation links (`?draft=`, `?closeDraft=`, …) land on these views;
-    // the link is consumed before any early return to keep hook order stable.
-    useActionDraftLink();
     const {canAccessB2BFeatures, isSuperAdmin, isPhotographer} = usePermissions();
     const isB2BView = ['admin-orders', 'admin-manual-invoice', 'admin-manual-offer', 'admin-customers', 'admin-products', 'admin-snippets', 'admin-payouts', 'steuern', 'admin-contracts', 'admin-projects', 'boards', 'admin-models'].includes(currentView);
 

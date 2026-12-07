@@ -144,6 +144,111 @@ final class ActionDraftApiTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_quote_payload_accepts_whole_cents_and_rights_text_without_sending(): void
+    {
+        $payload = [
+            'order_id' => 'ORD-1',
+            'subject' => 'Dein Angebot',
+            'body' => '<p>Hallo Kunde</p>',
+            'custom_price_cents' => 14900,
+            'rights_text' => '<p>Nutzung nur im Web</p>',
+            'context' => ['note' => 'E2E'],
+        ];
+
+        $response = $this->actingAs($this->admin, 'api')
+            ->postJson(self::ENDPOINT, ['action' => ActionDraft::ACTION_QUOTE, 'payload' => $payload])
+            ->assertCreated()
+            ->assertJsonPath('draft.action', ActionDraft::ACTION_QUOTE)
+            ->assertJsonPath('draft.payload', $payload);
+
+        $id = (string) $response->json('draft.id');
+        $preview = $this->actingAs($this->admin, 'api')->getJson(self::ENDPOINT.'/'.$id.'/preview')
+            ->assertOk()
+            ->json('payload_preview');
+        $this->assertStringContainsString('149,00 €', (string) $preview);
+        $this->assertStringContainsString('Nutzung nur im Web', (string) $preview);
+
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function invalidQuotePriceCases(): array
+    {
+        return [
+            'zero' => [0],
+            'negative' => [-1],
+            'float' => [149.5],
+            'float string' => ['149.50'],
+            'numeric string' => ['14900'],
+            'above ceiling' => [100_000_001],
+        ];
+    }
+
+    #[DataProvider('invalidQuotePriceCases')]
+    public function test_quote_price_rejects_anything_but_positive_whole_cents(mixed $price): void
+    {
+        $response = $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_QUOTE,
+            'payload' => ['order_id' => 'ORD-1', 'custom_price_cents' => $price],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload.custom_price_cents');
+
+        $errors = $response->json('errors');
+        $this->assertStringContainsString(
+            '€',
+            (string) ($errors['payload.custom_price_cents'][0] ?? ''),
+        );
+        $this->assertSame(0, ActionDraft::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function invalidQuoteRightsCases(): array
+    {
+        return [
+            'too long' => [str_repeat('a', 2001)],
+            'wrong type' => [42],
+            'list' => [['not text']],
+        ];
+    }
+
+    #[DataProvider('invalidQuoteRightsCases')]
+    public function test_quote_rights_text_is_bounded_and_must_be_text(mixed $rights): void
+    {
+        $this->actingAs($this->admin, 'api')->postJson(self::ENDPOINT, [
+            'action' => ActionDraft::ACTION_QUOTE,
+            'payload' => ['order_id' => 'ORD-1', 'rights_text' => $rights],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payload.rights_text');
+
+        $this->assertSame(0, ActionDraft::query()->count());
+        Mail::assertNothingQueued();
+    }
+
+    public function test_quote_and_collective_invoice_confirmation_urls_stay_on_the_domain_pages(): void
+    {
+        foreach ([
+            [
+                'action' => ActionDraft::ACTION_QUOTE,
+                'payload' => ['order_id' => 'ORD-1', 'custom_price_cents' => 14900, 'rights_text' => 'Web'],
+                'path' => '/admin-orders?draft=',
+            ],
+            [
+                'action' => ActionDraft::ACTION_COLLECTIVE_INVOICE,
+                'payload' => ['org_id' => 'ORG-9', 'subject' => 'Sammelrechnung', 'body' => '<p>Hallo</p>'],
+                'path' => '/orgs/ORG-9?collectiveInvoiceDraft=',
+            ],
+        ] as $case) {
+            $response = $this->actingAs($this->admin, 'api')
+                ->postJson(self::ENDPOINT, $case)
+                ->assertCreated();
+
+            $this->assertSame(
+                'https://portal.example.test'.$case['path'].(string) $response->json('draft.id'),
+                (string) $response->json('confirmation_url'),
+            );
+        }
+    }
+
     public function test_invite_payload_accepts_person_data_rights_and_delivery_hints_without_sending(): void
     {
         $payload = [

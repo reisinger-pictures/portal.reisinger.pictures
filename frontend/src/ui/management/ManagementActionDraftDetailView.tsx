@@ -15,12 +15,11 @@ import { useActionDraftDetail } from '../../logic/useActionDraftDetail';
 import { usePermissions } from '../../logic/usePermissions';
 import PageLayout from '../components/PageLayout';
 import { useUI } from '../components/UIContext';
-import { DRAFT_QUERY_PARAMS } from '../../logic/useActionDraftLink';
 
 /**
  * Only same-origin http(s) links are accepted; no javascript:/foreign target.
- * The draft id is removed from the query: the redirect hook consumes it to
- * open this review page, so keeping it on the CTA would bounce straight back.
+ * The confirmation parameter is kept: the domain view consumes it itself and
+ * opens the prefilled action, so stripping it would lose the draft id here.
  */
 function safeActionHref(value: string | null | undefined): string | null {
     if (!value || value.trim() === '') return null;
@@ -28,9 +27,6 @@ function safeActionHref(value: string | null | undefined): string | null {
         const url = new URL(value, window.location.origin);
         if (url.origin !== window.location.origin) return null;
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-        for (const name of DRAFT_QUERY_PARAMS) {
-            url.searchParams.delete(name);
-        }
         return `${url.pathname}${url.search}${url.hash}`;
     } catch {
         return null;

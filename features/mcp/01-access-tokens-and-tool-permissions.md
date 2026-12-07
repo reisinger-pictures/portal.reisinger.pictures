@@ -286,11 +286,22 @@ API-Aufruf ausführen.
   Entsprechung: sichtbar und bearbeitbar, aber ohne Buchung, bis `mark-paid`
   über MCP bucht — weiterhin ohne Mail und ohne Monatsabschluss.
 - Ein `action_draft` speichert nicht den Text einer generischen E-Mail, sondern
-  den vorbefüllten Payload einer konkreten Geschäftsaktion. `action` ist
-  `quote`, `invite`, `gallery_mail`, `collective_invoice` oder
+  den vorbefüllten Payload einer konkreten Geschäftsaktion. Alle fünf Aktionen
+  sind `quote`, `invite`, `gallery_mail`, `collective_invoice` und
   `contract_close`; `payload` ist JSON, `summary` optional. Die Registry
   führt die Action-Typen als explizite Allowlist. Es gibt keinen
   E-Mail-Entwurf, keine `kind`-Auswahl und keine `send`-Route über MCP.
+  `quote` akzeptiert `order_id` (Pflicht), `subject`, `body`, `context`,
+  `custom_price_cents` (ganze Cent, 1 bis 100.000.000) und `rights_text`
+  (Text oder `null`, höchstens 2000 Zeichen, gleiche HTML-Allowlist wie
+  `body`); der Preis wird nur an der Anzeigegrenze als deutscher Euro-Text
+  dargestellt. `collective_invoice` akzeptiert `org_id` (Pflicht), `subject`,
+  `body` und `context`; die Generation kennt keine Zeitraum-Parameter, daher
+  gibt es keine erfundenen `period_from`/`period_to`-Felder. Unbekannte
+  Payload-Felder werden mit 422 abgelehnt; dieselben Felder gelten für
+  `action.draft.create` und `action.draft.update`, wo sie in der
+  Tool-Beschreibung und im Handler-Metadatenfeld `payload_fields` dokumentiert
+  sind.
 - `POST /api/management/action-drafts` legt den Entwurf an, `GET` und `PUT`
   lesen und ändern ihn, `GET …/preview` zeigt ihn, `DELETE` soft-deletet ihn.
   `action.draft.create`, `action.draft.get` und `action.draft.preview` liefern
@@ -304,12 +315,26 @@ API-Aufruf ausführen.
   **bestehende Aktions-UI**, in der der Nutzer den vorbefüllten Vorgang prüft
   und ausführt. Eine Liste der Entwürfe ist Teil dieses UI-Vertrags. Kein
   MCP-Tool sendet, veröffentlicht oder führt einen Entwurf aus.
+- Der Bestätigungslink öffnet die **Fachseite selbst**, auf der der Entwurf
+  vorbefüllt wird: `?draft=` öffnet `/admin-orders` und füllt Pauschalpreis
+  (Cent → deutscher Euro-Text nur für die Eingabeanzeige), Nachricht aus `body`
+  und Nutzungsrechte aus `rights_text` in das bestehende Angebotsdialogfenster;
+  `?collectiveInvoiceDraft=` öffnet `/orgs/<id>` und zeigt `subject`/`body` als
+  Kontext im bestehenden Bestätigungsdialog der Sammelrechnung. Galerie-Mail,
+  Einladung und Vertragsabschluss bleiben auf ihren bisherigen Fachseiten.
+  Damit konsumieren fünf Aktionen ihren Parameter in der eigenen Aktions-UI;
+  die Entwurfsdetailseite bleibt unter `/aktionen/<id>` direkt erreichbar, und
+  der generische Fallback im Backend gilt weiterhin für Entwürfe ohne Ziel.
 - Vorbefüllung und Abschluss-Callback gelten nur für die passende Aktionsfläche.
-  Ein fremder `?mailDraft=`/`?inviteDraft=` in der URL darf ein manuell
+  Ein fremder `?draft=`/`?collectiveInvoiceDraft=` in der URL darf ein manuell
   geöffnetes Dialogfenster weder befüllen noch dessen Aktion als Ausführung des
-  Entwurfs markieren. Wird ein aktives Prefill-Dialogfenster ohne Abschluss
-  geschlossen, bleibt der Entwurf unangetastet; die UI meldet „Der Entwurf wurde
-  nicht ausgeführt." und entfernt nur den URL-Parameter.
+  Entwurfs markieren; ein fremder Preis-Entwurf mit unbekannter `order_id` oder
+  ein Sammelrechnungs-Entwurf mit fremder `org_id` zeigt eine sichtbare Meldung
+  mit `role="alert"` und lässt den Parameter unangetastet. Der Entwurf wird
+  ausschließlich nach der **erfolgreichen** fachlichen Aktion per
+  `complete` abgeschlossen. Wird ein aktives Prefill-Dialogfenster ohne
+  Abschluss geschlossen, bleibt der Entwurf unangetastet; die UI meldet „Der
+  Entwurf wurde nicht ausgeführt." und entfernt nur den URL-Parameter.
 - `invite.link.create` erzeugt einen Einladungslink ohne Mail; Versand und
   Widerruf der Einladung bleiben Mensch-Aktionen. Ein Einladungsentwurf ist
   eine zusätzliche Option, kein Ersatz für den Link.
@@ -420,9 +445,11 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   Buchhaltungs-Tools; PDF-Antwort mit `application/pdf`-Blob ohne Persistenz.
 - Frontend Unit-Tests für Ableitungslogik (Obergrenze, nur Änderung innerhalb
   der Obergrenze), Offenlegung und `secret_available`.
-- Playwright: `frontend/tests/e2e/client/mcp-access.spec.ts` mit
-  `{ tag: ['@feature:mcp'] }`, Main-scoped Dialoge. Die Suite läuft in der CI;
-  auf diesem Host wird sie nicht lokal ausgeführt.
+- Playwright: `frontend/tests/e2e/client/mcp-access.spec.ts` und
+  `frontend/tests/e2e/admin/management-action-draft-prefill.spec.ts` mit
+  `{ tag: ['@feature:mcp'] }`, Main-scoped Dialoge; die Deep-Links nutzen
+  `page.goto()` als begründete Ausnahme. Die Suite läuft in der CI; auf diesem
+  Host wird sie nicht lokal ausgeführt.
 - Gates: `pnpm lint:fix && pnpm build`, `php artisan test`, `ratchet check`.
 
 ## Related

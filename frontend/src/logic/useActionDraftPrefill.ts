@@ -7,8 +7,8 @@ import {
     type ApiError,
 } from '../api';
 
-/** The two domain surfaces that consume a confirmation link themselves. */
-export type DraftPrefillParam = 'mailDraft' | 'inviteDraft';
+/** Domain surfaces that consume their confirmation-link parameter themselves. */
+export type DraftPrefillParam = 'mailDraft' | 'inviteDraft' | 'draft' | 'collectiveInvoiceDraft';
 
 const DRAFT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

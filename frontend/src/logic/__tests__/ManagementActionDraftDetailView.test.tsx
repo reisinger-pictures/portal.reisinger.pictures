@@ -102,14 +102,14 @@ describe('ManagementActionDraftDetailView', () => {
         expect(mocks.sendActionDraft).not.toHaveBeenCalled();
     });
 
-    it('links to the domain UI without the draft id that bounces back here', () => {
+    it('keeps the draft id on the CTA so the domain UI can prefill the action', () => {
         mockDetail(detail, {
             ...preview,
             confirmation_url: '/admin-orders?draft=01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff&tab=offen',
         });
         renderDetail();
         expect(screen.getByTestId('action-draft-confirm-link')).toHaveAttribute(
-            'href', '/admin-orders?tab=offen',
+            'href', '/admin-orders?draft=01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff&tab=offen',
         );
     });
 

@@ -1223,6 +1223,10 @@ msgstr "Anforderungen des Kunden:"
 msgid "Anfrage"
 msgstr "Anfrage"
 
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Angaben aus dem Entwurf:"
+msgstr "Angaben aus dem Entwurf:"
+
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Angaben der fachlichen Aktion als JSON-Objekt. Es wird nur der Entwurf gespeichert."
 msgstr "Angaben der fachlichen Aktion als JSON-Objekt. Es wird nur der Entwurf gespeichert."
@@ -4036,6 +4040,10 @@ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie di
 #~ msgid "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 #~ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 
+#: src/ui/management/ManagementOrdersView.tsx
+msgid "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekannten Auftrag. Es wurde nichts gesendet."
+msgstr "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekannten Auftrag. Es wurde nichts gesendet."
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Der angegebene Vertrag wurde nicht gefunden."
 msgstr "Der angegebene Vertrag wurde nicht gefunden."
@@ -4232,6 +4240,7 @@ msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht verse
 
 #: src/ui/management/ManagementGalleryView.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Der Entwurf wurde nicht ausgeführt."
 msgstr "Der Entwurf wurde nicht ausgeführt."
@@ -4376,6 +4385,10 @@ msgstr "Der Rabatt macht diese Bestellung kostenlos. Eine Online-Zahlung ist nic
 #: src/ui/client/components/CartItemList.tsx
 msgid "Der Rabatt wird auf den serverberechneten Warenkorb angewendet."
 msgstr "Der Rabatt wird auf den serverberechneten Warenkorb angewendet."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts erstellt."
+msgstr "Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts erstellt."
 
 #: src/ui/Privacy.tsx
 msgid "Der Schutz Ihrer Daten ist uns wichtig. Nachfolgend informieren wir Sie über die Verarbeitung personenbezogener Daten bei der Nutzung dieses Foto-Portals."
@@ -7714,6 +7727,7 @@ msgstr "Hinweis nicht verfügbar"
 
 #: src/ui/management/ManagementGalleryView.tsx
 #: src/ui/management/ManagementModelsView.tsx
+#: src/ui/management/ManagementOrdersView.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Hinweis schließen"
 msgstr "Hinweis schließen"
@@ -11594,6 +11608,10 @@ msgstr "Prozentual (%)"
 msgid "Prüfe deinen FTP-Ordner-Slug im Profil — er ist der Benutzername der Kamera. Eine Änderung ist per Definition ein Reset: alter Account weg, neuer Account, neues Passwort."
 msgstr "Prüfe deinen FTP-Ordner-Slug im Profil — er ist der Benutzername der Kamera. Eine Änderung ist per Definition ein Reset: alter Account weg, neuer Account, neues Passwort."
 
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Prüfe die Angaben und erstelle die Sammelrechnung über die Schaltfläche in der Abrechnung."
+msgstr "Prüfe die Angaben und erstelle die Sammelrechnung über die Schaltfläche in der Abrechnung."
+
 #: src/ui/management/ManagementMailDraftDetailView.tsx
 #~ msgid "Prüfe die Angaben und nutze anschließend die passende fachliche Aktion."
 #~ msgstr "Prüfe die Angaben und nutze anschließend die passende fachliche Aktion."
@@ -13881,6 +13899,10 @@ msgstr "Vor- & Nachname"
 msgid "Vorbefüllte Angaben"
 msgstr "Vorbefüllte Angaben"
 
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Vorbefüllte Sammelrechnung aus dem Entwurf"
+msgstr "Vorbefüllte Sammelrechnung aus dem Entwurf"
+
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Vorbereitete fachliche Aktionen. Öffne einen Entwurf, um die Angaben zu prüfen und die Aktion im passenden Fachbereich auszuführen."
 msgstr "Vorbereitete fachliche Aktionen. Öffne einen Entwurf, um die Angaben zu prüfen und die Aktion im passenden Fachbereich auszuführen."
@@ -14357,8 +14379,12 @@ msgid "z.B. 40"
 msgstr "z.B. 40"
 
 #: src/ui/management/ManagementOrdersView.tsx
-msgid "z.B. 450.00"
-msgstr "z.B. 450.00"
+msgid "z.B. 450,00"
+msgstr "z.B. 450,00"
+
+#: src/ui/management/ManagementOrdersView.tsx
+#~ msgid "z.B. 450.00"
+#~ msgstr "z.B. 450.00"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "z.B. 500,00"

@@ -8,7 +8,7 @@ import {FlatGroup} from '../../logic/useGalleries';
 import {flattenGroups} from '../../logic/utils';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import {usePermissions} from '../../logic/usePermissions';
-import {useActionDraftLink} from '../../logic/useActionDraftLink';
+import {actionDraftExcerpt} from '../../logic/useActionDrafts';
 import {useActionDraftPrefill} from '../../logic/useActionDraftPrefill';
 import {apiMutate} from '../../api';
 import {formatGermanEuroInput, parseGermanEuroCents} from '../../logic/eaPaymentBalancesApi';
@@ -247,10 +247,10 @@ const OrgRelations = ({
 );
 
 export default function ManagementOrgDetailView() {
-    // `?collectiveInvoiceDraft=` still opens the review surface; `?inviteDraft=`
-    // is consumed here and prefills this view's own invite form.
-    useActionDraftLink();
+    // `?inviteDraft=` prefills this view's invite form; `?collectiveInvoiceDraft=`
+    // carries the draft text into the invoice confirmation on this org page.
     const invitePrefill = useActionDraftPrefill('inviteDraft');
+    const invoicePrefill = useActionDraftPrefill('collectiveInvoiceDraft');
     const {id} = useParams<{ id: string }>();
     const navigate = useNavigate();
     const {showToast, confirm} = useUI();
@@ -293,6 +293,15 @@ export default function ManagementOrgDetailView() {
         ? t`Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts unternommen.`
         : '';
 
+    const invoiceDraftOrgId = draftText(invoicePrefill.payload.org_id);
+    const invoicePrefillActive = invoicePrefill.draft?.action === 'collective_invoice'
+        && invoiceDraftOrgId === (id ?? '');
+    const invoicePrefillNotice = invoicePrefill.draft !== null && !invoicePrefillActive
+        ? t`Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts erstellt.`
+        : '';
+    const invoiceSubject = draftText(invoicePrefill.payload.subject);
+    const invoiceBody = actionDraftExcerpt(draftText(invoicePrefill.payload.body), 500);
+
     // Same render-time sync as the org fields below: the draft arrives after
     // the first render, and applying it once keeps a human edit in place.
     if (invitePrefillActive && appliedInviteDraftId !== invitePrefill.draft?.id) {
@@ -309,6 +318,14 @@ export default function ManagementOrgDetailView() {
             showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
         }
         invitePrefill.clearParam();
+    };
+
+    const completedInvoiceDraftIdRef = useRef('');
+    const clearInvoicePrefill = () => {
+        if (invoicePrefillActive && completedInvoiceDraftIdRef.current !== invoicePrefill.draft?.id) {
+            showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
+        }
+        invoicePrefill.clearParam();
     };
 
     const [prevOrgId, setPrevOrgId] = useState<string | null>(null);
@@ -423,9 +440,18 @@ export default function ManagementOrgDetailView() {
     const [isGenerating, setIsGenerating] = useState(false);
 
     const handleGenerateInvoice = async () => {
+        const draftContext = invoicePrefillActive
+            ? [invoiceSubject, invoiceBody].filter(part => part !== '').join(' — ')
+            : '';
+        const standardMessage = t`Ausstehende Lieferscheine werden nun gebündelt, eine P-Rechnungsnummer erzeugt und als PDF an deine E-Mail versendet.`;
+        // The draft text is context for the human confirmation, never an
+        // instruction to the server: the generation route takes only the org id.
+        const message = draftContext === ''
+            ? standardMessage
+            : `${standardMessage}\n\n${t`Angaben aus dem Entwurf:`} ${draftContext}`;
         if (await confirm({
             title: t`Sammelrechnung erstellen?`,
-            message: t`Ausstehende Lieferscheine werden nun gebündelt, eine P-Rechnungsnummer erzeugt und als PDF an deine E-Mail versendet.`,
+            message,
             confirmText: t`Erstellen`,
             confirmColor: 'primary'
         })) {
@@ -435,6 +461,10 @@ export default function ManagementOrgDetailView() {
                 const invoiceNumber = res.invoice_number;
                 const processedOrders = res.processed_orders;
                 showToast('success', t`Sammelrechnung ${invoiceNumber} mit ${processedOrders} Positionen erfolgreich erstellt.`);
+                if (invoicePrefillActive) {
+                    completedInvoiceDraftIdRef.current = invoicePrefill.draft?.id ?? '';
+                    await invoicePrefill.completeDraft();
+                }
             } catch (err: unknown) {
                 showToast('error', err instanceof Error ? err.message : String(err) || 'Fehler bei der Erstellung.');
             } finally {
@@ -465,7 +495,8 @@ export default function ManagementOrgDetailView() {
     if (!org) return <div className="p-10"><ErrorMessage message={t`Organisation nicht gefunden.`}/></div>;
 
     const flatGroups = tree ? flattenGroups(tree.groups) : [];
-    const prefillNotice = invitePrefill.error?.message ?? invitePrefillNotice;
+    const inviteNotice = invitePrefill.error?.message ?? invitePrefillNotice;
+    const invoiceNotice = invoicePrefill.error?.message ?? invoicePrefillNotice;
 
     // SEC-20261018-02: an org admin may only manage the groups the org already
     // owns (the server rejects attaching an out-of-scope group). The tree is
@@ -486,13 +517,40 @@ export default function ManagementOrgDetailView() {
     return (
         <PageLayout currentView="orgs">
             <div className="p-6 md:p-10 max-w-6xl mx-auto w-full relative">
-                {prefillNotice !== '' && (
+                {inviteNotice !== '' && (
                     <div role="alert" className="alert alert-error mb-6">
-                        <span>{prefillNotice}</span>
+                        <span>{inviteNotice}</span>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={invitePrefill.clearParam}>
                             <Trans>Hinweis schließen</Trans>
                         </button>
                     </div>
+                )}
+                {invoiceNotice !== '' && (
+                    <div role="alert" className="alert alert-error mb-6">
+                        <span>{invoiceNotice}</span>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={clearInvoicePrefill}>
+                            <Trans>Hinweis schließen</Trans>
+                        </button>
+                    </div>
+                )}
+                {invoicePrefillActive && (
+                    <section className="alert alert-info mb-6" data-testid="collective-invoice-prefill">
+                        <div>
+                            <p className="font-bold"><Trans>Vorbefüllte Sammelrechnung aus dem Entwurf</Trans></p>
+                            {invoiceSubject !== '' && (
+                                <p data-testid="collective-invoice-prefill-subject">{invoiceSubject}</p>
+                            )}
+                            {invoiceBody !== '' && (
+                                <p data-testid="collective-invoice-prefill-body">{invoiceBody}</p>
+                            )}
+                            <p className="text-sm opacity-80">
+                                <Trans>Prüfe die Angaben und erstelle die Sammelrechnung über die Schaltfläche in der Abrechnung.</Trans>
+                            </p>
+                        </div>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={clearInvoicePrefill}>
+                            <Trans>Hinweis schließen</Trans>
+                        </button>
+                    </section>
                 )}
                 <div className="flex items-center gap-4 mb-8">
                     <button onClick={() => navigate('/orgs')} className="btn btn-circle btn-ghost shrink-0"><span

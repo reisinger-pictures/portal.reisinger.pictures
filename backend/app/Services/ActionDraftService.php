@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\ActionDraft;
 use App\Models\User;
 use App\Support\BrandRegistry;
+use App\Support\PersistedMoney;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
@@ -23,7 +24,9 @@ final class ActionDraftService
 {
     /** @var array<string, list<string>> */
     private const ALLOWED_KEYS = [
-        ActionDraft::ACTION_QUOTE => ['order_id', 'subject', 'body', 'context'],
+        ActionDraft::ACTION_QUOTE => [
+            'order_id', 'subject', 'body', 'context', 'custom_price_cents', 'rights_text',
+        ],
         ActionDraft::ACTION_INVITE => [
             'gallery_slug', 'org_id', 'model_email', 'subject', 'body', 'context',
             'name', 'can_edit_metadata', 'invite_type', 'delivery', 'email',
@@ -69,11 +72,16 @@ final class ActionDraftService
 
     private const MAX_PAYLOAD_BYTES = 20000;
 
+    /** Whole cents only; a quote link up to 1.000.000,00 € is enough headroom. */
+    private const MAX_QUOTE_PRICE_CENTS = 100_000_000;
+
     /** German preview labels; unknown keys fall back to their raw name. */
     private const PREVIEW_LABELS = [
         'order_id' => 'Auftrag',
         'subject' => 'Betreff',
         'body' => 'Text',
+        'custom_price_cents' => 'Angebotspreis',
+        'rights_text' => 'Nutzungsrechte',
         'gallery_slug' => 'Galerie',
         'gallery_id' => 'Galerie',
         'org_id' => 'Organisation',
@@ -306,6 +314,18 @@ final class ActionDraftService
             ]);
         }
 
+        // Text leaves are bounded while cleaning. Rights text is different: an
+        // overlong value must be rejected with a field error rather than
+        // silently truncated, so the human sees that the draft was not stored.
+        if ($action === ActionDraft::ACTION_QUOTE
+            && array_key_exists('rights_text', $payload)
+            && is_string($payload['rights_text'])
+            && mb_strlen($payload['rights_text']) > self::MAX_TEXT) {
+            throw ValidationException::withMessages([
+                'payload.rights_text' => 'Die Nutzungsrechte dürfen höchstens '.self::MAX_TEXT.' Zeichen lang sein.',
+            ]);
+        }
+
         $clean = $this->cleanPayload($payload);
 
         $missing = [];
@@ -325,6 +345,9 @@ final class ActionDraftService
         }
         if ($action === ActionDraft::ACTION_INVITE) {
             $this->validateInvitePayload($clean);
+        }
+        if ($action === ActionDraft::ACTION_QUOTE) {
+            $this->validateQuotePayload($clean);
         }
 
         $encoded = json_encode($clean);
@@ -396,6 +419,39 @@ final class ActionDraftService
     }
 
     /**
+     * Quote prefills carry the human's price and rights text into the order UI.
+     * The price is stored as whole cents only: no float and no decimal string
+     * may enter a persisted money value. Neither field sends anything.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function validateQuotePayload(array $payload): void
+    {
+        $errors = [];
+
+        if (array_key_exists('custom_price_cents', $payload)) {
+            $price = $payload['custom_price_cents'];
+            if (! is_int($price) || $price < 1 || $price > self::MAX_QUOTE_PRICE_CENTS) {
+                $errors['payload.custom_price_cents'] = 'Bitte einen Angebotspreis zwischen '
+                    .PersistedMoney::formatEuroCents(1).' und '
+                    .PersistedMoney::formatEuroCents(self::MAX_QUOTE_PRICE_CENTS)
+                    .' als ganze Cent-Zahl angeben.';
+            }
+        }
+        if (array_key_exists('rights_text', $payload)) {
+            $rights = $payload['rights_text'];
+            if ($rights !== null && (! is_string($rights) || mb_strlen($rights) > self::MAX_TEXT)) {
+                $errors['payload.rights_text'] = 'Die Nutzungsrechte müssen Text sein und dürfen höchstens '
+                    .self::MAX_TEXT.' Zeichen lang sein.';
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
      * @param  array<mixed>  $payload
      * @return array<string, mixed>
      */
@@ -422,7 +478,9 @@ final class ActionDraftService
                     // A subject is plain header text: no markup and no newline
                     // injection. Only the body is HTML and uses the sanitizer.
                     $value = trim((string) preg_replace('/[\r\n]+/u', ' ', strip_tags($value)));
-                } elseif ($name === 'body') {
+                } elseif ($name === 'body' || $name === 'rights_text') {
+                    // Both are rendered by a WYSIWYG in the quote UI; keep only
+                    // the same allow-list of tags as for the message body.
                     $value = $this->htmlSanitizer->sanitize($value);
                 }
             }
@@ -537,8 +595,14 @@ final class ActionDraftService
         $html = '';
         foreach ($payload as $key => $value) {
             $label = self::PREVIEW_LABELS[$key] ?? (string) $key;
-            if ($key === 'body' && is_string($value)) {
+            if (($key === 'body' || $key === 'rights_text') && is_string($value)) {
                 $html .= '<p><strong>'.e($label).'</strong></p>'.$this->htmlSanitizer->sanitize($value);
+
+                continue;
+            }
+            if ($key === 'custom_price_cents' && is_int($value)) {
+                // Cents stay internal; the review surface shows euro text.
+                $html .= '<p><strong>'.e($label).':</strong> '.e(PersistedMoney::formatEuroCents($value)).'</p>';
 
                 continue;
             }

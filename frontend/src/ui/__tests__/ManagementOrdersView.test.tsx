@@ -169,8 +169,8 @@ describe('ManagementOrdersView', () => {
 
         await user.click(screen.getByText('Kalkulieren & Antworten'));
 
-        const priceInput = screen.getByPlaceholderText('z.B. 450.00');
-        await user.type(priceInput, '450.00');
+        const priceInput = screen.getByPlaceholderText('z.B. 450,00');
+        await user.type(priceInput, '450,00');
 
         const messageInput = screen.getByPlaceholderText(/Hallo, hier ist mein Angebot/i);
         await user.type(messageInput, 'Testnachricht');
@@ -234,7 +234,7 @@ describe('ManagementOrdersView', () => {
 
         await user.click(screen.getByText('Kalkulieren & Antworten'));
 
-        expect(document.activeElement).toBe(screen.getByPlaceholderText('z.B. 450.00'));
+        expect(document.activeElement).toBe(screen.getByPlaceholderText('z.B. 450,00'));
         expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Schließen' }));
     });
 

@@ -47,7 +47,7 @@ vi.mock('../../../api', async importOriginal => ({
     apiMutate: vi.fn(),
 }));
 
-const { invitePrefill } = vi.hoisted(() => ({
+const { invitePrefill, invoicePrefill } = vi.hoisted(() => ({
     invitePrefill: {
         current: {
             draft: null as unknown,
@@ -58,10 +58,21 @@ const { invitePrefill } = vi.hoisted(() => ({
             clearParam: vi.fn(),
         },
     },
+    // The org view consumes two confirmation parameters. Only invitePrefill is
+    // driven by the invite tests; the invoice prefill stays empty here.
+    invoicePrefill: {
+        draft: null as unknown,
+        payload: {} as Record<string, unknown>,
+        error: null as Error | null,
+        isLoading: false,
+        completeDraft: vi.fn(),
+        clearParam: vi.fn(),
+    },
 }));
 
 vi.mock('../../../logic/useActionDraftPrefill', () => ({
-    useActionDraftPrefill: () => invitePrefill.current,
+    useActionDraftPrefill: (param: string) =>
+        param === 'collectiveInvoiceDraft' ? invoicePrefill : invitePrefill.current,
 }));
 
 // PageLayout pulls in DashboardLayout → Sidebar → GalleryModals, which reads

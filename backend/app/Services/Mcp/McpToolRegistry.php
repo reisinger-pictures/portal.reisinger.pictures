@@ -46,6 +46,24 @@ final class McpToolRegistry
     ];
 
     /**
+     * The documented payload contract for `action.draft.create`/`update`.
+     * `payload` stays a `json` argument; the service validates these fields and
+     * rejects every unknown one with 422.
+     *
+     * @var array<string, list<string>>
+     */
+    private const ACTION_DRAFT_PAYLOAD_FIELDS = [
+        'quote' => ['order_id', 'subject', 'body', 'context', 'custom_price_cents', 'rights_text'],
+        'invite' => [
+            'gallery_slug', 'org_id', 'model_email', 'subject', 'body', 'context',
+            'name', 'can_edit_metadata', 'invite_type', 'delivery', 'email',
+        ],
+        'gallery_mail' => ['gallery_slug', 'gallery_id', 'subject', 'body', 'context'],
+        'collective_invoice' => ['org_id', 'subject', 'body', 'context'],
+        'contract_close' => ['contract_id', 'subject', 'body', 'context'],
+    ];
+
+    /**
      * Permission-ID => ordered list of tool definitions.
      *
      * Schema types: `string`, `int`, `bool` and `json` (a JSON string or an
@@ -346,7 +364,11 @@ final class McpToolRegistry
             [
                 'name' => 'action.draft.create',
                 'capability' => 'admin',
-                'description' => 'Legt einen Entwurf mit vorbefülltem Payload für eine Geschäftsaktion an.',
+                'description' => 'Legt einen Entwurf mit vorbefülltem Payload für eine Geschäftsaktion an. '
+                    .'quote benötigt order_id und akzeptiert subject, body, context, custom_price_cents '
+                    .'(int, 1 bis 100000000, ganze Cent) und rights_text (string|null, max 2000 Zeichen); '
+                    .'collective_invoice benötigt org_id und akzeptiert subject, body und context. '
+                    .'Unbekannte Payload-Felder werden mit 422 abgelehnt.',
                 'annotations' => self::WRITE,
                 'schema' => ['action' => 'string', 'payload' => 'json', 'summary' => 'string'],
                 'required' => ['action', 'payload'],
@@ -356,6 +378,7 @@ final class McpToolRegistry
                     // Documents the accepted actions; StoreActionDraftRequest
                     // and ActionDraftService reject anything else with 422.
                     'allowed' => ['action' => self::ACTION_TYPES],
+                    'payload_fields' => self::ACTION_DRAFT_PAYLOAD_FIELDS,
                 ],
             ],
         ],
@@ -374,11 +397,17 @@ final class McpToolRegistry
             [
                 'name' => 'action.draft.update',
                 'capability' => 'admin',
-                'description' => 'Ändert den Payload eines Aktionsentwurfs; die Ausführung bleibt eine Mensch-Aktion.',
+                'description' => 'Ändert den Payload eines Aktionsentwurfs; die Ausführung bleibt eine Mensch-Aktion. '
+                    .'Die Felder sind dieselben wie bei action.draft.create (unter anderem custom_price_cents '
+                    .'und rights_text für quote), unbekannte Felder ergeben 422.',
                 'annotations' => self::WRITE,
                 'schema' => ['id' => 'string', 'payload' => 'json', 'summary' => 'string'],
                 'required' => ['id'],
-                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [], 'body' => ['payload', 'summary']],
+                'handler' => [
+                    'verb' => 'PUT', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [],
+                    'body' => ['payload', 'summary'],
+                    'payload_fields' => self::ACTION_DRAFT_PAYLOAD_FIELDS,
+                ],
             ],
         ],
         'action.draft.preview' => [

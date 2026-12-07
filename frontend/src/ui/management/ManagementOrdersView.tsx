@@ -1,10 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import useSWR from 'swr';
 import { fetcher, apiMutate } from '../../api';
 import { useUI } from '../components/UIContext';
 import { Order, OrderItem } from '../../api';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../logic/eaPaymentBalancesApi';
+import { useActionDraftPrefill } from '../../logic/useActionDraftPrefill';
 import { formatMoney } from '../../logic/utils';
 import WysiwygEditor from '../components/WysiwygEditor';
 import ModalShell from '../components/ModalShell';
@@ -22,8 +24,48 @@ export default function ManagementOrdersView() {
     const [rightsText, setRightsText] = useState<string>('');
     const [isGenerating, setIsGenerating] = useState(false);
 
+    // `?draft=` opens this order view with the quote prefilled. A draft whose
+    // action or order does not match is reported, never executed silently.
+    const quotePrefill = useActionDraftPrefill('draft');
+    const [appliedQuoteDraftId, setAppliedQuoteDraftId] = useState('');
+    const completedQuoteDraftIdRef = useRef('');
+    const draftOrderId = typeof quotePrefill.payload.order_id === 'string'
+        ? quotePrefill.payload.order_id.trim()
+        : '';
+    const draftOrder = orders?.find(order => order.id === draftOrderId) ?? null;
+    const quotePrefillActive = quotePrefill.draft?.action === 'quote' && draftOrder !== null;
+    const quotePrefillNotice = quotePrefill.draft !== null && !quotePrefillActive
+        ? t`Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekannten Auftrag. Es wurde nichts gesendet.`
+        : '';
+    const quotePrefillMessage = quotePrefill.error?.message ?? quotePrefillNotice;
+
     if (isLoading) return <div className="p-10 flex justify-center"><span className="loading loading-spinner loading-lg"></span></div>;
     if (error) return <div className="p-10 text-error"><Trans>Fehler beim Laden der Bestellungen.</Trans></div>;
+
+    // The draft arrives after the first render. Applying it once keeps a human
+    // edit in place and prevents a closed dialog from reopening on every render.
+    if (quotePrefillActive && appliedQuoteDraftId !== quotePrefill.draft?.id) {
+        setAppliedQuoteDraftId(quotePrefill.draft?.id ?? '');
+        setQuoteOrder(draftOrder);
+        const cents = quotePrefill.payload.custom_price_cents;
+        setCustomPrice(
+            typeof cents === 'number' && Number.isSafeInteger(cents) ? formatGermanEuroInput(cents) : '',
+        );
+        const message = quotePrefill.payload.body;
+        setQuoteMessage(typeof message === 'string' ? message : '');
+        const rights = quotePrefill.payload.rights_text;
+        setRightsText(typeof rights === 'string' ? rights : '');
+    }
+
+    const closeQuoteModal = () => {
+        setQuoteOrder(null);
+        // Only a send reached from this draft may complete it. Closing without
+        // sending keeps the draft untouched and says so.
+        if (quotePrefillActive && completedQuoteDraftIdRef.current !== quotePrefill.draft?.id) {
+            showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
+        }
+        quotePrefill.clearParam();
+    };
 
     const handleStatusChange = async (id: string, newStatus: string) => {
         try {
@@ -36,15 +78,20 @@ export default function ManagementOrdersView() {
     };
 
     const handleSendQuote = async () => {
-        if (!quoteOrder || !customPrice || !quoteMessage) return;
+        const priceCents = parseGermanEuroCents(customPrice);
+        if (!quoteOrder || priceCents === null || priceCents < 1 || !quoteMessage) return;
         setIsGenerating(true);
         try {
             await apiMutate(`/api/management/orders/${quoteOrder.id}/send-quote`, 'POST', {
-                custom_price: Math.round(parseFloat(customPrice.replace(',', '.')) * 100),
+                custom_price: priceCents,
                 message: quoteMessage,
                 rights_text: rightsText || null,
             });
             showToast('success', t`Angebot per E-Mail gesendet!`);
+            if (quotePrefillActive) {
+                completedQuoteDraftIdRef.current = quotePrefill.draft?.id ?? '';
+                await quotePrefill.completeDraft();
+            }
             setQuoteOrder(null);
             mutate();
         } catch (e: unknown) {
@@ -64,6 +111,14 @@ export default function ManagementOrdersView() {
 
     return (
         <div className="p-6 md:p-10 max-w-7xl mx-auto w-full relative">
+            {quotePrefillMessage !== '' && (
+                <div role="alert" className="alert alert-error mb-6" data-testid="quote-prefill-alert">
+                    <span>{quotePrefillMessage}</span>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={quotePrefill.clearParam}>
+                        <Trans>Hinweis schließen</Trans>
+                    </button>
+                </div>
+            )}
             <h1 className="text-4xl font-bold mb-8"><Trans>Bestellungen & Anfragen</Trans></h1>
 
             <div className="overflow-x-auto bg-base-100 rounded-box border border-base-300 shadow-sm">
@@ -126,11 +181,11 @@ export default function ManagementOrdersView() {
                 // the shell's `isSubmitting` shorthand.
                 <ModalShell
                     title={<Trans>Angebot kalkulieren & senden</Trans>}
-                    onClose={() => setQuoteOrder(null)}
+                    onClose={closeQuoteModal}
                     className="z-50"
                     footer={
                         <div className="form-actions col-span-full mt-6">
-                            <button className="btn btn-ghost" onClick={() => setQuoteOrder(null)}><Trans>Abbrechen</Trans></button>
+                            <button className="btn btn-ghost" onClick={closeQuoteModal}><Trans>Abbrechen</Trans></button>
                             <button className="btn btn-primary" onClick={handleSendQuote} disabled={!customPrice || !quoteMessage || isGenerating}>
                                 {isGenerating ? <span className="loading loading-spinner"></span> : <Trans>Kalkulieren & E-Mail senden</Trans>}
                             </button>
@@ -153,17 +208,17 @@ export default function ManagementOrdersView() {
                         <div className="form-control mb-4">
                             <label className="label"><span className="label-text font-bold"><Trans>Pauschalpreis</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" value={customPrice} onChange={e => setCustomPrice(e.target.value)} className="input input-bordered join-item w-full font-mono" placeholder={t`z.B. 450.00`} autoFocus />
+                                <input type="text" inputMode="decimal" data-testid="quote-custom-price" value={customPrice} onChange={e => setCustomPrice(e.target.value)} className="input input-bordered join-item w-full font-mono" placeholder={t`z.B. 450,00`} autoFocus />
                                 <span className="btn btn-disabled join-item px-3 text-sm no-animation">€</span>
                             </div>
                         </div>
 
                         <div className="form-control mb-4">
                             <label className="label"><span className="label-text font-bold"><Trans>Nachricht an den Kunden</Trans></span></label>
-                            <textarea value={quoteMessage} onChange={e => setQuoteMessage(e.target.value)} className="textarea textarea-bordered w-full h-24"                                 placeholder={t`Hallo, hier ist mein Angebot...`}></textarea>
+                            <textarea data-testid="quote-message" value={quoteMessage} onChange={e => setQuoteMessage(e.target.value)} className="textarea textarea-bordered w-full h-24"                                 placeholder={t`Hallo, hier ist mein Angebot...`}></textarea>
                         </div>
 
-                        <div className="form-control mb-4">
+                        <div className="form-control mb-4" data-testid="quote-rights">
                             <label className="label"><span className="label-text font-bold"><Trans>Nutzungsrechte</Trans></span></label>
                             <WysiwygEditor value={rightsText} onChange={setRightsText} />
                         </div>
