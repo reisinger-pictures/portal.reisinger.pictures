@@ -205,6 +205,14 @@ export function canRevealMcpToken(token: Pick<McpToken, 'revoked_at' | 'secret_a
     return token.revoked_at === null && token.secret_available === true;
 }
 
+/**
+ * The list shows active accesses only: revocation removes the row at once,
+ * while the API keeps the revoked token auditable (`revoked_at` is set).
+ */
+export function activeMcpTokens(tokens: readonly McpToken[]): McpToken[] {
+    return tokens.filter(token => token.revoked_at === null);
+}
+
 /** Default deny: with no catalog (or an unknown permission) nothing is allowed. */
 export function filterMcpScopes(scopes: readonly string[], catalog: McpCatalog | null | undefined): string[] {
     return effectiveMcpScopes(mcpCatalogPermissionIds(catalog), scopes);
@@ -386,7 +394,7 @@ export function useMcpAccess(enabled: boolean) {
         permissionGroups: mcpCatalogGroups(catalog.data),
         catalogError: catalog.error,
         catalogLoading: catalog.isLoading,
-        tokens: tokens.data?.tokens ?? [],
+        tokens: activeMcpTokens(tokens.data?.tokens ?? []),
         tokensError: tokens.error,
         tokensLoading: tokens.isLoading,
         createToken,

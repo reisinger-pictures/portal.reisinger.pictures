@@ -47,7 +47,7 @@ Regeln und Paritätsvektoren. Die neun Portal-Issues #22–#30 verlangen zusätz
 abgeleitete Artefakte, die in `ku-online` committet, aber nie in den Handoff
 gebaut wurden. Der Eigentümer hat die Clean-Room-Grenze **für diesen einen
 Kopierschritt** aufgehoben (Entscheidung dokumentiert in
-[D-66](#d-66-data-artifacts-may-be-copied-from-the-sister-project-engine-code-and-formulas-may-not)).
+[`../../owner-decisions.md`](../owner-decisions.md)).
 
 Damit gilt ausdrücklich:
 
@@ -91,21 +91,3 @@ Damit gilt ausdrücklich:
   byte-exakte Kopien unter `artifacts/verification/requirements/` (siehe oben).
   Ein gesondertes Statusartefakt zum Paritätsstand ist nicht Teil dieses
   Handoffs; der Paritätsstand der Fixture steht in deren `oracle`-Block.
-
-## Owner Decisions
-
-### D-66: Data artifacts may be copied from the sister project; engine code and formulas may not
-
-The owner lifted the clean-room boundary for one byte-exact copy step on 2026-11-22 (`ku-online@75f230c`) for derived data and specification artifacts, pinned by SHA-256 and byte count in `MANIFEST.json` and read through one decimal-to-integer-cents boundary, while no engine code, class, method, formula, cell-reference dump, source schema or raw workbook dump may be copied. See [clean-room provenance](PROVENANCE.md); the still-missing documents and expanded vectors are requested in `ku-online#45`.
-
-### D-68: Reuse of PHP/React implementation work from the sister project is allowed
-
-`ku-online` PHP and React implementation work is the owner's own code and may be evaluated and reused; the clean-room boundary of D-66 covers the **Clean-Room-Basis and its spreadsheet/raw-dump artifacts only**, so fachliche Wirkung, values and roundings still come from `domain-rules.json` and the pinned artifacts while the portal keeps its own interfaces, integer-cent/minute model, brand scoping, tests and German UI, and parity vectors stay authoritative. See [D-66](PROVENANCE.md#d-66-data-artifacts-may-be-copied-from-the-sister-project-engine-code-and-formulas-may-not) and [clean-room provenance](PROVENANCE.md).
-
-### D-70: Parity vectors may be derived locally from the pinned rule catalogue
-
-Parity vectors may be derived **in this repository** instead of waiting for `ku-online#45`, exclusively from the pinned `domain-rules.json`, the pinned requirement documents and already pinned fixtures (never from the workbook, the Clean-Room-Basis, engine code, formulas or cell references), each naming the `EUE-*` rule and the pinned parameter value it instantiates, as data only; a derived change carries a deliberate `artifact_version` bump, updated SHA-256/byte counts and updated integrity fixtures. Issue [#23](https://github.com/reisinger-pictures/portal.reisinger.pictures/issues/23), [clean-room provenance](PROVENANCE.md).
-
-### D-88: The tax-engine note is clean-room compliant and may be used
-
-The tax engine contains only publicly accessible tax forms, so `verification/tax-engine.md` in `ku-online` may be read and used as a source for the EUE-095/EUE-103/EUE-126 formulas and cent vectors; this supersedes the stricter reading of [`PROVENANCE.md`](PROVENANCE.md) for that document only and edits no pinned artifact.

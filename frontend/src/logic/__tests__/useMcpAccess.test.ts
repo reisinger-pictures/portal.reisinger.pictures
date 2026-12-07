@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    activeMcpTokens,
     addMcpIpRange,
     effectiveMcpScopes,
     filterMcpScopes,
@@ -12,7 +13,7 @@ import {
     mcpTtlSelectForExpiry,
     normalizeMcpIpRange,
 } from '../useMcpAccess';
-import type { McpCatalog } from '../../api';
+import type { McpCatalog, McpToken } from '../../api';
 
 /** The real `GET /api/mcp/catalog` payload (McpAccessController::catalog). */
 const catalog: McpCatalog = {
@@ -163,6 +164,15 @@ describe('MCP IP allowlist input helper (issue #326)', () => {
         expect(normalizeMcpIpRange('203.0.113.0/33')).toBeNull();
         expect(normalizeMcpIpRange('2001:db8::/129')).toBeNull();
         expect(normalizeMcpIpRange('example.com')).toBeNull();
+    });
+
+    it('drops revoked tokens from the self-service list without mutating the payload', () => {
+        const active = {id: 'active', revoked_at: null} as McpToken;
+        const revoked = {id: 'revoked', revoked_at: '2026-12-07T10:00:00Z'} as McpToken;
+        const source = [active, revoked];
+
+        expect(activeMcpTokens(source)).toEqual([active]);
+        expect(source).toEqual([active, revoked]);
     });
 
     it('adds ranges immutably and reports empty, invalid and duplicate input', () => {

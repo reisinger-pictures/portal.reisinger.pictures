@@ -274,9 +274,11 @@ class GalleryGroupSubtreeTraversalTest extends TestCase
 
         $rootQueries = array_values(array_filter(
             $tree['sql'],
-            fn (string $sql): bool => str_contains($sql, '"gallery_groups"')
-                && str_contains($sql, 'is null')
-                && str_contains($sql, 'parent_id'),
+            // The soft-delete scope also runs `parent_id in (?) ... deleted_at is
+            // null`, which contains all three fragments. Match the root
+            // predicate literally so the child query is not counted.
+            fn (string $sql): bool => str_contains($sql, 'from "gallery_groups"')
+                && str_contains($sql, 'where "parent_id" is null'),
         ));
 
         $this->assertCount(1, $rootQueries, implode("\n", $tree['sql']));
