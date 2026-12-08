@@ -225,6 +225,12 @@ acht Kennzahlen und die Zahllast:
   Danach entsteht keine AfA mehr. Der Restbuchwert ist die Summe der AfA früher
   Jahre vom Anschaffungswert abgezogen, abzüglich der gekürzten Schluss-AfA.
   Gebuchte Jahre bleiben unverändert; nur ungebuchte Folgezeilen entfallen, und
+  eine Zeile mit bereits vergebener `nutzungseinlage_beleg_no` bleibt stehen,
+  weil ihre Nummer ein ausgestelltes Dokument ist (D-129/D-131) — die Rücknahme
+  stellt eine so erhaltene, gekürzte Stichtagszeile aus dem
+  Ausscheidungs-Audit byte-identisch wieder her, statt sie über `writePlan()`
+  neu zu nummerieren. Erlös und Restbuchwert entstehen am Stichtag; der
+  Monats-Guard markiert diesen Monat als dirty (D-136).
   `EaAssetCarryOver` legt für ein ausgeschiedenes Gut nichts an. Ein Restbuchwert
   von 0 ct erzeugt keinen Restbuchwertabgang (keine 9210-Buchung). Das
   GWG-Hinweiszeichen und die Anschaffungslogik bleiben unberührt.

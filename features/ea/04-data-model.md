@@ -43,7 +43,9 @@ als ausgeschieden; der Stamm bleibt Löschziel einer separaten, bestätigten
 Aktion. Die Jahreszeile des Ausscheidungsjahres ist das letzte Nutzungsjahr:
 ihre AfA ist nach der Halbjahresregel gekürzt, ihr `book_value_cents` ist der
 Restbuchwert danach. Ungebuchte Folgezeilen werden entfernt, gebuchte Zeilen
-(`ea_entry_id` oder `status = booked`) bleiben byte-identisch.
+(`ea_entry_id` oder `status = booked`) bleiben byte-identisch — ebenso eine
+offene Zeile mit bereits vergebener `nutzungseinlage_beleg_no`: ihre Nummer ist
+ein ausgestelltes Dokument (D-129/D-131) und überlebt die Ausscheidung.
 
 Die beiden automatischen Buchungen des Betriebsvermögens tragen die
 `ea_entries.external_id` `ea_disposal:<assetId>:<jahr>:proceeds` bzw.
@@ -53,6 +55,9 @@ Rücknahme setzt den Stamm zurück, soft-deleted diese beiden Zeilen über
 `SoftDeletable::deleteBy()` und schreibt den offenen Plan über
 `EaAssetCreationService::writePlan()` neu; ein erneutes Ausscheiden restituiert
 die vorhandenen Zeilen und aktualisiert ihre Beträge (gleiche `external_id`).
+Eine wegen ihres Belegs stehen gebliebene, gekürzte Stichtagszeile schreibt die
+Rücknahme aus dem `final_row_original` des letzten `disposed`-Audits
+byte-identisch zurück — ohne neue Nummer und ohne Zählerverbrauch.
 
 ### Schema-Entscheidung V062 (Journal, Belege, Monat)
 

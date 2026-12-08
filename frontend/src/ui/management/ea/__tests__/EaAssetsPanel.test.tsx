@@ -820,7 +820,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         await user.click(within(row).getByRole('button', {name: 'AfA buchen'}));
 
-        await waitFor(() => expect(screen.getByRole('status'))
+        await waitFor(() => expect(screen.getByRole('alert'))
             .toHaveTextContent('Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.'));
     });
 
@@ -1514,7 +1514,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await screen.findByTestId('ea-share-simulation-preview');
         await user.click(screen.getByTestId('ea-share-simulation-apply'));
 
-        expect(await screen.findByRole('status')).toHaveTextContent('Anschaffungsmonat (01/2026)');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Anschaffungsmonat (01/2026)');
         expect(screen.queryByTestId('ea-share-simulation-preview')).not.toBeInTheDocument();
     });
 
@@ -1639,7 +1639,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.type(input, '55');
         await user.click(screen.getByTestId('ea-share-simulation-run'));
 
-        expect(await screen.findByRole('status')).toHaveTextContent(
+        expect(await screen.findByRole('alert')).toHaveTextContent(
             'Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden.',
         );
     });
@@ -2043,7 +2043,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.click(desktopTable().getByTestId('ea-asset-dispose-undo'));
 
         await waitFor(() => expect(undoEaAssetDisposal).toHaveBeenCalledWith(1));
-        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/nach dem Jahresabschluss nicht mehr zurücknehmbar/);
+        const error = screen.getByTestId('ea-assets-error');
+        expect(error).toHaveTextContent(/nach dem Jahresabschluss nicht mehr zurücknehmbar/);
+        // Der UI-Vertrag verlangt einen Fehler, keinen Erfolgshinweis.
+        expect(error).toHaveAttribute('role', 'alert');
+        expect(error).toHaveClass('alert-error');
+        expect(screen.queryByTestId('ea-assets-message')).not.toBeInTheDocument();
         expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent(/wurde zurückgenommen/);
     });
 

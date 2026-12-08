@@ -690,7 +690,10 @@ Endpunkts. Siehe
   `month_dirtied` mit Ursache und betroffenen (Jahr, Monat)-Paaren
   ([D-136](04-data-model.md#d-136-automatisch-dirty-nach-signatur-und-berichtigung-wird-neuer-nachweis)).
   Der Schreib-Guard löst die Monate weiterhin zentral auf, lehnt aber nicht
-  mehr ab, sondern markiert nach erfolgreichem Schreibvorgang. `GET /ea/month`
+  mehr ab, sondern markiert nach erfolgreichem Schreibvorgang. Ausscheiden und
+  Rücknahme lösen den Stichtagsmonat auf (Body-`disposed_on` bzw. der vor dem
+  Request gespeicherte Stammwert); ein Replay ohne Änderung markiert nichts.
+  `GET /ea/month`
   liefert zusätzlich `report.dirty` und `signature.required`
   (`initial` ohne gespeicherte signierte Fassung, `correction` bei dirty Monat
   mit historischer Fassung). Ein veralteter Nachweis blockiert den Abschluss;

@@ -305,6 +305,48 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         $this->assertDatabaseHas('ea_asset_groups', ['name' => 'Neue Gruppe']);
     }
 
+    public function test_disposal_in_a_closed_month_marks_the_stichtag_month_dirty(): void
+    {
+        $token = $this->tokenFor();
+
+        // 100 % Betriebsanteil: das Anlegen bucht keine Entnahme.
+        $assetId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets', $this->assetPayload([
+                'purchase_date' => '2026-03-04',
+                'invoice_no' => 'LOCK-DISPOSE-1',
+                'business_share' => 100,
+            ]))
+            ->assertCreated()
+            ->json('asset.id');
+
+        $this->uploadDocument($token, 2026, 5, 'LOCK-DISPOSE-1');
+        $this->closeMonth($token, 2026, 5);
+        // Ein zweiter abgeschlossener Monat macht sichtbar, ob ein Replay mit
+        // fremdem Stichtag einen falschen Monat verunreinigt.
+        $this->uploadDocument($token, 2026, 8, 'LOCK-DISPOSE-2');
+        $this->closeMonth($token, 2026, 8);
+
+        // Erlös und Restbuchwert entstehen am Stichtag; der Monat ist
+        // abgeschlossen und muss trotzdem als Nachweis verunreinigt werden.
+        $payload = ['disposed_on' => '2026-05-15', 'disposal_proceeds_cents' => 50000];
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/'.$assetId.'/dispose', $payload)
+            ->assertCreated();
+
+        $audit = $this->assertDirtied(2026, 5);
+        $this->assertSame('ea_asset', $audit->payload['subject_type']);
+
+        // Ein Replay mit einem anderen Stichtag schreibt nichts; ohne die
+        // Stammprüfung im Guard würde der zweite Monat fälschlich dirty.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/'.$assetId.'/dispose', [
+                'disposed_on' => '2026-08-15', 'disposal_proceeds_cents' => 50000,
+            ])
+            ->assertOk();
+        $this->assertCount(0, $this->dirtiedLogs(2026, 8));
+        $this->assertCount(1, $this->dirtiedLogs(2026, 5));
+    }
+
     public function test_afa_booking_in_a_closed_december_is_allowed_and_marks_december_dirty(): void
     {
         $token = $this->tokenFor();

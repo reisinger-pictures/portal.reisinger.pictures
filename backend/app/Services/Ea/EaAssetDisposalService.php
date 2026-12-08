@@ -23,9 +23,14 @@ use InvalidArgumentException;
  * `disposal_proceeds_cents`; es gibt kein eigenes Abgangsmodell und keine
  * Migration. Bis einschließlich Ausscheidungsjahr bleibt der AfA-Plan stehen —
  * das letzte Nutzungsjahr trägt die nach der Halbjahresregel gekürzte AfA und
- * den Restbuchwert danach. Nur *ungebuchte* Folgezeilen entfallen; gebuchte
- * Jahre bleiben byte-identisch. `EaAssetCarryOver` legt für ein ausgeschiedenes
- * Gut ohnehin keine neuen Zeilen mehr an.
+ * den Restbuchwert danach. Nur *ungebuchte* Folgezeilen ohne ausgestellten
+ * Beleg der Nutzungseinlage entfallen; gebuchte Jahre und Zeilen mit einer
+ * bereits vergebenen `nutzungseinlage_beleg_no` bleiben byte-identisch, weil
+ * ihre Nummer ein Dokument ist und keinen neuen Zähler verbrauchen darf
+ * (D-129/D-131). Die Rücknahme stellt eine stehen gebliebene, gekürzte
+ * Stichtagszeile aus dem Ausscheidungs-Audit wieder her, statt sie über
+ * `writePlan()` neu zu nummerieren. `EaAssetCarryOver` legt für ein
+ * ausgeschiedenes Gut ohnehin keine neuen Zeilen mehr an.
  *
  * Buchungen entstehen ausschließlich im Betriebsvermögen: Erlös auf 9060 und
  * Restbuchwert auf 9210. Die fachliche Identität ist `ea_entries.external_id`
@@ -97,6 +102,10 @@ final class EaAssetDisposalService
 
             $finalDepreciation = 0;
             if ($finalRow instanceof EaAssetYear && ! $this->isBooked($finalRow)) {
+                // Vor dem Kürzen sichern: die Rücknahme stellt die Zeile
+                // byte-identisch wieder her, wenn sie wegen ihres bereits
+                // ausgestellten Belegs der Nutzungseinlage stehen bleiben muss.
+                $finalRowOriginal = $this->planSnapshot($finalRow);
                 $finalDepreciation = min(
                     $this->calculator->finalYearDepreciationCents((int) $finalRow->depreciation_cents, $month),
                     $opening,
@@ -104,15 +113,22 @@ final class EaAssetDisposalService
                 $residual = max(0, $opening - $finalDepreciation);
                 $this->shortenFinalYear($locked, $finalRow, $finalDepreciation, $residual);
             } else {
+                $finalRowOriginal = null;
                 $residual = $finalRow instanceof EaAssetYear
                     ? max(0, (int) $finalRow->book_value_cents)
                     : $opening;
             }
 
+            // Folgejahre entfallen nur, solange sie reine Projektion sind. Ein
+            // bereits vergebener Beleg der Nutzungseinlage ist ein ausgestelltes
+            // Dokument: Nummer und Zeitpunkt bleiben byte-identisch, die Zeile
+            // bleibt stehen (D-129/D-131).
             $removedYears = (int) $locked->years()
                 ->where('year', '>', $year)
                 ->whereNull('ea_entry_id')
                 ->where('status', '!=', 'booked')
+                ->whereNull('nutzungseinlage_beleg_no')
+                ->whereNull('nutzungseinlage_beleg_created_at')
                 ->delete();
 
             $locked->forceFill([
@@ -141,6 +157,7 @@ final class EaAssetDisposalService
                     'removed_years' => $removedYears,
                     'entry_ids' => array_map(static fn (EaEntry $entry): int => (int) $entry->getKey(), $entries),
                     'reason' => $reason !== '' ? $reason : null,
+                    'final_row_original' => $finalRowOriginal,
                 ],
             ]);
 
@@ -201,12 +218,26 @@ final class EaAssetDisposalService
 
             // Nur offene Zeilen weichen; die vorhandenen (gebuchten) Jahre
             // bleiben final. Der offene Plan wird über denselben Anlagepfad wie
-            // bei einer Korrektur neu geschrieben.
+            // bei einer Korrektur neu geschrieben. Zeilen mit einem bereits
+            // vergebenen Beleg der Nutzungseinlage bleiben stehen: ihre Nummer
+            // ist ein ausgestelltes Dokument, kein neu berechneter Planwert.
+            $original = $this->restorableFinalRow($locked);
             $deletedRows = (int) $locked->years()
                 ->where('year', '>=', $year)
                 ->whereNull('ea_entry_id')
                 ->where('status', '!=', 'booked')
+                ->whereNull('nutzungseinlage_beleg_no')
+                ->whereNull('nutzungseinlage_beleg_created_at')
                 ->delete();
+
+            // Steht die gekürzte Stichtagszeile wegen ihres Belegs noch, wird
+            // sie aus dem Ausscheidungs-Audit byte-identisch zurückgestellt —
+            // ohne neue Nummer und ohne neuen Zählerverbrauch.
+            $finalRow = $locked->years()->where('year', $year)->first();
+            if ($finalRow instanceof EaAssetYear && $original !== null) {
+                $finalRow->forceFill($original)->save();
+            }
+
             $this->creationService->writePlan(
                 $locked,
                 $this->calculator,
@@ -272,6 +303,64 @@ final class EaAssetDisposalService
     private function isBooked(EaAssetYear $year): bool
     {
         return $year->ea_entry_id !== null || $year->status === 'booked';
+    }
+
+    /**
+     * Die Planwerte einer Jahreszeile, ohne die Identität ihres Belegs der
+     * Nutzungseinlage. Die Rücknahme schreibt genau diese Felder zurück.
+     *
+     * @return array<string, int|string|null>
+     */
+    private function planSnapshot(EaAssetYear $row): array
+    {
+        return [
+            'method' => $row->method,
+            'depreciation_cents' => (int) $row->depreciation_cents,
+            'book_value_cents' => (int) $row->book_value_cents,
+            'private_use_percent' => $row->private_use_percent === null ? null : (int) $row->private_use_percent,
+            'private_use_cents' => $row->private_use_cents === null ? null : (int) $row->private_use_cents,
+            'business_use_cents' => $row->business_use_cents === null ? null : (int) $row->business_use_cents,
+            'status' => $row->status,
+            'theoretical_depreciation_cents' => $row->theoretical_depreciation_cents === null
+                ? null
+                : (int) $row->theoretical_depreciation_cents,
+            'usage_percent' => $row->usage_percent === null ? null : (int) $row->usage_percent,
+            'nutzungseinlage_beleg_cents' => $row->nutzungseinlage_beleg_cents === null
+                ? null
+                : (int) $row->nutzungseinlage_beleg_cents,
+        ];
+    }
+
+    /**
+     * Der Planstand der Stichtagszeile aus dem letzten Ausscheidungs-Audit.
+     *
+     * @return array<string, int|string|null>|null
+     */
+    private function restorableFinalRow(EaAsset $asset): ?array
+    {
+        $log = EaAuditLog::forCurrentBrand()
+            ->where('action', 'disposed')
+            ->where('subject_type', 'ea_asset')
+            ->where('subject_id', $asset->getKey())
+            ->latest('created_at')
+            ->first();
+
+        $payload = $log instanceof EaAuditLog && is_array($log->payload) ? $log->payload : [];
+        $original = $payload['final_row_original'] ?? null;
+
+        if (! is_array($original)) {
+            return null;
+        }
+
+        // Nur die Planfelder: eine manipulierte Zeile darf keine Identität,
+        // Marke oder Buchungsreferenz übernehmen.
+        $allowed = [
+            'method', 'depreciation_cents', 'book_value_cents', 'private_use_percent',
+            'private_use_cents', 'business_use_cents', 'status',
+            'theoretical_depreciation_cents', 'usage_percent', 'nutzungseinlage_beleg_cents',
+        ];
+
+        return array_intersect_key($original, array_flip($allowed));
     }
 
     private function shortenFinalYear(

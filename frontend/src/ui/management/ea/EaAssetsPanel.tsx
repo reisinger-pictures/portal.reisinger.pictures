@@ -68,6 +68,11 @@ const EXCEPTION_LABELS: Record<string, string> = {
 
 type EaAssetScope = 'business' | 'nutzungseinlage';
 
+interface AssetsMessage {
+    text: string;
+    tone: 'info' | 'error';
+}
+
 export interface EaAssetsPanelProps {
     year: number;
     /** Directory: business => Anlagenverzeichnis, nutzungseinlage => Nutzungseinlagen. */
@@ -672,7 +677,14 @@ export default function EaAssetsPanel({
     const [isSimulationBusy, setIsSimulationBusy] = useState(false);
     const [isShareApplyBusy, setIsShareApplyBusy] = useState(false);
     const [reason, setReason] = useState('');
-    const [message, setMessage] = useState<string | null>(null);
+    const [message, setMessageState] = useState<AssetsMessage | null>(null);
+    /**
+     * One message line, two tones: a completed action is information, a
+     * rejected one (409 after the year closed, server text, validation) is an
+     * error and must not look like success.
+     */
+    const setMessage = (text: string | null) => setMessageState(text === null ? null : {text, tone: 'info'});
+    const setErrorMessage = (text: string | null) => setMessageState(text === null ? null : {text, tone: 'error'});
     const [carryOverBusy, setCarryOverBusy] = useState(false);
     const [documentBusyId, setDocumentBusyId] = useState<number | null>(null);
     const [linkSelection, setLinkSelection] = useState<Record<number, string>>({});
@@ -773,7 +785,7 @@ export default function EaAssetsPanel({
             setSharePreview(null);
             // Den Grund des Servers nicht verschlucken: er benennt z. B. ein
             // gebuchtes Jahr oder einen gesperrten Entnahme-Monat konkret.
-            setMessage(error instanceof Error && error.message !== ''
+            setErrorMessage(error instanceof Error && error.message !== ''
                 ? error.message
                 : t`Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut.`);
         } finally {
@@ -821,7 +833,7 @@ export default function EaAssetsPanel({
             clearShareDrafts();
             // Der 422-Grund (z. B. gesperrter Anschaffungsmonat) ist die
             // einzige Information, die dem Nutzer sagt, was zu tun ist.
-            setMessage(error instanceof Error && error.message !== ''
+            setErrorMessage(error instanceof Error && error.message !== ''
                 ? error.message
                 : t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
         } finally {
@@ -870,7 +882,7 @@ export default function EaAssetsPanel({
             void assets.mutate();
         } catch {
             setSelectedIds([]);
-            setMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
+            setErrorMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
             void assets.mutate();
         } finally {
             setIsBatchBusy(false);
@@ -892,7 +904,7 @@ export default function EaAssetsPanel({
                     : t`AfA ${name} ${planYear} wurde gebucht (${receipt}).`);
             void assets.mutate();
         } catch {
-            setMessage(t`Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.`);
+            setErrorMessage(t`Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.`);
         } finally {
             setBusyId(null);
         }
@@ -913,7 +925,7 @@ export default function EaAssetsPanel({
     const remove = async (asset: EaAsset) => {
         const name = asset.name;
         if (hasBookedYear(asset)) {
-            setMessage(t`${name} hat gebuchte Jahre und kann nicht gelöscht werden.`);
+            setErrorMessage(t`${name} hat gebuchte Jahre und kann nicht gelöscht werden.`);
             return;
         }
         const confirmed = await confirm({
@@ -930,7 +942,7 @@ export default function EaAssetsPanel({
             setMessage(t`${name} wurde gelöscht.`);
             void assets.mutate();
         } catch {
-            setMessage(t`${name} konnte nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.`);
+            setErrorMessage(t`${name} konnte nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.`);
         } finally {
             setBusyId(null);
         }
@@ -957,7 +969,7 @@ export default function EaAssetsPanel({
         } catch (error) {
             // 409 nach Jahresabschluss: die deutsche Servermeldung erscheint als
             // Fehler — kein Erfolgs-Toast und kein stilles Weiterspeichern.
-            setMessage(error instanceof Error && error.message !== ''
+            setErrorMessage(error instanceof Error && error.message !== ''
                 ? error.message
                 : t`Die Ausscheidung konnte nicht zurückgenommen werden. Bitte erneut versuchen.`);
         } finally {
@@ -977,7 +989,7 @@ export default function EaAssetsPanel({
                 : t`Jahr ${year} ist bereits vollständig übernommen.`);
             void assets.mutate();
         } catch {
-            setMessage(t`Das Jahr ${year} konnte nicht übernommen werden. Bitte erneut versuchen.`);
+            setErrorMessage(t`Das Jahr ${year} konnte nicht übernommen werden. Bitte erneut versuchen.`);
         } finally {
             setCarryOverBusy(false);
         }
@@ -999,7 +1011,7 @@ export default function EaAssetsPanel({
             setLinkSelection((previous) => ({...previous, [asset.id]: ''}));
             void assets.mutate();
         } catch {
-            setMessage(t`Der Beleg konnte nicht verknüpft werden.`);
+            setErrorMessage(t`Der Beleg konnte nicht verknüpft werden.`);
         } finally {
             setDocumentBusyId(null);
         }
@@ -1015,7 +1027,7 @@ export default function EaAssetsPanel({
             setMessage(t`Beleg ${originalName} wurde von ${name} gelöst.`);
             void assets.mutate();
         } catch {
-            setMessage(t`Der Beleg konnte nicht gelöst werden.`);
+            setErrorMessage(t`Der Beleg konnte nicht gelöst werden.`);
         } finally {
             setDocumentBusyId(null);
         }
@@ -1023,7 +1035,7 @@ export default function EaAssetsPanel({
 
     const switchToLinear = async (asset: EaAsset) => {
         if (reason.trim().length < 5) {
-            setMessage(t`Bitte eine Begründung mit mindestens fünf Zeichen angeben.`);
+            setErrorMessage(t`Bitte eine Begründung mit mindestens fünf Zeichen angeben.`);
             return;
         }
         setBusyId(asset.id);
@@ -1036,7 +1048,7 @@ export default function EaAssetsPanel({
             setMessage(t`${name} wird ab dem gewählten Jahr linear abgeschrieben. Gebuchte Jahre bleiben unverändert.`);
             void assets.mutate();
         } catch {
-            setMessage(t`Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert.`);
+            setErrorMessage(t`Der Wechsel zur linearen AfA konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert.`);
         } finally {
             setBusyId(null);
         }
@@ -1059,7 +1071,7 @@ export default function EaAssetsPanel({
             // aktualisiert die Zeilen links und rechts.
             void assets.mutate();
         } catch (error) {
-            setMessage(error instanceof Error && error.message !== ''
+            setErrorMessage(error instanceof Error && error.message !== ''
                 ? error.message
                 : t`Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert.`);
         } finally {
@@ -1109,7 +1121,15 @@ export default function EaAssetsPanel({
                     )}
                 </p>
 
-                {message && <p className="alert alert-info mt-3" role="status">{message}</p>}
+                {message && (
+                    <p
+                        className={`mt-3 ${message.tone === 'error' ? 'alert alert-error' : 'alert alert-info'}`}
+                        role={message.tone === 'error' ? 'alert' : 'status'}
+                        data-testid={message.tone === 'error' ? 'ea-assets-error' : 'ea-assets-message'}
+                    >
+                        {message.text}
+                    </p>
+                )}
 
                 {shown.length > 0 && (
                     <div className="mt-4 flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-3"
@@ -1705,7 +1725,7 @@ export default function EaAssetsPanel({
                         istNutzungseinlage={disposeTarget.istNutzungseinlage}
                         onClose={() => setDisposeTarget(null)}
                         onDisposed={disposeCreated}
-                        onError={(message) => setMessage(message)}
+                        onError={(text) => setErrorMessage(text)}
                     />
                 )}
 

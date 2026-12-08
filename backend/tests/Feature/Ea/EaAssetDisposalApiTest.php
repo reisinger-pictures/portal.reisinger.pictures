@@ -9,7 +9,9 @@ use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
+use App\Models\EaNumberSequence;
 use App\Services\Ea\EaAssetDisposalService;
+use App\Support\BrandRegistry;
 
 /**
  * #348: Ausscheiden mit Stichtag in beiden Verzeichnissen, AfA-Halbjahresregel,
@@ -106,6 +108,57 @@ class EaAssetDisposalApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, EaEntry::forCurrentBrand()
             ->where('external_id', 'like', EaAssetDisposalService::EXTERNAL_PREFIX.$asset->id.':%')->count());
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+    }
+
+    public function test_disposal_keeps_following_years_that_carry_an_issued_nutzungseinlage_beleg(): void
+    {
+        // Nutzungseinlage: der Plan erzeugt für jede Jahreszeile einen Beleg der
+        // Nutzungseinlage. Eine ausgestellte Nummer ist ein Dokument und darf
+        // durch die Ausscheidung nicht verschwinden (D-129/D-131).
+        $asset = $this->createAsset(30);
+        $before = $asset->years()->orderBy('year')->get();
+        $this->assertGreaterThan(1, $before->count());
+        $future = $before->firstWhere('year', 2027);
+        $this->assertNotNull($future?->nutzungseinlage_beleg_no);
+
+        $response = $this->withHeaders($this->bearer($this->token))
+            ->postJson($this->url($asset), ['disposed_on' => '2026-06-15', 'disposal_proceeds_cents' => 0]);
+
+        $response->assertCreated()->assertJsonPath('removed_years', 0);
+        $this->assertSame(
+            $before->map(fn (EaAssetYear $row): string => $row->year.':'.$row->nutzungseinlage_beleg_no)->all(),
+            $asset->years()->orderBy('year')->get()
+                ->map(fn (EaAssetYear $row): string => $row->year.':'.$row->nutzungseinlage_beleg_no)->all(),
+        );
+    }
+
+    public function test_undo_restores_the_shortened_year_without_a_new_number(): void
+    {
+        $asset = $this->createAsset(30);
+        $row = $this->row($asset, 2026);
+        $originalDepreciation = (int) $row->depreciation_cents;
+        $originalBookValue = (int) $row->book_value_cents;
+        $number = $row->nutzungseinlage_beleg_no;
+        $this->assertNotNull($number);
+        $sequenceBefore = $this->sequenceValue('ne', 2026);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson($this->url($asset), ['disposed_on' => '2026-06-15', 'disposal_proceeds_cents' => 0])
+            ->assertCreated();
+
+        $shortened = $this->row($asset, 2026);
+        $this->assertSame($number, $shortened->nutzungseinlage_beleg_no);
+        $this->assertLessThan($originalDepreciation, (int) $shortened->depreciation_cents);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson($this->undoUrl($asset))
+            ->assertOk();
+
+        $restored = $this->row($asset, 2026);
+        $this->assertSame($originalDepreciation, (int) $restored->depreciation_cents);
+        $this->assertSame($originalBookValue, (int) $restored->book_value_cents);
+        $this->assertSame($number, $restored->nutzungseinlage_beleg_no);
+        $this->assertSame($sequenceBefore, $this->sequenceValue('ne', 2026));
     }
 
     public function test_zero_residual_book_value_has_no_residual_booking(): void
@@ -238,6 +291,15 @@ class EaAssetDisposalApiTest extends EaBookkeepingTestCase
     private function url(EaAsset $asset): string
     {
         return '/api/management/ea/assets/'.$asset->id.'/dispose';
+    }
+
+    private function sequenceValue(string $circle, int $year): int
+    {
+        return (int) EaNumberSequence::query()
+            ->where('brand', BrandRegistry::currentId())
+            ->where('circle', $circle)
+            ->where('year', $year)
+            ->value('current_value');
     }
 
     private function undoUrl(EaAsset $asset): string

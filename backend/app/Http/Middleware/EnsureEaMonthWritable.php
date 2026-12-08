@@ -33,7 +33,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Für Anlagegüter und Gruppen werden alle berührten Monate markiert: der
  * Anschaffungsmonat, eine vorhandene automatische Entnahme und gebuchte
  * AfA-Buchungen (Anlagegut) bzw. die Gruppen-Entnahme und die Monate der
- * Mitglieder (Gruppe).
+ * Mitglieder (Gruppe). Eine Ausscheidung (#348) markiert den Stichtagsmonat,
+ * weil dort Erlös und Restbuchwert entstehen; die Rücknahme denselben Monat.
+ * Ein Replay ohne Änderung markiert nichts.
  *
  * Bewusst ausgenommen bleiben Endpunkte ohne Monatsbezug oder mit eigenem
  * Nachweis-/Sperrpfad (siehe `EXEMPT_ROUTES`), darunter die Rechnungskorrektur,
@@ -233,6 +235,25 @@ final class EnsureEaMonthWritable
                 }
                 break;
 
+            case 'api.management.ea.assets.dispose':
+                // #348: Erlös und Restbuchwert werden am Stichtag gebucht; der
+                // Stichtag steht im Body, nicht als `year`/`month`. Ein Replay
+                // (bereits ausgeschieden) schreibt nichts und markeriert nichts.
+                $disposed = $this->findForCurrentBrand(EaAsset::class, $request->route()?->parameter('id'));
+                if ($disposed instanceof EaAsset && $disposed->disposed_on === null) {
+                    $this->addDateTarget($targets, $request->input('disposed_on'));
+                }
+                break;
+
+            case 'api.management.ea.assets.dispose.undo':
+                // Die Rücknahme entfernt die Buchungen desselben Stichtags; der
+                // Stichtag steht vor dem Request noch am Stamm.
+                $undoAsset = $this->findForCurrentBrand(EaAsset::class, $request->route()?->parameter('id'));
+                if ($undoAsset instanceof EaAsset && $undoAsset->disposed_on !== null) {
+                    $this->addDateTarget($targets, $undoAsset->disposed_on->toDateString());
+                }
+                break;
+
             case 'api.management.ea.asset-groups.store':
                 // `sync()` bucht die Gruppen-Entnahme im Anlagemonat = jetzt.
                 $this->add($targets, (int) now()->format('Y'), (int) now()->format('n'));
@@ -395,6 +416,16 @@ final class EnsureEaMonthWritable
         }
 
         return $months;
+    }
+
+    /**
+     * @param  list<array{0: int, 1: int}>  $targets
+     */
+    private function addDateTarget(array &$targets, mixed $value): void
+    {
+        if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-\d{2}/', $value, $matches) === 1) {
+            $this->add($targets, (int) $matches[1], (int) $matches[2]);
+        }
     }
 
     /**
