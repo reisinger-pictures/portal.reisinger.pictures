@@ -11446,6 +11446,10 @@ msgstr "Passwort"
 msgid "Passwort ändern"
 msgstr "Passwort ändern"
 
+#: src/ui/components/PasswordInput.tsx
+msgid "Passwort anzeigen"
+msgstr "Passwort anzeigen"
+
 #: src/ui/ResetPassword.tsx
 msgid "Passwort bestätigen"
 msgstr "Passwort bestätigen"
@@ -11465,6 +11469,10 @@ msgstr "Passwort nicht mehr bekannt?"
 #: src/ui/ResetPassword.tsx
 msgid "Passwort speichern & Anmelden"
 msgstr "Passwort speichern & Anmelden"
+
+#: src/ui/components/PasswordInput.tsx
+msgid "Passwort verbergen"
+msgstr "Passwort verbergen"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Passwort zurücksetzen"

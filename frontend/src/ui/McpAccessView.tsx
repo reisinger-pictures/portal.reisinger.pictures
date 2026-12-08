@@ -18,6 +18,7 @@ import {
 } from '../logic/useMcpAccess';
 import PageLayout from './components/PageLayout';
 import ModalShell from './components/ModalShell';
+import PasswordInput from './components/PasswordInput';
 import McpPermissionPicker from './components/McpPermissionPicker';
 import McpIpAllowlistEditor from './components/McpIpAllowlistEditor';
 import { useUI } from './components/UIContext';
@@ -330,14 +331,14 @@ export default function McpAccessView() {
                                     </p>
                                     <p className="text-sm font-bold mt-2"><Trans>URL für den MCP-Client:</Trans></p>
                                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-2">
-                                        <input
+                                        <PasswordInput
                                             data-testid="mcp-secret-url"
-                                            type="password"
                                             readOnly
                                             value={result.url}
                                             aria-label={t`URL für den MCP-Client:`}
                                             onClick={event => event.currentTarget.select()}
-                                            className="input input-bordered font-mono text-sm w-full min-w-0 flex-1"
+                                            resetKey={result.url}
+                                            className="font-mono text-sm w-full min-w-0 flex-1"
                                         />
                                         <button
                                             type="button"
@@ -487,14 +488,14 @@ export default function McpAccessView() {
                             </Trans>
                         </p>
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-2">
-                            <input
+                            <PasswordInput
                                 data-testid="mcp-revealed-url"
-                                type="password"
                                 readOnly
                                 value={reveal.response.url}
                                 aria-label={t`URL für den MCP-Client:`}
                                 onClick={event => event.currentTarget.select()}
-                                className="input input-bordered font-mono text-sm w-full min-w-0 flex-1"
+                                resetKey={reveal.response.url}
+                                className="font-mono text-sm w-full min-w-0 flex-1"
                             />
                             <button
                                 type="button"

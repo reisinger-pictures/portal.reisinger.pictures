@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
+import PasswordInput from './components/PasswordInput';
 import { useSWRConfig } from 'swr';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageLayout from './components/PageLayout';
@@ -31,6 +32,8 @@ export default function OrgInviteView() {
     const [password, setPassword] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+    // Monotonic signal: every join attempt hides the revealed password.
+    const [submitCount, setSubmitCount] = useState(0);
 
     useEffect(() => {
         if (!token) return;
@@ -79,6 +82,7 @@ export default function OrgInviteView() {
     const handleJoin = async () => {
         setError('');
         setIsSubmitting(true);
+        setSubmitCount(count => count + 1);
         try {
             await apiMutate('/api/org-invites/redeem', 'POST', {
                 token, accept_privacy: true,
@@ -152,7 +156,7 @@ export default function OrgInviteView() {
                                 </div>
                                 <div className="form-control pt-2">
                                     <label className="label"><span className="label-text font-bold"><Trans>Passwort festlegen</Trans></span></label>
-                                    <input type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} className="input input-bordered" />
+                                    <PasswordInput required minLength={8} value={password} resetKey={submitCount} onChange={e => setPassword(e.target.value)} />
                                     <span className="label-text-alt opacity-70 mt-1">{t`Mindestens 8 Zeichen`}</span>
                                 </div>
                                 <div className="form-control mt-4 mb-2">

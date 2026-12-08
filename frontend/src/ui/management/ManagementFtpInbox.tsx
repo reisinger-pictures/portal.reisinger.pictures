@@ -8,6 +8,7 @@ import {describeFtpConnection} from '../../logic/ftpConnection';
 import {useFtp, type FtpAccountStatus} from '../../logic/useFtp';
 import {useProtectedGalleries} from '../../logic/useGalleries';
 import ModalShell from '../components/ModalShell';
+import PasswordInput from '../components/PasswordInput';
 import { useGuardedClose } from '../components/ModalConfirmContext';
 import { useUI } from '../components/UIContext';
 import {FtpConnectionRows, FtpConnectionUnconfigured} from './FtpConnectionRows';
@@ -160,7 +161,7 @@ export default function ManagementFtpInbox() {
         register,
         handleSubmit,
         reset: resetChangeForm,
-        formState: {errors: changeErrors, isSubmitting: isChanging, isDirty: isChangeDirty},
+        formState: {errors: changeErrors, isSubmitting: isChanging, isDirty: isChangeDirty, submitCount},
     } = useForm<ChangePasswordFormValues>({
         resolver: zodResolver(changePasswordSchema),
         defaultValues: {current_password: ''},
@@ -616,14 +617,14 @@ export default function ManagementFtpInbox() {
                             <label className="label" htmlFor={currentPasswordInputId}>
                                 <span className="label-text font-bold"><Trans>Aktuelles Kamera-Passwort</Trans></span>
                             </label>
-                            <input
+                            <PasswordInput
                                 id={currentPasswordInputId}
-                                type="password"
                                 required
                                 autoComplete="current-password"
                                 data-testid="ftp-change-current-password"
+                                resetKey={submitCount}
                                 {...register('current_password')}
-                                className={`input input-bordered w-full ${changeErrors.current_password ? 'input-error' : ''}`}
+                                className={`w-full ${changeErrors.current_password ? 'input-error' : ''}`}
                             />
                             {changeErrors.current_password && (
                                 <p className="text-sm text-error mt-1">{changeErrors.current_password.message}</p>

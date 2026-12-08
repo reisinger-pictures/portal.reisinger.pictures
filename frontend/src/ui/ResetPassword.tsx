@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
+import PasswordInput from './components/PasswordInput';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSWRConfig } from 'swr';
 import { apiMutate } from '../api';
@@ -33,7 +34,7 @@ export default function ResetPassword() {
     const {
         register,
         handleSubmit,
-        formState: { errors, isSubmitting }
+        formState: { errors, isSubmitting, submitCount }
     } = useForm<ResetFormValues>({
         resolver: zodResolver(resetSchema)
     });
@@ -102,20 +103,20 @@ export default function ResetPassword() {
                     <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4">
                         <div className="form-control">
                             <label className="label"><span className="label-text font-bold"><Trans>Neues Passwort</Trans></span></label>
-                            <input 
-                                type="password" 
-                                {...register('password')} 
-                                className={`input input-bordered ${errors.password ? 'input-error' : ''}`}
+                            <PasswordInput
+                                resetKey={submitCount}
+                                {...register('password')}
+                                className={errors.password ? 'input-error' : ''}
                             />
                             {errors.password && <span className="text-error text-sm mt-1">{errors.password.message}</span>}
                         </div>
                         
                         <div className="form-control">
                             <label className="label"><span className="label-text font-bold"><Trans>Passwort bestätigen</Trans></span></label>
-                            <input 
-                                type="password" 
-                                {...register('passwordConfirm')} 
-                                className={`input input-bordered ${errors.passwordConfirm ? 'input-error' : ''}`}
+                            <PasswordInput
+                                resetKey={submitCount}
+                                {...register('passwordConfirm')}
+                                className={errors.passwordConfirm ? 'input-error' : ''}
                             />
                             {errors.passwordConfirm && <span className="text-error text-sm mt-1">{errors.passwordConfirm.message}</span>}
                         </div>

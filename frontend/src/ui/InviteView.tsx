@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import ErrorMessage from './components/ErrorMessage';
+import PasswordInput from './components/PasswordInput';
 import { useSWRConfig } from 'swr';
 import {useNavigate, useParams} from 'react-router-dom';
 import PageLayout from './components/PageLayout';
@@ -43,6 +44,8 @@ export default function InviteView() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+    // Monotonic signal: every submit hides the revealed gallery password.
+    const [submitCount, setSubmitCount] = useState(0);
 
     useEffect(() => {
         if (!token) return;
@@ -99,6 +102,7 @@ export default function InviteView() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+        setSubmitCount(count => count + 1);
 
         try {
             const data = await apiMutate<RedeemInviteResponse>('/api/invites/redeem', 'POST', {
@@ -258,9 +262,9 @@ export default function InviteView() {
                                 <div className="form-control pt-2">
                                     <label className="label"><span
                                         className="label-text font-bold text-warning"><Trans>Galerie-Passwort</Trans></span></label>
-                                    <input type="password" required value={password}
-                                           onChange={e => setPassword(e.target.value)}
-                                           className="input input-bordered input-warning"/>
+                                    <PasswordInput required value={password} resetKey={submitCount}
+                                                   onChange={e => setPassword(e.target.value)}
+                                                   className="input-warning"/>
                                 </div>
                             )}
 

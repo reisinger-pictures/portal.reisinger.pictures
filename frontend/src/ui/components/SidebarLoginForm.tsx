@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '../../logic/useAuth';
+import PasswordInput from './PasswordInput';
 
 const createLoginSchema = () => z.object({
     email: z.string().email(t`Ungültige E-Mail-Adresse`),
@@ -17,7 +18,7 @@ export default function SidebarLoginForm() {
     const loginSchema = createLoginSchema();
     const { login } = useAuth();
     const [authError, setAuthError] = useState('');
-    const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginFormValues>({
+    const { register, handleSubmit, formState: { errors, isSubmitting, submitCount } } = useForm<LoginFormValues>({
         resolver: zodResolver(loginSchema)
     });
 
@@ -45,7 +46,7 @@ export default function SidebarLoginForm() {
                     <label className="label py-1" htmlFor="sidebar-login-password">
                         <span className="label-text text-sm font-bold"><Trans>Passwort</Trans></span>
                     </label>
-                    <input id="sidebar-login-password" type="password" required placeholder={t`Passwort`} {...register('password')} className={`input input-bordered w-full ${errors.password ? 'input-error' : ''}`}/>
+                    <PasswordInput id="sidebar-login-password" required placeholder={t`Passwort`} resetKey={submitCount} {...register('password')} className={`w-full ${errors.password ? 'input-error' : ''}`}/>
                 </div>
                 {authError && <p className="text-sm text-error font-semibold leading-tight">{authError}</p>}
                 <button type="submit" className="btn btn-primary w-full mt-2" disabled={isSubmitting}>
