@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import useSWR from 'swr';
 import { renderWithProviders } from '../../../../test-setup';
@@ -10,6 +10,10 @@ vi.mock('swr', () => ({default: vi.fn()}));
 
 const mocks = vi.hoisted(() => ({
     upload: vi.fn(),
+    download: vi.fn(),
+    save: vi.fn(),
+    createObjectURL: vi.fn(() => 'blob:ausweis'),
+    revokeObjectURL: vi.fn(),
 }));
 
 vi.mock('../../../../api', async (importOriginal) => {
@@ -17,8 +21,11 @@ vi.mock('../../../../api', async (importOriginal) => {
     return {
         ...actual,
         uploadCustomerIdentityDocument: mocks.upload,
+        downloadCustomerIdentityDocument: mocks.download,
     };
 });
+
+vi.mock('../../../../logic/saveDownloadedFile', () => ({saveDownloadedFile: mocks.save}));
 
 const customer: Customer = {
     id: 'customer-anna',
@@ -29,7 +36,7 @@ const customer: Customer = {
     has_model_age_proof: true,
 };
 
-describe('CustomerModal identity document (#351)', () => {
+describe('CustomerModal identity document (#351/#354)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(useSWR).mockReturnValue({
@@ -38,6 +45,21 @@ describe('CustomerModal identity document (#351)', () => {
             isValidating: false,
             mutate: vi.fn(),
         } as never);
+        Object.defineProperty(URL, 'createObjectURL', {
+            value: mocks.createObjectURL, configurable: true, writable: true,
+        });
+        Object.defineProperty(URL, 'revokeObjectURL', {
+            value: mocks.revokeObjectURL, configurable: true, writable: true,
+        });
+        // Deterministic FileReader: the CSP forbids blob: images, so the
+        // preview must be a data: URL produced by readAsDataURL.
+        vi.stubGlobal('FileReader', class {
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            result = 'data:image/png;base64,cG5n';
+            error = null;
+            readAsDataURL() { this.onload?.(); }
+        });
     });
 
     it('offers the upload only for an existing customer record', () => {
@@ -70,7 +92,7 @@ describe('CustomerModal identity document (#351)', () => {
             />,
         );
 
-        const file = new File(['%PDF-1.4'], 'ausweis.pdf', {type: 'application/pdf'});
+        const file = new File(['png'], 'ausweis.png', {type: 'image/png'});
         await user.upload(screen.getByLabelText('Ausweis hochladen'), file);
 
         await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith('customer-anna', file));
@@ -93,5 +115,143 @@ describe('CustomerModal identity document (#351)', () => {
 
         expect(await screen.findByText('Das Dokument konnte nicht gespeichert werden.')).toBeInTheDocument();
         expect(screen.getByText('Kein Ausweisdokument hinterlegt')).toBeInTheDocument();
+    });
+
+    it('shows a local data-URL preview as soon as a file is selected', async () => {
+        const user = userEvent.setup();
+        mocks.upload.mockResolvedValue({...customer, has_identity_document: true});
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={customer} />,
+        );
+
+        await user.upload(
+            screen.getByLabelText('Ausweis hochladen'),
+            new File(['png'], 'ausweis.png', {type: 'image/png'}),
+        );
+
+        const preview = await screen.findByTestId('customer-identity-preview');
+        expect(
+            screen.getByTestId('customer-identity-preview-image').getAttribute('src'),
+        ).toMatch(/^data:image\/png;/);
+        expect(preview).toHaveTextContent('ausweis.png');
+        expect(mocks.upload).toHaveBeenCalledWith('customer-anna', expect.any(File));
+        expect(mocks.createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it('keeps the newest preview when two selections finish out of order (#354)', async () => {
+        const user = userEvent.setup();
+        mocks.upload.mockResolvedValue({...customer, has_identity_document: true});
+
+        // Both selections stay pending until the test completes their readers;
+        // the newest one is resolved first to reproduce the stale-completion race.
+        const readers: Array<{filename: string; finish: () => void}> = [];
+        vi.stubGlobal('FileReader', class {
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            result = '';
+            error = null;
+            filename = '';
+            readAsDataURL(blob: Blob) {
+                this.filename = blob instanceof File ? blob.name : '';
+                readers.push({
+                    filename: this.filename,
+                    finish: () => {
+                        this.result = this.filename === 'neuest.png'
+                            ? 'data:image/png;base64,bmV1ZXN0'
+                            : 'data:image/png;base64,YWVsdGVy';
+                        this.onload?.();
+                    },
+                });
+            }
+        });
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={customer} />,
+        );
+
+        const input = screen.getByLabelText('Ausweis hochladen');
+        await user.upload(input, new File(['old'], 'aelter.png', {type: 'image/png'}));
+        await user.upload(input, new File(['new'], 'neuest.png', {type: 'image/png'}));
+
+        expect(readers.map(reader => reader.filename)).toEqual(['aelter.png', 'neuest.png']);
+        expect(mocks.upload).not.toHaveBeenCalled();
+
+        const older = readers.find(reader => reader.filename === 'aelter.png');
+        const newest = readers.find(reader => reader.filename === 'neuest.png');
+        if (!older || !newest) throw new Error('Zwei ausstehende FileReader erwartet');
+
+        await act(async () => { newest.finish(); });
+        expect(screen.getByTestId('customer-identity-preview')).toHaveTextContent('neuest.png');
+        expect(screen.getByTestId('customer-identity-preview-image')).toHaveAttribute(
+            'src', 'data:image/png;base64,bmV1ZXN0',
+        );
+        expect(mocks.upload).toHaveBeenCalledTimes(1);
+        expect(mocks.upload).toHaveBeenCalledWith('customer-anna', expect.objectContaining({name: 'neuest.png'}));
+
+        await act(async () => { older.finish(); });
+        expect(screen.getByTestId('customer-identity-preview')).toHaveTextContent('neuest.png');
+        expect(screen.getByTestId('customer-identity-preview-image')).toHaveAttribute(
+            'src', 'data:image/png;base64,bmV1ZXN0',
+        );
+        expect(mocks.upload).toHaveBeenCalledTimes(1);
+    });
+
+    it('previews a stored document through the authenticated delivery endpoint', async () => {
+        const user = userEvent.setup();
+        const stored = {...customer, has_identity_document: true};
+        mocks.download.mockResolvedValue({
+            blob: new Blob(['png'], {type: 'image/png'}),
+            filename: 'ausweis.png',
+        });
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={stored} />,
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Ausweis ansehen'}));
+
+        expect(await screen.findByTestId('customer-identity-preview-image')).toHaveAttribute(
+            'src', 'data:image/png;base64,cG5n',
+        );
+        expect(mocks.download).toHaveBeenCalledWith('customer-anna', false);
+    });
+
+    it('frames a stored PDF with a blob URL and revokes it when the preview closes', async () => {
+        const user = userEvent.setup();
+        const stored = {...customer, has_identity_document: true};
+        mocks.download.mockResolvedValue({
+            blob: new Blob(['%PDF-1.4'], {type: 'application/pdf'}),
+            filename: 'ausweis.pdf',
+        });
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={stored} />,
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Ausweis ansehen'}));
+        expect(await screen.findByTestId('customer-identity-preview-frame')).toHaveAttribute(
+            'src', 'blob:ausweis',
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Vorschau schließen'}));
+        expect(screen.queryByTestId('customer-identity-preview')).not.toBeInTheDocument();
+        expect(mocks.revokeObjectURL).toHaveBeenCalledWith('blob:ausweis');
+    });
+
+    it('downloads a stored document with the attachment flag', async () => {
+        const user = userEvent.setup();
+        const stored = {...customer, has_identity_document: true};
+        const blob = new Blob(['png'], {type: 'image/png'});
+        mocks.download.mockResolvedValue({blob, filename: 'ausweis.png'});
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={vi.fn()} editingCustomer={stored} />,
+        );
+
+        await user.click(screen.getByTestId('customer-identity-download'));
+
+        await waitFor(() => expect(mocks.download).toHaveBeenCalledWith('customer-anna', true));
+        expect(mocks.save).toHaveBeenCalledWith(blob, 'ausweis.png', 'ausweis.bin');
     });
 });

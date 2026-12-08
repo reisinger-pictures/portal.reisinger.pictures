@@ -418,6 +418,22 @@ export async function uploadCustomerIdentityDocument(id: string, file: File): Pr
     return data.customer;
 }
 
+/**
+ * Stream an already stored identity document for inline preview or attachment
+ * download (#354). The `Accept` header is required: the endpoint answers with
+ * the stored image/PDF type, so the PDF-only binary default must not apply.
+ */
+export async function downloadCustomerIdentityDocument(
+    id: string,
+    download = false,
+): Promise<DownloadedFile> {
+    const query = download ? '?download=1' : '';
+    return apiDownload(
+        `/api/management/customers/${encodeURIComponent(id)}/identity-document${query}`,
+        { accept: 'image/*,application/pdf' },
+    );
+}
+
 export interface Product { id: string; type: 'item' | 'discount_fixed' | 'discount_percent'; name: string; description?: string | null; price: number; }
 export interface Gallery {
     id: string;

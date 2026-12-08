@@ -112,6 +112,7 @@ export default function ManagementCustomersView() {
                 </div>
             </div>
             <CustomerModal
+                key={editingCustomer?.id ?? 'new'}
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
                 editingCustomer={editingCustomer}

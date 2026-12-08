@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import {
@@ -8,6 +8,11 @@ import {
     uploadIdentityDocument,
     type VerifiedIdentityDocument,
 } from '../logic/contractIdentityUpload';
+import {
+    buildIdentityDocumentPreview,
+    revokePdfPreviewUrl,
+    type IdentityDocumentPreview,
+} from '../logic/identityDocumentPreview';
 
 interface ContractIdentityUploadProps {
     personalToken: string;
@@ -24,6 +29,31 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [verified, setVerified] = useState<VerifiedIdentityDocument | null>(null);
+    const [preview, setPreview] = useState<IdentityDocumentPreview | null>(null);
+    const selectionRef = useRef(0);
+
+    // The sign view can unmount while a PDF frame is still open; the cleanup
+    // also runs when a newer selection replaces the preview.
+    useEffect(() => () => revokePdfPreviewUrl(preview?.objectUrl ?? null), [preview?.objectUrl]);
+
+    const handleFileChange = async (file: File | null) => {
+        const selection = ++selectionRef.current;
+        setFile(file);
+        setVerified(null);
+        onVerified(null);
+        setError('');
+        setPreview(null);
+        if (file === null) return;
+
+        const next = await buildIdentityDocumentPreview({
+            blob: file,
+            filename: file.name,
+            source: 'local',
+            mime: file.type,
+        });
+        // A newer selection wins; never let an older FileReader result replace it.
+        if (selection === selectionRef.current) setPreview(next);
+    };
 
     const handleUpload = async () => {
         if (file === null || busy) return;
@@ -31,6 +61,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
         if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
             setVerified(null);
             onVerified(null);
+            setPreview(null);
             setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein.`);
             return;
         }
@@ -44,6 +75,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
         } catch (err: unknown) {
             setVerified(null);
             onVerified(null);
+            setPreview(null);
             const fallback = err instanceof Error ? err.message : t`Das Ausweisdokument konnte nicht geprüft werden.`;
             setError(identityRejectionMessage(identityRejectionReason(err), fallback));
         } finally {
@@ -72,10 +104,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                         accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
                         className="peer sr-only"
                         onChange={event => {
-                            setFile(event.target.files?.[0] ?? null);
-                            setVerified(null);
-                            onVerified(null);
-                            setError('');
+                            void handleFileChange(event.target.files?.[0] ?? null);
                         }}
                     />
                     <label
@@ -87,6 +116,27 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                     <span className="text-sm opacity-70 mt-1" aria-live="polite">
                         {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
                     </span>
+                    {preview && (
+                        <div className="mt-3" data-testid="contract-identity-preview">
+                            {preview.kind === 'image' ? (
+                                <img
+                                    src={preview.src}
+                                    alt={t`Vorschau des Ausweisdokuments`}
+                                    className="max-h-64 w-full rounded-box border border-base-300 object-contain"
+                                    data-testid="contract-identity-preview-image"
+                                    onError={() => setPreview(null)}
+                                />
+                            ) : (
+                                <iframe
+                                    src={preview.src}
+                                    title={t`Vorschau des Ausweisdokuments`}
+                                    className="h-64 w-full rounded-box border border-base-300"
+                                    data-testid="contract-identity-preview-frame"
+                                />
+                            )}
+                            <p className="text-sm opacity-70 mt-1">{preview.filename}</p>
+                        </div>
+                    )}
                 </div>
 
                 {error && (

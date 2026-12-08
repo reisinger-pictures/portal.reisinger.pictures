@@ -1,13 +1,20 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Customer, uploadCustomerIdentityDocument } from '../../../api';
+import { Customer, downloadCustomerIdentityDocument, uploadCustomerIdentityDocument } from '../../../api';
 import AutocompleteInput from '../../components/AutocompleteInput';
 import ModalDialogShell from '../../components/ModalDialogShell';
 import { LocationResult } from '../../../logic/useLocations';
+import {
+    buildIdentityDocumentPreview,
+    identityDocumentFilename,
+    revokePdfPreviewUrl,
+    type IdentityDocumentPreview,
+} from '../../../logic/identityDocumentPreview';
+import { saveDownloadedFile } from '../../../logic/saveDownloadedFile';
 import { formatGermanDate, isValidIsoDate, parseGermanDate } from './germanDateInput';
 
 const createCustomerSchema = () => z.object({
@@ -92,7 +99,26 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const [uploadedIdentityDocument, setUploadedIdentityDocument] = useState(false);
     const [identityUploading, setIdentityUploading] = useState(false);
     const [identityError, setIdentityError] = useState<string | null>(null);
+    const [preview, setPreview] = useState<IdentityDocumentPreview | null>(null);
+    const [previewBusy, setPreviewBusy] = useState(false);
+    const [previewError, setPreviewError] = useState<string | null>(null);
     const hasIdentityDocument = uploadedIdentityDocument || customer?.has_identity_document === true;
+
+    // Reading a preview is async, so a later selection can be made while an
+    // earlier one is still pending. A generation counter invalidates those
+    // stale completions: only the newest selection may show a preview or start
+    // an upload (#354).
+    const identitySelectionRef = useRef(0);
+
+    const clearPreview = () => {
+        setPreview(null);
+        setPreviewError(null);
+    };
+
+    // The effect owns the PDF object URL's lifetime: its cleanup runs when the
+    // preview is replaced, closed or the dialog unmounts. Images use `data:`
+    // URLs and have nothing to revoke.
+    useEffect(() => () => revokePdfPreviewUrl(preview?.objectUrl ?? null), [preview?.objectUrl]);
 
     const birthdateValue = useWatch({ control, name: 'birthdate' }) ?? '';
     const watchZip = useWatch({ control, name: 'zip' });
@@ -114,11 +140,66 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
         }
     };
 
+    const handleIdentityFile = async (file: File) => {
+        const selection = ++identitySelectionRef.current;
+        clearPreview();
+        const localPreview = await buildIdentityDocumentPreview({
+            blob: file,
+            filename: file.name,
+            source: 'local',
+            mime: file.type,
+        });
+        if (selection !== identitySelectionRef.current) {
+            // A newer selection superseded this one. Its PDF object URL never
+            // reached the state effect, so release it here instead; images use
+            // data URLs and have nothing to revoke.
+            revokePdfPreviewUrl(localPreview?.objectUrl ?? null);
+            return;
+        }
+        setPreview(localPreview);
+        await handleIdentityUpload(file);
+    };
+
+    const openStoredPreview = async () => {
+        if (!customer) return;
+        setPreviewBusy(true);
+        setPreviewError(null);
+        try {
+            const downloaded = await downloadCustomerIdentityDocument(customer.id, false);
+            const next = await buildIdentityDocumentPreview({
+                blob: downloaded.blob,
+                filename: downloaded.filename ?? '',
+                source: 'stored',
+            });
+            if (next === null) throw new Error(t`Die Vorschau konnte nicht angezeigt werden.`);
+            setPreview(next);
+        } catch (error: unknown) {
+            setPreviewError(error instanceof Error ? error.message : t`Die Vorschau konnte nicht geladen werden.`);
+        } finally {
+            setPreviewBusy(false);
+        }
+    };
+
+    const downloadStored = async () => {
+        if (!customer) return;
+        setPreviewBusy(true);
+        setPreviewError(null);
+        try {
+            const downloaded = await downloadCustomerIdentityDocument(customer.id, true);
+            saveDownloadedFile(downloaded.blob, downloaded.filename, identityDocumentFilename(''));
+        } catch (error: unknown) {
+            setPreviewError(error instanceof Error ? error.message : t`Das Ausweisdokument konnte nicht heruntergeladen werden.`);
+        } finally {
+            setPreviewBusy(false);
+        }
+    };
+
     // A closing dialog forgets the local upload override, so the next customer
     // always starts from its own persisted presence flag (#351).
     const handleClose = () => {
         setUploadedIdentityDocument(false);
         setIdentityError(null);
+        clearPreview();
         onClose();
     };
 
@@ -270,11 +351,51 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                         onChange={(e) => {
                                             const file = e.target.files?.[0];
                                             e.target.value = '';
-                                            if (file) void handleIdentityUpload(file);
+                                            if (file) void handleIdentityFile(file);
                                         }}
                                     />
                                 </label>
                             </div>
+                            {hasIdentityDocument && (
+                                <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="customer-identity-actions">
+                                    <button type="button" className="btn btn-sm btn-outline" disabled={previewBusy} onClick={() => void openStoredPreview()}>
+                                        <Trans>Ausweis ansehen</Trans>
+                                    </button>
+                                    <button type="button" className="btn btn-sm btn-outline" data-testid="customer-identity-download" disabled={previewBusy} onClick={() => void downloadStored()}>
+                                        <Trans>Herunterladen</Trans>
+                                    </button>
+                                </div>
+                            )}
+                            {preview && (
+                                <div className="mt-3 rounded-box border border-base-300 p-3" data-testid="customer-identity-preview">
+                                    {preview.kind === 'image' ? (
+                                        <img
+                                            src={preview.src}
+                                            alt={t`Vorschau des Ausweisdokuments`}
+                                            className="max-h-80 w-full object-contain"
+                                            data-testid="customer-identity-preview-image"
+                                            onError={() => {
+                                                clearPreview();
+                                                setPreviewError(t`Die Vorschau konnte nicht angezeigt werden.`);
+                                            }}
+                                        />
+                                    ) : (
+                                        <iframe
+                                            src={preview.src}
+                                            title={t`Vorschau des Ausweisdokuments`}
+                                            className="h-80 w-full"
+                                            data-testid="customer-identity-preview-frame"
+                                        />
+                                    )}
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <span className="text-xs opacity-60">{preview.filename}</span>
+                                        <button type="button" className="btn btn-ghost btn-xs" onClick={clearPreview}>
+                                            <Trans>Vorschau schließen</Trans>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                            {previewError && <p className="text-error text-xs mt-2" role="alert">{previewError}</p>}
                             {identityError && <p className="text-error text-xs mt-2">{identityError}</p>}
                         </div>
                     )}

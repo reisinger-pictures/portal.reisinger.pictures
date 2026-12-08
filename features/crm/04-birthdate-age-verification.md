@@ -48,6 +48,25 @@ Erweiterung um:
 - Mindestalter 10 Jahre (Plausibilitätsprüfung)
 - `POST /api/management/customers/{id}/identity-document` (Multipart, max. 10 MiB, `jpg|jpeg|png|webp|pdf`) speichert das Dokument verschlüsselt über `ModelFileStore::storeUpload()` und ersetzt eine vorhandene Datei erst nach erfolgreichem Commit; die Route ist marken-isoliert und in `ProtectApiMutations` als Multipart-Pfad registriert (#351).
 
+## Ausweis-Vorschau und -Download (#354)
+
+* **Route:** `GET /api/management/customers/{id}/identity-document` im bestehenden `super_admin`-Block (neben dem Upload), optional `?download=1`. Es gibt **keinen** öffentlichen Endpunkt und keine neue Tenant-Exposition.
+* **Autorisierung und Marken-Isolation:** `auth:api` + `super_admin`; der Customer wird mit `BrandRegistry::currentOrDefault()->value` und `whereKey($id)` gesucht. Fehlt der Kunde, das Dokument oder die Datei auf der privaten Disk: 404 als JSON mit festem deutschem Text. Ein Dokument einer anderen Marke ist damit nicht erreichbar.
+* **Auslieferung:** `ModelFileStore::streamDecrypted()` schreibt chunkweise in die Response; die Datei wird nie vollständig in den Speicher geladen. `Content-Type` aus der gespeicherten Endung (`image/jpeg|image/png|image/webp|application/pdf`, unbekannte Endung `application/octet-stream`), `Content-Disposition: inline` bzw. `attachment; filename="ausweis.<ext>"` mit festem, sicherem Dateinamen, `Cache-Control: private, no-store` und `X-Content-Type-Options: nosniff`. Ein Lesefehler während des Streams wird generisch geloggt, nie als Pfad in die Antwort geschrieben.
+* **Kein Pfad in JSON:** `CustomerResource` liefert weiterhin nur `has_identity_document` / `has_model_age_proof`; auch die Download-Antwort enthält keinen `storage_path`, weder in Headern noch im Body.
+* **CSP-Grenze:** `img-src 'self' data: https:` enthält **kein** `blob:`. Bild-Vorschauen sind daher `data:`-URLs (`FileReader` für lokale Dateien, Blob→Data-URL für ausgelieferte Dokumente); PDF-Vorschauen laufen über `<iframe src=blob:…>` (`frame-src` erlaubt `blob:`), Downloads über `blob:`-Anker. Objekt-URLs werden beim Ersetzen, Schließen und Unmount widerrufen. Es gibt keinen `<img src=blob:…>`-Pfad.
+* **Frontend:** `downloadCustomerIdentityDocument(id, download)` nutzt `apiDownload` mit `Accept: image/*,application/pdf` und liefert Blob + serverseitigen Dateinamen. Der Admin-Dialog zeigt nach dem Upload und bei `has_identity_document` „Ausweis ansehen" und „Herunterladen"; der öffentliche Sign-Flow zeigt nur die lokale Vorschau der ausgewählten Datei. Die OCR-Heuristik des Sign-Flows und die Ausweis-Seite im Vertrags-PDF (#355) bleiben unverändert.
+
+#### Verifikationsmatrix #354
+
+| Verhalten | Testnachweis |
+|---|---|
+| Authentifizierung, Marken-Isolation, fehlendes Dokument | `CustomerIdentityDocumentTest::test_delivery_requires_authentication`, `::test_delivery_of_a_foreign_brand_document_is_not_found`, `::test_customer_without_a_document_has_nothing_to_deliver` |
+| Inline-Bytes, MIME und sichere Header | `CustomerIdentityDocumentTest::test_super_admin_receives_a_stored_image_inline_with_safe_headers`, `::test_download_flag_returns_an_attachment` |
+| Kein Pfad in der Antwort | `CustomerIdentityDocumentTest::test_delivery_never_leaks_the_storage_path` |
+| Data-URL/PDF-Klassifikation und sicherer Dateiname | `identityDocumentPreview.test.ts` |
+| Admin-Vorschau/Download und lokale Vorschau im Sign-Flow | `CustomerModalIdentityDocument.test.tsx`, `ContractIdentityUpload.preview.test.tsx`, `contracts-identity-document.spec.ts` |
+
 ## Frontend
 
 ### CustomerModal

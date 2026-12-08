@@ -102,6 +102,87 @@ final class CustomerIdentityDocumentTest extends TestCase
         $this->assertTrue(Storage::disk(BoundFileEncryption::DISK)->exists($second));
     }
 
+    public function test_delivery_requires_authentication(): void
+    {
+        $customer = Customer::factory()->create(['brand' => Brand::B2B]);
+
+        $this->getJson('/api/management/customers/'.$customer->getKey().'/identity-document')
+            ->assertUnauthorized();
+    }
+
+    public function test_super_admin_receives_a_stored_image_inline_with_safe_headers(): void
+    {
+        $customer = Customer::factory()->create(['brand' => Brand::B2B]);
+        $this->upload($customer, $this->png())->assertOk();
+        $expected = app(ModelFileStore::class)->getDecrypted($customer->fresh()->identity_document_path);
+
+        $response = $this->delivery($customer);
+
+        $response->assertOk();
+        $this->assertSame($expected, $response->streamedContent());
+        $this->assertSame('image/png', $response->headers->get('Content-Type'));
+        $this->assertStringStartsWith('inline', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('ausweis.png', (string) $response->headers->get('Content-Disposition'));
+        // Symfony normalises the directive order when the header is read back.
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('private', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+    }
+
+    public function test_download_flag_returns_an_attachment(): void
+    {
+        $customer = Customer::factory()->create(['brand' => Brand::B2B]);
+        $this->upload($customer, $this->png())->assertOk();
+
+        $response = $this->delivery($customer, '?download=1');
+
+        $response->assertOk();
+        $this->assertStringStartsWith('attachment', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('ausweis.png', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_delivery_of_a_foreign_brand_document_is_not_found(): void
+    {
+        $customer = Customer::factory()->create(['brand' => null]);
+        $stored = app(ModelFileStore::class)->storeUpload(
+            'customer-identity/'.$customer->getKey(),
+            $this->png(),
+        );
+        $customer->forceFill(['identity_document_path' => $stored['path']])->save();
+
+        $this->delivery($customer)->assertNotFound();
+    }
+
+    public function test_customer_without_a_document_has_nothing_to_deliver(): void
+    {
+        $customer = Customer::factory()->create(['brand' => Brand::B2B]);
+
+        $this->delivery($customer)->assertNotFound();
+    }
+
+    public function test_delivery_never_leaks_the_storage_path(): void
+    {
+        $customer = Customer::factory()->create(['brand' => Brand::B2B]);
+        $this->upload($customer, $this->png())->assertOk();
+        $path = (string) $customer->fresh()->identity_document_path;
+
+        $response = $this->delivery($customer, '?download=1');
+
+        $response->assertOk();
+        $this->assertStringNotContainsString($path, (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringNotContainsString($path, $response->streamedContent());
+        $this->assertStringNotContainsString('storage/', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    private function delivery(Customer $customer, string $query = '')
+    {
+        return $this->withHeaders([
+            'Authorization' => 'Bearer '.AuthTokenFactory::forUser($this->superAdmin),
+            'Accept' => 'image/*,application/pdf',
+        ])->get('/api/management/customers/'.$customer->getKey().'/identity-document'.$query);
+    }
+
     private function upload(Customer $customer, UploadedFile $file)
     {
         return $this->withHeaders([

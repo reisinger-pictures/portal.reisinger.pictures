@@ -12,6 +12,7 @@ use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -104,6 +105,54 @@ class CustomerController extends Controller
         return response()->json([
             'success' => true,
             'customer' => new CustomerResource($customer->fresh()),
+        ]);
+    }
+
+    /**
+     * Authenticated, brand-isolated delivery of the encrypted identity
+     * document (#354). The JSON contract stays presence-only: this endpoint
+     * streams bytes and never echoes the storage path.
+     */
+    public function downloadIdentityDocument(Request $request, $id, ModelFileStore $fileStore)
+    {
+        $customer = Customer::query()
+            ->where('brand', BrandRegistry::currentOrDefault()->value)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        $path = $customer->identity_document_path;
+        if (! is_string($path) || $path === '' || ! $fileStore->exists($path)) {
+            abort(response()->json(['error' => 'Kein Ausweisdokument hinterlegt.'], 404));
+        }
+
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($extension) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'pdf' => 'application/pdf',
+            default => 'application/octet-stream',
+        };
+        $safeExtension = in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true)
+            ? ($extension === 'jpeg' ? 'jpg' : $extension)
+            : 'bin';
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response()->stream(function () use ($path, $fileStore): void {
+            try {
+                $fileStore->streamDecrypted($path, static function (string $chunk): void {
+                    echo $chunk;
+                });
+            } catch (\Throwable) {
+                // Headers are already on the wire; never expose an internal
+                // path through an exception body or a half-written stream.
+                Log::warning('customer.identity_document.stream_failed');
+            }
+        }, 200, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => $disposition.'; filename="ausweis.'.$safeExtension.'"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

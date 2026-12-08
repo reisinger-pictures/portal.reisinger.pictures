@@ -1893,6 +1893,10 @@ msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie üb
 msgid "Ausweis"
 msgstr "Ausweis"
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Ausweis ansehen"
+msgstr "Ausweis ansehen"
+
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
 msgid "Ausweis für ungültig erklären"
 msgstr "Ausweis für ungültig erklären"
@@ -3846,6 +3850,10 @@ msgstr "Das Ausweisdokument konnte nicht für ungültig erklärt werden."
 msgid "Das Ausweisdokument konnte nicht geprüft werden."
 msgstr "Das Ausweisdokument konnte nicht geprüft werden."
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Das Ausweisdokument konnte nicht heruntergeladen werden."
+msgstr "Das Ausweisdokument konnte nicht heruntergeladen werden."
+
 #: src/logic/contractIdentityUpload.ts
 msgid "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
 msgstr "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
@@ -5253,9 +5261,17 @@ msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen si
 #~ msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
 #~ msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Die Vorschau konnte nicht angezeigt werden."
+msgstr "Die Vorschau konnte nicht angezeigt werden."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut."
 msgstr "Die Vorschau konnte nicht berechnet werden. Bitte prüfen Sie die Anteile und versuchen Sie es erneut."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Die Vorschau konnte nicht geladen werden."
+msgstr "Die Vorschau konnte nicht geladen werden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
@@ -7966,6 +7982,10 @@ msgstr "Hauptverzeichnis (Ohne Ordner)"
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "Herkunft A/AV/WEB/FR"
 msgstr "Herkunft A/AV/WEB/FR"
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Herunterladen"
+msgstr "Herunterladen"
 
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Hier findest du alle deine lizenzierten Bilder und die dazugehörigen Rechnungen."
@@ -14362,6 +14382,11 @@ msgstr "Vorschau der Angaben"
 msgid "Vorschau der Anteilsänderung — noch nicht gespeichert"
 msgstr "Vorschau der Anteilsänderung — noch nicht gespeichert"
 
+#: src/ui/ContractIdentityUpload.tsx
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Vorschau des Ausweisdokuments"
+msgstr "Vorschau des Ausweisdokuments"
+
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 msgid "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
 msgstr "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
@@ -14369,6 +14394,10 @@ msgstr "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Vorschau konnte nicht geladen werden."
 #~ msgstr "Vorschau konnte nicht geladen werden."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Vorschau schließen"
+msgstr "Vorschau schließen"
 
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Vorschau von {subject}"
