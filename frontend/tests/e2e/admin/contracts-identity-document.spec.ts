@@ -111,6 +111,12 @@ test.describe('Customer identity document preview', () => {
             });
         });
 
+        // A real 1x1 PNG: the admin preview renders the bytes as a data URL,
+        // so a text placeholder would hit the image's onError and clear it.
+        const png = Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            'base64',
+        );
         const delivery = /\/api\/management\/customers\/[^/]+\/identity-document(?:\?|$)/;
         await page.route(delivery, async route => {
             const isDownload = new URL(route.request().url()).searchParams.get('download') === '1';
@@ -122,7 +128,7 @@ test.describe('Customer identity document preview', () => {
                     'cache-control': 'private, no-store',
                     'x-content-type-options': 'nosniff',
                 },
-                body: isDownload ? Buffer.from('%PDF-1.4 stubbed') : Buffer.from('stubbed-png-bytes'),
+                body: isDownload ? Buffer.from('%PDF-1.4 stubbed') : png,
             });
         });
 
