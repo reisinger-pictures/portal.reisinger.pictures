@@ -11,6 +11,8 @@ describe('CustomerModal', () => {
 
         expect(screen.getByRole('textbox', {name: 'Name / Ansprechpartner'})).toBeRequired();
         expect(screen.getByRole('textbox', {name: 'Firma'})).toBeInTheDocument();
-        expect(screen.getByLabelText('Geburtsdatum')).toHaveAttribute('type', 'date');
+        // German text field (`TT.MM.JJJJ`) as the only visible date format; the
+        // ISO value stays internal to form state and the API.
+        expect(screen.getByLabelText('Geburtsdatum')).toHaveAttribute('type', 'text');
     });
 });
