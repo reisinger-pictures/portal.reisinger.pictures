@@ -240,6 +240,32 @@ final class EaReceiptOcrServiceTest extends TestCase
         self::assertSame('Gesamt 38,85 €', $inspection['text']);
     }
 
+    public function test_a_form_feed_only_layout_falls_back_to_raster_and_tesseract(): void
+    {
+        $seen = [];
+        $service = new EaReceiptOcrService(
+            static function (string $bytes) use (&$seen): string {
+                $seen['runner'] = $bytes;
+
+                return 'Max Mustermann 01.01.1990';
+            },
+            static function (string $bytes) use (&$seen): array {
+                $seen['rasteriser'] = $bytes;
+
+                return ['png' => "\x89PNG page 1", 'failure' => null];
+            },
+            // Image-only PDF: pdftotext -layout emits a bare form feed.
+            static fn (string $bytes): ?string => "\f",
+        );
+
+        $inspection = $service->inspectPdf('%PDF-1.7 image-only');
+
+        self::assertSame('%PDF-1.7 image-only', $seen['rasteriser']);
+        self::assertSame("\x89PNG page 1", $seen['runner']);
+        self::assertSame('Max Mustermann 01.01.1990', $inspection['text']);
+        self::assertNull($inspection['failure']);
+    }
+
     public function test_pdf_ocr_reports_a_missing_raster_tool(): void
     {
         $service = new EaReceiptOcrService(

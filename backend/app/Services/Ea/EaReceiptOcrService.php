@@ -113,8 +113,15 @@ final class EaReceiptOcrService
             ? ($this->textExtractor)($bytes)
             : $this->extractLayoutText($bytes);
 
-        if ($layoutText !== null && trim($layoutText) !== '') {
-            return ['text' => trim($layoutText), 'failure' => null];
+        // A text layer that only contains whitespace — notably a bare form
+        // feed (`\f`) from an image-only PDF — is no text. Default `trim()`
+        // does not strip `\f`, so checking it alone would wrongly accept the
+        // form feed and skip the raster + Tesseract path (#361).
+        $hasTextLayer = $layoutText !== null
+            && preg_replace('/\s+/u', '', $layoutText) !== '';
+
+        if ($hasTextLayer) {
+            return ['text' => trim($layoutText, " \t\n\r\0\x0B\f"), 'failure' => null];
         }
 
         $raster = $this->rasteriser !== null
