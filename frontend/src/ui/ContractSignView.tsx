@@ -275,7 +275,7 @@ function ContractSignTokenView({ token }: { token: string }) {
                 {data?.contract.identity_document_required === true && (
                     <ContractIdentityUpload
                         personalToken={token}
-                        onVerified={() => setIdentityVerified(true)}
+                        onVerified={document => setIdentityVerified(document !== null)}
                     />
                 )}
 

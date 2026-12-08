@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -155,6 +156,53 @@ final class ContractIdentityDocumentUploadTest extends TestCase
         $this->signRequest()->assertOk();
         $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
         Mail::assertNothingSent();
+    }
+
+    public function test_a_store_failure_after_writing_removes_the_file_and_leaves_no_row(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->validText());
+
+        // The encryption service writes the file and then fails, which is the
+        // observable shape of a rolled-back transaction attempt: the bytes exist
+        // but no row ever commits.
+        $this->app->instance(BoundFileEncryption::class, new class
+        {
+            public function store(string $path, string $contents, string $tenantId, string $documentId): void
+            {
+                Storage::disk(BoundFileEncryption::DISK)->put($path, $contents);
+
+                throw new RuntimeException('store failed after write');
+            }
+        });
+
+        $response = $this->uploadRequest($this->validPng());
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('reason', 'environment');
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+        $this->assertCount(0, Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
+        $this->signRequest()->assertStatus(422);
+    }
+
+    public function test_a_second_upload_creates_its_own_document_and_keeps_the_gate(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->validText());
+
+        $this->uploadRequest($this->validPng())->assertCreated();
+        $this->uploadRequest($this->validPng())->assertCreated();
+
+        // Re-upload keeps history instead of replacing: both documents are
+        // bound to the signer, both files stay encrypted under their own id.
+        $this->assertSame(2, ContractIdentityDocument::query()->count());
+        $this->assertCount(2, Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
+        $binding = app(BoundFileEncryption::class);
+        foreach (ContractIdentityDocument::query()->get() as $document) {
+            $this->assertTrue($binding->isBound($document->storage_path));
+        }
+
+        $this->signRequest()->assertOk();
     }
 
     public function test_a_document_older_than_24_hours_does_not_unlock_signing(): void

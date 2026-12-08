@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Contract;
 
+use App\Models\Contract;
 use App\Models\ContractSigner;
 use App\Services\Ea\EaReceiptOcrService;
 use Carbon\CarbonInterface;
@@ -135,13 +136,21 @@ final class ContractIdentityVerificationService
     /** The single authority for the signing gate; controller and tests share it. */
     public function hasValidDocument(ContractSigner $signer): bool
     {
-        $cutoff = now()->subHours(self::VALID_FOR_HOURS);
+        // Database clock like every deadline decision, and brand-scoped even
+        // though the signer is already bound to its contract: defence in depth.
+        $cutoff = Contract::databaseNow()->subHours(self::VALID_FOR_HOURS);
+        $brand = $signer->contract?->brand?->value;
 
-        return $signer->identityDocuments()
+        $query = $signer->identityDocuments()
             ->where('status', 'verified')
             ->whereNotNull('checked_at')
-            ->where('checked_at', '>=', $cutoff)
-            ->exists();
+            ->where('checked_at', '>=', $cutoff);
+
+        if (is_string($brand) && $brand !== '') {
+            $query->where('brand', $brand);
+        }
+
+        return $query->exists();
     }
 
     /** Diacritics, case and punctuation are ignored; letter sequence is not. */

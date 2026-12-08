@@ -11,7 +11,12 @@ import {
 
 interface ContractIdentityUploadProps {
     personalToken: string;
-    onVerified: (document: VerifiedIdentityDocument) => void;
+    /**
+     * The verified document, or `null` as soon as the parent may no longer rely
+     * on one: a new file, an oversized file, a rejected upload. The sign button
+     * must not stay enabled on a verification this component just dropped.
+     */
+    onVerified: (document: VerifiedIdentityDocument | null) => void;
 }
 
 export default function ContractIdentityUpload({ personalToken, onVerified }: ContractIdentityUploadProps) {
@@ -25,6 +30,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
 
         if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
             setVerified(null);
+            onVerified(null);
             setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein.`);
             return;
         }
@@ -37,6 +43,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
             onVerified(result.document);
         } catch (err: unknown) {
             setVerified(null);
+            onVerified(null);
             const fallback = err instanceof Error ? err.message : t`Das Ausweisdokument konnte nicht geprüft werden.`;
             setError(identityRejectionMessage(identityRejectionReason(err), fallback));
         } finally {
@@ -67,6 +74,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                         onChange={event => {
                             setFile(event.target.files?.[0] ?? null);
                             setVerified(null);
+                            onVerified(null);
                             setError('');
                         }}
                     />

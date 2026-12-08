@@ -326,7 +326,9 @@ class ContractJoinController extends Controller
             ], 422);
         }
 
-        $path = null;
+        // A deadlock retry runs the closure again: every attempt writes its own
+        // file and row. Only the file of the committed document may survive.
+        $storedPaths = [];
         $gateResponse = null;
 
         try {
@@ -337,7 +339,7 @@ class ContractJoinController extends Controller
                 $mime,
                 $checkedAt,
                 $result,
-                &$path,
+                &$storedPaths,
                 &$gateResponse,
             ): ?ContractIdentityDocument {
                 $lockedContract = $this->lockContractAndTemplate($signer->contract_id);
@@ -393,6 +395,7 @@ class ContractJoinController extends Controller
                     $document->getKey(),
                     self::IDENTITY_EXTENSIONS[$mime],
                 );
+                $storedPaths[] = $path;
                 $document->storage_path = $path;
                 $document->save();
 
@@ -401,17 +404,21 @@ class ContractJoinController extends Controller
                 return $document;
             }, 3);
         } catch (ContractUnavailableException $exception) {
+            $this->deleteStoredIdentityFiles($storedPaths);
+
             return response()->json(['error' => $exception->getMessage()], 410);
         } catch (Throwable) {
-            if ($path !== null) {
-                Storage::disk(BoundFileEncryption::DISK)->delete($path);
-            }
+            $this->deleteStoredIdentityFiles($storedPaths);
 
             return response()->json([
                 'error' => 'Das Ausweisdokument konnte nicht gespeichert werden.',
                 'reason' => 'environment',
             ], 422);
         }
+
+        // A rolled-back attempt leaves its bytes on disk while the committed
+        // document has its own path; anything but that path is an orphan.
+        $this->deleteStoredIdentityFiles(array_values(array_diff($storedPaths, [(string) $document?->storage_path])));
 
         if ($gateResponse !== null) {
             return response()->json([
@@ -626,6 +633,21 @@ class ContractJoinController extends Controller
         }
 
         return response()->json(['success' => true, 'message' => 'Vertrag erfolgreich unterschrieben']);
+    }
+
+    /**
+     * Entfernt geschriebene Ausweis-Dateien. Ein Deadlock-Retry kann mehrere
+     * Versuche hinterlassen; nur die Datei des committeten Dokuments bleibt.
+     *
+     * @param  list<string>  $paths
+     */
+    private function deleteStoredIdentityFiles(array $paths): void
+    {
+        if ($paths === []) {
+            return;
+        }
+
+        Storage::disk(BoundFileEncryption::DISK)->delete($paths);
     }
 
     private function brandId(Contract $contract): string

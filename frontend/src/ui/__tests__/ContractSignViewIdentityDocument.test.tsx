@@ -132,6 +132,31 @@ describe('ContractSignView identity document gate', () => {
         expect(submitSign).not.toHaveBeenCalled();
     });
 
+    it('disables signing again when a new file replaces the verified one', async () => {
+        const user = userEvent.setup();
+        mockFlag(true);
+        vi.mocked(uploadIdentityDocument).mockResolvedValueOnce({document: verifiedDocument});
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
+        await user.click(screen.getByRole('checkbox'));
+        await user.upload(screen.getByLabelText(/Ausweisdokument/), new File(['png'], 'ausweis.png', {type: 'image/png'}));
+        await user.click(screen.getByRole('button', {name: 'Ausweis prüfen'}));
+
+        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        expect(await screen.findByTestId('identity-verified')).toBeInTheDocument();
+        expect(signButton).toBeEnabled();
+
+        // A second, not yet checked file must withdraw the verification: the
+        // server would refuse, and the button may not pretend otherwise.
+        await user.upload(screen.getByLabelText(/Ausweisdokument/), new File(['png2'], 'ausweis-neu.png', {type: 'image/png'}));
+
+        expect(screen.queryByTestId('identity-verified')).not.toBeInTheDocument();
+        expect(signButton).toBeDisabled();
+        expect(screen.getByText('Bitte zuerst ein gültiges Ausweisdokument hochladen.')).toBeInTheDocument();
+    });
+
     it('rejects an oversized file in the browser before calling the API', async () => {
         const user = userEvent.setup();
         mockFlag(true);
