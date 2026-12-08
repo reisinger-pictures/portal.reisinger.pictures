@@ -177,15 +177,15 @@ Benachrichtigungsversand.
 | `search.read` | `search.query`, `search.locations` | alle | Lese |
 | `gallery.read` | `gallery.list_managed`, `gallery.get`, `gallery_group.get`, `gallery.rating_status`, `gallery.export_ratings` | photographer+ | Lese |
 | `gallery.create` | `gallery.create` | photographer+ | Schreib, lokal |
-| `gallery.update` | `gallery.update`, `gallery.sync_access` | photographer+ | Schreib, lokal |
+| `gallery.update` | `gallery.update`, `gallery.sync_access`, `gallery.sync_photographers` | photographer+ | Schreib, lokal, ohne Versand |
 | `gallery.group.create` | `gallery_group.create` | photographer+ | Schreib, lokal |
-| `gallery.group.update` | `gallery_group.update` | photographer+ | Schreib, lokal |
+| `gallery.group.update` | `gallery_group.update`, `gallery_group.sync_photographers` | photographer+ | Schreib, lokal, ohne Versand |
 | `gallery.group.delete` | `gallery.group.delete` | photographer+ | Soft-Delete |
 | `photo.version.read` | `photo.metadata_get`, `photo.context` | photographer+ | Lese |
 | `photo.metadata.update` | `photo.metadata_update` | photographer+ | Schreib, lokal |
 | `photo.metadata.revert` | `photo.metadata_revert` | photographer+ | Schreib, lokal |
 | `photo.rate` | `photo.rate` | client+ | Schreib, lokal |
-| `contract.read` | `contract.get`, `contract.templates.list`, `contract.instances` | super_admin | Lese |
+| `contract.read` | `contract.list`, `contract.get`, `contract.templates.list`, `contract.instances` | super_admin | Lese |
 | `contract.create` | `contract.create_draft` | super_admin | Schreib, Entwurf |
 | `contract.update` | `contract.update_draft`, `contract.draft.append`, `contract.draft.patch` | super_admin | Schreib, Entwurf |
 | `contract.open` | `contract.open` | super_admin | Schreib, Join-Link ohne Mail |
@@ -208,17 +208,38 @@ Benachrichtigungsversand.
 | `ea.invoice_preparation.mark_paid` | `ea.invoice_preparation.mark_paid` | accounting+ | Schreib, Buchung ohne Abschluss oder Mail |
 | `ea.invoice_preparation.delete` | `ea.invoice_preparation.delete` | accounting+ | Soft-Delete |
 | `ea.entry.read` | `ea.entry.list`, `ea.month.get` | accounting+ | Lese |
-| `ea.entry.create` | `ea.entry.create` | accounting+ | Schreib, Buchung |
+| `ea.entry.create` | `ea.entry.create`, `ea.entry.import`, `ea.entry.invoice_correction`, `ea.entry.barter`, `ea.entry.internal_expense` | accounting+ | Schreib, Buchung/Import, Datei-Transport beim Import |
 | `ea.entry.update` | `ea.entry.update` | accounting+ | Schreib, Buchung im offenen Buchungsmonat |
 | `ea.entry.delete` | `ea.entry.delete` | accounting+ | Soft-Delete |
-| `ea.export.read` | `ea.export.month` | accounting+ | Lese |
+| `ea.period.write` | `ea.month.create`, `ea.month.create_year` | accounting+ | Schreib, Monate ohne Abschluss |
+| `ea.analytics.read` | `ea.summary`, `ea.analytics`, `ea.analytics.by_income_type`, `ea.analytics.by_expense_type`, `ea.analytics.by_project`, `ea.reconciliation`, `ea.years` | accounting+ | Lese |
+| `ea.reference.read` | `ea.reference`, `ea.help_texts`, `ea.kinds`, `ea.ausfuellhilfe` | accounting+ | Lese |
+| `ea.settings.read` | `ea.settings.get` | accounting+ | Lese |
+| `ea.settings.write` | `ea.settings.update`, `ea.settings.opening_balances`, `ea.kinds.update` | super_admin | Schreib, Kataloge und Startsalden |
+| `ea.assets.read` | `ea.assets.list`, `ea.assets.compare`, `ea.assets.plan`, `ea.asset.share_simulation`, `ea.asset_groups.list` | accounting+ | Lese, Vergleichsrechner ohne Persistenz |
+| `ea.assets.write` | `ea.asset.create`, `ea.asset.update`, `ea.asset.carry_over`, `ea.asset.switch_to_linear`, `ea.asset.switch_directory`, `ea.asset.book_depreciation`, `ea.asset.dispose`, `ea.asset.dispose_undo`, `ea.asset.document_attach`, `ea.asset.document_detach`, `ea.asset_group.create`, `ea.asset_group.update`, `ea.asset_group.assign`, `ea.asset_group.unassign` | accounting+ | Schreib, Anlagegüter ohne Monatsabschluss oder Löschung |
+| `ea.travel.read` | `ea.travel.list` | accounting+ | Lese |
+| `ea.travel.write` | `ea.travel.create`, `ea.travel.document_attach`, `ea.travel.document_clear` | accounting+ | Schreib, Reisen ohne Monatsabschluss oder Löschung |
+| `ea.calc` | `ea.vat.calc`, `ea.travel.calc`, `ea.est.calc` | accounting+ | Lese, reine Berechnung ohne Persistenz |
+| `ea.hours.read` | `ea.hours.list` | accounting+ | Lese |
+| `ea.hours.write` | `ea.hour.create` | accounting+ | Schreib |
+| `ea.warehouse.read` | `ea.warehouse.list` | accounting+ | Lese |
+| `ea.warehouse.write` | `ea.warehouse.create` | accounting+ | Schreib |
+| `ea.applications.read` | `ea.applications.list` | accounting+ | Lese |
+| `ea.applications.write` | `ea.application.create`, `ea.application.update` | accounting+ | Schreib |
+| `ea.signatures.read` | `ea.signatures.list` | accounting+ | Lese; Sign-all bleibt Mensch-Aktion |
+| `ea.signatures.write` | `ea.signature.create` | accounting+ | Schreib, externer Signatur-Eintrag |
+| `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload`, `ea.document.position.create`, `ea.document.group`, `ea.document.correction` | accounting+ | Schreib, Datei-Transport; OCR prüft nur |
+| `ea.pdf.read` | `ea.pdf.month`, `ea.pdf.annual`, `ea.pdf.assets`, `ea.pdf.ausfuellhilfe`, `ea.pdf.nutzungseinlage_beleg`, `ea.pdf.interne_ausgabe` | accounting+ | Lese, Datei-Transport (Base64/URL) |
+| `ea.export.read` | `ea.export.month`, `ea.export.year` | accounting+ | Lese, Datei-Transport (Base64/URL) |
 | `notification.read` | `notification.preferences_get` | alle | Lese |
-| `notification.opt_in.write` | `notification.opt_in_set` | alle | Schreib, nur eigene Abonnements |
+| `notification.opt_in.write` | `notification.opt_in_set`, `notification.group_opt_in_set` | alle | Schreib, nur eigene Abonnements |
 | `user.read` | `user.list_managed` | admin+ | Lese |
 | `role.read` | `role.list` | super_admin | Lese, Rollen |
 | `user.update` | `user.update` | super_admin | Schreib, Rollen und Zuordnungen |
 | `order.read` | `order.list`, `order.get`, `order.status` | alle | Lese, eigene Bestellungen; `order.status` mit Mollie-Nachschlagung und möglicher `applyVerifiedPayment()`-Nebenwirkung |
 | `order.management.read` | `order.list_managed` | admin+ | Lese, Bestellungen der eigenen Marke |
+| `order.management.update` | `order.update_status` | admin+ | Schreib; `cancelled`/`paid` behalten die Mollie-Prüfungen, ohne Versand |
 | `workflow.project.read` | `workflow.project.list` | admin+ | Lese |
 | `workflow.photo_job.read` | `workflow.photo_job.list` | photographer/super_admin | Lese |
 | `workflow.project.create` | `workflow.project.create` | admin+ | Schreib, lokal |
@@ -239,10 +260,13 @@ Benachrichtigungsversand.
 | `org.create` | `org.create` | admin+ | Schreib, Organisation anlegen |
 | `org.update` | `org.update` | admin+ | Schreib, Organisation ändern |
 | `org.sync` | `org.sync_users`, `org.sync_groups` | admin+ | Schreib, Mitgliedschaften und Galeriegruppen |
+| `org.collective_invoice` | `org.collective_invoice` | admin+ | Schreib, Kollektivrechnung ohne Versand |
 | `customer.read` | `customer.list` | super_admin | Lese, Kunden der eigenen Marke |
 | `customer.create` | `customer.create` | super_admin | Schreib, Kunde anlegen |
 | `customer.update` | `customer.update` | super_admin | Schreib, Kunde ändern |
 | `model.read` | `model.list` | admin+ | Lese, Modelle der eigenen Marke inkl. Kontakt- und Foto-Metadaten |
+| `model.contact_sheet` | `model.contact_sheet`, `model.contact_sheet_bulk` | admin+ | Lese, Datei-Transport (Base64/URL), kein Versand |
+| `model_invite.read` | `model_invite.list` | admin+ | Lese, Registrierungseinladungen mit Link-Credential; Versand und Widerruf bleiben Mensch-Aktionen |
 | `model.primary_photo` | `model.set_primary_photo` | admin+ | Schreib, Hauptbild (nur öffentliche Fotos) |
 | `model.access_link` | `model.access_link_create`, `model.access_link_revoke` | admin+ | Schreib, 24h-Profil-Link; der Link ist ein Bearer-Credential |
 | `model.contact_sheet_share` | `model.contact_sheet_share` | admin+ | Schreib, 7-Tage-Extern-Link für bis zu 25 Modelle; kein Versand |
@@ -262,15 +286,17 @@ Benachrichtigungsversand.
 | `settings.license_terms.read` | `settings.license_terms` | super_admin | Lese, vollständige Preisparameter in ganzen Cent |
 | `settings.management.read` | `settings.watermark_get`, `settings.watermark_svg`, `settings.brand_settings`, `settings.system_info` | admin+ | Lese, keine Konfigurationsänderung |
 | `settings.volume_presets.read` | `settings.volume_presets` | photographer+ | Lese, Staffelpreise in ganzen Cent |
-| `settings.write` | `settings.billing_details_get`, `settings.billing_details_update`, `settings.license_terms_update`, `settings.brand_settings_update`, `settings.license_use_case_create`, `settings.license_use_case_update`, `settings.license_modifier_create`, `settings.license_modifier_update`, `settings.volume_preset_create`, `settings.volume_preset_update`, `settings.volume_preset_set_default` | super_admin | Schreibzugriffe auf Einstellungen und Bankdaten, ganze Cent; Hard-Deletes, Test-Mail und alle D-140-Aktionen bleiben ausgeschlossen |
-| `stats.read` | `stats.summary` | photographer+ | Lese, Rollen- und Markenbereich |
+| `settings.write` | `settings.watermark_opacity`, `settings.billing_details_get`, `settings.billing_details_update`, `settings.license_terms_update`, `settings.brand_settings_update`, `settings.license_use_case_create`, `settings.license_use_case_update`, `settings.license_modifier_create`, `settings.license_modifier_update`, `settings.volume_preset_create`, `settings.volume_preset_update`, `settings.volume_preset_set_default` | super_admin | Schreibzugriffe auf Einstellungen und Bankdaten, ganze Cent; Hard-Deletes, Test-Mail und alle D-140-Aktionen bleiben ausgeschlossen |
+| `stats.read` | `stats.summary`, `stats.logs` | photographer+ | Lese, Rollen- und Markenbereich; Download-Protokolle nur für Admins |
+| `mcp.usage.read` | `mcp.usage` | admin+ | Lese, Nutzungsstatistik ohne Token-Geheimnisse |
 | `photo.read` | `photo.download` | alle | Lese, Datei-Transport (Base64/URL) |
+| `photo.upload` | `photo.upload` | photographer+ | Schreib, Datei-Transport, ohne Versand |
 | `gallery.download` | `gallery.download_zip` | alle | Lese, Datei-Transport (Base64/URL) |
 | `contract.download` | `contract.download` | super_admin | Lese, Datei-Transport (Base64/URL) |
 | `order.download` | `order.invoice`, `order.download_zip` | alle | Lese, eigene Bestellungen, Datei-Transport |
 | `model.download` | `model.photo_download`, `model.age_proof_download` | admin+ | Lese, Datei-Transport (Base64/URL) |
 | `customer.download` | `customer.identity_document_download` | super_admin | Lese, sensibles Dokument, Datei-Transport |
-| `ea.document.read` | `ea.document.download`, `ea.document.signed_download`, `ea.document.preview` | accounting+ | Lese, Datei-Transport (Base64/URL) |
+| `ea.document.read` | `ea.document.list`, `ea.document.positions`, `ea.document.download`, `ea.document.signed_download`, `ea.document.preview` | accounting+ | Lese; Downloads über Datei-Transport (Base64/URL) |
 | `customer.upload` | `customer.identity_document_upload` | super_admin | Schreib, sensibles Dokument, Datei-Transport |
 | `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload` | accounting+ | Schreib, Datei-Transport; `ocr` prüft nur, ohne Upload |
 | `invoice.extract_offer` | `invoice.extract_offer` | super_admin | Lese, Datei-Transport, nicht persistiert |
@@ -360,10 +386,42 @@ signierte Upload-URL auf `/api/mcp/files/upload`, deren Body-Feld und
 Dateiname/MIME-Typ in der Signatur stehen. Aufgenommen sind
 `customer.identity_document_upload`, `ea.document.create`,
 `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`,
-`ea.document.signed_upload`, `ea.document.monthly_signed_upload` und
-`invoice.extract_offer`. Die Portal-Validierung (MIME, Größe, Pflichtfelder)
+`ea.document.signed_upload`, `ea.document.monthly_signed_upload`,
+`invoice.extract_offer` und `photo.upload`. Die Portal-Validierung (MIME, Größe, Pflichtfelder)
 bleibt unverändert; die Upload-URL verfällt nach Ablauf oder nach genau einer
 Verwendung. Weitere EA-Routen folgen in Welle 6.
+
+Welle 6 vervollständigt die **lesenden** Buchhaltungsfunktionen und die
+alltäglichen Schreibwege: Übersicht, Analytics, Zahlungsabgleich, Jahre,
+Referenztabellen, Einstellungen (lesen), Anlagegüter (Liste, Vergleichsrechner,
+Plan, Gruppen), Reisen, Stunden, Wareneingang, Anträge und Signaturen (lesen),
+Belegliste und -positionen sowie PDF-/Export-Downloads über den Datei-Transport.
+Schreibend kommen Monatsanlage ohne Abschluss, CSV-Import, Rechnungskorrektur,
+Leistungstausch, interne Ausgabe, Stunden, Wareneingang, Anträge, externe
+Signatur-Einträge, Belegpositionen/-gruppen/-berichtigungen sowie Anlagegüter
+(anlegen, ändern, Jahreswechsel, AfA-Wechsel, Verzeichniswechsel,
+Abschreibung buchen, Ausscheiden/Rücknahme, Belegzuordnung, Gruppen) und Reisen
+(anlegen, Belegzuordnung) hinzu. Umsatzsteuer-, Reisekosten- und
+Einkommensteuer-Rechner sind read-only. Endgültige Löschungen bleiben
+ausgeschlossen; nur die in `TRASH_DOMAINS` vorgesehenen Soft-Deletes sind
+erreichbar.
+Ergänzend erschließt Welle 6 die übrigen Management-Oberflächen:
+Vertragsliste, Fotografen-Zuordnung an Galerien und Galeriegruppen,
+Bestellstatus (mit den bestehenden Mollie-Prüfungen), Kollektivrechnung,
+Kontaktbogen-PDFs einzeln und als Sammlung, Model-Registrierungseinladungen
+(Liste), Wasserzeichen-Deckkraft, MCP-Nutzungsstatistik und
+Download-Protokolle.
+Ausgeschlossen bleiben weiterhin die D-140-Mensch-Aktionen: Monatsabschluss,
+`sign-all`, Zahlungen/Checkout/Payouts, Versand und Benachrichtigungs-Mails.
+Endgültige Löschungen, DSGVO-Hard-Deletes, FTP-Zugangsdaten und -Zertifikate
+sowie die Token-Verwaltung bleiben Mensch-Aktionen.
+
+Die Vollständigkeit ist maschinell geprüft:
+`backend/tests/Feature/Mcp/McpCatalogCompletenessTest.php` verlangt für jede
+`api/management/*`-Aktion entweder ein Registry-Tool oder einen benannten
+Ausschlussgrund und schlägt fehl, sobald eine Route unklassifiziert bleibt,
+ein Tool auf keine Route zeigt oder ein Ausschluss durch ein neues Tool
+überholt ist. Alias-Routen auf denselben Controller gelten als abgedeckt.
 
 Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
 `super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von

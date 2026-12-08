@@ -111,8 +111,14 @@ final class McpToolRegistryTest extends TestCase
         foreach ($all as $name => $tool) {
             $uri = (string) $tool['handler']['uri'];
             $verb = (string) $tool['handler']['verb'];
-            foreach (['/send', '/invites/send', '/org-invites', '/model-invites', '/month/close', '/send-quote'] as $needle) {
+            foreach (['/send', '/invites/send', '/org-invites', '/month/close', '/send-quote'] as $needle) {
                 $this->assertStringNotContainsString($needle, $uri, $name.' reaches '.$needle);
+            }
+            // The registration-invite list is a read that exposes bearer
+            // links, the same trade-off as the gallery invite list; sending
+            // and revocation stay human.
+            if ($verb === 'POST' || $verb === 'DELETE') {
+                $this->assertStringNotContainsString('/model-invites', $uri, $name.' writes model invites');
             }
             $this->assertFalse(
                 $verb === 'DELETE' && str_contains($uri, '/invites'),

@@ -202,6 +202,14 @@ final class McpEveryToolCoverageTest extends TestCase
                 return ['id' => $gallery()->id, 'wants_notifications' => true];
             case 'gallery.sync_access':
                 return ['id' => $gallery()->id, 'user_id' => (string) $owner->id, 'action' => 'attach'];
+            case 'gallery.sync_photographers':
+                return ['id' => $gallery()->id, 'user_id' => (string) $owner->id, 'action' => 'attach'];
+            case 'gallery_group.sync_photographers':
+                return [
+                    'id' => $this->fixture('group', fn (): GalleryGroup => GalleryGroup::factory()->create(['brand' => 'rp']))->id,
+                    'user_id' => (string) $owner->id,
+                    'action' => 'attach',
+                ];
             case 'gallery.create':
                 return ['name' => 'MCP Galerie', 'type' => 'delivery'];
             case 'gallery_group.create':
@@ -386,6 +394,16 @@ final class McpEveryToolCoverageTest extends TestCase
                 ];
         }
 
+        // Every upload tool needs inline content or a deferred size; a tiny
+        // payload is enough to reach the handler. Portal validation of the
+        // actual bytes stays authoritative and may reject them as a tool error.
+        if (($definition['handler']['transport'] ?? '') === 'upload'
+            && ! array_key_exists('content_base64', $arguments)
+            && ! array_key_exists('size_bytes', $arguments)) {
+            $arguments['content_base64'] = base64_encode('MCP-DATEI');
+            $arguments['filename'] ??= 'mcp-datei';
+        }
+
         return $arguments;
     }
 
@@ -556,10 +574,15 @@ final class McpEveryToolCoverageTest extends TestCase
         foreach ($tools as $definitions) {
             foreach ($definitions as $definition) {
                 $uri = (string) $definition['handler']['uri'];
-                foreach ([
-                    '/send', '/invites/send', '/send-quote', '/org-invites', '/model-invites',
+                $verb = (string) $definition['handler']['verb'];
+                $forbiddenUris = [
+                    '/send', '/invites/send', '/send-quote', '/org-invites',
                     '/month/close', '/action-drafts/{id}/complete', '/action-drafts/{id}/cancel',
-                ] as $needle) {
+                ];
+                if ($verb === 'POST' || $verb === 'DELETE') {
+                    $forbiddenUris[] = '/model-invites';
+                }
+                foreach ($forbiddenUris as $needle) {
                     $this->assertStringNotContainsString($needle, $uri, $definition['name'].' reaches '.$needle);
                 }
             }

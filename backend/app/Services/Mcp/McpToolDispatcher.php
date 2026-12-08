@@ -439,6 +439,10 @@ final class McpToolDispatcher
                 $query[$key] = $arguments[$key];
             }
         }
+        // Server-owned query values (e.g. `type=template`) always win.
+        foreach ($handler['fixed_query'] ?? [] as $key => $value) {
+            $query[$key] = $value;
+        }
         $body = [];
         foreach ($handler['body'] as $key) {
             if (! array_key_exists($key, $arguments)) {
