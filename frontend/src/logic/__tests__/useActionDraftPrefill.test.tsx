@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { completeActionDraft, fetchActionDraft, type ActionDraftDetail } from '../../api';
 import { useActionDraftPrefill } from '../useActionDraftPrefill';
@@ -138,6 +139,24 @@ describe('useActionDraftPrefill', () => {
         await act(async () => {});
 
         expect(fetchActionDraft).toHaveBeenCalledOnce();
+    });
+
+    it('still loads the draft when StrictMode runs the mount effect twice', async () => {
+        // The app mounts under <StrictMode> (main.tsx), where React runs an
+        // effect, cleans it up and runs it again. A "requested" ref would make
+        // the second run return early while the first response was already
+        // cancelled — the draft never arrives and the surface stays silent.
+        render(
+            <StrictMode>
+                <MemoryRouter initialEntries={[`/admin-models?inviteDraft=${ID}`]}>
+                    <Probe />
+                </MemoryRouter>
+            </StrictMode>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('draft-action')).toHaveTextContent('invite'));
+        expect(screen.getByTestId('loading')).toHaveTextContent('false');
+        expect(screen.getByTestId('error')).toHaveTextContent('');
     });
 
     it('tolerates a concurrent completion and still removes the parameter', async () => {

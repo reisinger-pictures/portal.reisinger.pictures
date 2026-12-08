@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     completeActionDraft,
@@ -26,6 +26,23 @@ function prefillError(cause: unknown, fallback: string): Error {
 }
 
 /**
+ * One load result, tagged with the draft id it belongs to. Tagging lets the
+ * hook derive `draft`, `error` and `isLoading` during render instead of setting
+ * them synchronously inside the effect, which React's lint rules reject
+ * ("calling setState in an effect body causes cascading renders").
+ */
+interface PrefillState {
+    /** Draft id this result belongs to; `''` while nothing was loaded. */
+    id: string;
+    draft: ActionDraftDetail | null;
+    error: Error | null;
+    /** A message that must survive `clearParam` (a tolerated completion 409). */
+    hint: Error | null;
+}
+
+const NO_RESULT: PrefillState = { id: '', draft: null, error: null, hint: null };
+
+/**
  * Loads the draft named by `?<param>=<uuid>` so a domain view can prefill its
  * own action UI. Loading and completing stay separate from the action itself:
  * `completeDraft` only records the human confirmation (409 is tolerated) and
@@ -36,28 +53,38 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
     const rawId = searchParams.get(paramName) ?? '';
     const id = isDraftUuid(rawId) ? rawId : '';
 
-    const [draft, setDraft] = useState<ActionDraftDetail | null>(null);
-    const [error, setError] = useState<Error | null>(
-        () => rawId !== '' && id === '' ? new Error('Ungültige Entwurfskennung.') : null,
-    );
-    const [isLoading, setIsLoading] = useState(id !== '');
-    const requestedId = useRef('');
+    const [result, setResult] = useState<PrefillState>(NO_RESULT);
 
+    const loaded = id !== '' && result.id === id;
+    const invalidId = rawId !== '' && id === '' ? new Error('Ungültige Entwurfskennung.') : null;
+    const draft = loaded ? result.draft : null;
+    const error = loaded ? result.error : (invalidId ?? result.hint);
+    const isLoading = id !== '' && !loaded;
+
+    /**
+     * No `requestedId` ref guard here: StrictMode runs a mount effect twice, and
+     * a "already requested" flag makes the second run return before it clears
+     * the first run's cancelled flag. The first response would then be dropped
+     * and never replaced — the draft stays `null` and the surface silently does
+     * nothing. `[id]` is the only reason to fetch again, so the dependency
+     * array alone prevents duplicate requests in normal operation.
+     */
     useEffect(() => {
-        if (id === '' || requestedId.current === id) return;
-        requestedId.current = id;
+        if (id === '') return;
         let cancelled = false;
-        setIsLoading(true);
-        setError(null);
         void fetchActionDraft(id)
             .then(response => {
-                if (!cancelled) setDraft(response.draft);
+                if (!cancelled) setResult({ id, draft: response.draft, error: null, hint: null });
             })
             .catch((cause: unknown) => {
-                if (!cancelled) setError(prefillError(cause, 'Entwurf konnte nicht geladen werden.'));
-            })
-            .finally(() => {
-                if (!cancelled) setIsLoading(false);
+                if (!cancelled) {
+                    setResult({
+                        id,
+                        draft: null,
+                        error: prefillError(cause, 'Entwurf konnte nicht geladen werden.'),
+                        hint: null,
+                    });
+                }
             });
 
         return () => {
@@ -65,11 +92,7 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
         };
     }, [id]);
 
-    const clearParam = () => {
-        // The domain views derive their hint from `draft` and `error`, so
-        // removing only the URL parameter would leave an unclosable alert.
-        setDraft(null);
-        setError(null);
+    const removeParam = () => {
         setSearchParams(previous => {
             if (!previous.has(paramName)) return previous;
             const next = new URLSearchParams(previous);
@@ -78,13 +101,19 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
         }, { replace: true });
     };
 
+    const clearParam = () => {
+        // The domain views derive their hint from `draft` and `error`, so
+        // removing only the URL parameter would leave an unclosable alert.
+        setResult(NO_RESULT);
+        removeParam();
+    };
+
     const completeDraft = async (): Promise<boolean> => {
         if (id === '') return false;
         try {
             await completeActionDraft(id);
             // A completed draft must stop driving the surface: the domain
             // modal closes because `prefillActive` is derived from this state.
-            setDraft(null);
             clearParam();
             return true;
         } catch (cause) {
@@ -92,13 +121,16 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
             // failure of the human action: keep the domain result, show a hint
             // and still consume the link.
             const status = (cause as ApiError).status;
+            const failure = prefillError(cause, 'Der Entwurf konnte nicht abgeschlossen werden.');
             if (status === 409) {
-                setDraft(null);
-                clearParam();
+                // The hint is stored next to the cleared result, not after it:
+                // consuming the link also clears `error`, and the 409 message
+                // must stay visible until dismissed.
+                setResult({ ...NO_RESULT, hint: failure });
+                removeParam();
+                return false;
             }
-            // Set the hint after clearParam: clearing the parameter also clears
-            // `error`, but the 409 message must stay visible until dismissed.
-            setError(prefillError(cause, 'Der Entwurf konnte nicht abgeschlossen werden.'));
+            setResult(previous => ({ ...previous, error: failure, hint: null }));
             return false;
         }
     };

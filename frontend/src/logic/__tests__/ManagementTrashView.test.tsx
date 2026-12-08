@@ -23,7 +23,9 @@ vi.mock('../../ui/components/UIContext', () => ({ useUI: () => ({ showToast: toa
 const item: TrashItem = {
     id: 42,
     label: 'Rechnung 12',
-    deleted_at: '2026-12-05T12:00:00Z',
+    // Relative to now: a fixed date asserted as "vorgestern" rots with the
+    // calendar and fails on any other day (measured 2026-12-08).
+    deleted_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
     deleted_by: '01a250eb-7eb3-71e3-b9cd-fe1ba4e18bd5',
     deleted_by_label: 'Ada',
     domain: 'ea_entry',
