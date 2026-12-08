@@ -1272,6 +1272,42 @@ Jahresabschlussbuchung über den bereits im AfA-Plan enthaltenen
 `business_use_cents`. Die Buchung ist über `ea_asset_years.ea_entry_id`
 idempotent (zweiter Aufruf: 200 mit `already_booked: true`).
 
+**#348 — Ausscheidung mit Stichtag (Owner 2026-12-07).** Gewählt wurden zwei
+POST-Endpunkte statt eines PUT-Teils, weil beide einen fachlichen Vorgang mit
+Nebenwirkungen auslösen (Jahreszeilen und Buchungen entstehen bzw. werden
+zurückgenommen) und nicht nur Stammfelder ersetzen:
+
+- `POST /ea/assets/{id}/dispose` mit `{disposed_on: ISO-Datum,
+  disposal_proceeds_cents?: int ≥ 0, reason?: string ≤ 2000}`. Ein Datum nach
+  dem heutigen Tag wird mit 422 abgelehnt (ein Stichtag ist eine vollzogene
+  Tatsache; künftige Buchungen gehören nicht in einen abgeschlossenen Monat),
+  ebenso ein Datum vor dem Anschaffungsdatum und ein Jahr vor
+  `EaYear::BOOKING_FROM`. Antwort 201 mit `asset` (inklusive `status`,
+  `disposed_on`, `disposal_proceeds_cents`, `disposal_can_undo`), `bookings`,
+  `already_booked`, `final_year`, `final_depreciation_cents`,
+  `residual_book_value_cents` und `removed_years`. Ein Replay liefert 200,
+  denselben Zustand und keine zweite Buchung. Bei `resolvedScope() ===
+  'business'` entstehen — je nach Betrag — bis zu zwei Buchungen: Erlös als
+  Einnahme auf `e1a_code = 9060` („Verkauf Anlagegüter") und Restbuchwert als
+  Ausgabe auf `9210` („Restbuchwert verkaufter Anlagegüter"), Monat und Tag aus
+  dem Stichtag. Bei Restbuchwert 0 ct entsteht kein 9210-Abgang. Eine
+  Nutzungseinlage antwortet mit `bookings: []` und ohne `ea_entries`-Zeile.
+  Idempotenz über `external_id = ea_disposal:<id>:<jahr>:proceeds|residual`
+  (Unique-Index pro Brand) und einem gesperrten Neulesen des Stammes.
+- `POST /ea/assets/{id}/dispose/undo` ohne Body. Nur solange der Stichtagsmonat
+  nicht abgeschlossen oder signiert ist (`EaMonthLockService`) und keine
+  Jahreszeile ab dem Ausscheidungsjahr gebucht ist. Andernfalls **409** mit
+  deutscher Meldung: „Die Ausscheidung dieses Anlageguts ist nach dem
+  Jahresabschluss nicht mehr zurücknehmbar. Korrekturen erfolgen über einen
+  Korrekturbeleg." Kein Datum ohne Ausscheidung → 422. Die Rücknahme setzt den
+  Stamm auf `active`, entfernt die beiden Buchungen und schreibt den offenen
+  AfA-Plan neu; gebuchte Zeilen bleiben unberührt. Das endgültige Löschen
+  bleibt `DELETE /ea/assets/{id}` und ist eine separate, bestätigte Aktion.
+
+`disposal_can_undo` ist serverseitig aus Monatssperre und gebuchten Jahren
+abgeleitet; die UI zeigt die Rücknahme nur bei `true`. Eine fremde Marke
+erhält auf beiden Endpunkten 404 ohne Daten-Orakel.
+
 `POST /ea/est/calc` akzeptiert zusätzlich `mode`
 (`total|business|rental|forecast|gross_wage|other_profits`; EUE-105/106 —
 die letzten beiden kommen nur in den Formeln vor, das ODS bietet keinen

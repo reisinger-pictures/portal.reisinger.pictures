@@ -14,11 +14,13 @@ import {
     simulateEaAssetShares,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
+    undoEaAssetDisposal,
     updateEaAsset,
     useEaAssets,
     useEaDocuments,
     useEaReference,
     type EaAsset,
+    type EaAssetDisposalResult,
     type EaAssetDocument,
     type EaCreateAssetPayload,
     type EaNutzungseinlageBeleg,
@@ -26,6 +28,7 @@ import {
     type EaShareSimulation,
 } from '../../../logic/useEa';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
+import EaAssetDisposeDialog from './EaAssetDisposeDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import EaNutzungseinlageBelegDialog from './EaNutzungseinlageBelegDialog';
@@ -138,6 +141,8 @@ interface AssetActionsProps {
     onReasonChange: (value: string) => void;
     onConfirmSwitch: () => void;
     onStartDirectorySwitch: () => void;
+    onStartDispose: () => void;
+    onUndoDispose: () => void;
 }
 
 /**
@@ -172,7 +177,7 @@ function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?
 function AssetActions({
     asset, plan, istNutzungseinlage, booked, busy, switching, reason, idPrefix,
     onBook, onCreateNutzungseinlageBeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
-    onStartDirectorySwitch,
+    onStartDirectorySwitch, onStartDispose, onUndoDispose,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
     const reasonPlaceholder = t`Mindestens 5 Zeichen`;
@@ -225,6 +230,23 @@ function AssetActions({
                 onClick={onRemove}>
                 <Trans>Löschen</Trans>
             </button>
+            {/* #348: Ausscheiden und Rücknahme sind eigene Aktionen; das
+                endgültige Löschen bleibt davon getrennt und bestätigungspflichtig. */}
+            {asset.status !== 'disposed' ? (
+                <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                    disabled={busy} onClick={onStartDispose} data-testid="ea-asset-dispose-open">
+                    <Trans>Ausscheiden</Trans>
+                </button>
+            ) : asset.disposal_can_undo === true ? (
+                <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                    disabled={busy} onClick={onUndoDispose} data-testid="ea-asset-dispose-undo">
+                    <Trans>Ausscheidung zurücknehmen</Trans>
+                </button>
+            ) : (
+                <span className="block text-xs opacity-70" data-testid="ea-dispose-locked-hint">
+                    <Trans>Rücknahme nach Jahresabschluss nicht möglich - nur Korrekturbeleg</Trans>
+                </span>
+            )}
             {/* D-131/#289: bei genau 50 % darf das Gut in beiden Verzeichnissen
                 liegen; der Wechsel ist bewusst eine eigene, begründete Aktion.
                 Gruppenmitglieder haben keinen eigenen Scope (D-89). Gebuchte
@@ -352,6 +374,14 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const nutzungseinlageBelegNo = plan?.nutzungseinlage_beleg_no ?? '';
     const nutzungseinlageBelegDone = plan?.nutzungseinlage_beleg_no != null || plan?.nutzungseinlage_beleg_created_at != null;
     const switched = asset.switched_to_linear_at != null;
+    // #348: der Stichtag bleibt am Stamm, die Jahreszeile des Stichtags ist das
+    // letzte Nutzungsjahr. Beides bleibt im Verzeichnis sichtbar.
+    const disposedOn = asset.disposed_on ?? '';
+    const proceedsText = cents(asset.disposal_proceeds_cents ?? 0);
+    const lastUsageYear = asset.years.length > 0
+        ? Math.max(...asset.years.map((row) => row.year))
+        : year;
+    const disposalTitle = t`Letztes Nutzungsjahr ${lastUsageYear} · Erlös ${proceedsText}`;
     const withdrawalTitle = t`Entnahme bei Anschaffung (EUE-055)`;
     // Lingui-Makros erlauben im Text nur einfache
     // Variablen, keine Ausdrücke oder Property-Zugriffe.
@@ -438,6 +468,12 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
             {switched && (
                 <span className="badge badge-neutral badge-outline ml-1 max-w-20 whitespace-nowrap" title={switchTitle}>
                     <span className="truncate"><Trans>Linear (fest)</Trans></span>
+                </span>
+            )}
+            {asset.status === 'disposed' && (
+                <span className="badge badge-warning badge-outline ml-1 max-w-28 break-words whitespace-normal h-auto text-left"
+                    title={disposalTitle} data-testid="ea-asset-disposed-badge">
+                    <Trans>ausgeschieden am {disposedOn} · Erlös {proceedsText}</Trans>
                 </span>
             )}
         </>
@@ -610,6 +646,9 @@ export default function EaAssetsPanel({
     const [directorySwitchAsset, setDirectorySwitchAsset] = useState<EaAsset | null>(null);
     const [directoryReason, setDirectoryReason] = useState('');
     const [directorySwitchBusy, setDirectorySwitchBusy] = useState(false);
+    // #348: Ausscheidung im bestehenden Verzeichnis; der Dialog ist eine
+    // isolierte Aktion je Gut und erzeugt keine zweite Ansicht.
+    const [disposeTarget, setDisposeTarget] = useState<{asset: EaAsset; istNutzungseinlage: boolean} | null>(null);
     const [editing, setEditing] = useState<EaAsset | null>(null);
     // A draft handed over from the other directory opens the create dialog
     // directly, so the entered values are not lost on the directory switch.
@@ -892,6 +931,35 @@ export default function EaAssetsPanel({
             void assets.mutate();
         } catch {
             setMessage(t`${name} konnte nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.`);
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    const disposeCreated = (result: EaAssetDisposalResult) => {
+        const name = result.asset.name;
+        const disposedOn = result.asset.disposed_on ?? '';
+        const booked = result.bookings.length;
+        setMessage(booked > 0
+            ? t`${name} wurde am ${disposedOn} ausgeschieden. ${booked} Buchungen wurden erzeugt; das letzte Nutzungsjahr bleibt sichtbar.`
+            : t`${name} wurde am ${disposedOn} ausgeschieden. Es wurde keine Buchung erzeugt.`);
+        void assets.mutate();
+    };
+
+    const undoDispose = async (asset: EaAsset) => {
+        setBusyId(asset.id);
+        setMessage(null);
+        try {
+            await undoEaAssetDisposal(asset.id);
+            const name = asset.name;
+            setMessage(t`Die Ausscheidung von ${name} wurde zurückgenommen. Der offene AfA-Plan ist wiederhergestellt.`);
+            void assets.mutate();
+        } catch (error) {
+            // 409 nach Jahresabschluss: die deutsche Servermeldung erscheint als
+            // Fehler — kein Erfolgs-Toast und kein stilles Weiterspeichern.
+            setMessage(error instanceof Error && error.message !== ''
+                ? error.message
+                : t`Die Ausscheidung konnte nicht zurückgenommen werden. Bitte erneut versuchen.`);
         } finally {
             setBusyId(null);
         }
@@ -1253,6 +1321,8 @@ export default function EaAssetsPanel({
                                                     setDirectorySwitchAsset(asset);
                                                     setDirectoryReason('');
                                                 }}
+                                                onStartDispose={() => setDisposeTarget({asset, istNutzungseinlage})}
+                                                onUndoDispose={() => void undoDispose(asset)}
                                             />
                                             <AssetDocuments
                                                 asset={asset}
@@ -1441,6 +1511,8 @@ export default function EaAssetsPanel({
                                                         setDirectorySwitchAsset(asset);
                                                         setDirectoryReason('');
                                                     }}
+                                                    onStartDispose={() => setDisposeTarget({asset, istNutzungseinlage})}
+                                                    onUndoDispose={() => void undoDispose(asset)}
                                                 />
                                             </td>
                                             {/* #101: `px-1` wie im Header hält die Tabelle schmal genug. */}
@@ -1624,6 +1696,16 @@ export default function EaAssetsPanel({
                                 : t`Das Anlagegut wurde angelegt.`);
                             void assets.mutate();
                         }}
+                    />
+                )}
+
+                {disposeTarget && (
+                    <EaAssetDisposeDialog
+                        asset={disposeTarget.asset}
+                        istNutzungseinlage={disposeTarget.istNutzungseinlage}
+                        onClose={() => setDisposeTarget(null)}
+                        onDisposed={disposeCreated}
+                        onError={(message) => setMessage(message)}
                     />
                 )}
 

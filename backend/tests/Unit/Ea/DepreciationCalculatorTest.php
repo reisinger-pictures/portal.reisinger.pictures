@@ -285,4 +285,44 @@ class DepreciationCalculatorTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->calculator->buildingPlanYears(200);
     }
+
+    /**
+     * #348: die Halbjahresregel beim Ausscheiden wirkt auf die geplante Rate
+     * des Stichtagsjahres — nicht auf die Anschaffung und nicht auf eine neu
+     * berechnete Jahresrate. 30.06. → 50 %, 01.07. → 100 %, danach keine AfA.
+     */
+    public function test_final_year_depreciation_uses_the_disposal_half_year_rule(): void
+    {
+        $this->assertSame(40000, $this->calculator->finalYearDepreciationCents(80000, 6));
+        $this->assertSame(80000, $this->calculator->finalYearDepreciationCents(80000, 7));
+        $this->assertSame(0, $this->calculator->finalYearDepreciationCents(80000, 0));
+        $this->assertSame(0, $this->calculator->finalYearDepreciationCents(80000, 13));
+        $this->assertSame(0, $this->calculator->finalYearDepreciationCents(0, 6));
+    }
+
+    /** #348: im ersten Nutzungsjahr ist die Anschaffungs-Halbjahresregel bereits in der Rate enthalten. */
+    public function test_final_year_depreciation_keeps_the_first_year_acquisition_rule(): void
+    {
+        $first = $this->calculator->linearPlan(240000, 3, 7)[0];
+
+        // Julikauf: 80.000 ct Jahresrate, im ersten Jahr 40.000 ct. Ein
+        // Ausscheiden im November kürzt nicht erneut, im März auf 20.000 ct.
+        $this->assertSame(40000, $this->calculator->finalYearDepreciationCents(
+            (int) $first['depreciation_cents'], 11,
+        ));
+        $this->assertSame(20000, $this->calculator->finalYearDepreciationCents(
+            (int) $first['depreciation_cents'], 3,
+        ));
+    }
+
+    /** #348: GWG-Rate und Cent-Rundung bleiben auch beim Ausscheiden ganzzahlig. */
+    public function test_final_year_depreciation_for_a_low_value_asset_is_whole_cents(): void
+    {
+        $plan = $this->calculator->linearPlan(99900, 2, 1);
+        $annual = (int) $plan[0]['depreciation_cents'];
+
+        $this->assertSame(49950, $annual);
+        $this->assertSame(24975, $this->calculator->finalYearDepreciationCents($annual, 5));
+        $this->assertSame($annual, $this->calculator->finalYearDepreciationCents($annual, 12));
+    }
 }

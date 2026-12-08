@@ -23,7 +23,7 @@
 | `ea_customers` | Kunden | Name, Brand; Löschen nur Archivieren |
 | `ea_projects` | Projekte | Name, Brand, aktiv/archiviert |
 | `ea_entries` | Buchungen (Einnahme/Ausgabe) | Jahr 2026, Monat 1–12, Richtung, Art, Betrag in Cent, Betriebsanteil in 5-%-Schritten, Belegnummer, optionale externe ID der Rechnungsübernahme |
-| `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil 0–100 % in 5-%-Schritten (bei genau 50 % wählbarer Scope, D-131), AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 % |
+| `ea_assets` | Anlagegüter | Interne Belegnummer `ANG-<Jahr>-<NNNN>` (serverseitig vergeben, schreibgeschützt), optionale Rechnungsnummer des Lieferanten (`supplier_invoice_no`), Anschaffungsdatum, Kosten in Cent, Wirtschaftsgutart (`movable`/`building`/`land`), Nutzungsjahre 0/2–99 (bei Grund und Boden leer), Betriebsanteil 0–100 % in 5-%-Schritten (bei genau 50 % wählbarer Scope, D-131), AfA-Kennzahl (nicht bei Grund und Boden), Methode, Gebäudesatz 2,5 %/1,5 %; `status = disposed` mit `disposed_on` (Stichtag) und `disposal_proceeds_cents` (Erlös in Cent, #348) |
 | `ea_asset_years` | AfA- und Privatnutzungsplan je Jahr | Jahr, Methode, AfA in Cent, Restbuchwert in Cent, Privatanteil, Status; Nummer/Cent/Zeitpunkt des Belegs der Nutzungseinlage (`nutzungseinlage_beleg_*`, V089) |
 | `ea_audit_logs` | Audit | Aktion, Akteur, Objekt; keine Dateiinhalte und keine Secrets |
 | `ea_travel_trips` | gespeicherte Reisezeilen (D-83a, #285) | Jahr 2026, Brand, Fahrzeug, Kilometer, Land, Tage, Nächte, Geschäftstage/-nächte, Tag-/Nachtplan als JSON, abgeleiteter Betriebsanteil; Cent-Beträge vom Server berechnet, optionale Ist-Fahrt- und Ist-Nächtigungskosten in ganzen Cent |
@@ -33,6 +33,26 @@ Die Migrationen sind überwiegend additiv; Backfill-Ausnahmen sind in den
 einzelnen Schema-Entscheidungen dokumentiert (V079, V084; reine Umbenennungen V075, V089). Der aktuelle Stand
 steht ausschließlich in
 [`features/tech/07-architectural-decisions.md`](../tech/07-architectural-decisions.md#ad-2).
+
+### Datenvertrag #348 — Ausscheidung ohne neue Migration
+
+Die Spalten `status`, `disposed_on` und `disposal_proceeds_cents` sind seit V061
+vorhanden und werden nun verwendet; es gibt **keine neue Tabelle und keine
+Migration**. `status = disposed` und ein gesetzter Stichtag kennzeichnen das Gut
+als ausgeschieden; der Stamm bleibt Löschziel einer separaten, bestätigten
+Aktion. Die Jahreszeile des Ausscheidungsjahres ist das letzte Nutzungsjahr:
+ihre AfA ist nach der Halbjahresregel gekürzt, ihr `book_value_cents` ist der
+Restbuchwert danach. Ungebuchte Folgezeilen werden entfernt, gebuchte Zeilen
+(`ea_entry_id` oder `status = booked`) bleiben byte-identisch.
+
+Die beiden automatischen Buchungen des Betriebsvermögens tragen die
+`ea_entries.external_id` `ea_disposal:<assetId>:<jahr>:proceeds` bzw.
+`...:residual`. Der Unique-Index `(brand, external_id)` (V065) macht den
+Schreibpfad idempotent; ein zweiter Aufruf erzeugt keine zweite Buchung. Die
+Rücknahme setzt den Stamm zurück, soft-deleted diese beiden Zeilen über
+`SoftDeletable::deleteBy()` und schreibt den offenen Plan über
+`EaAssetCreationService::writePlan()` neu; ein erneutes Ausscheiden restituiert
+die vorhandenen Zeilen und aktualisiert ihre Beträge (gleiche `external_id`).
 
 ### Schema-Entscheidung V062 (Journal, Belege, Monat)
 

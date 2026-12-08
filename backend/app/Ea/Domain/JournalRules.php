@@ -61,6 +61,9 @@ final class JournalRules
         'Interne Ausgabe',
         'Rechnung',
         'Rechnungskorrektur',
+        // #348: serverseitig aus einer Anlagegut-Ausscheidung erzeugt.
+        'Verkauf Anlagegüter',
+        'Restbuchwert verkaufter Anlagegüter',
     ];
 
     public static function headerHint(): string

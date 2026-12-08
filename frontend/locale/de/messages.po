@@ -136,6 +136,10 @@ msgstr "{age} Jahre (geb. {birthDateLabel})"
 msgid "{assetName} · Jahr {planYear}"
 msgstr "{assetName} · Jahr {planYear}"
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "{assetName} · Stichtag und Erlös"
+msgstr "{assetName} · Stichtag und Erlös"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{changedShareCount} geändert"
 msgstr "{changedShareCount} geändert"
@@ -215,6 +219,14 @@ msgstr "{name} konnte nicht gelöscht werden. Gebuchte Jahre bleiben unveränder
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{name} wird ab dem gewählten Jahr linear abgeschrieben. Gebuchte Jahre bleiben unverändert."
 msgstr "{name} wird ab dem gewählten Jahr linear abgeschrieben. Gebuchte Jahre bleiben unverändert."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{name} wurde am {disposedOn} ausgeschieden. {booked} Buchungen wurden erzeugt; das letzte Nutzungsjahr bleibt sichtbar."
+msgstr "{name} wurde am {disposedOn} ausgeschieden. {booked} Buchungen wurden erzeugt; das letzte Nutzungsjahr bleibt sichtbar."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{name} wurde am {disposedOn} ausgeschieden. Es wurde keine Buchung erzeugt."
+msgstr "{name} wurde am {disposedOn} ausgeschieden. Es wurde keine Buchung erzeugt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{name} wurde gelöscht."
@@ -603,6 +615,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 #: src/ui/management/components/UserPermissionsModal.tsx
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaCorrectionDialog.tsx
@@ -1325,6 +1338,10 @@ msgstr "Anlagegut"
 msgid "Anlagegut anlegen"
 msgstr "Anlagegut anlegen"
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Anlagegut ausscheiden"
+msgstr "Anlagegut ausscheiden"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Anlagegut auswählen"
 msgstr "Anlagegut auswählen"
@@ -1761,6 +1778,10 @@ msgstr "Ausgaben-Art hinzufügen"
 msgid "Ausgaben-Arten"
 msgstr "Ausgaben-Arten"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "ausgeschieden am {disposedOn} · Erlös {proceedsText}"
+msgstr "ausgeschieden am {disposedOn} · Erlös {proceedsText}"
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Ausgewählt: {selectedFileName}"
 #~ msgstr "Ausgewählt: {selectedFileName}"
@@ -1768,6 +1789,22 @@ msgstr "Ausgaben-Arten"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Ausnahme: {exceptionLabel}"
 msgstr "Ausnahme: {exceptionLabel}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ausscheiden"
+msgstr "Ausscheiden"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Ausscheiden bestätigen"
+msgstr "Ausscheiden bestätigen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ausscheidung zurücknehmen"
+msgstr "Ausscheidung zurücknehmen"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Ausscheidungsdatum (Stichtag)"
+msgstr "Ausscheidungsdatum (Stichtag)"
 
 #: src/logic/modelRegistration.ts
 msgid "Aussehen & Maße"
@@ -1979,9 +2016,14 @@ msgstr "Beauftragt"
 msgid "Bedeutung"
 msgstr "Bedeutung"
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Begründung"
 msgstr "Begründung"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Bei Betriebsvermögen bucht das Portal den Erlös auf 9060 „Verkauf Anlagegüter\" und den Restbuchwert auf 9210 „Restbuchwert verkaufter Anlagegüter\"."
+msgstr "Bei Betriebsvermögen bucht das Portal den Erlös auf 9060 „Verkauf Anlagegüter\" und den Restbuchwert auf 9210 „Restbuchwert verkaufter Anlagegüter\"."
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Bei geänderter Belegnummer ohne neuen Beleg bleibt der bisherige Beleg unter der alten Nummer."
@@ -2946,6 +2988,10 @@ msgstr "Bis"
 msgid "Bis {allowanceLimit} Gewinn, {allowanceRate}, höchstens {allowanceMaximum}."
 msgstr "Bis {allowanceLimit} Gewinn, {allowanceRate}, höchstens {allowanceMaximum}."
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Bis 30.06. wird die Jahres-AfA des Ausscheidungsjahres halbiert, ab 01.07. bleibt sie voll. Danach entsteht keine AfA mehr; das Jahr bleibt als letztes Nutzungsjahr im Verzeichnis sichtbar."
+msgstr "Bis 30.06. wird die Jahres-AfA des Ausscheidungsjahres halbiert, ab 01.07. bleibt sie voll. Danach entsteht keine AfA mehr; das Jahr bleibt als letztes Nutzungsjahr im Verzeichnis sichtbar."
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte {label} prüfen."
 msgstr "Bitte {label} prüfen."
@@ -3025,6 +3071,10 @@ msgstr "Bitte ein Fahrzeug auswählen."
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Bitte ein gültiges Anschaffungsdatum wählen"
 msgstr "Bitte ein gültiges Anschaffungsdatum wählen"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Bitte ein gültiges Ausscheidungsdatum wählen"
+msgstr "Bitte ein gültiges Ausscheidungsdatum wählen"
 
 #: src/ui/management/ea/EaEntryDialog.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
@@ -3226,6 +3276,10 @@ msgstr "Bitte einen gültigen Betrag in Euro angeben"
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
 msgstr "Bitte einen gültigen Betrag in Euro angeben, z. B. 1.250,50."
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Bitte einen gültigen Erlös in Euro angeben"
+msgstr "Bitte einen gültigen Erlös in Euro angeben"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben"
@@ -3626,6 +3680,10 @@ msgstr "Das aktuelle Kamera-Passwort bestätigt die Änderung. Danach wird ein n
 msgid "Das Anlagegut konnte nicht angelegt werden. Prüfen Sie die Angaben und versuchen Sie es erneut."
 msgstr "Das Anlagegut konnte nicht angelegt werden. Prüfen Sie die Angaben und versuchen Sie es erneut."
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Das Anlagegut konnte nicht ausgeschieden werden. Bitte erneut versuchen."
+msgstr "Das Anlagegut konnte nicht ausgeschieden werden. Bitte erneut versuchen."
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Das Anlagegut konnte nicht gelöst werden."
 msgstr "Das Anlagegut konnte nicht gelöst werden."
@@ -3670,6 +3728,10 @@ msgstr "Das Anlagegut wurde der Gruppe zugeordnet."
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Das Anschaffungsdatum darf nicht in der Zukunft liegen"
 msgstr "Das Anschaffungsdatum darf nicht in der Zukunft liegen"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
+msgstr "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "das einmal angezeigte Passwort"
@@ -4513,6 +4575,10 @@ msgstr "Details zur Lizenz..."
 msgid "Details..."
 msgstr "Details..."
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Deutscher Euro-Betrag; leer bedeutet 0 €."
+msgstr "Deutscher Euro-Betrag; leer bedeutet 0 €."
+
 #: src/ui/management/ea/MovableAssetDepreciationHint.tsx
 msgid "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen."
 msgstr "Die Abschreibung richtet sich nach der Nutzungsdauer; eine sofortige Abschreibung als geringwertiges Wirtschaftsgut ist nur möglich, wenn die Anschaffungskosten unter der festgelegten Grenze liegen und das Gut im betrachteten Jahr angeschafft wurde – Privatanlagen (Nutzungseinlagen) sind ausgeschlossen."
@@ -4573,6 +4639,14 @@ msgstr "Die Aufbewahrung der IP-bezogenen Bestell- und Sicherheitsdaten richtet 
 msgid "Die Ausfüllhilfe konnte nicht geladen werden."
 msgstr "Die Ausfüllhilfe konnte nicht geladen werden."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Ausscheidung konnte nicht zurückgenommen werden. Bitte erneut versuchen."
+msgstr "Die Ausscheidung konnte nicht zurückgenommen werden. Bitte erneut versuchen."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Ausscheidung von {name} wurde zurückgenommen. Der offene AfA-Plan ist wiederhergestellt."
+msgstr "Die Ausscheidung von {name} wurde zurückgenommen. Der offene AfA-Plan ist wiederhergestellt."
+
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
 msgstr "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
@@ -4580,6 +4654,10 @@ msgstr "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindu
 #: src/ui/components/useDirtyClose.ts
 #~ msgid "Die begonnenen Eingaben gehen verloren."
 #~ msgstr "Die begonnenen Eingaben gehen verloren."
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Die Begründung darf höchstens 2000 Zeichen lang sein"
+msgstr "Die Begründung darf höchstens 2000 Zeichen lang sein"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
@@ -6203,6 +6281,10 @@ msgstr "Erlaubt Kunden mit der Rolle \"Metadaten bearbeiten\" das Ändern von IP
 msgid "Erledigt"
 msgstr "Erledigt"
 
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt eine separate Aktion."
+msgstr "Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt eine separate Aktion."
+
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
 msgstr "Erlöschen des Rücktrittsrechts bei digitalen Inhalten"
@@ -7101,6 +7183,10 @@ msgstr "Für E39 sind 0 € bis 300 € erlaubt."
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Für E40 sind 25 € bis 1.200 € erlaubt."
 msgstr "Für E40 sind 25 € bis 1.200 € erlaubt."
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Für eine Nutzungseinlage wird keine Buchung erzeugt; das Gut scheidet nur aus."
+msgstr "Für eine Nutzungseinlage wird keine Buchung erzeugt; das Gut scheidet nur aus."
 
 #: src/ui/Privacy.tsx
 msgid "Für eine sofortige Online-Zahlung prüft das Portal zusätzlich serverseitig das Erstellungsdatum Ihres Portalkontos sowie die Anzahl Ihrer Checkout-Versuche und der Versuche Ihrer IP-Adresse. Dafür werden Ihre Konto-ID, Ihr Kontoerstellungsdatum und der oben beschriebene IP-Risikoschlüssel verwendet; die Prüfung entscheidet, ob ein Zahlungsvorgang begonnen wird. Für Bestellungen per Rechnung, Lieferschein oder Angebot gilt diese Prüfung nicht."
@@ -9096,6 +9182,10 @@ msgstr "Letzte Nutzung"
 #: src/ui/McpAccessView.tsx
 msgid "Letzte Nutzung:"
 msgstr "Letzte Nutzung:"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Letztes Nutzungsjahr {lastUsageYear} · Erlös {proceedsText}"
+msgstr "Letztes Nutzungsjahr {lastUsageYear} · Erlös {proceedsText}"
 
 #: src/ui/McpAccessView.tsx
 msgid "Letztes Tool:"
@@ -12036,6 +12126,10 @@ msgstr "Rollover: {rolledOverAmount}"
 msgid "ROOT.PEM herunterladen"
 msgstr "ROOT.PEM herunterladen"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Rücknahme nach Jahresabschluss nicht möglich - nur Korrekturbeleg"
+msgstr "Rücknahme nach Jahresabschluss nicht möglich - nur Korrekturbeleg"
+
 #: src/ui/management/ea/EaCorrectionDialog.tsx
 msgid "Rückzahlung (€)"
 msgstr "Rückzahlung (€)"
@@ -13682,6 +13776,10 @@ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insb
 #: src/ui/management/eur/EurDepreciationPanel.tsx
 #~ msgid "Vergleicht die lineare und die degressive Abschreibung für ein Anlagegut. Der Wechsel zur linearen Methode ist einmalig und nur mit Begründung möglich."
 #~ msgstr "Vergleicht die lineare und die degressive Abschreibung für ein Anlagegut. Der Wechsel zur linearen Methode ist einmalig und nur mit Begründung möglich."
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Verkaufserlös"
+msgstr "Verkaufserlös"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Vermietungsanteil"

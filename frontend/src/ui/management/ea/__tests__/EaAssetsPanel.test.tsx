@@ -10,10 +10,12 @@ import {
     createEaAsset,
     deleteEaAsset,
     detachEaAssetDocument,
+    disposeEaAsset,
     fetchEaComparison,
     simulateEaAssetShares,
     switchEaAssetDirectory,
     switchEaAssetToLinear,
+    undoEaAssetDisposal,
     updateEaAsset,
     uploadEaDocument,
     useEaAssets,
@@ -21,6 +23,7 @@ import {
     useEaReference,
     type EaAsset,
     type EaAssetComparison,
+    type EaAssetDisposalResult,
     type EaDocument,
     type EaPlanYear,
     type EaShareSimulation,
@@ -57,6 +60,8 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         fetchEaComparison: vi.fn(),
         uploadEaDocument: vi.fn(),
         switchEaAssetToLinear: vi.fn(),
+        disposeEaAsset: vi.fn(),
+        undoEaAssetDisposal: vi.fn(),
         carryOverEaAssets: vi.fn(),
         attachEaAssetDocument: vi.fn(),
         detachEaAssetDocument: vi.fn(),
@@ -94,6 +99,19 @@ const asset = (overrides: Partial<EaAsset> = {}): EaAsset => ({
     years: [plan()],
     ...overrides,
 });
+
+function disposalResult(overrides: Partial<EaAssetDisposalResult> = {}): EaAssetDisposalResult {
+    return {
+        asset: asset({status: 'disposed', disposed_on: '2026-06-30', disposal_proceeds_cents: 271000}),
+        bookings: [],
+        already_booked: false,
+        final_year: 2026,
+        final_depreciation_cents: 40000,
+        residual_book_value_cents: 120000,
+        removed_years: 1,
+        ...overrides,
+    };
+}
 
 const comparison: EaAssetComparison = {
     linear: [{year: 2026, method: 'linear', depreciation_cents: 200000, book_value_cents: 0}],
@@ -206,6 +224,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(bookEaAssetDepreciation).mockReset();
         vi.mocked(switchEaAssetToLinear).mockReset();
         vi.mocked(switchEaAssetDirectory).mockReset();
+        vi.mocked(disposeEaAsset).mockReset();
+        vi.mocked(undoEaAssetDisposal).mockReset();
+        vi.mocked(disposeEaAsset).mockResolvedValue(disposalResult());
+        vi.mocked(undoEaAssetDisposal).mockResolvedValue({
+            asset: asset(), removed_entries: 2, restored_years: 2,
+        });
         vi.mocked(attachEaAssetDocument).mockReset();
         vi.mocked(uploadEaDocument).mockReset();
         vi.mocked(detachEaAssetDocument).mockReset();
@@ -1947,5 +1971,94 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         expect(screen.queryByTestId('ea-asset-directory-switch-open')).not.toBeInTheDocument();
+    });
+
+    it('scheidet ein Betriebsgut über den Dialog mit deutschem Euro-Erlös aus (#348)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Objektiv'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(desktopTable().getByTestId('ea-asset-dispose-open'));
+        const dialog = await screen.findByTestId('ea-asset-dispose-dialog');
+        expect(within(dialog).getByTestId('ea-dispose-booking-hint')).toHaveTextContent(/9060/);
+        expect(within(dialog).getByTestId('ea-dispose-booking-hint')).toHaveTextContent(/9210/);
+        await user.clear(within(dialog).getByTestId('ea-dispose-proceeds'));
+        await user.type(within(dialog).getByTestId('ea-dispose-proceeds'), '2.710,00');
+        await user.click(within(dialog).getByTestId('ea-dispose-confirm'));
+
+        await waitFor(() => expect(disposeEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
+            disposed_on: expect.any(String),
+            disposal_proceeds_cents: 271000,
+        })));
+        await waitFor(() => expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/ausgeschieden/));
+    });
+
+    it('weist im Nutzungseinlagen-Dialog auf die fehlende Buchung hin (#348)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 2, name: 'Privat-Objektiv', business_share: 25, scope: 'nutzungseinlage'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        await user.click(desktopTable().getByTestId('ea-asset-dispose-open'));
+        const dialog = await screen.findByTestId('ea-asset-dispose-dialog');
+        expect(within(dialog).getByTestId('ea-dispose-booking-hint'))
+            .toHaveTextContent('keine Buchung erzeugt');
+    });
+
+    it('zeigt Stichtag und Erlös als Status im bestehenden Verzeichnis (#348)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Ausgeschiedenes Gut',
+            status: 'disposed',
+            disposed_on: '2026-06-30',
+            disposal_proceeds_cents: 271000,
+            disposal_can_undo: true,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const badge = desktopTable().getByTestId('ea-asset-disposed-badge');
+        expect(badge).toHaveTextContent('ausgeschieden am 2026-06-30');
+        expect(badge).toHaveTextContent('Erlös');
+        expect(badge.getAttribute('title')).toContain('Letztes Nutzungsjahr 2026');
+        expect(desktopTable().getByTestId('ea-asset-dispose-undo')).toBeVisible();
+    });
+
+    it('zeigt die 409-Meldung der Rücknahme ohne Erfolgsmeldung (#348)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(undoEaAssetDisposal).mockRejectedValue(new Error(
+            'Die Ausscheidung dieses Anlageguts ist nach dem Jahresabschluss nicht mehr zurücknehmbar. Korrekturen erfolgen über einen Korrekturbeleg.',
+        ));
+        setAssets(asset({
+            id: 1,
+            name: 'Gesperrtes Gut',
+            status: 'disposed',
+            disposed_on: '2026-06-30',
+            disposal_can_undo: true,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        await user.click(desktopTable().getByTestId('ea-asset-dispose-undo'));
+
+        await waitFor(() => expect(undoEaAssetDisposal).toHaveBeenCalledWith(1));
+        expect(screen.getByTestId('ea-assets-panel')).toHaveTextContent(/nach dem Jahresabschluss nicht mehr zurücknehmbar/);
+        expect(screen.getByTestId('ea-assets-panel')).not.toHaveTextContent(/wurde zurückgenommen/);
+    });
+
+    it('bietet die Rücknahme nach Abschluss nicht mehr an (#348)', () => {
+        setAssets(asset({
+            id: 1,
+            name: 'Abgeschlossenes Gut',
+            status: 'disposed',
+            disposed_on: '2026-06-30',
+            disposal_can_undo: false,
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.queryByTestId('ea-asset-dispose-undo')).not.toBeInTheDocument();
+        expect(desktopTable().getByTestId('ea-dispose-locked-hint')).toHaveTextContent(/nur Korrekturbeleg/);
     });
 });

@@ -218,6 +218,16 @@ acht Kennzahlen und die Zahllast:
   [D-133](04-data-model.md#d-133-nutzungseinlage-bucht-den-betriebsanteil-am-3112)
   zusätzlich zum Beleg den gekappten Betriebsanteil
   (`nutzungseinlage_beleg_cents`) am 31.12.; bei 0 Cent bleibt es ohne Buchung.
+- **#348 (Owner 2026-12-07) — AfA beim Ausscheiden:** `DepreciationCalculator::finalYearDepreciationCents($planned, $disposalMonth)`
+  kürzt die *gespeicherte Jahres-AfA des Stichtagsjahres*: Ausscheiden bis 30.06.
+  → 50 %, ab 01.07. → 100 %. Die übergebene Rate enthält bereits die
+  Anschaffungs-Halbjahresregel (erstes Jahr), es wird also nicht doppelt gekürzt.
+  Danach entsteht keine AfA mehr. Der Restbuchwert ist die Summe der AfA früher
+  Jahre vom Anschaffungswert abgezogen, abzüglich der gekürzten Schluss-AfA.
+  Gebuchte Jahre bleiben unverändert; nur ungebuchte Folgezeilen entfallen, und
+  `EaAssetCarryOver` legt für ein ausgeschiedenes Gut nichts an. Ein Restbuchwert
+  von 0 ct erzeugt keinen Restbuchwertabgang (keine 9210-Buchung). Das
+  GWG-Hinweiszeichen und die Anschaffungslogik bleiben unberührt.
 
 ## Interne Belege: Bezeichner und Nummernkreise (D-131/#289)
 

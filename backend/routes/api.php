@@ -415,6 +415,11 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // D-131/#289: ausdrücklicher Verzeichniswechsel mit Verzeichniswechsel-Beleg.
     Route::post('/management/ea/assets/{id}/switch-directory', [EaAssetController::class, 'switchDirectory'])->name('api.management.ea.assets.switch-directory');
     Route::post('/management/ea/assets/{id}/book-depreciation', [EaAssetController::class, 'bookDepreciation'])->name('api.management.ea.assets.book-depreciation');
+    // #348: Ausscheidung mit Stichtag und Rücknahme im offenen Jahr. POST, weil
+    // beide Endpunkte einen fachlichen Vorgang auslösen (Zeilen/Buchungen
+    // entstehen bzw. werden zurückgenommen), nicht nur Felder ersetzen.
+    Route::post('/management/ea/assets/{id}/dispose', [EaAssetController::class, 'dispose'])->name('api.management.ea.assets.dispose');
+    Route::post('/management/ea/assets/{id}/dispose/undo', [EaAssetController::class, 'undoDisposal'])->name('api.management.ea.assets.dispose.undo');
     Route::post('/management/ea/assets/{id}/documents', [EaAssetController::class, 'attachDocument'])->name('api.management.ea.assets.documents.attach');
     Route::delete('/management/ea/assets/{id}/documents/{documentId}', [EaAssetController::class, 'detachDocument'])->name('api.management.ea.assets.documents.detach');
     Route::delete('/management/ea/assets/{id}', [EaAssetController::class, 'destroy'])->name('api.management.ea.assets.destroy');

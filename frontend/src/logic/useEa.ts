@@ -257,6 +257,12 @@ export interface EaAsset {
     method: 'linear' | 'degressive';
     degressive_rate: number | null;
     status: string;
+    /** #348: `disposed` kennzeichnet ein ausgeschiedenes Gut; der Stichtag bleibt im Bestand. */
+    disposed_on?: string | null;
+    /** #348: Verkaufserlös in ganzen Cent, nie als Euro-Float. */
+    disposal_proceeds_cents?: number | null;
+    /** #348: serverseitig aus Monatssperre und gebuchten Jahren abgeleitet. */
+    disposal_can_undo?: boolean;
     years: EaPlanYear[];
     /** D-131/#289: server-derived directory; 50 % may live in either one. */
     scope?: 'business' | 'nutzungseinlage';
@@ -1355,6 +1361,53 @@ export interface EaBookAssetResult {
 
 export function bookEaAssetDepreciation(id: number, year: number): Promise<EaBookAssetResult> {
     return apiMutate<EaBookAssetResult>(`/api/management/ea/assets/${id}/book-depreciation`, 'POST', {year});
+}
+
+/**
+ * #348: Ausscheidung mit Stichtag. Nur das Betriebsvermögen erzeugt Buchungen;
+ * eine Nutzungseinlage meldet `bookings: []`. Alle Beträge sind ganze Cent.
+ */
+export interface EaAssetDisposalPayload {
+    disposed_on: string;
+    disposal_proceeds_cents?: number | null;
+    reason?: string | null;
+}
+
+export interface EaDisposalBooking {
+    id: number;
+    year: number;
+    month: number;
+    direction: 'income' | 'expense';
+    kind_type: string;
+    category: string | null;
+    e1a_code: string | null;
+    amount_cents: number;
+    business_amount_cents: number;
+    receipt_no: string | null;
+}
+
+export interface EaAssetDisposalResult {
+    asset: EaAsset;
+    bookings: EaDisposalBooking[];
+    already_booked: boolean;
+    final_year: number;
+    final_depreciation_cents: number;
+    residual_book_value_cents: number;
+    removed_years: number;
+}
+
+export interface EaAssetDisposalUndoResult {
+    asset: EaAsset;
+    removed_entries: number;
+    restored_years: number;
+}
+
+export function disposeEaAsset(id: number, payload: EaAssetDisposalPayload): Promise<EaAssetDisposalResult> {
+    return apiMutate<EaAssetDisposalResult>(`/api/management/ea/assets/${id}/dispose`, 'POST', payload);
+}
+
+export function undoEaAssetDisposal(id: number): Promise<EaAssetDisposalUndoResult> {
+    return apiMutate<EaAssetDisposalUndoResult>(`/api/management/ea/assets/${id}/dispose/undo`, 'POST');
 }
 
 /** D-85: idempotent carry-over of missing year rows from the previous year. */

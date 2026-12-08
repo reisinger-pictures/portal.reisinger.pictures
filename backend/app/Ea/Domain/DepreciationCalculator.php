@@ -99,6 +99,25 @@ final class DepreciationCalculator
     }
 
     /**
+     * #348: AfA im Ausscheidungsjahr. Die Halbjahresregel gilt hier für den
+     * Stichtag, nicht für den Anschaffungsmonat: bis 30.06. gebührt die Hälfte
+     * der *geplanten* Jahres-AfA, ab 01.07. die volle. Die übergebene Rate ist
+     * bereits die Rate des betroffenen Jahres und trägt damit z. B. für ein im
+     * zweiten Halbjahr angeschafftes Gut im ersten Jahr dessen Halbjahr-Kürzung.
+     * Nach dem Stichtag entsteht keine AfA mehr. Cent-Arithmetik, kein Float.
+     */
+    public function finalYearDepreciationCents(int $plannedYearDepreciationCents, int $disposalMonth): int
+    {
+        if ($plannedYearDepreciationCents <= 0 || $disposalMonth < 1 || $disposalMonth > 12) {
+            return 0;
+        }
+
+        return $disposalMonth <= 6
+            ? Money::applyShare($plannedYearDepreciationCents, '0.5')
+            : $plannedYearDepreciationCents;
+    }
+
+    /**
      * EUE-050: Restbuchwert ist Kosten minus kumulierte AfA, mindestens 0,01 €.
      */
     public function residualCents(int $costCents, int $cumulativeDepreciationCents): int

@@ -21,7 +21,9 @@ use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
 use App\Services\Ea\EaAssetCreationService;
+use App\Services\Ea\EaAssetDisposalService;
 use App\Services\Ea\EaAssetGroupService;
+use App\Services\Ea\EaDisposalLockedException;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaKindService;
 use App\Services\Ea\EaMonthDirtyService;
@@ -79,6 +81,7 @@ class EaAssetController extends Controller
         private readonly EaEntnahmeService $entnahmeService,
         private readonly EaAssetGroupService $groupService,
         private readonly EaAssetCreationService $creationService,
+        private readonly EaAssetDisposalService $disposalService,
         private readonly EaKindService $kindService,
         private readonly EaMonthDirtyService $dirty = new EaMonthDirtyService,
         private readonly EaPdfService $pdf = new EaPdfService,
@@ -1004,6 +1007,84 @@ class EaAssetController extends Controller
     }
 
     /**
+     * #348: Anlagegut mit Stichtag als verkauft/ausgeschieden markieren.
+     *
+     * Ein Datum in der Zukunft wird abgelehnt: ein Stichtag ist eine vollzogene
+     * Tatsache, und solange er in der Zukunft läge, könnten die beiden
+     * Buchungen nicht im richtigen Monat ausgewiesen werden. Der Stamm, der
+     * AfA-Plan und die Buchungen entstehen in einer Transaktion; ein Replay
+     * liefert denselben Zustand, ohne eine zweite Buchung anzulegen.
+     */
+    public function dispose(Request $request, int $id): JsonResponse
+    {
+        $asset = EaAsset::forCurrentBrand()->findOrFail($id);
+        $data = $request->validate([
+            'disposed_on' => ['required', 'date', function (string $attribute, mixed $value, Closure $fail): void {
+                if (Carbon::parse((string) $value)->isFuture()) {
+                    $fail('Das Ausscheidungsdatum darf nicht in der Zukunft liegen.');
+                }
+            }],
+            'disposal_proceeds_cents' => 'nullable|integer|min:0',
+            'reason' => 'nullable|string|max:2000',
+        ]);
+
+        if ($asset->purchase_date !== null
+            && Carbon::parse((string) $data['disposed_on'])->lt($asset->purchase_date)) {
+            return response()->json([
+                'error' => 'Das Ausscheidungsdatum darf nicht vor dem Anschaffungsdatum liegen.',
+            ], 422);
+        }
+
+        try {
+            $result = $this->disposalService->dispose($asset, [
+                'disposed_on' => (string) $data['disposed_on'],
+                'disposal_proceeds_cents' => isset($data['disposal_proceeds_cents'])
+                    ? (int) $data['disposal_proceeds_cents'] : null,
+                'reason' => isset($data['reason']) ? (string) $data['reason'] : null,
+            ]);
+        } catch (InvalidArgumentException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 422);
+        }
+
+        return response()->json([
+            'asset' => $this->serialize($result['asset']),
+            'bookings' => array_map(
+                fn (EaEntry $entry): array => $this->serializeEntry($entry),
+                $result['entries'],
+            ),
+            'already_booked' => $result['already_booked'],
+            'final_year' => $result['final_year'],
+            'final_depreciation_cents' => $result['final_depreciation_cents'],
+            'residual_book_value_cents' => $result['residual_book_value_cents'],
+            'removed_years' => $result['removed_years'],
+        ], $result['already_booked'] ? 200 : 201);
+    }
+
+    /**
+     * #348: Rücknahme der Ausscheidung im offenen Ausscheidungsjahr. Der
+     * Service prüft Monatsabschluss/Signatur und gebuchte Jahre fail closed;
+     * danach bleibt nur der bestehende Korrekturbeleg.
+     */
+    public function undoDisposal(int $id): JsonResponse
+    {
+        $asset = EaAsset::forCurrentBrand()->findOrFail($id);
+
+        try {
+            $result = $this->disposalService->undo($asset);
+        } catch (EaDisposalLockedException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 409);
+        } catch (InvalidArgumentException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 422);
+        }
+
+        return response()->json([
+            'asset' => $this->serialize($result['asset']),
+            'removed_entries' => $result['removed_entries'],
+            'restored_years' => $result['restored_years'],
+        ]);
+    }
+
+    /**
      * D-85: idempotenter Jahreswechsel — nur fehlende Jahreszeilen anlegen.
      *
      * Der Jahreswechsel schreibt Jahreszeilen, keine Buchungen. Deshalb nimmt
@@ -1367,6 +1448,7 @@ class EaAssetController extends Controller
             'id' => (int) $entry->id,
             'year' => (int) $entry->year,
             'month' => (int) $entry->month,
+            'direction' => $entry->direction,
             'kind_type' => $entry->kind_type,
             'category' => $entry->category,
             'e1a_code' => $entry->e1a_code,
@@ -1566,6 +1648,12 @@ class EaAssetController extends Controller
             'switched_to_linear_at' => $asset->switched_to_linear_at?->toIso8601String(),
             'switch_reason' => $asset->switch_reason,
             'status' => $asset->status,
+            // #348: Stichtag und Erlös bleiben am Stamm; die AfA-Halbjahresregel
+            // und der Restbuchwert stehen in der Jahreszeile des Stichtags.
+            'disposed_on' => $asset->disposed_on?->format('Y-m-d'),
+            'disposal_proceeds_cents' => $asset->disposal_proceeds_cents === null
+                ? null : (int) $asset->disposal_proceeds_cents,
+            'disposal_can_undo' => $this->disposalService->canUndo($asset),
             'warnings' => $this->warnings($asset),
             // Portal #57: die Abrechnungseinheit (Gruppe oder Einzelgut).
             'ea_asset_group_id' => $asset->ea_asset_group_id === null ? null : (int) $asset->ea_asset_group_id,
