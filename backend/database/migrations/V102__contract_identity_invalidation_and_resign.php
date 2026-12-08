@@ -94,7 +94,7 @@ return new class extends Migration
                 [self::AUDIT_CONSTRAINT],
             );
             $definition = $constraint->definition ?? '';
-        } elseif ($driver === 'mysql') {
+        } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
             $column = DB::selectOne("SHOW COLUMNS FROM contract_audit_logs WHERE Field = 'action'");
             $definition = $column->Type ?? '';
         } else {
