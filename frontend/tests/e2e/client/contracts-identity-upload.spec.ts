@@ -50,7 +50,9 @@ test.describe('Contract identity upload gate', () => {
 
         const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
             data: { name: 'Anna Model', email: `anna-${suffix}@example.com`, roles: [roleName] },
-            headers: { Accept: 'application/json' },
+            // The shared request context carries the admin session cookie, so the
+            // mutation needs the same CSRF header as the management calls above.
+            headers: { Accept: 'application/json', ...browserAuthHeaders(cookie) },
         });
         expect(joinRes.ok()).toBeTruthy();
         const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
