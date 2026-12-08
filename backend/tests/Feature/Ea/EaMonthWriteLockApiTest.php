@@ -347,6 +347,36 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
         $this->assertCount(1, $this->dirtiedLogs(2026, 5));
     }
 
+    public function test_a_german_disposal_date_still_marks_the_stichtag_month_dirty(): void
+    {
+        $token = $this->tokenFor();
+
+        $assetId = $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets', $this->assetPayload([
+                'purchase_date' => '2026-02-04',
+                'invoice_no' => 'LOCK-DISPOSE-DE',
+                'business_share' => 100,
+            ]))
+            ->assertCreated()
+            ->json('asset.id');
+
+        $this->uploadDocument($token, 2026, 7, 'LOCK-DISPOSE-DE');
+        $this->closeMonth($token, 2026, 7);
+
+        // Der Request validiert `disposed_on` als `date` und akzeptiert deshalb
+        // auch die deutsche Schreibweise; der Monats-Guard muss sie genauso
+        // auflösen wie ISO, sonst bucht die Ausscheidung ohne Nachweis-Audit.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/assets/'.$assetId.'/dispose', [
+                'disposed_on' => '15.07.2026',
+                'disposal_proceeds_cents' => 10000,
+            ])
+            ->assertCreated();
+
+        $audit = $this->assertDirtied(2026, 7);
+        $this->assertSame('ea_asset', $audit->payload['subject_type']);
+    }
+
     public function test_afa_booking_in_a_closed_december_is_allowed_and_marks_december_dirty(): void
     {
         $token = $this->tokenFor();

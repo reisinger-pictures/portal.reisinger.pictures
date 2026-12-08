@@ -693,7 +693,8 @@ Endpunkts. Siehe
   mehr ab, sondern markiert nach erfolgreichem Schreibvorgang. Ausscheiden und
   Rücknahme lösen den Stichtagsmonat auf (Body-`disposed_on` bzw. der vor dem
   Request gespeicherte Stammwert); ein Replay ohne Änderung markiert nichts.
-  `GET /ea/month`
+  Die Rücknahme ist nur in einem offenen Stichtagsmonat möglich, dort gibt es
+  keinen Abschluss zu verwerfen. `GET /ea/month`
   liefert zusätzlich `report.dirty` und `signature.required`
   (`initial` ohne gespeicherte signierte Fassung, `correction` bei dirty Monat
   mit historischer Fassung). Ein veralteter Nachweis blockiert den Abschluss;

@@ -14,9 +14,11 @@ use App\Models\EaTravelTrip;
 use App\Services\Ea\EaAssetGroupService;
 use App\Services\Ea\EaEntnahmeService;
 use App\Services\Ea\EaMonthDirtyService;
+use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * EAR · zentrale Monatsauflösung für steuerlich relevante EA-Schreibzugriffe
@@ -246,8 +248,12 @@ final class EnsureEaMonthWritable
                 break;
 
             case 'api.management.ea.assets.dispose.undo':
-                // Die Rücknahme entfernt die Buchungen desselben Stichtags; der
-                // Stichtag steht vor dem Request noch am Stamm.
+                // Die Rücknahme entfernt die Buchungen desselben Stichtags und
+                // ist nur zulässig, solange dieser Monat weder geschlossen noch
+                // signiert ist (`assertUndoable()`); ein verwerfbarer Nachweis
+                // kann dort also nicht existieren. Der Monat wird trotzdem
+                // aufgelöst, damit ein späterer Reopen-Pfad nicht stillschweigend
+                // an einem Nachweis vorbeischreibt.
                 $undoAsset = $this->findForCurrentBrand(EaAsset::class, $request->route()?->parameter('id'));
                 if ($undoAsset instanceof EaAsset && $undoAsset->disposed_on !== null) {
                     $this->addDateTarget($targets, $undoAsset->disposed_on->toDateString());
@@ -419,13 +425,31 @@ final class EnsureEaMonthWritable
     }
 
     /**
+     * Der Request akzeptiert `disposed_on` als beliebiges `date`-Format; der
+     * Guard darf deshalb nicht nur ISO erkennen, sonst bucht ein deutsch
+     * notierter Stichtag den Monat, ohne ihn zu markieren.
+     *
      * @param  list<array{0: int, 1: int}>  $targets
      */
     private function addDateTarget(array &$targets, mixed $value): void
     {
-        if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-\d{2}/', $value, $matches) === 1) {
-            $this->add($targets, (int) $matches[1], (int) $matches[2]);
+        if (! is_string($value) || $value === '') {
+            return;
         }
+
+        if (preg_match('/^(\d{4})-(\d{2})-\d{2}/', $value, $matches) === 1) {
+            $this->add($targets, (int) $matches[1], (int) $matches[2]);
+
+            return;
+        }
+
+        try {
+            $date = Carbon::parse($value);
+        } catch (Throwable) {
+            return;
+        }
+
+        $this->add($targets, (int) $date->format('Y'), (int) $date->format('n'));
     }
 
     /**

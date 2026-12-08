@@ -203,6 +203,33 @@ class EaAssetDisposalApiTest extends EaBookkeepingTestCase
             ->where('subject_id', $asset->id)->count());
     }
 
+    public function test_undo_in_an_open_month_does_not_dirty_any_month(): void
+    {
+        // Die Rücknahme ist nur möglich, solange der Stichtagsmonat weder
+        // geschlossen noch signiert ist (`assertUndoable()`); ein
+        // Abschlussnachweis, den der Guard verwerfen müsste, kann dort also
+        // nicht existieren. Der Guard löst den Monat trotzdem auf — dieser
+        // Test hält fest, dass er dabei keinen fremden Monat verunreinigt und
+        // kein `month_dirtied` erfindet.
+        $asset = $this->createAsset();
+        EaMonthlyReport::create([
+            'brand' => 'rp',
+            'year' => 2026,
+            'month' => 5,
+            'status' => 'closed',
+            'closed_at' => now(),
+        ]);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson($this->url($asset), ['disposed_on' => '2026-06-30', 'disposal_proceeds_cents' => 100000])
+            ->assertCreated();
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson($this->undoUrl($asset))
+            ->assertOk();
+
+        $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
+    }
+
     public function test_undo_after_month_close_returns_409_with_a_german_message(): void
     {
         $asset = $this->createAsset();
