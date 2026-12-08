@@ -9,10 +9,14 @@ Bei Akt-/Bikini-Shootings ist eine Altersverifikation rechtlich erforderlich. Da
 | Column | Type | Constraints |
 |--------|------|-------------|
 | `birthdate` | `date` | nullable |
+| `identity_document_path` | `string(512)` | nullable, verschlüsselt, `$hidden` (#351) |
+| `identity_document_sha256` | `string(64)` | nullable (#351) |
+| `identity_document_uploaded_at` | `timestamp(6)` | nullable (#351) |
 
 - `birthdate` ist ein reines CRM-Feld auf dem Customer-Model
 - Keine Speicherung auf User/Contract/ContractSigner
 - Alter wird **stets zur Laufzeit berechnet** (birthdate vs. Referenzdatum), nie gespeichert
+- Ein optionales Ausweisdokument liegt verschlüsselt auf der privaten `local`-Disk; der Pfad erscheint in keiner API-Antwort (`CustomerResource` liefert nur `has_identity_document` und `has_model_age_proof`)
 
 ### Age Calculation
 ```php
@@ -32,6 +36,9 @@ Erweiterung um:
   "id": "...",
   "name": "...",
   "birthdate": "2000-03-15",
+  "is_model": false,
+  "has_identity_document": true,
+  "has_model_age_proof": false,
   ...
 }
 ```
@@ -39,6 +46,7 @@ Erweiterung um:
 ### Customer Controller
 - `birthdate` in `store`/`update` Validation: `nullable|date|before:today|before:-10years`
 - Mindestalter 10 Jahre (Plausibilitätsprüfung)
+- `POST /api/management/customers/{id}/identity-document` (Multipart, max. 10 MiB, `jpg|jpeg|png|webp|pdf`) speichert das Dokument verschlüsselt über `ModelFileStore::storeUpload()` und ersetzt eine vorhandene Datei erst nach erfolgreichem Commit; die Route ist marken-isoliert und in `ProtectApiMutations` als Multipart-Pfad registriert (#351).
 
 ## Frontend
 
@@ -71,7 +79,34 @@ Erweiterung um:
 * Die Altersprüfung aus einem hochgeladenen Ausweis ist eine **Heuristik und keine rechtsbindliche Altersprüfung**. `ContractIdentityVerificationService` nutzt ausschließlich die lokalen Dienste `EaReceiptOcrService::inspectImage()/inspectPdf()` (Tesseract `deu`, Poppler) und speichert kein Geburtsdatum, keinen OCR-Rohtext und keine Bilddaten in der Datenbank. Das Dokument ist von einer berechtigten Person manuell zu prüfen; die UI zeigt diesen Hinweis wörtlich an.
 * Geburtsdatumskandidaten: `TT.MM.JJJJ`, `TT-MM-JJJJ`, `TT.MM.JJ` und MRZ-Felder `YYMMDD` (Prüfziffer wird geprüft, wenn vorhanden). Ein erkanntes Ablaufdatum (MRZ oder beschriftet) schließt Kandidaten ab diesem Zeitpunkt aus. Gewählt wird der früheste Kandidat, der zum Upload-Zeitpunkt ein Alter zwischen 18 und 120 Jahren ergibt. Fehlt ein plausibles Datum, gilt `birthdate_invalid`; liegen nur Daten unter 18 vor, gilt `underage`.
 * Ein Nachweis gilt für die Signatur nur, wenn er zum Signer gehört, `verified` ist und `checked_at` höchstens `ContractIdentityVerificationService::VALID_FOR_HOURS = 24` Stunden zurückliegt. Nach Ablauf ist erneut hochzuladen; der Server prüft das im Sign-Transaktionsblock, der Frontend-Button ist nur UX. Die 24 Stunden sind eine technische Aktualitätsgrenze des Nachweises, keine Änderung der CRM-Regel, dass das Alter zur Laufzeit berechnet wird.
-* Ein Altersnachweis aus `ModelProfile.answers` wird nicht übernommen: zwischen Signer und Modellprofil fehlt der belastbare Identitätslink; Raten über E-Mail, Rolle oder Künstlername ist verboten. Offene Entscheidung: Issue #351 (`decision-needed`).
+* Ein Altersnachweis aus `ModelProfile.answers` wird nicht übernommen: zwischen Signer und Modellprofil fehlt der belastbare Identitätslink; Raten über E-Mail, Rolle oder Künstlername ist verboten. Die ausdrückliche Übernahme eines hinterlegten Dokuments regelt #351 unten — sie ist eine Mitarbeiterentscheidung, kein Raten.
+
+## Übernahme aus Profil-/Kundenausweis (#351)
+
+* **Auswahl ist explizit.** Im Vertragseditor wählt der Ersteller bei gesetztem Ausweis-Häkchen optional einen Kunden oder ein Modell über die bestehende CRM-Suche (`GET /api/management/customers?q=`, Meilisearch). `contracts.identity_document_source_customer_id` ist ein nullable UUID-FK auf `customers` (`nullOnDelete`); die Auswahl wird serverseitig auf die aktive Marke geprüft. Der Signer selbst wird nie über E-Mail, Rolle oder Name geraten.
+* **Dokumentquelle.** Bevorzugt wird `model_profiles.age_proof_path` des gewählten Kunden, sonst `customers.identity_document_path`. Beide Dateien liegen verschlüsselt auf der privaten `local`-Disk; `ModelFileStore::getDecrypted()` liest sie nur im Serverprozess.
+* **Erneute OCR-Prüfung ist Pflicht.** `ContractIdentityTakeoverService::takeOver()` läuft im Sign-Pfad innerhalb des Sign-Locks und der Signatur-Transaktion, nach allen Ablehnungsprüfungen. Er entschlüsselt das Quell-Dokument, erkennt den MIME-Typ und ruft `ContractIdentityVerificationService::verify()` mit dem **Namen des Unterzeichners** auf. Nur ein frisches `verified`-Ergebnis erzeugt eine normale `contract_identity_documents`-Zeile; die bestehende `hasValidDocument()`-Sperre bleibt die Autorität. Ein Namens-Mismatch, ein unlesbares Dokument oder eine markenfremde Quelle erzeugt **keine** Zeile und keine Datei; der Signer muss selbst hochladen.
+* **Transaktionsgrenze.** Die Übernahme läuft unter dem Sign-Lock in derselben Transaktion wie die Unterschrift; ein abgelehnter Sign hinterlässt weder Zeile noch verschlüsselte Datei, und ein paralleler Sign erzeugt kein zweites Dokument. Abgelaufene übernommene Zeilen entsperren ohne neue Übernahme nicht (24 h).
+* **Provenienz und Aufbewahrung.** Die übernommene Zeile trägt `source = profile_age_proof|customer_document` und `source_customer_id`; der verschlüsselte Klartext wird unter `contracts/{brand}/{contract}/identity/{documentId}.{ext}` neu gebunden (`BoundFileEncryption`), nicht verlinkt. Ein bereits gültiges Dokument des Signers wird nicht dupliziert. Invalidierung, 24-Stunden-Fenster, PDF-Audit und Löschroutine gelten unverändert.
+* **Sign-Payload.** `GET /api/contracts/sign/{personalToken}` liefert `contract.identity_document_on_file` als Boolesches Anzeigefeld, wenn die gewählte Quelle aktuell ein Dokument hat. Es enthält weder Pfad noch Kunden-ID oder Namen; die Sign-UI lässt die Unterschrift damit zu und weist auf die erneute Prüfung hin. Die serverseitige 422-Sperre bleibt unverändert.
+* **Schema-/Backfill-/Rollback-Entscheidung V103.** Additiv: `customers.identity_document_path|_sha256|_uploaded_at`, `contracts.identity_document_source_customer_id` und `contract_identity_documents.source|source_customer_id`. Alle Spalten nullable bzw. mit Default `signer_upload`; `Schema::hasTable`/`hasColumn`-Guards, **kein Backfill**, `down()` leer. Bestehende Kunden und Verträge bleiben ohne Quelle und ohne Dokument. Die Frontier steht in [`../tech/07-architectural-decisions.md`](../tech/07-architectural-decisions.md) AD-2.
+
+#### Verifikationsmatrix #351
+
+| Verhalten | Testnachweis |
+|---|---|
+| Verschlüsselter Upload, nur Flags in der Antwort | `CustomerIdentityDocumentTest::test_upload_stores_an_encrypted_document_and_exposes_only_flags` |
+| Marken-Isolation und MIME-Grenze | `CustomerIdentityDocumentTest::test_foreign_brand_customer_is_not_found`, `::test_invalid_mime_is_rejected_without_storage` |
+| Ersetzen löscht die alte Datei erst nach Commit | `CustomerIdentityDocumentTest::test_replacing_the_document_removes_the_previous_encrypted_file` |
+| Profil-Dokument entsperrt nach erneuter OCR | `ContractIdentityTakeoverTest::test_a_verified_profile_document_is_taken_over_and_unlocks_signing` |
+| Kunden-Dokument als Fallback | `ContractIdentityTakeoverTest::test_a_customer_level_document_is_used_when_the_profile_has_none` |
+| Namens-Mismatch erzeugt nichts | `ContractIdentityTakeoverTest::test_the_takeover_still_requires_a_matching_name` |
+| Markenfremde Quelle wird ignoriert | `ContractIdentityTakeoverTest::test_a_source_from_another_brand_is_ignored` |
+| Keine Duplizierung eines gültigen Dokuments | `ContractIdentityTakeoverTest::test_an_already_verified_signers_document_is_not_duplicated`, `::test_a_second_sign_attempt_does_not_duplicate_the_taken_over_document` |
+| Abgelehnter Sign hinterlässt keine Zeile/Datei | `ContractIdentityTakeoverTest::test_a_rejected_sign_leaves_no_takeover_row_or_file` |
+| Abgelaufene Zeile ohne neue Übernahme sperrt | `ContractIdentityTakeoverTest::test_an_expired_taken_over_document_does_not_satisfy_the_gate` |
+| Sign-Payload nur Boolesches, kein Pfad/Name | `ContractIdentityTakeoverTest::test_the_sign_payload_reports_a_document_on_file_without_exposing_it` |
+| UI-Auswahl, Entfernen, Payload | `ManagementContractViewIdentityDocument.test.tsx`, `CustomerModalIdentityDocument.test.tsx`, `ContractSignViewIdentityDocument.test.tsx` |
 
 ## Ausweis-Seite im Vertrags-PDF (#346)
 

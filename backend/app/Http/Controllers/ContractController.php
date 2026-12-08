@@ -8,6 +8,7 @@ use App\Http\Controllers\Concerns\SerializesContracts;
 use App\Http\Requests\StoreContractRequest;
 use App\Http\Requests\UpdateContractRequest;
 use App\Models\Contract;
+use App\Models\Customer;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
 use App\Services\ContractPricingService;
@@ -38,7 +39,7 @@ class ContractController extends Controller
 
     public function index(Request $request)
     {
-        $query = Contract::with('signers')
+        $query = Contract::with(['signers', 'identityDocumentSource.modelProfile'])
             ->where('brand', BrandRegistry::currentOrDefault());
 
         if ($request->has('type') && in_array($request->query('type'), ['contract', 'template'])) {
@@ -58,6 +59,8 @@ class ContractController extends Controller
             $this->normalizeWriteSnapshot($request->validated()),
             ['status' => 'draft', 'brand' => BrandRegistry::currentOrDefault()]
         );
+
+        $this->assertIdentitySourceBrand($data['identity_document_source_customer_id'] ?? null);
 
         if (empty($data['type'])) {
             $data['type'] = 'contract';
@@ -105,6 +108,10 @@ class ContractController extends Controller
         }
 
         $data = $this->normalizeWriteSnapshot($request->validated(), $contract);
+
+        if (array_key_exists('identity_document_source_customer_id', $data)) {
+            $this->assertIdentitySourceBrand($data['identity_document_source_customer_id']);
+        }
 
         if ($flagRequested) {
             $data['identity_document_required'] = $request->boolean('identity_document_required');
@@ -293,6 +300,26 @@ class ContractController extends Controller
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
+    /**
+     * A chosen takeover source must belong to the active brand; the exists
+     * rule alone would accept another tenant's customer id (#351).
+     */
+    private function assertIdentitySourceBrand(?string $customerId): void
+    {
+        if ($customerId === null) {
+            return;
+        }
+
+        if (! Customer::query()
+            ->where('brand', BrandRegistry::currentOrDefault()->value)
+            ->whereKey($customerId)
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'identity_document_source_customer_id' => 'Der gewählte Kunde gehört nicht zu dieser Marke.',
+            ]);
+        }
+    }
+
     private function normalizeWriteSnapshot(array $data, ?Contract $contract = null): array
     {
         $hasItems = array_key_exists('items', $data);

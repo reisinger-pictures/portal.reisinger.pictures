@@ -112,6 +112,29 @@ describe('ContractSignView identity document gate', () => {
         await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
     });
 
+    it('allows signing when a stored document will be checked again on sign (#351)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...baseData,
+            contract: {
+                ...baseData.contract,
+                identity_document_required: true,
+                identity_document_on_file: true,
+            },
+        });
+        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'Vertrag erfolgreich unterschrieben'});
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByText(/Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprüft/)).toBeInTheDocument();
+        await user.click(screen.getByRole('checkbox'));
+        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        expect(signButton).toBeEnabled();
+
+        await user.click(signButton);
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
+    });
+
     it('shows the German reason for a rejection and keeps signing disabled', async () => {
         const user = userEvent.setup();
         mockFlag(true);

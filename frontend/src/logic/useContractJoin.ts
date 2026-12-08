@@ -43,6 +43,11 @@ export interface SignContract {
      * The client only uses this flag to show the upload step (#344).
      */
     identity_document_required?: boolean;
+    /**
+     * A staff-chosen profile/customer document exists (#351). Display only:
+     * the sign endpoint repeats the OCR check and stays authoritative.
+     */
+    identity_document_on_file?: boolean;
     /** Set while a re-sign round is open (#345); display only, never a gate. */
     resign_deadline_at?: string | null;
 }

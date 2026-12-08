@@ -403,7 +403,21 @@ export const apiDownload = async (
 };
 
 // --- Global Data Contracts ---
-export interface Customer { id: string; name: string; company?: string | null; email?: string | null; birthdate?: string | null; street?: string | null; zip?: string | null; city?: string | null; country?: string | null; uid?: string | null; }
+export interface Customer { id: string; name: string; company?: string | null; email?: string | null; birthdate?: string | null; street?: string | null; zip?: string | null; city?: string | null; country?: string | null; uid?: string | null; is_model?: boolean; /** Presence flags only; the encrypted path never reaches the client (#351). */ has_identity_document?: boolean; has_model_age_proof?: boolean; }
+/**
+ * Upload (or replace) the encrypted identity document on a customer record
+ * (#351). The response carries presence flags only, never the storage path.
+ */
+export async function uploadCustomerIdentityDocument(id: string, file: File): Promise<Customer> {
+    const body = new FormData();
+    body.append('document', file);
+    const data = await apiUpload<{ success: boolean; customer: Customer }>(
+        `/api/management/customers/${encodeURIComponent(id)}/identity-document`,
+        body,
+    );
+    return data.customer;
+}
+
 export interface Product { id: string; type: 'item' | 'discount_fixed' | 'discount_percent'; name: string; description?: string | null; price: number; }
 export interface Gallery {
     id: string;

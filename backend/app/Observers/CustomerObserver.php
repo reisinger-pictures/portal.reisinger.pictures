@@ -81,6 +81,16 @@ class CustomerObserver
             $paths[] = $ageProofPath;
         }
 
+        // The customer-level identity document (#351) is encrypted like every
+        // other proof and must not survive a deletion.
+        $identityPath = Customer::query()
+            ->whereKey($customer->getKey())
+            ->lockForUpdate()
+            ->value('identity_document_path');
+        if (is_string($identityPath) && $identityPath !== '') {
+            $paths[] = $identityPath;
+        }
+
         $photoPaths = ModelPhoto::query()
             ->where('customer_id', $customer->getKey())
             ->lockForUpdate()

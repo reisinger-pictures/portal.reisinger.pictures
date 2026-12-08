@@ -47,6 +47,24 @@ vi.mock('../../../logic/useContractManagement', async (importOriginal) => {
     };
 });
 vi.mock('../../../logic/usePermissions', () => ({usePermissions: () => ({isSuperAdmin: true})}));
+vi.mock('../../components/AutocompleteInput', () => ({
+    default: ({label, onSelect}: {label?: string; onSelect: (customer: unknown) => void}) => (
+        <button
+            type="button"
+            onClick={() => onSelect({
+                id: 'customer-anna',
+                name: 'Anna Müller',
+                company: null,
+                email: 'anna@example.test',
+                is_model: true,
+                has_identity_document: false,
+                has_model_age_proof: true,
+            })}
+        >
+            {label}
+        </button>
+    ),
+}));
 vi.mock('../../components/UIContext', () => ({
     useUI: () => ({confirm: mocks.confirm, showToast: mocks.showToast}),
 }));
@@ -96,6 +114,55 @@ describe('ManagementContractView identity document switch', () => {
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
         expect(screen.queryByTestId('identity-document-hint')).not.toBeInTheDocument();
         expect(screen.getByTestId('identity-document-required')).not.toBeChecked();
+    });
+
+    it('sends the staff-chosen takeover source and shows its document status', async () => {
+        const user = userEvent.setup();
+        renderAt('/admin-contracts');
+
+        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        await user.click(screen.getByTestId('identity-document-required'));
+
+        await user.click(screen.getByRole('button', {name: 'Kunde oder Modell suchen'}));
+
+        const source = screen.getByTestId('identity-document-source');
+        expect(source).toHaveTextContent('Anna Müller');
+        expect(source).toHaveTextContent('Ausweisdokument hinterlegt');
+
+        await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
+        await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
+            expect.objectContaining({
+                identity_document_required: true,
+                identity_document_source_customer_id: 'customer-anna',
+            }),
+        ));
+    });
+
+    it('sends null when the takeover source is cleared', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [{
+            ...draftContract,
+            identity_document_required: true,
+            identity_document_source: {
+                customer_id: 'customer-anna',
+                name: 'Anna Müller',
+                company: null,
+                is_model: true,
+                has_identity_document: true,
+                has_model_age_proof: false,
+            },
+        }];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        await user.click(screen.getByTestId('identity-document-source-clear'));
+        await user.click(screen.getByRole('button', {name: /Entwurf speichern/}));
+
+        await waitFor(() => expect(mocks.updateContract).toHaveBeenCalledWith(
+            CONTRACT_ID,
+            expect.objectContaining({identity_document_source_customer_id: null}),
+        ));
     });
 
     it('shows the persisted switch when the contract already requires an identity document', async () => {

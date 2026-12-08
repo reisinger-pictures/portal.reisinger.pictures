@@ -7,6 +7,8 @@ use App\Exceptions\ContractCloseConflictException;
 use App\Mail\ContractClosedMail;
 use App\Models\Contract;
 use App\Models\ContractSigner;
+use App\Models\Customer;
+use App\Models\ModelProfile;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ContractPricingService;
@@ -53,6 +55,42 @@ class ContractControllerTest extends TestCase
     {
         parent::setUp();
         BrandRegistry::set(Brand::B2B);
+    }
+
+    public function test_creating_a_contract_serializes_an_explicit_identity_source(): void
+    {
+        $user = $this->createSuperAdmin();
+        $source = Customer::factory()->create(['brand' => Brand::B2B, 'name' => 'Anna Müller']);
+        ModelProfile::factory()->create([
+            'customer_id' => $source->getKey(),
+            'age_proof_path' => 'model-age-proofs/x/proof.png',
+            'age_proof_uploaded_at' => now(),
+        ]);
+
+        $response = $this->withHeaders($this->authHeaders($user))->postJson('/api/management/contracts', [
+            'available_roles' => ['Model'],
+            'identity_document_required' => true,
+            'identity_document_source_customer_id' => $source->getKey(),
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('contract.identity_document_source.customer_id', $source->getKey())
+            ->assertJsonPath('contract.identity_document_source.has_model_age_proof', true)
+            ->assertJsonPath('contract.identity_document_source.has_identity_document', false);
+        $this->assertStringNotContainsString('model-age-proofs', $response->getContent());
+    }
+
+    public function test_a_foreign_brand_identity_source_is_rejected(): void
+    {
+        $user = $this->createSuperAdmin();
+        $source = Customer::factory()->create(['brand' => 'test-brand']);
+
+        $this->withHeaders($this->authHeaders($user))->postJson('/api/management/contracts', [
+            'identity_document_required' => true,
+            'identity_document_source_customer_id' => $source->getKey(),
+        ])->assertStatus(422);
+
+        $this->assertDatabaseCount('contracts', 0);
     }
 
     public function test_index_filters_by_brand(): void

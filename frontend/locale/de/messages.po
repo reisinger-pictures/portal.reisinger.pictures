@@ -1897,10 +1897,19 @@ msgstr "Ausweis"
 msgid "Ausweis für ungültig erklären"
 msgstr "Ausweis für ungültig erklären"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausweis hinterlegt"
+msgstr "Ausweis hinterlegt"
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Ausweis hochladen"
+msgstr "Ausweis hochladen"
+
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweis prüfen"
 msgstr "Ausweis prüfen"
 
+#: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/ManagementContractView.tsx
 msgid "Ausweisdokument"
 msgstr "Ausweisdokument"
@@ -1909,9 +1918,18 @@ msgstr "Ausweisdokument"
 msgid "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
 msgstr "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
+msgstr "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
+
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweisdokument geprüft."
 msgstr "Ausweisdokument geprüft."
+
+#: src/ui/management/components/CustomerModal.tsx
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausweisdokument hinterlegt"
+msgstr "Ausweisdokument hinterlegt"
 
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweisdokument prüfen"
@@ -3827,6 +3845,10 @@ msgstr "Das Ausweisdokument konnte nicht geprüft werden."
 #: src/logic/contractIdentityUpload.ts
 msgid "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
 msgstr "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Das Dokument wird verschlüsselt gespeichert und im Sign-Flow nur nach erneuter Prüfung gegen den Namen des Unterzeichners übernommen."
+msgstr "Das Dokument wird verschlüsselt gespeichert und im Sign-Flow nur nach erneuter Prüfung gegen den Namen des Unterzeichners übernommen."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "das einmal angezeigte Passwort"
@@ -5746,6 +5768,10 @@ msgstr "Ein Betriebsanteil von höchstens 50 % gehört in das Verzeichnis „Nut
 msgid "Ein Fehler ist aufgetreten."
 msgstr "Ein Fehler ist aufgetreten."
 
+#: src/ui/ContractSignView.tsx
+msgid "Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprüft. Du kannst stattdessen auch ein eigenes Dokument hochladen."
+msgstr "Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprüft. Du kannst stattdessen auch ein eigenes Dokument hochladen."
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #~ msgid "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
 #~ msgstr "Ein Leistungstausch ist immer zugleich Einnahme und Ausgabe mit gemeinsamer Belegnummer. Jede Summe zählt nur die Buchungen ihrer Richtung; im Saldo hebt sich der Tausch auf."
@@ -6097,6 +6123,7 @@ msgstr "Endsteuer"
 #: src/ui/management/components/GalleryAccessModal.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
+#: src/ui/management/ManagementContractView.tsx
 #: src/ui/ModelRegistrationView.tsx
 msgid "Entfernen"
 msgstr "Entfernen"
@@ -6721,6 +6748,10 @@ msgstr "Fehler beim Erstellen des Profil-Links."
 #: src/logic/useInvoiceDraft.ts
 msgid "Fehler beim Generieren (Bitte Eingaben prüfen)."
 msgstr "Fehler beim Generieren (Bitte Eingaben prüfen)."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Fehler beim Hochladen des Ausweisdokuments"
+msgstr "Fehler beim Hochladen des Ausweisdokuments"
 
 #: src/ui/MyModelsView.tsx
 msgid "Fehler beim Laden deiner Profile."
@@ -8593,6 +8624,15 @@ msgid "Kein aktiver Profil-Link."
 msgstr "Kein aktiver Profil-Link."
 
 #: src/ui/management/ManagementContractView.tsx
+msgid "Kein Ausweis hinterlegt"
+msgstr "Kein Ausweis hinterlegt"
+
+#: src/ui/management/components/CustomerModal.tsx
+#: src/ui/management/ManagementContractView.tsx
+msgid "Kein Ausweisdokument hinterlegt"
+msgstr "Kein Ausweisdokument hinterlegt"
+
+#: src/ui/management/ManagementContractView.tsx
 msgid "Kein gültiger Nachweis"
 msgstr "Kein gültiger Nachweis"
 
@@ -9107,6 +9147,10 @@ msgstr "Kunde gelöscht"
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Kunde löschen?"
 msgstr "Kunde löschen?"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Kunde oder Modell suchen"
+msgstr "Kunde oder Modell suchen"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Kunden"
@@ -11164,6 +11208,10 @@ msgstr "Optional: Ihre eigene Referenz neben der Belegnummer."
 #: src/ui/management/ea/EaInterneAusgabeDialog.tsx
 msgid "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
 msgstr "Optional: Ihre eigene Referenz. Die Belegnummer vergibt das System."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
+msgstr "Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Optionale Ist-Kosten"
@@ -13672,6 +13720,7 @@ msgstr "unbekannt"
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/components/RecipientFormSection.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
+#: src/ui/management/ManagementContractView.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx

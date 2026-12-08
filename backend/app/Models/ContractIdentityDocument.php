@@ -32,6 +32,8 @@ class ContractIdentityDocument extends Model
         'name_matches',
         'birthdate_valid',
         'age_ok',
+        'source',
+        'source_customer_id',
         'checked_at',
         'invalidated_at',
         'invalidated_by',

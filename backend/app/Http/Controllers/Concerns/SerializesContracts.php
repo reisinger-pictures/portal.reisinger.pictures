@@ -43,6 +43,18 @@ trait SerializesContracts
         // itself remains the authority; this is a read model only.
         $data['resign_deadline_at'] = $contract->resign_deadline_at?->toIso8601String();
 
+        // Staff-chosen takeover source (#351): presence flags only, never the
+        // encrypted path. The signer still needs a fresh OCR check on takeover.
+        $source = $contract->identityDocumentSource;
+        $data['identity_document_source'] = $source === null ? null : [
+            'customer_id' => $source->getKey(),
+            'name' => $source->name ?? $source->company,
+            'company' => $source->company,
+            'is_model' => (bool) $source->is_model,
+            'has_identity_document' => $source->hasIdentityDocument(),
+            'has_model_age_proof' => $source->hasModelAgeProof(),
+        ];
+
         $identityService = app(ContractIdentityVerificationService::class);
         $data['signers'] = $contract->relationLoaded('signers')
             ? array_map(

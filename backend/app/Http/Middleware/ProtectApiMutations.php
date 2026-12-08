@@ -53,6 +53,8 @@ class ProtectApiMutations
         'api/management/settings/watermark',
         // #344: public, token-scoped identity upload (multipart FormData).
         'api/contracts/sign/*/identity-document',
+        // #351: staff upload of a customer-level identity document.
+        'api/management/customers/*/identity-document',
         'api/management/invoices/extract-offer',
         'api/model-registration/*',
         'api/model-profil/*',

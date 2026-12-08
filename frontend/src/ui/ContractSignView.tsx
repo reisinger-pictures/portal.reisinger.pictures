@@ -147,6 +147,9 @@ function ContractSignTokenView({ token }: { token: string }) {
     const grandTotal = data ? resolveContractTotal(data.contract) : 0;
     // The contract-wide deadline only concerns the signer whose document was
     // invalidated; a co-signer must not be told to re-upload (#345).
+    const identityDocumentOnFile = data?.contract.identity_document_on_file === true;
+    const identityGateSatisfied = identityVerified || identityDocumentOnFile;
+
     const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
         : null;
@@ -174,7 +177,12 @@ function ContractSignTokenView({ token }: { token: string }) {
                         {data?.contract.identity_document_required && (
                             <div className="alert alert-info mt-4">
                                 <span className="iconify mdi--information-outline text-xl"></span>
-                                <span><Trans>Für diesen Vertrag ist ein Ausweisdokument erforderlich.</Trans></span>
+                                <div>
+                                    <span><Trans>Für diesen Vertrag ist ein Ausweisdokument erforderlich.</Trans></span>
+                                    {identityDocumentOnFile && !identityVerified && (
+                                        <p className="text-sm mt-1"><Trans>Ein hinterlegtes Ausweisdokument wird bei der Unterschrift erneut geprüft. Du kannst stattdessen auch ein eigenes Dokument hochladen.</Trans></p>
+                                    )}
+                                </div>
                             </div>
                         )}
                         {resignDeadline && (
@@ -314,13 +322,13 @@ function ContractSignTokenView({ token }: { token: string }) {
 
                         <div className="mt-6 flex flex-col items-end">
                             {isStale && <p className="text-warning text-sm text-right mb-2"><Trans>Bitte Seite neu laden, um den aktualisierten Vertrag zu unterschreiben.</Trans></p>}
-                            {data?.contract.identity_document_required === true && !identityVerified && (
+                            {data?.contract.identity_document_required === true && !identityGateSatisfied && (
                                 <p className="text-warning text-sm text-right mb-2"><Trans>Bitte zuerst ein gültiges Ausweisdokument hochladen.</Trans></p>
                             )}
                             <button
                                 onClick={handleSign}
                                 disabled={isSigning || !acceptContract || isStale
-                                    || (data?.contract.identity_document_required === true && !identityVerified)}
+                                    || (data?.contract.identity_document_required === true && !identityGateSatisfied)}
                                 className="btn btn-primary btn-lg"
                             >
                                 {isSigning ? <span className="loading loading-spinner"></span> : ''}

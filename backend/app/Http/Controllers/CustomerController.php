@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
 use App\Services\CustomerSearchSyncService;
+use App\Services\ModelFileStore;
 use App\Services\ModelProfileContactService;
 use App\Services\ModelProfileEraser;
 use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class CustomerController extends Controller
@@ -59,6 +62,49 @@ class CustomerController extends Controller
         $customer = Customer::create($validated);
 
         return response()->json(['success' => true, 'customer' => new CustomerResource($customer)]);
+    }
+
+    public function uploadIdentityDocument(Request $request, $id, ModelFileStore $fileStore)
+    {
+        $request->validate([
+            'document' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
+        ]);
+
+        // Brand isolation: the row must belong to the active brand.
+        $customer = Customer::query()
+            ->where('brand', BrandRegistry::currentOrDefault()->value)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        /** @var UploadedFile $file */
+        $file = $request->file('document');
+        $contents = file_get_contents($file->getRealPath() ?: $file->getPathname());
+        if (! is_string($contents) || $contents === '') {
+            throw ValidationException::withMessages([
+                'document' => 'Die Datei konnte nicht gelesen werden.',
+            ]);
+        }
+
+        $stored = $fileStore->storeUpload('customer-identity/'.$customer->getKey(), $file);
+        $previous = $customer->identity_document_path;
+
+        $customer->forceFill([
+            'identity_document_path' => $stored['path'],
+            // Hash the bytes actually stored: storeUpload() may strip EXIF or
+            // re-encode a raster, and the takeover hashes those same bytes.
+            'identity_document_sha256' => hash('sha256', $fileStore->getDecrypted($stored['path'])),
+            'identity_document_uploaded_at' => now(),
+        ])->save();
+
+        // The new document is committed; the replaced file must not linger.
+        if (is_string($previous) && $previous !== '' && $previous !== $stored['path']) {
+            $fileStore->delete($previous);
+        }
+
+        return response()->json([
+            'success' => true,
+            'customer' => new CustomerResource($customer->fresh()),
+        ]);
     }
 
     public function update(Request $request, $id)

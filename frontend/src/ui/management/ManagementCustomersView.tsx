@@ -111,7 +111,13 @@ export default function ManagementCustomersView() {
                     </table>
                 </div>
             </div>
-            <CustomerModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} editingCustomer={editingCustomer} onSave={handleSave} />
+            <CustomerModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                editingCustomer={editingCustomer}
+                onSave={handleSave}
+                onIdentityDocumentUploaded={() => { void mutate(); }}
+            />
         </div>
     );
 }

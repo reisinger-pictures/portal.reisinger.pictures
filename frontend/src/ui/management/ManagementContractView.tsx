@@ -7,6 +7,7 @@ import {CLOSE_DRAFT_QUERY_PARAM, useContractPrefill} from '../../logic/useContra
 import {useUI} from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 import WysiwygEditor from '../components/WysiwygEditor';
+import AutocompleteInput from '../components/AutocompleteInput';
 import InvoiceItemsTable from './components/invoice/InvoiceItemsTable';
 import InvoiceDiscountsSection from './components/invoice/InvoiceDiscountsSection';
 import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
@@ -24,6 +25,7 @@ import {
     contractItemToEditor,
     normalizeManagementContract,
     Contract,
+    ContractIdentityDocumentSource,
     BillingDetails,
 } from '../../logic/useContractManagement';
 import {
@@ -31,7 +33,7 @@ import {
     calculateEditorSubtotal,
     serializeContractSnapshot,
 } from '../../logic/contractPricing';
-import type {InvoiceItem, InvoiceDiscount} from '../../api';
+import type {Customer, InvoiceItem, InvoiceDiscount} from '../../api';
 
 const emptyBilling: BillingDetails = {
     name: '', company: '', street: '', zip: '', city: '', country: '', email: '', uid: '', birthdate: '',
@@ -70,6 +72,8 @@ export default function ManagementContractView() {
     const [availableRoles, setAvailableRoles] = useState<string[]>([]);
     const [allowMultipleRoles, setAllowMultipleRoles] = useState(false);
     const [identityDocumentRequired, setIdentityDocumentRequired] = useState(false);
+    const [identityDocumentSource, setIdentityDocumentSource] = useState<ContractIdentityDocumentSource | null>(null);
+    const [identitySourceQuery, setIdentitySourceQuery] = useState('');
     const [billingDetails, setBillingDetails] = useState<BillingDetails>({...emptyBilling});
     const [closesAt, setClosesAt] = useState('');
     const [contractType, setContractType] = useState<'contract' | 'template'>('contract');
@@ -86,6 +90,8 @@ export default function ManagementContractView() {
         setAvailableRoles([]);
         setAllowMultipleRoles(false);
         setIdentityDocumentRequired(false);
+        setIdentityDocumentSource(null);
+        setIdentitySourceQuery('');
         setBillingDetails({...emptyBilling});
         setClosesAt('');
         setContractType('contract');
@@ -102,6 +108,8 @@ export default function ManagementContractView() {
         setAvailableRoles(normalized.available_roles || []);
         setAllowMultipleRoles(normalized.allow_multiple_roles_per_signer);
         setIdentityDocumentRequired(normalized.identity_document_required === true);
+        setIdentityDocumentSource(normalized.identity_document_source ?? null);
+        setIdentitySourceQuery('');
         setBillingDetails(normalized.billing_details ?? {...emptyBilling});
         setClosesAt(normalized.closes_at || '');
         setContractType(normalized.type || 'contract');
@@ -175,6 +183,7 @@ export default function ManagementContractView() {
                 available_roles: availableRoles,
                 allow_multiple_roles_per_signer: allowMultipleRoles,
                 identity_document_required: identityDocumentRequired,
+                identity_document_source_customer_id: identityDocumentSource?.customer_id ?? null,
                 billing_details: billingDetails,
                 closes_at: closesAt || null,
                 type: contractType,
@@ -564,6 +573,61 @@ export default function ManagementContractView() {
                         <p className="text-xs opacity-60 mt-2">
                             <Trans>Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller.</Trans>
                         </p>
+                        {identityDocumentRequired && (
+                            <div className="mt-4 border-t border-base-300 pt-4">
+                                <p className="text-sm font-bold"><Trans>Ausweisdokument aus Kunden-/Modellprofil übernehmen</Trans></p>
+                                <p className="text-xs opacity-60 mt-1">
+                                    <Trans>Optional: Wähle den Kunden oder das Modell, dessen hinterlegter Ausweis bei der Unterschrift übernommen wird. Die Prüfung läuft dort erneut gegen den Namen des Unterzeichners; passt sie nicht, bleibt der eigene Upload nötig.</Trans>
+                                </p>
+                                {identityDocumentSource ? (
+                                    <div data-testid="identity-document-source" className="mt-3 flex items-center justify-between gap-3 rounded-box bg-base-200 p-3">
+                                        <div>
+                                            <p className="font-bold text-sm">{identityDocumentSource.name || identityDocumentSource.company || t`Unbekannt`}</p>
+                                            <p className="text-xs opacity-70">
+                                                {identityDocumentSource.has_model_age_proof || identityDocumentSource.has_identity_document
+                                                    ? <Trans>Ausweisdokument hinterlegt</Trans>
+                                                    : <Trans>Kein Ausweisdokument hinterlegt</Trans>}
+                                            </p>
+                                        </div>
+                                        <button type="button" data-testid="identity-document-source-clear"
+                                                className="btn btn-ghost btn-sm"
+                                                onClick={() => setIdentityDocumentSource(null)}>
+                                            <Trans>Entfernen</Trans>
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="form-control mt-3">
+                                        <AutocompleteInput<Customer>
+                                            label={t`Kunde oder Modell suchen`}
+                                            value={identitySourceQuery}
+                                            onChange={setIdentitySourceQuery}
+                                            endpoint="/api/management/customers?q="
+                                            mapResponse={(data) => data.map(c => ({
+                                                id: c.id,
+                                                title: c.name || c.company || t`Unbekannt`,
+                                                subtitle: [
+                                                    c.company,
+                                                    c.email,
+                                                    c.has_model_age_proof || c.has_identity_document ? t`Ausweis hinterlegt` : t`Kein Ausweis hinterlegt`,
+                                                ].filter(Boolean).join(' • '),
+                                                raw: c,
+                                            }))}
+                                            onSelect={(c) => {
+                                                setIdentitySourceQuery('');
+                                                setIdentityDocumentSource({
+                                                    customer_id: c.id,
+                                                    name: c.name ?? null,
+                                                    company: c.company ?? null,
+                                                    is_model: c.is_model === true,
+                                                    has_identity_document: c.has_identity_document === true,
+                                                    has_model_age_proof: c.has_model_age_proof === true,
+                                                });
+                                            }}
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* Billing section */}

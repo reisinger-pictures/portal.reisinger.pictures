@@ -618,6 +618,7 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
         Route::post('/management/customers', [CustomerController::class, 'store'])->name('api.management.customers.store');
         Route::put('/management/customers/{id}', [CustomerController::class, 'update'])->name('api.management.customers.update');
         Route::delete('/management/customers/{id}', [CustomerController::class, 'destroy'])->name('api.management.customers.destroy');
+        Route::post('/management/customers/{id}/identity-document', [CustomerController::class, 'uploadIdentityDocument'])->name('api.management.customers.identity-document.store');
 
         // DSGVO-Löschung eines Model-Profils (restlos, inkl. Storage-Dateien).
         Route::delete('/management/models/{customer}', [ModelManagementController::class, 'destroyModel'])->name('api.management.models.destroy');

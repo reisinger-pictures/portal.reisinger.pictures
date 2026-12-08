@@ -9,6 +9,7 @@ use App\Exceptions\ContractUnavailableException;
 use App\Models\Contract;
 use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
+use App\Services\Contract\ContractIdentityTakeoverService;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
@@ -52,18 +53,22 @@ class ContractJoinController extends Controller
 
     private EaReceiptOcrService $identityOcr;
 
+    private ContractIdentityTakeoverService $identityTakeover;
+
     public function __construct(
         ContractTemplateService $contractTemplateService,
         ContractAuditService $contractAuditService,
         ContractCloseService $contractCloseService,
         ContractIdentityVerificationService $identityVerification,
         EaReceiptOcrService $identityOcr,
+        ContractIdentityTakeoverService $identityTakeover,
     ) {
         $this->contractTemplateService = $contractTemplateService;
         $this->contractAuditService = $contractAuditService;
         $this->contractCloseService = $contractCloseService;
         $this->identityVerification = $identityVerification;
         $this->identityOcr = $identityOcr;
+        $this->identityTakeover = $identityTakeover;
     }
 
     public function check($token)
@@ -252,6 +257,11 @@ class ContractJoinController extends Controller
                             // inside its transaction (#344). This payload field
                             // is never used as an authorization check.
                             'identity_document_required' => (bool) $lockedContract->identity_document_required,
+                            // #351: a staff-chosen profile/customer document
+                            // exists. UI info only — sign() repeats the OCR
+                            // check and stays the authoritative gate. A bare
+                            // boolean, never a path, name or customer id.
+                            'identity_document_on_file' => $this->identityDocumentOnFile($lockedContract),
                             // Display only. The deadline is enforced in the
                             // locked read/sign paths, never from this payload.
                             'resign_deadline_at' => $lockedContract->resign_deadline_at?->toIso8601String(),
@@ -281,6 +291,22 @@ class ContractJoinController extends Controller
         }
 
         return response()->json($result['payload']);
+    }
+
+    /**
+     * Whether the contract names a source whose document could be taken over
+     * (#351). Presence only: no path, customer id or name reaches the signer.
+     */
+    private function identityDocumentOnFile(Contract $contract): bool
+    {
+        if (! (bool) $contract->identity_document_required) {
+            return false;
+        }
+
+        $source = $contract->identityDocumentSource;
+
+        return $source !== null
+            && ($source->hasModelAgeProof() || $source->hasIdentityDocument());
     }
 
     /**
@@ -525,9 +551,17 @@ class ContractJoinController extends Controller
             'content_version' => 'required|integer',
         ]);
 
+        // #351: a takeover happens inside the sign lock and transaction, so a
+        // rejected sign creates no PII copy and a concurrent sign cannot create
+        // a second verified document. These paths are cleaned up in `finally`.
+        $takenOverPaths = [];
+        $takenOverDocumentIds = [];
+        $committedTakeoverPath = null;
+
         try {
-            $result = Cache::lock($this->signLockKey($personalToken), 30)->block(10, function () use ($request, $personalToken, $signer, $validated): array {
-                return DB::transaction(function () use ($request, $personalToken, $signer, $validated): array {
+            $result = Cache::lock($this->signLockKey($personalToken), 30)->block(10, function () use ($request, $personalToken, $signer, $validated, &$takenOverPaths, &$takenOverDocumentIds, &$committedTakeoverPath): array {
+                return DB::transaction(function () use ($request, $personalToken, $signer, $validated, &$takenOverPaths, &$takenOverDocumentIds, &$committedTakeoverPath): array {
+                    $takenOver = null;
                     $lockedContract = $this->lockContractAndTemplate($signer->contract_id);
 
                     if ($lockedContract === null) {
@@ -596,6 +630,19 @@ class ContractJoinController extends Controller
                             'status' => 409,
                             'error' => 'Der Vertrag wurde geändert. Bitte laden Sie die Seite neu und lesen Sie die aktuelle Version.',
                         ];
+                    }
+
+                    // #351: the staff-chosen profile/customer document is
+                    // checked again here, under the signer row lock, against
+                    // this signer's name. The resulting row is a normal
+                    // verified document; the gate below stays authoritative.
+                    if ((bool) $lockedContract->identity_document_required) {
+                        $lockedSigner->setRelation('contract', $lockedContract);
+                        $takenOver = $this->identityTakeover->takeOver($lockedSigner, $lockedContract);
+                        if ($takenOver !== null) {
+                            $takenOverPaths[] = (string) $takenOver->storage_path;
+                            $takenOverDocumentIds[] = (string) $takenOver->getKey();
+                        }
                     }
 
                     // Server-authoritative gate. A disabled frontend button is
@@ -673,6 +720,10 @@ class ContractJoinController extends Controller
 
                     $lockedContract->load('signers');
 
+                    if ($takenOver !== null) {
+                        $committedTakeoverPath = (string) $takenOver->storage_path;
+                    }
+
                     return [
                         'status' => 200,
                         'error' => null,
@@ -690,6 +741,18 @@ class ContractJoinController extends Controller
             return response()->json([
                 'error' => 'Der Vertragsbetrag ist ungültig.',
             ], 422);
+        } finally {
+            // Only the row and file of a successfully signed takeover survive.
+            // A returned rejection commits the transaction, so the row has to
+            // be removed explicitly; an exception rolls it back already.
+            if ($committedTakeoverPath === null && $takenOverDocumentIds !== []) {
+                ContractIdentityDocument::query()->whereIn('id', $takenOverDocumentIds)->delete();
+            }
+
+            $this->deleteStoredIdentityFiles(array_values(array_diff(
+                $takenOverPaths,
+                $committedTakeoverPath === null ? [] : [$committedTakeoverPath],
+            )));
         }
 
         if (($result['status'] ?? 500) !== 200) {

@@ -32,12 +32,21 @@ class Customer extends Model
         'birthdate',
         'user_id',
         'is_model',
+        'identity_document_path',
+        'identity_document_sha256',
+        'identity_document_uploaded_at',
     ];
 
     protected $casts = [
         'brand' => AsBrand::class,
         'birthdate' => 'date:Y-m-d',
         'is_model' => 'boolean',
+        'identity_document_uploaded_at' => 'datetime',
+    ];
+
+    /** The encrypted path never leaves the server (#351). */
+    protected $hidden = [
+        'identity_document_path',
     ];
 
     public function setEmailAttribute(?string $email): void
@@ -86,6 +95,22 @@ class Customer extends Model
     public function scopeModels(Builder $query): Builder
     {
         return $query->where($query->getQuery()->from.'.is_model', true);
+    }
+
+    /** Whether a customer-level identity document exists (#351). */
+    public function hasIdentityDocument(): bool
+    {
+        return is_string($this->identity_document_path) && $this->identity_document_path !== '';
+    }
+
+    /** Whether the linked model profile has an age-proof document (#351). */
+    public function hasModelAgeProof(): bool
+    {
+        $profile = $this->modelProfile;
+
+        return $profile !== null
+            && is_string($profile->age_proof_path)
+            && $profile->age_proof_path !== '';
     }
 
     /**

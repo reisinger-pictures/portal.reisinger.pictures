@@ -22,6 +22,7 @@ class Contract extends Model
         'status', 'billing_details', 'items', 'discounts', 'terms_html',
         'available_roles', 'allow_multiple_roles_per_signer',
         'identity_document_required',
+        'identity_document_source_customer_id',
         'join_token', 'closes_at', 'content_version', 'brand',
         'resign_deadline_at', 'invoiced_at',
     ];
@@ -44,6 +45,12 @@ class Contract extends Model
     public function signers()
     {
         return $this->hasMany(ContractSigner::class);
+    }
+
+    /** Staff-chosen customer/profile whose document may be taken over (#351). */
+    public function identityDocumentSource()
+    {
+        return $this->belongsTo(Customer::class, 'identity_document_source_customer_id');
     }
 
     public function auditLogs()

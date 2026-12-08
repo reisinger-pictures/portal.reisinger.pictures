@@ -39,6 +39,16 @@ export interface ContractSigner {
     identity_document_invalidated_at?: string | null;
 }
 
+/** Staff-chosen takeover source for the signer's identity document (#351). */
+export interface ContractIdentityDocumentSource {
+    customer_id: string;
+    name: string | null;
+    company: string | null;
+    is_model: boolean;
+    has_identity_document: boolean;
+    has_model_age_proof: boolean;
+}
+
 export interface Contract {
     id: string;
     type: 'contract' | 'template';
@@ -52,6 +62,8 @@ export interface Contract {
     available_roles: string[];
     allow_multiple_roles_per_signer: boolean;
     identity_document_required?: boolean;
+    /** Staff-chosen profile/customer document; the signer still needs a fresh OCR check. */
+    identity_document_source?: ContractIdentityDocumentSource | null;
     join_token: string | null;
     closes_at: string | null;
     /** Re-sign deadline of the current invalidation round (#345). */
@@ -128,6 +140,8 @@ export interface ContractFormData {
     allow_multiple_roles_per_signer: boolean;
     /** Always sent: a new contract starts off, the editor never derives a default. */
     identity_document_required: boolean;
+    /** Optional staff-chosen source; the signer's own upload stays the fallback. */
+    identity_document_source_customer_id: string | null;
     billing_details: BillingDetails;
     closes_at: string | null;
     type: 'contract' | 'template';

@@ -1,10 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Customer } from '../../../api';
+import { Customer, uploadCustomerIdentityDocument } from '../../../api';
 import AutocompleteInput from '../../components/AutocompleteInput';
 import ModalDialogShell from '../../components/ModalDialogShell';
 import { LocationResult } from '../../../logic/useLocations';
@@ -28,12 +28,14 @@ interface Props {
     onClose: () => void;
     editingCustomer?: Customer | null;
     onSave: (data: Partial<Customer>) => Promise<void>;
+    /** Refresh the list after the encrypted document was uploaded (#351). */
+    onIdentityDocumentUploaded?: () => void;
 }
 
 // Renamed on destructuring, see TextSnippetModal: the record is `customer`, and
 // the shell's delete button follows `onDelete` (D-20), which this dialog does
 // not pass.
-export default function CustomerModal({ isOpen, onClose, editingCustomer: customer, onSave }: Props) {
+export default function CustomerModal({ isOpen, onClose, editingCustomer: customer, onSave, onIdentityDocumentUploaded }: Props) {
     "use no memo";
     // `useId` is still the source for every field id, for one concrete reason:
     // the regression test asserts that all nine controls carry *distinct* ids
@@ -74,14 +76,42 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
         }
     }, [isOpen, customer, reset]);
 
+    const [uploadedIdentityDocument, setUploadedIdentityDocument] = useState(false);
+    const [identityUploading, setIdentityUploading] = useState(false);
+    const [identityError, setIdentityError] = useState<string | null>(null);
+    const hasIdentityDocument = uploadedIdentityDocument || customer?.has_identity_document === true;
+
     const watchZip = useWatch({ control, name: 'zip' });
     const watchCity = useWatch({ control, name: 'city' });
     const watchCountry = useWatch({ control, name: 'country' });
 
+    const handleIdentityUpload = async (file: File) => {
+        if (!customer) return;
+        setIdentityUploading(true);
+        setIdentityError(null);
+        try {
+            const updated = await uploadCustomerIdentityDocument(customer.id, file);
+            setUploadedIdentityDocument(updated.has_identity_document === true);
+            onIdentityDocumentUploaded?.();
+        } catch (e: unknown) {
+            setIdentityError(e instanceof Error ? e.message : t`Fehler beim Hochladen des Ausweisdokuments`);
+        } finally {
+            setIdentityUploading(false);
+        }
+    };
+
+    // A closing dialog forgets the local upload override, so the next customer
+    // always starts from its own persisted presence flag (#351).
+    const handleClose = () => {
+        setUploadedIdentityDocument(false);
+        setIdentityError(null);
+        onClose();
+    };
+
     const onSubmit = async (data: CustomerFormValues) => {
         try {
             await onSave(data);
-            onClose();
+            handleClose();
         } catch {
             // The parent reports the API error; keep the entered values and modal open.
             return;
@@ -94,7 +124,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
         <ModalDialogShell
             title={customer ? 'Kunde bearbeiten' : 'Neuen Kunden anlegen'}
             icon="mdi--account-details"
-            onClose={onClose}
+            onClose={handleClose}
             isDirty={isDirty}
             // No delete action for an existing customer, so no `onDelete` and
             // the shell renders no delete button. The edit session is
@@ -193,6 +223,36 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                             />
                         </div>
                     </div>
+                    {customer && (
+                        <div className="border-t border-base-300 pt-4" data-testid="customer-identity-document">
+                            <p className="font-bold"><Trans>Ausweisdokument</Trans></p>
+                            <p className="text-xs opacity-60 mt-1">
+                                <Trans>Das Dokument wird verschlüsselt gespeichert und im Sign-Flow nur nach erneuter Prüfung gegen den Namen des Unterzeichners übernommen.</Trans>
+                            </p>
+                            <div className="mt-3 flex flex-wrap items-center gap-3">
+                                <span className="badge badge-ghost gap-1">
+                                    <span className={`iconify ${hasIdentityDocument ? 'mdi--check-circle text-success' : 'mdi--file-hidden text-base-content/50'}`}></span>
+                                    {hasIdentityDocument ? <Trans>Ausweisdokument hinterlegt</Trans> : <Trans>Kein Ausweisdokument hinterlegt</Trans>}
+                                </span>
+                                <label className={`btn btn-sm btn-outline ${identityUploading ? 'btn-disabled' : ''}`}>
+                                    {identityUploading ? <span className="loading loading-spinner loading-xs"></span> : <span className="iconify mdi--upload"></span>}
+                                    <Trans>Ausweis hochladen</Trans>
+                                    <input
+                                        type="file"
+                                        className="hidden"
+                                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                                        disabled={identityUploading}
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            e.target.value = '';
+                                            if (file) void handleIdentityUpload(file);
+                                        }}
+                                    />
+                                </label>
+                            </div>
+                            {identityError && <p className="text-error text-xs mt-2">{identityError}</p>}
+                        </div>
+                    )}
                 </div>
         </ModalDialogShell>
     );
