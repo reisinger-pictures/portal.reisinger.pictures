@@ -296,8 +296,13 @@ class Contract extends Model
      * closed. Parent status is intentionally not inherited: closing a template
      * stops new instances, while already-created instances remain governed by
      * their own effective deadlines.
+     *
+     * A signer inside an active re-sign window (#345) may read and sign even
+     * when the original signing period already ended: the window is the
+     * authoritative 48-hour envelope for that one signer. `status` and the
+     * template linkage are still enforced.
      */
-    public function publicAvailabilityError(?CarbonInterface $at = null): ?string
+    public function publicAvailabilityError(?CarbonInterface $at = null, bool $ignorePeriodDeadlines = false): ?string
     {
         if ($this->status !== 'active') {
             return 'Dieser Vertrag nimmt keine Unterschriften mehr an';
@@ -308,6 +313,13 @@ class Contract extends Model
             if ($template === null || $template->type !== 'template') {
                 return 'Dieser Vertrag nimmt keine Unterschriften mehr an';
             }
+        }
+
+        if ($ignorePeriodDeadlines) {
+            // The invalidated signer gets a new 48-hour window (#345); an
+            // already-elapsed contract/template period must not shadow it.
+            // The re-sign deadline itself stays fail-closed and separate.
+            return null;
         }
 
         $at ??= now();

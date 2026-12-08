@@ -68,6 +68,7 @@ class ContractIdentityInvalidationController extends Controller
             return response()->json([
                 'error' => $result['error'],
                 'status' => $result['status'],
+                'resign_deadline_at' => $result['deadline']?->toIso8601String(),
             ], 422);
         }
 

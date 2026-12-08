@@ -155,6 +155,23 @@ final class ContractIdentityVerificationService
     }
 
     /**
+     * Whether this signer currently has an invalidated document. The 48-hour
+     * re-sign window gates exactly the signers whose document was invalidated,
+     * not every still-joined signer of the same contract (#345).
+     */
+    public function hasInvalidatedDocument(ContractSigner $signer): bool
+    {
+        $brand = $signer->contract?->brand?->value;
+
+        $query = $signer->identityDocuments()->whereNotNull('invalidated_at');
+        if (is_string($brand) && $brand !== '') {
+            $query->where('brand', $brand);
+        }
+
+        return $query->exists();
+    }
+
+    /**
      * Management read model for one signer. Deliberately exposes only
      * verification metadata; `storage_path`, OCR text and birthdate never
      * leave the service and are absent from every API response (#344/#345).
@@ -168,7 +185,12 @@ final class ContractIdentityVerificationService
      */
     public function identitySummary(ContractSigner $signer): array
     {
-        $documents = $signer->identityDocuments()->get();
+        $query = $signer->identityDocuments();
+        $brand = $signer->contract?->brand?->value;
+        if (is_string($brand) && $brand !== '') {
+            $query->where('brand', $brand);
+        }
+        $documents = $query->get();
         $latest = $documents->sortByDesc(static fn ($document) => $document->checked_at?->getTimestamp() ?? 0)->first();
         $invalidated = $documents
             ->filter(static fn ($document): bool => $document->invalidated_at !== null)

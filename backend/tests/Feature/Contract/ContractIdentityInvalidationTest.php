@@ -15,7 +15,6 @@ use App\Models\InvoiceSnapshot;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Contract\ContractIdentityInvalidationService;
-use App\Services\ContractCloseService;
 use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BoundFileEncryption;
 use App\Support\BrandRegistry;
@@ -63,6 +62,9 @@ final class ContractIdentityInvalidationTest extends TestCase
 
         $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
         Mail::assertQueued(ContractResignRequestMail::class, 1);
+
+        [$secondContract, $secondSigner] = $this->contractWithDocument('active', 'joined', false, 'super-admin-token');
+        $this->invalidateAs($this->createUser('super_admin', 'rp'), $secondContract, $secondSigner, $this->validBody())->assertOk();
     }
 
     public function test_super_admin_without_brand_may_invalidate(): void
@@ -92,7 +94,7 @@ final class ContractIdentityInvalidationTest extends TestCase
 
         $response = $this->invalidateAs($this->createUser($role, $brand), $contract, $signer, $this->validBody());
 
-        $this->assertContains($response->status(), [403, 404]);
+        $this->assertSame(403, $response->status());
         $this->assertSame($auditsBefore, ContractAuditLog::query()->count());
         $this->assertDatabaseHas('contract_signers', [
             'id' => $signer->getKey(),
@@ -262,6 +264,125 @@ final class ContractIdentityInvalidationTest extends TestCase
         Mail::assertQueued(ContractResignRequestMail::class, 1);
     }
 
+    public function test_repeating_the_invalidation_without_restart_creates_no_duplicate_audit_or_mail(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument('closed', 'signed');
+        $admin = $this->createUser('admin', 'rp');
+
+        $this->invalidateAs($admin, $contract, $signer, $this->validBody())->assertOk();
+        $deadline = $contract->fresh()->resign_deadline_at?->toIso8601String();
+        Mail::assertQueued(ContractResignRequestMail::class, 1);
+
+        $repeat = $this->invalidateAs($admin, $contract, $signer, $this->validBody());
+        $repeat->assertStatus(422)
+            ->assertJsonPath('status', ContractIdentityInvalidationService::RESULT_ALREADY_INVALIDATED);
+        $this->assertStringContainsString('bereits für ungültig erklärt', (string) $repeat->json('error'));
+        $this->assertSame($deadline, $contract->fresh()->resign_deadline_at?->toIso8601String());
+        $this->assertSame(1, ContractAuditLog::query()->where('action', 'identity_invalidated')->count());
+        $this->assertSame(0, ContractAuditLog::query()->where('action', 'resign_deadline_restarted')->count());
+        Mail::assertQueued(ContractResignRequestMail::class, 1);
+
+        $this->invalidateAs($admin, $contract, $signer, array_merge($this->validBody(), ['restart' => true]))->assertOk();
+        $this->assertSame(1, ContractAuditLog::query()->where('action', 'identity_invalidated')->count());
+        $this->assertSame(1, ContractAuditLog::query()->where('action', 'resign_deadline_restarted')->count());
+        Mail::assertQueued(ContractResignRequestMail::class, 2);
+        $this->assertTrue($contract->fresh()->resign_deadline_at->isAfter(now()->addHours(47)));
+    }
+
+    public function test_the_deadline_gates_only_the_invalidated_signer_of_a_multi_signer_contract(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument('active', 'signed');
+        $otherSigner = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => 'Ben Fotograf',
+            'email' => 'ben@example.com',
+            'personal_token' => 'second-personal-token',
+            'status' => 'joined',
+        ]);
+        ContractIdentityDocument::query()->create([
+            'brand' => 'rp',
+            'contract_id' => $contract->getKey(),
+            'contract_signer_id' => $otherSigner->getKey(),
+            'storage_path' => 'contracts/rp/'.$contract->getKey().'/identity/2.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 1,
+            'sha256' => str_repeat('1', 64),
+            'status' => 'verified',
+            'reason' => null,
+            'name_matches' => true,
+            'birthdate_valid' => true,
+            'age_ok' => true,
+            'checked_at' => now(),
+        ]);
+
+        $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
+        Contract::query()->whereKey($contract->getKey())->update([
+            'resign_deadline_at' => now()->subMinute(),
+        ]);
+
+        // The invalidated signer is blocked; the untouched signer is not.
+        $this->getJson('/api/contracts/sign/'.self::TOKEN)
+            ->assertStatus(410)
+            ->assertJsonPath('error', 'Die Frist für die erneute Unterschrift ist abgelaufen. Der Betrieb kann die Frist neu starten.');
+        $this->getJson('/api/contracts/sign/second-personal-token')->assertOk();
+        $this->postJson('/api/contracts/sign/second-personal-token', [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ])->assertOk();
+    }
+
+    public function test_uploading_after_the_deadline_is_rejected_without_creating_a_row(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument('active', 'joined');
+        $this->fakeOcr($this->validText());
+        $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
+        Contract::query()->whereKey($contract->getKey())->update([
+            'resign_deadline_at' => now()->subMinute(),
+        ]);
+        $documentsBefore = ContractIdentityDocument::query()->count();
+
+        $this->uploadRequest()->assertStatus(410)->assertJsonPath(
+            'error',
+            'Die Frist für die erneute Unterschrift ist abgelaufen. Der Betrieb kann die Frist neu starten.',
+        );
+
+        $this->assertSame($documentsBefore, ContractIdentityDocument::query()->count());
+    }
+
+    public function test_an_elapsed_signing_period_does_not_shadow_the_resign_window(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument('active', 'joined');
+        Contract::query()->whereKey($contract->getKey())->update([
+            'closes_at' => now()->subDay(),
+            'expires_at' => now()->subDay(),
+        ]);
+        $this->fakeOcr($this->validText());
+
+        // Before the invalidation the elapsed period still closes the link.
+        $this->getJson('/api/contracts/sign/'.self::TOKEN)->assertStatus(410);
+
+        $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
+
+        // The explicit 48-hour window is the authority for this signer.
+        $this->getJson('/api/contracts/sign/'.self::TOKEN)->assertOk();
+        $this->uploadRequest()->assertCreated();
+        $this->signRequest($contract->fresh())->assertOk();
+    }
+
+    public function test_a_foreign_snapshot_does_not_set_the_legacy_invoice_marker(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument('active', 'joined', true);
+        Contract::query()->whereKey($contract->getKey())->update(['invoiced_at' => null]);
+        InvoiceSnapshot::factory()->create([
+            'brand' => 'rp',
+            'customer_details' => [InvoiceSnapshot::CONTRACT_ID_KEY => 'another-contract'],
+        ]);
+
+        $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
+
+        $this->assertNull($contract->fresh()->invoiced_at);
+    }
+
     public function test_close_creates_one_invoice_per_contract_but_one_mail_per_close_round(): void
     {
         $this->useIsolatedDatabaseQueue();
@@ -328,7 +449,7 @@ final class ContractIdentityInvalidationTest extends TestCase
             'discounts' => [],
             'billing_details' => null,
             'closes_at' => null,
-            'join_token' => 'resign-join-token',
+            'join_token' => 'resign-join-'.bin2hex(random_bytes(8)),
             'identity_document_required' => false,
         ]);
         $signer = ContractSigner::factory()->create([
@@ -367,8 +488,12 @@ final class ContractIdentityInvalidationTest extends TestCase
     /**
      * @return array{0: Contract, 1: ContractSigner, 2: ContractIdentityDocument}
      */
-    private function contractWithDocument(string $contractStatus, string $signerStatus, bool $priced = false): array
-    {
+    private function contractWithDocument(
+        string $contractStatus,
+        string $signerStatus,
+        bool $priced = false,
+        ?string $personalToken = null,
+    ): array {
         $contract = Contract::factory()->create([
             'status' => $contractStatus,
             'brand' => Brand::B2B,
@@ -380,14 +505,14 @@ final class ContractIdentityInvalidationTest extends TestCase
             // contact, so one close mail is expected.
             'billing_details' => $priced ? ['name' => self::NAME, 'email' => 'anna@example.com'] : null,
             'closes_at' => null,
-            'join_token' => 'resign-join-token',
+            'join_token' => 'resign-join-'.bin2hex(random_bytes(8)),
             'identity_document_required' => true,
         ]);
         $signer = ContractSigner::factory()->create([
             'contract_id' => $contract->getKey(),
             'name' => self::NAME,
             'email' => 'anna@example.com',
-            'personal_token' => self::TOKEN,
+            'personal_token' => $personalToken ?? self::TOKEN,
             'status' => $signerStatus,
         ]);
         $document = ContractIdentityDocument::query()->create([

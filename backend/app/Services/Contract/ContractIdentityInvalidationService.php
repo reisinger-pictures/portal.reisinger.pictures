@@ -44,6 +44,8 @@ final class ContractIdentityInvalidationService
 
     public const RESULT_ALREADY_SIGNED = 'already_signed';
 
+    public const RESULT_ALREADY_INVALIDATED = 'already_invalidated';
+
     public const RESULT_INVALID_STATE = 'invalid_state';
 
     /**
@@ -98,6 +100,7 @@ final class ContractIdentityInvalidationService
                 ->where('contract_id', $lockedContract->getKey())
                 ->where('contract_signer_id', $lockedSigner->getKey())
                 ->where('status', 'verified')
+                ->whereNull('invalidated_at')
                 ->lockForUpdate();
             if ($brand !== null) {
                 $documentQuery->where('brand', $brand);
@@ -111,20 +114,29 @@ final class ContractIdentityInvalidationService
                 ->whereNotNull('invalidated_at')
                 ->exists();
 
+            $previousDeadline = $lockedContract->resign_deadline_at?->copy();
+
             if ($documents === [] && ! $hadInvalidations) {
-                // No verified document exists to invalidate. A later restart of
-                // an already-invalidated signer is allowed even without a fresh
-                // upload, so the deadline can be extended by staff.
+                // No verified document exists to invalidate at all.
                 return $this->result(self::RESULT_NO_DOCUMENT);
+            }
+
+            if ($documents === [] && ! $restart) {
+                // Everything was invalidated already. A plain repeat must not
+                // duplicate the audit trail or mail; only an explicit restart
+                // extends the running window.
+                return $this->result(self::RESULT_ALREADY_INVALIDATED, $previousDeadline);
             }
 
             $documentIds = array_map(
                 static fn (ContractIdentityDocument $document): int => (int) $document->getKey(),
                 $documents,
             );
-            $previousDeadline = $lockedContract->resign_deadline_at?->copy();
             $deadline = $now->copy()->addHours(self::RESIGN_HOURS);
-            $restarted = $restart || $previousDeadline !== null;
+            // `restart` is explicit. Invalidating a new document while the
+            // window is already running restarts it too, because the signer
+            // gets a fresh 48-hour envelope for the new document.
+            $restarted = $restart || ($documents !== [] && $previousDeadline !== null);
 
             if ($documents !== []) {
                 ContractIdentityDocument::query()
@@ -162,21 +174,23 @@ final class ContractIdentityInvalidationService
                     'updated_at' => $now,
                 ]);
 
-            ContractAuditLog::create([
-                'contract_id' => $lockedContract->getKey(),
-                'contract_signer_id' => $lockedSigner->getKey(),
-                'action' => 'identity_invalidated',
-                'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-                'details' => [
-                    'actor_id' => $actor->getKey(),
-                    'actor_email' => $actor->email,
-                    'reason_code' => $reasonCode,
-                    'reason_text' => $reasonText,
-                    'document_ids' => $documentIds,
-                    'invalidated_at' => $now->toIso8601String(),
-                ],
-            ]);
+            if ($documents !== []) {
+                ContractAuditLog::create([
+                    'contract_id' => $lockedContract->getKey(),
+                    'contract_signer_id' => $lockedSigner->getKey(),
+                    'action' => 'identity_invalidated',
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'details' => [
+                        'actor_id' => $actor->getKey(),
+                        'actor_email' => $actor->email,
+                        'reason_code' => $reasonCode,
+                        'reason_text' => $reasonText,
+                        'document_ids' => $documentIds,
+                        'invalidated_at' => $now->toIso8601String(),
+                    ],
+                ]);
+            }
 
             if ($restarted) {
                 ContractAuditLog::create([
@@ -217,18 +231,19 @@ final class ContractIdentityInvalidationService
     }
 
     /** @return array{status: string, error: ?string, deadline: ?Carbon, document_ids: list<int>, restart: bool} */
-    private function result(string $status): array
+    private function result(string $status, ?Carbon $deadline = null): array
     {
         return [
             'status' => $status,
             'error' => match ($status) {
                 self::RESULT_NOT_REQUIRED => 'Für diesen Vertrag ist kein Ausweisdokument erforderlich.',
                 self::RESULT_ALREADY_SIGNED => 'Der Unterzeichner hat bereits erneut unterschrieben. Die Frist kann nicht neu gestartet werden.',
+                self::RESULT_ALREADY_INVALIDATED => 'Das Ausweisdokument ist bereits für ungültig erklärt. Nutzen Sie „Frist neu starten", um die Frist zu verlängern.',
                 self::RESULT_NO_DOCUMENT => 'Für diesen Unterzeichner liegt kein gültiges Ausweisdokument vor.',
                 self::RESULT_INVALID_STATE => 'Für diesen Vertrag kann die Wiederunterschrift nicht gestartet werden.',
                 default => 'Das Ausweisdokument konnte nicht für ungültig erklärt werden.',
             },
-            'deadline' => null,
+            'deadline' => $deadline,
             'document_ids' => [],
             'restart' => false,
         ];

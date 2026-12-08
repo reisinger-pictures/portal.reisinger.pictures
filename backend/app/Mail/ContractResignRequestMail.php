@@ -33,7 +33,9 @@ class ContractResignRequestMail extends AbstractBrandAwareMailable
         $this->signer = $signer;
         $this->deadline = $deadline;
         $this->deadlineLabel = $deadline->copy()->timezone('Europe/Vienna')->format('d.m.Y H:i');
-        $this->signUrl = rtrim((string) config('app.frontend_url'), '/')
+        // Same brand-aware frontend origin as the join links; the global env
+        // URL wins, the brand fallback keeps the link absolute when unset.
+        $this->signUrl = BrandRegistry::frontendUrl(BrandRegistry::resolveFromContract($contract))
             .'/contracts/sign/'.rawurlencode((string) $signer->personal_token);
 
         $this->initializeBrand();

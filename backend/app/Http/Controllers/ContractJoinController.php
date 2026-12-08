@@ -196,27 +196,29 @@ class ContractJoinController extends Controller
                     ];
                 }
 
-                $availabilityError = $lockedContract->publicAvailabilityError(Contract::databaseNow());
-                if ($availabilityError !== null || ! $lockedContract->isPubliclyAvailableAtDatabaseTime()) {
-                    $availabilityError ??= $lockedContract->fresh()?->publicAvailabilityError(Contract::databaseNow())
-                        ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an';
-
-                    return [
-                        'status' => 410,
-                        'error' => $availabilityError,
-                        'payload' => null,
-                    ];
-                }
-
+                $databaseNow = Contract::databaseNow();
                 $deadlineError = $this->resignDeadlineError(
                     $lockedContract,
                     $lockedSigner,
-                    Contract::databaseNow(),
+                    $databaseNow,
                 );
                 if ($deadlineError !== null) {
                     return [
                         'status' => 410,
                         'error' => $deadlineError,
+                        'payload' => null,
+                    ];
+                }
+
+                $ignorePeriodDeadlines = $this->signerInResignWindow($lockedContract, $lockedSigner, $databaseNow);
+                $availabilityError = $lockedContract->publicAvailabilityError($databaseNow, $ignorePeriodDeadlines);
+                if ($availabilityError !== null || (! $ignorePeriodDeadlines && ! $lockedContract->isPubliclyAvailableAtDatabaseTime())) {
+                    $availabilityError ??= $lockedContract->fresh()?->publicAvailabilityError($databaseNow, $ignorePeriodDeadlines)
+                        ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an';
+
+                    return [
+                        'status' => 410,
+                        'error' => $availabilityError,
                         'payload' => null,
                     ];
                 }
@@ -288,7 +290,12 @@ class ContractJoinController extends Controller
             return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
         }
 
-        $availabilityResponse = $this->availabilityResponse($signer->contract);
+        $deadlineError = $this->resignDeadlineError($signer->contract, $signer, Contract::databaseNow());
+        if ($deadlineError !== null) {
+            return response()->json(['error' => $deadlineError], 410);
+        }
+
+        $availabilityResponse = $this->availabilityResponse($signer->contract, $signer);
         if ($availabilityResponse !== null) {
             return $availabilityResponse;
         }
@@ -383,8 +390,20 @@ class ContractJoinController extends Controller
                     return null;
                 }
 
-                if (! (bool) $lockedContract->identity_document_required
-                    || ! $lockedContract->isPubliclyAvailableAtDatabaseTime()) {
+                if (! (bool) $lockedContract->identity_document_required) {
+                    throw new ContractUnavailableException('Dieser Vertrag nimmt keine Unterschriften mehr an');
+                }
+
+                $databaseNow = Contract::databaseNow();
+                $deadlineError = $this->resignDeadlineError($lockedContract, $lockedSigner, $databaseNow);
+                if ($deadlineError !== null) {
+                    $gateResponse = ['error' => $deadlineError, 'status' => 410];
+
+                    return null;
+                }
+
+                $ignorePeriodDeadlines = $this->signerInResignWindow($lockedContract, $lockedSigner, $databaseNow);
+                if (! $ignorePeriodDeadlines && ! $lockedContract->isPubliclyAvailableAtDatabaseTime()) {
                     throw new ContractUnavailableException('Dieser Vertrag nimmt keine Unterschriften mehr an');
                 }
 
@@ -483,7 +502,12 @@ class ContractJoinController extends Controller
             return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
         }
 
-        $availabilityResponse = $this->availabilityResponse($signer->contract);
+        $deadlineError = $this->resignDeadlineError($signer->contract, $signer, Contract::databaseNow());
+        if ($deadlineError !== null) {
+            return response()->json(['error' => $deadlineError], 410);
+        }
+
+        $availabilityResponse = $this->availabilityResponse($signer->contract, $signer);
         if ($availabilityResponse !== null) {
             return $availabilityResponse;
         }
@@ -522,26 +546,28 @@ class ContractJoinController extends Controller
                         ];
                     }
 
-                    $availabilityError = $lockedContract->publicAvailabilityError(Contract::databaseNow());
-                    if ($availabilityError !== null || ! $lockedContract->isPubliclyAvailableAtDatabaseTime()) {
-                        $availabilityError ??= $lockedContract->fresh()?->publicAvailabilityError(Contract::databaseNow())
-                            ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an';
-
-                        return [
-                            'status' => 410,
-                            'error' => $availabilityError,
-                        ];
-                    }
-
+                    $databaseNow = Contract::databaseNow();
                     $deadlineError = $this->resignDeadlineError(
                         $lockedContract,
                         $lockedSigner,
-                        Contract::databaseNow(),
+                        $databaseNow,
                     );
                     if ($deadlineError !== null) {
                         return [
                             'status' => 410,
                             'error' => $deadlineError,
+                        ];
+                    }
+
+                    $ignorePeriodDeadlines = $this->signerInResignWindow($lockedContract, $lockedSigner, $databaseNow);
+                    $availabilityError = $lockedContract->publicAvailabilityError($databaseNow, $ignorePeriodDeadlines);
+                    if ($availabilityError !== null || (! $ignorePeriodDeadlines && ! $lockedContract->isPubliclyAvailableAtDatabaseTime())) {
+                        $availabilityError ??= $lockedContract->fresh()?->publicAvailabilityError($databaseNow, $ignorePeriodDeadlines)
+                            ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an';
+
+                        return [
+                            'status' => 410,
+                            'error' => $availabilityError,
                         ];
                     }
 
@@ -583,9 +609,16 @@ class ContractJoinController extends Controller
                         ->where('contract_id', $lockedContract->getKey())
                         ->where('personal_token', $personalToken)
                         ->where('status', 'joined')
-                        ->whereHas('contract', function (Builder $query) use ($validated): void {
-                            $query->where('content_version', (int) $validated['content_version'])
-                                ->publiclyAvailableAtDatabaseTime();
+                        ->whereHas('contract', function (Builder $query) use ($validated, $ignorePeriodDeadlines): void {
+                            $query->where('content_version', (int) $validated['content_version']);
+                            if ($ignorePeriodDeadlines) {
+                                // The explicit re-sign window is the envelope for
+                                // this signer (#345); the original signing period
+                                // no longer gates the write.
+                                $query->where('status', 'active');
+                            } else {
+                                $query->publiclyAvailableAtDatabaseTime();
+                            }
                         })
                         ->update([
                             'status' => 'signed',
@@ -934,17 +967,40 @@ class ContractJoinController extends Controller
             return null;
         }
 
+        // Only the signer whose document was invalidated is asked to re-upload.
+        // A different, still-joined signer of the same contract keeps the normal
+        // signing window and must not inherit this deadline (#345).
+        if (! $this->identityVerification->hasInvalidatedDocument($signer)) {
+            return null;
+        }
+
         return 'Die Frist für die erneute Unterschrift ist abgelaufen. Der Betrieb kann die Frist neu starten.';
     }
 
-    private function availabilityResponse(Contract $contract): ?JsonResponse
+    /**
+     * The invalidated signer may read, upload and sign inside the explicit
+     * 48-hour window even when the contract's original signing period already
+     * ended: the window is the authoritative envelope for that signer (#345).
+     */
+    private function signerInResignWindow(Contract $contract, ContractSigner $signer, CarbonInterface $now): bool
+    {
+        return $contract->resign_deadline_at !== null
+            && $contract->resign_deadline_at->isAfter($now)
+            && $signer->status !== 'signed'
+            && $this->identityVerification->hasInvalidatedDocument($signer);
+    }
+
+    private function availabilityResponse(Contract $contract, ?ContractSigner $signer = null): ?JsonResponse
     {
         $freshContract = $contract->fresh(['template']);
         $checkedContract = $freshContract ?? $contract;
-        $error = $checkedContract->publicAvailabilityError(Contract::databaseNow());
+        $databaseNow = Contract::databaseNow();
+        $ignorePeriodDeadlines = $signer !== null
+            && $this->signerInResignWindow($checkedContract, $signer, $databaseNow);
+        $error = $checkedContract->publicAvailabilityError($databaseNow, $ignorePeriodDeadlines);
 
-        if ($error === null && ! $checkedContract->isPubliclyAvailableAtDatabaseTime()) {
-            $error = $checkedContract->publicAvailabilityError(Contract::databaseNow())
+        if ($error === null && ! $ignorePeriodDeadlines && ! $checkedContract->isPubliclyAvailableAtDatabaseTime()) {
+            $error = $checkedContract->publicAvailabilityError($databaseNow)
                 ?? 'Dieser Vertrag nimmt keine Unterschriften mehr an';
         }
 
