@@ -63,7 +63,9 @@ test.describe('Contract identity document takeover source', () => {
                 available_roles: ['Model'],
                 allow_multiple_roles_per_signer: false,
                 terms_html: `<p>Ausweisübernahme ${suffix}</p>`,
-                items: [],
+                // A real item: the editor cannot save an empty placeholder
+                // description (ConvertEmptyStringsToNull → `string` 422).
+                items: [{ type: 'item', description: `Ausweisübernahme ${suffix}`, qty: 1, price: 10000, notes: '' }],
                 discounts: [],
                 identity_document_required: true,
                 identity_document_source_customer_id: customer.id,
