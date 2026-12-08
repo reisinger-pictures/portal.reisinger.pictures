@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Models\InvoiceSnapshot;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Support\AgeHelper;
 use App\Support\BrandRegistry;
@@ -58,6 +59,8 @@ class ContractPdfService
 
         $signers = $contract->signers->where('status', 'signed');
         $identityAudits = $this->identityAudits($contract, $recipientEmail);
+        $invoiceSnapshot = $this->invoiceSnapshot($contract);
+        $invoiceItems = $invoiceSnapshot?->customer_details['items'] ?? [];
         $ageLabel = AgeHelper::format($contract->billing_details['birthdate'] ?? null, $contract->created_at?->format('Y-m-d'));
         $brand = BrandRegistry::resolveFromContract($contract);
 
@@ -72,6 +75,8 @@ class ContractPdfService
             'bankBic' => $bankDetails['bic'],
             'signers' => $signers,
             'identityAudits' => $identityAudits,
+            'invoiceSnapshot' => $invoiceSnapshot,
+            'invoiceItems' => $invoiceItems,
             'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'offerMarker' => $offerMarker,
             'pfx' => $brand->prefix(),
@@ -81,6 +86,29 @@ class ContractPdfService
         ]);
 
         return $pdf->output();
+    }
+
+    /**
+     * The invoice page of a closed priced contract comes from the persisted
+     * snapshot created in the close transaction. Rendering must never recompute
+     * or re-issue the number: repeated renders stay byte-stable in their money
+     * and number fields. TFP contracts and contracts without a price have no
+     * snapshot and therefore no invoice page.
+     */
+    private function invoiceSnapshot(Contract $contract): ?InvoiceSnapshot
+    {
+        // The close writes the snapshot under the contract's brand with the
+        // B2B fallback for legacy rows; the lookup uses the same fallback so a
+        // contract without a brand can never pick another brand's invoice.
+        $brand = BrandRegistry::normalizeId($contract->brand) ?? BrandRegistry::currentId();
+
+        return InvoiceSnapshot::query()
+            ->where('customer_details->'.InvoiceSnapshot::CONTRACT_ID_KEY, (string) $contract->getKey())
+            ->where('brand', $brand)
+            ->where('total_gross', '>', 0)
+            ->orderByDesc('created_at')
+            ->orderByDesc('invoice_number')
+            ->first();
     }
 
     /**

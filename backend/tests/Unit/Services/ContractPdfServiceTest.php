@@ -6,6 +6,9 @@ use App\Enums\Brand;
 use App\Models\Contract;
 use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
+use App\Models\InvoiceSequence;
+use App\Models\InvoiceSnapshot;
+use App\Models\Order;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\ContractPdfService;
 use App\Services\ManualInvoiceService;
@@ -197,6 +200,223 @@ class ContractPdfServiceTest extends TestCase
         $this->assertArrayNotHasKey('birthdate', $audit);
     }
 
+    public function test_closed_priced_contract_carries_the_persisted_invoice_in_the_view_data(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $snapshot = $this->invoiceSnapshotFor($contract);
+        $this->mockPdfDependencies();
+
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 invoice-page');
+
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use ($snapshot): bool {
+                $this->assertTrue($data['invoiceSnapshot']->is($snapshot));
+                $this->assertSame('P-2026-9001', $data['invoiceSnapshot']->invoice_number);
+                $this->assertCount(1, $data['invoiceItems']);
+                $this->assertSame(1000, $data['invoiceItems'][0]['row_total']);
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
+    }
+
+    public function test_contract_without_a_persisted_invoice_has_no_invoice_page(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $this->mockPdfDependencies();
+
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 no-invoice');
+
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
+                $this->assertNull($data['invoiceSnapshot']);
+                $this->assertSame([], $data['invoiceItems']);
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
+    }
+
+    public function test_foreign_brand_invoice_snapshot_is_not_attached(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $this->invoiceSnapshotFor($contract, 'P-2026-9002', 'srp');
+        $this->mockPdfDependencies();
+
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 foreign-invoice');
+
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
+                $this->assertNull($data['invoiceSnapshot']);
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
+    }
+
+    public function test_zero_total_snapshot_does_not_render_an_invoice_page(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $this->invoiceSnapshotFor($contract, 'P-2026-9003', null, 0);
+        $this->mockPdfDependencies();
+
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 zero-total');
+
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
+                $this->assertNull($data['invoiceSnapshot']);
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
+    }
+
+    public function test_zero_total_snapshot_does_not_hide_an_older_priced_invoice(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $priced = $this->invoiceSnapshotFor($contract, 'P-2026-9011');
+        // A later, unpriced snapshot must not shadow the priced one; the guard
+        // lives in the query, not only in the view.
+        $this->invoiceSnapshotFor($contract, 'P-2026-9012', null, 0);
+        $this->mockPdfDependencies();
+
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 priced-wins');
+
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use ($priced): bool {
+                $this->assertTrue($data['invoiceSnapshot']->is($priced));
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
+    }
+
+    public function test_invoice_page_renders_number_amount_and_contract_reference(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $snapshot = $this->invoiceSnapshotFor($contract);
+
+        $html = $this->renderContractSignatures($contract, $snapshot);
+        $block = $this->invoicePageHtml($html);
+
+        $this->assertStringContainsString('RECHNUNG', $block);
+        $this->assertStringContainsString('Belegnummer:</strong> P-2026-9001', $block);
+        $this->assertStringContainsString('Vertragsnummer:</strong> '.$contract->getKey(), $block);
+        $this->assertStringContainsString('Leistungsdatum:</strong> gemäß Vertrag', $block);
+        $this->assertStringContainsString('10,00 €', $block);
+        // The note on the contract page names the same number; it is emitted
+        // outside the invoice block on purpose.
+        $this->assertStringContainsString('Die Rechnung P-2026-9001 ist Bestandteil dieses Dokuments', $html);
+    }
+
+    public function test_invoice_page_precedes_the_identity_pages(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $snapshot = $this->invoiceSnapshotFor($contract);
+
+        $html = $this->renderContractSignatures($contract, $snapshot, [$this->identityAudit()]);
+
+        $note = strpos($html, 'Die Rechnung P-2026-9001 ist Bestandteil dieses Dokuments');
+        $invoice = strpos($html, '<div class="invoice-page">');
+        $identity = strpos($html, '<div class="identity-page">');
+
+        $this->assertNotFalse($note);
+        $this->assertNotFalse($invoice);
+        $this->assertNotFalse($identity);
+        $this->assertLessThan($invoice, $note, 'the contract page must name the invoice before it appears');
+        $this->assertLessThan($identity, $invoice, 'the invoice page must precede the identity pages');
+    }
+
+    public function test_repeated_rendering_keeps_the_persisted_invoice_number_and_amount(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $this->invoiceSnapshotFor($contract);
+        $this->mockPdfDependencies(2);
+
+        $numbers = [];
+        $amounts = [];
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->twice()->andReturn('%PDF-1.4 stable');
+
+        Pdf::shouldReceive('loadView')
+            ->twice()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data) use (&$numbers, &$amounts): bool {
+                $numbers[] = $data['invoiceSnapshot']->invoice_number;
+                $amounts[] = $data['invoiceSnapshot']->total_gross;
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
+        app(ContractPdfService::class)->generate($contract);
+
+        $this->assertSame(['P-2026-9001', 'P-2026-9001'], $numbers);
+        $this->assertSame([1000, 1000], $amounts);
+        $this->assertSame(1, InvoiceSnapshot::query()->count());
+        // Re-rendering never allocates a new number, not even a discarded one.
+        $this->assertSame(0, InvoiceSequence::query()->count());
+
+        // The rendered page itself is the same in both runs, not only the model.
+        $snapshot = InvoiceSnapshot::query()->sole();
+        $first = $this->invoicePageHtml($this->renderContractSignatures($contract, $snapshot));
+        $second = $this->invoicePageHtml($this->renderContractSignatures($contract, $snapshot));
+
+        $this->assertSame($first, $second);
+        $this->assertStringContainsString('Belegnummer:</strong> P-2026-9001', $first);
+        $this->assertStringContainsString('10,00 €', $first);
+    }
+
+    public function test_delivery_note_snapshot_keeps_its_title_and_the_shared_invoice_body(): void
+    {
+        $contract = $this->pricedClosedContract();
+        $snapshot = $this->invoiceSnapshotFor($contract, 'L-2026-9004');
+        $details = $snapshot->customer_details;
+        // An empty service date keeps the manual invoice's blank label instead
+        // of the contract fallback (`??`, not `?:`).
+        $details['service_date'] = '';
+        $snapshot->update(['customer_details' => $details]);
+
+        $html = view('pdf.invoice', [
+            'snapshot' => $snapshot,
+            'items' => $snapshot->customer_details['items'],
+            'bankHolder' => 'Bank',
+            'bankIban' => 'AT00',
+            'bankBic' => 'BIC',
+            'pfx' => 'P-',
+            'primaryColor' => '#1E5631',
+            'secondaryColor' => '#A4B494',
+        ])->render();
+
+        $this->assertStringContainsString('LIEFERSCHEIN', $html);
+        $this->assertStringContainsString('Belegnummer:</strong> L-2026-9004', $html);
+        $this->assertStringContainsString('Rechnungsbetrag', $html);
+        $this->assertStringContainsString('10,00 €', $html);
+        $this->assertStringNotContainsString('Vertragsnummer:', $html);
+        $this->assertStringNotContainsString('nicht angegeben', $html);
+        $this->assertStringNotContainsString('gemäß Vertrag', $html);
+    }
+
     public function test_generates_pdf_from_contract_data()
     {
         $contract = Contract::factory()->create([
@@ -296,6 +516,111 @@ class ContractPdfServiceTest extends TestCase
     }
 
     /**
+     * @param  array<int, array<string, mixed>>  $identityAudits
+     */
+    private function renderContractSignatures(Contract $contract, ?InvoiceSnapshot $snapshot, array $identityAudits = []): string
+    {
+        return view('pdf.contract_signatures', [
+            'contract' => $contract,
+            'items' => [],
+            'total' => 0,
+            'bankHolder' => 'Bank',
+            'bankIban' => 'AT00',
+            'bankBic' => 'BIC',
+            'signers' => $contract->signers,
+            'offerMarker' => '',
+            'pfx' => 'P-',
+            'ageLabel' => null,
+            'identityAudits' => $identityAudits,
+            'invoiceSnapshot' => $snapshot,
+            'invoiceItems' => $snapshot?->customer_details['items'] ?? [],
+            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
+            'primaryColor' => '#1E5631',
+            'secondaryColor' => '#A4B494',
+        ])->render();
+    }
+
+    /**
+     * The invoice page block only, so an assertion cannot match a string that
+     * the contract page already carries.
+     */
+    private function invoicePageHtml(string $html): string
+    {
+        $start = strpos($html, '<div class="invoice-page">');
+        $this->assertNotFalse($start, 'the invoice page block is missing');
+
+        $end = strpos($html, '<div class="identity-page">', $start);
+        if ($end === false) {
+            $end = strpos($html, '</body>', $start);
+        }
+        $this->assertNotFalse($end, 'the invoice page block has no end');
+
+        return substr($html, $start, $end - $start);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function identityAudit(): array
+    {
+        return [
+            'name' => 'Anna Model',
+            'email' => 'anna@example.com',
+            'roles' => 'Model',
+            'result_label' => 'Gültig',
+            'checked_at' => now(),
+            'name_label' => 'Ja',
+            'age_label' => 'Ja',
+            'invalidated_at' => null,
+            'invalidation_reason' => null,
+            'invalidated_by' => null,
+        ];
+    }
+
+    private function pricedClosedContract(): Contract
+    {
+        return Contract::factory()->create([
+            'status' => 'closed',
+            'brand' => Brand::B2B,
+            'billing_details' => ['name' => 'Rechnung', 'email' => 'billing@example.com'],
+            'items' => [['type' => 'item', 'description' => 'Fotoshooting', 'notes' => '', 'qty' => 1, 'price' => 1000]],
+            'discounts' => [],
+            'terms_html' => '<p>AGB</p>',
+        ]);
+    }
+
+    private function invoiceSnapshotFor(Contract $contract, string $number = 'P-2026-9001', ?string $brand = null, int $total = 1000): InvoiceSnapshot
+    {
+        $brand ??= $contract->brand;
+        $order = Order::factory()->create(['brand' => $brand, 'total_amount' => $total]);
+
+        return InvoiceSnapshot::create([
+            'invoice_number' => $number,
+            'order_id' => $order->id,
+            'brand' => $brand,
+            'customer_details' => [
+                'name' => 'Rechnung',
+                'email' => 'billing@example.com',
+                InvoiceSnapshot::CONTRACT_ID_KEY => (string) $contract->getKey(),
+                'items' => [[
+                    'type' => 'item',
+                    'filename' => 'Fotoshooting',
+                    'notes' => '',
+                    'tier' => 'custom',
+                    'qty' => 1,
+                    'price' => $total,
+                    'row_total' => $total,
+                ]],
+                'discounts' => [],
+                'terms' => '<p>AGB</p>',
+            ],
+            'total_net' => $total,
+            'total_gross' => $total,
+            'tax_rate' => null,
+        ]);
+    }
+
+    /**
      * @return array{0: Contract, 1: ContractSigner}
      */
     private function contractWithIdentityDocument(string $signerEmail = 'anna@example.com'): array
@@ -339,16 +664,16 @@ class ContractPdfServiceTest extends TestCase
         ]);
     }
 
-    private function mockPdfDependencies(): void
+    private function mockPdfDependencies(int $times = 1): void
     {
         $this->mock(ManualInvoiceService::class)
             ->shouldReceive('getBankDetails')
-            ->once()
+            ->times($times)
             ->andReturn(['holder' => 'Bank', 'iban' => 'DE00', 'bic' => 'BIC']);
 
         $this->mock(OfferTokenService::class)
             ->shouldReceive('issue')
-            ->once()
+            ->times($times)
             ->andReturn('test.jwt.payload');
     }
 }

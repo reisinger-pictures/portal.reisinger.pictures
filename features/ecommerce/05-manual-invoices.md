@@ -38,4 +38,11 @@ This module enables Super-Admins to generate individual PDF documents for B2B sp
 ## 6. Frontend-Validierung & Sicherheit
 - **Echtzeit-Sperre:** Der Export-Button ist deaktiviert, solange Titel fehlen, Mengen auf 0 stehen oder der Gesamtbetrag negativ ist.
 - **API-Error-Mapping:** Validierungsfehler des Backends (z.B. fehlende Pflichtfelder bei Rabatten) werden von technischen Keys in nutzerfreundliche Texte transformiert.
+
+## 7. Rechnungsseite im Vertrags-PDF (#350)
+- **Ein Dokument, eine Vorlage:** `pdf.fragments.invoice_document` ist der gemeinsame Body der manuellen Rechnung (`pdf.invoice`) und der Rechnungsseite im signierten Vertrags-PDF (`pdf.contract_signatures`). Beide nutzen dieselben Pflichtangaben, Positions-/Summen-Fragmente und deutschen Euro-Texte; es gibt keinen PDF-Merge und keine zweite Vorlage.
+- **Nur bezahlte Verträge:** Eine Rechnungsseite erscheint ausschließlich, wenn der Abschluss eine persistierte `InvoiceSnapshot` mit `total_gross > 0` erzeugt hat. TFP- und preisfreie Verträge haben keine Seite; vor dem Abschluss existiert kein Snapshot und damit keine Rechnungsseite.
+- **Idempotent gerendert:** Nummer, Positionen, Betrag und Datum stammen ausschließlich aus dem Snapshot. Ein erneutes Rendern oder erneutes Mailen berechnet nichts neu, vergibt keine neue Nummer und ändert keinen Cent-Betrag.
+- **Verweis im Vertrag:** Der Vertrag nennt auf seiner Preisseite die Rechnungsnummer und verweist auf die eigene Seite; die Rechnungsseite trägt zusätzlich die Vertragsnummer und den Leistungsbezug („gemäß Vertrag", da Verträge kein separates Leistungsdatum speichern).
+- **Testnachweis:** `ContractPdfServiceTest` (Snapshot-Bindung, fehlende Seite ohne Snapshot und bei `total_gross = 0`, Marken-Isolation, Pflichtangaben im Rechnungsblock, Seite vor den Ausweis-Seiten, stabiles Wiederholungs-Rendern ohne neue Nummer); `PdfTypographyTest` pinnt die Pflichtangaben der manuellen Rechnung nach der Fragment-Extraktion.
 - **Payload-Integrität:** E2E-Tests validieren die physische Präsenz des signierten Payloads am Dateiende (EOF) mittels Byte-Stream-Analyse.

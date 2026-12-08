@@ -169,6 +169,16 @@ class PdfTypographyTest extends TestCase
         // Regression Dedup: Gesamtbetrag-Label + formatierter Betrag genau einmal
         $this->assertSame(1, substr_count($html, $viewData['totalLabelProbe']));
         $this->assertSame(1, substr_count($html, $viewData['formattedTotal']));
+
+        if ($viewName === 'pdf.invoice') {
+            // The manual invoice body lives in the shared fragment (#350); its
+            // mandatory fields must survive the extraction.
+            foreach (['RECHNUNG', 'Belegnummer:', 'Rechnungsdatum:', 'Leistungsdatum:', 'Fälligkeit:', 'Rechnungsempfänger:', 'Lizenzbedingungen'] as $label) {
+                $this->assertStringContainsString($label, $html);
+            }
+            $this->assertStringContainsString('R-2026-001', $html);
+            $this->assertStringContainsString('01.05.2026', $html);
+        }
     }
 
     // -----------------------------------------------------------------------

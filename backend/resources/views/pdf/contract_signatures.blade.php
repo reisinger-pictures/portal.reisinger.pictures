@@ -24,6 +24,7 @@
         .identity-page th, .identity-page td { padding: 8px; border: 1px solid #ddd; text-align: left; }
         .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 35%; }
         .identity-warning { margin-top: 12px; padding: 10px; border: 1px solid {{ $secondaryColor }}; font-size: 11px; font-weight: bold; }
+        .invoice-page { page-break-before: always; page-break-inside: auto; }
     </style>
 </head>
 <body>
@@ -69,6 +70,11 @@
             'totalGross' => $total,
             'invoiceMode' => false,
         ])
+        @if(!empty($invoiceSnapshot))
+            <p style="margin-top: 8px; font-size: 11px; color: #555;">
+                Die Rechnung {{ $invoiceSnapshot->invoice_number }} ist Bestandteil dieses Dokuments (eigene Seite).
+            </p>
+        @endif
     </div>
 
     <div class="signature-section">
@@ -131,6 +137,22 @@
                 @endif
             </div>
         @endforeach
+    @endif
+
+    @if(!empty($invoiceSnapshot))
+        <div class="invoice-page">
+            @include('pdf.fragments.invoice_document', [
+                'title' => 'RECHNUNG',
+                'snapshot' => $invoiceSnapshot,
+                'items' => $invoiceItems ?? [],
+                'contractReference' => (string) $contract->id,
+                'withFooter' => false,
+                'bankHolder' => $bankHolder,
+                'bankIban' => $bankIban,
+                'bankBic' => $bankBic,
+                'pfx' => $pfx ?? '',
+            ])
+        </div>
     @endif
 
     @if(!empty($identityAudits ?? []))

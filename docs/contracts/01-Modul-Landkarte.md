@@ -22,7 +22,7 @@
 |---|---|---|---|
 | `CORE-PARTIES` | Parteien | Namen, Anschrift, Volljährigkeit, Vertretung | ja |
 | `CORE-SCOPE` | Leistung | Shooting, Ort, Dauer, Termin, künstlerische Freiheit, Motivablehnung aus sachlichen Gründen | ja |
-| `CORE-PRICE` | Preis & Zahlung | Honorar, Anzahlung, Fälligkeit, Reisekosten, Extras | nur bezahlt |
+| `CORE-PRICE` | Preis & Zahlung | Honorar, Anzahlung, Fälligkeit, Reisekosten, Extras | nur bezahlt (bezahlte Abschlüsse tragen die Rechnung als eigene Seite im Vertrags-PDF, #350) |
 | `CORE-CANCEL` | Storno & Ausfall | Fristen, Ersatztermin, höhere Gewalt | ja |
 | `CORE-DELIVERY` | Lieferung | Bildanzahl, Auswahl, Frist, Galerie, kein RAW | ja |
 | `CORE-COPYRIGHT` | Urheberrecht | Urheber bleibt Fotograf; Nutzungsrechte; Weitergabe; Bearbeitung | ja |

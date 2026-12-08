@@ -23,3 +23,4 @@ status: planned
 ## 4. Custom Documents (Angebote & Verträge)
 - Erweiterung des PDF-Generators um die Wahl des Dokumenttyps.
 - Dynamische Anpassung des Titels ("ANGEBOT", "RECHNUNG", "VERTRAG") und der Spaltenbeschriftungen im PDF-Template.
+- **Abschluss-PDF mit Rechnungsseite (#350, umgesetzt):** Ein geschlossener, bezahlter Vertrag enthält seine persistierte Rechnungs-Snapshot als eigene Seite im selben PDF; die manuelle Rechnung und die Vertragsseite teilen `pdf.fragments.invoice_document`. Vertrag und Rechnung bleiben getrennte Vorgänge (Snapshot/Buchung vs. zustandsloses Dokument), teilen aber Vorlage und Rechenstelle.
