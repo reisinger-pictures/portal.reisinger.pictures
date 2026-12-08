@@ -238,12 +238,20 @@ Benachrichtigungsversand.
 | `settings.license_terms.read` | `settings.license_terms` | super_admin | Lese, vollständige Preisparameter in ganzen Cent |
 | `settings.management.read` | `settings.watermark_get`, `settings.watermark_svg`, `settings.brand_settings`, `settings.system_info` | admin+ | Lese, keine Konfigurationsänderung |
 | `settings.volume_presets.read` | `settings.volume_presets` | photographer+ | Lese, Staffelpreise in ganzen Cent |
+| `settings.write` | `settings.billing_details_get`, `settings.billing_details_update`, `settings.license_terms_update`, `settings.brand_settings_update`, `settings.license_use_case_create`, `settings.license_use_case_update`, `settings.license_modifier_create`, `settings.license_modifier_update`, `settings.volume_preset_create`, `settings.volume_preset_update`, `settings.volume_preset_set_default` | super_admin | Schreibzugriffe auf Einstellungen und Bankdaten, ganze Cent; Hard-Deletes, Test-Mail und alle D-140-Aktionen bleiben ausgeschlossen |
 | `stats.read` | `stats.summary` | photographer+ | Lese, Rollen- und Markenbereich |
 
-Wave 2a ergänzt ausschließlich **lesende** Einstellungs- und Statistik-Tools;
-die früher pauschale Aussage, Einstellungen seien vollständig ausgeschlossen,
-gilt damit nur noch für Schreibzugriffe, Versandpfade und die in D-140
-genannten Mensch-Aktionen. Weil `permissionsFor()` und `catalogFor()` die
+Wave 2a ergänzt **lesende** Einstellungs- und Statistik-Tools, Wave 2b die
+zugehörigen **Schreibzugriffe**; die früher pauschale Aussage, Einstellungen
+seien vollständig ausgeschlossen, ist damit überholt. Ausgeschlossen bleiben
+Versandpfade, Hard-Deletes, Test-Mail, Mollie-Diagnose, der Watermark-Upload
+und die in D-140 genannten Mensch-Aktionen. Bankdaten sind über MCP ausschließlich für
+Super-Admins les- und schreibbar (`settings.write`), auch wenn die Portal-Route
+`GET /settings/billing-details` selbst nur `auth:api` verlangt, weil Clienten
+die Bankverbindung für den Kauf auf Rechnung brauchen. Ebenso ist
+`PUT /management/settings/license-terms` in der Portal-Route nur über
+`management` (Admin eingeschlossen) geschützt; die MCP-Capability `super_admin`
+ist bewusst strenger als diese Routen. Weil `permissionsFor()` und `catalogFor()` die
 Rollen-Obergrenze je Permission-ID aus deren erster Definition lesen, erhalten
 unterschiedlich geschützte Routen eigene stabile IDs. Die drei öffentlichen
 Routen `/settings/brand-config`, `/settings/license-pricing` und
@@ -303,10 +311,11 @@ wieder her. `domain` ist eine der zehn ersten Wellen: `workflow_project`,
 `workflow_photo_job`, `action_draft`, `ea_invoice_preparation`, `ea_entry`,
 `gallery_group`, `product`, `text_snippet`, `coupon`, `lightroom_catalog`; die
 Registry führt sie als explizite Allowlist, damit kein beliebiger Pfad gebaut
-werden kann. Schreibende Einstellungen, Versand und einmalige
-Konfigurationsakte (Datei-Upload, endgültige Löschung) bleiben bewusst
-ausgeschlossen; die in Welle 2a aufgenommenen schreibfreien Lese-Tools stehen
-in der Katalog-Tabelle.
+werden kann. Einstellungen sind über MCP lesbar (Welle 2a) und mit
+`super_admin` auch schreibbar (Welle 2b, inklusive Bankdaten). Ausgeschlossen
+bleiben weiterhin Hard-Deletes, Test-Mail, Mollie-Diagnose und alle
+D-140-Aktionen; Datei-Uploads laufen in einer eigenen Welle über den
+Datei-Transport (base64 oder signierte URL).
 
 `ea.document.create`/`ea.document.classify` und `invoice.extract_offer` fehlen,
 weil ihre Routen einen hochgeladenen `file`-Parameter verlangen, den
@@ -576,6 +585,13 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   listet die konfigurierten Marken, heute nur `rp`), Cent-Beträge bleiben
   ganzzahlig, und fehlende Scopes bzw. niedrigere Rollen werden mit `-32601`
   abgelehnt.
+- `backend/tests/Feature/Mcp/McpWave2SettingsWriteTest.php` beweist, dass alle
+  elf Wave-2b-Tools ihre Handler mit `status: ok` erreichen und die erwarteten
+  Zeilen persistieren: Cent-Beträge bleiben ganzzahlig, der Markenname kommt
+  aus der Route, die Bankdaten-Runde funktioniert ohne dass Werte in
+  `mcp_tool_calls` oder im Log auftauchen, Fehler enthalten keine Bankwerte,
+  fehlende Scopes und niedrigere Rollen werden mit `-32601` abgelehnt und es
+  wird keine Mail versendet.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.
@@ -653,10 +669,11 @@ bestehenden Portal-UI prüft und ausführt.
 
 Im Katalog sind auch Projektverwaltung und Fotoaufträge (Kanban-Boards)
 enthalten: Anlegen, Ändern, Verschieben, Handoff für Super-Admins und
-Soft-Delete mit Wiederherstellung. Schreibende Einstellungen, Versand und
-einmalige Konfigurationsakte bleiben bewusst nicht Teil des MCP; die
-schreibfreien Lese-Tools aus Welle 2a stehen in der Katalog-Tabelle und sind
-keine Arbeitsvorfälle, die ein Assistent wiederholt erledigt. Eine manuelle Rechnung
+Soft-Delete mit Wiederherstellung. Einstellungen und Bankdaten sind für
+Super-Admins les- und schreibbar; das ersetzt die frühere pauschale Aussage,
+Einstellungen seien kein Teil des MCP. Versand, Hard-Deletes und die übrigen
+D-140-Mensch-Aktionen bleiben ausgeschlossen; Datei-Uploads folgen über den
+Datei-Transport. Eine manuelle Rechnung
 oder ein manuelles Angebot darf als PDF erzeugt und zurückgegeben werden; das
 PDF wird nicht persistiert, gebucht oder versendet — ein anderer Zugang kann
 es an eine E-Mail anhängen.

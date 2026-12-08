@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AuthorizationService;
 use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -238,7 +239,15 @@ final class McpToolDispatcher
         }
         $body = [];
         foreach ($handler['body'] as $key) {
-            if (array_key_exists($key, $arguments)) {
+            if (! array_key_exists($key, $arguments)) {
+                continue;
+            }
+            // Laravel resolves dotted input names as nested paths. A wire key
+            // such as StoreBrandSettingsRequest's `features.orgs` must arrive
+            // nested in the JSON body for `$request->input()` to retrieve it.
+            if (str_contains($key, '.')) {
+                Arr::set($body, $key, $arguments[$key]);
+            } else {
                 $body[$key] = $arguments[$key];
             }
         }

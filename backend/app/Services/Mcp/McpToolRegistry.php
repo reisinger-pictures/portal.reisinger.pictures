@@ -1220,6 +1220,115 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/stats', 'route' => [], 'query' => ['tier'], 'body' => []],
             ],
         ],
+        // Wave 2b: settings writes and bank data. The owner decision gates every
+        // tool of `settings.write` on `super_admin`, even where the portal route
+        // itself is weaker: GET /settings/billing-details only requires
+        // auth:api (clients need the bank data for invoice purchases), and
+        // PUT /management/settings/license-terms only requires `management`
+        // (admin included). The MCP opt-in is deliberately stricter than those
+        // routes. Bank data is therefore super-admin-only through MCP; no tool
+        // sends mail and no tool reaches a delete, checkout or close route.
+        'settings.write' => [
+            [
+                'name' => 'settings.billing_details_get',
+                'capability' => 'super_admin',
+                'description' => 'Zeigt Bankverbindung und Firmendaten der eigenen Marke; über MCP nur für Super-Admins.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/settings/billing-details', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'settings.billing_details_update',
+                'capability' => 'super_admin',
+                'description' => 'Speichert Bankverbindung und Firmendaten der eigenen Marke; über MCP nur für Super-Admins.',
+                'annotations' => self::WRITE,
+                'schema' => self::BILLING_DETAILS_FIELDS,
+                'required' => [],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/settings/billing-details', 'route' => [], 'query' => [], 'body' => self::BILLING_DETAILS_BODY],
+            ],
+            [
+                'name' => 'settings.license_terms_update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert Lizenzbedingungen und Preisparameter; Geldbeträge sind ganze Cent, die drei Faktoren mult_commercial, mult_unlimited und mult_international sind Pflicht.',
+                'annotations' => self::WRITE,
+                'schema' => self::LICENSE_TERM_FIELDS,
+                'required' => ['mult_commercial', 'mult_unlimited', 'mult_international'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/settings/license-terms', 'route' => [], 'query' => [], 'body' => self::LICENSE_TERM_BODY],
+            ],
+            [
+                'name' => 'settings.brand_settings_update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert freigegebene Einstellungen der genannten Marke; der Markenname kommt aus dem Pfad.',
+                'annotations' => self::WRITE,
+                'schema' => self::BRAND_SETTINGS_FIELDS,
+                'required' => ['brand'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/brand-settings/{brand}', 'route' => ['brand'], 'query' => [], 'body' => self::BRAND_SETTINGS_BODY],
+            ],
+            [
+                'name' => 'settings.license_use_case_create',
+                'capability' => 'super_admin',
+                'description' => 'Legt eine Nutzungsart der eigenen Marke mit einem Preis in ganzen Cent an.',
+                'annotations' => self::WRITE,
+                'schema' => self::LICENSE_USE_CASE_FIELDS,
+                'required' => ['name', 'base_price'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/settings/license-use-cases', 'route' => [], 'query' => [], 'body' => self::LICENSE_USE_CASE_BODY],
+            ],
+            [
+                'name' => 'settings.license_use_case_update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert eine Nutzungsart der eigenen Marke; der Preis bleibt eine ganze Cent-Zahl.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::LICENSE_USE_CASE_FIELDS,
+                'required' => ['id', 'name', 'base_price'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/settings/license-use-cases/{id}', 'route' => ['id'], 'query' => [], 'body' => self::LICENSE_USE_CASE_BODY],
+            ],
+            [
+                'name' => 'settings.license_modifier_create',
+                'capability' => 'super_admin',
+                'description' => 'Legt einen Lizenz-Modifier mit Prozentzuschlag an.',
+                'annotations' => self::WRITE,
+                'schema' => self::LICENSE_MODIFIER_FIELDS,
+                'required' => ['name', 'percent_surcharge'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/settings/license-modifiers', 'route' => [], 'query' => [], 'body' => self::LICENSE_MODIFIER_BODY],
+            ],
+            [
+                'name' => 'settings.license_modifier_update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert einen Lizenz-Modifier der eigenen Marke.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::LICENSE_MODIFIER_FIELDS,
+                'required' => ['id', 'name', 'percent_surcharge'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/settings/license-modifiers/{id}', 'route' => ['id'], 'query' => [], 'body' => self::LICENSE_MODIFIER_BODY],
+            ],
+            [
+                'name' => 'settings.volume_preset_create',
+                'capability' => 'super_admin',
+                'description' => 'Legt eine Mengenrabatt-Vorlage mit Staffeln an; die Staffelpreise sind ganze Cent.',
+                'annotations' => self::WRITE,
+                'schema' => self::VOLUME_PRESET_FIELDS,
+                'required' => ['name', 'tiers'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/settings/volume-presets', 'route' => [], 'query' => [], 'body' => self::VOLUME_PRESET_BODY],
+            ],
+            [
+                'name' => 'settings.volume_preset_update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert eine Mengenrabatt-Vorlage und ihre Staffeln; die Staffelpreise bleiben ganze Cent.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::VOLUME_PRESET_FIELDS,
+                'required' => ['id', 'name', 'tiers'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/settings/volume-presets/{id}', 'route' => ['id'], 'query' => [], 'body' => self::VOLUME_PRESET_BODY],
+            ],
+            [
+                'name' => 'settings.volume_preset_set_default',
+                'capability' => 'super_admin',
+                'description' => 'Setzt eine Mengenrabatt-Vorlage der eigenen Marke als Standard; es wird nichts versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/settings/volume-presets/{id}/default', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
         'invoice.manual_create' => [
             [
                 'name' => 'manual_invoice_create',
@@ -1358,6 +1467,116 @@ final class McpToolRegistry
         'customer_name', 'customer_company', 'customer_street', 'customer_zip', 'customer_city',
         'customer_country', 'customer_email', 'customer_uid', 'terms_html', 'items',
     ];
+
+    /**
+     * SettingsController::updateBillingDetails() validates every field as
+     * nullable string (except the numeric `branchenkennzahl`, kept as a string
+     * so decimal values survive the registry's type gate).
+     *
+     * @var array<string, string>
+     */
+    private const BILLING_DETAILS_FIELDS = [
+        'bank_holder' => 'string', 'bank_iban' => 'string', 'bank_bic' => 'string',
+        'company_street' => 'string', 'company_zip' => 'string', 'company_city' => 'string',
+        'company_country' => 'string', 'company_email' => 'string',
+        'steuernummer' => 'string', 'finanzamt' => 'string', 'uid' => 'string',
+        'rechtsform' => 'string', 'branchenkennzahl' => 'string',
+    ];
+
+    /** @var list<string> */
+    private const BILLING_DETAILS_BODY = [
+        'bank_holder', 'bank_iban', 'bank_bic', 'company_street', 'company_zip',
+        'company_city', 'company_country', 'company_email', 'steuernummer',
+        'finanzamt', 'uid', 'rechtsform', 'branchenkennzahl',
+    ];
+
+    /**
+     * Request names of SettingsController::updateLicenseTerms(): the keys of
+     * LicenseTermRules::RULES without the three legacy-only keys, plus the
+     * four `srp_*` spellings of SettingsController::LEGACY_REQUEST_SPELLINGS.
+     * Money keys are whole cents (`int`); decimal factors stay strings.
+     *
+     * @var array<string, string>
+     */
+    private const LICENSE_TERM_FIELDS = [
+        'base_price' => 'int', 'calc_base_price' => 'int', 'calc_hourly_rate' => 'int',
+        'calc_images_per_hour' => 'int', 'calc_outdoor_images_per_hour' => 'int',
+        'calc_flatrate_multiplier' => 'string',
+        'term_editorial' => 'string', 'term_commercial' => 'string',
+        'term_1_year' => 'string', 'term_unlimited' => 'string',
+        'term_territory_national' => 'string', 'term_territory_international' => 'string',
+        'mult_commercial' => 'string', 'mult_unlimited' => 'string', 'mult_international' => 'string',
+        'term_web' => 'string', 'term_print' => 'string', 'term_original' => 'string',
+        'price_web' => 'int', 'price_print' => 'int', 'price_original' => 'int',
+        'srp_base_price' => 'int', 'srp_setup_fee' => 'int',
+        'srp_privacy_fee' => 'int', 'srp_extra_image_fee' => 'int',
+    ];
+
+    /** @var list<string> */
+    private const LICENSE_TERM_BODY = [
+        'base_price', 'calc_base_price', 'calc_hourly_rate', 'calc_images_per_hour',
+        'calc_outdoor_images_per_hour', 'calc_flatrate_multiplier',
+        'term_editorial', 'term_commercial', 'term_1_year', 'term_unlimited',
+        'term_territory_national', 'term_territory_international',
+        'mult_commercial', 'mult_unlimited', 'mult_international',
+        'term_web', 'term_print', 'term_original',
+        'price_web', 'price_print', 'price_original',
+        'srp_base_price', 'srp_setup_fee', 'srp_privacy_fee', 'srp_extra_image_fee',
+    ];
+
+    /**
+     * StoreBrandSettingsRequest::rules() beyond the route `brand` parameter,
+     * whose value is merged from the route into the validator by that request.
+     *
+     * @var array<string, string>
+     */
+    private const BRAND_SETTINGS_FIELDS = [
+        'brand' => 'string', 'name' => 'string', 'portal_name' => 'string',
+        'impressum_url' => 'string', 'primary_color' => 'string', 'secondary_color' => 'string',
+        'frontend_url' => 'string', 'from_address' => 'string', 'from_name' => 'string',
+        'accounting_email' => 'string', 'features.orgs' => 'bool', 'pricing_strategy' => 'string',
+    ];
+
+    /** @var list<string> */
+    private const BRAND_SETTINGS_BODY = [
+        'brand', 'name', 'portal_name', 'impressum_url', 'primary_color', 'secondary_color',
+        'frontend_url', 'from_address', 'from_name', 'accounting_email',
+        'features.orgs', 'pricing_strategy',
+    ];
+
+    /** @var array<string, string> */
+    private const LICENSE_USE_CASE_FIELDS = [
+        'name' => 'string', 'description' => 'string', 'base_price' => 'int',
+        'flatrate_tier' => 'string', 'sort_order' => 'int', 'is_commercial' => 'bool',
+    ];
+
+    /** @var list<string> */
+    private const LICENSE_USE_CASE_BODY = [
+        'name', 'description', 'base_price', 'flatrate_tier', 'sort_order', 'is_commercial',
+    ];
+
+    /** @var array<string, string> */
+    private const LICENSE_MODIFIER_FIELDS = [
+        'name' => 'string', 'description' => 'string', 'percent_surcharge' => 'string',
+        'is_included_in_flatrate' => 'bool', 'sort_order' => 'int',
+    ];
+
+    /** @var list<string> */
+    private const LICENSE_MODIFIER_BODY = [
+        'name', 'description', 'percent_surcharge', 'is_included_in_flatrate', 'sort_order',
+    ];
+
+    /**
+     * VolumePresetController::store()/update(): `tiers` is a JSON array of
+     * `{min_quantity: int, price_cents: int}` with strictly increasing minimums
+     * and strictly decreasing cent prices.
+     *
+     * @var array<string, string>
+     */
+    private const VOLUME_PRESET_FIELDS = ['name' => 'string', 'tiers' => 'json'];
+
+    /** @var list<string> */
+    private const VOLUME_PRESET_BODY = ['name', 'tiers'];
 
     public function __construct(private readonly AuthorizationService $authorization) {}
 
