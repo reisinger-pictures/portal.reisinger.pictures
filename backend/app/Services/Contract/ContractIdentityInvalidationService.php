@@ -85,7 +85,11 @@ final class ContractIdentityInvalidationService
                 return $this->result(self::RESULT_NOT_REQUIRED);
             }
 
-            if ($restart && $lockedSigner->status === 'signed') {
+            // #362: a closed contract is reopened by any invalidation (decision
+            // 8 in #342), even when the signer already signed the current
+            // cycle. The guard only protects a still-running window inside an
+            // active contract from being restarted after the signer signed.
+            if ($restart && $lockedSigner->status === 'signed' && $lockedContract->status !== 'closed') {
                 return $this->result(self::RESULT_ALREADY_SIGNED);
             }
 

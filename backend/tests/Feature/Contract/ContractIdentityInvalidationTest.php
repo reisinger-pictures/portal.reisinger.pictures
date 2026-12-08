@@ -173,6 +173,40 @@ final class ContractIdentityInvalidationTest extends TestCase
         $this->assertSame(0, ContractAuditLog::query()->where('action', 'resign_deadline_restarted')->count());
     }
 
+    public function test_restart_reopens_a_closed_contract_whose_signer_signed_again(): void
+    {
+        // #362: after the first invalidation the signer signs again and the
+        // contract closes. A later "restart deadline" must reopen the instance
+        // instead of leaving it closed with a fresh deadline.
+        [$contract, $signer, $document] = $this->contractWithDocument('closed', 'signed');
+        Contract::query()->whereKey($contract->getKey())->update([
+            'resign_deadline_at' => now()->subHour(),
+        ]);
+        $admin = $this->createUser('admin', 'rp');
+
+        $this->invalidateAs($admin, $contract, $signer, array_merge($this->validBody(), ['restart' => true]))->assertOk();
+
+        $this->assertDatabaseHas('contract_signers', [
+            'id' => $signer->getKey(),
+            'status' => 'joined',
+            'signed_at' => null,
+        ]);
+        $this->assertNotNull($document->fresh()->invalidated_at);
+        $fresh = $contract->fresh();
+        $this->assertSame('active', $fresh->status);
+        $this->assertTrue($fresh->resign_deadline_at->isAfter(now()->addHours(47)));
+
+        // The personal link accepts the signer again instead of answering with
+        // "Dieser Vertrag nimmt keine Unterschriften mehr an".
+        $this->getJson('/api/contracts/sign/'.self::TOKEN)->assertOk();
+
+        $this->assertSame(1, ContractAuditLog::query()->where('action', 'identity_invalidated')->count());
+        $restart = ContractAuditLog::query()->where('action', 'resign_deadline_restarted')->sole();
+        $this->assertNotNull($restart->details['previous_deadline_at']);
+        $this->assertNotNull($restart->details['new_deadline_at']);
+        Mail::assertQueued(ContractResignRequestMail::class, 1);
+    }
+
     public function test_exactly_one_resign_mail_uses_the_same_personal_link(): void
     {
         [$contract, $signer] = $this->contractWithDocument('closed', 'signed');
