@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Models\ContractIdentityDocument;
 use App\Models\InvoiceSnapshot;
+use App\Services\Contract\ContractIdentityImageService;
 use App\Services\Contract\ContractIdentityVerificationService;
 use App\Support\AgeHelper;
 use App\Support\BrandRegistry;
@@ -17,16 +19,15 @@ class ContractPdfService
         private SettingResolver $settingResolver,
         private ContractPricingService $contractPricingService,
         private ContractIdentityVerificationService $identityVerification,
+        private ContractIdentityImageService $identityImages,
     ) {}
 
     /**
-     * @param  string|null  $recipientEmail  When set (closure mail), the PDF
-     *                                       carries only the identity page of
-     *                                       the signer(s) with this address; a
-     *                                       billing recipient without a signer
-     *                                       match gets the base PDF.
+     * One identical PDF for every recipient (#355): the management download
+     * and every closure mail carry the complete contract, all audit pages and
+     * all identity image pages.
      */
-    public function generate(Contract $contract, ?string $recipientEmail = null): string
+    public function generate(Contract $contract): string
     {
         $contract->loadMissing('signers.auditLogs', 'signers.identityDocuments');
 
@@ -58,7 +59,8 @@ class ContractPdfService
         $offerMarker = "%OFFER_JWT:{$offerPayload}%";
 
         $signers = $contract->signers->where('status', 'signed');
-        $identityAudits = $this->identityAudits($contract, $recipientEmail);
+        $identityAudits = $this->identityAudits($contract);
+        $identityImages = $this->identityImages($contract);
         $invoiceSnapshot = $this->invoiceSnapshot($contract);
         $invoiceItems = $invoiceSnapshot?->customer_details['items'] ?? [];
         $ageLabel = AgeHelper::format($contract->billing_details['birthdate'] ?? null, $contract->created_at?->format('Y-m-d'));
@@ -75,6 +77,8 @@ class ContractPdfService
             'bankBic' => $bankDetails['bic'],
             'signers' => $signers,
             'identityAudits' => $identityAudits,
+            'identityImages' => $identityImages,
+            'identityImageWarning' => 'Das Ausweisbild konnte nicht in das PDF eingebettet werden — bitte das Dokument manuell prüfen.',
             'invoiceSnapshot' => $invoiceSnapshot,
             'invoiceItems' => $invoiceItems,
             'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
@@ -112,23 +116,16 @@ class ContractPdfService
     }
 
     /**
-     * One identity audit page per signed signer. The closure mail passes the
-     * recipient address, so a party only ever sees its own signer's page; the
-     * management download passes null and gets every signer.
+     * One identity audit page per signed signer. The audit carries metadata
+     * only, never image data (#346); no recipient filtering applies (#355).
      *
      * @return list<array<string, mixed>>
      */
-    private function identityAudits(Contract $contract, ?string $recipientEmail): array
+    private function identityAudits(Contract $contract): array
     {
-        $recipient = $recipientEmail !== null ? mb_strtolower(trim($recipientEmail)) : null;
-
         $audits = [];
         foreach ($contract->signers as $signer) {
             if ($signer->status !== 'signed') {
-                continue;
-            }
-
-            if ($recipient !== null && mb_strtolower(trim((string) $signer->email)) !== $recipient) {
                 continue;
             }
 
@@ -139,5 +136,54 @@ class ContractPdfService
         }
 
         return $audits;
+    }
+
+    /**
+     * One "Ausweisdokument" image page per signed signer with an identity
+     * document, but only when the contract requires one (#355). The brand is
+     * checked explicitly before decrypting: a document from another brand is
+     * never read into this contract's PDF.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function identityImages(Contract $contract): array
+    {
+        if (! (bool) $contract->identity_document_required) {
+            return [];
+        }
+
+        $brand = BrandRegistry::normalizeId($contract->brand);
+        if ($brand === null) {
+            return [];
+        }
+
+        $images = [];
+        foreach ($contract->signers as $signer) {
+            if ($signer->status !== 'signed') {
+                continue;
+            }
+
+            $document = $signer->identityDocuments
+                ->filter(static fn (ContractIdentityDocument $candidate): bool => $candidate->brand === $brand)
+                ->sortByDesc(static fn (ContractIdentityDocument $candidate): int => $candidate->checked_at?->getTimestamp() ?? 0)
+                ->first();
+
+            if ($document === null) {
+                continue;
+            }
+
+            $embedded = $this->identityImages->embed($document);
+
+            $images[] = [
+                'name' => (string) $signer->name,
+                'email' => (string) $signer->email,
+                'data_uri' => $embedded['data_uri'] ?? null,
+                'width' => $embedded['width'] ?? 0,
+                'height' => $embedded['height'] ?? 0,
+                'failed' => $embedded === null,
+            ];
+        }
+
+        return $images;
     }
 }

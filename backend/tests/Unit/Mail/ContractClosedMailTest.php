@@ -13,8 +13,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Issue #346: the closure mail PDF is generated for its recipient, so a party
- * only ever gets the identity page of its own signer.
+ * Issue #355: the closure mail attaches the same complete PDF for every
+ * recipient; the recipient address only addresses the message.
  */
 final class ContractClosedMailTest extends TestCase
 {
@@ -26,7 +26,7 @@ final class ContractClosedMailTest extends TestCase
         BrandRegistry::set(Brand::B2B);
     }
 
-    public function test_the_pdf_is_generated_for_the_recipient_address(): void
+    public function test_the_complete_pdf_is_generated_without_recipient_filtering(): void
     {
         $contract = Contract::factory()->create([
             'status' => 'closed',
@@ -40,15 +40,15 @@ final class ContractClosedMailTest extends TestCase
         $pdf = $this->mock(ContractPdfService::class);
         $pdf->shouldReceive('generate')
             ->once()
-            ->withArgs(static function (Contract $candidate, ?string $recipient) use ($contract): bool {
-                return $candidate->is($contract) && $recipient === 'anna@example.com';
+            ->withArgs(static function (Contract $candidate) use ($contract): bool {
+                return $candidate->is($contract);
             })
-            ->andReturn('%PDF-1.4 anna');
+            ->andReturn('%PDF-1.4 complete');
 
         $mail = new ContractClosedMail($contract, 'anna@example.com');
         $mailable = $mail->build();
 
         $this->assertSame('anna@example.com', $mail->recipientEmail);
-        $this->assertSame('%PDF-1.4 anna', $mailable->rawAttachments[0]['data']);
+        $this->assertSame('%PDF-1.4 complete', $mailable->rawAttachments[0]['data']);
     }
 }

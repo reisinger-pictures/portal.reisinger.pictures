@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Issue #346: every closure mail carries its own recipient so the PDF only
- * contains that party's identity page.
+ * Issue #355: every closure mail is addressed to its own recipient but all
+ * recipients receive the identical complete PDF.
  */
 final class ContractClosedMailRecipientTest extends TestCase
 {
@@ -62,7 +62,7 @@ final class ContractClosedMailRecipientTest extends TestCase
         }
     }
 
-    public function test_the_pdf_is_generated_for_the_own_recipient(): void
+    public function test_every_recipient_gets_the_same_complete_pdf(): void
     {
         $contract = Contract::factory()->create([
             'status' => 'closed',
@@ -74,14 +74,16 @@ final class ContractClosedMailRecipientTest extends TestCase
 
         $this->mock(ContractPdfService::class)
             ->shouldReceive('generate')
-            ->once()
-            ->with(\Mockery::on(static fn (Contract $model): bool => $model->is($contract)), 'anna@example.com')
-            ->andReturn('%PDF-1.4 recipient');
+            ->times(3)
+            ->with(\Mockery::on(static fn (Contract $model): bool => $model->is($contract)))
+            ->andReturn('%PDF-1.4 identical-for-all');
 
-        $mailable = (new ContractClosedMail($contract, 'anna@example.com'))->build();
+        foreach (['anna@example.com', 'ben@example.com', 'billing@example.com'] as $recipient) {
+            $mailable = (new ContractClosedMail($contract, $recipient))->build();
 
-        $this->assertSame('anna@example.com', $mailable->recipientEmail);
-        $this->assertSame('%PDF-1.4 recipient', $mailable->rawAttachments[0]['data']);
+            $this->assertSame($recipient, $mailable->recipientEmail);
+            $this->assertSame('%PDF-1.4 identical-for-all', $mailable->rawAttachments[0]['data']);
+        }
     }
 
     private function useIsolatedDatabaseQueue(): void

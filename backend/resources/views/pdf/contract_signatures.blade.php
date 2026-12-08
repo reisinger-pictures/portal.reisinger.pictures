@@ -24,6 +24,9 @@
         .identity-page th, .identity-page td { padding: 8px; border: 1px solid #ddd; text-align: left; }
         .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 35%; }
         .identity-warning { margin-top: 12px; padding: 10px; border: 1px solid {{ $secondaryColor }}; font-size: 11px; font-weight: bold; }
+        .identity-image-page { page-break-before: always; page-break-inside: avoid; }
+        .identity-image-page img { max-width: 100%; max-height: 900px; border: 1px solid #ddd; }
+        .identity-image-failed { margin-top: 12px; padding: 10px; border: 1px solid #c00; font-size: 11px; font-weight: bold; color: #c00; }
         .invoice-page { page-break-before: always; page-break-inside: auto; }
     </style>
 </head>
@@ -209,6 +212,18 @@
             </div>
         @endforeach
     @endif
+
+    @foreach(($identityImages ?? []) as $image)
+        <div class="identity-image-page">
+            <div class="section-title">Ausweisdokument</div>
+            <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] }})</p>
+            @if(!empty($image['data_uri']))
+                <img src="{{ $image['data_uri'] }}" alt="Ausweisdokument von {{ $image['name'] }}">
+            @else
+                <p class="identity-image-failed">{{ $identityImageWarning ?? 'Das Ausweisbild konnte nicht in das PDF eingebettet werden — bitte das Dokument manuell prüfen.' }}</p>
+            @endif
+        </div>
+    @endforeach
 
     @include('pdf.footer', ['bankHolder' => $bankHolder, 'bankIban' => $bankIban, 'bankBic' => $bankBic])
 

@@ -12,8 +12,8 @@ class ContractClosedMail extends AbstractBrandAwareMailable
     public $contract;
 
     /**
-     * Recipient of this closure mail. The PDF is generated for this address
-     * only, so a party never receives another signer's identity page (#346).
+     * Recipient address of this closure mail. The PDF is identical for every
+     * recipient (#355); this property only addresses the message.
      */
     public string $recipientEmail;
 
@@ -34,7 +34,9 @@ class ContractClosedMail extends AbstractBrandAwareMailable
         try {
             $this->applyBrandFrom();
 
-            $pdf = app(ContractPdfService::class)->generate($this->contract, $this->recipientEmail);
+            // #355: the same complete PDF (all identity pages) is attached for
+            // every recipient, including the billing address.
+            $pdf = app(ContractPdfService::class)->generate($this->contract);
 
             $filename = 'Vertrag_'.now()->format('Y-m-d').'.pdf';
 

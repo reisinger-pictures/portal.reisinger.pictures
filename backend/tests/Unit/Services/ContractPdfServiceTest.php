@@ -59,7 +59,7 @@ class ContractPdfServiceTest extends TestCase
         app(ContractPdfService::class)->generate($contract);
     }
 
-    public function test_recipient_bound_pdf_only_carries_the_matching_signers_identity_page(): void
+    public function test_pdf_has_no_recipient_filter_all_signers_are_carried(): void
     {
         [$contract] = $this->contractWithIdentityDocument('anna@example.com');
         $second = ContractSigner::factory()->signed()->create([
@@ -69,70 +69,27 @@ class ContractPdfServiceTest extends TestCase
         ]);
         $this->identityDocument($contract, $second);
 
-        $this->mockPdfDependencies();
+        $this->mockPdfDependencies(2);
 
         $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 scoped');
+        $domPdfMock->shouldReceive('output')->twice()->andReturn('%PDF-1.4 complete');
 
         Pdf::shouldReceive('loadView')
-            ->once()
+            ->twice()
             ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
-                $this->assertCount(1, $data['identityAudits']);
-                $this->assertSame('Ben Model', $data['identityAudits'][0]['name']);
+                $this->assertSame(
+                    ['Anna Model', 'Ben Model'],
+                    array_column($data['identityAudits'], 'name'),
+                );
 
                 return true;
             }))
             ->andReturn($domPdfMock);
 
-        app(ContractPdfService::class)->generate($contract, 'ben@example.com');
-    }
-
-    public function test_recipient_matching_folds_case_and_surrounding_whitespace(): void
-    {
-        [$contract] = $this->contractWithIdentityDocument('anna@example.com');
-        $second = ContractSigner::factory()->signed()->create([
-            'contract_id' => $contract->id,
-            'name' => 'Ben Model',
-            'email' => 'ben@example.com',
-        ]);
-        $this->identityDocument($contract, $second);
-
-        $this->mockPdfDependencies();
-
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 folded');
-
-        Pdf::shouldReceive('loadView')
-            ->once()
-            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
-                $this->assertCount(1, $data['identityAudits']);
-                $this->assertSame('Ben Model', $data['identityAudits'][0]['name']);
-
-                return true;
-            }))
-            ->andReturn($domPdfMock);
-
-        app(ContractPdfService::class)->generate($contract, '  BEN@Example.COM ');
-    }
-
-    public function test_billing_recipient_without_a_signer_match_gets_the_base_pdf(): void
-    {
-        [$contract] = $this->contractWithIdentityDocument();
-        $this->mockPdfDependencies();
-
-        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
-        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 base');
-
-        Pdf::shouldReceive('loadView')
-            ->once()
-            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
-                $this->assertSame([], $data['identityAudits']);
-
-                return true;
-            }))
-            ->andReturn($domPdfMock);
-
-        app(ContractPdfService::class)->generate($contract, 'billing@example.com');
+        // No recipient argument exists any more: admin and every signer get
+        // exactly the same PDF (#355).
+        app(ContractPdfService::class)->generate($contract);
+        app(ContractPdfService::class)->generate($contract);
     }
 
     public function test_foreign_brand_identity_document_is_not_rendered(): void
