@@ -96,7 +96,7 @@ Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
 
 #### Ausweis-Seite im Close-PDF (#346)
 
-Das signierte PDF enthält je unterzeichnetem Signer mit Ausweisdokument eine Ausweis-Seite mit Audit-Block und dem Warnhinweis „OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen." Liegt ein Ausweisbild vor, steht es auf derselben Seite; die frühere zweite Bildseite entfällt (#364). Die recipient-spezifische Filterung aus #346 ist durch #355 ersetzt: Management-Download und jede Close-Mail erhalten dieselbe vollständige PDF-Fassung. Details und Verifikationsmatrix: [`features/crm/04-birthdate-age-verification.md`](../crm/04-birthdate-age-verification.md#ausweisbild-im-finalen-vertrags-pdf-355).
+Das signierte PDF enthält je unterzeichnetem Signer mit Ausweisdokument eine Ausweis-Seite mit Audit-Block und dem Warnhinweis „OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen." Liegt ein Ausweisbild vor, steht es auf derselben Seite; die frühere zweite Bildseite entfällt (#364). Derselbe Wortlaut steht im Fließtext der Close-Mail, wenn der Vertrag `identity_document_required` setzt, und immer im Fließtext der Resign-Anfrage (#367); beide Mails binden das gemeinsame Partial `emails.partials.contract_identity_warning` ein. Die recipient-spezifische Filterung aus #346 ist durch #355 ersetzt: Management-Download und jede Close-Mail erhalten dieselbe vollständige PDF-Fassung. Details und Verifikationsmatrix: [`features/crm/04-birthdate-age-verification.md`](../crm/04-birthdate-age-verification.md#ausweisbild-im-finalen-vertrags-pdf-355).
 
 #### Prüfprotokoll im Vertrags-PDF (#364)
 

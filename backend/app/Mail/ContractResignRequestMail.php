@@ -59,6 +59,10 @@ class ContractResignRequestMail extends AbstractBrandAwareMailable
                 .'<a href="'.htmlspecialchars($this->signUrl, ENT_QUOTES, 'UTF-8').'">'
                 .htmlspecialchars($this->signUrl, ENT_QUOTES, 'UTF-8').'</a></p>';
 
+            // #367: the reason for this mail is the identity check, so the
+            // warning is always part of the body (the PDF carries it too).
+            $customBody .= view('emails.partials.contract_identity_warning')->render();
+
             return $this->subject($subject)
                 ->bcc($this->brandBcc())
                 ->view('emails.custom')

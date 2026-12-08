@@ -40,12 +40,20 @@ class ContractClosedMail extends AbstractBrandAwareMailable
 
             $filename = 'Vertrag_'.now()->format('Y-m-d').'.pdf';
 
+            $customBody = '<p>Guten Tag,</p><p>im Anhang erhalten Sie den unterschriebenen Vertrag als PDF-Dokument.</p><p>Bitte bewahren Sie dieses Dokument sorgfältig auf.</p>';
+            if ($this->contract->identity_document_required) {
+                // #367: the PDF already carries the warning; the mail body must
+                // repeat it verbatim so the recipient sees it without opening
+                // the attachment.
+                $customBody .= view('emails.partials.contract_identity_warning')->render();
+            }
+
             return $this->subject('Ihr unterschriebener Vertrag')
                 ->bcc($this->brandBcc())
                 ->view('emails.custom')
                 ->with([
                     'subject' => 'Ihr unterschriebener Vertrag',
-                    'customBody' => '<p>Guten Tag,</p><p>im Anhang erhalten Sie den unterschriebenen Vertrag als PDF-Dokument.</p><p>Bitte bewahren Sie dieses Dokument sorgfältig auf.</p>',
+                    'customBody' => $customBody,
                     'logoUrl' => $this->brandLogoUrl(),
                 ])
                 ->attachData($pdf, $filename, [

@@ -86,6 +86,49 @@ final class ContractClosedMailRecipientTest extends TestCase
         }
     }
 
+    public function test_closure_mail_repeats_the_identity_warning_when_the_contract_requires_it(): void
+    {
+        $this->mock(ContractPdfService::class)
+            ->shouldReceive('generate')
+            ->andReturn('%PDF-1.4 identity-warning');
+
+        $contract = Contract::factory()->create([
+            'status' => 'closed',
+            'brand' => Brand::B2B,
+            'identity_document_required' => true,
+            'items' => [],
+            'discounts' => [],
+            'billing_details' => ['name' => 'Rechnung', 'email' => 'billing@example.com'],
+        ]);
+
+        $html = (new ContractClosedMail($contract, 'anna@example.com'))->render();
+
+        $this->assertStringContainsString(
+            'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
+            $html,
+        );
+    }
+
+    public function test_closure_mail_omits_the_identity_warning_without_identity_check(): void
+    {
+        $this->mock(ContractPdfService::class)
+            ->shouldReceive('generate')
+            ->andReturn('%PDF-1.4 without-warning');
+
+        $contract = Contract::factory()->create([
+            'status' => 'closed',
+            'brand' => Brand::B2B,
+            'identity_document_required' => false,
+            'items' => [],
+            'discounts' => [],
+            'billing_details' => ['name' => 'Rechnung', 'email' => 'billing@example.com'],
+        ]);
+
+        $html = (new ContractClosedMail($contract, 'anna@example.com'))->render();
+
+        $this->assertStringNotContainsString('rechtsverbindliche Altersprüfung', $html);
+    }
+
     private function useIsolatedDatabaseQueue(): void
     {
         config()->set('queue.default', 'database');

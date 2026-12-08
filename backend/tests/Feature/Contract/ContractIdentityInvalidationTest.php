@@ -56,6 +56,31 @@ final class ContractIdentityInvalidationTest extends TestCase
         FileEncrypter::clearResolvedInstances();
     }
 
+    /** #367: the resign mail always carries the identity warning in its body. */
+    public function test_resign_mail_body_always_contains_the_identity_warning(): void
+    {
+        // Both flag values: the resignation exists because of the identity
+        // check, so the warning must not be gated on the contract flag.
+        foreach ([true, false] as $identityRequired) {
+            $contract = Contract::factory()->create([
+                'brand' => Brand::B2B,
+                'identity_document_required' => $identityRequired,
+            ]);
+            $signer = ContractSigner::factory()->create([
+                'contract_id' => $contract->getKey(),
+                'email' => 'resign-warning-'.($identityRequired ? 'yes' : 'no').'@example.test',
+            ]);
+
+            $html = (new ContractResignRequestMail($contract, $signer, now()->addHours(48)))->render();
+
+            $this->assertStringContainsString(
+                'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
+                $html,
+                'identity_document_required='.($identityRequired ? 'true' : 'false'),
+            );
+        }
+    }
+
     public function test_admin_and_super_admin_are_allowed_and_other_roles_are_forbidden(): void
     {
         [$contract, $signer] = $this->contractWithDocument('active', 'joined');
