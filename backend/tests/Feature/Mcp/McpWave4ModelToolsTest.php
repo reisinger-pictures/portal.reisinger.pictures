@@ -316,12 +316,12 @@ final class McpWave4ModelToolsTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_excluded_binary_and_hard_delete_tools_do_not_exist(): void
+    public function test_excluded_upload_and_hard_delete_tools_do_not_exist(): void
     {
         $registry = app(McpToolRegistry::class);
         $excluded = [
-            'model.photo_download', 'model.photo_upload', 'model.photo_delete',
-            'model.age_proof_download', 'model.delete', 'model.destroy',
+            'model.photo_upload', 'model.photo_delete',
+            'model.delete', 'model.destroy',
         ];
 
         $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
@@ -349,14 +349,22 @@ final class McpWave4ModelToolsTest extends TestCase
                 }
                 $verb = (string) $definition['handler']['verb'];
 
-                $this->assertStringNotContainsString('/age-proof', $uri, $definition['name'].' reaches a binary age proof');
                 $this->assertStringNotContainsString('/identity-document', $uri, $definition['name'].' reaches an identity document');
+                // Wave 5: the two downloads are GET-only file transport; an
+                // upload or a binary mutation must never appear.
+                if (str_contains($uri, '/age-proof')) {
+                    $this->assertSame('GET', $verb, $definition['name'].' must read the age proof');
+                }
                 if (str_contains($uri, '/contact-sheet')) {
                     $this->assertSame('POST', $verb, $definition['name'].' reaches a binary contact sheet');
                     $this->assertStringEndsWith('/contact-sheet/share', $uri, $definition['name'].' reaches a binary contact sheet');
                 }
                 if (str_contains($uri, '/photos/')) {
-                    $this->assertStringEndsWith('/primary', $uri, $definition['name'].' reaches binary photo transport');
+                    if ($verb === 'GET') {
+                        $this->assertSame('model.photo_download', $definition['name'], 'only the photo download may read a photo');
+                    } else {
+                        $this->assertStringEndsWith('/primary', $uri, $definition['name'].' reaches binary photo transport');
+                    }
                 }
                 if (! str_contains($uri, '/access-link')) {
                     $this->assertNotSame('DELETE', $verb, $definition['name'].' reaches a hard delete');

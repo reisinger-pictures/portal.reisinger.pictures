@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Services\Mcp\McpFileTransferService;
+use App\Services\Mcp\McpInvalidParamsException;
 use App\Services\Mcp\McpTokenException;
 use App\Services\Mcp\McpToolDispatcher;
 use App\Services\Mcp\McpToolNotAllowedException;
@@ -39,6 +40,8 @@ final class McpFileTransferController extends Controller
             );
         } catch (McpTokenException|McpToolNotAllowedException $exception) {
             return response()->json(['error' => $exception->getMessage()], 410);
+        } catch (McpInvalidParamsException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 422);
         }
 
         $status = $response->getStatusCode();
@@ -51,13 +54,11 @@ final class McpFileTransferController extends Controller
 
     public function upload(Request $request): JsonResponse
     {
-        try {
-            $transfer = $this->transfers->consume($request, true);
-        } catch (McpTokenException|McpToolNotAllowedException $exception) {
-            return response()->json(['error' => $exception->getMessage()], 410);
-        }
-
-        $file = $request->file($transfer['field']);
+        // The `signed` middleware already validated the URL, so `field` is
+        // server-minted. Check the file first: a missing or oversized body must
+        // not burn the one-time link.
+        $field = (string) $request->query('field', 'file');
+        $file = $request->file($field);
         if (! $file instanceof UploadedFile || ! $file->isValid()) {
             return response()->json(['error' => 'Es wurde keine gültige Datei übertragen.'], 422);
         }
@@ -66,17 +67,21 @@ final class McpFileTransferController extends Controller
             return response()->json(['error' => 'Die Datei überschreitet die maximale Größe.'], 422);
         }
 
-        $files = [$transfer['field'] => $file];
-
         try {
+            // `filename` and `mime_type` are signed for traceability; the
+            // portal validates the actual uploaded file and remains
+            // authoritative for its type and size.
+            $transfer = $this->transfers->consume($request, true);
             $response = $this->dispatcher->dispatchTransfer(
                 $transfer['user'],
                 $transfer['tool'],
                 $transfer['arguments'],
-                $files,
+                [$transfer['field'] => $file],
             );
-        } catch (McpToolNotAllowedException $exception) {
-            return response()->json(['error' => $exception->getMessage()], 403);
+        } catch (McpTokenException|McpToolNotAllowedException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 410);
+        } catch (McpInvalidParamsException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 422);
         }
 
         $status = $response->getStatusCode();

@@ -308,13 +308,12 @@ final class McpWave4OrganizationsCustomersTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_excluded_delete_mail_and_transport_tools_do_not_exist(): void
+    public function test_excluded_delete_and_mail_tools_do_not_exist(): void
     {
         $registry = app(McpToolRegistry::class);
         $excluded = [
             'org.delete', 'customer.delete',
             'org.invite.create', 'org.invites', 'org.collective_invoice.create',
-            'customer.identity_document.upload', 'customer.identity_document.download',
         ];
 
         $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
@@ -342,8 +341,17 @@ final class McpWave4OrganizationsCustomersTest extends TestCase
                     continue;
                 }
                 $this->assertNotSame('DELETE', (string) $definition['handler']['verb'], $definition['name'].' reaches a hard delete');
-                foreach (['/invites', '/collective-invoice', '/identity-document', '/send'] as $needle) {
+                foreach (['/invites', '/collective-invoice', '/send'] as $needle) {
                     $this->assertStringNotContainsString($needle, $uri, $definition['name'].' reaches '.$needle);
+                }
+                // Wave 5/5b deliberately add exactly the two identity-document
+                // transports (download and upload); no other tool may reach it.
+                if (str_contains($uri, '/identity-document')) {
+                    $this->assertContains(
+                        $definition['name'],
+                        ['customer.identity_document_download', 'customer.identity_document_upload'],
+                        $definition['name'].' reaches an identity document',
+                    );
                 }
             }
         }

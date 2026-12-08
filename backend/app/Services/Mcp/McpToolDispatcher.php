@@ -86,7 +86,28 @@ final class McpToolDispatcher
             if ($this->isBinary($definition) && isset($definition['schema']['items'])) {
                 $this->documents->validateItems($arguments['items']);
             }
-            $payload = $this->invokeHandler($fresh, $user, $definition, $arguments);
+
+            $files = [];
+            $tempPath = null;
+            if ($this->isUpload($definition)) {
+                $prepared = $this->prepareUpload($fresh, $tool, $definition, $arguments);
+                if (isset($prepared['deferred'])) {
+                    $this->audit($fresh, $tool, $permission, 'ok', $arguments);
+
+                    return $this->result($tool, $prepared['deferred']);
+                }
+                $files = $prepared['files'];
+                $tempPath = $prepared['temp'] ?? null;
+                $arguments = $prepared['arguments'];
+            }
+
+            try {
+                $payload = $this->invokeHandler($fresh, $user, $definition, $arguments, $files);
+            } finally {
+                if (is_string($tempPath) && is_file($tempPath)) {
+                    @unlink($tempPath);
+                }
+            }
         } catch (McpInvalidParamsException $exception) {
             $this->audit($fresh, $tool, $permission, 'invalid', $arguments);
             throw $exception;
@@ -178,6 +199,82 @@ final class McpToolDispatcher
         return ($definition['handler']['mode'] ?? '') === 'binary';
     }
 
+    /** @param  array<string, mixed>  $definition */
+    private function isUpload(array $definition): bool
+    {
+        return ($definition['handler']['transport'] ?? '') === 'upload';
+    }
+
+    /**
+     * Turn a wave-5 upload tool call into either an inline file (base64) or a
+     * deferred one-time upload URL for a large file. Transport arguments are
+     * removed before the portal route sees them.
+     *
+     * @param  array<string, mixed>  $definition
+     * @param  array<string, mixed>  $arguments
+     * @return array{files?: array<string, UploadedFile>, arguments?: array<string, mixed>, temp?: string, deferred?: array<string, mixed>}
+     */
+    private function prepareUpload(McpAccessToken $token, string $tool, array $definition, array $arguments): array
+    {
+        $field = (string) ($definition['handler']['file_field'] ?? 'file');
+        $filename = (string) (($arguments['filename'] ?? '') ?: 'datei');
+        $declaredMime = (string) ($arguments['mime_type'] ?? '');
+        $size = array_key_exists('size_bytes', $arguments) && is_int($arguments['size_bytes']) ? $arguments['size_bytes'] : null;
+        $content = $arguments['content_base64'] ?? null;
+
+        unset($arguments['content_base64'], $arguments['size_bytes'], $arguments['filename'], $arguments['mime_type']);
+
+        if (is_string($content) && $content !== '') {
+            $bytes = base64_decode($content, true);
+            if (! is_string($bytes) || $bytes === '') {
+                throw new McpInvalidParamsException('Ungültiger Inhalt: content_base64.');
+            }
+            if (strlen($bytes) > $this->files->maxBase64Bytes()) {
+                throw new McpInvalidParamsException('Der Inline-Inhalt überschreitet die maximale Größe; nutzen Sie stattdessen die Upload-URL.');
+            }
+
+            $path = tempnam(sys_get_temp_dir(), 'mcp_upload_');
+            if ($path === false || file_put_contents($path, $bytes) === false) {
+                if (is_string($path) && is_file($path)) {
+                    @unlink($path);
+                }
+                throw new McpInvalidParamsException('Der Inline-Inhalt konnte nicht bereitgestellt werden.');
+            }
+
+            $mime = $declaredMime !== '' ? $declaredMime : ((new \finfo(FILEINFO_MIME_TYPE))->file($path) ?: 'application/octet-stream');
+
+            return [
+                'files' => [$field => new UploadedFile($path, $filename, $mime, null, true)],
+                'arguments' => $arguments,
+                'temp' => $path,
+            ];
+        }
+
+        if ($size === null || $size <= 0) {
+            throw new McpInvalidParamsException('Fehlendes Argument: content_base64 oder size_bytes.');
+        }
+        if ($size <= $this->files->maxBase64Bytes()) {
+            throw new McpInvalidParamsException('Für kleine Dateien ist content_base64 erforderlich; ab der Grenze liefert der Aufruf eine Upload-URL.');
+        }
+        if ($declaredMime === '') {
+            throw new McpInvalidParamsException('Fehlendes Argument: mime_type.');
+        }
+
+        // Fail before minting a URL whose route placeholder cannot be filled.
+        $this->assertRouteArguments($definition['handler'], $arguments);
+
+        return [
+            'deferred' => [
+                'tool' => $tool,
+                'status' => 'ok',
+                'transport' => 'upload_url',
+                'upload_url' => $this->files->uploadUrl($token, $tool, $arguments, $filename, $declaredMime, $field),
+                'expires_at' => now()->addSeconds($this->files->ttlSeconds())->toIso8601String(),
+                'field' => $field,
+            ],
+        ];
+    }
+
     /**
      * @param  array<string, mixed>  $definition
      * @param  array<string, mixed>  $arguments
@@ -245,12 +342,13 @@ final class McpToolDispatcher
     /**
      * @param  array<string, mixed>  $definition
      * @param  array<string, mixed>  $arguments
+     * @param  array<string, UploadedFile>  $files
      * @return array<string, mixed>
      */
-    private function invokeHandler(McpAccessToken $token, User $user, array $definition, array $arguments): array
+    private function invokeHandler(McpAccessToken $token, User $user, array $definition, array $arguments, array $files = []): array
     {
         $handler = $definition['handler'];
-        $response = $this->dispatchRequest($user, $this->prepareRequest($handler, $arguments));
+        $response = $this->dispatchRequest($user, $this->prepareRequest($handler, $arguments, $files));
 
         $status = $response->getStatusCode();
         if ($status >= 400) {
@@ -260,12 +358,15 @@ final class McpToolDispatcher
         if ($this->isBinary($definition)) {
             // The controller returns a StreamedResponse: `getContent()` would
             // discard its body. Capture the bytes, then return them as an
-            // embedded MCP resource from `binaryResult()`. A large download is
-            // flagged as oversized instead of being buffered completely.
+            // embedded MCP resource from `binaryResult()`. Only wave-5 file
+            // downloads may exceed the document cap and fall back to a URL;
+            // manual PDF tools keep `mcp.document_max_bytes`.
+            $fileTransport = (string) ($handler['transport'] ?? '') === 'file';
+
             return $this->documents->capture(
                 $response,
-                (string) ($handler['transport'] ?? '') === 'file',
-                $this->files->maxBase64Bytes(),
+                $fileTransport,
+                $fileTransport ? $this->files->maxBase64Bytes() : null,
             ) + [
                 'document_type' => (string) ($handler['document_type'] ?? 'invoice'),
                 'invoice_number' => (string) ($arguments['invoice_number'] ?? ''),
@@ -304,17 +405,32 @@ final class McpToolDispatcher
     /**
      * @param  array<string, mixed>  $handler
      * @param  array<string, mixed>  $arguments
+     */
+    private function assertRouteArguments(array $handler, array $arguments): void
+    {
+        foreach ($handler['route'] as $key) {
+            $value = $arguments[$key] ?? null;
+            if (! is_string($value) && ! is_int($value)) {
+                throw new McpInvalidParamsException('Ungültiger Bezeichner: '.$key);
+            }
+            $value = (string) $value;
+            if ($value === '' || preg_match('/[.\/\\\\?&#]/', $value) === 1) {
+                throw new McpInvalidParamsException('Ungültiger Bezeichner: '.$key);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $handler
+     * @param  array<string, mixed>  $arguments
      * @param  array<string, UploadedFile>  $files
      */
     private function prepareRequest(array $handler, array $arguments, array $files = []): Request
     {
         $uri = (string) $handler['uri'];
+        $this->assertRouteArguments($handler, $arguments);
         foreach ($handler['route'] as $key) {
-            $value = (string) $arguments[$key];
-            if ($value === '' || preg_match('/[.\/\\\\?&#]/', $value) === 1) {
-                throw new McpInvalidParamsException('Ungültiger Bezeichner: '.$key);
-            }
-            $uri = str_replace('{'.$key.'}', rawurlencode($value), $uri);
+            $uri = str_replace('{'.$key.'}', rawurlencode((string) $arguments[$key]), $uri);
         }
 
         $query = [];
@@ -370,7 +486,10 @@ final class McpToolDispatcher
         return Request::create(
             $uri,
             (string) $handler['verb'],
-            $query,
+            // Multipart requests carry their fields as request parameters
+            // (there is no JSON body), so merge the body keys in. JSON
+            // requests keep them in the content payload below.
+            $multipart ? array_merge($query, $body) : $query,
             [],
             $files,
             $server,

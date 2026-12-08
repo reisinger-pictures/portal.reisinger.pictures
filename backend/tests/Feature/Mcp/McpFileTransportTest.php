@@ -14,6 +14,7 @@ use App\Services\Mcp\McpBruteForceGuard;
 use App\Services\ModelFileStore;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -30,6 +31,8 @@ final class McpFileTransportTest extends TestCase
     use RefreshDatabase;
 
     private const BYTES = 'MCP-FILE-TRANSPORT-TEST-BYTES';
+
+    private const PDF_BYTES = "%PDF-1.4\nMCP\n%%EOF";
 
     private const PATH = 'customers/rp/identity/mcp-file-test.pdf';
 
@@ -181,6 +184,90 @@ final class McpFileTransportTest extends TestCase
         $owner->roles()->detach();
 
         $this->get($url)->assertStatus(410);
+    }
+
+    /** @param array<string, UploadedFile> $files */
+    private function uploadFile(string $url, array $files): TestResponse
+    {
+        // Laravel's test client defaults a POST body to form-urlencoded even
+        // when it extracts files; a real client sends multipart.
+        return $this->withHeaders(['Content-Type' => 'multipart/form-data'])->post($url, $files);
+    }
+
+    public function test_an_inline_base64_upload_reaches_the_portal_route(): void
+    {
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['customer.upload']);
+        $customer = Customer::factory()->create(['brand' => 'rp', 'is_model' => false]);
+
+        $response = $this->rpcTool($secret, 'customer.identity_document_upload', [
+            'id' => $customer->id,
+            'content_base64' => base64_encode(self::PDF_BYTES),
+            'filename' => 'ausweis.pdf',
+            'mime_type' => 'application/pdf',
+        ]);
+
+        $response
+            ->assertJsonMissingPath('result.isError')
+            ->assertJsonPath('result.structuredContent.status', 'ok');
+
+        $path = (string) $customer->fresh()->identity_document_path;
+        $this->assertNotSame('', $path);
+        $this->assertSame(self::PDF_BYTES, app(ModelFileStore::class)->getDecrypted($path));
+    }
+
+    public function test_a_large_upload_uses_a_one_time_signed_url(): void
+    {
+        config()->set('mcp.file_base64_max_bytes', 4);
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['customer.upload']);
+        $customer = Customer::factory()->create(['brand' => 'rp', 'is_model' => false]);
+
+        $response = $this->rpcTool($secret, 'customer.identity_document_upload', [
+            'id' => $customer->id,
+            'filename' => 'ausweis.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => strlen(self::PDF_BYTES),
+        ]);
+
+        $response
+            ->assertJsonMissingPath('result.isError')
+            ->assertJsonPath('result.structuredContent.transport', 'upload_url')
+            ->assertJsonPath('result.structuredContent.field', 'document');
+
+        $url = (string) $response->json('result.structuredContent.upload_url');
+        $this->assertStringContainsString('/api/mcp/files/upload', $url);
+        $this->assertStringNotContainsString($secret, $url);
+        $this->assertStringNotContainsString(base64_encode(self::PDF_BYTES), $url);
+        $this->assertStringNotContainsString(self::PDF_BYTES, $url);
+
+        $upload = $this->uploadFile($url, [
+            'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES),
+        ]);
+        $upload->assertOk();
+
+        $path = (string) $customer->fresh()->identity_document_path;
+        $this->assertNotSame('', $path);
+        $this->assertTrue(Storage::disk('local')->exists($path));
+
+        // Exactly one use: the second POST is rejected.
+        $this->uploadFile($url, [
+            'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES),
+        ])->assertStatus(410);
+    }
+
+    public function test_a_small_upload_without_content_is_invalid_params(): void
+    {
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['customer.upload']);
+        $customer = Customer::factory()->create(['brand' => 'rp', 'is_model' => false]);
+
+        $this->rpcTool($secret, 'customer.identity_document_upload', [
+            'id' => $customer->id,
+            'filename' => 'ausweis.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 10,
+        ])->assertJsonPath('error.code', -32602);
     }
 
     public function test_all_wave_five_download_tools_are_registered_and_mail_free(): void

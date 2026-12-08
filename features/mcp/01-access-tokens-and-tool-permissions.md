@@ -271,6 +271,9 @@ Benachrichtigungsversand.
 | `model.download` | `model.photo_download`, `model.age_proof_download` | admin+ | Lese, Datei-Transport (Base64/URL) |
 | `customer.download` | `customer.identity_document_download` | super_admin | Lese, sensibles Dokument, Datei-Transport |
 | `ea.document.read` | `ea.document.download`, `ea.document.signed_download`, `ea.document.preview` | accounting+ | Lese, Datei-Transport (Base64/URL) |
+| `customer.upload` | `customer.identity_document_upload` | super_admin | Schreib, sensibles Dokument, Datei-Transport |
+| `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload` | accounting+ | Schreib, Datei-Transport; `ocr` prüft nur, ohne Upload |
+| `invoice.extract_offer` | `invoice.extract_offer` | super_admin | Lese, Datei-Transport, nicht persistiert |
 
 Wave 2a ergänzt **lesende** Einstellungs- und Statistik-Tools, Wave 2b die
 zugehörigen **Schreibzugriffe**; die früher pauschale Aussage, Einstellungen
@@ -315,8 +318,9 @@ Cent-Beträge als ganze Zahlen, bei Kunden optionalen Kontaktfeldern.
 Ausgeschlossen bleiben `DELETE /management/orgs/{id}` und
 `DELETE /management/customers/{id}` (Hard-Deletes),
 `POST /management/orgs/{id}/invites` und
-`POST /management/orgs/{id}/collective-invoice` (D-140-Mailpfade) sowie beide
-Identity-Document-Routen (binärer Dateitransport, eigene spätere Welle).
+`POST /management/orgs/{id}/collective-invoice` (D-140-Mailpfade). Die beiden
+Identity-Document-Routen nutzen den Datei-Transport aus Welle 5 (Download) und
+Welle 5b (Upload).
 
 Wave 3 ergänzt `invite.list`, `role.list`, `user.update` und `order.status`.
 Die Einladungsliste liefert das rohe Token; der vollständige Link lautet
@@ -336,9 +340,10 @@ Super-Admin); die Registry-Capability `admin` entspricht dieser Grenze.
 Controller live mit 403 durchsetzt. Der Profil-Link und der Contact-Sheet-Link
 sind Bearer-Credentials: sie werden als Ergebnis zurückgegeben, aber weder in
 `mcp_tool_calls` noch in Logs geschrieben; `model.access_link_revoke`
-widerruft nur die Links, es löscht keine Datei. Ausgeschlossen bleiben
-Foto-Download/-Upload, Altersnachweis-Download, Identity-Document-Transport
-(binäre Wellen) und `DELETE /management/models/{customer}` (DSGVO-Hard-Delete).
+widerruft nur die Links, es löscht keine Datei. Die binären Downloads laufen
+über den Datei-Transport (Welle 5). Ausgeschlossen bleiben der Foto-/Altersnachweis-Upload (dafür gibt es
+keinen Management-Endpunkt; er läuft über die menschliche Model-Profil-Seite)
+und `DELETE /management/models/{customer}` (DSGVO-Hard-Delete).
 
 Welle 5 ergänzt den Datei-Transport für **Downloads** (`photo.download`,
 `gallery.download_zip`, `contract.download`, `order.invoice`,
@@ -347,8 +352,18 @@ Welle 5 ergänzt den Datei-Transport für **Downloads** (`photo.download`,
 `ea.document.signed_download`, `ea.document.preview`). Kleine Ergebnisse
 kommen als Base64-Resource, große als einmalige signierte URL; die Bytes werden
 nie in `mcp_tool_calls` oder Logs geschrieben. `customer.identity_document_download`
-bleibt Super-Admins vorbehalten. Uploads (u. a. EA-Belege, Kunden-/Modelldateien)
-und die restlichen EA-Routen folgen in Welle 5b/6.
+bleibt Super-Admins vorbehalten.
+
+Welle 5b ergänzt die **Uploads** über denselben Transport: kleine Dateien als
+`content_base64` (bis `MCP_FILE_BASE64_MAX_BYTES`), größere über eine einmalige
+signierte Upload-URL auf `/api/mcp/files/upload`, deren Body-Feld und
+Dateiname/MIME-Typ in der Signatur stehen. Aufgenommen sind
+`customer.identity_document_upload`, `ea.document.create`,
+`ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`,
+`ea.document.signed_upload`, `ea.document.monthly_signed_upload` und
+`invoice.extract_offer`. Die Portal-Validierung (MIME, Größe, Pflichtfelder)
+bleibt unverändert; die Upload-URL verfällt nach Ablauf oder nach genau einer
+Verwendung. Weitere EA-Routen folgen in Welle 6.
 
 Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
 `super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von
@@ -395,12 +410,14 @@ Registry führt sie als explizite Allowlist, damit kein beliebiger Pfad gebaut
 werden kann. Einstellungen sind über MCP lesbar (Welle 2a) und mit
 `super_admin` auch schreibbar (Welle 2b, inklusive Bankdaten). Ausgeschlossen
 bleiben weiterhin Hard-Deletes, Test-Mail, Mollie-Diagnose und alle
-D-140-Aktionen; Datei-Uploads laufen in einer eigenen Welle über den
-Datei-Transport (base64 oder signierte URL).
+D-140-Aktionen. Datei-Uploads laufen über den Datei-Transport aus Welle 5b
+(base64 bis zur Inline-Grenze, sonst einmalige signierte URL).
 
-`ea.document.create`/`ea.document.classify` und `invoice.extract_offer` fehlen,
-weil ihre Routen einen hochgeladenen `file`-Parameter verlangen, den
-JSON-RPC-Argumente nicht übertragen können. Die vorbereitete Buchhaltung läuft
+`ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`,
+`ea.document.intake_classify`, `ea.document.signed_upload`,
+`ea.document.monthly_signed_upload` und `invoice.extract_offer` übertragen die
+Datei über den Datei-Transport; `ea.document.ocr` prüft einen bereits
+gespeicherten Beleg und braucht keine Datei. Die vorbereitete Buchhaltung läuft
 über `ea.invoice_preparation.create`. Die beiden PDF-Tools rendern Rechnung
 bzw. Angebot direkt und geben die Bytes als MCP-Embedded-Resource
 (`mimeType: application/pdf`, Basis64-Blob) zurück, mit Dateiname und Größe in
@@ -703,7 +720,10 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   signierter URL ohne MCP-Secret und ohne Dateibytes. Die URL funktioniert
   genau einmal, wird nach Ablauf mit 403 abgelehnt, und nach Token-Widerruf
   oder Rollenverlust mit 410; alle elf Download-Tools sind registriert und
-  versenden keine Mail.
+  versenden keine Mail. Für Uploads prüft derselbe Test den Inline-Weg
+  (`content_base64` landet entschlüsselt im Portal-Speicher) und den
+  URL-Weg (`transport: "upload_url"`, genau eine Verwendung, zweiter POST
+  410); ein zu kleiner `size_bytes` ohne Inhalt ist `-32602`.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.
@@ -784,7 +804,7 @@ enthalten: Anlegen, Ändern, Verschieben, Handoff für Super-Admins und
 Soft-Delete mit Wiederherstellung. Einstellungen und Bankdaten sind für
 Super-Admins les- und schreibbar; das ersetzt die frühere pauschale Aussage,
 Einstellungen seien kein Teil des MCP. Versand, Hard-Deletes und die übrigen
-D-140-Mensch-Aktionen bleiben ausgeschlossen; Datei-Uploads folgen über den
+D-140-Mensch-Aktionen bleiben ausgeschlossen; Datei-Uploads laufen über den
 Datei-Transport. Eine manuelle Rechnung
 oder ein manuelles Angebot darf als PDF erzeugt und zurückgegeben werden; das
 PDF wird nicht persistiert, gebucht oder versendet — ein anderer Zugang kann

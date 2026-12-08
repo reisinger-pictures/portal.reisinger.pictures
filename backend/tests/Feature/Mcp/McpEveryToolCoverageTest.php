@@ -10,6 +10,7 @@ use App\Enums\UserRole;
 use App\Models\ActionDraft;
 use App\Models\Contract;
 use App\Models\Coupon;
+use App\Models\Customer;
 use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Models\Gallery;
@@ -355,6 +356,34 @@ final class McpEveryToolCoverageTest extends TestCase
                     'customer_name' => 'MCP Kunde', 'customer_email' => 'mcp@example.test',
                     'items' => [['type' => 'item', 'description' => 'Beratung', 'price' => 5000, 'qty' => 2, 'quantity_scale' => 100]],
                 ];
+            case 'customer.identity_document_upload':
+                return [
+                    'id' => Customer::factory()->create(['brand' => 'rp'])->id,
+                    'content_base64' => base64_encode('MCP-DATEI'), 'filename' => 'mcp.pdf', 'mime_type' => 'application/pdf',
+                ];
+            case 'ea.document.create':
+            case 'ea.document.create_with_ocr':
+                return [
+                    'year' => 2026, 'month' => 5, 'receipt_no' => 'MCP-EVERY-1',
+                    'content_base64' => base64_encode('MCP-BELEG'), 'filename' => 'mcp.pdf', 'mime_type' => 'application/pdf',
+                ];
+            case 'ea.document.ocr':
+                return ['id' => '1'];
+            case 'ea.document.signed_upload':
+                return [
+                    'id' => '1',
+                    'content_base64' => base64_encode('MCP-BELEG'), 'filename' => 'mcp.pdf', 'mime_type' => 'application/pdf',
+                ];
+            case 'ea.document.monthly_signed_upload':
+                return [
+                    'year' => 2026, 'month' => 5,
+                    'content_base64' => base64_encode('MCP-BELEG'), 'filename' => 'mcp.pdf', 'mime_type' => 'application/pdf',
+                ];
+            case 'ea.document.intake_classify':
+            case 'invoice.extract_offer':
+                return [
+                    'content_base64' => base64_encode('MCP-BELEG'), 'filename' => 'mcp.pdf', 'mime_type' => 'application/pdf',
+                ];
         }
 
         return $arguments;
@@ -430,8 +459,9 @@ final class McpEveryToolCoverageTest extends TestCase
         [, $secret] = $this->issue($owner, [$permission]);
         $response = $this->rpcTool($secret, $tool, $this->arguments($tool, $owner));
 
-        $response->assertJsonMissingPath('error')
-            ->assertJsonPath('result.structuredContent.tool', $tool);
+        $body = $response->json();
+        $this->assertArrayNotHasKey('error', $body, $tool.' returned a JSON-RPC error: '.json_encode($body));
+        $response->assertJsonPath('result.structuredContent.tool', $tool);
         $this->assertTrue(
             $response->json('result.structuredContent.status') === 'ok'
                 || $response->json('result.isError') === true,

@@ -56,6 +56,8 @@ class ProtectApiMutations
         // #351: staff upload of a customer-level identity document.
         'api/management/customers/*/identity-document',
         'api/management/invoices/extract-offer',
+        // Wave 5b: the one-time signed upload link accepts the file body only.
+        'api/mcp/files/upload',
         'api/model-registration/*',
         'api/model-profil/*',
     ];

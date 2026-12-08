@@ -36,6 +36,12 @@ final class McpToolRegistry
     /** Soft deletes are annotated explicitly; they are restorable, not permanent. */
     private const DESTRUCTIVE = ['readOnlyHint' => false, 'destructiveHint' => true, 'openWorldHint' => false];
 
+    /** Transport arguments accepted by every wave-5 upload tool. */
+    private const UPLOAD_FIELDS = [
+        'content_base64' => 'string', 'filename' => 'string',
+        'mime_type' => 'string', 'size_bytes' => 'int',
+    ];
+
     /** @var list<string> */
     private const TRASH_DOMAINS = [
         'workflow_project', 'workflow_photo_job', 'action_draft',
@@ -1723,6 +1729,114 @@ final class McpToolRegistry
                 'handler' => [
                     'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
                     'verb' => 'GET', 'uri' => '/api/management/ea/documents/{id}/preview', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'customer.upload' => [
+            [
+                'name' => 'customer.identity_document_upload',
+                'capability' => 'super_admin',
+                'description' => 'Lädt das Identitätsdokument eines Kunden hoch: kleine Dateien als content_base64, große über die zurückgegebene einmalige Upload-URL. Es wird nichts versendet.',
+                'annotations' => self::WRITE,
+                'schema' => self::UPLOAD_FIELDS + ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'document',
+                    'verb' => 'POST', 'uri' => '/api/management/customers/{id}/identity-document', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'ea.document.create' => [
+            [
+                'name' => 'ea.document.create',
+                'capability' => 'accounting',
+                'description' => 'Legt einen Buchhaltungsbeleg an: kleine Dateien als content_base64, große über die einmalige Upload-URL. Es wird nichts gebucht oder versendet.',
+                'annotations' => self::WRITE,
+                'schema' => self::UPLOAD_FIELDS + ['year' => 'int', 'month' => 'int', 'receipt_no' => 'string'],
+                'required' => ['month', 'receipt_no'],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'file',
+                    'verb' => 'POST', 'uri' => '/api/management/ea/documents', 'route' => [], 'query' => [],
+                    'body' => ['year', 'month', 'receipt_no'],
+                ],
+            ],
+            [
+                'name' => 'ea.document.create_with_ocr',
+                'capability' => 'accounting',
+                'description' => 'Legt einen Buchhaltungsbeleg an und prüft ihn im selben Aufruf per OCR; kleine Dateien als content_base64, große über die einmalige Upload-URL. Es wird nichts gebucht oder versendet.',
+                'annotations' => self::WRITE,
+                'schema' => self::UPLOAD_FIELDS + ['year' => 'int', 'month' => 'int', 'receipt_no' => 'string'],
+                'required' => ['month', 'receipt_no'],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'file',
+                    'verb' => 'POST', 'uri' => '/api/management/ea/documents/ocr', 'route' => [], 'query' => [],
+                    'body' => ['year', 'month', 'receipt_no'],
+                ],
+            ],
+            [
+                'name' => 'ea.document.ocr',
+                'capability' => 'accounting',
+                'description' => 'Prüft einen bestehenden Buchhaltungsbeleg erneut per OCR. Es wird nichts gebucht oder versendet; die Analysezeile wird fortgeschrieben.',
+                'annotations' => self::WRITE,
+                'schema' => [
+                    'id' => 'string', 'expected_amount_cents' => 'int',
+                    'expected_date' => 'string', 'draft_kind' => 'string',
+                ],
+                'required' => ['id'],
+                'handler' => [
+                    'verb' => 'POST', 'uri' => '/api/management/ea/documents/{id}/ocr', 'route' => ['id'], 'query' => [],
+                    'body' => ['expected_amount_cents', 'expected_date', 'draft_kind'],
+                ],
+            ],
+            [
+                'name' => 'ea.document.intake_classify',
+                'capability' => 'accounting',
+                'description' => 'Stuft eine hochgeladene Belegdatei ein, ohne sie zu speichern; kleine Dateien als content_base64, große über die einmalige Upload-URL.',
+                'annotations' => self::WRITE,
+                'schema' => self::UPLOAD_FIELDS,
+                'required' => [],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'file',
+                    'verb' => 'POST', 'uri' => '/api/management/ea/documents/intake/classify', 'route' => [], 'query' => [], 'body' => [],
+                ],
+            ],
+            [
+                'name' => 'ea.document.signed_upload',
+                'capability' => 'accounting',
+                'description' => 'Lädt die extern signierte Fassung eines Belegs hoch; kleine Dateien als content_base64, große über die einmalige Upload-URL. Eine bereits signierte Fassung wird nicht überschrieben.',
+                'annotations' => self::WRITE,
+                'schema' => self::UPLOAD_FIELDS + ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'file',
+                    'verb' => 'POST', 'uri' => '/api/management/ea/documents/{id}/signed', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+            [
+                'name' => 'ea.document.monthly_signed_upload',
+                'capability' => 'accounting',
+                'description' => 'Lädt die extern signierte Monatsbericht-Fassung hoch; kleine Dateien als content_base64, große über die einmalige Upload-URL.',
+                'annotations' => self::WRITE,
+                'schema' => self::UPLOAD_FIELDS + ['year' => 'int', 'month' => 'int'],
+                'required' => ['year', 'month'],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'file',
+                    'verb' => 'POST', 'uri' => '/api/management/ea/documents/monthly-signed', 'route' => [], 'query' => [],
+                    'body' => ['year', 'month'],
+                ],
+            ],
+        ],
+        'invoice.extract_offer' => [
+            [
+                'name' => 'invoice.extract_offer',
+                'capability' => 'super_admin',
+                'description' => 'Liest ein eingebettetes Angebot aus einem PDF: kleine Dateien als content_base64, große über die einmalige Upload-URL. Es wird nichts gespeichert oder versendet.',
+                'annotations' => self::READ,
+                'schema' => self::UPLOAD_FIELDS,
+                'required' => [],
+                'handler' => [
+                    'transport' => 'upload', 'file_field' => 'pdf',
+                    'verb' => 'POST', 'uri' => '/api/management/invoices/extract-offer', 'route' => [], 'query' => [], 'body' => [],
                 ],
             ],
         ],
