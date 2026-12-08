@@ -1065,6 +1065,74 @@ final class McpToolRegistry
                     'body' => ['name', 'company', 'email', 'street', 'zip', 'city', 'country', 'uid', 'birthdate']],
             ],
         ],
+        // Wave 4b: model profiles. The routes sit in the `auth:api` +
+        // `management` group and the controller gates them through
+        // `AdminOnly::authorizeAdmin()` (Admin or Super-Admin), so the
+        // capability is `admin`. Photo/identity downloads, uploads and the
+        // DSGVO hard delete stay out (binary transport wave; D-140 covers the
+        // notification paths only).
+        'model.read' => [
+            [
+                'name' => 'model.list',
+                'capability' => 'admin',
+                'description' => 'Listet die Model-Profile der eigenen Marke mit Kontakt-, Lifecycle- und Foto-Metadaten; q filtert nach Name, E-Mail oder Stadt. lifecycle_status active ist der Standard; inactive, expired und all sind Super-Admins vorbehalten.',
+                'annotations' => self::READ,
+                'schema' => [
+                    'q' => 'string', 'gender' => 'string', 'city' => 'string', 'country' => 'string',
+                    'age_min' => 'int', 'age_max' => 'int', 'act_type' => 'string',
+                    'lifecycle_status' => 'string', 'sort' => 'string',
+                ],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/models', 'route' => [],
+                    'query' => ['q', 'gender', 'city', 'country', 'age_min', 'age_max', 'act_type', 'lifecycle_status', 'sort'], 'body' => []],
+            ],
+        ],
+        'model.primary_photo' => [
+            [
+                'name' => 'model.set_primary_photo',
+                'capability' => 'admin',
+                'description' => 'Setzt ein Foto eines Modell-Profils der eigenen Marke als Hauptbild; das Foto muss öffentlich sein, sonst lehnt der Handler mit 422 ab. Es wird keine Datei verändert oder versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'photo_id' => 'string'],
+                'required' => ['id', 'photo_id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/models/{id}/photos/{photo_id}/primary',
+                    'route' => ['id', 'photo_id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'model.access_link' => [
+            [
+                'name' => 'model.access_link_create',
+                'capability' => 'admin',
+                'description' => 'Erstellt oder erneuert den 24-Stunden-Profil-Link eines Modells der eigenen Marke. Der zurückgegebene Link ist ein Bearer-Credential und ermöglicht Zugang ohne Login; es wird keine Mail versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['customer_id' => 'string'],
+                'required' => ['customer_id'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/models/{customer_id}/access-link',
+                    'route' => ['customer_id'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'model.access_link_revoke',
+                'capability' => 'admin',
+                'description' => 'Widerruft alle aktiven Profil-Links eines Modells der eigenen Marke sofort; der Profilzugang ohne Login ist danach nicht mehr möglich. Es wird keine Datei gelöscht.',
+                'annotations' => self::WRITE,
+                'schema' => ['customer_id' => 'string'],
+                'required' => ['customer_id'],
+                'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/models/{customer_id}/access-link',
+                    'route' => ['customer_id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'model.contact_sheet_share' => [
+            [
+                'name' => 'model.contact_sheet_share',
+                'capability' => 'admin',
+                'description' => 'Erstellt einen signierten, sieben Tage gültigen Extern-Link für ein Kontaktbogen-PDF mit bis zu 25 Modellen der eigenen Marke. Die Variante ist immer external; der Link ist ein Bearer-Credential, es wird keine Mail versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['ids' => 'json'],
+                'required' => ['ids'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/models/contact-sheet/share',
+                    'route' => [], 'query' => [], 'body' => ['ids'], 'fixed' => ['variant' => 'external']],
+            ],
+        ],
         'text_snippet.create' => [
             [
                 'name' => 'text_snippet.create',

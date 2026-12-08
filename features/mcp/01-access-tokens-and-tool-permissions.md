@@ -232,6 +232,10 @@ Benachrichtigungsversand.
 | `customer.read` | `customer.list` | super_admin | Lese, Kunden der eigenen Marke |
 | `customer.create` | `customer.create` | super_admin | Schreib, Kunde anlegen |
 | `customer.update` | `customer.update` | super_admin | Schreib, Kunde ändern |
+| `model.read` | `model.list` | admin+ | Lese, Modelle der eigenen Marke inkl. Kontakt- und Foto-Metadaten |
+| `model.primary_photo` | `model.set_primary_photo` | admin+ | Schreib, Hauptbild (nur öffentliche Fotos) |
+| `model.access_link` | `model.access_link_create`, `model.access_link_revoke` | admin+ | Schreib, 24h-Profil-Link; der Link ist ein Bearer-Credential |
+| `model.contact_sheet_share` | `model.contact_sheet_share` | admin+ | Schreib, 7-Tage-Extern-Link für bis zu 25 Modelle; kein Versand |
 | `text_snippet.delete` | `text_snippet.delete` | super_admin | Soft-Delete |
 | `coupon.read` | `coupon.list`, `coupon.list_for_gallery`, `coupon.list_for_group`, `coupon.validate` | photographer+ | Lese |
 | `coupon.create` | `coupon.create`, `coupon.create_for_gallery`, `coupon.create_for_group` | photographer+ | Schreib, lokal |
@@ -305,6 +309,19 @@ erfolgt also über Galerie plus Einladungs-ID bzw. Token und nicht über eine
 E-Mail-Adresse. `order.status` vermeidet `pay` bewusst im Namen (D-140
 Forbidden-Name-Guard), ist auf die eigenen Bestellungen des Aufrufers begrenzt
 und kann trotz Lese-Annotation über `applyVerifiedPayment()` schreiben.
+
+Wave 4b ergänzt Modelle (`model.list`, `model.set_primary_photo`,
+`model.access_link_create`, `model.access_link_revoke`,
+`model.contact_sheet_share`). Die Routen liegen in `auth:api` + `management`
+und der Controller gated sie über `AdminOnly::authorizeAdmin()` (Admin oder
+Super-Admin); die Registry-Capability `admin` entspricht dieser Grenze.
+`lifecycle_status=inactive|expired|all` verlangt zusätzlich Super-Admin, was der
+Controller live mit 403 durchsetzt. Der Profil-Link und der Contact-Sheet-Link
+sind Bearer-Credentials: sie werden als Ergebnis zurückgegeben, aber weder in
+`mcp_tool_calls` noch in Logs geschrieben; `model.access_link_revoke`
+widerruft nur die Links, es löscht keine Datei. Ausgeschlossen bleiben
+Foto-Download/-Upload, Altersnachweis-Download, Identity-Document-Transport
+(binäre Wellen) und `DELETE /management/models/{customer}` (DSGVO-Hard-Delete).
 
 Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
 `super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von
@@ -644,6 +661,15 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   fehlende Scopes und niedrigere Rollen `-32601` ergeben, Hard-Delete-,
   Mail- und Ausweis-Transportpfade nicht registriert sind und keine Mail
   versendet wird.
+- `backend/tests/Feature/Mcp/McpWave4ModelToolsTest.php` beweist, dass alle
+  fünf Wave-4b-Tools (`model.list`, `model.set_primary_photo`,
+  `model.access_link_create`, `model.access_link_revoke`,
+  `model.contact_sheet_share`) ihre Handler mit `status: ok` erreichen und
+  Änderungen persistieren, fremde Marken weder les- noch schreibbar sind,
+  der Profil-Link und der Contact-Sheet-Link weder in `mcp_tool_calls` noch in
+  Logs landen, `model.access_link_revoke` die Foto-Datei unangetastet lässt,
+  fehlende Scopes und niedrigere Rollen `-32601` ergeben, Binär-, Hard-Delete-
+  und Mail-Pfade nicht registriert sind und keine Mail versendet wird.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.
