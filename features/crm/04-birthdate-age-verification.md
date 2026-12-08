@@ -51,9 +51,9 @@ Erweiterung um:
 ## Frontend
 
 ### CustomerModal
-- Neues Feld "Geburtsdatum" (`<input type="date">`)
+- Neues Feld "Geburtsdatum" als deutsches Textfeld `TT.MM.JJJJ`; die Anzeige ist deutsch, der Formular-/API-Wert bleibt ISO `YYYY-MM-DD` (`germanDateInput.ts`). Das native `type="date"` entfällt, weil sein Anzeigeformat der Browser-Locale folgt und im deutschen UI `05/15/1995` zeigte.
 - Optional, kein `required`
-- Zod-Schema: `z.string().optional()`
+- Zod-Schema: `z.string().refine(value => value === '' || isValidIsoDate(value), …).optional()`; unmögliche Kalenderdaten (z. B. `31.02.1995`) werden lokal mit deutscher Meldung abgelehnt, gültige deutsche Eingaben vor dem Submit nach ISO konvertiert.
 
 ## Verträge / Angebote
 

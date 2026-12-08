@@ -17,6 +17,7 @@ import { SCREENSHOT_OUTPUT_DIR } from './harness';
 import { seedEaAssetDocumentPreview, seedEaBookkeeping, seedEaIntakePdf, seedGallery, seedGalleryGroup, seedGalleryWithPhoto, seedNotifiedGallery, seedOpenModelInvite, seedPhotographer, seedRegisteredModel, seedSelectionGallery, seedWorkflowBoards } from './seeds';
 import { actionDraftUiRoutes } from './routes.action-drafts';
 import { trashUiRoutes } from './routes.trash';
+import { identityUiRoutes } from './routes.identity';
 
 export type UiReviewState = 'filled' | 'empty';
 export type UiReviewViewport = 'desktop' | 'mobile';
@@ -782,6 +783,7 @@ export const uiReviewConfig: UiReviewConfig = {
         },
         ...actionDraftUiRoutes,
         ...trashUiRoutes,
+        ...identityUiRoutes,
     ],
 };
 

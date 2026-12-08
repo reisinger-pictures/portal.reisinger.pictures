@@ -187,6 +187,24 @@ describe('authoritative contract pricing', () => {
             .toThrow('Der Vertragsbetrag ist ungültig.');
     });
 
+    it('drops only the untouched empty editor row before validation', () => {
+        const placeholder: InvoiceItem = {
+            type: 'item', description: '', notes: '', qty: 1, price: 0,
+        };
+
+        expect(serializeContractSnapshot([placeholder], [])).toEqual({
+            items: [],
+            discounts: [],
+            lines: [],
+        });
+        // An entered value is never silently discarded: it still fails the
+        // server-side string rule with a visible error.
+        const withPrice: InvoiceItem = {...placeholder, price: 1000};
+        expect(serializeContractSnapshot([withPrice], []).items).toHaveLength(1);
+        const withDescription: InvoiceItem = {...placeholder, description: 'Leistung'};
+        expect(serializeContractSnapshot([withDescription], []).items).toHaveLength(1);
+    });
+
     it('keeps editor decimal conversion exact and distinguishes manual from contract quantities', () => {
         expect(serializeContractSnapshot([item(10.01)], [discount('discount_percent', 33.33)])).toEqual({
             items: [{

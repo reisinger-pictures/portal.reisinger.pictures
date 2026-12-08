@@ -33,9 +33,9 @@ test.describe('Management save error handling', () => {
         const customerName = `Fehlerfall ${Math.random().toString(36).substring(2, 8)}`;
         await nameInput.fill(customerName);
         await companyInput.fill('Nicht gespeicherte Firma');
-        // The browser-side form intentionally accepts this value; the real API
-        // validation rejects it, exercising the modal's rejected-save state.
-        await birthdateInput.fill('2099-01-01');
+        // The browser-side form intentionally accepts this German date; the
+        // real API validation rejects it, exercising the modal's rejected-save state.
+        await birthdateInput.fill('01.01.2099');
 
         const responsePromise = page.waitForResponse(response => {
             const url = new URL(response.url());
@@ -48,7 +48,7 @@ test.describe('Management save error handling', () => {
         await expect(modal).toBeVisible();
         await expect(nameInput).toHaveValue(customerName);
         await expect(companyInput).toHaveValue('Nicht gespeicherte Firma');
-        await expect(birthdateInput).toHaveValue('2099-01-01');
+        await expect(birthdateInput).toHaveValue('01.01.2099');
         await expect(page.getByRole('alert').filter({hasText: /birthdate|Geburtsdatum|before/i})).toBeVisible();
     });
 

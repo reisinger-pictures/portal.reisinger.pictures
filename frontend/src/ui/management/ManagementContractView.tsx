@@ -438,39 +438,42 @@ export default function ManagementContractView() {
                     <span className="loading loading-spinner loading-lg text-primary"></span>
                 </div>
             ) : (
-                <div className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm overflow-x-auto">
-                    {contracts.length === 0 ? (
-                        <p className="text-sm opacity-50 italic p-4"><Trans>Noch keine Verträge vorhanden.</Trans></p>
-                    ) : (
-                        <table className="table table-sm w-full">
-                            <thead>
-                            <tr>
-                                <th><Trans>Status</Trans></th>
-                                <th><Trans>Rollen</Trans></th>
-                                <th><Trans>Unterzeichner</Trans></th>
-                                <th><Trans>Typ</Trans></th>
-                                <th><Trans>Erstellt</Trans></th>
-                                <th></th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            {contracts.map(c => (
-                                <tr key={c.id}
-                                    className={`cursor-pointer hover:bg-base-200 ${editingContract?.id === c.id ? 'bg-base-200' : ''}`}
-                                    onClick={() => handleSelectContract(c)}>
-                                    <td>{statusBadge(c.status)}</td>
-                                    <td className="font-mono text-xs">{c.available_roles?.join(', ') || '—'}</td>
-                                    <td>{c.signers?.length ?? 0}</td>
-                                    <td><span className="badge badge-sm">{c.type === 'template' ? t`Vorlage` : t`Vertrag`}</span></td>
-                                    <td className="text-xs opacity-60">{new Date(c.created_at).toLocaleDateString('de-DE')}</td>
-                                    <td>
-                                        <span className="iconify mdi--chevron-right opacity-40"></span>
-                                    </td>
+                <div className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm">
+                    <div className="overflow-x-auto">
+                        {contracts.length === 0 ? (
+                            <p className="text-sm opacity-50 italic p-4"><Trans>Noch keine Verträge vorhanden.</Trans></p>
+                        ) : (
+                            <table className="table table-sm w-full min-w-max">
+                                <thead>
+                                <tr>
+                                    <th><Trans>Status</Trans></th>
+                                    <th><Trans>Rollen</Trans></th>
+                                    <th><Trans>Unterzeichner</Trans></th>
+                                    <th><Trans>Typ</Trans></th>
+                                    <th><Trans>Erstellt</Trans></th>
+                                    <th></th>
                                 </tr>
-                            ))}
-                            </tbody>
-                        </table>
-                    )}
+                                </thead>
+                                <tbody>
+                                {contracts.map(c => (
+                                    <tr key={c.id}
+                                        className={`cursor-pointer hover:bg-base-200 ${editingContract?.id === c.id ? 'bg-base-200' : ''}`}
+                                        onClick={() => handleSelectContract(c)}>
+                                        <td>{statusBadge(c.status)}</td>
+                                        <td className="font-mono text-xs">{c.available_roles?.join(', ') || '—'}</td>
+                                        <td>{c.signers?.length ?? 0}</td>
+                                        <td><span className="badge badge-sm">{c.type === 'template' ? t`Vorlage` : t`Vertrag`}</span></td>
+                                        <td className="text-xs opacity-60">{new Date(c.created_at).toLocaleDateString('de-DE')}</td>
+                                        <td>
+                                            <span className="iconify mdi--chevron-right opacity-40"></span>
+                                        </td>
+                                    </tr>
+                                ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                    <p className="md:hidden text-xs opacity-60 mt-1"><Trans>Seitlich wischen für weitere Spalten.</Trans></p>
                 </div>
             )}
 

@@ -68,6 +68,18 @@ describe('ContractSignView identity document gate', () => {
         vi.clearAllMocks();
     });
 
+    it('uses German labels for the file picker, never the browser default text', async () => {
+        mockFlag(true);
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
+        expect(screen.getByText('Datei auswählen')).toBeInTheDocument();
+        expect(screen.getByText('Keine Datei ausgewählt')).toBeInTheDocument();
+        expect(screen.queryByText(/Choose File/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/No file chosen/)).not.toBeInTheDocument();
+    });
+
     it('shows no upload step and keeps signing unchanged when the flag is off', async () => {
         const user = userEvent.setup();
         mockFlag(false);

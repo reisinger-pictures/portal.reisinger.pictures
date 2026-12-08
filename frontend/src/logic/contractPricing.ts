@@ -420,12 +420,28 @@ const editorDiscountToManualWire = (line: EditorLine): ManualInvoiceWireLine => 
     };
 };
 
+/**
+ * The editor starts with one untouched empty row when a contract has no items.
+ * Laravel converts its empty description to null, which the `string` validation
+ * rule rejects. Only this exact placeholder is dropped: a row with any entered
+ * description, notes, quantity or price still reaches validation and reports a
+ * real error instead of losing user input.
+ */
+const isUntouchedEditorPlaceholder = (line: InvoiceItem): boolean =>
+    line.type === 'item'
+    && typeof line.description === 'string'
+    && typeof line.notes === 'string'
+    && line.description.trim() === ''
+    && line.notes.trim() === ''
+    && line.qty === 1
+    && toSnapshotValue(line.price) === 0;
+
 /** Serialize the separate management-editor arrays into the contract wire shape. */
 export function serializeContractSnapshot(
     items: readonly InvoiceItem[],
     discounts: readonly InvoiceDiscount[],
 ): NormalizedContractSnapshot {
-    const wireItems = items.map(editorItemToWire);
+    const wireItems = items.filter(line => !isUntouchedEditorPlaceholder(line)).map(editorItemToWire);
     const wireDiscounts = discounts.map((line) => editorLineToWire(line, 'discount'));
     return normalizeContractSnapshotForWrite(wireItems, wireDiscounts);
 }

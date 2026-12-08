@@ -3175,6 +3175,10 @@ msgstr "Bitte ein gültiges Datum (JJJJ-MM-TT) angeben"
 msgid "Bitte ein gültiges Datum angeben"
 msgstr "Bitte ein gültiges Datum angeben"
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Bitte ein gültiges Geburtsdatum im Format TT.MM.JJJJ eingeben."
+msgstr "Bitte ein gültiges Geburtsdatum im Format TT.MM.JJJJ eingeben."
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Bitte ein gültiges Rechnungsdatum wählen"
 #~ msgstr "Bitte ein gültiges Rechnungsdatum wählen"
@@ -3953,6 +3957,7 @@ msgstr "Dashboard"
 msgid "Datei"
 msgstr "Datei"
 
+#: src/ui/ContractIdentityUpload.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Datei auswählen"
@@ -8728,6 +8733,7 @@ msgstr "Keine Coupons für diese Galerie."
 msgid "Keine CSV-Datei ausgewählt"
 msgstr "Keine CSV-Datei ausgewählt"
 
+#: src/ui/ContractIdentityUpload.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Keine Datei ausgewählt"
 msgstr "Keine Datei ausgewählt"
@@ -12464,6 +12470,10 @@ msgstr "Seite {page} von {lastPage}"
 msgid "Seite neu laden"
 msgstr "Seite neu laden"
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Seitlich wischen für weitere Spalten."
+msgstr "Seitlich wischen für weitere Spalten."
+
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Sekundärfarbe (Hex)"
 msgstr "Sekundärfarbe (Hex)"
@@ -13549,6 +13559,10 @@ msgstr "Trotzdem fortfahren"
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Trotzdem speichern bestätigen"
 #~ msgstr "Trotzdem speichern bestätigen"
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "TT.MM.JJJJ"
+msgstr "TT.MM.JJJJ"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx

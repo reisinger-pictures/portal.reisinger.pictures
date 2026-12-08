@@ -8,12 +8,18 @@ import { Customer, uploadCustomerIdentityDocument } from '../../../api';
 import AutocompleteInput from '../../components/AutocompleteInput';
 import ModalDialogShell from '../../components/ModalDialogShell';
 import { LocationResult } from '../../../logic/useLocations';
+import { formatGermanDate, isValidIsoDate, parseGermanDate } from './germanDateInput';
 
 const createCustomerSchema = () => z.object({
     name: z.string().min(1, t`Name oder Ansprechpartner ist erforderlich`),
     company: z.string().optional(),
     email: z.string().email(t`Ungültige E-Mail-Adresse`).or(z.literal('')),
-    birthdate: z.string().optional(),
+    // Invalid German text is kept in the field so this message can reject it;
+    // a successfully submitted value is always ISO.
+    birthdate: z.string().refine(
+        value => value === '' || isValidIsoDate(value),
+        t`Bitte ein gültiges Geburtsdatum im Format TT.MM.JJJJ eingeben.`
+    ).optional(),
     street: z.string().optional(),
     zip: z.string().optional(),
     city: z.string().optional(),
@@ -76,11 +82,19 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
         }
     }, [isOpen, customer, reset]);
 
+    // The form keeps ISO; the visible text is derived from that same value, so
+    // a reset on reopen cannot leave a cancelled edit behind in the DOM.
+    const handleBirthdateChange = (raw: string) => {
+        const parsed = parseGermanDate(raw);
+        setValue('birthdate', parsed.value, { shouldDirty: true, shouldValidate: true });
+    };
+
     const [uploadedIdentityDocument, setUploadedIdentityDocument] = useState(false);
     const [identityUploading, setIdentityUploading] = useState(false);
     const [identityError, setIdentityError] = useState<string | null>(null);
     const hasIdentityDocument = uploadedIdentityDocument || customer?.has_identity_document === true;
 
+    const birthdateValue = useWatch({ control, name: 'birthdate' }) ?? '';
     const watchZip = useWatch({ control, name: 'zip' });
     const watchCity = useWatch({ control, name: 'city' });
     const watchCountry = useWatch({ control, name: 'country' });
@@ -158,7 +172,18 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                         </div>
                         <div className="form-control">
                             <label className="label" htmlFor={birthdateInputId}><span className="label-text font-bold"><Trans>Geburtsdatum</Trans></span></label>
-                            <input id={birthdateInputId} type="date" {...register('birthdate')} className="input input-bordered" />
+                            <input
+                                id={birthdateInputId}
+                                name="birthdate"
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="bday"
+                                value={formatGermanDate(birthdateValue)}
+                                onChange={event => handleBirthdateChange(event.target.value)}
+                                placeholder={t`TT.MM.JJJJ`}
+                                className={`input input-bordered ${errors.birthdate ? 'input-error' : ''}`}
+                            />
+                            {errors.birthdate && <span className="text-error text-xs mt-1">{errors.birthdate.message}</span>}
                         </div>
                         <div className="form-control">
                             <label className="label" htmlFor={uidInputId}><span className="label-text font-bold"><Trans>U-ID (Umsatzsteuer-ID)</Trans></span></label>

@@ -70,7 +70,7 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                         type="file"
                         required
                         accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
-                        className="file-input file-input-bordered w-full"
+                        className="peer sr-only"
                         onChange={event => {
                             setFile(event.target.files?.[0] ?? null);
                             setVerified(null);
@@ -78,6 +78,15 @@ export default function ContractIdentityUpload({ personalToken, onVerified }: Co
                             setError('');
                         }}
                     />
+                    <label
+                        htmlFor="contract-identity-document"
+                        className="btn btn-outline w-full cursor-pointer mt-1 peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+                    >
+                        <Trans>Datei auswählen</Trans>
+                    </label>
+                    <span className="text-sm opacity-70 mt-1" aria-live="polite">
+                        {file ? file.name : <Trans>Keine Datei ausgewählt</Trans>}
+                    </span>
                 </div>
 
                 {error && (
