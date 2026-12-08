@@ -179,6 +179,23 @@ Operationen, die nach D-140 nicht im MCP angeboten werden, sondern einer
 Separataktion im Portal vorbehalten sind — insbesondere jeden
 Benachrichtigungsversand.
 
+**Katalogumfang (Messung, #365):** `McpToolRegistry::TOOLS` enthält **230
+Tool-Definitionen** in **128 Permission-IDs** mit 230 eindeutigen Tool-Namen.
+Die frühere Angabe „231" war ein Zählfehler. Reproduzierbar im Backend:
+
+```bash
+php -r 'require "vendor/autoload.php"; $a = require "bootstrap/app.php";
+$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$t = (new ReflectionClass(App\Services\Mcp\McpToolRegistry::class))->getConstant("TOOLS");
+$d = 0; $n = [];
+foreach ($t as $g) foreach ($g as $x) { $d++; $n[$x["name"]] = true; }
+printf("permissions=%d definitions=%d unique=%d\n", count($t), $d, count($n));'
+```
+
+`McpCatalogCompletenessTest` sichert die Routenabdeckung, nicht die
+Gesamtzahl; ein neues Tool erhöht die Zahl, ohne einen Hardcode-Test zu
+brechen.
+
 | Permission-ID | Tool | Rolle | Klasse |
 |---|---|---|---|
 | `search.read` | `search.query`, `search.locations` | alle | Lese |
