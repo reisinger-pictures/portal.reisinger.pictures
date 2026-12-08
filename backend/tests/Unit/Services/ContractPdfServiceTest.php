@@ -4,6 +4,7 @@ namespace Tests\Unit\Services;
 
 use App\Enums\Brand;
 use App\Models\Contract;
+use App\Models\ContractAuditLog;
 use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
 use App\Models\InvoiceSequence;
@@ -137,7 +138,7 @@ class ContractPdfServiceTest extends TestCase
             'offerMarker' => '',
             'pfx' => 'P-',
             'ageLabel' => null,
-            'identityAudits' => [$audit],
+            'identityPages' => [['audit' => $audit, 'image' => null]],
             'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'primaryColor' => '#1E5631',
             'secondaryColor' => '#A4B494',
@@ -155,6 +156,111 @@ class ContractPdfServiceTest extends TestCase
         $this->assertArrayNotHasKey('storage_path', $audit);
         $this->assertArrayNotHasKey('ocr_text', $audit);
         $this->assertArrayNotHasKey('birthdate', $audit);
+    }
+
+    public function test_identity_audit_and_image_share_one_page(): void
+    {
+        [$contract] = $this->contractWithIdentityDocument();
+
+        $html = $this->renderContractSignatures($contract, null, [[
+            'audit' => $this->identityAudit(),
+            'image' => [
+                'name' => 'Anna Model',
+                'email' => 'anna@example.com',
+                'data_uri' => 'data:image/png;base64,'.base64_encode('identity'),
+                'width' => 10,
+                'height' => 10,
+                'failed' => false,
+            ],
+        ]]);
+
+        // One page carries the heading and the image; the former second image
+        // page with its own page break is gone (#364).
+        $this->assertSame(1, substr_count($html, 'class="identity-page"'));
+        $this->assertSame(0, substr_count($html, 'identity-image-page'));
+        $this->assertStringContainsString('Ausweisprüfung', $html);
+        $this->assertStringContainsString('Ausweisdokument', $html);
+        $this->assertStringContainsString('data:image/png;base64,', $html);
+    }
+
+    public function test_invalidated_identity_audit_with_image_adds_exactly_one_pdf_page(): void
+    {
+        [$contract] = $this->contractWithIdentityDocument();
+        $audit = $this->identityAudit();
+        $audit['invalidated_at'] = now();
+        $audit['invalidation_reason'] = 'Ausweisdokument unrichtig';
+        $audit['invalidated_by'] = 'Admin Test';
+
+        $image = imagecreatetruecolor(800, 1600);
+        imagefill($image, 0, 0, imagecolorallocate($image, 30, 80, 60));
+        ob_start();
+        imagejpeg($image, null, 80);
+        $bytes = (string) ob_get_clean();
+        imagedestroy($image);
+
+        $pages = [[
+            'audit' => $audit,
+            'image' => [
+                'name' => 'Anna Model',
+                'email' => 'anna@example.com',
+                'data_uri' => 'data:image/jpeg;base64,'.base64_encode($bytes),
+                'width' => 800,
+                'height' => 1600,
+                'failed' => false,
+            ],
+        ]];
+
+        // A tall image plus the longest audit (invalidated) must still fit on
+        // one additional page; the old template rendered two.
+        $this->assertSame(
+            $this->contractSignaturesPageCount($contract, []) + 1,
+            $this->contractSignaturesPageCount($contract, $pages),
+        );
+    }
+
+    public function test_audit_protocol_keeps_only_the_first_and_last_heartbeat(): void
+    {
+        [$contract, $signer] = $this->contractWithIdentityDocument();
+        $base = now()->subHour()->startOfSecond();
+        $this->auditLog($contract, $signer, 'opened', $base->copy());
+        $this->auditLog($contract, $signer, 'heartbeat', $base->copy()->addMinutes(1));
+        $this->auditLog($contract, $signer, 'heartbeat', $base->copy()->addMinutes(2));
+        $this->auditLog($contract, $signer, 'heartbeat', $base->copy()->addMinutes(3));
+        $this->auditLog($contract, $signer, 'page_exit', $base->copy()->addMinutes(4));
+        $signer->unsetRelation('auditLogs');
+
+        $html = $this->renderContractSignatures($contract, null, []);
+
+        $this->assertStringContainsString($base->copy()->addMinutes(1)->format('d.m.Y H:i:s'), $html);
+        $this->assertStringNotContainsString($base->copy()->addMinutes(2)->format('d.m.Y H:i:s'), $html);
+        $this->assertStringContainsString($base->copy()->addMinutes(3)->format('d.m.Y H:i:s'), $html);
+        // Every non-heartbeat event stays in the protocol.
+        $this->assertStringContainsString('opened', $html);
+        $this->assertStringContainsString('page_exit', $html);
+    }
+
+    public function test_pdf_view_data_pairs_the_identity_audit_with_its_image(): void
+    {
+        [$contract] = $this->contractWithIdentityDocument();
+        $contract->update(['identity_document_required' => true]);
+        $this->mockPdfDependencies();
+
+        $domPdfMock = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $domPdfMock->shouldReceive('output')->once()->andReturn('%PDF-1.4 paired');
+
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('pdf.contract_signatures', \Mockery::on(function (array $data): bool {
+                $this->assertCount(1, $data['identityPages']);
+                $this->assertNotNull($data['identityPages'][0]['audit']);
+                $this->assertSame('Anna Model', $data['identityPages'][0]['image']['name']);
+                $this->assertTrue($data['identityPages'][0]['image']['failed']);
+
+                return true;
+            }))
+            ->andReturn($domPdfMock);
+
+        app(ContractPdfService::class)->generate($contract);
     }
 
     public function test_closed_priced_contract_carries_the_persisted_invoice_in_the_view_data(): void
@@ -291,7 +397,9 @@ class ContractPdfServiceTest extends TestCase
         $contract = $this->pricedClosedContract();
         $snapshot = $this->invoiceSnapshotFor($contract);
 
-        $html = $this->renderContractSignatures($contract, $snapshot, [$this->identityAudit()]);
+        $html = $this->renderContractSignatures($contract, $snapshot, [
+            ['audit' => $this->identityAudit(), 'image' => null],
+        ]);
 
         $note = strpos($html, 'Die Rechnung P-2026-9001 ist Bestandteil dieses Dokuments');
         $invoice = strpos($html, '<div class="invoice-page">');
@@ -473,9 +581,9 @@ class ContractPdfServiceTest extends TestCase
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $identityAudits
+     * @param  array<int, array{audit: array<string, mixed>|null, image: array<string, mixed>|null}>  $identityPages
      */
-    private function renderContractSignatures(Contract $contract, ?InvoiceSnapshot $snapshot, array $identityAudits = []): string
+    private function renderContractSignatures(Contract $contract, ?InvoiceSnapshot $snapshot, array $identityPages = []): string
     {
         return view('pdf.contract_signatures', [
             'contract' => $contract,
@@ -488,7 +596,7 @@ class ContractPdfServiceTest extends TestCase
             'offerMarker' => '',
             'pfx' => 'P-',
             'ageLabel' => null,
-            'identityAudits' => $identityAudits,
+            'identityPages' => $identityPages,
             'invoiceSnapshot' => $snapshot,
             'invoiceItems' => $snapshot?->customer_details['items'] ?? [],
             'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
@@ -619,6 +727,47 @@ class ContractPdfServiceTest extends TestCase
             'age_ok' => true,
             'checked_at' => now(),
         ]);
+    }
+
+    /**
+     * Render the real template through DomPDF and count the produced pages.
+     *
+     * @param  array<int, array{audit: array<string, mixed>|null, image: array<string, mixed>|null}>  $identityPages
+     */
+    private function contractSignaturesPageCount(Contract $contract, array $identityPages): int
+    {
+        $pdf = Pdf::loadView('pdf.contract_signatures', [
+            'contract' => $contract,
+            'items' => [],
+            'total' => 0,
+            'bankHolder' => 'Bank',
+            'bankIban' => 'AT00',
+            'bankBic' => 'BIC',
+            'signers' => $contract->signers,
+            'offerMarker' => '',
+            'pfx' => 'P-',
+            'ageLabel' => null,
+            'identityPages' => $identityPages,
+            'invoiceSnapshot' => null,
+            'invoiceItems' => [],
+            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
+            'primaryColor' => '#1E5631',
+            'secondaryColor' => '#A4B494',
+        ]);
+        $pdf->render();
+
+        return $pdf->getDomPDF()->getCanvas()->get_page_count();
+    }
+
+    private function auditLog(Contract $contract, ContractSigner $signer, string $action, \DateTimeInterface $at): void
+    {
+        $log = ContractAuditLog::factory()->create([
+            'contract_id' => $contract->id,
+            'contract_signer_id' => $signer->id,
+            'action' => $action,
+        ]);
+        // created_at is not fillable; set the exact instant for the filter test.
+        $log->forceFill(['created_at' => $at])->save();
     }
 
     private function mockPdfDependencies(int $times = 1): void

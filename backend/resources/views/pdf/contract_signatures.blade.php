@@ -24,8 +24,8 @@
         .identity-page th, .identity-page td { padding: 8px; border: 1px solid #ddd; text-align: left; }
         .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 35%; }
         .identity-warning { margin-top: 12px; padding: 10px; border: 1px solid {{ $secondaryColor }}; font-size: 11px; font-weight: bold; }
-        .identity-image-page { page-break-before: always; page-break-inside: avoid; }
-        .identity-image-page img { max-width: 100%; max-height: 900px; border: 1px solid #ddd; }
+        .identity-image-title { color: {{ $secondaryColor }}; margin: 18px 0 6px; font-size: 14px; }
+        .identity-page img { max-width: 100%; border: 1px solid #ddd; }
         .identity-image-failed { margin-top: 12px; padding: 10px; border: 1px solid #c00; font-size: 11px; font-weight: bold; color: #c00; }
         .invoice-page { page-break-before: always; page-break-inside: auto; }
     </style>
@@ -115,7 +115,18 @@
         @foreach($signers as $signer)
             <div class="audit-section">
                 <h4>{{ $signer->name }} ({{ $signer->email }}) — Rolle(n): {{ is_array($signer->roles) ? implode(', ', $signer->roles) : $signer->roles }}</h4>
-                @php $logs = $signer->auditLogs ?? collect(); @endphp
+                @php
+                    $logs = ($signer->auditLogs ?? collect())->sortBy('created_at')->values();
+                    // Between opening and closing the page the heartbeat endpoint
+                    // can log hundreds of rows. Keep only the first and the last,
+                    // so the protocol stays readable; every other event remains.
+                    $heartbeats = $logs->where('action', 'heartbeat')->values();
+                    $keptHeartbeats = collect([$heartbeats->first()?->id, $heartbeats->last()?->id])
+                        ->filter()
+                        ->unique();
+                    $logs = $logs->reject(static fn ($log): bool => $log->action === 'heartbeat'
+                        && ! $keptHeartbeats->contains($log->id));
+                @endphp
                 @if($logs->isNotEmpty())
                     <table>
                         <thead>
@@ -158,11 +169,12 @@
         </div>
     @endif
 
-    @if(!empty($identityAudits ?? []))
-        @foreach($identityAudits as $audit)
-            <div class="identity-page">
-                <div class="section-title">Ausweisprüfung</div>
+    @foreach(($identityPages ?? []) as $page)
+        @php $audit = $page['audit'] ?? null; $image = $page['image'] ?? null; @endphp
+        <div class="identity-page">
+            <div class="section-title">{{ $audit !== null ? 'Ausweisprüfung' : 'Ausweisdokument' }}</div>
 
+            @if($audit !== null)
                 <table>
                     <tbody>
                         <tr>
@@ -209,18 +221,34 @@
                 </table>
 
                 <p class="identity-warning">{{ $identityWarning ?? 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.' }}</p>
-            </div>
-        @endforeach
-    @endif
+            @endif
 
-    @foreach(($identityImages ?? []) as $image)
-        <div class="identity-image-page">
-            <div class="section-title">Ausweisdokument</div>
-            <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] }})</p>
-            @if(!empty($image['data_uri']))
-                <img src="{{ $image['data_uri'] }}" alt="Ausweisdokument von {{ $image['name'] }}">
-            @else
-                <p class="identity-image-failed">{{ $identityImageWarning ?? 'Das Ausweisbild konnte nicht in das PDF eingebettet werden — bitte das Dokument manuell prüfen.' }}</p>
+            @if($image !== null)
+                @if($audit !== null)
+                    <h4 class="identity-image-title">Ausweisdokument</h4>
+                @endif
+                <p style="font-size: 11px;">{{ $image['name'] }} ({{ $image['email'] }})</p>
+                @if(!empty($image['data_uri']))
+                    @php
+                        // Dompdf does not reliably honour max-height, so the
+                        // rendered size is derived from the source pixels: at
+                        // most 360 px high, at most 660 px wide, never
+                        // upscaled. This keeps the longest audit table and the
+                        // image on one page (#364).
+                        $sourceHeight = max(1, (int) ($image['height'] ?? 1));
+                        $sourceWidth = max(1, (int) ($image['width'] ?? 1));
+                        $ratio = $sourceWidth / $sourceHeight;
+                        $renderHeight = min(360, $sourceHeight);
+                        $renderWidth = (int) round($renderHeight * $ratio);
+                        if ($renderWidth > 660) {
+                            $renderWidth = 660;
+                            $renderHeight = (int) round(660 / $ratio);
+                        }
+                    @endphp
+                    <img src="{{ $image['data_uri'] }}" width="{{ $renderWidth }}" height="{{ $renderHeight }}" alt="Ausweisdokument von {{ $image['name'] }}">
+                @else
+                    <p class="identity-image-failed">{{ $identityImageWarning ?? 'Das Ausweisbild konnte nicht in das PDF eingebettet werden — bitte das Dokument manuell prüfen.' }}</p>
+                @endif
             @endif
         </div>
     @endforeach

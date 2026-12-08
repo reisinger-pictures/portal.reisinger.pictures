@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Contract;
 use App\Models\ContractIdentityDocument;
+use App\Models\ContractSigner;
 use App\Models\InvoiceSnapshot;
 use App\Services\Contract\ContractIdentityImageService;
 use App\Services\Contract\ContractIdentityVerificationService;
@@ -25,7 +26,7 @@ class ContractPdfService
     /**
      * One identical PDF for every recipient (#355): the management download
      * and every closure mail carry the complete contract, all audit pages and
-     * all identity image pages.
+     * the combined audit-and-image identity page per signer (#364).
      */
     public function generate(Contract $contract): string
     {
@@ -59,8 +60,9 @@ class ContractPdfService
         $offerMarker = "%OFFER_JWT:{$offerPayload}%";
 
         $signers = $contract->signers->where('status', 'signed');
-        $identityAudits = $this->identityAudits($contract);
-        $identityImages = $this->identityImages($contract);
+        $identityPages = $this->identityPages($contract);
+        $identityAudits = array_values(array_filter(array_column($identityPages, 'audit')));
+        $identityImages = array_values(array_filter(array_column($identityPages, 'image')));
         $invoiceSnapshot = $this->invoiceSnapshot($contract);
         $invoiceItems = $invoiceSnapshot?->customer_details['items'] ?? [];
         $ageLabel = AgeHelper::format($contract->billing_details['birthdate'] ?? null, $contract->created_at?->format('Y-m-d'));
@@ -76,6 +78,7 @@ class ContractPdfService
             'bankIban' => $bankDetails['iban'],
             'bankBic' => $bankDetails['bic'],
             'signers' => $signers,
+            'identityPages' => $identityPages,
             'identityAudits' => $identityAudits,
             'identityImages' => $identityImages,
             'identityImageWarning' => 'Das Ausweisbild konnte nicht in das PDF eingebettet werden — bitte das Dokument manuell prüfen.',
@@ -116,74 +119,64 @@ class ContractPdfService
     }
 
     /**
-     * One identity audit page per signed signer. The audit carries metadata
-     * only, never image data (#346); no recipient filtering applies (#355).
+     * One combined identity page per signed signer: the verification audit and
+     * the identity image share a page so the heading and the image are not
+     * split across two pages (#364). The audit carries metadata only, never
+     * image data (#346); no recipient filtering applies (#355).
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{audit: array<string, mixed>|null, image: array<string, mixed>|null}>
      */
-    private function identityAudits(Contract $contract): array
+    private function identityPages(Contract $contract): array
     {
-        $audits = [];
+        $brand = BrandRegistry::normalizeId($contract->brand);
+        $withImage = (bool) $contract->identity_document_required && $brand !== null;
+
+        $pages = [];
         foreach ($contract->signers as $signer) {
             if ($signer->status !== 'signed') {
                 continue;
             }
 
             $audit = $this->identityVerification->identityAudit($signer);
-            if ($audit !== null) {
-                $audits[] = $audit;
+            $image = $withImage ? $this->identityImage($signer, $brand) : null;
+
+            if ($audit === null && $image === null) {
+                continue;
             }
+
+            $pages[] = ['audit' => $audit, 'image' => $image];
         }
 
-        return $audits;
+        return $pages;
     }
 
     /**
-     * One "Ausweisdokument" image page per signed signer with an identity
-     * document, but only when the contract requires one (#355). The brand is
-     * checked explicitly before decrypting: a document from another brand is
-     * never read into this contract's PDF.
+     * The encrypted identity image of one signer, but only when the contract
+     * requires it (#355). The brand is checked explicitly before decrypting:
+     * a document from another brand is never read into this contract's PDF.
      *
-     * @return list<array<string, mixed>>
+     * @return array<string, mixed>|null
      */
-    private function identityImages(Contract $contract): array
+    private function identityImage(ContractSigner $signer, string $brand): ?array
     {
-        if (! (bool) $contract->identity_document_required) {
-            return [];
+        $document = $signer->identityDocuments
+            ->filter(static fn (ContractIdentityDocument $candidate): bool => $candidate->brand === $brand)
+            ->sortByDesc(static fn (ContractIdentityDocument $candidate): int => $candidate->checked_at?->getTimestamp() ?? 0)
+            ->first();
+
+        if ($document === null) {
+            return null;
         }
 
-        $brand = BrandRegistry::normalizeId($contract->brand);
-        if ($brand === null) {
-            return [];
-        }
+        $embedded = $this->identityImages->embed($document);
 
-        $images = [];
-        foreach ($contract->signers as $signer) {
-            if ($signer->status !== 'signed') {
-                continue;
-            }
-
-            $document = $signer->identityDocuments
-                ->filter(static fn (ContractIdentityDocument $candidate): bool => $candidate->brand === $brand)
-                ->sortByDesc(static fn (ContractIdentityDocument $candidate): int => $candidate->checked_at?->getTimestamp() ?? 0)
-                ->first();
-
-            if ($document === null) {
-                continue;
-            }
-
-            $embedded = $this->identityImages->embed($document);
-
-            $images[] = [
-                'name' => (string) $signer->name,
-                'email' => (string) $signer->email,
-                'data_uri' => $embedded['data_uri'] ?? null,
-                'width' => $embedded['width'] ?? 0,
-                'height' => $embedded['height'] ?? 0,
-                'failed' => $embedded === null,
-            ];
-        }
-
-        return $images;
+        return [
+            'name' => (string) $signer->name,
+            'email' => (string) $signer->email,
+            'data_uri' => $embedded['data_uri'] ?? null,
+            'width' => $embedded['width'] ?? 0,
+            'height' => $embedded['height'] ?? 0,
+            'failed' => $embedded === null,
+        ];
     }
 }
