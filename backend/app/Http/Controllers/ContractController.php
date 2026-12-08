@@ -100,25 +100,6 @@ class ContractController extends Controller
         $flagChanged = $flagRequested
             && $request->boolean('identity_document_required') !== (bool) $contract->identity_document_required;
 
-        // The identity-document flag is the one field staff may still change
-        // after the contract has started, but never after the first signature.
-        // A well-formed request that conflicts with the document state is a
-        // semantic validation failure (422): 409 stays reserved for
-        // stale-content and close races, 403 for brand/lifecycle restrictions.
-        if ($flagChanged && $contract->signers()->where('status', 'signed')->exists()) {
-            return response()->json([
-                'error' => 'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
-            ], 422);
-        }
-
-        if ($contract->status !== 'draft' && $contract->status !== 'active') {
-            return response()->json(['error' => 'Nur Entwürfe oder aktive Verträge ohne Unterschriften können bearbeitet werden'], 403);
-        }
-
-        if ($contract->status === 'active' && $contract->signers()->where('status', 'signed')->exists()) {
-            return response()->json(['error' => 'Vertrag kann nicht mehr bearbeitet werden, da bereits Unterschriften vorliegen'], 403);
-        }
-
         if ($request->has('type') && $request->input('type') !== $contract->type) {
             return response()->json(['error' => 'Der Vertragstyp kann nach der Erstellung nicht mehr geändert werden'], 422);
         }
@@ -134,7 +115,38 @@ class ContractController extends Controller
         // content UPDATE and the version increment, observe new content with
         // the old version, pass the staleness check, and bind to terms the
         // signer never saw.
-        DB::transaction(function () use ($contract, $data, $request): void {
+        //
+        // The lifecycle checks run under the same row lock. The identity-document
+        // flag is the one field staff may still change after the contract has
+        // started, but never after the first signature: without the lock a
+        // signature landing between the check and the write would let the flag
+        // change after it. The order is part of the contract — the flag-specific
+        // 422 (semantic validation failure) wins over the generic 403 that
+        // protects every other field once a signature exists.
+        $rejection = DB::transaction(function () use ($contract, $data, $request, $flagChanged): ?array {
+            $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($flagChanged && $locked->signers()->where('status', 'signed')->exists()) {
+                return [
+                    'status' => 422,
+                    'error' => 'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
+                ];
+            }
+
+            if ($locked->status !== 'draft' && $locked->status !== 'active') {
+                return [
+                    'status' => 403,
+                    'error' => 'Nur Entwürfe oder aktive Verträge ohne Unterschriften können bearbeitet werden',
+                ];
+            }
+
+            if ($locked->status === 'active' && $locked->signers()->where('status', 'signed')->exists()) {
+                return [
+                    'status' => 403,
+                    'error' => 'Vertrag kann nicht mehr bearbeitet werden, da bereits Unterschriften vorliegen',
+                ];
+            }
+
             $contract->update($data);
 
             if ($contract->wasChanged() && $contract->status === 'active') {
@@ -149,7 +161,13 @@ class ContractController extends Controller
                     $request
                 );
             }
+
+            return null;
         });
+
+        if ($rejection !== null) {
+            return response()->json(['error' => $rejection['error']], $rejection['status']);
+        }
 
         return response()->json([
             'success' => true,
