@@ -58,6 +58,11 @@ final class McpController extends Controller
             return $this->error($id, -32001, 'Ungültiger Zugang');
         }
 
+        $mismatch = $this->validateModernHeaders($request, $method, $id);
+        if ($mismatch instanceof JsonResponse) {
+            return $mismatch;
+        }
+
         return match ($method) {
             'initialize' => $this->initialize($request, $id),
             'tools/list' => $this->toolsList($request, $token, $user, $id),
@@ -80,15 +85,18 @@ final class McpController extends Controller
     private function discover(Request $request, McpAccessToken $token, User $user, mixed $id): JsonResponse
     {
         return $this->ok($id, [
-            '_meta' => ['io.modelcontextprotocol/protocolVersion' => self::DISCOVER_VERSION],
-            'protocolVersion' => self::DISCOVER_VERSION,
+            '_meta' => [
+                'io.modelcontextprotocol/protocolVersion' => self::DISCOVER_VERSION,
+                'io.modelcontextprotocol/serverInfo' => ['name' => 'portal-reisinger-pictures', 'version' => '1.0.0'],
+            ],
+            // Highest version first; the client selects from this list.
+            'supportedVersions' => [self::DISCOVER_VERSION, self::LEGACY_VERSION],
             'capabilities' => ['tools' => ['listChanged' => false]],
-            'serverInfo' => ['name' => 'portal-reisinger-pictures', 'version' => '1.0.0'],
             'instructions' => self::INSTRUCTIONS,
             'tools' => $this->toolDescriptions($user, $token),
             'resultType' => 'complete',
             'ttlMs' => self::CACHE_TTL_MS,
-            'cacheScope' => 'token',
+            'cacheScope' => 'private',
         ]);
     }
 
@@ -115,7 +123,9 @@ final class McpController extends Controller
             }
             $inputSchema = [
                 'type' => 'object',
-                'properties' => $properties,
+                // JSON Schema requires `properties` to be an object. An empty
+                // registry schema must serialize as `{}`, never as `[]`.
+                'properties' => (object) $properties,
                 'required' => $tool['required'],
                 'additionalProperties' => false,
             ];
@@ -169,33 +179,74 @@ final class McpController extends Controller
         return $this->ok($id, $this->withProtocolMeta($result, $request, false));
     }
 
+    /**
+     * The modern client sends `_meta` inside `params`; the top-level position
+     * stays as a fallback for earlier clients. The transport header is read
+     * separately so header and body can be checked against each other.
+     */
+    private function bodyProtocolVersion(Request $request): ?string
+    {
+        foreach ([$request->input('params._meta'), $request->input('_meta')] as $meta) {
+            if (is_array($meta) && is_string($meta['io.modelcontextprotocol/protocolVersion'] ?? null)) {
+                return $meta['io.modelcontextprotocol/protocolVersion'];
+            }
+        }
+
+        return null;
+    }
+
+    private function protocolVersion(Request $request): ?string
+    {
+        $header = $request->header('MCP-Protocol-Version');
+
+        return $this->bodyProtocolVersion($request) ?? (is_string($header) ? $header : null);
+    }
+
+    private function validateModernHeaders(Request $request, string $method, mixed $id): ?JsonResponse
+    {
+        $bodyVersion = $this->bodyProtocolVersion($request);
+        $headerVersion = $request->header('MCP-Protocol-Version');
+
+        // Legacy requests carry neither side of the modern handshake and stay
+        // untouched. Once either side claims 2026-07-28 both must agree.
+        if ($bodyVersion !== self::DISCOVER_VERSION && $headerVersion !== self::DISCOVER_VERSION) {
+            return null;
+        }
+
+        if ($bodyVersion !== self::DISCOVER_VERSION
+            || $headerVersion !== self::DISCOVER_VERSION
+            || $request->header('Mcp-Method') !== $method) {
+            return $this->error($id, -32020, 'Protocol header mismatch', null, Response::HTTP_BAD_REQUEST);
+        }
+
+        return null;
+    }
+
     /** @param  array<string, mixed>  $result */
     private function withProtocolMeta(array $result, Request $request, bool $cacheable): array
     {
-        $meta = $request->input('_meta');
-        $version = is_array($meta) ? ($meta['io.modelcontextprotocol/protocolVersion'] ?? null) : null;
-        $version ??= $request->header('MCP-Protocol-Version');
-
-        if ($version !== self::DISCOVER_VERSION) {
+        if ($this->protocolVersion($request) !== self::DISCOVER_VERSION) {
             return $result;
         }
 
         $result['resultType'] = 'complete';
-        $result['ttlMs'] = $cacheable ? self::CACHE_TTL_MS : 0;
-        $result['cacheScope'] = $cacheable ? 'token' : 'none';
+        if ($cacheable) {
+            $result['ttlMs'] = self::CACHE_TTL_MS;
+            $result['cacheScope'] = 'private';
+        }
 
         return $result;
     }
 
     /** @param  array<string, mixed>|null  $data */
-    private function error(mixed $id, int $code, string $message, ?array $data = null): JsonResponse
+    private function error(mixed $id, int $code, string $message, ?array $data = null, int $status = Response::HTTP_OK): JsonResponse
     {
         $error = ['code' => $code, 'message' => $message];
         if ($data !== null) {
             $error['data'] = $data;
         }
 
-        return response()->json(['jsonrpc' => '2.0', 'id' => $id, 'error' => $error]);
+        return response()->json(['jsonrpc' => '2.0', 'id' => $id, 'error' => $error], $status);
     }
 
     /** @param  array<string, mixed>  $result */

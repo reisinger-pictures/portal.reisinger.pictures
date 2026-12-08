@@ -38,12 +38,29 @@ der gepinnten OpenAPI ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-
   `Cache-Control: no-store`. Zugriffslogs maskieren das Pfadsegment.
 - **Dual-Era:** Der Server antwortet auf die Legacy-Sequenz
   `initialize` → `notifications/initialized` → `tools/list` → `tools/call`
-  (Protokollversion `2025-11-25`) und zusätzlich auf `server/discover` mit
-  `_meta.io.modelcontextprotocol/protocolVersion` (Protokollversion `2026-07-28`).
-  Modern-only würde Legacy-Clients ausschließen, weil es kein Fall-Forward gibt.
-  Für 2026-07-28 tragen Antworten `resultType: "complete"`, `ttlMs` und
-  `cacheScope`; `tools/list`/`discover` sind cachebar, `tools/call` nicht.
+  (Protokollversion `2025-11-25`, ohne moderne Antwortfelder) und zusätzlich auf
+  `server/discover`. `DiscoverResult` meldet
+  `supportedVersions: ["2026-07-28", "2025-11-25"]` (höchste Version zuerst, der
+  Client wählt daraus), `resultType: "complete"`, `capabilities`, `ttlMs`,
+  `cacheScope` und die Server-Identität in
+  `_meta["io.modelcontextprotocol/serverInfo"]`. `protocolVersion` ist kein
+  Discover-Feld und bleibt der `initialize`-Antwort vorbehalten. Modern-only
+  würde Legacy-Clients ausschließen, weil es kein Fall-Forward gibt.
+  Für 2026-07-28 tragen alle Antworten `resultType: "complete"`. Cachebare
+  Antworten (`initialize`, `tools/list`, `server/discover`) zusätzlich `ttlMs`
+  und `cacheScope: "private"` — `initialize` behält dabei seine Legacy-
+  `protocolVersion`; `tools/call` trägt nur `resultType` und keine Cache-Felder.
+  Erlaubte `cacheScope`-Werte sind `public` und `private`; weil die
+  Tool-Auswahl an Nutzer und Zugang gebunden ist, ist `private` verpflichtend.
+- **Protokollheader:** Der Request trägt
+  `_meta["io.modelcontextprotocol/protocolVersion"]` unter `params`; die
+  Top-Level-Position bleibt nur für ältere Clients als Fallback erhalten.
+  Bei `2026-07-28` müssen `MCP-Protocol-Version` und `Mcp-Method` mit Version
+  bzw. Methode im Body übereinstimmen; eine Abweichung wird mit HTTP 400 und
+  JSON-RPC `-32020` abgelehnt. Legacy-Requests ohne diese Header bleiben gültig.
 - **Capability:** nur `tools`. Keine Prompts, keine Resources, keine Elicitation.
+- **Schemas:** `inputSchema.properties` ist immer ein JSON-Objekt; Tools ohne
+  Parameter melden `{}`, nie `[]`.
 - **Fehler:** JSON-RPC-Envelope `{jsonrpc, id, error: {code, message, data?}}`.
   Ein nicht im Token enthaltenes Tool ist `-32601` (`Method not found`) — die
   Existenz eines fremden Tools wird nicht verraten. Ungültige Argumente sind
@@ -478,6 +495,13 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   `tools/list` entspricht Scopes, **direkter `tools/call` ohne Scope wird
   abgelehnt**, Markenisolation, Audit ohne Secret. Unit-Tests für Registry,
   Permission-Schnitt, `encrypted`-Cast und Schlüsselrotation.
+- Backend Feature-Tests für `2026-07-28`: `server/discover` mit
+  `supportedVersions` (inklusive `2026-07-28`), `_meta.serverInfo`,
+  `cacheScope: "private"` und ohne `protocolVersion`; `tools/list` mit `ttlMs`
+  und `cacheScope: "private"`; `tools/call` nur mit `resultType`; Abweichungen
+  bei `MCP-Protocol-Version` und `Mcp-Method` → HTTP 400 / `-32020`;
+  Legacy-`initialize` ohne moderne Header; parameterlose Tools mit
+  `inputSchema.properties: {}`.
 - Tool-Tests: Happy-Path und Rollenablehnung für Workflow-, PDF- und
   Buchhaltungs-Tools; PDF-Antwort mit `application/pdf`-Blob ohne Persistenz.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze

@@ -147,9 +147,10 @@ final class McpToolCatalogCoherenceTest extends TestCase
         $scopes = ['gallery.update', 'ea.invoice_preparation.read', 'ea.entry.read', 'ea.export.read'];
         $secret = $this->secretFor(UserRole::SUPER_ADMIN, $scopes);
 
-        $tools = $this->postJson('/api/mcp/'.$secret, [
+        $response = $this->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
-        ])->assertOk()->json('result.tools');
+        ])->assertOk();
+        $tools = $response->json('result.tools');
         $this->assertIsArray($tools);
         $byName = array_column($tools, null, 'name');
 
@@ -167,6 +168,9 @@ final class McpToolCatalogCoherenceTest extends TestCase
             sort($actual);
             $this->assertSame($names, $actual, $tool.' must not drift from its handler mapping.');
         }
+        // JSON Schema requires an object; the decoded array alone cannot prove
+        // that the wire form is not a list.
+        $this->assertStringContainsString('"properties":{', $response->getContent());
     }
 
     public function test_malicious_terms_html_is_sanitized_before_it_reaches_the_pdf(): void

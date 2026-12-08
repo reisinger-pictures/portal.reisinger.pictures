@@ -61,13 +61,124 @@ final class McpJsonRpcTest extends TestCase
 
         $discover = $this->postJson('/api/mcp/'.$secret, [
             'jsonrpc' => '2.0', 'id' => 3, 'method' => 'server/discover',
-            '_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28'],
+            'params' => ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28']],
+        ], [
+            'MCP-Protocol-Version' => '2026-07-28',
+            'Mcp-Method' => 'server/discover',
         ])->assertOk();
-        $discover->assertJsonPath('result.protocolVersion', '2026-07-28')
-            ->assertJsonPath('result._meta', ['io.modelcontextprotocol/protocolVersion' => '2026-07-28'])
+        $discover->assertJsonMissingPath('result.protocolVersion')
+            ->assertJsonMissingPath('result.serverInfo')
+            ->assertJsonPath('result.supportedVersions', ['2026-07-28', '2025-11-25'])
+            ->assertJsonPath('result._meta', [
+                'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+                'io.modelcontextprotocol/serverInfo' => [
+                    'name' => 'portal-reisinger-pictures', 'version' => '1.0.0',
+                ],
+            ])
             ->assertJsonPath('result.resultType', 'complete')
             ->assertJsonPath('result.ttlMs', 60000)
-            ->assertJsonPath('result.cacheScope', 'token');
+            ->assertJsonPath('result.cacheScope', 'private');
+    }
+
+    public function test_modern_tools_list_and_tools_call_use_valid_cache_metadata(): void
+    {
+        $user = $this->userWithRole(UserRole::CLIENT->value);
+        [, $secret] = $this->issue($user, ['search.read']);
+
+        $list = $this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+            'params' => ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28']],
+        ], [
+            'MCP-Protocol-Version' => '2026-07-28',
+            'Mcp-Method' => 'tools/list',
+        ])->assertOk();
+        $list->assertJsonPath('result.resultType', 'complete')
+            ->assertJsonPath('result.ttlMs', 60000)
+            ->assertJsonPath('result.cacheScope', 'private');
+
+        $call = $this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
+            'params' => [
+                '_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28'],
+                'name' => 'search.query',
+                'arguments' => ['q' => 'something'],
+            ],
+        ], [
+            'MCP-Protocol-Version' => '2026-07-28',
+            'Mcp-Method' => 'tools/call',
+        ])->assertOk();
+        $call->assertJsonPath('result.resultType', 'complete')
+            ->assertJsonMissingPath('result.ttlMs')
+            ->assertJsonMissingPath('result.cacheScope');
+        $this->assertIsArray($call->json('result.content'));
+    }
+
+    public function test_modern_requests_reject_mismatched_protocol_or_method_headers(): void
+    {
+        $user = $this->userWithRole(UserRole::CLIENT->value);
+        [, $secret] = $this->issue($user, ['search.read']);
+
+        $body = [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+            'params' => ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28']],
+        ];
+
+        $this->postJson('/api/mcp/'.$secret, $body, [
+            'MCP-Protocol-Version' => '2025-11-25',
+            'Mcp-Method' => 'tools/list',
+        ])->assertStatus(400)->assertJsonPath('error.code', -32020);
+
+        $this->postJson('/api/mcp/'.$secret, $body, [
+            'MCP-Protocol-Version' => '2026-07-28',
+            'Mcp-Method' => 'tools/call',
+        ])->assertStatus(400)->assertJsonPath('error.code', -32020);
+    }
+
+    public function test_modern_protocol_header_requires_matching_body_metadata(): void
+    {
+        $user = $this->userWithRole(UserRole::CLIENT->value);
+        [, $secret] = $this->issue($user, ['search.read']);
+        $endpoint = '/api/mcp/'.$secret;
+        $modernHeaders = ['MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'tools/list'];
+
+        $this->postJson($endpoint, [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+            'params' => ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2025-11-25']],
+        ], $modernHeaders)->assertStatus(400)->assertJsonPath('error.code', -32020);
+
+        $this->postJson($endpoint, [
+            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list',
+        ], $modernHeaders)->assertStatus(400)->assertJsonPath('error.code', -32020);
+
+        // The top-level body fallback is checked with the same symmetry.
+        $this->postJson($endpoint, [
+            'jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list',
+            '_meta' => ['io.modelcontextprotocol/protocolVersion' => '2025-11-25'],
+        ], $modernHeaders)->assertStatus(400)->assertJsonPath('error.code', -32020);
+
+        // Neither side claims the modern version: the legacy request is unchanged.
+        $this->postJson($endpoint, [
+            'jsonrpc' => '2.0', 'id' => 4, 'method' => 'tools/list',
+            'params' => ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2025-11-25']],
+        ], [
+            'MCP-Protocol-Version' => '2025-11-25',
+            'Mcp-Method' => 'tools/list',
+        ])->assertOk()->assertJsonMissingPath('result.resultType');
+    }
+
+    public function test_parameterless_tool_advertises_an_empty_json_schema_object(): void
+    {
+        $user = $this->userWithRole(UserRole::CLIENT->value);
+        [, $secret] = $this->issue($user, ['notification.read']);
+
+        $response = $this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+        ])->assertOk();
+
+        $byName = array_column($response->json('result.tools'), null, 'name');
+        $this->assertSame([], $byName['notification.preferences_get']['inputSchema']['properties']);
+        // Decoded JSON cannot distinguish `{}` from `[]`; assert the wire form.
+        $this->assertStringContainsString('"properties":{}', $response->getContent());
     }
 
     public function test_bearer_header_without_path_segment_works_and_is_not_cached_between_requests(): void
