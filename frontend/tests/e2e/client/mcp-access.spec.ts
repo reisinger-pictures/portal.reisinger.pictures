@@ -201,7 +201,7 @@ test.describe('MCP access self-service', () => {
         const notificationIds = allIds.filter(id => id.startsWith('notification.'));
         const groupUnion = [...new Set([...searchIds, ...notificationIds])];
         expect(searchIds.length).toBeGreaterThan(0);
-        expect(notificationIds.length).toBeGreaterThan(0);
+        expect(notificationIds.length).toBeGreaterThan(1);
 
         const all = main.getByTestId('mcp-permission-all');
         const searchGroup = main.getByTestId('mcp-permission-group-search');
@@ -218,13 +218,24 @@ test.describe('MCP access self-service', () => {
         for (const id of allIds) await expect(main.getByTestId(`mcp-permission-${id}`)).not.toBeChecked();
         await expect(summary).toHaveText(`0 von ${allIds.length} Berechtigungen · 0 von ${allTools} Tools aktiv`);
 
-        // One permission only: both ancestor checkboxes are visibly mixed.
-        await main.getByTestId('mcp-permission-search.read').check();
-        await expect.poll(() => searchGroup.evaluate(element => (element as HTMLInputElement).indeterminate)).toBe(true);
+        // A partly selected multi-permission group is visibly mixed. The
+        // client's search group holds a single permission, so the mixed state
+        // is asserted on the notification group (two permissions).
+        const notificationGroup = main.getByTestId('mcp-permission-group-notification');
+        const [firstNotificationId] = notificationIds;
+        if (!firstNotificationId) throw new Error('notification permission group is empty');
+        await main.getByTestId(`mcp-permission-${firstNotificationId}`).check();
+        await expect.poll(() => notificationGroup.evaluate(element => (element as HTMLInputElement).indeterminate)).toBe(true);
         await expect.poll(() => all.evaluate(element => (element as HTMLInputElement).indeterminate)).toBe(true);
-        await expect(searchGroup).not.toBeChecked();
-        await expect(main.getByTestId('mcp-permission-group-search-summary'))
-            .toHaveText(`1/${catalogToolCount(catalog, ['search.read'])} Tools`);
+        await expect(notificationGroup).not.toBeChecked();
+        await expect(main.getByTestId('mcp-permission-group-notification-summary'))
+            .toHaveText(`1/${catalogToolCount(catalog, [firstNotificationId])} Tools`);
+        await expect(summary).toHaveText(
+            `1 von ${allIds.length} Berechtigungen · ${catalogToolCount(catalog, [firstNotificationId])} von ${allTools} Tools aktiv`,
+        );
+        await main.getByTestId(`mcp-permission-${firstNotificationId}`).uncheck();
+        await expect(notificationGroup).toHaveJSProperty('indeterminate', false);
+        await expect(summary).toHaveText(`0 von ${allIds.length} Berechtigungen · 0 von ${allTools} Tools aktiv`);
 
         // Group checkbox changes only its own group; the counter matches the scopes saved.
         await searchGroup.check();
