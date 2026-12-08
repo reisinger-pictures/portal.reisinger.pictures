@@ -83,7 +83,9 @@ test.describe('Contract identity document takeover source', () => {
         expect(await main.textContent()).not.toContain('model-age-proofs');
 
         await main.getByTestId('identity-document-source-clear').click();
-        await expect(main.getByRole('button', { name: 'Kunde oder Modell suchen' })).toBeVisible();
+        // The AutocompleteInput is a labelled combobox, not a button.
+        await expect(main.getByTestId('identity-document-source')).toHaveCount(0);
+        await expect(main.getByText('Kunde oder Modell suchen')).toBeVisible();
         await main.getByRole('button', { name: /Entwurf speichern/ }).click();
 
         await page.reload();
