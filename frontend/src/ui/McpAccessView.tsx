@@ -330,7 +330,7 @@ export default function McpAccessView() {
                                         </Trans>
                                     </p>
                                     <p className="text-sm font-bold mt-2"><Trans>URL für den MCP-Client:</Trans></p>
-                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-2">
+                                    <div className="mt-2 space-y-2">
                                         <PasswordInput
                                             data-testid="mcp-secret-url"
                                             readOnly
@@ -338,17 +338,21 @@ export default function McpAccessView() {
                                             aria-label={t`URL für den MCP-Client:`}
                                             onClick={event => event.currentTarget.select()}
                                             resetKey={result.url}
-                                            className="font-mono text-sm w-full min-w-0 flex-1"
+                                            className="font-mono text-sm"
+                                            endAction={
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-ghost btn-square"
+                                                    aria-label={t`URL kopieren`}
+                                                    title={t`URL kopieren`}
+                                                    onClick={handleCopy}
+                                                >
+                                                    <span className="iconify mdi--content-copy text-lg" aria-hidden="true"></span>
+                                                </button>
+                                            }
                                         />
-                                        <button
-                                            type="button"
-                                            className="btn btn-primary shrink-0"
-                                            onClick={handleCopy}
-                                        >
-                                            <Trans>URL kopieren</Trans>
-                                        </button>
                                         {copiedField === 'create' && (
-                                            <span role="status" className="text-success text-sm self-center">
+                                            <span role="status" className="text-success text-sm">
                                                 <Trans>URL kopiert</Trans>
                                             </span>
                                         )}
@@ -487,7 +491,7 @@ export default function McpAccessView() {
                                 ({revealCount} Aufrufe insgesamt).
                             </Trans>
                         </p>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-2">
+                        <div className="mt-2 space-y-2">
                             <PasswordInput
                                 data-testid="mcp-revealed-url"
                                 readOnly
@@ -495,17 +499,21 @@ export default function McpAccessView() {
                                 aria-label={t`URL für den MCP-Client:`}
                                 onClick={event => event.currentTarget.select()}
                                 resetKey={reveal.response.url}
-                                className="font-mono text-sm w-full min-w-0 flex-1"
+                                className="font-mono text-sm"
+                                endAction={
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost btn-square"
+                                        aria-label={t`URL kopieren`}
+                                        title={t`URL kopieren`}
+                                        onClick={() => void copyUrl(reveal.response.url, 'reveal')}
+                                    >
+                                        <span className="iconify mdi--content-copy text-lg" aria-hidden="true"></span>
+                                    </button>
+                                }
                             />
-                            <button
-                                type="button"
-                                className="btn btn-primary shrink-0"
-                                onClick={() => void copyUrl(reveal.response.url, 'reveal')}
-                            >
-                                <Trans>URL kopieren</Trans>
-                            </button>
                             {copiedField === 'reveal' && (
-                                <span role="status" className="text-success text-sm self-center">
+                                <span role="status" className="text-success text-sm">
                                     <Trans>URL kopiert</Trans>
                                 </span>
                             )}

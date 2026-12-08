@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 
 interface PasswordInputProps extends Omit<ComponentProps<'input'>, 'type'> {
@@ -10,6 +10,8 @@ interface PasswordInputProps extends Omit<ComponentProps<'input'>, 'type'> {
      * so a revealed secret cannot survive into the next attempt.
      */
     resetKey?: string | number;
+    /** Optional trailing action rendered beside the visibility toggle. */
+    endAction?: ReactNode;
 }
 
 /**
@@ -26,12 +28,13 @@ interface PasswordInputProps extends Omit<ComponentProps<'input'>, 'type'> {
  * to the input, so the user can keep typing (or use the keyboard) without
  * re-clicking the field.
  */
-export default function PasswordInput({ resetKey, className = '', ...inputProps }: PasswordInputProps) {
+export default function PasswordInput({ resetKey, endAction, className = '', ...inputProps }: PasswordInputProps) {
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const [visibility, setVisibility] = useState({ key: resetKey, visible: false });
     const visible = visibility.key === resetKey && visibility.visible;
     const showLabel = t`Passwort anzeigen`;
     const hideLabel = t`Passwort verbergen`;
+    const trailingPaddingClass = endAction ? 'pr-24' : 'pr-12';
 
     const handleToggle = () => {
         setVisibility({ key: resetKey, visible: !visible });
@@ -41,24 +44,27 @@ export default function PasswordInput({ resetKey, className = '', ...inputProps 
     };
 
     return (
-        <div className="join w-full" ref={wrapperRef}>
+        <div className="relative w-full" ref={wrapperRef}>
             <input
                 {...inputProps}
                 type={visible ? 'text' : 'password'}
-                className={`input input-bordered join-item min-w-0 flex-1 ${className}`}
+                className={`input input-bordered w-full ${trailingPaddingClass} ${className}`}
             />
-            <button
-                type="button"
-                className="btn btn-ghost join-item"
-                aria-label={showLabel}
-                aria-pressed={visible}
-                title={visible ? hideLabel : showLabel}
-                onClick={handleToggle}
-            >
-                {visible
-                    ? <span className="iconify mdi--eye-off text-lg" aria-hidden="true"></span>
-                    : <span className="iconify mdi--eye text-lg" aria-hidden="true"></span>}
-            </button>
+            <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
+                <button
+                    type="button"
+                    className="btn btn-ghost btn-square"
+                    aria-label={showLabel}
+                    aria-pressed={visible}
+                    title={visible ? hideLabel : showLabel}
+                    onClick={handleToggle}
+                >
+                    {visible
+                        ? <span className="iconify mdi--eye-off text-lg" aria-hidden="true"></span>
+                        : <span className="iconify mdi--eye text-lg" aria-hidden="true"></span>}
+                </button>
+                {endAction}
+            </div>
         </div>
     );
 }

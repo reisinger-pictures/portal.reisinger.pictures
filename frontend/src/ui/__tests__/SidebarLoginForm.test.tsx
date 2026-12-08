@@ -92,10 +92,11 @@ describe('SidebarLoginForm', () => {
 
         await user.type(screen.getByPlaceholderText('E-Mail Adresse'), 'test@example.com');
         await user.type(screen.getByPlaceholderText('Passwort'), 'secret123');
-        await user.click(screen.getByRole('button', { name: 'Login' }));
+        const submitButton = screen.getByRole('button', { name: 'Login' });
+        await user.click(submitButton);
 
         await waitFor(() => {
-            expect(screen.getByRole('button')).toBeDisabled();
+            expect(submitButton).toBeDisabled();
         });
     });
 

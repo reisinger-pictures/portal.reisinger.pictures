@@ -99,4 +99,25 @@ describe('PasswordInput', () => {
         expect(onSubmit).not.toHaveBeenCalled();
         expect(input).toHaveFocus();
     });
+
+    it('renders an optional trailing action inside the input field', async () => {
+        const user = userEvent.setup();
+        const onCopy = vi.fn();
+        const { container } = renderWithProviders(
+            <PasswordInput
+                aria-label="MCP-URL"
+                endAction={<button type="button" aria-label="URL kopieren" onClick={onCopy}>Kopieren</button>}
+            />,
+        );
+        const input = container.querySelector('input')!;
+        const copyButton = screen.getByRole('button', { name: 'URL kopieren' });
+        const visibilityButton = screen.getByRole('button', { name: 'Passwort anzeigen' });
+
+        expect(input.parentElement).toContainElement(copyButton);
+        expect(input.parentElement).toContainElement(visibilityButton);
+        expect(input).toHaveClass('pr-24');
+
+        await user.click(copyButton);
+        expect(onCopy).toHaveBeenCalledOnce();
+    });
 });
