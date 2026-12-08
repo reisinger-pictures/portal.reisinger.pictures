@@ -175,11 +175,14 @@ Benachrichtigungsversand.
 | `photo.metadata.update` | `photo.metadata_update` | photographer+ | Schreib, lokal |
 | `photo.metadata.revert` | `photo.metadata_revert` | photographer+ | Schreib, lokal |
 | `photo.rate` | `photo.rate` | client+ | Schreib, lokal |
-| `contract.read` | `contract.get`, `contract.templates.list` | super_admin | Lese |
+| `contract.read` | `contract.get`, `contract.templates.list`, `contract.instances` | super_admin | Lese |
 | `contract.create` | `contract.create_draft` | super_admin | Schreib, Entwurf |
 | `contract.update` | `contract.update_draft`, `contract.draft.append`, `contract.draft.patch` | super_admin | Schreib, Entwurf |
 | `contract.open` | `contract.open` | super_admin | Schreib, Join-Link ohne Mail |
 | `text_snippet.read` | `text_snippet.list`, `text_snippet.get` | super_admin | Lese |
+| `text_snippet.create` | `text_snippet.create` | super_admin | Schreib, HTML wird bereinigt |
+| `text_snippet.update` | `text_snippet.update` | super_admin | Schreib, HTML wird bereinigt |
+| `quote.read` | `quote.decode_link` | alle | Lese, Angebotslink ohne Checkout |
 | `quote.link.create` | `quote.link.create` | admin+ | Schreib, Angebotslink ohne Mail |
 | `invite.link.create` | `invite.link.create` | photographer+ | Schreib, Einladungslink ohne Mail |
 | `invite.update` | `invite.update` | photographer+ | Schreib, Benennung ohne Versand |
@@ -201,6 +204,8 @@ Benachrichtigungsversand.
 | `notification.read` | `notification.preferences_get` | alle | Lese |
 | `notification.opt_in.write` | `notification.opt_in_set` | alle | Schreib, nur eigene Abonnements |
 | `user.read` | `user.list_managed` | admin+ | Lese |
+| `order.read` | `order.list`, `order.get` | alle | Lese, eigene Bestellungen |
+| `order.management.read` | `order.list_managed` | admin+ | Lese, Bestellungen der eigenen Marke |
 | `workflow.project.read` | `workflow.project.list` | admin+ | Lese |
 | `workflow.photo_job.read` | `workflow.photo_job.list` | photographer/super_admin | Lese |
 | `workflow.project.create` | `workflow.project.create` | admin+ | Schreib, lokal |
@@ -213,12 +218,18 @@ Benachrichtigungsversand.
 | `workflow.photo_job.move` | `workflow.photo_job.move` | photographer/super_admin | Schreib, lokal |
 | `workflow.photo_job.handoff` | `workflow.photo_job.handoff` | super_admin | Schreib, lokal |
 | `workflow.photo_job.delete` | `workflow.photo_job.delete` | photographer/super_admin | Soft-Delete |
+| `product.read` | `product.list` | super_admin | Lese |
+| `product.create` | `product.create` | super_admin | Schreib, ganze Cent |
+| `product.update` | `product.update` | super_admin | Schreib, ganze Cent |
 | `product.delete` | `product.delete` | super_admin | Soft-Delete |
 | `text_snippet.delete` | `text_snippet.delete` | super_admin | Soft-Delete |
 | `coupon.read` | `coupon.list`, `coupon.list_for_gallery`, `coupon.list_for_group`, `coupon.validate` | photographer+ | Lese |
 | `coupon.create` | `coupon.create`, `coupon.create_for_gallery`, `coupon.create_for_group` | photographer+ | Schreib, lokal |
 | `coupon.update` | `coupon.update` | photographer+ | Schreib, lokal |
 | `coupon.delete` | `coupon.delete` | admin+ | Soft-Delete |
+| `lightroom_catalog.read` | `lightroom_catalog.list` | photographer+ | Lese, eigene Kataloge |
+| `lightroom_catalog.create` | `lightroom_catalog.create` | photographer+ | Schreib, lokal |
+| `lightroom_catalog.update` | `lightroom_catalog.update` | photographer+ | Schreib, lokal |
 | `lightroom_catalog.delete` | `lightroom_catalog.delete` | photographer+ | Soft-Delete |
 | `trash.read` | `trash.list` | admin+ | Lese |
 | `trash.restore` | `trash.restore` | admin+ | Schreib, Wiederherstellung |
@@ -521,6 +532,14 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   ihre Handler erreichen, fremde Marken bei Coupon-Änderung und
   Einladungsumbenennung unerreichbar bleiben, fehlende Scopes und Capabilities
   abgelehnt werden und keine Mail versendet wird.
+- `backend/tests/Feature/Mcp/McpWave1CatalogCommerceTest.php` beweist, dass die
+  Wave-1b-Tools (Produkte, Textbausteine, Lightroom-Kataloge, Bestellungen,
+   Angebots-Dekodierung, Vertragsinstanzen) mit `status: ok` ihre Handler
+   erreichen: Cent-Beträge bleiben ganzzahlig, Script-Inhalte werden entfernt,
+   Kataloge bleiben pro Nutzer eindeutig und fremde Nutzer sehen sie nicht,
+   Bestellungen bleiben selbst- bzw. markenbezogen, und fremde Marken sind bei
+   Produktänderung und Vertragsinstanzen unerreichbar; fehlende Scopes und
+   Capabilities werden abgelehnt und es wird keine Mail versendet.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.

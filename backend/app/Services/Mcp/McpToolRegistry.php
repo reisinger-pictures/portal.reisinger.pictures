@@ -304,6 +304,15 @@ final class McpToolRegistry
                 'required' => [],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/contracts?type=template', 'route' => [], 'query' => [], 'body' => []],
             ],
+            [
+                'name' => 'contract.instances',
+                'capability' => 'super_admin',
+                'description' => 'Listet die zu einer Vertragsvorlage gehörigen Vertragsinstanzen auf.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/contracts/{id}/instances', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
         ],
         'contract.create' => [
             [
@@ -369,6 +378,52 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/contracts/{id}/open', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'order.read' => [
+            [
+                'name' => 'order.list',
+                'capability' => 'all',
+                'description' => 'Listet die eigenen Bestellungen auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/orders', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'order.get',
+                'capability' => 'all',
+                'description' => 'Zeigt eine eigene Bestellung mit Status und Rechnungsnummer.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/orders/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'order.management.read' => [
+            [
+                'name' => 'order.list_managed',
+                'capability' => 'admin',
+                'description' => 'Listet die Bestellungen der eigenen Marke auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/orders', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        // The quote token is a link credential: it is forwarded as a query
+        // argument to the existing public decode route but is deliberately not
+        // in McpToolDispatcher::AUDIT_ARGUMENT_KEYS, so it is never logged or
+        // echoed in a tool result beyond the decoded offer payload.
+        'quote.read' => [
+            [
+                'name' => 'quote.decode_link',
+                'capability' => 'all',
+                'description' => 'Dekodiert einen Angebotslink und zeigt Preis und Fotos, ohne eine Bestellung auszulösen.',
+                'annotations' => self::READ,
+                'schema' => ['token' => 'string'],
+                'required' => ['token'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/orders/quote-decode', 'route' => [], 'query' => ['token'], 'body' => []],
             ],
         ],
         // QuoteLinkService::generateQuoteLink() only issues a signed token; it
@@ -787,6 +842,41 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/workflow/photo-jobs/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
+        'product.read' => [
+            [
+                'name' => 'product.list',
+                'capability' => 'super_admin',
+                'description' => 'Listet die Produkte der eigenen Marke, gefiltert nach Typ und Suchbegriff.',
+                'annotations' => self::READ,
+                'schema' => ['type' => 'string', 'q' => 'string'],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/products', 'route' => [], 'query' => ['type', 'q'], 'body' => []],
+            ],
+        ],
+        'product.create' => [
+            [
+                'name' => 'product.create',
+                'capability' => 'super_admin',
+                'description' => 'Legt ein Produkt der eigenen Marke an; der Preis ist eine ganze Cent-Zahl.',
+                'annotations' => self::WRITE,
+                'schema' => ['type' => 'string', 'name' => 'string', 'description' => 'string', 'price' => 'int'],
+                'required' => ['type', 'name', 'price'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/products', 'route' => [], 'query' => [],
+                    'body' => ['type', 'name', 'description', 'price']],
+            ],
+        ],
+        'product.update' => [
+            [
+                'name' => 'product.update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert ein Produkt der eigenen Marke; Typ, Name und Preis sind auch beim Ändern Pflicht, der Preis ist eine ganze Cent-Zahl.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'type' => 'string', 'name' => 'string', 'description' => 'string', 'price' => 'int'],
+                'required' => ['id', 'type', 'name', 'price'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/products/{id}', 'route' => ['id'], 'query' => [],
+                    'body' => ['type', 'name', 'description', 'price']],
+            ],
+        ],
         'product.delete' => [
             [
                 'name' => 'product.delete',
@@ -796,6 +886,30 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/products/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'text_snippet.create' => [
+            [
+                'name' => 'text_snippet.create',
+                'capability' => 'super_admin',
+                'description' => 'Legt einen Textbaustein der eigenen Marke an; das HTML wird beim Speichern bereinigt.',
+                'annotations' => self::WRITE,
+                'schema' => ['title' => 'string', 'shortcut' => 'string', 'content_html' => 'string'],
+                'required' => ['title'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/text-snippets', 'route' => [], 'query' => [],
+                    'body' => ['title', 'shortcut', 'content_html']],
+            ],
+        ],
+        'text_snippet.update' => [
+            [
+                'name' => 'text_snippet.update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert einen Textbaustein der eigenen Marke; das HTML wird beim Speichern bereinigt.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'title' => 'string', 'shortcut' => 'string', 'content_html' => 'string'],
+                'required' => ['id', 'title'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/text-snippets/{id}', 'route' => ['id'], 'query' => [],
+                    'body' => ['title', 'shortcut', 'content_html']],
             ],
         ],
         'text_snippet.read' => [
@@ -916,6 +1030,39 @@ final class McpToolRegistry
                 'schema' => ['id' => 'int'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/coupons/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'lightroom_catalog.read' => [
+            [
+                'name' => 'lightroom_catalog.list',
+                'capability' => 'photographer',
+                'description' => 'Listet die eigenen Lightroom-Kataloge auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/lightroom-catalogs', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'lightroom_catalog.create' => [
+            [
+                'name' => 'lightroom_catalog.create',
+                'capability' => 'photographer',
+                'description' => 'Legt einen eigenen Lightroom-Katalog an; der Name muss pro Nutzer eindeutig sein.',
+                'annotations' => self::WRITE,
+                'schema' => ['name' => 'string'],
+                'required' => ['name'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/lightroom-catalogs', 'route' => [], 'query' => [], 'body' => ['name']],
+            ],
+        ],
+        'lightroom_catalog.update' => [
+            [
+                'name' => 'lightroom_catalog.update',
+                'capability' => 'photographer',
+                'description' => 'Benennt einen eigenen Lightroom-Katalog um; der Name muss pro Nutzer eindeutig bleiben.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'name' => 'string'],
+                'required' => ['id', 'name'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/lightroom-catalogs/{id}', 'route' => ['id'], 'query' => [], 'body' => ['name']],
             ],
         ],
         'lightroom_catalog.delete' => [
