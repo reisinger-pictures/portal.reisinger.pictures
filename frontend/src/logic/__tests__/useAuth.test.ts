@@ -262,6 +262,30 @@ describe('useAuth', () => {
         vi.unstubAllGlobals();
     });
 
+    it('sends an empty JSON body on logout so the mutation boundary accepts it', async () => {
+        vi.mocked(useSWR).mockReturnValue({
+            data: authMeUserFixture,
+            error: undefined,
+            isLoading: false,
+            mutate: vi.fn(),
+        } as never);
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+
+        const { result } = renderHook(() => useAuth());
+        await result.current.logout();
+
+        expect(fetch).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({
+            method: 'POST',
+            headers: expect.objectContaining({
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+            }),
+            body: '{}',
+        }));
+
+        vi.unstubAllGlobals();
+    });
+
     it('settles into an unauthenticated state after logout without perpetual loading', async () => {
         let swrData: AuthMeUser | undefined = authMeUserFixture;
         let swrError: Error | undefined;

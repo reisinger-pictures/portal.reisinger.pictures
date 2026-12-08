@@ -65,8 +65,12 @@ export function useAuth() {
     const logout = async (): Promise<void> => {
         const requestLogout = (): Promise<Response> => fetch('/api/auth/logout', {
             method: 'POST',
-            headers: {'Accept': 'application/json', ...csrfHeaders()},
-            credentials: 'include'
+            // A body-less POST is sent by the browser with a text content type,
+            // which ProtectApiMutations rejects with 415 (#363). Send an empty
+            // JSON object instead, without weakening the mutation boundary.
+            headers: {'Accept': 'application/json', 'Content-Type': 'application/json', ...csrfHeaders()},
+            credentials: 'include',
+            body: '{}'
         });
 
         let response: Response;
