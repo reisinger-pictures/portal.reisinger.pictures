@@ -164,14 +164,14 @@ Benachrichtigungsversand.
 
 | Permission-ID | Tool | Rolle | Klasse |
 |---|---|---|---|
-| `search.read` | `search.query` | alle | Lese |
-| `gallery.read` | `gallery.list_managed`, `gallery.get`, `gallery.rating_status`, `gallery.export_ratings` | photographer+ | Lese |
+| `search.read` | `search.query`, `search.locations` | alle | Lese |
+| `gallery.read` | `gallery.list_managed`, `gallery.get`, `gallery_group.get`, `gallery.rating_status`, `gallery.export_ratings` | photographer+ | Lese |
 | `gallery.create` | `gallery.create` | photographer+ | Schreib, lokal |
 | `gallery.update` | `gallery.update`, `gallery.sync_access` | photographer+ | Schreib, lokal |
 | `gallery.group.create` | `gallery_group.create` | photographer+ | Schreib, lokal |
 | `gallery.group.update` | `gallery_group.update` | photographer+ | Schreib, lokal |
 | `gallery.group.delete` | `gallery.group.delete` | photographer+ | Soft-Delete |
-| `photo.version.read` | `photo.metadata_get` | photographer+ | Lese |
+| `photo.version.read` | `photo.metadata_get`, `photo.context` | photographer+ | Lese |
 | `photo.metadata.update` | `photo.metadata_update` | photographer+ | Schreib, lokal |
 | `photo.metadata.revert` | `photo.metadata_revert` | photographer+ | Schreib, lokal |
 | `photo.rate` | `photo.rate` | client+ | Schreib, lokal |
@@ -182,8 +182,10 @@ Benachrichtigungsversand.
 | `text_snippet.read` | `text_snippet.list`, `text_snippet.get` | super_admin | Lese |
 | `quote.link.create` | `quote.link.create` | admin+ | Schreib, Angebotslink ohne Mail |
 | `invite.link.create` | `invite.link.create` | photographer+ | Schreib, Einladungslink ohne Mail |
+| `invite.update` | `invite.update` | photographer+ | Schreib, Benennung ohne Versand |
 | `action.draft.create` | `action.draft.create` | admin+ | Schreib, Aktionsentwurf |
 | `action.draft.get` | `action.draft.get` | admin+ | Lese, Aktionsentwurf |
+| `action.draft.read` | `action.draft.list` | admin+ | Lese |
 | `action.draft.update` | `action.draft.update` | admin+ | Schreib, Aktionsentwurf |
 | `action.draft.preview` | `action.draft.preview` | admin+ | Lese, Aktionsentwurf |
 | `action.draft.delete` | `action.draft.delete` | admin+ | Soft-Delete |
@@ -213,8 +215,12 @@ Benachrichtigungsversand.
 | `workflow.photo_job.delete` | `workflow.photo_job.delete` | photographer/super_admin | Soft-Delete |
 | `product.delete` | `product.delete` | super_admin | Soft-Delete |
 | `text_snippet.delete` | `text_snippet.delete` | super_admin | Soft-Delete |
+| `coupon.read` | `coupon.list`, `coupon.list_for_gallery`, `coupon.list_for_group`, `coupon.validate` | photographer+ | Lese |
+| `coupon.create` | `coupon.create`, `coupon.create_for_gallery`, `coupon.create_for_group` | photographer+ | Schreib, lokal |
+| `coupon.update` | `coupon.update` | photographer+ | Schreib, lokal |
 | `coupon.delete` | `coupon.delete` | admin+ | Soft-Delete |
 | `lightroom_catalog.delete` | `lightroom_catalog.delete` | photographer+ | Soft-Delete |
+| `trash.read` | `trash.list` | admin+ | Lese |
 | `trash.restore` | `trash.restore` | admin+ | Schreib, Wiederherstellung |
 | `invoice.manual_create` | `manual_invoice_create`, `manual_offer_create` | super_admin | PDF-Render, nicht persistiert |
 
@@ -508,6 +514,13 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   `inputSchema.properties: {}`.
 - Tool-Tests: Happy-Path und Rollenablehnung für Workflow-, PDF- und
   Buchhaltungs-Tools; PDF-Antwort mit `application/pdf`-Blob ohne Persistenz.
+- `backend/tests/Feature/Mcp/McpWave1CatalogBasicsTest.php` beweist, dass alle
+  Katalog-Basics-Tools (Coupon-Anlegen/-Lesen/-Ändern/-Prüfen, Galerie- und
+  Gruppen-Coupons, Einladungsumbenennung, Papierkorb- und Entwurfsliste,
+  `gallery_group.get`, `search.locations`, `photo.context`) mit `status: ok`
+  ihre Handler erreichen, fremde Marken bei Coupon-Änderung und
+  Einladungsumbenennung unerreichbar bleiben, fehlende Scopes und Capabilities
+  abgelehnt werden und keine Mail versendet wird.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.

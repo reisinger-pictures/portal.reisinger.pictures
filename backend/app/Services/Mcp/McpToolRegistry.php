@@ -82,6 +82,15 @@ final class McpToolRegistry
                 'required' => ['q'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/search', 'route' => [], 'query' => ['q', 'limit'], 'body' => []],
             ],
+            [
+                'name' => 'search.locations',
+                'capability' => 'all',
+                'description' => 'Sucht Orte und Länder nach Name oder Postleitzahl.',
+                'annotations' => self::READ,
+                'schema' => ['q' => 'string', 'type' => 'string'],
+                'required' => ['q', 'type'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/search/locations', 'route' => [], 'query' => ['q', 'type'], 'body' => []],
+            ],
         ],
         'gallery.read' => [
             [
@@ -101,6 +110,15 @@ final class McpToolRegistry
                 'schema' => ['slug' => 'string'],
                 'required' => ['slug'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/galleries/{slug}', 'route' => ['slug'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'gallery_group.get',
+                'capability' => 'photographer',
+                'description' => 'Zeigt eine Galeriegruppe mit ihren Kindern.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/gallery-groups/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
             [
                 'name' => 'gallery.rating_status',
@@ -217,6 +235,15 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/photos/{id}/versions', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'photo.context',
+                'capability' => 'photographer',
+                'description' => 'Zeigt ein Foto mit seinem Pfad in der Galeriestruktur.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/photos/{id}/context', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
         'photo.metadata.update' => [
@@ -393,6 +420,17 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
+        'action.draft.read' => [
+            [
+                'name' => 'action.draft.list',
+                'capability' => 'admin',
+                'description' => 'Listet Aktionsentwürfe auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/action-drafts', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
         'action.draft.update' => [
             [
                 'name' => 'action.draft.update',
@@ -443,6 +481,17 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string', 'name' => 'string', 'can_edit_metadata' => 'bool'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/galleries/{id}/invites', 'route' => ['id'], 'query' => [], 'body' => ['name', 'can_edit_metadata']],
+            ],
+        ],
+        'invite.update' => [
+            [
+                'name' => 'invite.update',
+                'capability' => 'photographer',
+                'description' => 'Benennt eine Galerie-Einladung um; es wird nichts versendet.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'name' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/invites/{id}', 'route' => ['id'], 'query' => [], 'body' => ['name']],
             ],
         ],
         'ea.invoice_preparation.read' => [
@@ -780,6 +829,84 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/text-snippets/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
+        'coupon.read' => [
+            [
+                'name' => 'coupon.list',
+                'capability' => 'photographer',
+                'description' => 'Listet die Coupons der eigenen Marke auf.',
+                'annotations' => self::READ,
+                'schema' => ['per_page' => 'int'],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/coupons', 'route' => [], 'query' => ['per_page'], 'body' => []],
+            ],
+            [
+                'name' => 'coupon.list_for_gallery',
+                'capability' => 'photographer',
+                'description' => 'Listet die Coupons einer Galerie auf.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/galleries/{id}/coupons', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'coupon.list_for_group',
+                'capability' => 'photographer',
+                'description' => 'Listet die Coupons einer Galeriegruppe auf.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/gallery-groups/{id}/coupons', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'coupon.validate',
+                'capability' => 'photographer',
+                'description' => 'Prüft einen Coupon-Code für Galerien und Gruppen, ohne ihn einzulösen.',
+                'annotations' => self::READ,
+                'schema' => ['code' => 'string', 'gallery_id' => 'json', 'meta_gallery_id' => 'json'],
+                'required' => ['code'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/coupons/validate', 'route' => [], 'query' => [], 'body' => ['code', 'gallery_id', 'meta_gallery_id']],
+            ],
+        ],
+        'coupon.create' => [
+            [
+                'name' => 'coupon.create',
+                'capability' => 'photographer',
+                'description' => 'Legt einen Coupon an.',
+                'annotations' => self::WRITE,
+                'schema' => self::COUPON_FIELDS,
+                'required' => ['code', 'type', 'scope_type'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/coupons', 'route' => [], 'query' => [], 'body' => self::COUPON_BODY],
+            ],
+            [
+                'name' => 'coupon.create_for_gallery',
+                'capability' => 'photographer',
+                'description' => 'Legt einen Coupon für eine Galerie an; der Geltungsbereich kommt aus der Route.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::COUPON_TARGET_FIELDS,
+                'required' => ['id', 'code', 'type'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/galleries/{id}/coupons', 'route' => ['id'], 'query' => [], 'body' => self::COUPON_TARGET_BODY],
+            ],
+            [
+                'name' => 'coupon.create_for_group',
+                'capability' => 'photographer',
+                'description' => 'Legt einen Coupon für eine Galeriegruppe an; der Geltungsbereich kommt aus der Route.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::COUPON_TARGET_FIELDS,
+                'required' => ['id', 'code', 'type'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/gallery-groups/{id}/coupons', 'route' => ['id'], 'query' => [], 'body' => self::COUPON_TARGET_BODY],
+            ],
+        ],
+        'coupon.update' => [
+            [
+                'name' => 'coupon.update',
+                'capability' => 'photographer',
+                'description' => 'Ändert die Daten eines Coupons.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string'] + self::COUPON_FIELDS,
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/coupons/{id}', 'route' => ['id'], 'query' => [], 'body' => self::COUPON_BODY],
+            ],
+        ],
         'coupon.delete' => [
             [
                 'name' => 'coupon.delete',
@@ -800,6 +927,17 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/lightroom-catalogs/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'trash.read' => [
+            [
+                'name' => 'trash.list',
+                'capability' => 'admin',
+                'description' => 'Listet vorübergehend gelöschte Datensätze eines Bereichs auf.',
+                'annotations' => self::READ,
+                'schema' => ['domain' => 'string'],
+                'required' => ['domain'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/trash', 'route' => [], 'query' => ['domain'], 'body' => []],
             ],
         ],
         'trash.restore' => [
@@ -881,6 +1019,43 @@ final class McpToolRegistry
 
     /** @var array<string, string> */
     private const MOVE_SCHEMA = ['id' => 'string', 'status' => 'string', 'position' => 'int'];
+
+    /**
+     * Coupon wire fields. `value` is cents for `fixed` and a percentage for
+     * `percentage`; `package_price_cents` is always whole cents. The specialized
+     * gallery/group create routes merge `scope_type` and `scope_id` from the
+     * route, so their tools do not accept those two arguments.
+     *
+     * @var array<string, string>
+     */
+    private const COUPON_FIELDS = [
+        'code' => 'string', 'type' => 'string', 'value' => 'int',
+        'max_items' => 'int', 'package_quantity' => 'int', 'package_price_cents' => 'int',
+        'scope_type' => 'string', 'scope_id' => 'string',
+        'max_uses_global' => 'int', 'max_uses_per_account' => 'int',
+        'expires_at' => 'string', 'active' => 'bool',
+    ];
+
+    /** @var array<string, string> */
+    private const COUPON_TARGET_FIELDS = [
+        'code' => 'string', 'type' => 'string', 'value' => 'int',
+        'max_items' => 'int', 'package_quantity' => 'int', 'package_price_cents' => 'int',
+        'max_uses_global' => 'int', 'max_uses_per_account' => 'int',
+        'expires_at' => 'string', 'active' => 'bool',
+    ];
+
+    /** @var list<string> */
+    private const COUPON_BODY = [
+        'code', 'type', 'value', 'max_items', 'package_quantity', 'package_price_cents',
+        'scope_type', 'scope_id', 'max_uses_global', 'max_uses_per_account',
+        'expires_at', 'active',
+    ];
+
+    /** @var list<string> */
+    private const COUPON_TARGET_BODY = [
+        'code', 'type', 'value', 'max_items', 'package_quantity', 'package_price_cents',
+        'max_uses_global', 'max_uses_per_account', 'expires_at', 'active',
+    ];
 
     /** @var array<string, string> */
     private const ENTRY_SCHEMA = [
