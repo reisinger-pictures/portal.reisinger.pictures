@@ -86,7 +86,17 @@ test.describe('Contract identity document takeover source', () => {
         // The AutocompleteInput is a labelled combobox, not a button.
         await expect(main.getByTestId('identity-document-source')).toHaveCount(0);
         await expect(main.getByText('Kunde oder Modell suchen')).toBeVisible();
+        // Wait for the actual save before reloading: `page.reload()` is not
+        // ordered against an in-flight fetch, which makes an unchecked save
+        // a race rather than a product behaviour.
+        const saved = page.waitForResponse(response =>
+            response.url().includes(`/api/management/contracts/${contract.id}`)
+            && response.request().method() === 'PUT',
+        );
         await main.getByRole('button', { name: /Entwurf speichern/ }).click();
+        const saveResponse = await saved;
+        expect(saveResponse.ok()).toBeTruthy();
+        expect((await saveResponse.json()).contract.identity_document_source).toBeNull();
 
         await page.reload();
         const reloaded = page.getByRole('main');
