@@ -10,10 +10,12 @@ use App\Models\User;
 use App\Services\AuthorizationService;
 use App\Support\BrandRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
@@ -39,6 +41,7 @@ final class McpToolDispatcher
         private readonly AuthorizationService $authorization,
         private readonly McpDocumentRenderService $documents,
         private readonly McpExecutionContext $execution,
+        private readonly McpFileTransferService $files,
     ) {}
 
     /**
@@ -80,7 +83,7 @@ final class McpToolDispatcher
 
         try {
             $this->validateArguments($definition, $arguments);
-            if ($this->isBinary($definition)) {
+            if ($this->isBinary($definition) && isset($definition['schema']['items'])) {
                 $this->documents->validateItems($arguments['items']);
             }
             $payload = $this->invokeHandler($fresh, $user, $definition, $arguments);
@@ -133,6 +136,31 @@ final class McpToolDispatcher
                 'status' => 'error',
                 'error' => $payload['tool_error'],
             ], true);
+        }
+
+        // A binary result above the inline limit is not buffered. The tool call
+        // returns a short-lived, one-time signed URL that streams the same
+        // route for the same token owner (wave 5).
+        if (($payload['oversized'] ?? false) === true) {
+            if ((string) ($definition['handler']['transport'] ?? '') !== 'file') {
+                $this->audit($fresh, $tool, $permission, 'error', $arguments);
+
+                return $this->result($tool, [
+                    'tool' => $tool,
+                    'status' => 'error',
+                    'error' => 'Das Dokument überschreitet die maximale Größe von '.$this->files->maxBase64Bytes().' Bytes.',
+                ], true);
+            }
+
+            $this->audit($fresh, $tool, $permission, 'ok', $arguments);
+
+            return $this->result($tool, [
+                'tool' => $tool,
+                'status' => 'ok',
+                'transport' => 'url',
+                'file_url' => $this->files->downloadUrl($fresh, $tool, $arguments),
+                'expires_at' => now()->addSeconds($this->files->ttlSeconds())->toIso8601String(),
+            ]);
         }
 
         $this->audit($fresh, $tool, $permission, 'ok', $arguments);
@@ -222,6 +250,64 @@ final class McpToolDispatcher
     private function invokeHandler(McpAccessToken $token, User $user, array $definition, array $arguments): array
     {
         $handler = $definition['handler'];
+        $response = $this->dispatchRequest($user, $this->prepareRequest($handler, $arguments));
+
+        $status = $response->getStatusCode();
+        if ($status >= 400) {
+            throw new McpToolNotAllowedException('Die angeforderte Ressource ist nicht verfügbar.');
+        }
+
+        if ($this->isBinary($definition)) {
+            // The controller returns a StreamedResponse: `getContent()` would
+            // discard its body. Capture the bytes, then return them as an
+            // embedded MCP resource from `binaryResult()`. A large download is
+            // flagged as oversized instead of being buffered completely.
+            return $this->documents->capture(
+                $response,
+                (string) ($handler['transport'] ?? '') === 'file',
+                $this->files->maxBase64Bytes(),
+            ) + [
+                'document_type' => (string) ($handler['document_type'] ?? 'invoice'),
+                'invoice_number' => (string) ($arguments['invoice_number'] ?? ''),
+            ];
+        }
+
+        // A StreamedResponse has no retrievable body (`getContent()` returns
+        // false); decoding it would throw a TypeError that the broad catch
+        // misreports as a generic tool error. Fall back to the status instead.
+        $content = $response->getContent();
+        $decoded = is_string($content) && $content !== ''
+            ? json_decode($content, true)
+            : null;
+
+        return is_array($decoded) ? $decoded : ['status' => $status];
+    }
+
+    /**
+     * Re-run a tool's portal route for the signed one-time file link (wave 5).
+     * The caller has already re-checked signature, one-time use, token, brand
+     * and live capability; this method only builds and dispatches the request.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  array<string, UploadedFile>  $files
+     */
+    public function dispatchTransfer(User $user, string $tool, array $arguments, array $files = []): Response
+    {
+        $definition = $this->registry->resolve($tool);
+        if ($definition === null) {
+            throw new McpToolNotAllowedException('Unbekanntes Tool.');
+        }
+
+        return $this->dispatchRequest($user, $this->prepareRequest($definition['handler'], $arguments, $files));
+    }
+
+    /**
+     * @param  array<string, mixed>  $handler
+     * @param  array<string, mixed>  $arguments
+     * @param  array<string, UploadedFile>  $files
+     */
+    private function prepareRequest(array $handler, array $arguments, array $files = []): Request
+    {
         $uri = (string) $handler['uri'];
         foreach ($handler['route'] as $key) {
             $value = (string) $arguments[$key];
@@ -261,8 +347,9 @@ final class McpToolDispatcher
         // call in the exact same brand context as the authenticated MCP call;
         // a bare `Request::create()` would silently fall back to localhost.
         $inbound = request();
+        $multipart = $files !== [];
         $server = [
-            'CONTENT_TYPE' => 'application/json',
+            'CONTENT_TYPE' => $multipart ? 'multipart/form-data' : 'application/json',
             'HTTP_ACCEPT' => 'application/json',
             'HTTP_HOST' => $inbound->getHost(),
             // D-50: `ip()` is the trusted-proxy-resolved client address of the
@@ -280,16 +367,19 @@ final class McpToolDispatcher
             $server['HTTP_REFERER'] = $referer;
         }
 
-        $request = Request::create(
+        return Request::create(
             $uri,
             (string) $handler['verb'],
             $query,
             [],
-            [],
+            $files,
             $server,
-            $body === [] ? null : json_encode($body, JSON_THROW_ON_ERROR),
+            $multipart || $body === [] ? null : json_encode($body, JSON_THROW_ON_ERROR),
         );
+    }
 
+    private function dispatchRequest(User $user, Request $request): Response
+    {
         // Existing portal code reads `auth('api')`. Pinning the token owner is
         // the only identity bridge; all validation and brand checks stay live.
         // Forget every guard afterwards so this identity cannot leak into the
@@ -304,43 +394,18 @@ final class McpToolDispatcher
         try {
             // The marker spans the whole inner request, so any send path a
             // controller or a service reaches is covered by the central gate.
-            $response = $this->execution->run(fn () => Route::dispatch($request));
+            return $this->execution->run(fn () => Route::dispatch($request));
         } finally {
             Auth::forgetGuards();
             if ($boundRequest !== null) {
                 app()->instance('request', $boundRequest);
             }
         }
-
-        $status = $response->getStatusCode();
-        if ($status >= 400) {
-            throw new McpToolNotAllowedException('Die angeforderte Ressource ist nicht verfügbar.');
-        }
-
-        if ($this->isBinary($definition)) {
-            // The controller returns a StreamedResponse: `getContent()` would
-            // discard its body. Capture the bytes, then return them as an
-            // embedded MCP resource from `binaryResult()`.
-            return $this->documents->capture($response) + [
-                'document_type' => (string) ($handler['document_type'] ?? 'invoice'),
-                'invoice_number' => (string) ($arguments['invoice_number'] ?? ''),
-            ];
-        }
-
-        // A StreamedResponse has no retrievable body (`getContent()` returns
-        // false); decoding it would throw a TypeError that the broad catch
-        // misreports as a generic tool error. Fall back to the status instead.
-        $content = $response->getContent();
-        $decoded = is_string($content) && $content !== ''
-            ? json_decode($content, true)
-            : null;
-
-        return is_array($decoded) ? $decoded : ['status' => $status];
     }
 
     /**
-     * Embed a PDF as a base64 resource block next to a short text block. No
-     * document bytes or customer fields are logged by this path.
+     * Embed a binary result as a base64 resource block next to a short text
+     * block. No file bytes or customer fields are logged by this path.
      *
      * @param  array<string, mixed>  $document
      * @return array<string, mixed>
@@ -349,29 +414,44 @@ final class McpToolDispatcher
     {
         $filename = (string) $document['filename'];
         $size = (int) $document['size_bytes'];
+        $mimeType = (string) ($document['mime_type'] ?? 'application/pdf');
+        $documentType = (string) ($document['document_type'] ?? 'invoice');
+        $isPdf = $documentType === 'invoice' || $documentType === 'offer';
         $index = 1;
 
         return [
             'content' => [
-                ['type' => 'text', 'text' => sprintf('PDF erstellt: %s (%d Bytes).', $filename, $size)],
+                [
+                    'type' => 'text',
+                    'text' => $isPdf
+                        ? sprintf('PDF erstellt: %s (%d Bytes).', $filename, $size)
+                        : sprintf('Datei geliefert: %s (%d Bytes).', $filename, $size),
+                ],
                 [
                     'type' => 'resource',
                     'resource' => [
-                        'uri' => 'mcp:document/'.rawurlencode($filename),
-                        'mimeType' => 'application/pdf',
+                        'uri' => 'mcp:'.($isPdf ? 'document' : 'file').'/'.rawurlencode($filename),
+                        'mimeType' => $mimeType,
                         'blob' => base64_encode((string) $document['bytes']),
                     ],
                 ],
             ],
-            'structuredContent' => [
+            'structuredContent' => $isPdf ? [
                 'tool' => $tool,
                 'status' => 'ok',
-                'document_type' => (string) $document['document_type'],
-                'invoice_number' => (string) $document['invoice_number'],
+                'document_type' => $documentType,
+                'invoice_number' => (string) ($document['invoice_number'] ?? ''),
                 'filename' => $filename,
-                'mimeType' => 'application/pdf',
+                'mimeType' => $mimeType,
                 'size_bytes' => $size,
                 'pdf_content_index' => $index,
+            ] : [
+                'tool' => $tool,
+                'status' => 'ok',
+                'filename' => $filename,
+                'mimeType' => $mimeType,
+                'size_bytes' => $size,
+                'file_content_index' => $index,
             ],
         ];
     }

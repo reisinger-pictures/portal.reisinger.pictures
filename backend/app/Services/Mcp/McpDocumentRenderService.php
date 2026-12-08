@@ -64,15 +64,16 @@ final class McpDocumentRenderService
     }
 
     /**
-     * Capture the controller's streamed PDF and enforce the configured hard
-     * size cap while collecting. An oversized document returns a tool error
-     * marker instead of bytes; no partial PDF is ever embedded.
+     * Capture the controller's streamed response and enforce the configured
+     * hard size cap while collecting. An oversized document returns a tool
+     * error marker instead of bytes, unless the caller explicitly allows the
+     * oversized marker (wave 5 file transport, which mints a signed URL).
      *
      * @return array<string, mixed>
      */
-    public function capture(Response $response): array
+    public function capture(Response $response, bool $allowOversized = false, ?int $limitOverride = null): array
     {
-        $limit = max(1, (int) config('mcp.document_max_bytes', 2 * 1024 * 1024));
+        $limit = $limitOverride ?? max(1, (int) config('mcp.document_max_bytes', 2 * 1024 * 1024));
         $buffer = '';
         $oversized = false;
 
@@ -98,17 +99,25 @@ final class McpDocumentRenderService
         }
 
         if ($oversized) {
-            return [
-                'tool_error' => 'Das Dokument überschreitet die maximale Größe von '.$limit.' Bytes.',
-            ];
+            return $allowOversized
+                ? ['oversized' => true]
+                : ['tool_error' => 'Das Dokument überschreitet die maximale Größe von '.$limit.' Bytes.'];
         }
 
         return [
             'bytes' => $buffer,
             'filename' => $this->filename($response),
-            'mime_type' => 'application/pdf',
+            'mime_type' => $this->mimeType($response),
             'size_bytes' => strlen($buffer),
         ];
+    }
+
+    /** Use the declared content type, falling back to PDF for the old tools. */
+    private function mimeType(Response $response): string
+    {
+        $contentType = (string) $response->headers->get('Content-Type', 'application/pdf');
+
+        return trim(explode(';', $contentType)[0]) ?: 'application/pdf';
     }
 
     /** Prefer the RFC 5987 filename, then the plain Content-Disposition one. */

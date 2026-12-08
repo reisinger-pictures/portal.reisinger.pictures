@@ -58,6 +58,16 @@ der gepinnten OpenAPI ([D-71](../ea/06-api-contracts.md#d-71-the-pinned-openapi-
   Bei `2026-07-28` müssen `MCP-Protocol-Version` und `Mcp-Method` mit Version
   bzw. Methode im Body übereinstimmen; eine Abweichung wird mit HTTP 400 und
   JSON-RPC `-32020` abgelehnt. Legacy-Requests ohne diese Header bleiben gültig.
+- **Datei-Transport (Welle 5):** Ein binäres Ergebnis bis
+  `MCP_FILE_BASE64_MAX_BYTES` (Default 10 MB) wird als MCP-Embedded-Resource
+  mit Base64-Blob ausgeliefert. Ein größeres Ergebnis wird **nicht gepuffert**:
+  der Tool-Aufruf liefert `transport: "url"` mit einer kurzlebigen
+  (`MCP_FILE_URL_TTL_SECONDS`, Default 600 s), **einmalig** verwendbaren
+  signierten URL auf `/api/mcp/files/download`. Die Signatur deckt Token,
+  Tool, Argumente und Host; jeder Abruf prüft Token, Marke, Live-Rolle und
+  Scope erneut, bevor die Portal-Route erneut läuft. Das MCP-Secret und die
+  Dateibytes stehen nie in der URL, im Audit oder im Log. Uploads nutzen
+  denselben Mechanismus in Gegenrichtung über `/api/mcp/files/upload`.
 - **Capability:** nur `tools`. Keine Prompts, keine Resources, keine Elicitation.
 - **Schemas:** `inputSchema.properties` ist immer ein JSON-Objekt; Tools ohne
   Parameter melden `{}`, nie `[]`.
@@ -254,6 +264,13 @@ Benachrichtigungsversand.
 | `settings.volume_presets.read` | `settings.volume_presets` | photographer+ | Lese, Staffelpreise in ganzen Cent |
 | `settings.write` | `settings.billing_details_get`, `settings.billing_details_update`, `settings.license_terms_update`, `settings.brand_settings_update`, `settings.license_use_case_create`, `settings.license_use_case_update`, `settings.license_modifier_create`, `settings.license_modifier_update`, `settings.volume_preset_create`, `settings.volume_preset_update`, `settings.volume_preset_set_default` | super_admin | Schreibzugriffe auf Einstellungen und Bankdaten, ganze Cent; Hard-Deletes, Test-Mail und alle D-140-Aktionen bleiben ausgeschlossen |
 | `stats.read` | `stats.summary` | photographer+ | Lese, Rollen- und Markenbereich |
+| `photo.read` | `photo.download` | alle | Lese, Datei-Transport (Base64/URL) |
+| `gallery.download` | `gallery.download_zip` | alle | Lese, Datei-Transport (Base64/URL) |
+| `contract.download` | `contract.download` | super_admin | Lese, Datei-Transport (Base64/URL) |
+| `order.download` | `order.invoice`, `order.download_zip` | alle | Lese, eigene Bestellungen, Datei-Transport |
+| `model.download` | `model.photo_download`, `model.age_proof_download` | admin+ | Lese, Datei-Transport (Base64/URL) |
+| `customer.download` | `customer.identity_document_download` | super_admin | Lese, sensibles Dokument, Datei-Transport |
+| `ea.document.read` | `ea.document.download`, `ea.document.signed_download`, `ea.document.preview` | accounting+ | Lese, Datei-Transport (Base64/URL) |
 
 Wave 2a ergänzt **lesende** Einstellungs- und Statistik-Tools, Wave 2b die
 zugehörigen **Schreibzugriffe**; die früher pauschale Aussage, Einstellungen
@@ -322,6 +339,16 @@ sind Bearer-Credentials: sie werden als Ergebnis zurückgegeben, aber weder in
 widerruft nur die Links, es löscht keine Datei. Ausgeschlossen bleiben
 Foto-Download/-Upload, Altersnachweis-Download, Identity-Document-Transport
 (binäre Wellen) und `DELETE /management/models/{customer}` (DSGVO-Hard-Delete).
+
+Welle 5 ergänzt den Datei-Transport für **Downloads** (`photo.download`,
+`gallery.download_zip`, `contract.download`, `order.invoice`,
+`order.download_zip`, `model.photo_download`, `model.age_proof_download`,
+`customer.identity_document_download`, `ea.document.download`,
+`ea.document.signed_download`, `ea.document.preview`). Kleine Ergebnisse
+kommen als Base64-Resource, große als einmalige signierte URL; die Bytes werden
+nie in `mcp_tool_calls` oder Logs geschrieben. `customer.identity_document_download`
+bleibt Super-Admins vorbehalten. Uploads (u. a. EA-Belege, Kunden-/Modelldateien)
+und die restlichen EA-Routen folgen in Welle 5b/6.
 
 Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
 `super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von
@@ -670,6 +697,13 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   Logs landen, `model.access_link_revoke` die Foto-Datei unangetastet lässt,
   fehlende Scopes und niedrigere Rollen `-32601` ergeben, Binär-, Hard-Delete-
   und Mail-Pfade nicht registriert sind und keine Mail versendet wird.
+- `backend/tests/Feature/Mcp/McpFileTransportTest.php` beweist den
+  Welle-5-Dateitransport: ein kleines Ergebnis kommt als Base64-Resource mit
+  korrektem Dateinamen/MIME-Typ, ein großes als `transport: "url"` mit
+  signierter URL ohne MCP-Secret und ohne Dateibytes. Die URL funktioniert
+  genau einmal, wird nach Ablauf mit 403 abgelehnt, und nach Token-Widerruf
+  oder Rollenverlust mit 410; alle elf Download-Tools sind registriert und
+  versenden keine Mail.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.

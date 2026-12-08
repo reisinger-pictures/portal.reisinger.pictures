@@ -57,6 +57,7 @@ use App\Http\Controllers\LightroomCatalogController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\McpAccessController;
 use App\Http\Controllers\McpController;
+use App\Http\Controllers\McpFileTransferController;
 use App\Http\Controllers\ModelContactSheetPublicController;
 use App\Http\Controllers\ModelInviteController;
 use App\Http\Controllers\ModelManagementController;
@@ -298,6 +299,17 @@ Route::middleware(['auth:api', 'throttle:api'])->group(function () {
     Route::delete('/mcp/tokens/{id}', [McpAccessController::class, 'destroy'])->name('api.mcp.tokens.destroy');
     Route::post('/mcp/tokens/{id}/secret', [McpAccessController::class, 'reveal'])->name('api.mcp.tokens.secret');
 });
+
+// Wave 5: one-time signed file links for binary MCP results. The link is the
+// credential; the signature covers token, tool and arguments, and every use is
+// single-use and re-checked by the controller. Registered before the JSON-RPC
+// route so `/api/mcp/files/...` is never mistaken for an MCP secret.
+Route::get('/mcp/files/download', [McpFileTransferController::class, 'download'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('api.mcp.files.download');
+Route::post('/mcp/files/upload', [McpFileTransferController::class, 'upload'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('api.mcp.files.upload');
 
 // D-139: single POST-only JSON-RPC endpoint; deliberately outside `auth:api`
 // and the management groups. `auth:mcp` resolves the opaque secret; the global

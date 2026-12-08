@@ -55,6 +55,21 @@ return [
     */
     'document_max_bytes' => max(1, (int) env('MCP_DOCUMENT_MAX_BYTES', 2 * 1024 * 1024)),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Binary file transport (wave 5)
+    |--------------------------------------------------------------------------
+    |
+    | A binary result up to `file_base64_max_bytes` is embedded as an MCP
+    | resource blob. A larger result is never buffered: the tool call returns a
+    | short-lived, one-time signed URL that streams the same portal route with
+    | the token owner pinned. Uploads use the same mechanism in reverse.
+    |
+    */
+    'file_base64_max_bytes' => max(1, (int) env('MCP_FILE_BASE64_MAX_BYTES', 10 * 1024 * 1024)),
+    'file_upload_max_bytes' => max(1, (int) env('MCP_FILE_UPLOAD_MAX_BYTES', 50 * 1024 * 1024)),
+    'file_url_ttl_seconds' => max(30, (int) env('MCP_FILE_URL_TTL_SECONDS', 600)),
+
     /** Default lookback for the super-admin usage report. */
     'usage_days_default' => 30,
     'usage_days_max' => 365,

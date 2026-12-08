@@ -18,11 +18,14 @@ use App\Services\AuthorizationService;
  * portal's own FormRequests, role gates and brand middleware still decide the
  * outcome. D-140 draws the line at a portal-sent notification: no tool sends
  * mail, notifications, invites, offers, invoices or activation messages, and
- * no tool reaches `send`, checkout, payout, takeover, sign-all, month close,
- * FTP or file upload. Customer-facing content exists only as a persisted draft
- * that a human loads into the portal UI and releases there. Deletes are soft
- * deletes with restore; business-action drafts and invite links can be created
- * but never executed or delivered through MCP.
+ * no tool reaches `send`, checkout, payout, takeover, sign-all, month close or
+ * FTP. Binary results leave the portal through the wave-5 file transport
+ * (small: base64 resource; large: one-time signed URL); that path keeps the
+ * same identity and never bypasses the role gates. Customer-facing content
+ * exists only as a persisted draft that a human loads into the portal UI and
+ * releases there. Deletes are soft deletes with restore; business-action
+ * drafts and invite links can be created but never executed or delivered
+ * through MCP.
  */
 final class McpToolRegistry
 {
@@ -1572,6 +1575,155 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'POST', 'uri' => '/api/management/settings/volume-presets/{id}/default', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        // Wave 5: binary downloads. A result up to the inline limit is embedded
+        // as a base64 resource; a larger one becomes a short-lived, one-time
+        // signed URL. No tool persists the bytes or writes them to the audit.
+        'photo.read' => [
+            [
+                'name' => 'photo.download',
+                'capability' => 'all',
+                'description' => 'Liefert die Originaldatei eines Fotos als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL. Es wird nichts gespeichert oder versendet.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/photos/{id}/download', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'gallery.download' => [
+            [
+                'name' => 'gallery.download_zip',
+                'capability' => 'all',
+                'description' => 'Liefert das Galerie-ZIP als MCP-Ressource; große Archive kommen als einmalige, kurzlebige Download-URL. Es wird nichts gespeichert oder versendet.',
+                'annotations' => self::READ,
+                'schema' => ['galleryId' => 'string'],
+                'required' => ['galleryId'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/galleries/{galleryId}/download-zip', 'route' => ['galleryId'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'contract.download' => [
+            [
+                'name' => 'contract.download',
+                'capability' => 'super_admin',
+                'description' => 'Liefert das Vertrags-PDF als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL. Es wird nichts gespeichert oder versendet.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/contracts/{id}/download', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'order.download' => [
+            [
+                'name' => 'order.invoice',
+                'capability' => 'all',
+                'description' => 'Liefert die Rechnung einer eigenen Bestellung als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/orders/{id}/invoice', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+            [
+                'name' => 'order.download_zip',
+                'capability' => 'all',
+                'description' => 'Liefert das ZIP einer eigenen Bestellung als MCP-Ressource; große Archive kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/orders/{id}/download-zip', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'model.download' => [
+            [
+                'name' => 'model.photo_download',
+                'capability' => 'admin',
+                'description' => 'Liefert ein Model-Foto als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string', 'photoId' => 'string'],
+                'required' => ['id', 'photoId'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/models/{id}/photos/{photoId}', 'route' => ['id', 'photoId'], 'query' => [], 'body' => [],
+                ],
+            ],
+            [
+                'name' => 'model.age_proof_download',
+                'capability' => 'admin',
+                'description' => 'Liefert den Altersnachweis eines Modells als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/models/{id}/age-proof', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'customer.download' => [
+            [
+                'name' => 'customer.identity_document_download',
+                'capability' => 'super_admin',
+                'description' => 'Liefert das hinterlegte Identitätsdokument eines Kunden als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/customers/{id}/identity-document', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+        ],
+        'ea.document.read' => [
+            [
+                'name' => 'ea.document.download',
+                'capability' => 'accounting',
+                'description' => 'Liefert einen Buchhaltungsbeleg als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL. Es wird nichts gespeichert oder versendet.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/ea/documents/{id}/download', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+            [
+                'name' => 'ea.document.signed_download',
+                'capability' => 'accounting',
+                'description' => 'Liefert die signierte Fassung eines Buchhaltungsbelegs als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/ea/documents/{id}/signed/download', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
+            ],
+            [
+                'name' => 'ea.document.preview',
+                'capability' => 'accounting',
+                'description' => 'Liefert die Vorschau eines Buchhaltungsbelegs als MCP-Ressource; große Dateien kommen als einmalige, kurzlebige Download-URL.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => [
+                    'mode' => 'binary', 'document_type' => 'file', 'transport' => 'file',
+                    'verb' => 'GET', 'uri' => '/api/management/ea/documents/{id}/preview', 'route' => ['id'], 'query' => [], 'body' => [],
+                ],
             ],
         ],
         'invoice.manual_create' => [
