@@ -151,7 +151,7 @@ class ContractIdentityDocumentTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_sign_payload_exposes_the_flag_as_display_only_and_does_not_gate_signing(): void
+    public function test_sign_payload_exposes_the_flag_and_the_server_gates_signing(): void
     {
         $contract = Contract::factory()->create([
             'status' => 'active',
@@ -169,15 +169,17 @@ class ContractIdentityDocumentTest extends TestCase
         $content->assertOk();
         $content->assertJsonPath('contract.identity_document_required', true);
 
+        // #344 turned the display-only flag into a server-authoritative gate.
         $sign = $this->postJson('/api/contracts/sign/identity-display-token', [
             'accept_contract' => true,
             'content_version' => $contract->content_version,
         ]);
 
-        $sign->assertOk();
+        $sign->assertStatus(422);
+        $sign->assertJsonPath('error', 'Ohne gültigen Ausweis ist keine Unterschrift möglich. Bitte laden Sie zuerst ein Ausweisdokument hoch.');
         $this->assertDatabaseHas('contract_signers', [
             'personal_token' => 'identity-display-token',
-            'status' => 'signed',
+            'status' => 'joined',
         ]);
         Mail::assertNothingSent();
     }

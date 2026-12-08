@@ -2,38 +2,67 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Brand;
 use App\Exceptions\ContractCloseConflictException;
 use App\Exceptions\ContractIdentityException;
 use App\Exceptions\ContractUnavailableException;
 use App\Models\Contract;
+use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
+use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\ContractAuditService;
 use App\Services\ContractCloseService;
 use App\Services\ContractTemplateService;
+use App\Services\Ea\EaReceiptOcrService;
+use App\Support\BoundFileEncryption;
+use finfo;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Throwable;
 
 class ContractJoinController extends Controller
 {
+    private const MAX_IDENTITY_DOCUMENT_BYTES = 10 * 1024 * 1024;
+
+    private const IDENTITY_EXTENSIONS = [
+        'image/png' => 'png',
+        'image/jpeg' => 'jpg',
+        'image/webp' => 'webp',
+        'application/pdf' => 'pdf',
+    ];
+
     private ContractTemplateService $contractTemplateService;
 
     private ContractAuditService $contractAuditService;
 
     private ContractCloseService $contractCloseService;
 
-    public function __construct(ContractTemplateService $contractTemplateService, ContractAuditService $contractAuditService, ContractCloseService $contractCloseService)
-    {
+    private ContractIdentityVerificationService $identityVerification;
+
+    private EaReceiptOcrService $identityOcr;
+
+    public function __construct(
+        ContractTemplateService $contractTemplateService,
+        ContractAuditService $contractAuditService,
+        ContractCloseService $contractCloseService,
+        ContractIdentityVerificationService $identityVerification,
+        EaReceiptOcrService $identityOcr,
+    ) {
         $this->contractTemplateService = $contractTemplateService;
         $this->contractAuditService = $contractAuditService;
         $this->contractCloseService = $contractCloseService;
+        $this->identityVerification = $identityVerification;
+        $this->identityOcr = $identityOcr;
     }
 
     public function check($token)
@@ -202,10 +231,10 @@ class ContractJoinController extends Controller
                             'billing_details' => $lockedContract->billing_details,
                             'available_roles' => $lockedContract->available_roles,
                             'content_version' => $lockedContract->content_version,
-                            // Display-only UI info for the signer. This flag is
-                            // never a signing gate: #344 adds the server-side
-                            // upload/OCR rule. Do not turn this payload field
-                            // into an authorization check.
+                            // UI info for the signer. The authoritative signing
+                            // gate is sign(), which checks a verified document
+                            // inside its transaction (#344). This payload field
+                            // is never used as an authorization check.
                             'identity_document_required' => (bool) $lockedContract->identity_document_required,
                         ],
                         'signer' => [
@@ -229,6 +258,177 @@ class ContractJoinController extends Controller
         }
 
         return response()->json($result['payload']);
+    }
+
+    /**
+     * Public, token-scoped identity upload. Rejected documents are never
+     * stored: no file, no database row — a deliberate privacy decision.
+     */
+    public function uploadIdentityDocument(Request $request, $personalToken)
+    {
+        $signer = ContractSigner::where('personal_token', $personalToken)->with('contract')->first();
+        if (! $signer || ! $signer->contract) {
+            return response()->json(['error' => 'Ungültiger persönlicher Link'], 404);
+        }
+
+        $availabilityResponse = $this->availabilityResponse($signer->contract);
+        if ($availabilityResponse !== null) {
+            return $availabilityResponse;
+        }
+
+        if ($signer->status === 'signed') {
+            return response()->json(['error' => 'Bereits unterschrieben'], 409);
+        }
+
+        if (! (bool) $signer->contract->identity_document_required) {
+            return response()->json([
+                'error' => 'Für diesen Vertrag ist kein Ausweisdokument erforderlich.',
+                'reason' => 'not_required',
+            ], 422);
+        }
+
+        $validationError = $this->identityUploadError($request);
+        if ($validationError !== null) {
+            return response()->json($validationError, 422);
+        }
+
+        /** @var UploadedFile $file */
+        $file = $request->file('document');
+        $bytes = file_get_contents($file->getRealPath() ?: $file->getPathname());
+        if (! is_string($bytes) || $bytes === '') {
+            return response()->json([
+                'error' => 'Die Datei konnte nicht gelesen werden.',
+                'reason' => 'mime',
+            ], 422);
+        }
+
+        $mime = $this->detectedIdentityMime($file);
+        if ($mime === null || ! isset(self::IDENTITY_EXTENSIONS[$mime])) {
+            return response()->json([
+                'error' => 'Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch.',
+                'reason' => 'mime',
+            ], 422);
+        }
+
+        $checkedAt = now();
+        $result = $this->identityVerification->verify(
+            $this->identityOcr,
+            $bytes,
+            $mime,
+            (string) $signer->name,
+            $checkedAt,
+        );
+
+        if ($result['status'] !== 'verified') {
+            return response()->json([
+                'error' => $this->identityRejectionMessage($result['reason']),
+                'reason' => $result['reason'],
+            ], 422);
+        }
+
+        $path = null;
+        $gateResponse = null;
+
+        try {
+            $document = DB::transaction(function () use (
+                $personalToken,
+                $signer,
+                $bytes,
+                $mime,
+                $checkedAt,
+                $result,
+                &$path,
+                &$gateResponse,
+            ): ?ContractIdentityDocument {
+                $lockedContract = $this->lockContractAndTemplate($signer->contract_id);
+                if ($lockedContract === null) {
+                    throw new ContractUnavailableException('Ungültiger persönlicher Link');
+                }
+
+                $lockedSigner = ContractSigner::query()
+                    ->whereKey($signer->getKey())
+                    ->where('contract_id', $lockedContract->getKey())
+                    ->where('personal_token', $personalToken)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($lockedSigner === null) {
+                    $gateResponse = ['error' => 'Ungültiger persönlicher Link', 'status' => 404];
+
+                    return null;
+                }
+
+                if ($lockedSigner->status === 'signed') {
+                    $gateResponse = ['error' => 'Bereits unterschrieben', 'status' => 409];
+
+                    return null;
+                }
+
+                if (! (bool) $lockedContract->identity_document_required
+                    || ! $lockedContract->isPubliclyAvailableAtDatabaseTime()) {
+                    throw new ContractUnavailableException('Dieser Vertrag nimmt keine Unterschriften mehr an');
+                }
+
+                $document = ContractIdentityDocument::create([
+                    'brand' => $this->brandId($lockedContract),
+                    'contract_id' => $lockedContract->getKey(),
+                    'contract_signer_id' => $lockedSigner->getKey(),
+                    'storage_path' => '',
+                    'mime_type' => $mime,
+                    'size_bytes' => strlen($bytes),
+                    'sha256' => hash('sha256', $bytes),
+                    'status' => 'verified',
+                    'reason' => null,
+                    'name_matches' => $result['name_matches'],
+                    'birthdate_valid' => $result['birthdate_valid'],
+                    'age_ok' => $result['age_ok'],
+                    'checked_at' => $checkedAt,
+                ]);
+
+                $brand = $this->brandId($lockedContract);
+                $path = sprintf(
+                    'contracts/%s/%s/identity/%s.%s',
+                    $brand,
+                    $lockedContract->getKey(),
+                    $document->getKey(),
+                    self::IDENTITY_EXTENSIONS[$mime],
+                );
+                $document->storage_path = $path;
+                $document->save();
+
+                app(BoundFileEncryption::class)->store($path, $bytes, $brand, (string) $document->getKey());
+
+                return $document;
+            }, 3);
+        } catch (ContractUnavailableException $exception) {
+            return response()->json(['error' => $exception->getMessage()], 410);
+        } catch (Throwable) {
+            if ($path !== null) {
+                Storage::disk(BoundFileEncryption::DISK)->delete($path);
+            }
+
+            return response()->json([
+                'error' => 'Das Ausweisdokument konnte nicht gespeichert werden.',
+                'reason' => 'environment',
+            ], 422);
+        }
+
+        if ($gateResponse !== null) {
+            return response()->json([
+                'error' => $gateResponse['error'],
+            ], (int) $gateResponse['status']);
+        }
+
+        return response()->json([
+            'document' => [
+                'id' => $document?->getKey(),
+                'status' => $document?->status,
+                'checked_at' => $document?->checked_at?->toIso8601String(),
+                'name_matches' => (bool) $document?->name_matches,
+                'birthdate_valid' => (bool) $document?->birthdate_valid,
+                'age_ok' => (bool) $document?->age_ok,
+            ],
+        ], 201);
     }
 
     public function pageExit($personalToken)
@@ -332,6 +532,16 @@ class ContractJoinController extends Controller
                         ];
                     }
 
+                    // Server-authoritative gate. A disabled frontend button is
+                    // UX only; this check runs inside the signature transaction.
+                    if ((bool) $lockedContract->identity_document_required
+                        && ! $this->identityVerification->hasValidDocument($lockedSigner)) {
+                        return [
+                            'status' => 422,
+                            'error' => 'Ohne gültigen Ausweis ist keine Unterschrift möglich. Bitte laden Sie zuerst ein Ausweisdokument hoch.',
+                        ];
+                    }
+
                     $affected = ContractSigner::query()
                         ->whereKey($lockedSigner->getKey())
                         ->where('contract_id', $lockedContract->getKey())
@@ -416,6 +626,61 @@ class ContractJoinController extends Controller
         }
 
         return response()->json(['success' => true, 'message' => 'Vertrag erfolgreich unterschrieben']);
+    }
+
+    private function brandId(Contract $contract): string
+    {
+        $brand = $contract->brand;
+
+        return $brand instanceof Brand ? $brand->value : (string) $brand;
+    }
+
+    /**
+     * Validate the upload before any OCR runs. The MIME type is detected from
+     * the bytes with finfo, never from the client-supplied name or type.
+     *
+     * @return array{error: string, reason: string}|null
+     */
+    private function identityUploadError(Request $request): ?array
+    {
+        if (! $request->hasFile('document') || ! $request->file('document') instanceof UploadedFile
+            || ! $request->file('document')->isValid()) {
+            return [
+                'error' => 'Bitte wählen Sie eine gültige Ausweisdatei aus.',
+                'reason' => 'mime',
+            ];
+        }
+
+        if ((int) $request->file('document')->getSize() > self::MAX_IDENTITY_DOCUMENT_BYTES) {
+            return [
+                'error' => 'Die Ausweisdatei darf höchstens 10 MB groß sein.',
+                'reason' => 'too_large',
+            ];
+        }
+
+        return null;
+    }
+
+    private function detectedIdentityMime(UploadedFile $file): ?string
+    {
+        $path = $file->getRealPath() ?: $file->getPathname();
+        $detected = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+
+        return is_string($detected) && $detected !== '' ? $detected : null;
+    }
+
+    private function identityRejectionMessage(?string $reason): string
+    {
+        return match ($reason) {
+            'mime' => 'Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch.',
+            'too_large' => 'Die Ausweisdatei darf höchstens 10 MB groß sein.',
+            'raster', 'environment' => 'Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut.',
+            'no_text' => 'Im Dokument wurde kein lesbarer Text gefunden.',
+            'name_mismatch' => 'Der Name auf dem Ausweis entspricht nicht dem Unterzeichner.',
+            'birthdate_invalid' => 'Auf dem Ausweis wurde kein gültiges Geburtsdatum erkannt.',
+            'underage' => 'Das erkannte Geburtsdatum ergibt ein Alter unter 18 Jahren.',
+            default => 'Das Ausweisdokument konnte nicht geprüft werden.',
+        };
     }
 
     /**

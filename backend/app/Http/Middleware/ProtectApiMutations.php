@@ -51,6 +51,8 @@ class ProtectApiMutations
         'api/management/ea/documents/monthly-signed',
         'api/management/ea/entries/import',
         'api/management/settings/watermark',
+        // #344: public, token-scoped identity upload (multipart FormData).
+        'api/contracts/sign/*/identity-document',
         'api/management/invoices/extract-offer',
         'api/model-registration/*',
         'api/model-profil/*',

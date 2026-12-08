@@ -59,6 +59,11 @@ class ContractSigner extends Model
         return $this->hasMany(ContractAuditLog::class);
     }
 
+    public function identityDocuments()
+    {
+        return $this->hasMany(ContractIdentityDocument::class, 'contract_signer_id');
+    }
+
     /**
      * Return true only for the identity index owned by V039. Other unique
      * constraints (for example a random personal-token collision) must not be

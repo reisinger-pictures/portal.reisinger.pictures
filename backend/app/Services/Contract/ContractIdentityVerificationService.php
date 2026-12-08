@@ -1,0 +1,391 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Contract;
+
+use App\Models\ContractSigner;
+use App\Services\Ea\EaReceiptOcrService;
+use Carbon\CarbonInterface;
+use Normalizer;
+
+/**
+ * Local OCR-based identity-document check for public contract signers (Issue #344).
+ *
+ * The check is advisory only: it extracts a name and a plausible birthdate from
+ * the uploaded image/PDF and reports typed flags. The birthdate never leaves
+ * this call — it is not returned, logged or persisted. A human must still
+ * inspect the document; OCR is not a legally binding age verification.
+ */
+final class ContractIdentityVerificationService
+{
+    /** A verified document satisfies the signing gate for this many hours. */
+    public const VALID_FOR_HOURS = 24;
+
+    private const MIME_PNG = 'image/png';
+
+    private const MIME_JPEG = 'image/jpeg';
+
+    private const MIME_WEBP = 'image/webp';
+
+    private const MIME_PDF = 'application/pdf';
+
+    private const REASON_MIME = 'mime';
+
+    private const REASON_RASTER = 'raster';
+
+    private const REASON_TOO_LARGE = 'too_large';
+
+    private const REASON_ENVIRONMENT = 'environment';
+
+    private const REASON_NO_TEXT = 'no_text';
+
+    private const REASON_NAME_MISMATCH = 'name_mismatch';
+
+    private const REASON_BIRTHDATE_INVALID = 'birthdate_invalid';
+
+    private const REASON_UNDERAGE = 'underage';
+
+    private const MIN_AGE = 18;
+
+    private const MAX_AGE = 120;
+
+    /**
+     * @return array{status: 'verified'|'rejected', reason: string|null, name_matches: bool, birthdate_valid: bool, age_ok: bool}
+     */
+    public function verify(
+        EaReceiptOcrService $ocr,
+        string $bytes,
+        string $mime,
+        string $signerName,
+        CarbonInterface $at,
+    ): array {
+        if (! in_array($mime, [self::MIME_PNG, self::MIME_JPEG, self::MIME_WEBP, self::MIME_PDF], true)) {
+            return $this->rejected(self::REASON_MIME);
+        }
+
+        $inspection = $mime === self::MIME_PDF
+            ? $ocr->inspectPdf($bytes)
+            : $ocr->inspectImage($bytes);
+
+        $failure = $inspection['failure'] ?? null;
+        if (is_string($failure) && in_array($failure, [
+            self::REASON_RASTER,
+            self::REASON_TOO_LARGE,
+            self::REASON_ENVIRONMENT,
+            self::REASON_NO_TEXT,
+        ], true)) {
+            return $this->rejected($failure);
+        }
+
+        $text = $inspection['text'] ?? null;
+        if (! is_string($text) || trim($text) === '') {
+            return $this->rejected(self::REASON_NO_TEXT);
+        }
+
+        $normalizedName = $this->normalizeName($signerName);
+        $normalizedText = $this->normalizeName($text);
+        $nameMatches = $normalizedName !== '' && str_contains($normalizedText, $normalizedName);
+
+        $found = $this->findBirthdate($text, $at);
+        $birthdate = $found['date'];
+        $age = $birthdate === null ? null : $birthdate->diffInYears($at);
+        $birthdateValid = $found['underage'] || $birthdate !== null;
+        $ageOk = $age !== null && $age >= self::MIN_AGE && $age <= self::MAX_AGE;
+
+        if (! $nameMatches) {
+            return [
+                'status' => 'rejected',
+                'reason' => self::REASON_NAME_MISMATCH,
+                'name_matches' => false,
+                'birthdate_valid' => $birthdateValid,
+                'age_ok' => $ageOk,
+            ];
+        }
+
+        if ($birthdate === null) {
+            return [
+                'status' => 'rejected',
+                'reason' => $found['underage'] ? self::REASON_UNDERAGE : self::REASON_BIRTHDATE_INVALID,
+                'name_matches' => true,
+                'birthdate_valid' => $found['underage'],
+                'age_ok' => false,
+            ];
+        }
+
+        if (! $ageOk) {
+            return [
+                'status' => 'rejected',
+                'reason' => self::REASON_BIRTHDATE_INVALID,
+                'name_matches' => true,
+                'birthdate_valid' => true,
+                'age_ok' => false,
+            ];
+        }
+
+        return [
+            'status' => 'verified',
+            'reason' => null,
+            'name_matches' => true,
+            'birthdate_valid' => true,
+            'age_ok' => true,
+        ];
+    }
+
+    /** The single authority for the signing gate; controller and tests share it. */
+    public function hasValidDocument(ContractSigner $signer): bool
+    {
+        $cutoff = now()->subHours(self::VALID_FOR_HOURS);
+
+        return $signer->identityDocuments()
+            ->where('status', 'verified')
+            ->whereNotNull('checked_at')
+            ->where('checked_at', '>=', $cutoff)
+            ->exists();
+    }
+
+    /** Diacritics, case and punctuation are ignored; letter sequence is not. */
+    public function normalizeName(string $value): string
+    {
+        $decomposed = Normalizer::normalize($value, Normalizer::FORM_D);
+        $folded = mb_strtolower(is_string($decomposed) ? $decomposed : $value);
+        $unmarked = (string) preg_replace('/\p{M}+/u', '', $folded);
+        $letters = preg_replace('/[^\p{L}]+/u', ' ', $unmarked) ?? '';
+
+        return trim((string) preg_replace('/\s+/u', ' ', $letters));
+    }
+
+    /**
+     * @return array{status: 'rejected', reason: string, name_matches: false, birthdate_valid: false, age_ok: false}
+     */
+    private function rejected(string $reason): array
+    {
+        return [
+            'status' => 'rejected',
+            'reason' => $reason,
+            'name_matches' => false,
+            'birthdate_valid' => false,
+            'age_ok' => false,
+        ];
+    }
+
+    /**
+     * Pick the earliest plausible birthdate. A labeled/MRZ expiry date, when
+     * present, rules out any candidate on or after it. Nothing is returned to
+     * the caller except the derived booleans in {@see verify()}.
+     */
+    /**
+     * @return array{date: ?CarbonInterface, underage: bool}
+     */
+    private function findBirthdate(string $text, CarbonInterface $at): array
+    {
+        $expiry = $this->findExpiry($text, $at);
+        $candidates = $this->dateCandidates($text, $at);
+        $plausible = [];
+        $underage = false;
+
+        foreach ($candidates as $candidate) {
+            if ($expiry !== null && ! $candidate->lessThan($expiry)) {
+                continue;
+            }
+
+            if ($candidate->greaterThan($at)) {
+                continue;
+            }
+
+            $age = $candidate->diffInYears($at);
+            if ($age >= self::MIN_AGE && $age <= self::MAX_AGE) {
+                $plausible[] = $candidate;
+            } elseif ($age < self::MIN_AGE) {
+                $underage = true;
+            }
+        }
+
+        if ($plausible === []) {
+            return ['date' => null, 'underage' => $underage];
+        }
+
+        usort($plausible, static fn (CarbonInterface $a, CarbonInterface $b): int => $a->getTimestamp() <=> $b->getTimestamp());
+
+        return ['date' => $plausible[0], 'underage' => false];
+    }
+
+    /**
+     * @return list<CarbonInterface>
+     */
+    private function dateCandidates(string $text, CarbonInterface $at): array
+    {
+        $mrz = $this->mrzDates($text, $at);
+        $scanText = $mrz['scan_text'] ?? $text;
+        $dates = $mrz['birthdates'] ?? [];
+
+        // DD.MM.YYYY / DD-MM-YYYY first, then the two-digit variant without
+        // matching a prefix of a four-digit year.
+        if (preg_match_all('/(?<!\d)(\d{1,2})[.\-](\d{1,2})[.\-](\d{4})(?!\d)/u', $scanText, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $date = $this->makeDate((int) $matches[1][$index], (int) $matches[2][$index], (int) $matches[3][$index], $at);
+                if ($date !== null) {
+                    $dates[] = $date;
+                }
+            }
+        }
+
+        $withoutLongYears = (string) preg_replace('/(?<!\d)\d{1,2}[.\-]\d{1,2}[.\-]\d{4}(?!\d)/u', ' ', $scanText);
+        if (preg_match_all('/(?<!\d)(\d{1,2})[.\-](\d{1,2})[.\-](\d{2})(?!\d)/u', $withoutLongYears, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $year = $this->expandTwoDigitYear((int) $matches[3][$index], $at->year);
+                $date = $this->makeDate((int) $matches[1][$index], (int) $matches[2][$index], $year, $at);
+                if ($date !== null) {
+                    $dates[] = $date;
+                }
+            }
+        }
+
+        return $this->uniqueDates($dates);
+    }
+
+    /**
+     * MRZ date fields are DDMMYY followed by an optional ISO 7064 check digit.
+     * A wrong check digit rejects that field; no digit is also accepted.
+     *
+     * @return array{scan_text: string, birthdates: list<CarbonInterface>, expiries: list<CarbonInterface>}
+     */
+    private function mrzDates(string $text, CarbonInterface $at): array
+    {
+        $birthdates = [];
+        $expiries = [];
+        $scanText = $text;
+
+        $pattern = '/(?<!\d)(\d{6})(\d)?(?![0-9])([A-Z<]*)(\d{6})(\d)?(?!\d)/u';
+        if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE) > 0) {
+            foreach ($matches[0] as $index => [$token, $offset]) {
+                if (! $this->mrzCheckDigitOk($matches[1][$index][0], $matches[2][$index][0] ?? null)
+                    || ! $this->mrzCheckDigitOk($matches[4][$index][0], $matches[5][$index][0] ?? null)) {
+                    continue;
+                }
+
+                $birth = $this->makeMrzDate($matches[1][$index][0], $at, false);
+                $expiry = $this->makeMrzDate($matches[4][$index][0], $at, true);
+                if ($birth !== null) {
+                    $birthdates[] = $birth;
+                }
+                if ($expiry !== null) {
+                    $expiries[] = $expiry;
+                }
+                $scanText = substr_replace($scanText, str_repeat(' ', strlen((string) $token)), (int) $offset, strlen((string) $token));
+            }
+        }
+
+        return [
+            'scan_text' => $scanText,
+            'birthdates' => $this->uniqueDates($birthdates),
+            'expiries' => $this->uniqueDates($expiries),
+        ];
+    }
+
+    private function findExpiry(string $text, CarbonInterface $at): ?CarbonInterface
+    {
+        $mrz = $this->mrzDates($text, $at);
+        $expiries = $mrz['expiries'] ?? [];
+        if ($expiries !== []) {
+            usort($expiries, static fn (CarbonInterface $a, CarbonInterface $b): int => $a->getTimestamp() <=> $b->getTimestamp());
+
+            return $expiries[0];
+        }
+
+        $labeled = [];
+        $pattern = '/(?:Ablaufdatum|G[uü]ltig bis|Valid until|Expires?)\s*:?\s*(\d{1,2})[.\-](\d{1,2})[.\-](\d{2,4})/iu';
+        if (preg_match_all($pattern, $text, $matches) > 0) {
+            foreach ($matches[0] as $index => $token) {
+                $year = strlen($matches[3][$index]) === 2
+                    ? $this->expandTwoDigitYear((int) $matches[3][$index], $at->year, true)
+                    : (int) $matches[3][$index];
+                $date = $this->makeDate((int) $matches[1][$index], (int) $matches[2][$index], $year, $at);
+                if ($date !== null) {
+                    $labeled[] = $date;
+                }
+            }
+        }
+
+        return $labeled === [] ? null : $labeled[0];
+    }
+
+    private function makeMrzDate(string $YYMMDD, CarbonInterface $at, bool $future): ?CarbonInterface
+    {
+        if (preg_match('/^(\d{2})(\d{2})(\d{2})$/D', $YYMMDD, $match) !== 1) {
+            return null;
+        }
+
+        return $this->makeDate(
+            (int) $match[3],
+            (int) $match[2],
+            $this->expandTwoDigitYear((int) $match[1], $at->year, $future),
+            $at,
+        );
+    }
+
+    private function makeDate(int $day, int $month, int $year, CarbonInterface $at): ?CarbonInterface
+    {
+        if (! checkdate($month, $day, $year)) {
+            return null;
+        }
+
+        return $at->copy()->setDate($year, $month, $day)->startOfDay();
+    }
+
+    /** Two-digit years are resolved relative to the reference year. */
+    private function expandTwoDigitYear(int $shortYear, int $referenceYear, bool $future = false): int
+    {
+        $year = 2000 + $shortYear;
+
+        if (! $future && $year > $referenceYear + 1) {
+            return 1900 + $shortYear;
+        }
+
+        if ($future && $year < $referenceYear) {
+            return 2100 + $shortYear;
+        }
+
+        return $year;
+    }
+
+    private function mrzCheckDigitOk(string $sixDigits, ?string $checkDigit): bool
+    {
+        if ($checkDigit === null || $checkDigit === '' || ! ctype_digit($sixDigits)) {
+            return $checkDigit === null || $checkDigit === '';
+        }
+
+        if (! ctype_digit($checkDigit)) {
+            return false;
+        }
+
+        $weights = [7, 3, 1];
+        $sum = 0;
+        for ($index = 0; $index < 6; $index++) {
+            $sum += ((int) $sixDigits[$index]) * $weights[$index % 3];
+        }
+
+        return $sum % 10 === (int) $checkDigit;
+    }
+
+    /**
+     * @param  list<CarbonInterface>  $dates
+     * @return list<CarbonInterface>
+     */
+    private function uniqueDates(array $dates): array
+    {
+        $seen = [];
+        $unique = [];
+
+        foreach ($dates as $date) {
+            $key = $date->toDateString();
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $unique[] = $date;
+        }
+
+        return $unique;
+    }
+}

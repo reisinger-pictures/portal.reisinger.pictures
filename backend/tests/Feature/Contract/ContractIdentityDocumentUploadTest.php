@@ -1,0 +1,325 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Contract;
+
+use App\Enums\Brand;
+use App\Models\Contract;
+use App\Models\ContractAuditLog;
+use App\Models\ContractIdentityDocument;
+use App\Models\ContractSigner;
+use App\Services\Ea\EaReceiptOcrService;
+use App\Support\BoundFileEncryption;
+use App\Support\BrandRegistry;
+use Ercsctt\FileEncryption\Facades\FileEncrypter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * Issue #344: public token-scoped upload, local OCR and the hard signing gate.
+ *
+ * OCR is injected as a fixed-text runner; no Tesseract binary is involved, so
+ * these tests are deterministic. Rejected uploads must leave neither a file
+ * nor a database row behind.
+ */
+final class ContractIdentityDocumentUploadTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const TOKEN = 'identity-upload-token';
+
+    private const NAME = 'Anna Müller';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        BrandRegistry::set(Brand::B2B);
+        Mail::fake();
+        Storage::fake(BoundFileEncryption::DISK);
+        config(['file-encryption.key' => 'base64:'.base64_encode(str_repeat('X', 32))]);
+        app()->forgetInstance('file.encrypter');
+        FileEncrypter::clearResolvedInstances();
+    }
+
+    public function test_sign_without_flag_and_without_document_is_unchanged(): void
+    {
+        [$contract] = $this->contractWithFlag(false);
+
+        $response = $this->signRequest();
+
+        $response->assertOk();
+        $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+        Mail::assertNothingSent();
+    }
+
+    public function test_upload_is_rejected_without_the_flag_and_signing_stays_open(): void
+    {
+        [$contract] = $this->contractWithFlag(false);
+        $this->fakeOcr($this->validText());
+
+        $upload = $this->uploadRequest($this->validPng());
+        $upload->assertStatus(422);
+        $upload->assertJsonPath('reason', 'not_required');
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+
+        $this->signRequest()->assertOk();
+        Mail::assertNothingSent();
+    }
+
+    public function test_flag_on_sign_without_document_returns_422_and_keeps_the_signer_joined(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $auditsBefore = ContractAuditLog::query()->count();
+
+        $response = $this->signRequest();
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('error', 'Ohne gültigen Ausweis ist keine Unterschrift möglich. Bitte laden Sie zuerst ein Ausweisdokument hoch.');
+        $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'joined']);
+        $this->assertSame($auditsBefore, ContractAuditLog::query()->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_upload_with_a_name_mismatch_leaves_no_row_and_no_file(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr("Bernd Schmidt\nGeburtsdatum: 15.05.1990");
+
+        $response = $this->uploadRequest($this->validPng());
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('reason', 'name_mismatch');
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+        $this->assertSame([], Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
+    }
+
+    public function test_upload_under_18_is_rejected_without_storage(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->textWithBirthdate(date('d.m.Y', strtotime('-17 years'))));
+
+        $response = $this->uploadRequest($this->validPng());
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('reason', 'underage');
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+        $this->assertSame([], Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
+    }
+
+    public function test_upload_without_a_recognizable_birthdate_is_rejected(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr(self::NAME."\nAusweis ohne Datum");
+
+        $response = $this->uploadRequest($this->validPng());
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('reason', 'birthdate_invalid');
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+    }
+
+    public function test_valid_upload_is_encrypted_and_unlocks_signing(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->validText());
+        $plain = $this->validPng();
+
+        $upload = $this->uploadRequest($plain);
+
+        $upload->assertCreated();
+        $this->assertSame(
+            ['id', 'status', 'checked_at', 'name_matches', 'birthdate_valid', 'age_ok'],
+            array_keys($upload->json('document')),
+        );
+        $upload->assertJsonPath('document.status', 'verified');
+        $upload->assertJsonPath('document.name_matches', true);
+        $upload->assertJsonPath('document.birthdate_valid', true);
+        $upload->assertJsonPath('document.age_ok', true);
+        $this->assertStringNotContainsString('storage_path', $upload->getContent());
+
+        $document = ContractIdentityDocument::query()->sole();
+        $this->assertSame('verified', $document->status);
+        $this->assertSame(hash('sha256', $plain->getContent()), $document->sha256);
+        $binding = app(BoundFileEncryption::class);
+        $this->assertTrue($binding->isBound($document->storage_path));
+        $this->assertSame(
+            $plain->getContent(),
+            $binding->read($document->storage_path, $contract->brand->value, (string) $document->getKey()),
+        );
+
+        $this->signRequest()->assertOk();
+        $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'signed']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_a_document_older_than_24_hours_does_not_unlock_signing(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $signer = ContractSigner::query()->where('personal_token', self::TOKEN)->sole();
+        ContractIdentityDocument::query()->create([
+            'brand' => $contract->brand->value,
+            'contract_id' => $contract->getKey(),
+            'contract_signer_id' => $signer->getKey(),
+            'storage_path' => 'unused',
+            'mime_type' => 'image/png',
+            'size_bytes' => 1,
+            'sha256' => str_repeat('0', 64),
+            'status' => 'verified',
+            'reason' => null,
+            'name_matches' => true,
+            'birthdate_valid' => true,
+            'age_ok' => true,
+            'checked_at' => now()->subHours(25),
+        ]);
+
+        $response = $this->signRequest();
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('error', 'Ohne gültigen Ausweis ist keine Unterschrift möglich. Bitte laden Sie zuerst ein Ausweisdokument hoch.');
+        $this->assertDatabaseHas('contract_signers', ['personal_token' => self::TOKEN, 'status' => 'joined']);
+    }
+
+    public function test_wrong_mime_and_oversized_uploads_are_rejected_before_ocr(): void
+    {
+        [$contract] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->validText());
+
+        $wrongMime = $this->uploadRequest(UploadedFile::fake()->createWithContent('ausweis.pdf', 'Das ist kein PDF'));
+        $wrongMime->assertStatus(422);
+        $wrongMime->assertJsonPath('reason', 'mime');
+
+        $tooLarge = $this->uploadRequest(UploadedFile::fake()->create('ausweis.png', 11000, 'image/png'));
+        $tooLarge->assertStatus(422);
+        $tooLarge->assertJsonPath('reason', 'too_large');
+
+        $this->assertDatabaseCount('contract_identity_documents', 0);
+        $this->assertSame([], Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
+    }
+
+    public function test_unknown_token_is_404_and_sign_payload_never_exposes_a_storage_path(): void
+    {
+        [, $signer] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->validText());
+        ContractIdentityDocument::query()->create([
+            'brand' => $signer->contract->brand->value,
+            'contract_id' => $signer->contract_id,
+            'contract_signer_id' => $signer->getKey(),
+            'storage_path' => 'contracts/secret/path.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 1,
+            'sha256' => str_repeat('0', 64),
+            'status' => 'verified',
+            'reason' => null,
+            'name_matches' => true,
+            'birthdate_valid' => true,
+            'age_ok' => true,
+            'checked_at' => now(),
+        ]);
+
+        $this->withHeaders($this->uploadHeaders())
+            ->post('/api/contracts/sign/unknown-token/identity-document', [
+                'document' => $this->validPng(),
+            ])->assertStatus(404);
+
+        $content = $this->getJson('/api/contracts/sign/'.self::TOKEN);
+        $content->assertOk();
+        $this->assertStringNotContainsString('storage_path', $content->getContent());
+        $this->assertStringNotContainsString('contracts/secret/path.png', $content->getContent());
+    }
+
+    public function test_upload_is_scoped_to_the_token_owner(): void
+    {
+        [, $signer] = $this->contractWithFlag(true);
+        $this->fakeOcr($this->validText());
+        $this->uploadRequest($this->validPng())->assertCreated();
+
+        ContractSigner::factory()->create([
+            'contract_id' => $signer->contract_id,
+            'name' => 'Andere Person',
+            'personal_token' => 'other-token',
+            'status' => 'joined',
+        ]);
+
+        $response = $this->withHeaders($this->uploadHeaders())->post('/api/contracts/sign/other-token/identity-document', [
+            'document' => $this->validPng(),
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('reason', 'name_mismatch');
+        $this->assertSame(1, ContractIdentityDocument::query()->count());
+        $uploaded = ContractIdentityDocument::query()->sole();
+        $this->assertSame(self::TOKEN, $uploaded->signer->personal_token);
+        $this->assertCount(1, Storage::disk(BoundFileEncryption::DISK)->allFiles('contracts'));
+    }
+
+    /**
+     * @return array{0: Contract, 1: ContractSigner}
+     */
+    private function contractWithFlag(bool $required): array
+    {
+        $contract = Contract::factory()->create([
+            'status' => 'active',
+            'brand' => Brand::B2B,
+            'closes_at' => null,
+            'identity_document_required' => $required,
+        ]);
+        $signer = ContractSigner::factory()->create([
+            'contract_id' => $contract->getKey(),
+            'name' => self::NAME,
+            'personal_token' => self::TOKEN,
+            'status' => 'joined',
+        ]);
+
+        return [$contract, $signer];
+    }
+
+    private function fakeOcr(string $text): void
+    {
+        $this->app->instance(EaReceiptOcrService::class, new EaReceiptOcrService(
+            static fn (string $bytes): string => $text,
+        ));
+    }
+
+    private function validText(): string
+    {
+        return $this->textWithBirthdate('15.05.1990');
+    }
+
+    private function textWithBirthdate(string $date): string
+    {
+        return self::NAME."\nGeburtsdatum: ".$date."\n";
+    }
+
+    private function validPng(): UploadedFile
+    {
+        return UploadedFile::fake()->image('ausweis.png', 20, 20);
+    }
+
+    /** @return array<string, string> */
+    private function uploadHeaders(): array
+    {
+        // Symfony 8 does not set a multipart content type for test uploads.
+        return ['Content-Type' => 'multipart/form-data; boundary=identityboundary'];
+    }
+
+    private function uploadRequest(UploadedFile $file)
+    {
+        return $this->withHeaders($this->uploadHeaders())
+            ->post('/api/contracts/sign/'.self::TOKEN.'/identity-document', ['document' => $file]);
+    }
+
+    private function signRequest()
+    {
+        $contract = Contract::query()->where('brand', Brand::B2B)->sole();
+
+        return $this->postJson('/api/contracts/sign/'.self::TOKEN, [
+            'accept_contract' => true,
+            'content_version' => $contract->content_version,
+        ]);
+    }
+}
