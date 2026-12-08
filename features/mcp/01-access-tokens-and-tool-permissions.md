@@ -201,9 +201,11 @@ brechen.
 | `search.read` | `search.query`, `search.locations` | alle | Lese |
 | `gallery.read` | `gallery.list_managed`, `gallery.get`, `gallery_group.get`, `gallery.rating_status`, `gallery.export_ratings` | photographer+ | Lese |
 | `gallery.create` | `gallery.create` | photographer+ | Schreib, lokal |
-| `gallery.update` | `gallery.update`, `gallery.sync_access`, `gallery.sync_photographers` | photographer+ | Schreib, lokal, ohne Versand |
+| `gallery.update` | `gallery.update`, `gallery.sync_access` | photographer+ | Schreib, lokal, ohne Versand |
+| `gallery.sync_photographers` | `gallery.sync_photographers` | photographer+ | Schreib, lokal, ohne Versand |
 | `gallery.group.create` | `gallery_group.create` | photographer+ | Schreib, lokal |
-| `gallery.group.update` | `gallery_group.update`, `gallery_group.sync_photographers` | photographer+ | Schreib, lokal, ohne Versand |
+| `gallery.group.update` | `gallery_group.update` | photographer+ | Schreib, lokal, ohne Versand |
+| `gallery.group.sync_photographers` | `gallery_group.sync_photographers` | photographer+ | Schreib, lokal, ohne Versand |
 | `gallery.group.delete` | `gallery.group.delete` | photographer+ | Soft-Delete |
 | `photo.version.read` | `photo.metadata_get`, `photo.context` | photographer+ | Lese |
 | `photo.metadata.update` | `photo.metadata_update` | photographer+ | Schreib, lokal |
@@ -323,7 +325,6 @@ brechen.
 | `customer.download` | `customer.identity_document_download` | super_admin | Lese, sensibles Dokument, Datei-Transport |
 | `ea.document.read` | `ea.document.list`, `ea.document.positions`, `ea.document.download`, `ea.document.signed_download`, `ea.document.preview` | accounting+ | Lese; Downloads über Datei-Transport (Base64/URL) |
 | `customer.upload` | `customer.identity_document_upload` | super_admin | Schreib, sensibles Dokument, Datei-Transport |
-| `ea.document.create` | `ea.document.create`, `ea.document.create_with_ocr`, `ea.document.ocr`, `ea.document.intake_classify`, `ea.document.signed_upload`, `ea.document.monthly_signed_upload` | accounting+ | Schreib, Datei-Transport; `ocr` prüft nur, ohne Upload |
 | `invoice.extract_offer` | `invoice.extract_offer` | super_admin | Lese, Datei-Transport, nicht persistiert |
 
 Wave 2a ergänzt **lesende** Einstellungs- und Statistik-Tools, Wave 2b die
