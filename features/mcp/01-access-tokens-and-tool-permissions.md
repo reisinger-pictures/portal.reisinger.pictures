@@ -342,9 +342,11 @@ Validierungen von `OrgController` und `CustomerController`: bei Organisationen
 `name` und `invoice_frequency` (immediate/monthly/quarterly) sowie optionale
 Cent-Beträge als ganze Zahlen, bei Kunden optionalen Kontaktfeldern.
 Ausgeschlossen bleiben `DELETE /management/orgs/{id}` und
-`DELETE /management/customers/{id}` (Hard-Deletes),
-`POST /management/orgs/{id}/invites` und
-`POST /management/orgs/{id}/collective-invoice` (D-140-Mailpfade). Die beiden
+`DELETE /management/customers/{id}` (Hard-Deletes) sowie
+`POST /management/orgs/{id}/invites` (D-140-Versand).
+`POST /management/orgs/{id}/collective-invoice` ist über
+`org.collective_invoice` erreichbar: der Handler erzeugt die Rechnung ohne
+Mailversand. Die beiden
 Identity-Document-Routen nutzen den Datei-Transport aus Welle 5 (Download) und
 Welle 5b (Upload).
 

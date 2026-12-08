@@ -356,8 +356,15 @@ final class McpWave4ModelToolsTest extends TestCase
                     $this->assertSame('GET', $verb, $definition['name'].' must read the age proof');
                 }
                 if (str_contains($uri, '/contact-sheet')) {
-                    $this->assertSame('POST', $verb, $definition['name'].' reaches a binary contact sheet');
-                    $this->assertStringEndsWith('/contact-sheet/share', $uri, $definition['name'].' reaches a binary contact sheet');
+                    // Wave 6 adds the two read-only contact-sheet PDFs; the
+                    // share link stays a POST and nothing uploads identity data.
+                    $this->assertContains($definition['name'], [
+                        'model.contact_sheet', 'model.contact_sheet_bulk', 'model.contact_sheet_share',
+                    ], $definition['name'].' reaches a binary contact sheet');
+                    if ($definition['name'] === 'model.contact_sheet_share') {
+                        $this->assertSame('POST', $verb, $definition['name'].' must be a POST');
+                        $this->assertStringEndsWith('/contact-sheet/share', $uri, $definition['name'].' reaches a binary contact sheet');
+                    }
                 }
                 if (str_contains($uri, '/photos/')) {
                     if ($verb === 'GET') {

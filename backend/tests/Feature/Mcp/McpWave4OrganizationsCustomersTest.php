@@ -341,8 +341,13 @@ final class McpWave4OrganizationsCustomersTest extends TestCase
                     continue;
                 }
                 $this->assertNotSame('DELETE', (string) $definition['handler']['verb'], $definition['name'].' reaches a hard delete');
-                foreach (['/invites', '/collective-invoice', '/send'] as $needle) {
+                foreach (['/invites', '/send'] as $needle) {
                     $this->assertStringNotContainsString($needle, $uri, $definition['name'].' reaches '.$needle);
+                }
+                // The collective invoice generates a document without any mail
+                // dispatch; only that exact tool may reach it.
+                if (str_contains($uri, '/collective-invoice')) {
+                    $this->assertSame('org.collective_invoice', $definition['name'], $definition['name'].' reaches the collective invoice');
                 }
                 // Wave 5/5b deliberately add exactly the two identity-document
                 // transports (download and upload); no other tool may reach it.
