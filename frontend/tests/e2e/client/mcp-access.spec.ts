@@ -23,7 +23,25 @@ interface McpTokenResponse {
     }>;
 }
 
+interface McpCatalogResponse {
+    permissions: Array<{id: string; tools: Array<{name: string}>}>;
+    ttl_days_max: number;
+}
+
 const uniqueName = (): string => `E2E MCP ${Math.random().toString(36).substring(2, 10)}`;
+
+/** Counts distinct tool names, the same rule the picker's display counters use. */
+const catalogToolCount = (catalog: McpCatalogResponse, ids: readonly string[]): number => {
+    const allowed = new Set(ids);
+    const names = new Set<string>();
+    for (const permission of catalog.permissions) {
+        if (!allowed.has(permission.id)) continue;
+        for (const tool of permission.tools) {
+            if (tool.name) names.add(tool.name);
+        }
+    }
+    return names.size;
+};
 
 async function openMcpPage(page: Page, email: string, password: string) {
     await new AuthHelper(page).login(email, password);
@@ -37,6 +55,14 @@ async function readTokens(page: Page): Promise<McpTokenResponse> {
     });
     expect(response.ok()).toBe(true);
     return await response.json() as McpTokenResponse;
+}
+
+async function readCatalog(page: Page): Promise<McpCatalogResponse> {
+    const response = await page.request.get('/api/mcp/catalog', {
+        headers: { Accept: 'application/json' },
+    });
+    expect(response.ok()).toBe(true);
+    return await response.json() as McpCatalogResponse;
 }
 
 test.describe('MCP access self-service', () => {
@@ -162,5 +188,88 @@ test.describe('MCP access self-service', () => {
         await expect(range).toHaveValue('7');
         await expect(main.getByText('Nutzungsdaten konnten nicht geladen werden.')).toHaveCount(0);
         expect(await main.innerText()).not.toMatch(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+    });
+
+    test('all/group checks, mixed state and counters work in create and edit', { tag: ['@feature:mcp', '@smoke'] }, async ({ page }) => {
+        const user = await helper.createIsolatedUser('client');
+        const tokenName = uniqueName();
+        const main = await openMcpPage(page, user.email, user.password);
+        const catalog = await readCatalog(page);
+        const allIds = [...new Set(catalog.permissions.map(permission => permission.id))];
+        const allTools = catalogToolCount(catalog, allIds);
+        const searchIds = allIds.filter(id => id.startsWith('search.'));
+        const notificationIds = allIds.filter(id => id.startsWith('notification.'));
+        const groupUnion = [...new Set([...searchIds, ...notificationIds])];
+        expect(searchIds.length).toBeGreaterThan(0);
+        expect(notificationIds.length).toBeGreaterThan(0);
+
+        const all = main.getByTestId('mcp-permission-all');
+        const searchGroup = main.getByTestId('mcp-permission-group-search');
+        const summary = main.getByTestId('mcp-permission-summary');
+        await expect(summary).toHaveText(`0 von ${allIds.length} Berechtigungen · 0 von ${allTools} Tools aktiv`);
+
+        // Top-level checkbox toggles exactly the catalog ids.
+        await all.check();
+        for (const id of allIds) await expect(main.getByTestId(`mcp-permission-${id}`)).toBeChecked();
+        await expect(summary).toHaveText(
+            `${allIds.length} von ${allIds.length} Berechtigungen · ${allTools} von ${allTools} Tools aktiv`,
+        );
+        await all.uncheck();
+        for (const id of allIds) await expect(main.getByTestId(`mcp-permission-${id}`)).not.toBeChecked();
+        await expect(summary).toHaveText(`0 von ${allIds.length} Berechtigungen · 0 von ${allTools} Tools aktiv`);
+
+        // One permission only: both ancestor checkboxes are visibly mixed.
+        await main.getByTestId('mcp-permission-search.read').check();
+        await expect.poll(() => searchGroup.evaluate(element => (element as HTMLInputElement).indeterminate)).toBe(true);
+        await expect.poll(() => all.evaluate(element => (element as HTMLInputElement).indeterminate)).toBe(true);
+        await expect(searchGroup).not.toBeChecked();
+        await expect(main.getByTestId('mcp-permission-group-search-summary'))
+            .toHaveText(`1/${catalogToolCount(catalog, ['search.read'])} Tools`);
+
+        // Group checkbox changes only its own group; the counter matches the scopes saved.
+        await searchGroup.check();
+        for (const id of searchIds) await expect(main.getByTestId(`mcp-permission-${id}`)).toBeChecked();
+        for (const id of notificationIds) await expect(main.getByTestId(`mcp-permission-${id}`)).not.toBeChecked();
+        await expect(searchGroup).toHaveJSProperty('indeterminate', false);
+        await expect(summary).toHaveText(
+            `${searchIds.length} von ${allIds.length} Berechtigungen · ${catalogToolCount(catalog, searchIds)} von ${allTools} Tools aktiv`,
+        );
+
+        await main.getByLabel('Name des Zugangs').fill(tokenName);
+        await main.getByRole('button', { name: 'Zugang erstellen' }).click();
+        const created = (await readTokens(page)).tokens.find(token => token.name === tokenName);
+        expect(created).toBeDefined();
+        expect([...(created?.scopes ?? [])].sort()).toEqual([...searchIds].sort());
+
+        await main.getByTestId('mcp-create-result').getByRole('button', { name: 'Verstanden, ausblenden' }).click();
+        const row = main.getByTestId('mcp-token-row').filter({ hasText: tokenName });
+        await row.getByRole('button', { name: `Zugang ${tokenName} bearbeiten` }).click();
+        const dialog = main.getByRole('dialog');
+        const editAll = dialog.getByTestId('mcp-edit-permission-all');
+        const editNotificationGroup = dialog.getByTestId('mcp-edit-permission-group-notification');
+        await expect(editAll).toBeVisible();
+        await expect(editNotificationGroup).toBeVisible();
+        await expect(dialog.getByTestId('mcp-edit-permission-summary')).toHaveText(
+            `${searchIds.length} von ${allIds.length} Berechtigungen · ${catalogToolCount(catalog, searchIds)} von ${allTools} Tools aktiv`,
+        );
+        // Both forms render the same component; no DOM id may collide.
+        const duplicateIds = await main.evaluate(element => {
+            const ids = Array.from(element.querySelectorAll('[id]')).map(child => child.id);
+            return ids.length - new Set(ids).size;
+        });
+        expect(duplicateIds).toBe(0);
+        await expect(all).toBeVisible();
+
+        await editNotificationGroup.check();
+        for (const id of groupUnion) await expect(dialog.getByTestId(`mcp-edit-permission-${id}`)).toBeChecked();
+        await expect(dialog.getByTestId('mcp-edit-permission-summary')).toHaveText(
+            `${groupUnion.length} von ${allIds.length} Berechtigungen · ${catalogToolCount(catalog, groupUnion)} von ${allTools} Tools aktiv`,
+        );
+        await dialog.getByRole('button', { name: 'Speichern' }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect.poll(async () => {
+            const tokens = await readTokens(page);
+            return [...(tokens.tokens.find(token => token.id === created?.id)?.scopes ?? [])].sort();
+        }).toEqual([...groupUnion].sort());
     });
 });

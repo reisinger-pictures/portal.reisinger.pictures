@@ -9,7 +9,10 @@ import {
     mcpCatalogGroups,
     mcpUsageKey,
     mcpCatalogPermissionIds,
+    mcpGroupPermissionIds,
+    mcpGroupSelectionSummary,
     mcpScopesWithinCatalog,
+    mcpSelectionSummary,
     mcpTtlDaysFromSelect,
     mcpTtlSelectForExpiry,
     normalizeMcpIpRange,
@@ -40,6 +43,18 @@ const catalog: McpCatalog = {
 };
 
 const emptyCatalog: McpCatalog = {permissions: [], ttl_days_max: 365};
+
+const tool = (name: string) => ({name, description: name, annotations: {readOnlyHint: true}});
+
+/** Two search permissions (one with two tools) and one gallery permission. */
+const pickerCatalog: McpCatalog = {
+    permissions: [
+        {id: 'search.read', tools: [tool('search.query')]},
+        {id: 'search.export', tools: [tool('search.export_csv'), tool('search.export_pdf')]},
+        {id: 'gallery.read', tools: [tool('gallery.list_managed')]},
+    ],
+    ttl_days_max: 365,
+};
 
 describe('MCP catalog payload shape (D-139 / issue #326)', () => {
     it('derives German display groups from the flat backend payload', () => {
@@ -147,6 +162,100 @@ describe('MCP scope derivation (D-139 / issue #326)', () => {
         const old = formatMcpRelativeTime('2026-01-01T12:00:00Z', now);
         expect(old).not.toBeNull();
         expect(old).toMatch(/\d/);
+    });
+});
+
+describe('MCP selection counters and bulk ids (issue #360)', () => {
+    it('counts an empty selection against the whole catalog', () => {
+        expect(mcpSelectionSummary(pickerCatalog, [])).toEqual({
+            permissions: {selected: 0, total: 3},
+            tools: {selected: 0, total: 4},
+        });
+        expect(mcpSelectionSummary(emptyCatalog, [])).toEqual({
+            permissions: {selected: 0, total: 0},
+            tools: {selected: 0, total: 0},
+        });
+        expect(mcpSelectionSummary(null, ['search.read'])).toEqual({
+            permissions: {selected: 0, total: 0},
+            tools: {selected: 0, total: 0},
+        });
+    });
+
+    it('counts partial and complete selections from permission.tools', () => {
+        expect(mcpSelectionSummary(pickerCatalog, ['search.read'])).toEqual({
+            permissions: {selected: 1, total: 3},
+            tools: {selected: 1, total: 4},
+        });
+        expect(mcpSelectionSummary(pickerCatalog, ['search.export', 'gallery.read'])).toEqual({
+            permissions: {selected: 2, total: 3},
+            tools: {selected: 3, total: 4},
+        });
+        expect(mcpSelectionSummary(pickerCatalog, ['search.read', 'search.export', 'gallery.read'])).toEqual({
+            permissions: {selected: 3, total: 3},
+            tools: {selected: 4, total: 4},
+        });
+    });
+
+    it('ignores unknown and duplicate selected ids', () => {
+        expect(mcpSelectionSummary(pickerCatalog, ['unknown.permission', 'search.read'])).toEqual({
+            permissions: {selected: 1, total: 3},
+            tools: {selected: 1, total: 4},
+        });
+        expect(mcpSelectionSummary(pickerCatalog, ['search.read', 'search.read', 'gallery.read'])).toEqual({
+            permissions: {selected: 2, total: 3},
+            tools: {selected: 2, total: 4},
+        });
+    });
+
+    it('keeps group counts inside their own boundary', () => {
+        expect(mcpGroupSelectionSummary(pickerCatalog, 'search', ['search.read'])).toEqual({
+            permissions: {selected: 1, total: 2},
+            tools: {selected: 1, total: 3},
+        });
+        expect(mcpGroupSelectionSummary(pickerCatalog, 'gallery', ['search.read'])).toEqual({
+            permissions: {selected: 0, total: 1},
+            tools: {selected: 0, total: 1},
+        });
+        expect(mcpGroupSelectionSummary(pickerCatalog, 'gallery', ['gallery.read', 'unknown.permission'])).toEqual({
+            permissions: {selected: 1, total: 1},
+            tools: {selected: 1, total: 1},
+        });
+        expect(mcpGroupSelectionSummary(pickerCatalog, 'unknown', ['search.read'])).toEqual({
+            permissions: {selected: 0, total: 0},
+            tools: {selected: 0, total: 0},
+        });
+    });
+
+    it('returns only catalog ids for all/group toggles, never invented ones', () => {
+        expect(mcpCatalogPermissionIds(pickerCatalog)).toEqual(['search.read', 'search.export', 'gallery.read']);
+        expect(mcpGroupPermissionIds(pickerCatalog, 'search')).toEqual(['search.read', 'search.export']);
+        expect(mcpGroupPermissionIds(pickerCatalog, 'gallery')).toEqual(['gallery.read']);
+        expect(mcpGroupPermissionIds(pickerCatalog, 'unknown')).toEqual([]);
+        expect(mcpGroupPermissionIds(null, 'search')).toEqual([]);
+
+        const duplicated: McpCatalog = {
+            permissions: [
+                {id: 'search.read', tools: [tool('search.query')]},
+                {id: 'search.read', tools: [tool('search.export_csv')]},
+            ],
+            ttl_days_max: 365,
+        };
+        expect(mcpGroupPermissionIds(duplicated, 'search')).toEqual(['search.read']);
+        expect(mcpSelectionSummary(duplicated, ['search.read', 'search.read'])).toEqual({
+            permissions: {selected: 1, total: 1},
+            tools: {selected: 2, total: 2},
+        });
+    });
+
+    it('counts a tool name once even when two permissions list it', () => {
+        const shared: McpCatalog = {
+            permissions: [
+                {id: 'a.read', tools: [tool('shared.tool')]},
+                {id: 'b.read', tools: [tool('shared.tool')]},
+            ],
+            ttl_days_max: 365,
+        };
+        expect(mcpSelectionSummary(shared, ['a.read', 'b.read']).tools).toEqual({selected: 1, total: 1});
     });
 });
 

@@ -439,6 +439,34 @@ export const uiReviewConfig: UiReviewConfig = {
             note: 'Der protokollierte URL-Abruf: Nach dem Erstellen eines echten Zugangs öffnet „URL anzeigen“ in dessen Zeile den Dialog innerhalb von <main>. Zu prüfen: die erneut angezeigte URL als auswählbarer Code (mcp-revealed-url), der Hinweis, dass dieser Abruf protokolliert wurde, und die Copy-Aktion. Das Secret bleibt unverändert und wird nicht rotiert.',
         },
         {
+            name: 'mcp-access-edit-dialog',
+            path: '/mcp',
+            states: ['filled'],
+            auth: 'admin',
+            seeds: { filled: async () => ({ mcpTokenName: `UIReview MCP Edit ${Date.now().toString(36)}` }) },
+            nav: [
+                {
+                    kind: 'fill',
+                    target: 'input[name="name"]',
+                    valueKey: 'mcpTokenName',
+                    reason: 'The name field is a controlled form value, so the seed must be typed into it before the create button can submit.',
+                },
+                { kind: 'click', target: '[data-testid="mcp-permission-search.read"]' },
+                {
+                    kind: 'click',
+                    target: 'role=button[name="Zugang erstellen"]',
+                    waitFor: '[data-testid="mcp-create-result"]',
+                },
+                { kind: 'click', target: 'role=button[name="Verstanden, ausblenden"]' },
+                {
+                    kind: 'click',
+                    target: '[data-testid="mcp-token-row"]:has-text("{mcpTokenName}") >> button:has-text("Bearbeiten")',
+                    waitFor: 'role=dialog',
+                },
+            ],
+            note: 'Bearbeiten-Dialog der MCP-Berechtigungen (#360): dieselbe Auswahlkomponente wie beim Anlegen, mit „Alle Berechtigungen“, einer Checkbox je Anzeigegruppe, gemischtem Zustand bei Teilauswahl und den Zählern (oben Berechtigungen/Tools, pro Gruppe Tools). Zu prüfen: Dialoghöhe und Scrollverhalten bei langer Gruppenliste, eindeutige DOM-IDs gegenüber dem Formular im Hintergrund, deutsche Labels, keine Token-URL oder Secret im Dialog.',
+        },
+        {
             name: 'mcp-usage',
             path: '/management/mcp-usage',
             states: ['filled'],

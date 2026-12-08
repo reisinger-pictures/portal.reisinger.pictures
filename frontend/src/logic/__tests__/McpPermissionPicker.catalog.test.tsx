@@ -39,6 +39,7 @@ describe('McpPermissionPicker with the real catalog payload (D-139)', () => {
                 catalog={realCatalog}
                 selected={['search.read']}
                 onToggle={vi.fn()}
+                onSetScopes={vi.fn()}
                 idPrefix="create"
             />,
         );
@@ -58,6 +59,7 @@ describe('McpPermissionPicker with the real catalog payload (D-139)', () => {
                 catalog={{ permissions: [], ttl_days_max: 365 }}
                 selected={[]}
                 onToggle={vi.fn()}
+                onSetScopes={vi.fn()}
                 idPrefix="create"
             />,
         );
@@ -72,6 +74,7 @@ describe('McpPermissionPicker with the real catalog payload (D-139)', () => {
                 catalog={undefined}
                 selected={[]}
                 onToggle={vi.fn()}
+                onSetScopes={vi.fn()}
                 idPrefix="create"
             />,
         );

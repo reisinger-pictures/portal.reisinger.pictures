@@ -194,6 +194,86 @@ export function mcpCatalogPermissionIds(catalog: McpCatalog | null | undefined):
 }
 
 /**
+ * Ordered ids of one display group, derived from the catalog only. Bulk
+ * toggles use this list so no permission id can be invented in the UI.
+ */
+export function mcpGroupPermissionIds(catalog: McpCatalog | null | undefined, groupId: string): string[] {
+    const ids = new Set<string>();
+    for (const permission of catalog?.permissions ?? []) {
+        if (typeof permission?.id === 'string'
+            && permission.id.length > 0
+            && mcpGroupId(permission.id) === groupId) {
+            ids.add(permission.id);
+        }
+    }
+    return [...ids];
+}
+
+export interface McpSelectionCounts {
+    selected: number;
+    total: number;
+}
+
+export interface McpSelectionSummary {
+    permissions: McpSelectionCounts;
+    tools: McpSelectionCounts;
+}
+
+/** Distinct tool names of the given known permission ids, in catalog order. */
+const mcpToolNamesFor = (
+    catalog: McpCatalog | null | undefined,
+    permissionIds: readonly string[],
+): string[] => {
+    const allowed = new Set(permissionIds);
+    const names = new Set<string>();
+    for (const permission of catalog?.permissions ?? []) {
+        if (!allowed.has(permission.id)) continue;
+        for (const tool of Array.isArray(permission.tools) ? permission.tools : []) {
+            if (typeof tool?.name === 'string' && tool.name.length > 0) names.add(tool.name);
+        }
+    }
+    return [...names];
+};
+
+const mcpSummaryFor = (
+    catalog: McpCatalog | null | undefined,
+    knownIds: readonly string[],
+    selected: readonly string[],
+): McpSelectionSummary => {
+    const selectedIds = new Set(selected);
+    const activeIds = knownIds.filter(id => selectedIds.has(id));
+    return {
+        permissions: {selected: activeIds.length, total: knownIds.length},
+        tools: {
+            selected: mcpToolNamesFor(catalog, activeIds).length,
+            total: mcpToolNamesFor(catalog, knownIds).length,
+        },
+    };
+};
+
+/**
+ * Display-only counts for the whole catalog: how many known permissions and
+ * their tools the current selection contains. Unknown and duplicate ids do
+ * not count. This is a label, never an authorization check — the role ceiling
+ * and the scope filter decide what may actually be sent.
+ */
+export function mcpSelectionSummary(
+    catalog: McpCatalog | null | undefined,
+    selected: readonly string[],
+): McpSelectionSummary {
+    return mcpSummaryFor(catalog, mcpCatalogPermissionIds(catalog), selected);
+}
+
+/** Display-only counts for one display group; same limits as `mcpSelectionSummary`. */
+export function mcpGroupSelectionSummary(
+    catalog: McpCatalog | null | undefined,
+    groupId: string,
+    selected: readonly string[],
+): McpSelectionSummary {
+    return mcpSummaryFor(catalog, mcpGroupPermissionIds(catalog, groupId), selected);
+}
+
+/**
  * D-139 §4: the role maximum is the ceiling; the user may only reduce it.
  * Nothing outside `maximum` survives, and duplicate selections collapse.
  */

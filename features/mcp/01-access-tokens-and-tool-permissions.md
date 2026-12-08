@@ -405,6 +405,10 @@ Nutzerauswahl auch bei aktivem Filter vollständig bleibt. IPs erscheinen
 ausschließlich als Anzahl (`unique_ips`), nie zeilenweise; Secrets und
 Argumente kommen nicht vor. `days` ist auf 1–365 begrenzt.
 
+### 7.1 Berechtigungsauswahl in Anlegen und Bearbeiten
+
+Beide Formulare nutzen dieselbe Auswahl: eine Checkbox „Alle Berechtigungen“ und eine Checkbox pro Anzeigegruppe. Die obere Checkbox schaltet genau die Permission-IDs des Katalogs, die Gruppen-Checkbox genau die IDs ihrer Gruppe; andere Auswahlen bleiben unangetastet. Eine Teilauswahl wird als `indeterminate` angezeigt. Zähler sind reine Anzeige: oben `X von Y Berechtigungen · A von B Tools aktiv`, pro Gruppe `a/b Tools`. Permissions zählen nach eindeutigen bekannten IDs, Tools nach den eindeutigen Tool-Namen aus `permission.tools`; unbekannte und doppelte IDs zählen nicht. Die Zähler sind keine Berechtigungsprüfung: `mcpScopesWithinCatalog` und `filterMcpScopes` bleiben vor dem Speichern wirksam, und die Bulk-Auswahl verwendet ausschließlich IDs aus dem Katalog.
+
 ## 8. Audit
 
 Jeder `tools/call` schreibt genau eine Zeile in `mcp_tool_calls` mit `token_id`,

@@ -184,6 +184,10 @@ msgstr "{groupCount} Gruppen, {galleryCount} Galerien"
 msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
 msgstr "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
 
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "{groupToolsSelected}/{groupToolsTotal} Tools"
+msgstr "{groupToolsSelected}/{groupToolsTotal} Tools"
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{label} (bereits zugeordnet)"
 msgstr "{label} (bereits zugeordnet)"
@@ -303,6 +307,10 @@ msgstr "{rowCount, plural, one {# Buchung} other {# Buchungen}}"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{selectedCount} ausgewählt"
 msgstr "{selectedCount} ausgewählt"
+
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "{selectedPermissions} von {totalPermissions} Berechtigungen · {selectedTools} von {totalTools} Tools aktiv"
+msgstr "{selectedPermissions} von {totalPermissions} Berechtigungen · {selectedTools} von {totalTools} Tools aktiv"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{shareMin}–{shareMax} % in 5-%-Schritten"
@@ -1061,6 +1069,14 @@ msgstr "Alle ausklappen"
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Alle auswählen"
 msgstr "Alle auswählen"
+
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "Alle Berechtigungen"
+msgstr "Alle Berechtigungen"
+
+#: src/ui/components/McpPermissionPicker.tsx
+msgid "Alle Berechtigungen in {groupLabel}"
+msgstr "Alle Berechtigungen in {groupLabel}"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Alle Bilder einer Bestellung werden zum Einheitspreis der erreichten Staffel abgerechnet (retroaktiv)."

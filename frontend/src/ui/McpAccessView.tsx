@@ -112,6 +112,10 @@ export default function McpAccessView() {
         mcpForm.setValue('scopes', next, {shouldDirty: true});
     };
 
+    const setBulkCreateScopes = (ids: readonly string[]) => {
+        mcpForm.setValue('scopes', [...ids], {shouldDirty: true});
+    };
+
     const onSubmit = async (values: McpFormValues) => {
         setSubmitError(null);
         // Defense in depth: the backend validates against the live role ceiling
@@ -180,6 +184,10 @@ export default function McpAccessView() {
         setEditScopes(previous => previous.includes(id)
             ? previous.filter(candidate => candidate !== id)
             : [...previous, id]);
+    };
+
+    const setBulkEditScopes = (ids: readonly string[]) => {
+        setEditScopes([...ids]);
     };
 
     const saveEdit = async () => {
@@ -296,6 +304,7 @@ export default function McpAccessView() {
                                         catalog={catalog}
                                         selected={selectedScopes}
                                         onToggle={toggleCreateScope}
+                                        onSetScopes={setBulkCreateScopes}
                                         idPrefix={formId}
                                     />
                                     <McpIpAllowlistEditor
@@ -598,6 +607,7 @@ export default function McpAccessView() {
                                 catalog={catalog}
                                 selected={editScopes}
                                 onToggle={toggleEditScope}
+                                onSetScopes={setBulkEditScopes}
                                 idPrefix={editFormId}
                                 testIdPrefix="mcp-edit-permission"
                             />
