@@ -1863,6 +1863,14 @@ msgstr "Auswahl entfernen"
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausweisdokument"
+msgstr "Ausweisdokument"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausweisdokument vor der Unterschrift erforderlich"
+msgstr "Ausweisdokument vor der Unterschrift erforderlich"
+
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Auswertung der MCP-Aufrufe je Nutzer und Zugang. IP-Adressen werden hier nicht angezeigt."
 msgstr "Auswertung der MCP-Aufrufe je Nutzer und Zugang. IP-Adressen werden hier nicht angezeigt."
@@ -4459,6 +4467,10 @@ msgstr "Der Rabatt wird auf den serverberechneten Warenkorb angewendet."
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts erstellt."
 msgstr "Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts erstellt."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt."
+msgstr "Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt."
 
 #: src/ui/Privacy.tsx
 msgid "Der Schutz Ihrer Daten ist uns wichtig. Nachfolgend informieren wir Sie über die Verarbeitung personenbezogener Daten bei der Nutzung dieses Foto-Portals."
@@ -7124,6 +7136,10 @@ msgstr "Für diese Buchung ist kein Beleg hinterlegt."
 msgid "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
 msgstr "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
+msgstr "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
+
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Für diese signierte Datei wurde kein passender, noch nicht signierter Beleg gefunden. Sie bleibt eine Vorschau; laden Sie sie über den passenden Beleg im Tab „Belege\" hoch."
 msgstr "Für diese signierte Datei wurde kein passender, noch nicht signierter Beleg gefunden. Sie bleibt eine Vorschau; laden Sie sie über den passenden Beleg im Tab „Belege\" hoch."
@@ -7155,6 +7171,10 @@ msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchung
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Für diesen Status liegen keine Entwürfe vor."
 #~ msgstr "Für diesen Status liegen keine Entwürfe vor."
+
+#: src/ui/ContractSignView.tsx
+msgid "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
+msgstr "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Für diesen Zeitraum liegen keine Nutzungsdaten vor."
@@ -7830,6 +7850,10 @@ msgstr "Hinweis schließen"
 #: src/ui/management/ea/EaHelpPopover.tsx
 msgid "Hinweis:"
 msgstr "Hinweis:"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Hinweis: Akt- oder Boudoir-Shooting"
+msgstr "Hinweis: Akt- oder Boudoir-Shooting"
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Hinweistext (Gültigkeit & Annahme)"

@@ -11,6 +11,7 @@ import InvoiceItemsTable from './components/invoice/InvoiceItemsTable';
 import InvoiceDiscountsSection from './components/invoice/InvoiceDiscountsSection';
 import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
 import {moveArrayItemUp, moveArrayItemDown} from '../../logic/utils';
+import {needsIdentityDocumentHint} from '../../logic/contractIdentityDocument';
 import {
     useContracts,
     createContract,
@@ -64,6 +65,7 @@ export default function ManagementContractView() {
     const [termsHtml, setTermsHtml] = useState('');
     const [availableRoles, setAvailableRoles] = useState<string[]>([]);
     const [allowMultipleRoles, setAllowMultipleRoles] = useState(false);
+    const [identityDocumentRequired, setIdentityDocumentRequired] = useState(false);
     const [billingDetails, setBillingDetails] = useState<BillingDetails>({...emptyBilling});
     const [closesAt, setClosesAt] = useState('');
     const [contractType, setContractType] = useState<'contract' | 'template'>('contract');
@@ -79,6 +81,7 @@ export default function ManagementContractView() {
         setTermsHtml('');
         setAvailableRoles([]);
         setAllowMultipleRoles(false);
+        setIdentityDocumentRequired(false);
         setBillingDetails({...emptyBilling});
         setClosesAt('');
         setContractType('contract');
@@ -94,6 +97,7 @@ export default function ManagementContractView() {
         setTermsHtml(normalized.terms_html || '');
         setAvailableRoles(normalized.available_roles || []);
         setAllowMultipleRoles(normalized.allow_multiple_roles_per_signer);
+        setIdentityDocumentRequired(normalized.identity_document_required === true);
         setBillingDetails(normalized.billing_details ?? {...emptyBilling});
         setClosesAt(normalized.closes_at || '');
         setContractType(normalized.type || 'contract');
@@ -159,6 +163,7 @@ export default function ManagementContractView() {
                 terms_html: termsHtml,
                 available_roles: availableRoles,
                 allow_multiple_roles_per_signer: allowMultipleRoles,
+                identity_document_required: identityDocumentRequired,
                 billing_details: billingDetails,
                 closes_at: closesAt || null,
                 type: contractType,
@@ -349,6 +354,15 @@ export default function ManagementContractView() {
 
     const {subtotal, total} = getEditorTotals(items, discounts);
 
+    // Categories live in the encrypted ModelProfile.answers and are not part
+    // of ContractFormData. Only an explicitly supplied category list may show
+    // the hint — nothing is inferred from roles, terms, birthdate or an email
+    // match, and the switch never starts preselected (Issue #343).
+    const explicitCategories = Array.isArray(editingContract?.shooting_categories)
+        ? editingContract.shooting_categories
+        : null;
+    const showIdentityHint = needsIdentityDocumentHint(explicitCategories);
+
     const targetMissing = targetContractId !== null
         && !loadingContracts
         && !isLoadingDraft
@@ -533,6 +547,30 @@ export default function ManagementContractView() {
                                 <span className="label-text font-bold"><Trans>Mehrere Rollen pro Unterzeichner erlauben</Trans></span>
                             </label>
                         </div>
+                    </div>
+
+                    {/* Identity document section */}
+                    <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
+                        <h2 className="font-bold text-xl mb-4"><Trans>Ausweisdokument</Trans></h2>
+                        <label className="label cursor-pointer justify-start gap-3 p-3 rounded-box hover:bg-base-300/50 transition-colors">
+                            <input type="checkbox" data-testid="identity-document-required"
+                                   checked={identityDocumentRequired}
+                                   onChange={e => setIdentityDocumentRequired(e.target.checked)}
+                                   className="checkbox checkbox-primary"/>
+                            <span className="label-text font-bold"><Trans>Ausweisdokument vor der Unterschrift erforderlich</Trans></span>
+                        </label>
+                        <p className="text-xs opacity-60 mt-2">
+                            <Trans>Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt.</Trans>
+                        </p>
+                        {showIdentityHint && (
+                            <div role="status" data-testid="identity-document-hint" className="alert alert-warning mt-3">
+                                <span className="iconify mdi--alert-circle text-xl"></span>
+                                <div>
+                                    <h3 className="font-bold"><Trans>Hinweis: Akt- oder Boudoir-Shooting</Trans></h3>
+                                    <p className="text-sm"><Trans>Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst.</Trans></p>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Billing section */}

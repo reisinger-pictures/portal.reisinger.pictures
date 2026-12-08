@@ -41,6 +41,7 @@ class UpdateContractRequest extends FormRequest
             'available_roles' => 'nullable|array|min:1',
             'available_roles.*' => 'string|max:255',
             'allow_multiple_roles_per_signer' => 'boolean',
+            'identity_document_required' => 'boolean',
             'closes_at' => 'nullable|date',
         ];
     }

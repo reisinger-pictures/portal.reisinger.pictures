@@ -21,6 +21,7 @@ class Contract extends Model
         'type', 'template_id', 'expires_at',
         'status', 'billing_details', 'items', 'discounts', 'terms_html',
         'available_roles', 'allow_multiple_roles_per_signer',
+        'identity_document_required',
         'join_token', 'closes_at', 'content_version', 'brand',
     ];
 
@@ -30,6 +31,7 @@ class Contract extends Model
         'discounts' => 'array',
         'available_roles' => 'array',
         'allow_multiple_roles_per_signer' => 'boolean',
+        'identity_document_required' => 'boolean',
         'closes_at' => 'datetime',
         'expires_at' => 'datetime',
         'content_version' => 'integer',

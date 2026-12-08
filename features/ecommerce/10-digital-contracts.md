@@ -14,6 +14,7 @@ Die `contract_audit_logs` protokollieren:
 * **heartbeat:** Erfolgreiche Content-Abrufe während einer aktiven Signaturphase werden als Leseaktivität protokolliert; ein eigener per-personal-token Rate-Limiter begrenzt Polling und gedrosselte Requests erzeugen keinen Heartbeat.
 * **signed:** Unterzeichner stimmt zu (erfasst finale IP, User-Agent, Timestamp und gewählte Rollen).
 * **modified:** Vertrag wurde im `active`-Status durch Admin bearbeitet (kein Signer-Bezug, erfasst Admin-IP).
+* **Ausweis-Schalter:** Die Umstellung auf einem aktiven Vertrag vor der ersten Unterschrift erzeugt denselben `modified`-Eintrag wie andere Admin-Änderungen (kein Signer-Bezug, erfasst Admin-IP). `action` ist ein DB-Enum mit Check-Constraint (`opened`, `heartbeat`, `signed`, `modified`, `page_exit`); ohne neue Migration gibt es keinen eigenen Action-Wert und keine gespeicherte Ein/Aus-Richtung — der gespeicherte Wert selbst steht in `contracts`.
 
 ## 2. Multi-Signer & Signing Periods
 Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
@@ -21,6 +22,13 @@ Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
 * **Rollen (Roles):** Pro Vertrag können verfügbare Rollen definiert werden (z.B. "Model", "Visagist", "Kunde"). 
 * **Multiple Roles:** Ein Flag `allow_multiple_roles_per_signer` steuert, ob eine Person (z.B. Model & Visagist in Personalunion) mehrere Rollen gleichzeitig annehmen darf.
 * **Join-Link vs. Direct-Link:** Unterzeichner können entweder vom Fotografen explizit eingeladen werden (Direct-Link) oder über einen generischen Join-Link selbst beitreten, ihre Daten angeben, eine Rolle wählen und unterschreiben (ideal für Fotowalks/Gruppen-TFP).
+
+### Ausweisdokument-Schalter (Issue #343)
+
+* `contracts.identity_document_required` ist ein pro Vertrag/Vorlage gesetzter Boolean mit Default `false`. Es gibt **keinen automatischen Default** aus Profil, Order, Galerie oder Shooting-Kategorie: der Schalter startet aus und wird von Staff bewusst gesetzt. Die Kategorien `akt`/`boudoir` liegen nur in den verschlüsselten `ModelProfile.answers` und kommen nicht im Vertragsformular an; das Formular zeigt keinen geratenen Hinweis, solange keine Kategorie explizit vorliegt. Ist eine Kategorie explizit vorhanden, erscheint nur ein Hinweis zur bewussten Aktivierung — nie eine Vorauswahl.
+* Store/Update akzeptieren das Feld als `boolean`; der Vertragseditor sendet es bei jedem Speichern. Eine Änderung auf einem aktiven Vertrag **vor** der ersten Unterschrift ist erlaubt und wird über `ContractAuditService::log()` mit je einem eigenen Audit-Action-Wert protokolliert (siehe §1). Andere Felder behalten ihre heutige Sperre: nach der ersten Unterschrift weist der Update-Pfad sie mit 403 zurück.
+* Nach der ersten Unterschrift ist auch eine Änderung des Ausweis-Feldes gesperrt: HTTP **422** mit deutschem Text. Begründung der Statuswahl: die Anfrage ist syntaktisch gültig und autorisiert, verstößt aber gegen den Dokumentenzustand — ein semantischer Validierungsfehler. 409 bleibt in diesem Pfad für optimistic-content-Konflikte (veraltete `content_version`, Close-Rennen) reserviert, 403 für Marken-Isolation und Lebenszyklus-Regeln. Der gespeicherte Wert bleibt unverändert; es wird keine Mail ausgelöst.
+* `GET /api/contracts/sign/{personalToken}` liefert das Flag in `contract.identity_document_required` **ausschließlich als Anzeige**. Die Signier-Ansicht darf es anzeigen, darf daraus aber keine Sperre ableiten; das serverseitige Upload-/OCR-Tor kommt in #344. Die Migration ist additiv, hat keinen Backfill und ein leeres `down()`; bestehende Verträge bleiben aus.
 
 ### Deadline Inheritance and Telemetry Semantics
 
@@ -156,7 +164,7 @@ Dort kann die Grenze unter Gleichzeitigkeit weiterhin um die Zahl gleichzeitig l
 * Operative Grenzen: Der Preflight läuft in 500-Zeilen-Chunks, legt die Report-/Datenänderungen in einer Transaktion an und ist kein Online-Backfill. Ein großer Legacy-Bestand muss im Wartungsfenster vollständig geprüft werden; bei einem Report-Abbruch wird keine Teilbereinigung als Erfolg interpretiert.
 
 ## 3. Database Schema
-* **`contracts`**: `id` (UUID), `status` (draft, active, closed, cancelled), `billing_details` (JSON - falls der Vertrag kostenpflichtig ist, gibt es *einen* Rechnungsempfänger), `items` & `discounts` (JSON), `terms_html` (Text), `available_roles` (JSON Array), `allow_multiple_roles_per_signer` (Boolean), `join_token` (String, für öffentliche Invites), `closes_at` (Nullable Timestamp, Auto-Ende), `content_version` (Integer, default 0 — wird bei Bearbeitung im active-Status inkrementiert), `created_at`, `updated_at`.
+* **`contracts`**: `id` (UUID), `status` (draft, active, closed, cancelled), `billing_details` (JSON - falls der Vertrag kostenpflichtig ist, gibt es *einen* Rechnungsempfänger), `items` & `discounts` (JSON), `terms_html` (Text), `available_roles` (JSON Array), `allow_multiple_roles_per_signer` (Boolean), `identity_document_required` (Boolean, default false — Anzeige im Sign-Payload, kein Gate), `join_token` (String, für öffentliche Invites), `closes_at` (Nullable Timestamp, Auto-Ende), `content_version` (Integer, default 0 — wird bei Bearbeitung im active-Status inkrementiert), `created_at`, `updated_at`.
 * **`contract_signers`**: `id` (UUID), `contract_id` (FK UUID), `name`, `email`, `normalized_email` (canonical identity), `join_scope_key` (immutable direct/template scope snapshot), `roles` (JSON Array), `personal_token` (String), `status` (invited, joined, signed), `signed_at` (Nullable Timestamp), `created_at`, `updated_at`. The durable identity index is `(join_scope_key, normalized_email)`.
 * **`contract_audit_logs`**: `id` (BIGINT auto-increment), `contract_id` (FK UUID), `contract_signer_id` (FK UUID), `action` (VARCHAR: opened, heartbeat, signed), `ip_address` (VARCHAR), `user_agent` (TEXT), `created_at`.
 

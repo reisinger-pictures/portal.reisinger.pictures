@@ -1,0 +1,130 @@
+import {screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {renderWithProviders} from '../../../test-setup';
+import ManagementContractView from '../ManagementContractView';
+import type {Contract} from '../../../logic/useContractManagement';
+
+const CONTRACT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
+
+const draftContract: Contract = {
+    id: CONTRACT_ID,
+    type: 'contract',
+    status: 'draft',
+    billing_details: null,
+    items: [{type: 'item', description: 'Fotoshooting', notes: '', qty: 1, price: 10000}],
+    discounts: [],
+    total: 10000,
+    terms_html: '<p>Hallo</p>',
+    available_roles: ['Model'],
+    allow_multiple_roles_per_signer: false,
+    identity_document_required: false,
+    join_token: null,
+    closes_at: null,
+    template_id: null,
+    expires_at: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+};
+
+const mocks = vi.hoisted(() => ({
+    contracts: [] as Contract[],
+    createContract: vi.fn(),
+    updateContract: vi.fn(),
+    mutateList: vi.fn(),
+    showToast: vi.fn(),
+    confirm: vi.fn(async () => true),
+}));
+
+vi.mock('../../../logic/useContractManagement', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../logic/useContractManagement')>();
+    return {
+        ...actual,
+        useContracts: () => ({contracts: mocks.contracts, isLoading: false, error: undefined, mutate: mocks.mutateList}),
+        createContract: mocks.createContract,
+        updateContract: mocks.updateContract,
+    };
+});
+vi.mock('../../../logic/usePermissions', () => ({usePermissions: () => ({isSuperAdmin: true})}));
+vi.mock('../../components/UIContext', () => ({
+    useUI: () => ({confirm: mocks.confirm, showToast: mocks.showToast}),
+}));
+
+function renderAt(path: string) {
+    return renderWithProviders(
+        <MemoryRouter initialEntries={[path]}>
+            <Routes>
+                <Route path="/admin-contracts" element={<ManagementContractView />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+}
+
+describe('ManagementContractView identity document switch', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.contracts = [];
+        mocks.createContract.mockResolvedValue(draftContract);
+        mocks.updateContract.mockResolvedValue(draftContract);
+        mocks.mutateList.mockResolvedValue(undefined);
+    });
+
+    it('starts off and sends the field when the checkbox is checked', async () => {
+        const user = userEvent.setup();
+        renderAt('/admin-contracts');
+
+        await user.click(screen.getByRole('button', {name: /Neuer Vertrag/}));
+        const checkbox = screen.getByTestId('identity-document-required');
+        expect(checkbox).not.toBeChecked();
+        await user.click(checkbox);
+        expect(checkbox).toBeChecked();
+
+        await user.click(screen.getByRole('button', {name: /Vertrag erstellen/}));
+        await waitFor(() => expect(mocks.createContract).toHaveBeenCalledWith(
+            expect.objectContaining({identity_document_required: true}),
+        ));
+    });
+
+    it('shows the hint only for an explicit akt category and never preselects the switch', async () => {
+        mocks.contracts = [{...draftContract, shooting_categories: ['akt']}];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByTestId('identity-document-hint')).toHaveTextContent('Akt- oder Boudoir-Shooting');
+        expect(screen.getByTestId('identity-document-required')).not.toBeChecked();
+    });
+
+    it('does not show the hint for an unrelated category', async () => {
+        mocks.contracts = [{...draftContract, shooting_categories: ['portrait']}];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.queryByTestId('identity-document-hint')).not.toBeInTheDocument();
+        expect(screen.getByTestId('identity-document-required')).not.toBeChecked();
+    });
+
+    it('shows the German lock message when saving the flag fails', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [draftContract];
+        mocks.updateContract.mockRejectedValue(new Error(
+            'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
+        ));
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+
+        await user.click(screen.getByTestId('identity-document-required'));
+        await user.click(screen.getByRole('button', {name: /Entwurf speichern/}));
+
+        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(
+            'error',
+            'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
+        ));
+        expect(mocks.updateContract).toHaveBeenCalledWith(
+            CONTRACT_ID,
+            expect.objectContaining({identity_document_required: true}),
+        );
+    });
+});

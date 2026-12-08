@@ -46,6 +46,9 @@ export interface Contract {
     terms_html: string;
     available_roles: string[];
     allow_multiple_roles_per_signer: boolean;
+    identity_document_required?: boolean;
+    /** Only when an explicit category list is supplied; never inferred here. */
+    shooting_categories?: string[];
     join_token: string | null;
     closes_at: string | null;
     template_id: string | null;
@@ -118,6 +121,8 @@ export interface ContractFormData {
     terms_html: string;
     available_roles: string[];
     allow_multiple_roles_per_signer: boolean;
+    /** Always sent: a new contract starts off, the editor never derives a default. */
+    identity_document_required: boolean;
     billing_details: BillingDetails;
     closes_at: string | null;
     type: 'contract' | 'template';

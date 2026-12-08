@@ -162,6 +162,14 @@ function ContractSignTokenView({ token }: { token: string }) {
                                 <p>{(data?.signer.roles ?? []).join(', ')}</p>
                             </div>
                         </div>
+                        {/* Anzeige-Info aus dem Sign-Payload — keine Sperre.
+                            Das serverseitige Ausweis-Gate kommt in #344. */}
+                        {data?.contract.identity_document_required && (
+                            <div className="alert alert-info mt-4">
+                                <span className="iconify mdi--information-outline text-xl"></span>
+                                <span><Trans>Für diesen Vertrag ist ein Ausweisdokument erforderlich.</Trans></span>
+                            </div>
+                        )}
                     </div>
                 </div>
 

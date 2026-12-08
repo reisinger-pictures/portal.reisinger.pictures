@@ -63,6 +63,12 @@ class ContractController extends Controller
             $data['type'] = 'contract';
         }
 
+        // Make the default visible in the create response as well as in the
+        // row: Eloquent does not reload database defaults after INSERT.
+        $data['identity_document_required'] = $request->has('identity_document_required')
+            ? $request->boolean('identity_document_required')
+            : false;
+
         $contract = Contract::create($data);
 
         return response()->json([
@@ -90,6 +96,21 @@ class ContractController extends Controller
             return response()->json(['error' => 'Forbidden (Brand Isolation)'], 403);
         }
 
+        $flagRequested = $request->has('identity_document_required');
+        $flagChanged = $flagRequested
+            && $request->boolean('identity_document_required') !== (bool) $contract->identity_document_required;
+
+        // The identity-document flag is the one field staff may still change
+        // after the contract has started, but never after the first signature.
+        // A well-formed request that conflicts with the document state is a
+        // semantic validation failure (422): 409 stays reserved for
+        // stale-content and close races, 403 for brand/lifecycle restrictions.
+        if ($flagChanged && $contract->signers()->where('status', 'signed')->exists()) {
+            return response()->json([
+                'error' => 'Das Ausweisdokument kann nach der ersten Unterschrift nicht mehr geändert werden.',
+            ], 422);
+        }
+
         if ($contract->status !== 'draft' && $contract->status !== 'active') {
             return response()->json(['error' => 'Nur Entwürfe oder aktive Verträge ohne Unterschriften können bearbeitet werden'], 403);
         }
@@ -104,6 +125,10 @@ class ContractController extends Controller
 
         $data = $this->normalizeWriteSnapshot($request->validated(), $contract);
 
+        if ($flagRequested) {
+            $data['identity_document_required'] = $request->boolean('identity_document_required');
+        }
+
         // Content and content_version must move together. In autocommit mode a
         // concurrent sign() could otherwise take the row lock between the
         // content UPDATE and the version increment, observe new content with
@@ -114,6 +139,9 @@ class ContractController extends Controller
 
             if ($contract->wasChanged() && $contract->status === 'active') {
                 $contract->increment('content_version');
+                // `action` is a DB enum/check constraint on contract_audit_logs;
+                // this admin change therefore uses the existing `modified`
+                // action (with the admin IP), like every other active edit.
                 $this->contractAuditService->log(
                     $contract->id,
                     null,

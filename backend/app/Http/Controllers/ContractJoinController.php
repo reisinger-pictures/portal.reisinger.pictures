@@ -202,6 +202,11 @@ class ContractJoinController extends Controller
                             'billing_details' => $lockedContract->billing_details,
                             'available_roles' => $lockedContract->available_roles,
                             'content_version' => $lockedContract->content_version,
+                            // Display-only UI info for the signer. This flag is
+                            // never a signing gate: #344 adds the server-side
+                            // upload/OCR rule. Do not turn this payload field
+                            // into an authorization check.
+                            'identity_document_required' => (bool) $lockedContract->identity_document_required,
                         ],
                         'signer' => [
                             'id' => $lockedSigner->id,
