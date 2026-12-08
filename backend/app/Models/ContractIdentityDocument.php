@@ -33,6 +33,9 @@ class ContractIdentityDocument extends Model
         'birthdate_valid',
         'age_ok',
         'checked_at',
+        'invalidated_at',
+        'invalidated_by',
+        'invalidated_reason',
     ];
 
     protected $casts = [
@@ -40,6 +43,7 @@ class ContractIdentityDocument extends Model
         'birthdate_valid' => 'boolean',
         'age_ok' => 'boolean',
         'checked_at' => 'datetime',
+        'invalidated_at' => 'datetime',
     ];
 
     /** @var list<string> */

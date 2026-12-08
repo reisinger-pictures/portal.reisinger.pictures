@@ -13,7 +13,11 @@ class ContractAuditLog extends Model
 
     protected $fillable = [
         'contract_id', 'contract_signer_id', 'action',
-        'ip_address', 'user_agent',
+        'ip_address', 'user_agent', 'details',
+    ];
+
+    protected $casts = [
+        'details' => 'array',
     ];
 
     public function contract()

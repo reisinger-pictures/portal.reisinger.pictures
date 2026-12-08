@@ -7,6 +7,7 @@ use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractDownloadController;
 use App\Http\Controllers\ContractDraftController;
+use App\Http\Controllers\ContractIdentityInvalidationController;
 use App\Http\Controllers\ContractJoinController;
 use App\Http\Controllers\CouponAdminController;
 use App\Http\Controllers\CouponCheckoutController;
@@ -501,6 +502,12 @@ Route::middleware(['auth:api', 'management', 'ea_month_writable'])->group(functi
     // write (partial, super_admin only).
     Route::get('/management/brand-settings', [SettingsController::class, 'getBrandSettings'])->name('api.management.brand-settings.index');
     Route::put('/management/brand-settings/{brand}', [SettingsController::class, 'updateBrandSettings'])->name('api.management.brand-settings.update')->middleware('super_admin');
+
+    // Issue #345: admins and super admins invalidate a signer's identity
+    // document on their own brand; the controller repeats the role check and
+    // applies the same brand-isolation guard as the other contract routes.
+    Route::post('/management/contracts/{contract}/signers/{signer}/identity/invalidate', [ContractIdentityInvalidationController::class, 'invalidate'])
+        ->name('api.management.contracts.signers.identity.invalidate');
 
     Route::middleware(['super_admin'])->group(function () {
         Route::post('/management/settings/license-use-cases', [LicenseCatalogController::class, 'storeUseCase'])->name('api.management.settings.license-use-cases.store');

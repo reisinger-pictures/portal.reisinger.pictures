@@ -143,6 +143,7 @@ final class ContractIdentityVerificationService
 
         $query = $signer->identityDocuments()
             ->where('status', 'verified')
+            ->whereNull('invalidated_at')
             ->whereNotNull('checked_at')
             ->where('checked_at', '>=', $cutoff);
 
@@ -151,6 +152,35 @@ final class ContractIdentityVerificationService
         }
 
         return $query->exists();
+    }
+
+    /**
+     * Management read model for one signer. Deliberately exposes only
+     * verification metadata; `storage_path`, OCR text and birthdate never
+     * leave the service and are absent from every API response (#344/#345).
+     *
+     * @return array{
+     *     identity_document_status: string,
+     *     identity_document_checked_at: ?string,
+     *     identity_document_valid: bool,
+     *     identity_document_invalidated_at: ?string
+     * }
+     */
+    public function identitySummary(ContractSigner $signer): array
+    {
+        $documents = $signer->identityDocuments()->get();
+        $latest = $documents->sortByDesc(static fn ($document) => $document->checked_at?->getTimestamp() ?? 0)->first();
+        $invalidated = $documents
+            ->filter(static fn ($document): bool => $document->invalidated_at !== null)
+            ->sortByDesc(static fn ($document) => $document->invalidated_at?->getTimestamp() ?? 0)
+            ->first();
+
+        return [
+            'identity_document_status' => $latest?->status ?? 'none',
+            'identity_document_checked_at' => $latest?->checked_at?->toIso8601String(),
+            'identity_document_valid' => $this->hasValidDocument($signer),
+            'identity_document_invalidated_at' => $invalidated?->invalidated_at?->toIso8601String(),
+        ];
     }
 
     /** Diacritics, case and punctuation are ignored; letter sequence is not. */

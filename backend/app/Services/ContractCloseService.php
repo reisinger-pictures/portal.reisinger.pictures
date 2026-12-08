@@ -60,8 +60,11 @@ class ContractCloseService
      * Close a contract and perform all accounting/mail side effects in one
      * transaction. The contract row is the durable close claim: only the
      * active -> closed conditional transition may create the order, invoice,
-     * or transactional queue rows for closure mail. A failed recipient enqueue
-     * rolls the whole transition back; a retry can safely perform it again.
+     * or transactional queue rows for closure mail. `invoiced_at` is the
+     * per-contract idempotency marker across reopen cycles: a priced contract
+     * creates its one invoice only when that marker is still null. A failed
+     * recipient enqueue rolls the whole transition back; a retry can safely
+     * perform it again.
      *
      * @return array{status: 'closed'|'already_closed'|'not_active'|'conflict', contract: Contract}
      */
@@ -102,14 +105,24 @@ class ContractCloseService
                     ? $lockedContract->billing_details
                     : [];
 
+                // invoiced_at is the durable per-contract marker across reopen
+                // cycles: at most one order/invoice may ever be created, even
+                // when the same contract is closed more than once. The marker
+                // is set in the same conditional UPDATE as the lifecycle claim.
+                $createInvoice = $totalGross > 0 && $lockedContract->invoiced_at === null;
                 $closedAt = now();
+                $closeUpdate = [
+                    'status' => 'closed',
+                    'updated_at' => $closedAt,
+                ];
+                if ($createInvoice) {
+                    $closeUpdate['invoiced_at'] = $closedAt;
+                }
+
                 $affected = Contract::query()
                     ->whereKey($lockedContract->getKey())
                     ->where('status', 'active')
-                    ->update([
-                        'status' => 'closed',
-                        'updated_at' => $closedAt,
-                    ]);
+                    ->update($closeUpdate);
 
                 if ($affected !== 1) {
                     $current = Contract::query()
@@ -137,6 +150,9 @@ class ContractCloseService
                 // in-memory model aligned for the queued mailable and response.
                 $lockedContract->status = 'closed';
                 $lockedContract->updated_at = $closedAt;
+                if ($createInvoice) {
+                    $lockedContract->invoiced_at = $closedAt;
+                }
 
                 // The documented auto-invoicing trigger is `total_gross > 0`
                 // alone. A priced contract must never close without a
@@ -144,7 +160,7 @@ class ContractCloseService
                 // allowed to silently skip the accounting rows: a missing
                 // recipient yields an order/invoice without a customer e-mail
                 // rather than no order at all.
-                if ($totalGross > 0) {
+                if ($createInvoice) {
                     $this->createInvoice($lockedContract, $billingDetails, $processed, $totalGross);
                 }
 

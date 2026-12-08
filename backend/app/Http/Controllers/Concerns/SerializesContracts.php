@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Contract;
+use App\Models\ContractSigner;
+use App\Services\Contract\ContractIdentityVerificationService;
 use App\Services\ContractPricingService;
 
 /**
@@ -37,6 +39,20 @@ trait SerializesContracts
         // contract in the portal; it opens the editor prefilled with this row.
         $data['portal_url'] = rtrim((string) config('app.frontend_url'), '/')
             .'/admin-contracts?contract='.rawurlencode((string) $contract->getKey());
+        // Explicit ISO-8601 for the deadline the UI displays. The contract row
+        // itself remains the authority; this is a read model only.
+        $data['resign_deadline_at'] = $contract->resign_deadline_at?->toIso8601String();
+
+        $identityService = app(ContractIdentityVerificationService::class);
+        $data['signers'] = $contract->relationLoaded('signers')
+            ? array_map(
+                static fn (ContractSigner $signer): array => array_merge(
+                    $signer->toArray(),
+                    $identityService->identitySummary($signer),
+                ),
+                $contract->getRelation('signers')->all(),
+            )
+            : [];
 
         return $data;
     }

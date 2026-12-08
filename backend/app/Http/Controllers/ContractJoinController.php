@@ -15,6 +15,7 @@ use App\Services\ContractCloseService;
 use App\Services\ContractTemplateService;
 use App\Services\Ea\EaReceiptOcrService;
 use App\Support\BoundFileEncryption;
+use Carbon\CarbonInterface;
 use finfo;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
@@ -207,6 +208,19 @@ class ContractJoinController extends Controller
                     ];
                 }
 
+                $deadlineError = $this->resignDeadlineError(
+                    $lockedContract,
+                    $lockedSigner,
+                    Contract::databaseNow(),
+                );
+                if ($deadlineError !== null) {
+                    return [
+                        'status' => 410,
+                        'error' => $deadlineError,
+                        'payload' => null,
+                    ];
+                }
+
                 if ($lockedSigner->status === 'signed') {
                     return [
                         'status' => 409,
@@ -236,6 +250,9 @@ class ContractJoinController extends Controller
                             // inside its transaction (#344). This payload field
                             // is never used as an authorization check.
                             'identity_document_required' => (bool) $lockedContract->identity_document_required,
+                            // Display only. The deadline is enforced in the
+                            // locked read/sign paths, never from this payload.
+                            'resign_deadline_at' => $lockedContract->resign_deadline_at?->toIso8601String(),
                         ],
                         'signer' => [
                             'id' => $lockedSigner->id,
@@ -513,6 +530,18 @@ class ContractJoinController extends Controller
                         return [
                             'status' => 410,
                             'error' => $availabilityError,
+                        ];
+                    }
+
+                    $deadlineError = $this->resignDeadlineError(
+                        $lockedContract,
+                        $lockedSigner,
+                        Contract::databaseNow(),
+                    );
+                    if ($deadlineError !== null) {
+                        return [
+                            'status' => 410,
+                            'error' => $deadlineError,
                         ];
                     }
 
@@ -890,6 +919,22 @@ class ContractJoinController extends Controller
     private function signLockKey(string $personalToken): string
     {
         return 'contract-sign:'.hash('sha256', $personalToken);
+    }
+
+    /**
+     * Fail-closed re-sign deadline check. A signer who already re-signed is
+     * unaffected; a still-joined signer cannot read or sign after the deadline.
+     * The message names the operational recovery (deadline restart by staff).
+     */
+    private function resignDeadlineError(Contract $contract, ContractSigner $signer, CarbonInterface $now): ?string
+    {
+        $deadline = $contract->resign_deadline_at;
+
+        if ($deadline === null || $signer->status === 'signed' || $deadline->isAfter($now)) {
+            return null;
+        }
+
+        return 'Die Frist für die erneute Unterschrift ist abgelaufen. Der Betrieb kann die Frist neu starten.';
     }
 
     private function availabilityResponse(Contract $contract): ?JsonResponse

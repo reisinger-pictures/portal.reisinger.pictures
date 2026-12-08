@@ -23,6 +23,7 @@ class Contract extends Model
         'available_roles', 'allow_multiple_roles_per_signer',
         'identity_document_required',
         'join_token', 'closes_at', 'content_version', 'brand',
+        'resign_deadline_at', 'invoiced_at',
     ];
 
     protected $casts = [
@@ -34,6 +35,8 @@ class Contract extends Model
         'identity_document_required' => 'boolean',
         'closes_at' => 'datetime',
         'expires_at' => 'datetime',
+        'resign_deadline_at' => 'datetime',
+        'invoiced_at' => 'datetime',
         'content_version' => 'integer',
         'brand' => AsBrand::class,
     ];
