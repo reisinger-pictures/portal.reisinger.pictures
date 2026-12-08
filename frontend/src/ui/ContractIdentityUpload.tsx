@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import {
+    IDENTITY_DOCUMENT_MAX_BYTES,
+    identityRejectionMessage,
+    identityRejectionReason,
+    uploadIdentityDocument,
+    type VerifiedIdentityDocument,
+} from '../logic/contractIdentityUpload';
+
+interface ContractIdentityUploadProps {
+    personalToken: string;
+    onVerified: (document: VerifiedIdentityDocument) => void;
+}
+
+export default function ContractIdentityUpload({ personalToken, onVerified }: ContractIdentityUploadProps) {
+    const [file, setFile] = useState<File | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [verified, setVerified] = useState<VerifiedIdentityDocument | null>(null);
+
+    const handleUpload = async () => {
+        if (file === null || busy) return;
+
+        if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
+            setVerified(null);
+            setError(t`Die Ausweisdatei darf höchstens 10 MB groß sein.`);
+            return;
+        }
+
+        setBusy(true);
+        setError('');
+        try {
+            const result = await uploadIdentityDocument(personalToken, file);
+            setVerified(result.document);
+            onVerified(result.document);
+        } catch (err: unknown) {
+            setVerified(null);
+            const fallback = err instanceof Error ? err.message : t`Das Ausweisdokument konnte nicht geprüft werden.`;
+            setError(identityRejectionMessage(identityRejectionReason(err), fallback));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <section className="card bg-base-100 shadow-xl" data-testid="identity-upload">
+            <div className="card-body">
+                <h2 className="text-xl font-bold mb-4 text-primary"><Trans>Ausweisdokument prüfen</Trans></h2>
+
+                <div className="alert alert-warning mb-4" role="status">
+                    <span className="iconify mdi--alert-circle text-xl"></span>
+                    <span><Trans>OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.</Trans></span>
+                </div>
+
+                <div className="form-control">
+                    <label className="label" htmlFor="contract-identity-document">
+                        <span className="label-text"><Trans>Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)</Trans></span>
+                    </label>
+                    <input
+                        id="contract-identity-document"
+                        type="file"
+                        required
+                        accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
+                        className="file-input file-input-bordered w-full"
+                        onChange={event => {
+                            setFile(event.target.files?.[0] ?? null);
+                            setVerified(null);
+                            setError('');
+                        }}
+                    />
+                </div>
+
+                {error && (
+                    <div className="alert alert-error mt-4" role="alert" data-testid="identity-rejection">
+                        <span>{error}</span>
+                    </div>
+                )}
+
+                {verified && (
+                    <div className="alert alert-success mt-4" role="status" data-testid="identity-verified">
+                        <span className="iconify mdi--check-circle text-xl"></span>
+                        <div>
+                            <p className="font-bold"><Trans>Ausweisdokument geprüft.</Trans></p>
+                            {verified.name_matches && <p><Trans>✓ Name stimmt mit dem Unterzeichner überein.</Trans></p>}
+                            {verified.birthdate_valid && <p><Trans>✓ Geburtsdatum erkannt.</Trans></p>}
+                            {verified.age_ok && <p><Trans>✓ Alter geprüft.</Trans></p>}
+                        </div>
+                    </div>
+                )}
+
+                <div className="mt-4">
+                    <button
+                        type="button"
+                        onClick={handleUpload}
+                        disabled={file === null || busy || verified !== null}
+                        className="btn btn-primary"
+                    >
+                        {busy ? <span className="loading loading-spinner"></span> : <Trans>Ausweis prüfen</Trans>}
+                    </button>
+                    {verified && <p className="mt-2 text-sm text-success"><Trans>Sie können jetzt unterschreiben.</Trans></p>}
+                </div>
+            </div>
+        </section>
+    );
+}

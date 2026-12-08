@@ -38,9 +38,9 @@ export interface SignContract {
     available_roles: string[];
     content_version: number;
     /**
-     * Display-only UI info; optional for legacy payloads. The public sign
-     * endpoint deliberately does not gate on this flag; the server-side
-     * upload/OCR rule belongs to #344.
+     * UI info; optional for legacy payloads. The authoritative gate is the
+     * sign endpoint, which checks a verified document in its transaction.
+     * The client only uses this flag to show the upload step (#344).
      */
     identity_document_required?: boolean;
 }

@@ -408,6 +408,18 @@ msgstr "< 50€ (Übertrag ins nächste Monat)"
 msgid "⚠ Die Regeln für {year} sind noch nicht eingepflegt. Es werden derzeit die Berechnungsregeln für {lastPinnedYear} verwendet."
 msgstr "⚠ Die Regeln für {year} sind noch nicht eingepflegt. Es werden derzeit die Berechnungsregeln für {lastPinnedYear} verwendet."
 
+#: src/ui/ContractIdentityUpload.tsx
+msgid "✓ Alter geprüft."
+msgstr "✓ Alter geprüft."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "✓ Geburtsdatum erkannt."
+msgstr "✓ Geburtsdatum erkannt."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "✓ Name stimmt mit dem Unterzeichner überein."
+msgstr "✓ Name stimmt mit dem Unterzeichner überein."
+
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
 msgid "✓✓ Abgleich mit dem Journal: kein Unterschied."
 msgstr "✓✓ Abgleich mit dem Journal: kein Unterschied."
@@ -1626,6 +1638,10 @@ msgstr "Auf Anlagegüter aufteilen"
 msgid "Auf Anlagegüter aufteilen: {name}"
 msgstr "Auf Anlagegüter aufteilen: {name}"
 
+#: src/logic/contractIdentityUpload.ts
+msgid "Auf dem Ausweis wurde kein gültiges Geburtsdatum erkannt."
+msgstr "Auf dem Ausweis wurde kein gültiges Geburtsdatum erkannt."
+
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Auf Standard zurücksetzen"
 msgstr "Auf Standard zurücksetzen"
@@ -1863,9 +1879,25 @@ msgstr "Auswahl entfernen"
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Ausweis prüfen"
+msgstr "Ausweis prüfen"
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Ausweisdokument"
 msgstr "Ausweisdokument"
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
+msgstr "Ausweisdokument (PNG, JPEG, WebP oder PDF, maximal 10 MB)"
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Ausweisdokument geprüft."
+msgstr "Ausweisdokument geprüft."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Ausweisdokument prüfen"
+msgstr "Ausweisdokument prüfen"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Ausweisdokument vor der Unterschrift erforderlich"
@@ -3378,6 +3410,10 @@ msgstr "Bitte hinterlege deine Firmendaten in den"
 msgid "Bitte lade eine gültige PDF-Datei hoch."
 msgstr "Bitte lade eine gültige PDF-Datei hoch."
 
+#: src/logic/contractIdentityUpload.ts
+msgid "Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist."
+msgstr "Bitte laden Sie ein PNG-, JPEG-, WebP- oder PDF-Dokument hoch, das höchstens 10 MB groß ist."
+
 #: src/logic/useDocumentDrop.ts
 msgid "Bitte laden Sie eine gültige Datei hoch."
 msgstr "Bitte laden Sie eine gültige Datei hoch."
@@ -3456,6 +3492,10 @@ msgstr "Bitte wählen"
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Bitte wählen Sie eine PDF-Datei aus."
 msgstr "Bitte wählen Sie eine PDF-Datei aus."
+
+#: src/ui/ContractSignView.tsx
+msgid "Bitte zuerst ein gültiges Ausweisdokument hochladen."
+msgstr "Bitte zuerst ein gültiges Ausweisdokument hochladen."
 
 #: src/logic/modelRegistration.ts
 msgid "Boudoir"
@@ -3741,6 +3781,14 @@ msgstr "Das Anschaffungsdatum darf nicht in der Zukunft liegen"
 msgid "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 msgstr "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Das Ausweisdokument konnte nicht geprüft werden."
+msgstr "Das Ausweisdokument konnte nicht geprüft werden."
+
+#: src/logic/contractIdentityUpload.ts
+msgid "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
+msgstr "Das Dokument konnte nicht gelesen werden. Bitte versuchen Sie es erneut."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "das einmal angezeigte Passwort"
 msgstr "das einmal angezeigte Passwort"
@@ -3748,6 +3796,10 @@ msgstr "das einmal angezeigte Passwort"
 #: src/ui/Privacy.tsx
 msgid "Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
 msgstr "Das einmalig erzeugte Prüftoken wird zur serverseitigen Siteverify-Prüfung an Cloudflare übermittelt. Die Antwort wird auf die Action \"checkout\", den Nutzerbezug (cData) und den zugelassenen Hostname geprüft; die Remote-IP wird dabei, sofern verfügbar, als \"remoteip\" an Cloudflare übermittelt. Das Token ist nur einmal gültig; das Token und die vollständige Siteverify-Antwort werden von uns nicht gespeichert."
+
+#: src/logic/contractIdentityUpload.ts
+msgid "Das erkannte Geburtsdatum ergibt ein Alter unter 18 Jahren."
+msgstr "Das erkannte Geburtsdatum ergibt ein Alter unter 18 Jahren."
 
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Das Foto wird von der privaten Ablage entfernt."
@@ -4440,6 +4492,10 @@ msgstr "Der Monatsbericht konnte nicht heruntergeladen werden."
 msgid "Der Monatsbericht wird heruntergeladen …"
 msgstr "Der Monatsbericht wird heruntergeladen …"
 
+#: src/logic/contractIdentityUpload.ts
+msgid "Der Name auf dem Ausweis entspricht nicht dem Unterzeichner."
+msgstr "Der Name auf dem Ausweis entspricht nicht dem Unterzeichner."
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
 msgstr "Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen."
@@ -4658,6 +4714,10 @@ msgstr "Die Ausscheidung konnte nicht zurückgenommen werden. Bitte erneut versu
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die Ausscheidung von {name} wurde zurückgenommen. Der offene AfA-Plan ist wiederhergestellt."
 msgstr "Die Ausscheidung von {name} wurde zurückgenommen. Der offene AfA-Plan ist wiederhergestellt."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Die Ausweisdatei darf höchstens 10 MB groß sein."
+msgstr "Die Ausweisdatei darf höchstens 10 MB groß sein."
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
@@ -7176,6 +7236,10 @@ msgstr "Für diesen Monat sind noch keine Zeilen vorhanden. Erfassen Sie Buchung
 msgid "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
 msgstr "Für diesen Vertrag ist ein Ausweisdokument erforderlich."
 
+#: src/logic/contractIdentityUpload.ts
+msgid "Für diesen Vertrag ist kein Ausweisdokument erforderlich."
+msgstr "Für diesen Vertrag ist kein Ausweisdokument erforderlich."
+
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Für diesen Zeitraum liegen keine Nutzungsdaten vor."
 msgstr "Für diesen Zeitraum liegen keine Nutzungsdaten vor."
@@ -7945,6 +8009,10 @@ msgstr "Ignoriert"
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Ihre Buchhaltung für {portalName}"
 #~ msgstr "Ihre Buchhaltung für {portalName}"
+
+#: src/logic/contractIdentityUpload.ts
+msgid "Im Dokument wurde kein lesbarer Text gefunden."
+msgstr "Im Dokument wurde kein lesbarer Text gefunden."
 
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
@@ -10853,6 +10921,10 @@ msgstr "Ø Sterne"
 msgid "Oberste Ebene (Root)"
 msgstr "Oberste Ebene (Root)"
 
+#: src/ui/ContractIdentityUpload.tsx
+msgid "OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen."
+msgstr "OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "OCR konnte nicht ausgeführt werden."
 msgstr "OCR konnte nicht ausgeführt werden."
@@ -12374,6 +12446,10 @@ msgstr "Sie haben das Recht auf Auskunft, Berichtigung, Löschung oder Einschrä
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses."
 msgstr "Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses."
+
+#: src/ui/ContractIdentityUpload.tsx
+msgid "Sie können jetzt unterschreiben."
+msgstr "Sie können jetzt unterschreiben."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Sie löschen „{deleteName}“ dauerhaft. Die Datei wird vom Server entfernt; das lässt sich nicht rückgängig machen."

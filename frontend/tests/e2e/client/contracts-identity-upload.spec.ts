@@ -1,0 +1,109 @@
+import { test, expect } from '@playwright/test';
+import { E2ESessionHelper } from '../helpers/E2ESessionHelper';
+import { browserAuthHeaders } from '../helpers/BrowserAuthHeaders';
+
+/**
+ * Issue #344: UI gating of the public sign view. The personal signing link is
+ * an invite link, so the direct navigation is deliberate. OCR and the sign
+ * response are stubbed here: both are covered by deterministic backend tests,
+ * while this spec pins the German UI states without depending on Tesseract.
+ * All locators are scoped to <main>.
+ */
+test.describe('Contract identity upload gate', () => {
+    let helper: E2ESessionHelper;
+
+    test.beforeEach(async ({ request }) => {
+        helper = new E2ESessionHelper(request);
+    });
+
+    test.afterEach(async () => {
+        if (helper) await helper.teardown();
+    });
+
+    test('Flag on: upload step unlocks signing only after verification', { tag: ['@feature:id-verification', '@regression'] }, async ({ page, request }) => {
+        const admin = await helper.createIsolatedUser('super_admin');
+        const cookie = await helper.loginAs(admin.email, admin.password);
+        const headers = { Accept: 'application/json', Cookie: cookie, ...browserAuthHeaders(cookie) };
+        const suffix = Math.random().toString(36).substring(2, 10);
+        const roleName = `Ausweis-${suffix}`;
+
+        const createRes = await request.post('/api/management/contracts', {
+            data: {
+                available_roles: [roleName],
+                allow_multiple_roles_per_signer: false,
+                terms_html: `<p>Ausweisprüfung ${suffix}</p>`,
+                items: [],
+                discounts: [],
+                identity_document_required: true,
+            },
+            headers,
+        });
+        expect(createRes.ok()).toBeTruthy();
+        const { contract } = await createRes.json() as { contract: { id: string } };
+        helper.trackContract(contract.id);
+
+        const openRes = await request.post(`/api/management/contracts/${contract.id}/open`, { headers });
+        expect(openRes.ok()).toBeTruthy();
+        const { join_link } = await openRes.json() as { join_link: string };
+        const joinToken = join_link.split('/contracts/join/')[1];
+        expect(joinToken).toBeDefined();
+
+        const joinRes = await request.post(`/api/contracts/join/${joinToken}`, {
+            data: { name: 'Anna Model', email: `anna-${suffix}@example.com`, roles: [roleName] },
+            headers: { Accept: 'application/json' },
+        });
+        expect(joinRes.ok()).toBeTruthy();
+        const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
+        expect(personalToken).toBeDefined();
+
+        await page.route('**/api/contracts/sign/**', async route => {
+            const url = route.request().url();
+            if (url.endsWith('/identity-document')) {
+                await route.fulfill({
+                    status: 201,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ document: {
+                        id: 1,
+                        status: 'verified',
+                        checked_at: new Date().toISOString(),
+                        name_matches: true,
+                        birthdate_valid: true,
+                        age_ok: true,
+                    } }),
+                });
+                return;
+            }
+            if (route.request().method() === 'POST') {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ success: true, message: 'Vertrag erfolgreich unterschrieben' }),
+                });
+                return;
+            }
+            await route.continue();
+        });
+
+        await page.goto(`/contracts/sign/${personalToken}`);
+
+        const main = page.locator('main');
+        await expect(main.getByTestId('identity-upload')).toBeVisible();
+        await expect(main.getByText('OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.')).toBeVisible();
+        const signButton = main.getByRole('button', { name: /Vertrag verbindlich abschließen/ });
+        await expect(signButton).toBeDisabled();
+
+        await main.getByLabel(/Ausweisdokument/).setInputFiles({
+            name: 'ausweis.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from('stubbed identity document'),
+        });
+        await main.getByRole('button', { name: 'Ausweis prüfen' }).click();
+
+        await expect(main.getByTestId('identity-verified')).toBeVisible();
+        await expect(main.getByText('✓ Name stimmt mit dem Unterzeichner überein.')).toBeVisible();
+        await main.getByRole('checkbox').check();
+        await expect(signButton).toBeEnabled();
+        await signButton.click();
+        await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
+    });
+});

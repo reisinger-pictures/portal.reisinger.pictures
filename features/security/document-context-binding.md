@@ -77,8 +77,25 @@ document ID from the database row), never from an untrusted request field, and
 keep them stable for the lifetime of the stored file.
 
 `ModelFileStore` is unchanged; it remains the contract for model photos and
-age proofs. This class is additive and intended for the upcoming
-bookkeeping/receipt storage only.
+age proofs. This class is additive and is used for bookkeeping/receipt storage
+and for contract identity documents (#344).
+
+## Contract identity documents (#344)
+
+An identity upload is stored only after verification, as an encrypted envelope
+at `contracts/{brand}/{contract_id}/identity/{documentId}.{ext}` on the private
+`local` disk, bound to `tenantId = brand` and `documentId = <row id>`. There is
+no delivery endpoint: the file is never served to the signer, to management or
+to a public URL, and `storage_path` is hidden on the model and absent from every
+API response. Only the signer's own token can create a row, so a foreign
+contract or brand cannot be addressed through this path. Rejected uploads are
+deleted before any write — neither ciphertext nor metadata survives — and a
+transaction failure after the write removes the freshly stored file. The image
+is retained while the verification is needed for the signing window; after that
+window the row no longer authorizes a signature, and deletion of the file and
+row follows the tenant's identity-data retention and erasure process (no
+automatic retention loop exists yet). No birthdate, raw OCR text or image bytes
+are written to the database.
 
 ## Derived OCR plaintext
 

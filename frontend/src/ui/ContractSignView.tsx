@@ -4,6 +4,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import PageLayout from './components/PageLayout';
 import ErrorMessage from './components/ErrorMessage';
+import ContractIdentityUpload from './ContractIdentityUpload';
 import { fetchSignContract, sendPageExit, submitSign, SignContractResponse } from '../logic/useContractJoin';
 import { useContractHeartbeat } from '../logic/useContractHeartbeat';
 import { calcAge } from '../logic/utils';
@@ -60,6 +61,7 @@ function ContractSignTokenView({ token }: { token: string }) {
     const [signed, setSigned] = useState(false);
     const [contentVersion, setContentVersion] = useState<number | null>(null);
     const [isStale, setIsStale] = useState(false);
+    const [identityVerified, setIdentityVerified] = useState(false);
     const pageExitSent = useRef(false);
 
     useEffect(() => {
@@ -162,8 +164,8 @@ function ContractSignTokenView({ token }: { token: string }) {
                                 <p>{(data?.signer.roles ?? []).join(', ')}</p>
                             </div>
                         </div>
-                        {/* Anzeige-Info aus dem Sign-Payload — keine Sperre.
-                            Das serverseitige Ausweis-Gate kommt in #344. */}
+                        {/* Hinweis aus dem Sign-Payload; die Sperre ist
+                            serverseitig im Sign-Endpunkt (#344). */}
                         {data?.contract.identity_document_required && (
                             <div className="alert alert-info mt-4">
                                 <span className="iconify mdi--information-outline text-xl"></span>
@@ -270,6 +272,13 @@ function ContractSignTokenView({ token }: { token: string }) {
                     </div>
                 )}
 
+                {data?.contract.identity_document_required === true && (
+                    <ContractIdentityUpload
+                        personalToken={token}
+                        onVerified={() => setIdentityVerified(true)}
+                    />
+                )}
+
                 <div className="card bg-base-100 shadow-xl border-2 border-primary/30">
                     <div className="card-body">
                         <h2 className="text-xl font-bold mb-4 text-primary"><Trans>Verbindliche Unterzeichnung</Trans></h2>
@@ -292,7 +301,15 @@ function ContractSignTokenView({ token }: { token: string }) {
 
                         <div className="mt-6 flex flex-col items-end">
                             {isStale && <p className="text-warning text-sm text-right mb-2"><Trans>Bitte Seite neu laden, um den aktualisierten Vertrag zu unterschreiben.</Trans></p>}
-                            <button onClick={handleSign} disabled={isSigning || !acceptContract || isStale} className="btn btn-primary btn-lg">
+                            {data?.contract.identity_document_required === true && !identityVerified && (
+                                <p className="text-warning text-sm text-right mb-2"><Trans>Bitte zuerst ein gültiges Ausweisdokument hochladen.</Trans></p>
+                            )}
+                            <button
+                                onClick={handleSign}
+                                disabled={isSigning || !acceptContract || isStale
+                                    || (data?.contract.identity_document_required === true && !identityVerified)}
+                                className="btn btn-primary btn-lg"
+                            >
                                 {isSigning ? <span className="loading loading-spinner"></span> : ''}
                                 {(data?.contract.items?.length ?? 0) > 0 ? t`Zahlungspflichtig abschließen` : t`Vertrag verbindlich abschließen`}
                             </button>

@@ -4,6 +4,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {renderWithProviders} from '../../test-setup';
 import ContractSignView from '../ContractSignView';
 import {fetchSignContract, submitSign, type SignContractResponse} from '../../logic/useContractJoin';
+import {uploadIdentityDocument} from '../../logic/contractIdentityUpload';
 
 vi.mock('react-router-dom', () => ({
     useParams: () => ({token: 'identity-token'}),
@@ -14,6 +15,10 @@ vi.mock('../../logic/useContractJoin', () => ({
     submitSign: vi.fn(),
     sendPageExit: vi.fn(),
 }));
+vi.mock('../../logic/contractIdentityUpload', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../logic/contractIdentityUpload')>();
+    return {...actual, uploadIdentityDocument: vi.fn()};
+});
 vi.mock('../../logic/useContractHeartbeat', () => ({useContractHeartbeat: vi.fn()}));
 vi.mock('../components/PageLayout', () => ({
     default: ({children}: {children: React.ReactNode}) => <div data-testid="page-layout">{children}</div>,
@@ -42,34 +47,103 @@ const baseData: SignContractResponse = {
     },
 };
 
-describe('ContractSignView identity document display', () => {
+const verifiedDocument = {
+    id: 1,
+    status: 'verified' as const,
+    checked_at: '2026-12-08T12:00:00+00:00',
+    name_matches: true,
+    birthdate_valid: true,
+    age_ok: true,
+};
+
+function mockFlag(required: boolean) {
+    vi.mocked(fetchSignContract).mockResolvedValueOnce({
+        ...baseData,
+        contract: {...baseData.contract, identity_document_required: required},
+    });
+}
+
+describe('ContractSignView identity document gate', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
-    it('shows the payload flag as info but does not block signing', async () => {
+    it('shows no upload step and keeps signing unchanged when the flag is off', async () => {
         const user = userEvent.setup();
-        vi.mocked(fetchSignContract).mockResolvedValueOnce({
-            ...baseData,
-            contract: {...baseData.contract, identity_document_required: true},
-        });
+        mockFlag(false);
+        vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'Vertrag erfolgreich unterschrieben'});
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByText('Anna Test')).toBeInTheDocument();
+        expect(screen.queryByTestId('identity-upload')).not.toBeInTheDocument();
+        expect(screen.queryByText('Für diesen Vertrag ist ein Ausweisdokument erforderlich.')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('checkbox'));
+        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        expect(signButton).toBeEnabled();
+        await user.click(signButton);
+        await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
+    });
+
+    it('blocks signing until the document is verified and shows the OCR warning', async () => {
+        const user = userEvent.setup();
+        mockFlag(true);
+        vi.mocked(uploadIdentityDocument).mockResolvedValueOnce({document: verifiedDocument});
         vi.mocked(submitSign).mockResolvedValueOnce({success: true, message: 'Vertrag erfolgreich unterschrieben'});
 
         renderWithProviders(<ContractSignView />);
 
         expect(await screen.findByText('Für diesen Vertrag ist ein Ausweisdokument erforderlich.')).toBeInTheDocument();
+        expect(screen.getByText('OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.')).toBeInTheDocument();
+        expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
         await user.click(screen.getByRole('checkbox'));
-        await user.click(screen.getByRole('button', {name: /Vertrag verbindlich abschließen/}));
+        const signButton = screen.getByRole('button', {name: /Vertrag verbindlich abschließen/});
+        expect(signButton).toBeDisabled();
+
+        await user.upload(screen.getByLabelText(/Ausweisdokument/), new File(['png'], 'ausweis.png', {type: 'image/png'}));
+        await user.click(screen.getByRole('button', {name: 'Ausweis prüfen'}));
+
+        expect(await screen.findByTestId('identity-verified')).toBeInTheDocument();
+        expect(screen.getByText('✓ Name stimmt mit dem Unterzeichner überein.')).toBeInTheDocument();
+        expect(screen.getByText('✓ Geburtsdatum erkannt.')).toBeInTheDocument();
+        expect(screen.getByText('✓ Alter geprüft.')).toBeInTheDocument();
+        expect(signButton).toBeEnabled();
+        await user.click(signButton);
         await waitFor(() => expect(submitSign).toHaveBeenCalledWith('identity-token', 3));
-        expect(await screen.findByText('Vertrag unterschrieben!')).toBeInTheDocument();
     });
 
-    it('shows no info when the flag is off', async () => {
-        vi.mocked(fetchSignContract).mockResolvedValueOnce(baseData);
+    it('shows the German reason for a rejection and keeps signing disabled', async () => {
+        const user = userEvent.setup();
+        mockFlag(true);
+        const rejection = Object.assign(new Error('Serverfehler'), {
+            info: {reason: 'name_mismatch'},
+        });
+        vi.mocked(uploadIdentityDocument).mockRejectedValueOnce(rejection);
 
         renderWithProviders(<ContractSignView />);
 
-        expect(await screen.findByText('Anna Test')).toBeInTheDocument();
-        expect(screen.queryByText('Für diesen Vertrag ist ein Ausweisdokument erforderlich.')).not.toBeInTheDocument();
+        expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
+        await user.upload(screen.getByLabelText(/Ausweisdokument/), new File(['png'], 'ausweis.png', {type: 'image/png'}));
+        await user.click(screen.getByRole('button', {name: 'Ausweis prüfen'}));
+
+        expect(await screen.findByTestId('identity-rejection')).toHaveTextContent('Der Name auf dem Ausweis entspricht nicht dem Unterzeichner.');
+        expect(screen.queryByTestId('identity-verified')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /Vertrag verbindlich abschließen/})).toBeDisabled();
+        expect(submitSign).not.toHaveBeenCalled();
+    });
+
+    it('rejects an oversized file in the browser before calling the API', async () => {
+        const user = userEvent.setup();
+        mockFlag(true);
+        const largeFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'ausweis.png', {type: 'image/png'});
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
+        await user.upload(screen.getByLabelText(/Ausweisdokument/), largeFile);
+        await user.click(screen.getByRole('button', {name: 'Ausweis prüfen'}));
+
+        expect(await screen.findByTestId('identity-rejection')).toHaveTextContent('Die Ausweisdatei darf höchstens 10 MB groß sein.');
+        expect(uploadIdentityDocument).not.toHaveBeenCalled();
     });
 });
