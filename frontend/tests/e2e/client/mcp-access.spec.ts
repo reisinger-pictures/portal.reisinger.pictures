@@ -229,7 +229,7 @@ test.describe('MCP access self-service', () => {
         await expect.poll(() => all.evaluate(element => (element as HTMLInputElement).indeterminate)).toBe(true);
         await expect(notificationGroup).not.toBeChecked();
         await expect(main.getByTestId('mcp-permission-group-notification-summary'))
-            .toHaveText(`1/${catalogToolCount(catalog, [firstNotificationId])} Tools`);
+            .toHaveText(`1/${catalogToolCount(catalog, notificationIds)} Tools`);
         await expect(summary).toHaveText(
             `1 von ${allIds.length} Berechtigungen · ${catalogToolCount(catalog, [firstNotificationId])} von ${allTools} Tools aktiv`,
         );
