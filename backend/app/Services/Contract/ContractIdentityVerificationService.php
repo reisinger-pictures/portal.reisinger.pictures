@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Contract;
 
 use App\Models\Contract;
+use App\Models\ContractIdentityDocument;
 use App\Models\ContractSigner;
 use App\Services\Ea\EaReceiptOcrService;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Normalizer;
 
@@ -38,6 +40,12 @@ final class ContractIdentityVerificationService
     private const REASON_TOO_LARGE = 'too_large';
 
     private const REASON_ENVIRONMENT = 'environment';
+
+    /** German labels for the stored invalidation reasons (#345/#346). */
+    public const INVALIDATION_REASON_LABELS = [
+        'document_incorrect' => 'Ausweisdokument unrichtig',
+        'age_proof_incorrect' => 'Altersnachweis unrichtig',
+    ];
 
     private const REASON_NO_TEXT = 'no_text';
 
@@ -169,6 +177,71 @@ final class ContractIdentityVerificationService
         }
 
         return $query->exists();
+    }
+
+    /**
+     * PDF audit block for one signer (#346). Human-readable presentation of
+     * the verification metadata and the optional invalidation; like
+     * `identitySummary()` it never carries `storage_path`, image data, OCR
+     * text or a birthdate.
+     *
+     * @return array{
+     *     name: string,
+     *     email: string,
+     *     roles: string,
+     *     result_label: string,
+     *     checked_at: ?Carbon,
+     *     name_label: string,
+     *     age_label: string,
+     *     invalidated_at: ?Carbon,
+     *     invalidation_reason: ?string,
+     *     invalidated_by: ?string
+     * }|null
+     */
+    public function identityAudit(ContractSigner $signer): ?array
+    {
+        $brand = $signer->contract?->brand?->value;
+
+        $query = $signer->identityDocuments()->with('invalidatedBy');
+        if (is_string($brand) && $brand !== '') {
+            $query->where('brand', $brand);
+        }
+
+        $documents = $query->get();
+        if ($documents->isEmpty()) {
+            return null;
+        }
+
+        $latest = $documents
+            ->sortByDesc(static fn (ContractIdentityDocument $document): int => $document->checked_at?->getTimestamp() ?? 0)
+            ->first();
+        $invalidated = $documents
+            ->filter(static fn (ContractIdentityDocument $document): bool => $document->invalidated_at !== null)
+            ->sortByDesc(static fn (ContractIdentityDocument $document): int => $document->invalidated_at?->getTimestamp() ?? 0)
+            ->first();
+
+        $actor = $invalidated?->invalidatedBy;
+        $actorLabel = $actor?->name;
+        if ($actorLabel === null || $actorLabel === '') {
+            $actorLabel = $actor?->email;
+        }
+
+        return [
+            'name' => (string) $signer->name,
+            'email' => (string) $signer->email,
+            'roles' => is_array($signer->roles) ? implode(', ', $signer->roles) : (string) ($signer->roles ?? ''),
+            'result_label' => $invalidated !== null ? 'Für ungültig erklärt' : 'Gültig',
+            'checked_at' => $latest?->checked_at,
+            'name_label' => $latest?->name_matches === true ? 'Ja' : 'Nein',
+            'age_label' => $latest?->age_ok === true
+                ? 'Plausibles Alter nachgewiesen'
+                : ($latest?->birthdate_valid === true ? 'Alter nicht bestätigt' : 'Geburtsdatum nicht erkannt'),
+            'invalidated_at' => $invalidated?->invalidated_at,
+            'invalidation_reason' => $invalidated?->invalidated_reason !== null
+                ? (self::INVALIDATION_REASON_LABELS[$invalidated->invalidated_reason] ?? $invalidated->invalidated_reason)
+                : null,
+            'invalidated_by' => $invalidated !== null ? $actorLabel : null,
+        ];
     }
 
     /**

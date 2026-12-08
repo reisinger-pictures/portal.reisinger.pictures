@@ -60,4 +60,9 @@ class ContractIdentityDocument extends Model
     {
         return $this->belongsTo(ContractSigner::class, 'contract_signer_id');
     }
+
+    public function invalidatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'invalidated_by');
+    }
 }

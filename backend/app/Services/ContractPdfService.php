@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Services\Contract\ContractIdentityVerificationService;
 use App\Support\AgeHelper;
 use App\Support\BrandRegistry;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -14,11 +15,19 @@ class ContractPdfService
         private OfferTokenService $offerTokenService,
         private SettingResolver $settingResolver,
         private ContractPricingService $contractPricingService,
+        private ContractIdentityVerificationService $identityVerification,
     ) {}
 
-    public function generate(Contract $contract): string
+    /**
+     * @param  string|null  $recipientEmail  When set (closure mail), the PDF
+     *                                       carries only the identity page of
+     *                                       the signer(s) with this address; a
+     *                                       billing recipient without a signer
+     *                                       match gets the base PDF.
+     */
+    public function generate(Contract $contract, ?string $recipientEmail = null): string
     {
-        $contract->load('signers.auditLogs');
+        $contract->loadMissing('signers.auditLogs', 'signers.identityDocuments');
 
         $snapshot = $this->contractPricingService->normalizeSnapshot(
             $contract->items,
@@ -48,6 +57,7 @@ class ContractPdfService
         $offerMarker = "%OFFER_JWT:{$offerPayload}%";
 
         $signers = $contract->signers->where('status', 'signed');
+        $identityAudits = $this->identityAudits($contract, $recipientEmail);
         $ageLabel = AgeHelper::format($contract->billing_details['birthdate'] ?? null, $contract->created_at?->format('Y-m-d'));
         $brand = BrandRegistry::resolveFromContract($contract);
 
@@ -61,6 +71,8 @@ class ContractPdfService
             'bankIban' => $bankDetails['iban'],
             'bankBic' => $bankDetails['bic'],
             'signers' => $signers,
+            'identityAudits' => $identityAudits,
+            'identityWarning' => 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.',
             'offerMarker' => $offerMarker,
             'pfx' => $brand->prefix(),
             'ageLabel' => $ageLabel,
@@ -69,5 +81,35 @@ class ContractPdfService
         ]);
 
         return $pdf->output();
+    }
+
+    /**
+     * One identity audit page per signed signer. The closure mail passes the
+     * recipient address, so a party only ever sees its own signer's page; the
+     * management download passes null and gets every signer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function identityAudits(Contract $contract, ?string $recipientEmail): array
+    {
+        $recipient = $recipientEmail !== null ? mb_strtolower(trim($recipientEmail)) : null;
+
+        $audits = [];
+        foreach ($contract->signers as $signer) {
+            if ($signer->status !== 'signed') {
+                continue;
+            }
+
+            if ($recipient !== null && mb_strtolower(trim((string) $signer->email)) !== $recipient) {
+                continue;
+            }
+
+            $audit = $this->identityVerification->identityAudit($signer);
+            if ($audit !== null) {
+                $audits[] = $audit;
+            }
+        }
+
+        return $audits;
     }
 }

@@ -133,10 +133,12 @@ final class ContractIdentityInvalidationService
                 $documents,
             );
             $deadline = $now->copy()->addHours(self::RESIGN_HOURS);
-            // `restart` is explicit. Invalidating a new document while the
-            // window is already running restarts it too, because the signer
-            // gets a fresh 48-hour envelope for the new document.
-            $restarted = $restart || ($documents !== [] && $previousDeadline !== null);
+            // Only an existing window can be restarted: an explicit `restart`
+            // on the first invalidation starts the deadline but is not an
+            // audit-visible restart of a previous one. A new document inside a
+            // running window restarts it because the signer gets a fresh
+            // 48-hour envelope for that document.
+            $restarted = $previousDeadline !== null && ($restart || $documents !== []);
 
             if ($documents !== []) {
                 ContractIdentityDocument::query()

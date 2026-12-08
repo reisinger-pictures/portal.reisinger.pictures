@@ -48,7 +48,7 @@ class ContractClosedMailDispatcher
      */
     protected function queueRecipient(Contract $contract, string $recipient): void
     {
-        Mail::to($recipient)->queue(new ContractClosedMail($contract));
+        Mail::to($recipient)->queue(new ContractClosedMail($contract, $recipient));
     }
 
     private function usesTransactionalQueue(): bool

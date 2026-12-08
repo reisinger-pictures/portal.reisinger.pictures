@@ -52,8 +52,10 @@ function getEditorTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {s
 }
 
 export default function ManagementContractView() {
-    const {isSuperAdmin, isAdmin} = usePermissions();
-    const canInvalidateIdentity = isAdmin || isSuperAdmin;
+    // The whole management view is super-admin-only; the invalidation action
+    // inherits that gate. The server still authorizes admin/super-admin.
+    const {isSuperAdmin} = usePermissions();
+    const canInvalidateIdentity = isSuperAdmin;
     const {contracts, isLoading: loadingContracts, mutate: mutateList} = useContracts();
     const {showToast, confirm} = useUI();
     const {targetContractId, draftId, completeDraft, error: prefillError, isLoadingDraft} = useContractPrefill();
@@ -751,7 +753,7 @@ export default function ManagementContractView() {
                                                         : <span data-testid="identity-status" className="badge badge-ghost badge-sm"><Trans>Kein gültiger Nachweis</Trans></span>}
                                             </td>
                                             <td className="text-xs opacity-60">
-                                                {editingContract.resign_deadline_at
+                                                {s.identity_document_invalidated_at && editingContract.resign_deadline_at
                                                     ? new Date(editingContract.resign_deadline_at).toLocaleString('de-DE')
                                                     : '—'}
                                             </td>

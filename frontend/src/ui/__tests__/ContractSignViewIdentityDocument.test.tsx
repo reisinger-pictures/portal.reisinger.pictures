@@ -166,6 +166,7 @@ describe('ContractSignView identity document gate', () => {
                 identity_document_required: true,
                 resign_deadline_at: deadline,
             },
+            signer: {...baseData.signer, resign_required: true},
         });
 
         renderWithProviders(<ContractSignView />);
@@ -174,6 +175,40 @@ describe('ContractSignView identity document gate', () => {
         expect(hint).toHaveTextContent('Ihr Ausweis wurde für ungültig erklärt.');
         expect(hint).toHaveTextContent(new Date(deadline).toLocaleString('de-DE'));
         expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
+    });
+
+    it('does not show the re-sign hint to an unaffected signer', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...baseData,
+            contract: {
+                ...baseData.contract,
+                identity_document_required: true,
+                resign_deadline_at: '2026-12-10T10:00:00+00:00',
+            },
+            signer: {...baseData.signer, resign_required: false},
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
+        expect(screen.queryByTestId('resign-deadline-hint')).not.toBeInTheDocument();
+    });
+
+    it('does not show the re-sign hint for a legacy payload without resign_required', async () => {
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...baseData,
+            contract: {
+                ...baseData.contract,
+                identity_document_required: true,
+                resign_deadline_at: '2026-12-10T10:00:00+00:00',
+            },
+            signer: {...baseData.signer},
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        expect(await screen.findByTestId('identity-upload')).toBeInTheDocument();
+        expect(screen.queryByTestId('resign-deadline-hint')).not.toBeInTheDocument();
     });
 
     it('rejects an oversized file in the browser before calling the API', async () => {

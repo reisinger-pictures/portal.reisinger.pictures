@@ -101,6 +101,12 @@ are written to the database.
 
 When staff invalidates a document, the `contract_identity_documents` row keeps its bound ciphertext and gains `invalidated_at`, `invalidated_by` and `invalidated_reason`; the same row no longer satisfies the signing gate (`hasValidDocument()` ignores invalidated rows). The **file is not deleted on invalidation** — it stays on the private `local` disk until the tenant's identity-data deletion/erasure routine removes it, exactly like an expired but not yet deleted verification. Invalidation is an authorisation state change, not a deletion, and the audit trail needs to keep the record of what was rejected. There is still **no retrieval endpoint**: the file is never served to the signer, to management or to a public URL; `storage_path` remains hidden on the model and absent from every API response. A fresh upload creates a new row and a new uniquely bound file; the invalidated ciphertext is not repointed. Once the 48-hour re-sign window has expired, both reading and uploading are refused in the locked path with **410** before any file or row is written, so an abandoned window cannot accumulate unverified documents.
 
+### Recipient scope of the PDF identity page (#346)
+
+The signed contract PDF carries one identity audit page per signed signer that has a document of the contract's brand: verification result, OCR method, check timestamp, name/age flags and — when invalidated — date, German reason and actor. The page contains no image data, no `storage_path`, no OCR raw text and no birthdate.
+
+The closure mail generates the PDF for exactly one recipient address (`ContractClosedMail::$recipientEmail`). That address is matched case-insensitively and trimmed against the contract's signers, so a party only receives its own signer's identity page; a billing recipient without a signer match receives the base PDF without any identity page. Signer addresses are unique per contract, so one recipient never collects another signer's page; a contract with several signers renders one page per signer. Foreign-brand documents are excluded by the same brand filter as the signing gate. The management download (`GET /api/management/contracts/{id}/download`, super-admin only) contains every signed signer's page.
+
 ## Derived OCR plaintext
 
 The OCR analysis of a receipt is stored as derived plaintext in

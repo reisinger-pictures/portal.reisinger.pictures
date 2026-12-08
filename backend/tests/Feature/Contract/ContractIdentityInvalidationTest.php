@@ -316,6 +316,16 @@ final class ContractIdentityInvalidationTest extends TestCase
         ]);
 
         $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, $this->validBody())->assertOk();
+
+        // The payload flag is signer-scoped, so the untouched signer never
+        // sees the re-sign hint even though the deadline is contract-wide.
+        $this->getJson('/api/contracts/sign/'.self::TOKEN)
+            ->assertOk()
+            ->assertJsonPath('signer.resign_required', true);
+        $this->getJson('/api/contracts/sign/second-personal-token')
+            ->assertOk()
+            ->assertJsonPath('signer.resign_required', false);
+
         Contract::query()->whereKey($contract->getKey())->update([
             'resign_deadline_at' => now()->subMinute(),
         ]);
@@ -329,6 +339,20 @@ final class ContractIdentityInvalidationTest extends TestCase
             'accept_contract' => true,
             'content_version' => $contract->content_version,
         ])->assertOk();
+    }
+
+    public function test_restart_on_a_first_invalidation_starts_the_window_without_a_restart_audit(): void
+    {
+        [$contract, $signer] = $this->contractWithDocument('active', 'joined');
+
+        $this->invalidateAs($this->createUser('admin', 'rp'), $contract, $signer, array_merge(
+            $this->validBody(),
+            ['restart' => true],
+        ))->assertOk();
+
+        $this->assertNotNull($contract->fresh()->resign_deadline_at);
+        $this->assertSame(1, ContractAuditLog::query()->where('action', 'identity_invalidated')->count());
+        $this->assertSame(0, ContractAuditLog::query()->where('action', 'resign_deadline_restarted')->count());
     }
 
     public function test_uploading_after_the_deadline_is_rejected_without_creating_a_row(): void

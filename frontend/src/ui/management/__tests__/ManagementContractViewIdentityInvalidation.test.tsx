@@ -107,7 +107,7 @@ describe('ManagementContractView identity invalidation', () => {
         });
     });
 
-    it('shows the document status and the re-sign deadline for admins', async () => {
+    it('shows the document status and the re-sign deadline for a super-admin', async () => {
         mocks.contracts = [activeContract([signer('signer-1', 'Anna Müller', true)])];
         mocks.contracts[0].resign_deadline_at = DEADLINE;
 
@@ -117,6 +117,19 @@ describe('ManagementContractView identity invalidation', () => {
         expect(screen.getAllByTestId('identity-status')[0]).toHaveTextContent('Für ungültig erklärt');
         expect(screen.getByText(new Date(DEADLINE).toLocaleString('de-DE'))).toBeInTheDocument();
         expect(screen.getByTestId('identity-invalidate-button')).toBeInTheDocument();
+    });
+
+    it('shows the re-sign deadline only on the invalidated signer row', async () => {
+        mocks.contracts = [activeContract([
+            signer('signer-1', 'Anna Müller', true),
+            signer('signer-2', 'Bernd Schmidt'),
+        ])];
+        mocks.contracts[0].resign_deadline_at = DEADLINE;
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getAllByText(new Date(DEADLINE).toLocaleString('de-DE'))).toHaveLength(1);
     });
 
     it('does not expose the contract view to a non-super-admin', async () => {

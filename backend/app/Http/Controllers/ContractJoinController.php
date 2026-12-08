@@ -262,6 +262,10 @@ class ContractJoinController extends Controller
                             'email' => $lockedSigner->email,
                             'roles' => $lockedSigner->roles,
                             'status' => $lockedSigner->status,
+                            // Signer-scoped display flag (#345): only the signer
+                            // whose document was invalidated sees the re-sign
+                            // hint. The 410 itself stays authoritative.
+                            'resign_required' => $this->identityVerification->hasInvalidatedDocument($lockedSigner),
                         ],
                     ],
                 ];

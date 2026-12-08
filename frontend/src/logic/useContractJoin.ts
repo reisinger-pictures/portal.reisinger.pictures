@@ -53,6 +53,11 @@ export interface SignContractSigner {
     email: string;
     roles: string[];
     status: string;
+    /**
+     * True only for the signer whose document was invalidated (#345). Older
+     * payloads omit it; the re-sign hint must then stay hidden.
+     */
+    resign_required?: boolean;
 }
 
 export interface SignContractResponse {

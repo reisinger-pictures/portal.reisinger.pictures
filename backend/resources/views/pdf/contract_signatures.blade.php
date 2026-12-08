@@ -19,6 +19,11 @@
         .audit-section th, .audit-section td { padding: 8px; border: 1px solid #ddd; text-align: left; }
         .audit-section th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; }
         .section-title { font-size: 18px; font-weight: bold; color: {{ $secondaryColor }}; border-bottom: 2px solid {{ $secondaryColor }}; padding-bottom: 5px; margin-top: 30px; margin-bottom: 15px; }
+        .identity-page { page-break-before: always; page-break-inside: avoid; }
+        .identity-page table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .identity-page th, .identity-page td { padding: 8px; border: 1px solid #ddd; text-align: left; }
+        .identity-page th { background-color: #f8f9fa; font-weight: bold; color: {{ $secondaryColor }}; width: 35%; }
+        .identity-warning { margin-top: 12px; padding: 10px; border: 1px solid {{ $secondaryColor }}; font-size: 11px; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -124,6 +129,61 @@
                 @else
                     <p style="color: #888; font-size: 11px;">Keine Protokolleinträge vorhanden.</p>
                 @endif
+            </div>
+        @endforeach
+    @endif
+
+    @if(!empty($identityAudits ?? []))
+        @foreach($identityAudits as $audit)
+            <div class="identity-page">
+                <div class="section-title">Ausweisprüfung</div>
+
+                <table>
+                    <tbody>
+                        <tr>
+                            <th>Unterzeichner</th>
+                            <td>{{ $audit['name'] }} ({{ $audit['email'] }})@if(!empty($audit['roles'])) — {{ $audit['roles'] }}@endif</td>
+                        </tr>
+                        <tr>
+                            <th>Erkennungsergebnis</th>
+                            <td>{{ $audit['result_label'] }}</td>
+                        </tr>
+                        <tr>
+                            <th>Geprüft am</th>
+                            <td>{{ $audit['checked_at'] ? $audit['checked_at']->timezone('Europe/Vienna')->format('d.m.Y H:i') : '-' }}</td>
+                        </tr>
+                        <tr>
+                            <th>Prüfer</th>
+                            <td>Automatische OCR-Prüfung</td>
+                        </tr>
+                        <tr>
+                            <th>Name stimmt überein</th>
+                            <td>{{ $audit['name_label'] }}</td>
+                        </tr>
+                        <tr>
+                            <th>Altersnachweis</th>
+                            <td>{{ $audit['age_label'] }}</td>
+                        </tr>
+                        @if($audit['invalidated_at'] !== null)
+                            <tr>
+                                <th>Ungültig erklärt am</th>
+                                <td>{{ $audit['invalidated_at']->timezone('Europe/Vienna')->format('d.m.Y H:i') }}</td>
+                            </tr>
+                            <tr>
+                                <th>Grund</th>
+                                <td>{{ $audit['invalidation_reason'] }}</td>
+                            </tr>
+                            @if(!empty($audit['invalidated_by']))
+                                <tr>
+                                    <th>Ungültig erklärt von</th>
+                                    <td>{{ $audit['invalidated_by'] }}</td>
+                                </tr>
+                            @endif
+                        @endif
+                    </tbody>
+                </table>
+
+                <p class="identity-warning">{{ $identityWarning ?? 'OCR ist keine rechtsverbindliche Altersprüfung — das Dokument ist manuell zu prüfen.' }}</p>
             </div>
         @endforeach
     @endif

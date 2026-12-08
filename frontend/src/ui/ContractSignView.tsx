@@ -145,7 +145,9 @@ function ContractSignTokenView({ token }: { token: string }) {
     const items = data?.contract.items ?? [];
     const discounts = data?.contract.discounts ?? [];
     const grandTotal = data ? resolveContractTotal(data.contract) : 0;
-    const resignDeadline = data?.contract.resign_deadline_at
+    // The contract-wide deadline only concerns the signer whose document was
+    // invalidated; a co-signer must not be told to re-upload (#345).
+    const resignDeadline = data?.signer.resign_required === true && data.contract.resign_deadline_at
         ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
         : null;
 
