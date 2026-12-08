@@ -58,7 +58,10 @@ export function useActionDraftPrefill(paramName: DraftPrefillParam) {
     const loaded = id !== '' && result.id === id;
     const invalidId = rawId !== '' && id === '' ? new Error('Ungültige Entwurfskennung.') : null;
     const draft = loaded ? result.draft : null;
-    const error = loaded ? result.error : (invalidId ?? result.hint);
+    // A tolerated completion hint belongs to the link it consumed: it stays
+    // visible while no link parameter is set and disappears as soon as a new
+    // draft link arrives, so a stale 409 never overlaps the next draft.
+    const error = loaded ? result.error : (invalidId ?? (rawId === '' ? result.hint : null));
     const isLoading = id !== '' && !loaded;
 
     /**

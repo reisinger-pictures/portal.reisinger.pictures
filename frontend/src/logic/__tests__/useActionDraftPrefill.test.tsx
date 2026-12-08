@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { completeActionDraft, fetchActionDraft, type ActionDraftDetail } from '../../api';
 import { useActionDraftPrefill } from '../useActionDraftPrefill';
 
@@ -12,6 +12,7 @@ vi.mock('../../api', async importOriginal => ({
 }));
 
 const ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
+const ID2 = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0aa';
 
 function draftWith(action = 'invite'): ActionDraftDetail {
     return {
@@ -33,6 +34,7 @@ function apiError(status: number): Error & { status: number } {
 function Probe() {
     const { draft, payload, error, isLoading, completeDraft, clearParam } = useActionDraftPrefill('inviteDraft');
     const { search } = useLocation();
+    const navigate = useNavigate();
 
     return (
         <div>
@@ -43,6 +45,7 @@ function Probe() {
             <span data-testid="search">{search}</span>
             <button type="button" onClick={() => void completeDraft()}>Abschließen</button>
             <button type="button" onClick={clearParam}>Parameter entfernen</button>
+            <button type="button" onClick={() => void navigate(`/admin-models?inviteDraft=${ID2}`)}>Neuer Link</button>
         </div>
     );
 }
@@ -171,6 +174,36 @@ describe('useActionDraftPrefill', () => {
             expect(screen.getByTestId('search')).toHaveTextContent('');
         });
         expect(screen.getByTestId('draft-action')).toHaveTextContent('none');
+    });
+
+    it('hides the tolerated 409 hint as soon as a new draft link arrives', async () => {
+        vi.mocked(completeActionDraft).mockRejectedValue(apiError(409));
+
+        renderAt(`/admin-models?inviteDraft=${ID}`);
+        await waitFor(() => expect(screen.getByTestId('draft-action')).toHaveTextContent('invite'));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }));
+        await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('bereits abgeschlossen'));
+
+        // The next confirmation link must not inherit the previous draft's
+        // hint while it loads: the hint belongs to the link it consumed.
+        let resolveSecond!: (value: { draft: ActionDraftDetail; confirmation_url: string }) => void;
+        vi.mocked(fetchActionDraft).mockImplementation(() => new Promise(resolve => {
+            resolveSecond = resolve;
+        }));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Neuer Link' }));
+
+        await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(ID2));
+        expect(screen.getByTestId('loading')).toHaveTextContent('true');
+        expect(screen.getByTestId('error')).toHaveTextContent('');
+
+        await act(async () => {
+            resolveSecond({ draft: draftWith('mail'), confirmation_url: '' });
+        });
+
+        expect(screen.getByTestId('draft-action')).toHaveTextContent('mail');
+        expect(screen.getByTestId('error')).toHaveTextContent('');
     });
 
     it('rejects a malformed id without a request', () => {
