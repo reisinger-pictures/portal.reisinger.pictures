@@ -164,6 +164,13 @@ Zusätzlich schreibt dieselbe Migration `mcp_tool_calls`: `id` (UUID PK), `token
     Datensätze gehören ihm. Künftige Audit-Log-Arbeit muss diese Identität
     wiederverwenden; eine System- oder Sammelidentität für Super-Admins gibt es
     nicht.
+9. **Eine Capability pro Permission-ID.** `tools/list` filtert pro
+   Permission-ID anhand der dort deklarierten Capability; der Aufruf prüft die
+   Capability des einzelnen Tools. Eine gemischte Gruppe zeigt deshalb mehr
+   Tools, als der Aufruf erlaubt. `stats.logs` liegt darum in
+   `stats.admin.read` (admin), `stats.summary` bleibt in `stats.read`
+   (photographer) — #366. Ein Test hält für jede Permission-ID genau eine
+   Capability fest.
 
 ## 5. Tool-Katalog
 
@@ -287,7 +294,8 @@ Benachrichtigungsversand.
 | `settings.management.read` | `settings.watermark_get`, `settings.watermark_svg`, `settings.brand_settings`, `settings.system_info` | admin+ | Lese, keine Konfigurationsänderung |
 | `settings.volume_presets.read` | `settings.volume_presets` | photographer+ | Lese, Staffelpreise in ganzen Cent |
 | `settings.write` | `settings.watermark_opacity`, `settings.billing_details_get`, `settings.billing_details_update`, `settings.license_terms_update`, `settings.brand_settings_update`, `settings.license_use_case_create`, `settings.license_use_case_update`, `settings.license_modifier_create`, `settings.license_modifier_update`, `settings.volume_preset_create`, `settings.volume_preset_update`, `settings.volume_preset_set_default` | super_admin | Schreibzugriffe auf Einstellungen und Bankdaten, ganze Cent; Hard-Deletes, Test-Mail und alle D-140-Aktionen bleiben ausgeschlossen |
-| `stats.read` | `stats.summary`, `stats.logs` | photographer+ | Lese, Rollen- und Markenbereich; Download-Protokolle nur für Admins |
+| `stats.read` | `stats.summary` | photographer+ | Lese, Rollen- und Markenbereich |
+| `stats.admin.read` | `stats.logs` | admin+ | Lese, Download-Protokolle der eigenen Marke |
 | `mcp.usage.read` | `mcp.usage` | admin+ | Lese, Nutzungsstatistik ohne Token-Geheimnisse |
 | `photo.read` | `photo.download` | alle | Lese, Datei-Transport (Base64/URL) |
 | `photo.upload` | `photo.upload` | photographer+ | Schreib, Datei-Transport, ohne Versand |

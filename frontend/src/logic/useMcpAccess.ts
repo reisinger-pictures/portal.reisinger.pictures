@@ -95,6 +95,7 @@ const MCP_GROUP_LABELS: Readonly<Record<string, string>> = {
     lightroom: 'Lightroom-Kataloge',
     trash: 'Papierkorb',
     invoice: 'Rechnungen',
+    stats: 'Statistiken',
 };
 
 /** Known ids get a German label; an unknown future id still renders as its id. */
@@ -151,6 +152,8 @@ const MCP_PERMISSION_LABELS: Readonly<Record<string, string>> = {
     'lightroom_catalog.delete': 'Lightroom-Katalog löschen',
     'trash.restore': 'Aus dem Papierkorb wiederherstellen',
     'invoice.manual_create': 'Dokument manuell erstellen',
+    'stats.read': 'Statistiken lesen',
+    'stats.admin.read': 'Download-Protokolle lesen',
 };
 
 const mcpGroupId = (permissionId: string): string => permissionId.split('.')[0] ?? permissionId;

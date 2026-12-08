@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\VolumePreset;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
+use App\Services\Mcp\McpToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -330,6 +331,63 @@ final class McpWave2SettingsReadTest extends TestCase
         $token->forceFill(['scopes' => [$permission]])->save();
 
         $this->rpcTool($secret, $tool, [])
+            ->assertJsonPath('error.code', -32601)
+            ->assertJsonPath('error.message', 'Method not found');
+    }
+
+    /** #366: the list must not advertise an admin tool to a photographer. */
+    public function test_photographer_does_not_see_the_admin_download_logs(): void
+    {
+        $photographer = $this->userWithRole(UserRole::PHOTOGRAPHER);
+        [, $secret] = $this->issue($photographer, ['stats.read']);
+
+        $names = array_column($this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+        ])->assertOk()->json('result.tools'), 'name');
+
+        $this->assertContains('stats.summary', $names);
+        $this->assertNotContains('stats.logs', $names);
+        $this->assertNotContains('stats.admin.read', app(McpToolRegistry::class)->permissionsFor($photographer));
+        $this->assertArrayNotHasKey('stats.logs', app(McpToolRegistry::class)->catalogFor($photographer));
+
+        $this->rpcTool($secret, 'stats.logs', [])
+            ->assertJsonPath('error.code', -32601)
+            ->assertJsonPath('error.message', 'Method not found');
+
+        // Default deny also holds for a forced scope: the live role ceiling
+        // never includes `stats.admin.read` for a photographer.
+        [$forcedToken, $forcedSecret] = $this->issue($photographer, ['stats.read']);
+        $forcedToken->forceFill(['scopes' => ['stats.admin.read']])->save();
+        $forcedNames = array_column($this->postJson('/api/mcp/'.$forcedSecret, [
+            'jsonrpc' => '2.0', 'id' => 5, 'method' => 'tools/list',
+        ])->assertOk()->json('result.tools'), 'name');
+        $this->assertNotContains('stats.logs', $forcedNames);
+        $this->rpcTool($forcedSecret, 'stats.logs', [], 6)
+            ->assertJsonPath('error.code', -32601)
+            ->assertJsonPath('error.message', 'Method not found');
+    }
+
+    /** #366: the admin keeps the tool and the split id; the old scope alone is not enough. */
+    public function test_admin_lists_and_calls_the_download_logs_with_the_split_permission(): void
+    {
+        $admin = $this->userWithRole(UserRole::ADMIN);
+        [, $secret] = $this->issue($admin, ['stats.admin.read']);
+
+        $names = array_column($this->postJson('/api/mcp/'.$secret, [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+        ])->assertOk()->json('result.tools'), 'name');
+        $this->assertContains('stats.logs', $names);
+
+        $this->assertOkResult($this->rpcTool($secret, 'stats.logs', [], 2), 'stats.logs');
+
+        // A token that only opted into `stats.read` loses the admin tool
+        // (deliberate narrowing, no escalation).
+        $oldToken = $this->issue($admin, ['stats.read'])[1];
+        $oldNames = array_column($this->postJson('/api/mcp/'.$oldToken, [
+            'jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list',
+        ])->assertOk()->json('result.tools'), 'name');
+        $this->assertNotContains('stats.logs', $oldNames);
+        $this->rpcTool($oldToken, 'stats.logs', [], 4)
             ->assertJsonPath('error.code', -32601)
             ->assertJsonPath('error.message', 'Method not found');
     }

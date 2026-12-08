@@ -9,6 +9,7 @@ use App\Services\AuthorizationService;
 use App\Services\Mcp\McpToolRegistry;
 use Mockery;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 /** D-139/D-140 / contract §5: one static catalogue, explicit annotations, no notification tools. */
 final class McpToolRegistryTest extends TestCase
@@ -166,6 +167,34 @@ final class McpToolRegistryTest extends TestCase
         $this->assertNotContains('mail_draft', $trash['handler']['allowed']['domain']);
         $this->assertArrayHasKey('ea.entry.create', $order);
         $this->assertArrayHasKey('ea.invoice_preparation.mark_paid', $order);
+    }
+
+    /**
+     * #366 / #357: the catalogue contract is one capability per permission id.
+     * A mixed group makes `tools/list` wider than the call-time check.
+     */
+    public function test_every_permission_group_has_exactly_one_capability(): void
+    {
+        $tools = (new ReflectionClass(McpToolRegistry::class))->getConstant('TOOLS');
+        $this->assertIsArray($tools);
+
+        foreach ($tools as $permission => $definitions) {
+            $capabilities = array_values(array_unique(array_column($definitions, 'capability')));
+            $this->assertCount(1, $capabilities, (string) $permission.' mixes capabilities: '.implode(', ', $capabilities));
+        }
+    }
+
+    public function test_stats_permissions_split_summary_from_admin_download_logs(): void
+    {
+        $registry = $this->registry([
+            'isClient', 'isPowerUser', 'isOrgAdmin', 'isPhotographer', 'isAdmin', 'isAccounting', 'isSuperAdmin',
+        ]);
+        $order = $registry->permissionOrder();
+
+        $this->assertSame(['stats.summary'], $order['stats.read']);
+        $this->assertSame(['stats.logs'], $order['stats.admin.read']);
+        $this->assertSame('photographer', $registry->resolve('stats.summary')['capability']);
+        $this->assertSame('admin', $registry->resolve('stats.logs')['capability']);
     }
 
     public function test_workflow_permissions_have_stable_ids_and_exactly_ten_tools(): void

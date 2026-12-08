@@ -70,6 +70,23 @@ describe('MCP catalog payload shape (D-139 / issue #326)', () => {
         });
     });
 
+    it('labels the split statistics permissions and keeps one display group (#366)', () => {
+        const groups = mcpCatalogGroups({
+            permissions: [
+                {id: 'stats.read', tools: [tool('stats.summary')]},
+                {id: 'stats.admin.read', tools: [tool('stats.logs')]},
+            ],
+            ttl_days_max: 365,
+        });
+        expect(groups).toHaveLength(1);
+        expect(groups[0]?.id).toBe('stats');
+        expect(groups[0]?.label).toBe('Statistiken');
+        expect(groups[0]?.permissions.map(permission => [permission.id, permission.label])).toEqual([
+            ['stats.read', 'Statistiken lesen'],
+            ['stats.admin.read', 'Download-Protokolle lesen'],
+        ]);
+    });
+
     it('derives read_only from tool annotations and keeps unknown ids visible', () => {
         const groups = mcpCatalogGroups({
             permissions: [

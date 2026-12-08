@@ -2284,6 +2284,12 @@ final class McpToolRegistry
                 'required' => [],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/stats', 'route' => [], 'query' => ['tier'], 'body' => []],
             ],
+        ],
+        // #366: one capability per permission id. The portal route also serves
+        // photographers with row scoping, but the MCP capability for the
+        // download logs is admin-only, so they need their own id; keeping them
+        // in `stats.read` made photographers see a tool their call could not use.
+        'stats.admin.read' => [
             [
                 'name' => 'stats.logs',
                 'capability' => 'admin',
