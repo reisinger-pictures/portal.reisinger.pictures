@@ -234,6 +234,32 @@ Benachrichtigungsversand.
 | `trash.read` | `trash.list` | admin+ | Lese |
 | `trash.restore` | `trash.restore` | admin+ | Schreib, Wiederherstellung |
 | `invoice.manual_create` | `manual_invoice_create`, `manual_offer_create` | super_admin | PDF-Render, nicht persistiert |
+| `settings.read` | `settings.brand_config`, `settings.license_pricing`, `settings.calculator_terms` | alle | Lese, öffentliche Endpunkte ohne Bank-/Firmendaten |
+| `settings.license_terms.read` | `settings.license_terms` | super_admin | Lese, vollständige Preisparameter in ganzen Cent |
+| `settings.management.read` | `settings.watermark_get`, `settings.watermark_svg`, `settings.brand_settings`, `settings.system_info` | admin+ | Lese, keine Konfigurationsänderung |
+| `settings.volume_presets.read` | `settings.volume_presets` | photographer+ | Lese, Staffelpreise in ganzen Cent |
+| `stats.read` | `stats.summary` | photographer+ | Lese, Rollen- und Markenbereich |
+
+Wave 2a ergänzt ausschließlich **lesende** Einstellungs- und Statistik-Tools;
+die früher pauschale Aussage, Einstellungen seien vollständig ausgeschlossen,
+gilt damit nur noch für Schreibzugriffe, Versandpfade und die in D-140
+genannten Mensch-Aktionen. Weil `permissionsFor()` und `catalogFor()` die
+Rollen-Obergrenze je Permission-ID aus deren erster Definition lesen, erhalten
+unterschiedlich geschützte Routen eigene stabile IDs. Die drei öffentlichen
+Routen `/settings/brand-config`, `/settings/license-pricing` und
+`/settings/calculator-terms` liegen außerhalb von `auth:api` und tragen die
+niedrigste Registry-Capability `all` (ein MCP-Token setzt weiterhin einen
+persistierten, markengebundenen Nutzer voraus). `/settings/license-terms` liegt
+in `auth:api` plus `super_admin`. Wasserzeichen-, Marken- und System-Reads
+liegen in `auth:api` plus `management`; `ManagementMiddleware` lässt diese
+Pfade nur Administratoren (und Super-Admins) zu. Die Pfade
+`/management/settings/volume-presets` und `/management/stats` stehen dort
+zusätzlich Fotografen offen; `/management/stats` zusätzlich Org-Admins. Die
+Registry-Capability `photographer` deckt Fotografen, Admins und Super-Admins
+ab, aber keine Org-Admins — Org-Admins erreichen `stats.summary` deshalb nicht
+über MCP, obwohl sie die Portal-Route lesen dürfen. Sie schließt außerdem
+Buchhaltung ein, die `ManagementMiddleware` an diesen Pfaden abweist: Der
+Katalog zeigt dort also ein Tool, die live Route verweigert die Ausführung.
 
 Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
 `super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von
@@ -277,8 +303,10 @@ wieder her. `domain` ist eine der zehn ersten Wellen: `workflow_project`,
 `workflow_photo_job`, `action_draft`, `ea_invoice_preparation`, `ea_entry`,
 `gallery_group`, `product`, `text_snippet`, `coupon`, `lightroom_catalog`; die
 Registry führt sie als explizite Allowlist, damit kein beliebiger Pfad gebaut
-werden kann. Einstellungen und einmalige Konfigurationen sind bewusst
-ausgeschlossen.
+werden kann. Schreibende Einstellungen, Versand und einmalige
+Konfigurationsakte (Datei-Upload, endgültige Löschung) bleiben bewusst
+ausgeschlossen; die in Welle 2a aufgenommenen schreibfreien Lese-Tools stehen
+in der Katalog-Tabelle.
 
 `ea.document.create`/`ea.document.classify` und `invoice.extract_offer` fehlen,
 weil ihre Routen einen hochgeladenen `file`-Parameter verlangen, den
@@ -540,6 +568,14 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
    Bestellungen bleiben selbst- bzw. markenbezogen, und fremde Marken sind bei
    Produktänderung und Vertragsinstanzen unerreichbar; fehlende Scopes und
    Capabilities werden abgelehnt und es wird keine Mail versendet.
+- `backend/tests/Feature/Mcp/McpWave2SettingsReadTest.php` beweist, dass alle
+  zehn Wave-2a-Lesetools ihre Handler mit `status: ok` erreichen: öffentliche
+  Einstellungen enthalten keine Bank-/Firmendaten, die Preisliste bleibt eine
+  öffentliche Staffel, `license-terms` verlangt `super_admin`, Management-
+  Reads und Statistiken bleiben im eigenen Rollenbereich (`brand_settings`
+  listet die konfigurierten Marken, heute nur `rp`), Cent-Beträge bleiben
+  ganzzahlig, und fehlende Scopes bzw. niedrigere Rollen werden mit `-32601`
+  abgelehnt.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.
@@ -617,9 +653,10 @@ bestehenden Portal-UI prüft und ausführt.
 
 Im Katalog sind auch Projektverwaltung und Fotoaufträge (Kanban-Boards)
 enthalten: Anlegen, Ändern, Verschieben, Handoff für Super-Admins und
-Soft-Delete mit Wiederherstellung. Einstellungen und einmalige
-Konfigurationen sind bewusst nicht Teil des MCP; sie sind keine
-Arbeitsvorfälle, die ein Assistent wiederholt erledigt. Eine manuelle Rechnung
+Soft-Delete mit Wiederherstellung. Schreibende Einstellungen, Versand und
+einmalige Konfigurationsakte bleiben bewusst nicht Teil des MCP; die
+schreibfreien Lese-Tools aus Welle 2a stehen in der Katalog-Tabelle und sind
+keine Arbeitsvorfälle, die ein Assistent wiederholt erledigt. Eine manuelle Rechnung
 oder ein manuelles Angebot darf als PDF erzeugt und zurückgegeben werden; das
 PDF wird nicht persistiert, gebucht oder versendet — ein anderer Zugang kann
 es an eine E-Mail anhängen.

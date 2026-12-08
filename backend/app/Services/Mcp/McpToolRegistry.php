@@ -1105,6 +1105,121 @@ final class McpToolRegistry
                 ],
             ],
         ],
+        // Wave 2a: read-only settings and stats. The capability of a permission
+        // ID must be uniform because `permissionsFor()`/`catalogFor()` gate the
+        // whole ID on its first definition; routes with different ceilings
+        // therefore get separate stable IDs. The public routes are outside
+        // `auth:api` and carry the lowest registry capability `all` (an MCP
+        // token still requires a persisted, brand-bound owner). `license-terms`
+        // sits in auth:api + super_admin; watermark, brand-settings and system
+        // sit in auth:api + management and are only in the admin prefixes of
+        // ManagementMiddleware; volume-presets and stats are additionally
+        // allowed for photographers there (stats also for org admins, which
+        // has no MCP capability of its own — see the feature contract §5).
+        'settings.read' => [
+            [
+                'name' => 'settings.brand_config',
+                'capability' => 'all',
+                'description' => 'Zeigt die öffentliche Markenkonfiguration ohne Bank- und Firmendaten.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/settings/brand-config', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'settings.license_pricing',
+                'capability' => 'all',
+                'description' => 'Zeigt die öffentliche Preisliste mit Lizenzmodus und Mengenrabatt-Staffel; optional für eine Galerie.',
+                'annotations' => self::READ,
+                // The public handler reads an optional `gallery_id` query and
+                // falls back to the brand default when it is absent or foreign.
+                'schema' => ['gallery_id' => 'string'],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/settings/license-pricing', 'route' => [], 'query' => ['gallery_id'], 'body' => []],
+            ],
+            [
+                'name' => 'settings.calculator_terms',
+                'capability' => 'all',
+                'description' => 'Zeigt die neun öffentlichen Parameter des Paket-Rechners ohne interne Preisparameter.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/settings/calculator-terms', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'settings.license_terms.read' => [
+            [
+                'name' => 'settings.license_terms',
+                'capability' => 'super_admin',
+                'description' => 'Zeigt die vollständigen Lizenzbedingungen und Preisparameter in ganzen Cent; nur für Super-Admins.',
+                'annotations' => self::READ,
+                // Same optional gallery context as the public price list.
+                'schema' => ['gallery_id' => 'string'],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/settings/license-terms', 'route' => [], 'query' => ['gallery_id'], 'body' => []],
+            ],
+        ],
+        'settings.management.read' => [
+            [
+                'name' => 'settings.watermark_get',
+                'capability' => 'admin',
+                'description' => 'Zeigt, ob ein Wasserzeichen-SVG der eigenen Marke existiert, und seine Deckkraft.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/settings/watermark', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'settings.watermark_svg',
+                'capability' => 'admin',
+                'description' => 'Zeigt das Wasserzeichen-SVG der eigenen Marke als Datei; das Hochladen bleibt eine Mensch-Aktion.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/settings/watermark/svg', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'settings.brand_settings',
+                'capability' => 'admin',
+                'description' => 'Zeigt die Marken-Einstellungen aller Marken mit Standardwerten, Überschreibungen und wirksamen Werten.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/brand-settings', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'settings.system_info',
+                'capability' => 'admin',
+                'description' => 'Zeigt Build-Zeitpunkt, PHP- und Laravel-Version sowie die Datenbankversion.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/settings/system', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'settings.volume_presets.read' => [
+            [
+                'name' => 'settings.volume_presets',
+                'capability' => 'photographer',
+                'description' => 'Listet die Mengenrabatt-Vorlagen der eigenen Marke mit ihren Staffeln in ganzen Cent.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/settings/volume-presets', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'stats.read' => [
+            [
+                'name' => 'stats.summary',
+                'capability' => 'photographer',
+                'description' => 'Zeigt die Statistiken im eigenen Rollen- und Markenbereich; optional gefiltert auf web, print oder original.',
+                'annotations' => self::READ,
+                // StatsIndexRequest accepts exactly this optional query value.
+                'schema' => ['tier' => 'string'],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/stats', 'route' => [], 'query' => ['tier'], 'body' => []],
+            ],
+        ],
         'invoice.manual_create' => [
             [
                 'name' => 'manual_invoice_create',
