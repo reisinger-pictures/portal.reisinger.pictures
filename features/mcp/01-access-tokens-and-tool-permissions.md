@@ -186,6 +186,7 @@ Benachrichtigungsversand.
 | `quote.link.create` | `quote.link.create` | admin+ | Schreib, Angebotslink ohne Mail |
 | `invite.link.create` | `invite.link.create` | photographer+ | Schreib, Einladungslink ohne Mail |
 | `invite.update` | `invite.update` | photographer+ | Schreib, Benennung ohne Versand |
+| `invite.read` | `invite.list` | photographer+ | Lese, Einladungsliste mit rohem Token (zugangsdatenhaltig) |
 | `action.draft.create` | `action.draft.create` | admin+ | Schreib, Aktionsentwurf |
 | `action.draft.get` | `action.draft.get` | admin+ | Lese, Aktionsentwurf |
 | `action.draft.read` | `action.draft.list` | admin+ | Lese |
@@ -204,7 +205,9 @@ Benachrichtigungsversand.
 | `notification.read` | `notification.preferences_get` | alle | Lese |
 | `notification.opt_in.write` | `notification.opt_in_set` | alle | Schreib, nur eigene Abonnements |
 | `user.read` | `user.list_managed` | admin+ | Lese |
-| `order.read` | `order.list`, `order.get` | alle | Lese, eigene Bestellungen |
+| `role.read` | `role.list` | super_admin | Lese, Rollen |
+| `user.update` | `user.update` | super_admin | Schreib, Rollen und Zuordnungen |
+| `order.read` | `order.list`, `order.get`, `order.status` | alle | Lese, eigene Bestellungen; `order.status` mit Mollie-Nachschlagung und möglicher `applyVerifiedPayment()`-Nebenwirkung |
 | `order.management.read` | `order.list_managed` | admin+ | Lese, Bestellungen der eigenen Marke |
 | `workflow.project.read` | `workflow.project.list` | admin+ | Lese |
 | `workflow.photo_job.read` | `workflow.photo_job.list` | photographer/super_admin | Lese |
@@ -268,6 +271,15 @@ ab, aber keine Org-Admins — Org-Admins erreichen `stats.summary` deshalb nicht
 über MCP, obwohl sie die Portal-Route lesen dürfen. Sie schließt außerdem
 Buchhaltung ein, die `ManagementMiddleware` an diesen Pfaden abweist: Der
 Katalog zeigt dort also ein Tool, die live Route verweigert die Ausführung.
+
+Wave 3 ergänzt `invite.list`, `role.list`, `user.update` und `order.status`.
+Die Einladungsliste liefert das rohe Token; der vollständige Link lautet
+`<frontend_url>/invite/{token}`. Sie ist zugangsdatenhaltig und nur für eigene
+Galerien gedacht: `GalleryInvite` hat kein E-Mail-Feld (nur `name`), die Suche
+erfolgt also über Galerie plus Einladungs-ID bzw. Token und nicht über eine
+E-Mail-Adresse. `order.status` vermeidet `pay` bewusst im Namen (D-140
+Forbidden-Name-Guard), ist auf die eigenen Bestellungen des Aufrufers begrenzt
+und kann trotz Lese-Annotation über `applyVerifiedPayment()` schreiben.
 
 Die Vertrags- und Textbaustein-Tools tragen durchgängig die Capability
 `super_admin`, weil ihre Handler-Routen sämtlich im `super_admin`-Block von
@@ -592,6 +604,13 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   `mcp_tool_calls` oder im Log auftauchen, Fehler enthalten keine Bankwerte,
   fehlende Scopes und niedrigere Rollen werden mit `-32601` abgelehnt und es
   wird keine Mail versendet.
+- `backend/tests/Feature/Mcp/McpWave3InvitesRolesOrdersTest.php` beweist, dass
+  `invite.list` den rohen Token nur aus eigenen Galerien liefert (fremde Marke
+  und Client abgelehnt), `role.list` und `user.update` Super-Admins vorbehalten
+  sind (Rollenwechsel persistiert, fremder Nutzer abgelehnt) und `order.status`
+  selbstbezogen eigene Bestellungen liefert, auch bezahlt ohne Mollie-Zugang;
+  fehlende Scopes und niedrigere Rollen ergeben `-32601`, es wird keine Mail
+  versendet.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.

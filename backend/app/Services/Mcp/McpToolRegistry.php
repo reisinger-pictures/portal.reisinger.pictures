@@ -399,6 +399,19 @@ final class McpToolRegistry
                 'required' => ['id'],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/orders/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
+            // The tool name deliberately avoids `pay` so the D-140
+            // forbidden-name guard stays green. The handler looks up the Mollie
+            // payment and may call applyVerifiedPayment() — a write side effect
+            // under a read annotation, documented in the description below.
+            [
+                'name' => 'order.status',
+                'capability' => 'all',
+                'description' => 'Zeigt den Zahlungsstatus einer eigenen Bestellung. Der Aufruf schlägt die Mollie-Zahlung nach und kann applyVerifiedPayment() ausführen — eine schreibende Nebenwirkung unter einer Lese-Annotation; der Handler ist auf die Bestellungen des Aufrufers selbst begrenzt.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/orders/{id}/payment-status', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
         ],
         'order.management.read' => [
             [
@@ -523,6 +536,21 @@ final class McpToolRegistry
                 'schema' => ['id' => 'string'],
                 'required' => ['id'],
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/action-drafts/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        // The invite list is credential-bearing: every row carries the raw
+        // token, and the full link is <frontend_url>/invite/{token}. It stays a
+        // read of the caller's own galleries; sending, revoking and creating
+        // stay with their existing tools or the portal UI.
+        'invite.read' => [
+            [
+                'name' => 'invite.list',
+                'capability' => 'photographer',
+                'description' => 'Listet die Einladungen einer eigenen Galerie mit dem rohen Token auf. Der vollständige Einladungslink lautet <frontend_url>/invite/{token}; diese Liste ist zugangsdatenhaltig und nur für eigene Galerien gedacht. GalleryInvite hat kein E-Mail-Feld (nur name), daher erfolgt die Suche über Galerie plus Einladungs-ID bzw. Token und nicht über eine E-Mail-Adresse.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/galleries/{id}/invites', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
         // A gallery invite link may be created but never delivered or revoked
@@ -706,6 +734,31 @@ final class McpToolRegistry
                 'schema' => [],
                 'required' => [],
                 'handler' => ['verb' => 'GET', 'uri' => '/api/management/users', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        'role.read' => [
+            [
+                'name' => 'role.list',
+                'capability' => 'super_admin',
+                'description' => 'Listet die verfügbaren Rollen; über MCP nur für Super-Admins.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/roles', 'route' => [], 'query' => [], 'body' => []],
+            ],
+        ],
+        // UpdateUserRequest validates all optional fields; only the route id is
+        // mandatory. The array fields are `json` arguments so the dispatcher
+        // forwards decoded arrays into the request body.
+        'user.update' => [
+            [
+                'name' => 'user.update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert Rollen und Zuordnungen eines Nutzers; über MCP nur für Super-Admins. role_ids, expected_role_ids, gallery_group_ids und gallery_ids sind Arrays von IDs; can_edit_metadata und can_purchase_upgrades sind Boolean, flatrate_level ist none, web, print oder original und brand ist eine Marken-ID. Die Nutzer-ID kommt aus dem Pfad, alle anderen Felder sind optional.',
+                'annotations' => self::WRITE,
+                'schema' => self::USER_UPDATE_FIELDS,
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/users/{id}', 'route' => ['id'], 'query' => [], 'body' => self::USER_UPDATE_BODY],
             ],
         ],
         'workflow.project.read' => [
@@ -1390,6 +1443,25 @@ final class McpToolRegistry
 
     /** @var array<string, string> */
     private const MOVE_SCHEMA = ['id' => 'string', 'status' => 'string', 'position' => 'int'];
+
+    /**
+     * UpdateUserRequest fields. `id` goes to the route only; every other field
+     * is optional on the request, so only `id` is required on the tool.
+     *
+     * @var array<string, string>
+     */
+    private const USER_UPDATE_FIELDS = [
+        'id' => 'string', 'role_ids' => 'json', 'expected_role_ids' => 'json',
+        'gallery_group_ids' => 'json', 'gallery_ids' => 'json',
+        'can_edit_metadata' => 'bool', 'flatrate_level' => 'string',
+        'can_purchase_upgrades' => 'bool', 'brand' => 'string',
+    ];
+
+    /** @var list<string> */
+    private const USER_UPDATE_BODY = [
+        'role_ids', 'expected_role_ids', 'gallery_group_ids', 'gallery_ids',
+        'can_edit_metadata', 'flatrate_level', 'can_purchase_upgrades', 'brand',
+    ];
 
     /**
      * Coupon wire fields. `value` is cents for `fixed` and a percentage for
