@@ -225,6 +225,13 @@ Benachrichtigungsversand.
 | `product.create` | `product.create` | super_admin | Schreib, ganze Cent |
 | `product.update` | `product.update` | super_admin | Schreib, ganze Cent |
 | `product.delete` | `product.delete` | super_admin | Soft-Delete |
+| `org.read` | `org.list`, `org.get` | admin+ | Lese, Organisationen der eigenen Marke |
+| `org.create` | `org.create` | admin+ | Schreib, Organisation anlegen |
+| `org.update` | `org.update` | admin+ | Schreib, Organisation ändern |
+| `org.sync` | `org.sync_users`, `org.sync_groups` | admin+ | Schreib, Mitgliedschaften und Galeriegruppen |
+| `customer.read` | `customer.list` | super_admin | Lese, Kunden der eigenen Marke |
+| `customer.create` | `customer.create` | super_admin | Schreib, Kunde anlegen |
+| `customer.update` | `customer.update` | super_admin | Schreib, Kunde ändern |
 | `text_snippet.delete` | `text_snippet.delete` | super_admin | Soft-Delete |
 | `coupon.read` | `coupon.list`, `coupon.list_for_gallery`, `coupon.list_for_group`, `coupon.validate` | photographer+ | Lese |
 | `coupon.create` | `coupon.create`, `coupon.create_for_gallery`, `coupon.create_for_group` | photographer+ | Schreib, lokal |
@@ -271,6 +278,24 @@ ab, aber keine Org-Admins — Org-Admins erreichen `stats.summary` deshalb nicht
 über MCP, obwohl sie die Portal-Route lesen dürfen. Sie schließt außerdem
 Buchhaltung ein, die `ManagementMiddleware` an diesen Pfaden abweist: Der
 Katalog zeigt dort also ein Tool, die live Route verweigert die Ausführung.
+
+Wave 4a ergänzt Organisationen und Kunden. Die Org-Routen liegen in
+`auth:api` + `management`; `ManagementMiddleware` lässt dort auch Fotografen
+und Org-Admins unter `api/management/orgs*` zu, der Controller beschränkt
+Schreibzugriffe jedoch auf Administratoren (bzw. die eigene Organisation des
+Org-Admins). Die Registry-Capability `admin` ist deshalb bewusst strenger als
+die reine Routen-Obergrenze und deckt Administratoren und Super-Admins ab.
+Die drei Kundenrouten liegen im verschachtelten `super_admin`-Block und tragen
+dementsprechend `super_admin`; ein reiner Admin sieht sie weder in
+`tools/list` noch erreicht er sie über `tools/call`. Die Argumente folgen den
+Validierungen von `OrgController` und `CustomerController`: bei Organisationen
+`name` und `invoice_frequency` (immediate/monthly/quarterly) sowie optionale
+Cent-Beträge als ganze Zahlen, bei Kunden optionalen Kontaktfeldern.
+Ausgeschlossen bleiben `DELETE /management/orgs/{id}` und
+`DELETE /management/customers/{id}` (Hard-Deletes),
+`POST /management/orgs/{id}/invites` und
+`POST /management/orgs/{id}/collective-invoice` (D-140-Mailpfade) sowie beide
+Identity-Document-Routen (binärer Dateitransport, eigene spätere Welle).
 
 Wave 3 ergänzt `invite.list`, `role.list`, `user.update` und `order.status`.
 Die Einladungsliste liefert das rohe Token; der vollständige Link lautet
@@ -611,6 +636,14 @@ Zeitpunkt; Secret, URL und Hash erscheinen dort nicht.
   selbstbezogen eigene Bestellungen liefert, auch bezahlt ohne Mollie-Zugang;
   fehlende Scopes und niedrigere Rollen ergeben `-32601`, es wird keine Mail
   versendet.
+- `backend/tests/Feature/Mcp/McpWave4OrganizationsCustomersTest.php` beweist,
+  dass alle neun Wave-4a-Tools (`org.list`, `org.get`, `org.create`,
+  `org.update`, `org.sync_users`, `org.sync_groups`, `customer.list`,
+  `customer.create`, `customer.update`) ihre Handler mit `status: ok` erreichen
+  und Änderungen persistieren, fremde Marken weder les- noch schreibbar sind,
+  fehlende Scopes und niedrigere Rollen `-32601` ergeben, Hard-Delete-,
+  Mail- und Ausweis-Transportpfade nicht registriert sind und keine Mail
+  versendet wird.
 - Backend Feature-Tests für die Usage-Auswertung: nur Super-Admin, Markengrenze
   in allen Aggregaten inklusive Top-Tool, `user_id`-Filter, 422 bei ungültiger
   ID, Antwort ohne Roh-IP und Argumente.

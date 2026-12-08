@@ -941,6 +941,130 @@ final class McpToolRegistry
                 'handler' => ['verb' => 'DELETE', 'uri' => '/api/management/products/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
             ],
         ],
+        // Wave 4a: organization and customer records. The org routes sit in
+        // the `auth:api` + `management` group; ManagementMiddleware also admits
+        // photographers and org admins to `api/management/orgs*`, but the
+        // controller gates every write to admins (or the org admin's own org),
+        // so the MCP capability is deliberately `admin`. Customer routes sit in
+        // the nested `super_admin` group. Hard deletes, org/model invite mail
+        // and identity-document transport stay excluded.
+        'org.read' => [
+            [
+                'name' => 'org.list',
+                'capability' => 'admin',
+                'description' => 'Listet die Organisationen der eigenen Marke mit Anzahl Nutzern und Galeriegruppen auf.',
+                'annotations' => self::READ,
+                'schema' => [],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/orgs', 'route' => [], 'query' => [], 'body' => []],
+            ],
+            [
+                'name' => 'org.get',
+                'capability' => 'admin',
+                'description' => 'Zeigt eine Organisation der eigenen Marke mit Mitgliedern, Gruppen und offenen Lieferscheinen.',
+                'annotations' => self::READ,
+                'schema' => ['id' => 'string'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/orgs/{id}', 'route' => ['id'], 'query' => [], 'body' => []],
+            ],
+        ],
+        'org.create' => [
+            [
+                'name' => 'org.create',
+                'capability' => 'admin',
+                'description' => 'Legt eine Organisation der eigenen Marke an. invoice_frequency ist immediate, monthly oder quarterly; shared_flatrate_cents ist eine ganze Cent-Zahl, auto_join_policy immediate, requires_invite oder disabled und default_role_id eine Rollen-ID.',
+                'annotations' => self::WRITE,
+                'schema' => [
+                    'name' => 'string', 'domain' => 'string', 'invoice_frequency' => 'string',
+                    'default_flatrate_level' => 'string', 'shared_flatrate_cents' => 'int',
+                    'can_purchase_upgrades' => 'bool', 'auto_join_policy' => 'string',
+                    'default_role_id' => 'string',
+                ],
+                'required' => ['name', 'invoice_frequency'],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/orgs', 'route' => [], 'query' => [],
+                    'body' => ['name', 'domain', 'invoice_frequency', 'default_flatrate_level', 'shared_flatrate_cents', 'can_purchase_upgrades', 'auto_join_policy', 'default_role_id']],
+            ],
+        ],
+        'org.update' => [
+            [
+                'name' => 'org.update',
+                'capability' => 'admin',
+                'description' => 'Ändert die Daten einer Organisation der eigenen Marke; Name und invoice_frequency sind weiterhin Pflicht, shared_flatrate_cents ist eine ganze Cent-Zahl.',
+                'annotations' => self::WRITE,
+                'schema' => [
+                    'id' => 'string', 'name' => 'string', 'domain' => 'string', 'invoice_frequency' => 'string',
+                    'default_flatrate_level' => 'string', 'shared_flatrate_cents' => 'int',
+                    'can_purchase_upgrades' => 'bool', 'auto_join_policy' => 'string',
+                    'default_role_id' => 'string',
+                ],
+                'required' => ['id', 'name', 'invoice_frequency'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/orgs/{id}', 'route' => ['id'], 'query' => [],
+                    'body' => ['name', 'domain', 'invoice_frequency', 'default_flatrate_level', 'shared_flatrate_cents', 'can_purchase_upgrades', 'auto_join_policy', 'default_role_id']],
+            ],
+        ],
+        'org.sync' => [
+            [
+                'name' => 'org.sync_users',
+                'capability' => 'admin',
+                'description' => 'Synchronisiert die Mitglieder einer Organisation; user_ids ist eine JSON-Liste von Nutzer-IDs und ersetzt die bisherige Mitgliedschaft.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'user_ids' => 'json'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/orgs/{id}/users', 'route' => ['id'], 'query' => [], 'body' => ['user_ids']],
+            ],
+            [
+                'name' => 'org.sync_groups',
+                'capability' => 'admin',
+                'description' => 'Synchronisiert die Galeriegruppen einer Organisation; group_ids ist eine JSON-Liste von Gruppen-IDs und ersetzt die bisherige Zuweisung.',
+                'annotations' => self::WRITE,
+                'schema' => ['id' => 'string', 'group_ids' => 'json'],
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/orgs/{id}/groups', 'route' => ['id'], 'query' => [], 'body' => ['group_ids']],
+            ],
+        ],
+        'customer.read' => [
+            [
+                'name' => 'customer.list',
+                'capability' => 'super_admin',
+                'description' => 'Listet die Kunden der eigenen Marke; q filtert ab zwei Zeichen nach Name. Über MCP nur für Super-Admins.',
+                'annotations' => self::READ,
+                'schema' => ['q' => 'string'],
+                'required' => [],
+                'handler' => ['verb' => 'GET', 'uri' => '/api/management/customers', 'route' => [], 'query' => ['q'], 'body' => []],
+            ],
+        ],
+        'customer.create' => [
+            [
+                'name' => 'customer.create',
+                'capability' => 'super_admin',
+                'description' => 'Legt einen Kunden der eigenen Marke an; alle Felder sind optional, birthdate muss ein Datum vor heute und mindestens 16 Jahre zurück sein. Über MCP nur für Super-Admins.',
+                'annotations' => self::WRITE,
+                'schema' => [
+                    'name' => 'string', 'company' => 'string', 'email' => 'string', 'street' => 'string',
+                    'zip' => 'string', 'city' => 'string', 'country' => 'string', 'uid' => 'string',
+                    'birthdate' => 'string',
+                ],
+                'required' => [],
+                'handler' => ['verb' => 'POST', 'uri' => '/api/management/customers', 'route' => [], 'query' => [],
+                    'body' => ['name', 'company', 'email', 'street', 'zip', 'city', 'country', 'uid', 'birthdate']],
+            ],
+        ],
+        'customer.update' => [
+            [
+                'name' => 'customer.update',
+                'capability' => 'super_admin',
+                'description' => 'Ändert die Daten eines Kunden der eigenen Marke; alle Felder außer der ID aus dem Pfad sind optional. Über MCP nur für Super-Admins.',
+                'annotations' => self::WRITE,
+                'schema' => [
+                    'id' => 'string', 'name' => 'string', 'company' => 'string', 'email' => 'string',
+                    'street' => 'string', 'zip' => 'string', 'city' => 'string', 'country' => 'string',
+                    'uid' => 'string', 'birthdate' => 'string',
+                ],
+                'required' => ['id'],
+                'handler' => ['verb' => 'PUT', 'uri' => '/api/management/customers/{id}', 'route' => ['id'], 'query' => [],
+                    'body' => ['name', 'company', 'email', 'street', 'zip', 'city', 'country', 'uid', 'birthdate']],
+            ],
+        ],
         'text_snippet.create' => [
             [
                 'name' => 'text_snippet.create',
