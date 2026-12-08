@@ -86,23 +86,25 @@ describe('ManagementContractView identity document switch', () => {
         ));
     });
 
-    it('shows the hint only for an explicit akt category and never preselects the switch', async () => {
-        mocks.contracts = [{...draftContract, shooting_categories: ['akt']}];
-
-        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
-
-        expect(await screen.findByTestId('identity-document-hint')).toHaveTextContent('Akt- oder Boudoir-Shooting');
-        expect(screen.getByTestId('identity-document-required')).not.toBeChecked();
-    });
-
-    it('does not show the hint for an unrelated category', async () => {
-        mocks.contracts = [{...draftContract, shooting_categories: ['portrait']}];
+    it('never derives the switch from a category list in the payload', async () => {
+        // The editor does not know the shooting category; an incoming category
+        // list must neither create a hint nor preselect the persisted switch (#352).
+        mocks.contracts = [{...draftContract, shooting_categories: ['akt', 'boudoir']} as Contract];
 
         renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
 
         expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
         expect(screen.queryByTestId('identity-document-hint')).not.toBeInTheDocument();
         expect(screen.getByTestId('identity-document-required')).not.toBeChecked();
+    });
+
+    it('shows the persisted switch when the contract already requires an identity document', async () => {
+        mocks.contracts = [{...draftContract, identity_document_required: true}];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getByTestId('identity-document-required')).toBeChecked();
     });
 
     it('shows the German lock message when saving the flag fails', async () => {

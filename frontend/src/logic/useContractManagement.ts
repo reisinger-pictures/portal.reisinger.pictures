@@ -52,8 +52,6 @@ export interface Contract {
     available_roles: string[];
     allow_multiple_roles_per_signer: boolean;
     identity_document_required?: boolean;
-    /** Only when an explicit category list is supplied; never inferred here. */
-    shooting_categories?: string[];
     join_token: string | null;
     closes_at: string | null;
     /** Re-sign deadline of the current invalidation round (#345). */

@@ -1922,8 +1922,12 @@ msgid "Ausweisdokument unrichtig"
 msgstr "Ausweisdokument unrichtig"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Ausweisdokument vor der Unterschrift erforderlich"
-msgstr "Ausweisdokument vor der Unterschrift erforderlich"
+msgid "Ausweisdokument vor der Online-Unterschrift erforderlich"
+msgstr "Ausweisdokument vor der Online-Unterschrift erforderlich"
+
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Ausweisdokument vor der Unterschrift erforderlich"
+#~ msgstr "Ausweisdokument vor der Unterschrift erforderlich"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "Auswertung der MCP-Aufrufe je Nutzer und Zugang. IP-Adressen werden hier nicht angezeigt."
@@ -3840,6 +3844,14 @@ msgstr "Das erkannte Geburtsdatum ergibt ein Alter unter 18 Jahren."
 msgid "Das Foto wird von der privaten Ablage entfernt."
 msgstr "Das Foto wird von der privaten Ablage entfernt."
 
+#: src/ui/management/ManagementContractView.tsx
+#~ msgid "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
+#~ msgstr "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
+msgstr "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Das ist der erste Weg. Das Stammzertifikat ist der Fallback, falls die Kamera mit dieser Einstellung keine Verbindung aufnimmt."
 msgstr "Das ist der erste Weg. Das Stammzertifikat ist der Fallback, falls die Kamera mit dieser Einstellung keine Verbindung aufnimmt."
@@ -4560,8 +4572,8 @@ msgid "Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisa
 msgstr "Der Sammelrechnungs-Entwurf gehört zu einer anderen Aktion oder Organisation. Es wurde nichts erstellt."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt."
-msgstr "Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt."
+#~ msgid "Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt."
+#~ msgstr "Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt."
 
 #: src/ui/Privacy.tsx
 msgid "Der Schutz Ihrer Daten ist uns wichtig. Nachfolgend informieren wir Sie über die Verarbeitung personenbezogener Daten bei der Nutzung dieses Foto-Portals."
@@ -7240,8 +7252,8 @@ msgid "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur i
 msgstr "Für diese Buchung ist keine Rechnungsnummer hinterlegt. Eine Korrektur ist nicht möglich, weil die Ursprungsbuchung nicht eindeutig zugeordnet werden kann. Ergänzen Sie zuerst die Belegnummer der Buchung."
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
-msgstr "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
+#~ msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
+#~ msgstr "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Für diese signierte Datei wurde kein passender, noch nicht signierter Beleg gefunden. Sie bleibt eine Vorschau; laden Sie sie über den passenden Beleg im Tab „Belege\" hoch."
@@ -7971,8 +7983,8 @@ msgid "Hinweis:"
 msgstr "Hinweis:"
 
 #: src/ui/management/ManagementContractView.tsx
-msgid "Hinweis: Akt- oder Boudoir-Shooting"
-msgstr "Hinweis: Akt- oder Boudoir-Shooting"
+#~ msgid "Hinweis: Akt- oder Boudoir-Shooting"
+#~ msgstr "Hinweis: Akt- oder Boudoir-Shooting"
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Hinweistext (Gültigkeit & Annahme)"

@@ -12,7 +12,6 @@ import InvoiceDiscountsSection from './components/invoice/InvoiceDiscountsSectio
 import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
 import ContractIdentityInvalidationDialog from './ContractIdentityInvalidationDialog';
 import {moveArrayItemUp, moveArrayItemDown} from '../../logic/utils';
-import {needsIdentityDocumentHint} from '../../logic/contractIdentityDocument';
 import {
     useContracts,
     createContract,
@@ -366,15 +365,6 @@ export default function ManagementContractView() {
 
     const {subtotal, total} = getEditorTotals(items, discounts);
 
-    // Categories live in the encrypted ModelProfile.answers and are not part
-    // of ContractFormData. Only an explicitly supplied category list may show
-    // the hint — nothing is inferred from roles, terms, birthdate or an email
-    // match, and the switch never starts preselected (Issue #343).
-    const explicitCategories = Array.isArray(editingContract?.shooting_categories)
-        ? editingContract.shooting_categories
-        : null;
-    const showIdentityHint = needsIdentityDocumentHint(explicitCategories);
-
     const targetMissing = targetContractId !== null
         && !loadingContracts
         && !isLoadingDraft
@@ -569,20 +559,11 @@ export default function ManagementContractView() {
                                    checked={identityDocumentRequired}
                                    onChange={e => setIdentityDocumentRequired(e.target.checked)}
                                    className="checkbox checkbox-primary"/>
-                            <span className="label-text font-bold"><Trans>Ausweisdokument vor der Unterschrift erforderlich</Trans></span>
+                            <span className="label-text font-bold"><Trans>Ausweisdokument vor der Online-Unterschrift erforderlich</Trans></span>
                         </label>
                         <p className="text-xs opacity-60 mt-2">
-                            <Trans>Der Schalter ist standardmäßig aus und wird bewusst gesetzt. Er ist nur ein Hinweis für die Unterzeichner; die Prüfung erfolgt in einem separaten Schritt.</Trans>
+                            <Trans>Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (Prüfung 24 Stunden gültig, 18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller.</Trans>
                         </p>
-                        {showIdentityHint && (
-                            <div role="status" data-testid="identity-document-hint" className="alert alert-warning mt-3">
-                                <span className="iconify mdi--alert-circle text-xl"></span>
-                                <div>
-                                    <h3 className="font-bold"><Trans>Hinweis: Akt- oder Boudoir-Shooting</Trans></h3>
-                                    <p className="text-sm"><Trans>Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst.</Trans></p>
-                                </div>
-                            </div>
-                        )}
                     </div>
 
                     {/* Billing section */}
