@@ -145,6 +145,9 @@ function ContractSignTokenView({ token }: { token: string }) {
     const items = data?.contract.items ?? [];
     const discounts = data?.contract.discounts ?? [];
     const grandTotal = data ? resolveContractTotal(data.contract) : 0;
+    const resignDeadline = data?.contract.resign_deadline_at
+        ? new Date(data.contract.resign_deadline_at).toLocaleString('de-DE')
+        : null;
 
     return (
         <PageLayout>
@@ -170,6 +173,14 @@ function ContractSignTokenView({ token }: { token: string }) {
                             <div className="alert alert-info mt-4">
                                 <span className="iconify mdi--information-outline text-xl"></span>
                                 <span><Trans>Für diesen Vertrag ist ein Ausweisdokument erforderlich.</Trans></span>
+                            </div>
+                        )}
+                        {resignDeadline && (
+                            <div role="status" data-testid="resign-deadline-hint" className="alert alert-warning mt-4">
+                                <span className="iconify mdi--alert-circle text-xl"></span>
+                                <span>
+                                    <Trans>Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}.</Trans>
+                                </span>
                             </div>
                         )}
                     </div>

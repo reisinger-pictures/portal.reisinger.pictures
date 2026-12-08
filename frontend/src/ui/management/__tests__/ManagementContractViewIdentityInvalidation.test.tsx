@@ -1,0 +1,160 @@
+import {screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {renderWithProviders} from '../../../test-setup';
+import ManagementContractView from '../ManagementContractView';
+import {
+    fetchContract,
+    invalidateContractIdentity,
+    type Contract,
+    type ContractSigner,
+} from '../../../logic/useContractManagement';
+
+const CONTRACT_ID = '01a2510b-2838-7d3f-9d4d-5e0d7bcbb0ff';
+const DEADLINE = '2026-12-10T10:00:00+00:00';
+
+function signer(id: string, name: string, invalidated = false): ContractSigner {
+    return {
+        id,
+        contract_id: CONTRACT_ID,
+        name,
+        email: `${id}@example.com`,
+        roles: ['Model'],
+        personal_token: `token-${id}`,
+        status: invalidated ? 'joined' : 'signed',
+        signed_at: invalidated ? null : '2026-12-08T10:00:00+00:00',
+        created_at: '2026-12-07T10:00:00+00:00',
+        identity_document_status: invalidated ? 'verified' : 'verified',
+        identity_document_valid: !invalidated,
+        identity_document_invalidated_at: invalidated ? '2026-12-08T11:00:00+00:00' : null,
+    };
+}
+
+function activeContract(signers: ContractSigner[]): Contract {
+    return {
+        id: CONTRACT_ID,
+        type: 'contract',
+        status: 'active',
+        billing_details: null,
+        items: [],
+        discounts: [],
+        total: 0,
+        terms_html: '<p>Vertrag</p>',
+        available_roles: ['Model'],
+        allow_multiple_roles_per_signer: false,
+        identity_document_required: true,
+        join_token: 'join-token',
+        closes_at: null,
+        resign_deadline_at: null,
+        template_id: null,
+        expires_at: null,
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-08T00:00:00Z',
+        signers,
+    };
+}
+
+const mocks = vi.hoisted(() => ({
+    contracts: [] as Contract[],
+    isAdmin: true,
+    isSuperAdmin: false,
+    showToast: vi.fn(),
+    confirm: vi.fn(async () => true),
+}));
+
+vi.mock('../../../logic/useContractManagement', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../logic/useContractManagement')>();
+    return {
+        ...actual,
+        useContracts: () => ({contracts: mocks.contracts, isLoading: false, error: undefined, mutate: vi.fn()}),
+        fetchContract: vi.fn(),
+        invalidateContractIdentity: vi.fn(),
+    };
+});
+vi.mock('../../../logic/usePermissions', () => ({
+    usePermissions: () => ({isAdmin: mocks.isAdmin, isSuperAdmin: mocks.isSuperAdmin}),
+}));
+vi.mock('../../components/UIContext', () => ({
+    useUI: () => ({confirm: mocks.confirm, showToast: mocks.showToast}),
+}));
+
+function renderAt(path: string) {
+    return renderWithProviders(
+        <MemoryRouter initialEntries={[path]}>
+            <Routes>
+                <Route path="/admin-contracts" element={<ManagementContractView />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+}
+
+describe('ManagementContractView identity invalidation', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.isAdmin = true;
+        mocks.isSuperAdmin = true;
+        mocks.showToast.mockReset();
+        vi.mocked(fetchContract).mockResolvedValue(activeContract([
+            signer('signer-1', 'Anna Müller', true),
+            signer('signer-2', 'Bernd Schmidt'),
+        ]));
+        vi.mocked(invalidateContractIdentity).mockResolvedValue({
+            success: true,
+            resign_deadline_at: DEADLINE,
+            document_ids: [7],
+            restart: false,
+        });
+    });
+
+    it('shows the document status and the re-sign deadline for admins', async () => {
+        mocks.contracts = [activeContract([signer('signer-1', 'Anna Müller', true)])];
+        mocks.contracts[0].resign_deadline_at = DEADLINE;
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Vertrag bearbeiten')).toBeInTheDocument();
+        expect(screen.getAllByTestId('identity-status')[0]).toHaveTextContent('Für ungültig erklärt');
+        expect(screen.getByText(new Date(DEADLINE).toLocaleString('de-DE'))).toBeInTheDocument();
+        expect(screen.getByTestId('identity-invalidate-button')).toBeInTheDocument();
+    });
+
+    it('does not expose the contract view to a non-super-admin', async () => {
+        // ManagementContractView itself is gated to super admins; the
+        // invalidation action inherits that gate and the server stays
+        // authoritative for admin/super-admin rights.
+        mocks.isAdmin = true;
+        mocks.isSuperAdmin = false;
+        mocks.contracts = [activeContract([signer('signer-1', 'Anna Müller', true)])];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        expect(await screen.findByText('Keine Berechtigung.')).toBeInTheDocument();
+        expect(screen.queryByTestId('identity-invalidate-button')).not.toBeInTheDocument();
+    });
+
+    it('invalidates through the dialog and refreshes the signer status', async () => {
+        const user = userEvent.setup();
+        mocks.contracts = [activeContract([
+            signer('signer-1', 'Anna Müller'),
+            signer('signer-2', 'Bernd Schmidt'),
+        ])];
+
+        renderAt(`/admin-contracts?contract=${CONTRACT_ID}`);
+
+        await screen.findByText('Vertrag bearbeiten');
+        await user.click(screen.getAllByTestId('identity-invalidate-button')[0]);
+        await user.selectOptions(screen.getByTestId('identity-invalidation-reason'), 'document_incorrect');
+        await user.type(screen.getByTestId('identity-invalidation-text'), 'Der Name auf dem Ausweis ist falsch.');
+        await user.click(screen.getByTestId('identity-invalidation-confirm'));
+
+        await waitFor(() => expect(invalidateContractIdentity).toHaveBeenCalledWith(CONTRACT_ID, 'signer-1', {
+            reason_code: 'document_incorrect',
+            reason_text: 'Der Name auf dem Ausweis ist falsch.',
+            restart: false,
+        }));
+        await waitFor(() => expect(fetchContract).toHaveBeenCalledWith(CONTRACT_ID));
+        await waitFor(() => expect(screen.getAllByTestId('identity-status')[0]).toHaveTextContent('Für ungültig erklärt'));
+        expect(mocks.showToast).not.toHaveBeenCalledWith('error', expect.anything());
+    });
+});

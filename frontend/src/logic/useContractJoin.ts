@@ -43,6 +43,8 @@ export interface SignContract {
      * The client only uses this flag to show the upload step (#344).
      */
     identity_document_required?: boolean;
+    /** Set while a re-sign round is open (#345); display only, never a gate. */
+    resign_deadline_at?: string | null;
 }
 
 export interface SignContractSigner {

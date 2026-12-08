@@ -97,6 +97,10 @@ row follows the tenant's identity-data retention and erasure process (no
 automatic retention loop exists yet). No birthdate, raw OCR text or image bytes
 are written to the database.
 
+### Invalidation and retention (#345)
+
+When staff invalidates a document, the `contract_identity_documents` row keeps its bound ciphertext and gains `invalidated_at`, `invalidated_by` and `invalidated_reason`; the same row no longer satisfies the signing gate (`hasValidDocument()` ignores invalidated rows). The **file is not deleted on invalidation** — it stays on the private `local` disk until the tenant's identity-data deletion/erasure routine removes it, exactly like an expired but not yet deleted verification. Invalidation is an authorisation state change, not a deletion, and the audit trail needs to keep the record of what was rejected. There is still **no retrieval endpoint**: the file is never served to the signer, to management or to a public URL; `storage_path` remains hidden on the model and absent from every API response. A fresh upload creates a new row and a new uniquely bound file; the invalidated ciphertext is not repointed.
+
 ## Derived OCR plaintext
 
 The OCR analysis of a receipt is stored as derived plaintext in

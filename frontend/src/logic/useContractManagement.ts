@@ -32,6 +32,11 @@ export interface ContractSigner {
     status: 'invited' | 'joined' | 'signed';
     signed_at: string | null;
     created_at: string;
+    /** Verification metadata only; never a storage path or OCR text (#345). */
+    identity_document_status?: 'verified' | 'rejected' | 'none';
+    identity_document_checked_at?: string | null;
+    identity_document_valid?: boolean;
+    identity_document_invalidated_at?: string | null;
 }
 
 export interface Contract {
@@ -51,6 +56,8 @@ export interface Contract {
     shooting_categories?: string[];
     join_token: string | null;
     closes_at: string | null;
+    /** Re-sign deadline of the current invalidation round (#345). */
+    resign_deadline_at?: string | null;
     template_id: string | null;
     expires_at: string | null;
     created_at: string;
@@ -162,4 +169,37 @@ export async function openContract(id: string): Promise<{ success: boolean; join
 
 export async function closeContract(id: string): Promise<{ success: boolean; contract: Contract }> {
     return apiMutate(`/api/management/contracts/${id}/close`, 'POST');
+}
+
+export type IdentityInvalidationReason = 'document_incorrect' | 'age_proof_incorrect';
+
+export interface IdentityInvalidationPayload {
+    reason_code: IdentityInvalidationReason;
+    reason_text: string;
+    restart?: boolean;
+}
+
+export interface IdentityInvalidationResult {
+    success: boolean;
+    resign_deadline_at: string | null;
+    document_ids: number[];
+    restart: boolean;
+}
+
+/** Invalidate one signer's identity document and start the 48-hour re-sign window. */
+export async function invalidateContractIdentity(
+    contractId: string,
+    signerId: string,
+    payload: IdentityInvalidationPayload,
+): Promise<IdentityInvalidationResult> {
+    return apiMutate<IdentityInvalidationResult>(
+        `/api/management/contracts/${contractId}/signers/${signerId}/identity/invalidate`,
+        'POST',
+        payload,
+    );
+}
+
+export async function fetchContract(id: string): Promise<Contract> {
+    const response = await fetcher<{ contract: Contract }>(`/api/management/contracts/${id}`);
+    return normalizeManagementContract(response.contract);
 }

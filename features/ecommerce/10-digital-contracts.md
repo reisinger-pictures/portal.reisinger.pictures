@@ -14,7 +14,7 @@ Die `contract_audit_logs` protokollieren:
 * **heartbeat:** Erfolgreiche Content-Abrufe während einer aktiven Signaturphase werden als Leseaktivität protokolliert; ein eigener per-personal-token Rate-Limiter begrenzt Polling und gedrosselte Requests erzeugen keinen Heartbeat.
 * **signed:** Unterzeichner stimmt zu (erfasst finale IP, User-Agent, Timestamp und gewählte Rollen).
 * **modified:** Vertrag wurde im `active`-Status durch Admin bearbeitet (kein Signer-Bezug, erfasst Admin-IP).
-* **Ausweis-Schalter:** Die Umstellung auf einem aktiven Vertrag vor der ersten Unterschrift erzeugt denselben `modified`-Eintrag wie andere Admin-Änderungen (kein Signer-Bezug, erfasst Admin-IP). `action` ist ein DB-Enum mit Check-Constraint (`opened`, `heartbeat`, `signed`, `modified`, `page_exit`); ohne neue Migration gibt es keinen eigenen Action-Wert und keine gespeicherte Ein/Aus-Richtung — der gespeicherte Wert selbst steht in `contracts`.
+* **Ausweis-Schalter:** Die Umstellung auf einem aktiven Vertrag vor der ersten Unterschrift erzeugt denselben `modified`-Eintrag wie andere Admin-Änderungen (kein Signer-Bezug, erfasst Admin-IP). `action` ist ein DB-Enum mit Check-Constraint (`opened`, `heartbeat`, `signed`, `modified`, `page_exit`, seit #345 zusätzlich `identity_invalidated` und `resign_deadline_restarted`); ohne eigene Änderung gibt es keine gespeicherte Ein/Aus-Richtung — der gespeicherte Wert selbst steht in `contracts`.
 
 ## 2. Multi-Signer & Signing Periods
 Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
@@ -52,6 +52,32 @@ Verträge sind nicht mehr strikt 1:1, sondern 1:n (Vertrag zu Unterzeichnern).
 | MIME/Größe vor OCR, unbekannter Token, kein Pfad im Payload, Token-Scope | `ContractIdentityDocumentUploadTest::test_wrong_mime_and_oversized_uploads_are_rejected_before_ocr`, `::test_unknown_token_is_404_and_sign_payload_never_exposes_a_storage_path`, `::test_upload_is_scoped_to_the_token_owner` |
 | Normalisierung, MRZ, Ablaufdatum, `environment` ohne Tesseract | `ContractIdentityVerificationServiceTest` (9 Tests) |
 | UI-Sperre bis `verified`, deutsche Ablehnung, Warnhinweis, Flag aus | `ContractSignViewIdentityDocument.test.tsx` (4 Tests), `contractIdentityUpload.test.ts` (3 Tests), `contracts-identity-upload.spec.ts` |
+
+### Ausweis ungültig erklären und Wiederunterschrift (#345)
+
+* **Ablauf.** `POST /api/management/contracts/{contract}/signers/{signer}/identity/invalidate` ist eine auth- und Management-geschützte Route; der Controller prüft zusätzlich `admin`/`super_admin` und dieselbe Marken-Isolation wie die übrigen Management-Routen. Body: `reason_code` zwingend aus `document_incorrect|age_proof_incorrect`, `reason_text` zwingend, mindestens 10 Zeichen, optional `restart` (Boolean). invalidation, Statuswechsel, Frist, Audit und Mail laufen in **einer** Transaktion mit `lockForUpdate` auf Vertrag und Signer. Ein bereits `signed`er Signer wird wieder `joined` und verliert `signed_at`; ein `joined`er Signer wird nur erneut invalidiert. Ein `closed`er Vertrag wird unter Beibehaltung von `join_token`, personal token und `content_version` wieder `active`. Es gibt genau eine `ContractResignRequestMail` (deutsch) an den Signer mit demselben persönlichen Link, dem Hinweis auf die neue Dokumentpflicht und der Frist mit Datum/Uhrzeit — keine Rechnung, keine Close-Mail-Duplikate.
+* **48-Stunden-Frist.** `contracts.resign_deadline_at = now() + 48 h` (Datenbankuhr). Ist eine Frist bereits gesetzt oder wird `restart = true` übergeben, setzt derselbe Endpunkt sie neu und schreibt zusätzlich `resign_deadline_restarted`. Ein bereits wieder unterschriebener Signer ist kein Fehlerfall für eine erneute Invalidierung, aber `restart = true` liefert dann **422** mit deutscher Meldung und ändert nichts. Nach erfolgreicher Wiederunterschrift bleibt der Fristwert als Auditbeweis stehen; er sperrt nur Signer, die noch nicht wieder unterschrieben haben.
+* **Fristdurchsetzung (fail closed).** `GET` und `POST /api/contracts/sign/{personalToken}` antworten **410** mit `Die Frist für die erneute Unterschrift ist abgelaufen. Der Betrieb kann die Frist neu starten.`, sobald die Frist gesetzt, abgelaufen und der Signer noch nicht wieder unterschrieben ist. Ohne Ausweis-Flag bleibt der Ablauf unverändert. Die 410 gilt auch für den Content-Abruf, damit die UI keine veraltete Signieransichtpollt.
+* **Sign-Sperre nach Invalidierung.** `ContractIdentityVerificationService::hasValidDocument()` zählt nur `verified`-Zeilen ohne `invalidated_at` im 24-Stunden-Fenster. Nach der Invalidierung braucht es einen neuen Upload mit OCR-Erfolg, sonst bleibt die bestehende 422-Sperre aktiv. Ohne Ausweis-Flag weist der Endpunkt die Invalidierung mit **422** `Für diesen Vertrag ist kein Ausweisdokument erforderlich.` zurück; es werden keine Zeilen oder Mails erzeugt (entschiedene Alternative: still invalidation, verworfen, weil ein nichtpflichtiger Vertrag keinen Grund für eine Sperre hat).
+* **Audit.** `contract_audit_logs.action` wird um `identity_invalidated` und `resign_deadline_restarted` erweitert. Der Eintrag trägt Akteur, Grundcode, deutschen Grundtext, Zeitpunkt und die betroffenen Dokument-IDs in der neuen nullable JSON-Spalte `details`; bestehende Zeilen bleiben unberührt, bestehende Action-Werte bleiben gültig (Union, nie Narrowing).
+* **Schema-/Backfill-/Rollback-Entscheidung V102.** Additiv: `contracts.resign_deadline_at`/`invoiced_at` (nullable `timestamp(6)`), `contract_identity_documents.invalidated_at`/`invalidated_by` (UUID-FK `users`, `nullOnDelete`)/`invalidated_reason` (nullable `string(64)`), `contract_audit_logs.details` (nullable JSON) und die zwei neuen Action-Werte. `hasTable`/`hasColumn`-Guards, **kein Backfill**, `down()` leer. Bestehende `closed`-Verträge mit Rechnung erhalten **keinen** `invoiced_at`-Backfill; die Frontier steht in [`../tech/07-architectural-decisions.md`](../tech/07-architectural-decisions.md) AD-2.
+* **Idempotenz-Invariante.** `ContractCloseService::close()` erzeugt höchstens **eine** Order/Rechnung pro Vertrag: `invoiced_at` wird zusammen mit der bedingten `active → closed`-Übernahme gesetzt; ist der Marker gesetzt, entfallen `createInvoice()` und die Rechnungsnummernvergabe. Die Close-Mail entsteht einmal je Abschlussrunde; wiederholte `close()`-Aufrufe auf `closed` bleiben `already_closed` und versenden nichts.
+* **Altvertrags-Grenze (Entscheidung).** Ein vor V102 geschlossener und fakturierter Vertrag hat keinen Marker; ein Reopen würde ohne Gegenmaßnahme erneut fakturieren. Entscheidung: der Marker wird **beim Reopen gezielt aus dem vorhandenen Rechnungssnapshot** nachgezogen (`InvoiceSnapshot::CONTRACT_ID_KEY` in `customer_details`), bevor der Vertrag wieder geöffnet und später geschlossen wird. Ein globaler Backfill über alle Verträge wird bewusst nicht ausgeführt; Verträge ohne Snapshot haben auch noch keine Rechnung und dürfen beim ersten Close fakturieren. Die Alternative „Reopen mit deutscher 422 verweigern" wurde verworfen, weil sie die fachlich gewollte Wiederunterschrift für Altverträge unmöglich gemacht hätte.
+* **Management-Antwort.** `GET /api/management/contracts/{id}` ergänzt je Signer `identity_document_status`, `identity_document_checked_at`, `identity_document_valid` und `identity_document_invalidated_at` sowie am Vertrag `resign_deadline_at`. `storage_path`, OCR-Rohtexte und Geburtsdaten erscheinen in keiner Antwort; die Aktion ist in der Oberfläche nur für `admin`/`super_admin` sichtbar, der Server bleibt autoritativ.
+
+#### Verifikationsmatrix #345
+
+| Verhalten | Testnachweis |
+|---|---|
+| Rollen und Marken-Isolation | `ContractIdentityInvalidationTest::test_admin_and_super_admin_are_allowed_and_other_roles_are_forbidden`, `::test_super_admin_without_brand_may_invalidate`, `::test_other_roles_and_foreign_brands_are_forbidden` |
+| Pflichtgründe ohne Datenänderung | `ContractIdentityInvalidationTest::test_reason_code_and_reason_text_are_required_without_changing_data` |
+| Reopen, gleicher Link, Audit, 48 h | `ContractIdentityInvalidationTest::test_invalidation_reopens_a_closed_contract_with_the_same_link_and_writes_the_audit_trail` |
+| Genau eine Mail mit gleichem personal token | `ContractIdentityInvalidationTest::test_exactly_one_resign_mail_uses_the_same_personal_link` |
+| Neuer Upload nach Sperre | `ContractIdentityInvalidationTest::test_the_old_document_no_longer_unlocks_signing_until_a_fresh_one_is_uploaded` |
+| 410 und Neustart der Frist | `ContractIdentityInvalidationTest::test_an_expired_deadline_returns_410_for_read_and_sign_and_restart_sets_a_new_one`, `::test_restart_is_rejected_after_the_signer_signed_again` |
+| Close-Idempotenz und Altvertrag | `ContractIdentityInvalidationTest::test_close_creates_one_invoice_per_contract_but_one_mail_per_close_round`, `::test_legacy_closed_contract_gets_its_invoice_marker_from_the_existing_snapshot` |
+| Ohne Flag, Management-Felder | `ContractIdentityInvalidationTest::test_without_the_identity_flag_the_endpoint_returns_422_and_changes_nothing`, `::test_management_response_exposes_identity_state_without_a_storage_path` |
+| Dialog, Status, Fehler, Sign-Hinweis | `ContractIdentityInvalidationDialog.test.tsx` (3 Tests), `ManagementContractViewIdentityInvalidation.test.tsx` (3 Tests), `ContractSignViewIdentityDocument.test.tsx` (Re-sign-Hinweis) |
 
 ### Deadline Inheritance and Telemetry Semantics
 
@@ -187,10 +213,10 @@ Dort kann die Grenze unter Gleichzeitigkeit weiterhin um die Zahl gleichzeitig l
 * Operative Grenzen: Der Preflight läuft in 500-Zeilen-Chunks, legt die Report-/Datenänderungen in einer Transaktion an und ist kein Online-Backfill. Ein großer Legacy-Bestand muss im Wartungsfenster vollständig geprüft werden; bei einem Report-Abbruch wird keine Teilbereinigung als Erfolg interpretiert.
 
 ## 3. Database Schema
-* **`contracts`**: `id` (UUID), `status` (draft, active, closed, cancelled), `billing_details` (JSON - falls der Vertrag kostenpflichtig ist, gibt es *einen* Rechnungsempfänger), `items` & `discounts` (JSON), `terms_html` (Text), `available_roles` (JSON Array), `allow_multiple_roles_per_signer` (Boolean), `identity_document_required` (Boolean, default false — Anzeige im Sign-Payload und serverseitiges Sign-Gate, #344), `join_token` (String, für öffentliche Invites), `closes_at` (Nullable Timestamp, Auto-Ende), `content_version` (Integer, default 0 — wird bei Bearbeitung im active-Status inkrementiert), `created_at`, `updated_at`.
+* **`contracts`**: `id` (UUID), `status` (draft, active, closed, cancelled), `resign_deadline_at`/`invoiced_at` (nullable `timestamp(6)`, #345), `billing_details` (JSON - falls der Vertrag kostenpflichtig ist, gibt es *einen* Rechnungsempfänger), `items` & `discounts` (JSON), `terms_html` (Text), `available_roles` (JSON Array), `allow_multiple_roles_per_signer` (Boolean), `identity_document_required` (Boolean, default false — Anzeige im Sign-Payload und serverseitiges Sign-Gate, #344), `join_token` (String, für öffentliche Invites), `closes_at` (Nullable Timestamp, Auto-Ende), `content_version` (Integer, default 0 — wird bei Bearbeitung im active-Status inkrementiert), `created_at`, `updated_at`.
 * **`contract_signers`**: `id` (UUID), `contract_id` (FK UUID), `name`, `email`, `normalized_email` (canonical identity), `join_scope_key` (immutable direct/template scope snapshot), `roles` (JSON Array), `personal_token` (String), `status` (invited, joined, signed), `signed_at` (Nullable Timestamp), `created_at`, `updated_at`. The durable identity index is `(join_scope_key, normalized_email)`.
-* **`contract_audit_logs`**: `id` (BIGINT auto-increment), `contract_id` (FK UUID), `contract_signer_id` (FK UUID), `action` (VARCHAR mit Check-Constraint: `opened`, `heartbeat`, `signed`, `modified`, `page_exit`), `ip_address` (VARCHAR), `user_agent` (TEXT), `created_at`.
-* **`contract_identity_documents`**: `id` (BIGINT auto-increment), `brand`, `contract_id`/`contract_signer_id` (UUID-FKs, cascade), `storage_path` (verschlüsselt, nie in Antworten), `mime_type`, `size_bytes`, `sha256`, `status` (`verified|rejected`), `reason` (nullable), `name_matches`/`birthdate_valid`/`age_ok`, `checked_at(6)`, Timestamps. Kein Geburtsdatum, kein OCR-Text, keine Bilddaten.
+* **`contract_audit_logs`**: `id` (BIGINT auto-increment), `contract_id` (FK UUID), `contract_signer_id` (FK UUID), `action` (VARCHAR mit Check-Constraint: `opened`, `heartbeat`, `signed`, `modified`, `page_exit`, `identity_invalidated`, `resign_deadline_restarted`), `ip_address` (VARCHAR), `user_agent` (TEXT), `details` (nullable JSON, #345), `created_at`.
+* **`contract_identity_documents`**: `id` (BIGINT auto-increment), `brand`, `contract_id`/`contract_signer_id` (UUID-FKs, cascade), `storage_path` (verschlüsselt, nie in Antworten), `mime_type`, `size_bytes`, `sha256`, `status` (`verified|rejected`), `reason` (nullable), `name_matches`/`birthdate_valid`/`age_ok`, `checked_at(6)`, `invalidated_at(6)`, `invalidated_by` (UUID-FK `users`, `nullOnDelete`), `invalidated_reason` (nullable `string(64)`), Timestamps. Kein Geburtsdatum, kein OCR-Text, keine Bilddaten.
 
 ## 4. Token Auth Architecture (Reuse Invite Pattern)
 Keine JWT-Auth für Contract-Signer — simpler DB-Token-Lookup (identisch zum `GalleryInvite`-Pattern mit `Str::random(64)`):
@@ -275,6 +301,7 @@ GET    /api/management/contracts/{id}         → show (detail + signers)
 PUT    /api/management/contracts/{id}         → update (draft OR active ohne signed signers)
 POST   /api/management/contracts/{id}/open    → open (draft → active, create join_token)
 POST   /api/management/contracts/{id}/close   → close (active → closed, trigger PDF+Mail+AutoInvoice)
+POST   /api/management/contracts/{contract}/signers/{signer}/identity/invalidate → Ausweis invalidieren + 48-h-Wiederunterschrift (#345)
 ```
 
 ### Public (no auth, token-based)
@@ -309,7 +336,11 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 | `app/Services/ContractPdfService.php` | Multi-signer PDF generation |
 | `app/Services/ContractPricingService.php` | Canonical/legacy normalization and checked integer pricing engine |
 | `app/Support/PersistedMoney.php` | Shared signed-32-bit persisted-money ceiling and exact cent formatting |
-| `app/Services/ContractCloseService.php` | Close orchestration (invoice + PDF + mail) |
+| `database/migrations/V102__contract_identity_invalidation_and_resign.php` | Additive invalidation/deadline/invoice-marker columns and audit actions (#345) |
+| `app/Services/Contract/ContractIdentityInvalidationService.php` | Transactional invalidation, 48-h deadline, reopen and re-sign mail |
+| `app/Http/Controllers/ContractIdentityInvalidationController.php` | Management invalidate endpoint with role/brand checks |
+| `app/Mail/ContractResignRequestMail.php` | German re-sign request to the unchanged personal link |
+| `app/Services/ContractCloseService.php` | Close orchestration (invoice + PDF + mail; `invoiced_at` idempotency) |
 | `app/Exceptions/ContractCloseConflictException.php` | Generic retryable close conflict |
 | `app/Mail/ContractClosedMail.php` | PDF email to all signers |
 | `resources/views/pdf/contract_signatures.blade.php` | PDF template |
@@ -318,7 +349,8 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 ### Frontend
 | File | Purpose |
 |------|---------|
-| `src/ui/management/ManagementContractView.tsx` | Contract builder/manager |
+| `src/ui/management/ManagementContractView.tsx` | Contract builder/manager with signer identity state and invalidation action |
+| `src/ui/management/ContractIdentityInvalidationDialog.tsx` | Reason/description dialog with verbatim German errors (#345) |
 | `src/logic/contractPricing.ts` | Safe-integer contract/manual pricing, fixed-point serialization, display metadata |
 | `src/logic/useContractManagement.ts` | SWR hooks for management API |
 | `src/ui/ContractJoinView.tsx` | Public join page (token-based) |
@@ -337,6 +369,7 @@ POST   /api/contracts/sign/{personal_token}/identity-document → Ausweis-Upload
 | `tests/Feature/Contract/ContractSignerIdentityMigrationTest.php` | V039 schema, deterministic backfill, replay, bounded duplicate report |
 | `tests/Feature/Contract/ContractSignerIdentityRaceTest.php` | Driver-gated real PostgreSQL multi-connection race (skipped on other drivers; required by the PostgreSQL CI contract job) |
 | `tests/Feature/Contract/ContractCloseTest.php` | Close → invoice → PDF → mail |
+| `tests/Feature/Contract/ContractIdentityInvalidationTest.php` | Invalidation, deadline, restart, mail and invoice idempotency (#345) |
 | `tests/Unit/ContractAuditServiceTest.php` | Audit log unit tests |
 | `src/logic/__tests__/contractPricing.test.ts` | Safe-integer/fixed-point Vitest regressions |
 | `src/logic/__tests__/useContractManagement.test.ts` | Vitest hook tests |

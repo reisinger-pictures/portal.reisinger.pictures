@@ -10,6 +10,7 @@ import WysiwygEditor from '../components/WysiwygEditor';
 import InvoiceItemsTable from './components/invoice/InvoiceItemsTable';
 import InvoiceDiscountsSection from './components/invoice/InvoiceDiscountsSection';
 import InvoiceTotalSummary from './components/invoice/InvoiceTotalSummary';
+import ContractIdentityInvalidationDialog from './ContractIdentityInvalidationDialog';
 import {moveArrayItemUp, moveArrayItemDown} from '../../logic/utils';
 import {needsIdentityDocumentHint} from '../../logic/contractIdentityDocument';
 import {
@@ -19,6 +20,7 @@ import {
     openContract,
     closeContract,
     fetchInstances,
+    fetchContract,
     contractDiscountToEditor,
     contractItemToEditor,
     normalizeManagementContract,
@@ -50,7 +52,8 @@ function getEditorTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {s
 }
 
 export default function ManagementContractView() {
-    const {isSuperAdmin} = usePermissions();
+    const {isSuperAdmin, isAdmin} = usePermissions();
+    const canInvalidateIdentity = isAdmin || isSuperAdmin;
     const {contracts, isLoading: loadingContracts, mutate: mutateList} = useContracts();
     const {showToast, confirm} = useUI();
     const {targetContractId, draftId, completeDraft, error: prefillError, isLoadingDraft} = useContractPrefill();
@@ -124,6 +127,13 @@ export default function ManagementContractView() {
         } else {
             setInstances([]);
         }
+    };
+
+    const handleIdentityInvalidated = async () => {
+        if (!editingContract) return;
+        const fresh = await fetchContract(editingContract.id);
+        setEditingContract(fresh);
+        await mutateList();
     };
 
     // The link names a contract that may only appear once the list has loaded
@@ -720,7 +730,10 @@ export default function ManagementContractView() {
                                         <th><Trans>E-Mail</Trans></th>
                                         <th><Trans>Rollen</Trans></th>
                                         <th><Trans>Status</Trans></th>
+                                        <th><Trans>Ausweis</Trans></th>
+                                        <th><Trans>Wiederunterschrift bis</Trans></th>
                                         <th><Trans>Unterschrieben am</Trans></th>
+                                        {canInvalidateIdentity && <th><Trans>Aktion</Trans></th>}
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -730,7 +743,28 @@ export default function ManagementContractView() {
                                             <td className="text-sm opacity-70">{s.email}</td>
                                             <td className="text-xs">{s.roles.join(', ') || '—'}</td>
                                             <td>{s.status === 'signed' ? <span className="badge badge-success badge-sm"><Trans>Unterschrieben</Trans></span> : s.status === 'joined' ? <span className="badge badge-info badge-sm"><Trans>Beigetreten</Trans></span> : <span className="badge badge-ghost badge-sm"><Trans>Eingeladen</Trans></span>}</td>
+                                            <td className="text-xs">
+                                                {s.identity_document_valid === true
+                                                    ? <span data-testid="identity-status" className="badge badge-success badge-sm"><Trans>Gültig</Trans></span>
+                                                    : s.identity_document_invalidated_at
+                                                        ? <span data-testid="identity-status" className="badge badge-error badge-sm"><Trans>Für ungültig erklärt</Trans></span>
+                                                        : <span data-testid="identity-status" className="badge badge-ghost badge-sm"><Trans>Kein gültiger Nachweis</Trans></span>}
+                                            </td>
+                                            <td className="text-xs opacity-60">
+                                                {editingContract.resign_deadline_at
+                                                    ? new Date(editingContract.resign_deadline_at).toLocaleString('de-DE')
+                                                    : '—'}
+                                            </td>
                                             <td className="text-xs opacity-60">{s.signed_at ? new Date(s.signed_at).toLocaleDateString('de-DE') : '—'}</td>
+                                            {canInvalidateIdentity && (
+                                                <td>
+                                                    <ContractIdentityInvalidationDialog
+                                                        contractId={editingContract.id}
+                                                        signer={s}
+                                                        onInvalidated={handleIdentityInvalidated}
+                                                    />
+                                                </td>
+                                            )}
                                         </tr>
                                     ))}
                                     </tbody>

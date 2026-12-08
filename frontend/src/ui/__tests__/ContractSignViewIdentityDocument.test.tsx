@@ -157,6 +157,25 @@ describe('ContractSignView identity document gate', () => {
         expect(screen.getByText('Bitte zuerst ein gültiges Ausweisdokument hochladen.')).toBeInTheDocument();
     });
 
+    it('shows the German re-sign hint with the deadline when a round is open', async () => {
+        const deadline = '2026-12-10T10:00:00+00:00';
+        vi.mocked(fetchSignContract).mockResolvedValueOnce({
+            ...baseData,
+            contract: {
+                ...baseData.contract,
+                identity_document_required: true,
+                resign_deadline_at: deadline,
+            },
+        });
+
+        renderWithProviders(<ContractSignView />);
+
+        const hint = await screen.findByTestId('resign-deadline-hint');
+        expect(hint).toHaveTextContent('Ihr Ausweis wurde für ungültig erklärt.');
+        expect(hint).toHaveTextContent(new Date(deadline).toLocaleString('de-DE'));
+        expect(screen.getByTestId('identity-upload')).toBeInTheDocument();
+    });
+
     it('rejects an oversized file in the browser before calling the API', async () => {
         const user = userEvent.setup();
         mockFlag(true);

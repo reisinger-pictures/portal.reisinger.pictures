@@ -312,6 +312,10 @@ msgstr "{shareMin}–{shareMax} % in 5-%-Schritten"
 msgid "{sharesEarned} Shares"
 msgstr "{sharesEarned} Shares"
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "{signerName} erhält denselben persönlichen Link und hat 48 Stunden Zeit für eine erneute Unterschrift."
+msgstr "{signerName} erhält denselben persönlichen Link und hat 48 Stunden Zeit für eine erneute Unterschrift."
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "{splitDays} Geschäftstage · {splitNights} Geschäftsnächte"
 msgstr "{splitDays} Geschäftstage · {splitNights} Geschäftsnächte"
@@ -627,6 +631,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 #: src/ui/management/components/UserPermissionsModal.tsx
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
@@ -873,6 +878,7 @@ msgstr "Akt & Boudoir"
 #: src/ui/management/KameraEinrichtungContent.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
+#: src/ui/management/ManagementContractView.tsx
 msgid "Aktion"
 msgstr "Aktion"
 
@@ -1202,6 +1208,10 @@ msgstr "Altersnachweis (Ausweis)"
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Altersnachweis ausstehend"
 msgstr "Altersnachweis ausstehend"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Altersnachweis unrichtig"
+msgstr "Altersnachweis unrichtig"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
@@ -1879,6 +1889,14 @@ msgstr "Auswahl entfernen"
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 msgstr "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
 
+#: src/ui/management/ManagementContractView.tsx
+msgid "Ausweis"
+msgstr "Ausweis"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Ausweis für ungültig erklären"
+msgstr "Ausweis für ungültig erklären"
+
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweis prüfen"
 msgstr "Ausweis prüfen"
@@ -1898,6 +1916,10 @@ msgstr "Ausweisdokument geprüft."
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweisdokument prüfen"
 msgstr "Ausweisdokument prüfen"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Ausweisdokument unrichtig"
+msgstr "Ausweisdokument unrichtig"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Ausweisdokument vor der Unterschrift erforderlich"
@@ -2056,6 +2078,7 @@ msgstr "Beauftragt"
 msgid "Bedeutung"
 msgstr "Bedeutung"
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Begründung"
@@ -3064,6 +3087,10 @@ msgstr "Bitte alle Pflichtfelder ausfüllen (Titel/Menge)."
 msgid "Bitte alle Titel/Namen bei den Leistungen ausfüllen."
 msgstr "Bitte alle Titel/Namen bei den Leistungen ausfüllen."
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Bitte auswählen"
+msgstr "Bitte auswählen"
+
 #: src/ui/client/ClientCartView.tsx
 msgid "Bitte bestätige den Verzicht auf das Widerrufsrecht."
 msgstr "Bitte bestätige den Verzicht auf das Widerrufsrecht."
@@ -3493,6 +3520,10 @@ msgstr "Bitte wählen"
 msgid "Bitte wählen Sie eine PDF-Datei aus."
 msgstr "Bitte wählen Sie eine PDF-Datei aus."
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Bitte wählen Sie einen Grund aus."
+msgstr "Bitte wählen Sie einen Grund aus."
+
 #: src/ui/ContractSignView.tsx
 msgid "Bitte zuerst ein gültiges Ausweisdokument hochladen."
 msgstr "Bitte zuerst ein gültiges Ausweisdokument hochladen."
@@ -3780,6 +3811,10 @@ msgstr "Das Anschaffungsdatum darf nicht in der Zukunft liegen"
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 msgstr "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Das Ausweisdokument konnte nicht für ungültig erklärt werden."
+msgstr "Das Ausweisdokument konnte nicht für ungültig erklärt werden."
 
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Das Ausweisdokument konnte nicht geprüft werden."
@@ -4730,6 +4765,10 @@ msgstr "Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindu
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Die Begründung darf höchstens 2000 Zeichen lang sein"
 msgstr "Die Begründung darf höchstens 2000 Zeichen lang sein"
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Die Begründung muss mindestens 10 Zeichen lang sein."
+msgstr "Die Begründung muss mindestens 10 Zeichen lang sein."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Belegliste konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut."
@@ -7099,6 +7138,10 @@ msgstr "Freigegeben"
 msgid "Freitext..."
 msgstr "Freitext..."
 
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Frist neu starten"
+msgstr "Frist neu starten"
+
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Frontend-URL"
 msgstr "Frontend-URL"
@@ -7307,6 +7350,14 @@ msgstr "Für jeden Online-Zahlungsversuch speichern wir zusätzlich die laufende
 #: src/ui/Privacy.tsx
 msgid "Für neue Online-Zahlungen ist die Mollie B.V. in Amsterdam (Niederlande) der eingesetzte Zahlungsdienstleister. Das Portal übermittelt an Mollie ausschließlich den Zahlungsbetrag, die Währung, eine Bestell- und Vorgangsreferenz, die gewählte Zahlungsart sowie die Rücksprung- und die Webhook-Adresse. Die Bestellreferenz ist die Kennung der Bestellung, die Vorgangsreferenz die laufende Nummer des Zahlungsversuchs; sie enthalten weder Name noch Adresse, Kartendaten oder Rechnungsdaten. Für die Zahlung wechselt der Kunde auf die von Mollie gehostete Checkout-Seite; Kartendaten und Rechnungsdaten werden dabei nicht über das Portal an Mollie übermittelt, sondern auf der Seite von Mollie eingegeben. Bei Zahlungsarten wie paybybank oder eps erfolgt die Freigabe bei der Bank des Kunden. Die weitere Verarbeitung durch Mollie richtet sich nach den Datenschutzhinweisen von Mollie."
 msgstr "Für neue Online-Zahlungen ist die Mollie B.V. in Amsterdam (Niederlande) der eingesetzte Zahlungsdienstleister. Das Portal übermittelt an Mollie ausschließlich den Zahlungsbetrag, die Währung, eine Bestell- und Vorgangsreferenz, die gewählte Zahlungsart sowie die Rücksprung- und die Webhook-Adresse. Die Bestellreferenz ist die Kennung der Bestellung, die Vorgangsreferenz die laufende Nummer des Zahlungsversuchs; sie enthalten weder Name noch Adresse, Kartendaten oder Rechnungsdaten. Für die Zahlung wechselt der Kunde auf die von Mollie gehostete Checkout-Seite; Kartendaten und Rechnungsdaten werden dabei nicht über das Portal an Mollie übermittelt, sondern auf der Seite von Mollie eingegeben. Bei Zahlungsarten wie paybybank oder eps erfolgt die Freigabe bei der Bank des Kunden. Die weitere Verarbeitung durch Mollie richtet sich nach den Datenschutzhinweisen von Mollie."
+
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Für ungültig erklären"
+msgstr "Für ungültig erklären"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Für ungültig erklärt"
+msgstr "Für ungültig erklärt"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/PhotographerTeamModal.tsx
@@ -7674,9 +7725,9 @@ msgstr "Google Pay"
 msgid "Größe"
 msgstr "Größe"
 
-#: src/ui/management/ea/EaInvoiceCorrectionPanel.tsx
-#~ msgid "Grund"
-#~ msgstr "Grund"
+#: src/ui/management/ContractIdentityInvalidationDialog.tsx
+msgid "Grund"
+msgstr "Grund"
 
 #: src/ui/management/ea/EaInvoiceCorrectionPanel.tsx
 #~ msgid "Grund angeben"
@@ -7769,6 +7820,10 @@ msgstr "Gruppen"
 #: src/ui/management/ManagementEaView.tsx
 msgid "GSVG"
 msgstr "GSVG"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Gültig"
+msgstr "Gültig"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -8005,6 +8060,10 @@ msgstr "IG-Erwerb-Basen"
 #: src/ui/client/components/SelectionFilterBar.tsx
 msgid "Ignoriert"
 msgstr "Ignoriert"
+
+#: src/ui/ContractSignView.tsx
+msgid "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
+msgstr "Ihr Ausweis wurde für ungültig erklärt. Bitte laden Sie einen neuen Ausweis hoch und unterschreiben Sie erneut bis {resignDeadline}."
 
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Ihre Buchhaltung für {portalName}"
@@ -8520,6 +8579,10 @@ msgstr "kein AfA-Plan – Grund und Boden"
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Kein aktiver Profil-Link."
 msgstr "Kein aktiver Profil-Link."
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Kein gültiger Nachweis"
+msgstr "Kein gültiger Nachweis"
 
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Kein Katalog"
@@ -14481,6 +14544,10 @@ msgstr "Widerrufsrecht"
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Wiederherstellen"
 msgstr "Wiederherstellen"
+
+#: src/ui/management/ManagementContractView.tsx
+msgid "Wiederunterschrift bis"
+msgstr "Wiederunterschrift bis"
 
 #: src/ui/InviteView.tsx
 msgid "Willkommen zur Fotoauswahl"
