@@ -58,9 +58,22 @@ test.describe('Contract identity upload gate', () => {
         const { personal_token: personalToken } = await joinRes.json() as { personal_token: string };
         expect(personalToken).toBeDefined();
 
+        // The first upload is rejected like a wrong document, the second one
+        // succeeds. Both answers are stubbed: OCR runs in backend tests.
+        let rejectNextUpload = true;
+
         await page.route('**/api/contracts/sign/**', async route => {
             const url = route.request().url();
             if (url.endsWith('/identity-document')) {
+                if (rejectNextUpload) {
+                    rejectNextUpload = false;
+                    await route.fulfill({
+                        status: 422,
+                        contentType: 'application/json',
+                        body: JSON.stringify({ reason: 'name_mismatch' }),
+                    });
+                    return;
+                }
                 await route.fulfill({
                     status: 201,
                     contentType: 'application/json',
@@ -92,6 +105,17 @@ test.describe('Contract identity upload gate', () => {
         await expect(main.getByTestId('identity-upload')).toBeVisible();
         await expect(main.getByText('OCR ist keine rechtsbindliche Altersprüfung — das Dokument ist manuell zu prüfen.')).toBeVisible();
         const signButton = main.getByRole('button', { name: /Vertrag verbindlich abschließen/ });
+        await expect(signButton).toBeDisabled();
+
+        await main.getByLabel(/Ausweisdokument/).setInputFiles({
+            name: 'falscher-ausweis.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from('stubbed wrong identity document'),
+        });
+        await main.getByRole('button', { name: 'Ausweis prüfen' }).click();
+
+        // A rejected document is named in German and keeps the sign button off.
+        await expect(main.getByTestId('identity-rejection')).toHaveText('Der Name auf dem Ausweis entspricht nicht dem Unterzeichner.');
         await expect(signButton).toBeDisabled();
 
         await main.getByLabel(/Ausweisdokument/).setInputFiles({
