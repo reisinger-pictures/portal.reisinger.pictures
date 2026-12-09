@@ -11,3 +11,11 @@ The `braces` advisory is accepted while it remains reachable only through develo
 **The GitHub alert was dismissed on 2026-10-22** (owner decision): `GHSA-vfj7-8cjw-p6xm` (`braces`, `high`, `frontend/pnpm-lock.yaml`) is closed with `dismissed_reason=tolerable_risk` and a comment that names C8. The dismissal is the record of the acceptance in GitHub, not a change of the accepted boundary: the boundary above is unchanged, and a patched version would reopen the question (the dismissal is replaced automatically as soon as a fixed version is available).
 
 The two `@vitest/mocker` advisories that were open at the same time (**GHSA-qxg6-89mg-rqv8** and **GHSA-xp26-3454-mjgp**, both `medium`) were **not** accepted: they are fixable in `4.1.12`, and the vitest family was raised to that version (`frontend/package.json`, `^4.1.12`, commit `c72329ec`). An alert that can be closed by a version bump is closed by the bump and not by a dismissal.
+
+## C9: FTP-Originale ohne Backup
+
+Der Owner hat am 2026-12-08 entschieden, dass die Dateien unter `/home/webadmin/websites/ftp` (im Backend `/var/www/ftp`, zugleich SFTPGo-Ziel) **nur temporär** anfallen und **nicht gesichert** werden. Damit bleibt die Abdeckungslücke aus #356 bewusst akzeptiert; die Originale sind bei Verlust nicht aus dem Backup rekonstruierbar.
+
+Gemessene Grenze der Akzeptanz am 2026-12-08: der Baum war `4,0K` groß und enthielt **0 Dateien** (`1002:webgroup`, `2777`). Task 5 von `/usr/local/bin/volume-backup.sh` schließt `ftp/**` aus, Task 3 sichert nur `ftp_ftpconfig`, und kein anderer Host-Job sichert diesen Pfad. Die Annahme gilt ausschließlich für diesen temporären Zwischenablage-Baum.
+
+Die Akzeptanz endet, sobald in diesem Baum nicht rekonstruierbare Kundenoriginale dauerhaft liegen oder der Pfad zur maßgeblichen Quelle wird. Dann ist ein Backup mit eigenem Restore-Nachweis erforderlich (siehe #356 für die damaligen Optionen). Diese Entscheidung erweitert nicht die akzeptierte Grenze von C8 und rechtfertigt keine Abschwächung anderer Backup-, Upload- oder Zugriffsregeln.
