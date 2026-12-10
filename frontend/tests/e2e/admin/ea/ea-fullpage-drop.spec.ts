@@ -196,5 +196,43 @@ test.describe('EA Fullpage-Drop (#308)', () => {
                 await expect(preview).toBeVisible();
                 await expect(preview.getByTestId('ea-intake-preview-filename')).toHaveText(filename);
             });
+
+            // NAV-01/#400: auf dem Telefon ist Drag & Drop kein Einstieg — der
+            // sichtbare Kopf-Button muss im ersten Viewport (390 px) als
+            // primäre Aktion ≥44 px stehen und denselben Intake starten wie
+            // der Drop, auch auf einem fremden Tab (Steuer).
+            test('Kopf-Button startet den Intake im ersten mobilen Viewport (#400)',
+                { tag: ['@regression', '@feature:ea-fullpage-drop', '@mobile'] }, async ({ page }, testInfo) => {
+                    test.skip(testInfo.project.name !== 'Mobile Chrome', 'nur das Telefon-Projekt rendert 390 px');
+                    const main = await openEa(page);
+                    await page.getByRole('tab', { name: 'Steuer', exact: true }).click();
+                    await expect(main.getByRole('heading', { name: 'Einkommensteuer', exact: true })).toBeVisible();
+
+                    const headerButton = page.locator('header').getByTestId('ea-header-upload-button');
+                    await expect(headerButton).toBeVisible();
+                    await expect(headerButton).toHaveText('Beleg hochladen');
+                    const box = await headerButton.boundingBox();
+                    expect(box).not.toBeNull();
+                    expect(box?.height).toBeGreaterThanOrEqual(44);
+                    expect(box?.y).toBeGreaterThanOrEqual(0);
+                    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+
+                    const filename = `kopf-mobil-${Date.now()}.png`;
+                    const classify = page.waitForResponse((response) =>
+                        response.request().method() === 'POST'
+                        && response.url().endsWith('/api/management/ea/documents/intake/classify'));
+                    await page.locator('header').getByTestId('ea-header-file-input').setInputFiles({
+                        name: filename,
+                        mimeType: 'image/png',
+                        buffer: unknownPng(),
+                    });
+
+                    const decision = await classify;
+                    expect(decision.status()).toBe(200);
+                    expect((await decision.json() as { kind: string }).kind).toBe('preview');
+                    const preview = main.getByTestId('ea-intake-preview-dialog');
+                    await expect(preview).toBeVisible();
+                    await expect(preview.getByTestId('ea-intake-preview-filename')).toHaveText(filename);
+                });
     });
 });
