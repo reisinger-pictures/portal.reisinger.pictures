@@ -13,6 +13,10 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: src/ui/client/CheckoutReturnView.tsx
+msgid " unter Angabe der Bestellnummer"
+msgstr " unter Angabe der Bestellnummer"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "— bleibt bestehen"
 msgstr "— bleibt bestehen"
@@ -253,6 +257,10 @@ msgstr "{documentsForMonth, plural, one {# Beleg} other {# Belege}}"
 #~ msgid "{documentsForMonth} Belege"
 #~ msgstr "{documentsForMonth} Belege"
 
+#: src/ui/PhotoDetailView.tsx
+msgid "{downloadsCount} Downloads"
+msgstr "{downloadsCount} Downloads"
+
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "{effectivePreviewCount, plural, one {# Monat wird als signiert erfasst.} other {# Monate werden als signiert erfasst.}}"
 msgstr "{effectivePreviewCount, plural, one {# Monat wird als signiert erfasst.} other {# Monate werden als signiert erfasst.}}"
@@ -405,9 +413,17 @@ msgstr "{progress}% abgeschlossen"
 msgid "{quarantineCount} Dateien liegen im Quarantäne-Ordner"
 msgstr "{quarantineCount} Dateien liegen im Quarantäne-Ordner"
 
+#: src/ui/client/SelectionView.tsx
+msgid "{ratedCount} von {photoCount} bewertet"
+msgstr "{ratedCount} von {photoCount} bewertet"
+
 #: src/ui/management/components/RatingStatusModal.tsx
-msgid "{ratedCount} von {totalGalleryPhotos} Bildern"
-msgstr "{ratedCount} von {totalGalleryPhotos} Bildern"
+#~ msgid "{ratedCount} von {totalGalleryPhotos} Bildern"
+#~ msgstr "{ratedCount} von {totalGalleryPhotos} Bildern"
+
+#: src/ui/management/components/RatingStatusModal.tsx
+msgid "{ratedCount} von {totalGalleryPhotos} Bildern bewertet"
+msgstr "{ratedCount} von {totalGalleryPhotos} Bildern bewertet"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "{reason} Der neue Beleg (Dokument {uploadedDocumentId}) wurde bereits hochgeladen; die Buchung wurde nicht gespeichert und der bisherige Beleg bleibt erhalten."
@@ -471,6 +487,10 @@ msgstr "{star} Stern{starSuffix} (Shortcut: {star})"
 #: src/ui/client/components/GridPhotoActions.tsx
 msgid "{star} Sterne"
 msgstr "{star} Sterne"
+
+#: src/ui/PhotoDetailView.tsx
+msgid "{starRating} von 5 Sternen"
+msgstr "{starRating} von 5 Sternen"
 
 #: src/ui/management/components/UploadDropzone.tsx
 msgid "{successCount} Bild(er) hochgeladen"
@@ -812,6 +832,7 @@ msgstr "Ab {minQuantity} Bildern {price} € pro Bild"
 #: src/ui/management/ea/EaLeistungstauschDialog.tsx
 #: src/ui/management/ea/EaSignatureDialog.tsx
 #: src/ui/management/ea/EaSignaturePanel.tsx
+#: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
 #: src/ui/management/ManagementFtpInbox.tsx
 #: src/ui/management/ManagementOrdersView.tsx
@@ -838,6 +859,7 @@ msgstr "Abgebrochen"
 
 #: src/logic/modelRegistration.ts
 #: src/ui/management/components/ModelInviteDialog.tsx
+#: src/ui/McpAccessView.tsx
 msgid "Abgelaufen"
 msgstr "Abgelaufen"
 
@@ -1108,8 +1130,12 @@ msgid "Aktions-Entwurf {summary} bearbeiten"
 msgstr "Aktions-Entwurf {summary} bearbeiten"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
-msgid "Aktions-Entwurf {summary} löschen"
-msgstr "Aktions-Entwurf {summary} löschen"
+msgid "Aktions-Entwurf {summary} in den Papierkorb verschieben"
+msgstr "Aktions-Entwurf {summary} in den Papierkorb verschieben"
+
+#: src/ui/management/ManagementActionDraftsView.tsx
+#~ msgid "Aktions-Entwurf {summary} löschen"
+#~ msgstr "Aktions-Entwurf {summary} löschen"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Aktions-Entwurf {summary} öffnen"
@@ -1124,32 +1150,45 @@ msgid "Aktions-Entwurf erstellt"
 msgstr "Aktions-Entwurf erstellt"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
-msgid "Aktions-Entwurf gelöscht"
-msgstr "Aktions-Entwurf gelöscht"
+#~ msgid "Aktions-Entwurf gelöscht"
+#~ msgstr "Aktions-Entwurf gelöscht"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Aktions-Entwurf gespeichert"
 msgstr "Aktions-Entwurf gespeichert"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
+msgid "Aktions-Entwurf in den Papierkorb verschieben"
+msgstr "Aktions-Entwurf in den Papierkorb verschieben"
+
+#: src/ui/management/ManagementActionDraftsView.tsx
+msgid "Aktions-Entwurf in den Papierkorb verschoben"
+msgstr "Aktions-Entwurf in den Papierkorb verschoben"
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+#: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Aktions-Entwurf konnte nicht geladen werden."
 msgstr "Aktions-Entwurf konnte nicht geladen werden."
 
 #: src/ui/management/ManagementActionDraftsView.tsx
-msgid "Aktions-Entwurf konnte nicht gelöscht werden."
-msgstr "Aktions-Entwurf konnte nicht gelöscht werden."
+#~ msgid "Aktions-Entwurf konnte nicht gelöscht werden."
+#~ msgstr "Aktions-Entwurf konnte nicht gelöscht werden."
 
 #: src/ui/management/ManagementActionDraftsView.tsx
 msgid "Aktions-Entwurf konnte nicht gespeichert werden."
 msgstr "Aktions-Entwurf konnte nicht gespeichert werden."
 
 #: src/ui/management/ManagementActionDraftsView.tsx
-msgid "Aktions-Entwurf löschen"
-msgstr "Aktions-Entwurf löschen"
+msgid "Aktions-Entwurf konnte nicht in den Papierkorb verschoben werden."
+msgstr "Aktions-Entwurf konnte nicht in den Papierkorb verschoben werden."
+
+#: src/ui/management/ManagementActionDraftsView.tsx
+#~ msgid "Aktions-Entwurf löschen"
+#~ msgstr "Aktions-Entwurf löschen"
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
-msgid "Aktions-Entwurf nicht gefunden oder bereits ausgeführt."
-msgstr "Aktions-Entwurf nicht gefunden oder bereits ausgeführt."
+#~ msgid "Aktions-Entwurf nicht gefunden oder bereits ausgeführt."
+#~ msgstr "Aktions-Entwurf nicht gefunden oder bereits ausgeführt."
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Aktions-Entwurf prüfen"
@@ -1194,6 +1233,10 @@ msgstr "Aktiv: {strategyModeLabel} ({strategySourceLabel})"
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Aktivieren"
 msgstr "Aktivieren"
+
+#: src/ui/management/ManagementCouponsView.tsx
+msgid "Aktivieren: {code}"
+msgstr "Aktivieren: {code}"
 
 #. placeholder {0}: result.scopeText
 #: src/ui/management/ea/EaDocumentsPanel.tsx
@@ -1254,6 +1297,10 @@ msgstr "Alle"
 #~ msgid "Alle Anlagen"
 #~ msgstr "Alle Anlagen"
 
+#: src/ui/client/SelectionView.tsx
+msgid "Alle anzeigen"
+msgstr "Alle anzeigen"
+
 #: src/ui/client/components/CartItemList.tsx
 msgid "Alle Artikel sind Angebotsanfragen. Der gesamte Warenkorb wird als unverbindliche Angebotsanfrage an den Fotografen übermittelt – es wird keine Zahlung abgebucht."
 msgstr "Alle Artikel sind Angebotsanfragen. Der gesamte Warenkorb wird als unverbindliche Angebotsanfrage an den Fotografen übermittelt – es wird keine Zahlung abgebucht."
@@ -1282,6 +1329,10 @@ msgstr "Alle Berechtigungen"
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "Alle Berechtigungen in {groupLabel}"
 msgstr "Alle Berechtigungen in {groupLabel}"
+
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Alle Bilder anzeigen"
+msgstr "Alle Bilder anzeigen"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Alle Bilder einer Bestellung werden zum Einheitspreis der erreichten Staffel abgerechnet (retroaktiv)."
@@ -1559,8 +1610,12 @@ msgid "Angebot erfolgreich angefragt!"
 msgstr "Angebot erfolgreich angefragt!"
 
 #: src/logic/useProjectPdfDrop.ts
-msgid "Angebot erkannt – Felder vorbefüllt"
-msgstr "Angebot erkannt – Felder vorbefüllt"
+#~ msgid "Angebot erkannt – Felder vorbefüllt"
+#~ msgstr "Angebot erkannt – Felder vorbefüllt"
+
+#: src/logic/useProjectPdfDrop.ts
+msgid "Angebot erkannt – Kundenname und E-Mail vorbefüllt (neues Projekt in „Angebot“ prüfen)"
+msgstr "Angebot erkannt – Kundenname und E-Mail vorbefüllt (neues Projekt in „Angebot“ prüfen)"
 
 #: src/ui/management/components/invoice/InvoiceDragDropZone.tsx
 #: src/ui/management/ManagementProjectsBoard.tsx
@@ -1585,6 +1640,7 @@ msgid "Angebot per E-Mail gesendet!"
 msgstr "Angebot per E-Mail gesendet!"
 
 #: src/ui/management/ManagementManualInvoiceView.tsx
+#: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Angebot wird gelesen …"
 msgstr "Angebot wird gelesen …"
 
@@ -2038,6 +2094,10 @@ msgstr "Aufteilung der Einkommensteuer"
 #~ msgstr "Aufteilung: {name}"
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Auftrag {jobName} löschen"
+msgstr "Auftrag {jobName} löschen"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Auftrag aktualisiert"
 msgstr "Auftrag aktualisiert"
 
@@ -2054,8 +2114,16 @@ msgid "Auftrag gelöscht"
 msgstr "Auftrag gelöscht"
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Auftrag löschen"
+msgstr "Auftrag löschen"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Auftrag löschen?"
 msgstr "Auftrag löschen?"
+
+#: src/ui/components/WysiwygEditor.tsx
+msgid "Aufzählung"
+msgstr "Aufzählung"
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Aus dieser Datei konnten keine Vorschläge gelesen werden. Sie können alle Felder selbst ausfüllen."
@@ -2241,10 +2309,13 @@ msgstr "Auswahl abschließen?"
 msgid "Auswahl aufheben"
 msgstr "Auswahl aufheben"
 
-#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
 msgid "Auswahl entfernen"
 msgstr "Auswahl entfernen"
+
+#: src/ui/client/SelectionView.tsx
+msgid "Auswahl wurde übermittelt"
+msgstr "Auswahl wurde übermittelt"
 
 #: src/ui/management/components/GalleryAccessModal.tsx
 msgid "Auswahlgalerien werden nicht direkt zugewiesen. Kunden erreichen sie über einen Einladungslink, Fotografen über den eigenen Zugriffsdialog."
@@ -2466,9 +2537,21 @@ msgstr "Baustein gelöscht"
 msgid "Bearbeiten"
 msgstr "Bearbeiten"
 
+#: src/ui/management/ManagementCouponsView.tsx
+msgid "Bearbeiten: {code}"
+msgstr "Bearbeiten: {code}"
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Bearbeiten: {kindTypeText}, {receiptText}, {amountText}"
 msgstr "Bearbeiten: {kindTypeText}, {receiptText}, {amountText}"
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Bearbeiten: {name}"
+msgstr "Bearbeiten: {name}"
+
+#: src/ui/management/ManagementTextSnippetsView.tsx
+msgid "Bearbeiten: {title}"
+msgstr "Bearbeiten: {title}"
 
 #: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/photographer/PhotographerProductionBoard.tsx
@@ -2654,7 +2737,6 @@ msgstr "Beleg anhängen"
 #~ msgid "Beleg aufteilen"
 #~ msgstr "Beleg aufteilen"
 
-#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
 msgid "Beleg auswählen"
 msgstr "Beleg auswählen"
@@ -2937,6 +3019,10 @@ msgstr "Berechtigungen:"
 msgid "Bereich"
 msgstr "Bereich"
 
+#: src/ui/management/ManagementActionDraftsView.tsx
+msgid "Bereite eine fachliche Aktion vor, ohne sie bereits auszuführen."
+msgstr "Bereite eine fachliche Aktion vor, ohne sie bereits auszuführen."
+
 #: src/logic/useActionDrafts.ts
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 msgid "Bereits ausgeführt"
@@ -3052,6 +3138,10 @@ msgstr "Beschreibung darf höchstens 190 Zeichen lang sein"
 msgid "Beschreibung für {fileLabel}"
 msgstr "Beschreibung für {fileLabel}"
 
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Beschreibung für {name}"
+msgstr "Beschreibung für {name}"
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Beschreibung und Betrag"
 msgstr "Beschreibung und Betrag"
@@ -3069,8 +3159,12 @@ msgid "Bestätige die einmalige Prüfung, um den Checkout fortzusetzen."
 msgstr "Bestätige die einmalige Prüfung, um den Checkout fortzusetzen."
 
 #: src/ui/management/ManagementActionDraftDetailView.tsx
-msgid "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet."
-msgstr "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet."
+msgid "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Das Portal protokolliert nur die Bestätigung und versendet nichts."
+msgstr "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Das Portal protokolliert nur die Bestätigung und versendet nichts."
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+#~ msgid "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet."
+#~ msgstr "Bestätige erst, wenn du die Aktion im Fachbereich wirklich ausgeführt hast. Es wird keine Nachricht versendet."
 
 #: src/ui/components/UIProvider.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
@@ -3195,6 +3289,7 @@ msgid "Betrag Einnahme (€)"
 msgstr "Betrag Einnahme (€)"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/components/ProductModal.tsx
 msgid "Betrag in €"
 msgstr "Betrag in €"
 
@@ -3399,6 +3494,10 @@ msgstr "Betroffene Monate"
 msgid "Bewegliches Wirtschaftsgut"
 msgstr "Bewegliches Wirtschaftsgut"
 
+#: src/ui/PhotoDetailView.tsx
+msgid "Bewertung"
+msgstr "Bewertung"
+
 #: src/ui/client/components/DaisyUIRatingBridge.tsx
 #: src/ui/client/components/GridPhotoActions.tsx
 msgid "Bewertung für {photoLabel}"
@@ -3420,6 +3519,7 @@ msgstr "Bewertungen..."
 msgid "Bewertungs-Galerien sind zwingend privat."
 msgstr "Bewertungs-Galerien sind zwingend privat."
 
+#: src/ui/client/ClientOrdersView.tsx
 #: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/components/ProjectModal.tsx
 #: src/ui/management/ManagementOrdersView.tsx
@@ -3523,13 +3623,25 @@ msgstr "Bilddetails"
 msgid "Bilder"
 msgstr "Bilder"
 
+#: src/ui/management/ManagementGalleryView.tsx
+msgid "Bilder auswählen oder über die FTP-Inbox importieren."
+msgstr "Bilder auswählen oder über die FTP-Inbox importieren."
+
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Bilder gesamt"
 msgstr "Bilder gesamt"
 
+#: src/ui/client/CheckoutReturnView.tsx
+msgid "Bilder herunterladen"
+msgstr "Bilder herunterladen"
+
 #: src/ui/management/components/UploadDropzone.tsx
-msgid "Bilder hierher ziehen"
-msgstr "Bilder hierher ziehen"
+#~ msgid "Bilder hierher ziehen"
+#~ msgstr "Bilder hierher ziehen"
+
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "Bilder hochladen"
+msgstr "Bilder hochladen"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Bilder Importieren"
@@ -3882,6 +3994,10 @@ msgstr "Bitte einen gültigen Betrag angeben"
 msgid "Bitte einen gültigen Betrag eingeben"
 msgstr "Bitte einen gültigen Betrag eingeben"
 
+#: src/ui/management/components/CouponFormDrawer.tsx
+msgid "Bitte einen gültigen Betrag eingeben (z. B. 12,50)"
+msgstr "Bitte einen gültigen Betrag eingeben (z. B. 12,50)"
+
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Bitte einen gültigen Betrag eingeben."
 msgstr "Bitte einen gültigen Betrag eingeben."
@@ -3919,6 +4035,10 @@ msgstr "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je 
 msgid "Bitte einen gültigen Rückzahlungsbetrag über null angeben, z. B. 1.234,56."
 msgstr "Bitte einen gültigen Rückzahlungsbetrag über null angeben, z. B. 1.234,56."
 
+#: src/ui/management/components/ProductModal.tsx
+msgid "Bitte einen gültigen Wert eingeben (z. B. 12,50)"
+msgstr "Bitte einen gültigen Wert eingeben (z. B. 12,50)"
+
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte einen Lieferanten angeben."
 msgstr "Bitte einen Lieferanten angeben."
@@ -3946,6 +4066,14 @@ msgstr "Bitte einen Rabattcode eingeben."
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte einen Tag zwischen 1 und 31 angeben."
 msgstr "Bitte einen Tag zwischen 1 und 31 angeben."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Bitte fordere einen neuen Link bei der Person an, die dich eingeladen hat. Deine Eingaben in diesem Formular wurden nicht übermittelt."
+msgstr "Bitte fordere einen neuen Link bei der Person an, die dich eingeladen hat. Deine Eingaben in diesem Formular wurden nicht übermittelt."
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Bitte fordere einen neuen Profil-Link bei der Person an, die dich eingeladen hat."
+msgstr "Bitte fordere einen neuen Profil-Link bei der Person an, die dich eingeladen hat."
 
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Bitte fülle alle Pflichtfelder (*) aus, um den Rechnungs- und Bestellprozess zu aktivieren."
@@ -4052,7 +4180,6 @@ msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos
 #: src/logic/useEaFullPageDrop.ts
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-#: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
 #: src/ui/management/ea/EaUploadDropZone.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -4318,6 +4445,11 @@ msgstr "Contact Sheet wurde heruntergeladen."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Coupon {code} löschen"
+msgstr "Coupon {code} löschen"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
 msgid "Coupon angelegt"
 msgstr "Coupon angelegt"
 
@@ -4383,8 +4515,8 @@ msgid "Darf maximal 999 sein"
 msgstr "Darf maximal 999 sein"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
-msgid "Darf nicht negativ sein"
-msgstr "Darf nicht negativ sein"
+#~ msgid "Darf nicht negativ sein"
+#~ msgstr "Darf nicht negativ sein"
 
 #: src/ui/LicenseTerms.tsx
 msgid "dargestellt."
@@ -4622,6 +4754,10 @@ msgstr "Das signierte Jahres-PDF steht nur bereit, wenn eine signierte Fassung v
 msgid "Das signierte Jahres-PDF wird heruntergeladen …"
 msgstr "Das signierte Jahres-PDF wird heruntergeladen …"
 
+#: src/ui/ModelRegistrationView.tsx
+msgid "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+msgstr "Das Studio prüft deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto angelegt hast, erhältst du eine E-Mail mit einem Link, um dein Passwort festzulegen."
+
 #: src/ui/management/ea/EaHoursPanel.tsx
 msgid "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
 msgstr "Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut."
@@ -4684,10 +4820,6 @@ msgstr "Datei {intakeFileName} wird nach dem Anlegen zugeordnet."
 msgid "Datei auswählen"
 msgstr "Datei auswählen"
 
-#: src/ui/management/components/UploadDropzone.tsx
-msgid "Dateien auswählen"
-msgstr "Dateien auswählen"
-
 #. placeholder {0}: formatFileSizeMb(file.size)
 #: src/ui/ContractIdentityUpload.tsx
 #~ msgid "Datei bereit zur Prüfung ({0}, höchstens 10 MB)."
@@ -4714,6 +4846,10 @@ msgstr "Datei hochladen"
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Datei prüfen"
 msgstr "Datei prüfen"
+
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "Dateien auswählen"
+msgstr "Dateien auswählen"
 
 #: src/ui/management/components/RatingStatusModal.tsx
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
@@ -4814,6 +4950,10 @@ msgstr "DE"
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Deaktivieren"
 msgstr "Deaktivieren"
+
+#: src/ui/management/ManagementCouponsView.tsx
+msgid "Deaktivieren: {code}"
+msgstr "Deaktivieren: {code}"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 #: src/ui/management/ManagementOrgsView.tsx
@@ -4947,6 +5087,10 @@ msgstr "Deine Rolle"
 msgid "Deine Unterschrift ist gespeichert."
 msgstr "Deine Unterschrift ist gespeichert."
 
+#: src/ui/MyModelsView.tsx
+msgid "Deinen persönlichen Profil-Link erhältst du vom Studio beziehungsweise von der einladenden Person. Über diesen Link kannst du dein Profil pflegen; hier siehst du nur die mit deinem Konto verknüpften Profile in der Übersicht."
+msgstr "Deinen persönlichen Profil-Link erhältst du vom Studio beziehungsweise von der einladenden Person. Über diesen Link kannst du dein Profil pflegen; hier siehst du nur die mit deinem Konto verknüpften Profile in der Übersicht."
+
 #: src/ui/client/ClientNotificationsView.tsx
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Delivery"
@@ -4999,6 +5143,10 @@ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie di
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
 #~ msgstr "Der aktuelle Monatsbericht wurde heruntergeladen. Bitte signieren Sie diese Datei extern."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Der Altersnachweis wird benötigt, um dein Alter zu prüfen, bevor das Studio mit dir arbeitet. Deine Fotos werden für dein Model-Profil verwendet. Alle Dokumente werden verschlüsselt auf einem privaten Speicher abgelegt und sind nicht öffentlich abrufbar."
+msgstr "Der Altersnachweis wird benötigt, um dein Alter zu prüfen, bevor das Studio mit dir arbeitet. Deine Fotos werden für dein Model-Profil verwendet. Alle Dokumente werden verschlüsselt auf einem privaten Speicher abgelegt und sind nicht öffentlich abrufbar."
 
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Der Angebots-Entwurf gehört zu einer anderen Aktion oder einem unbekannten Auftrag. Es wurde nichts gesendet."
@@ -5308,9 +5456,17 @@ msgstr "Der Einladungs-Entwurf gehört zu einer anderen Aktion oder Organisation
 msgid "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
 msgstr "Der Einladungslink wird ungültig und kann nicht mehr verwendet werden."
 
+#: src/ui/management/ManagementActionDraftsView.tsx
+msgid "Der Entwurf „{pendingDeleteSummary}“ wird in den Papierkorb verschoben und kann dort wiederhergestellt werden."
+msgstr "Der Entwurf „{pendingDeleteSummary}“ wird in den Papierkorb verschoben und kann dort wiederhergestellt werden."
+
 #: src/ui/management/ManagementActionDraftDetailView.tsx
-msgid "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
-msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
+#~ msgid "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
+#~ msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet."
+
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet. Dieser Schritt kann nicht rückgängig gemacht werden."
+msgstr "Der Entwurf wird als abgebrochen markiert. Es wird keine Nachricht versendet. Dieser Schritt kann nicht rückgängig gemacht werden."
 
 #: src/ui/management/ManagementGalleryView.tsx
 #: src/ui/management/ManagementModelsView.tsx
@@ -5540,6 +5696,11 @@ msgstr "Der Upload kam nicht an"
 msgid "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 msgstr "Der Vertrag ist bereits geschlossen. Der zugehörige Aktions-Entwurf wurde in dieser Sitzung nicht ausgeführt."
 
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+msgid "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
+msgstr "Der Vertrag konnte nicht geladen werden. Bitte versuche es erneut oder wende dich an den Anbieter, der dir diesen Link geschickt hat."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
 msgstr "Der Verzeichniswechsel konnte nicht vollzogen werden. Gebuchte Jahre bleiben unverändert."
@@ -5618,6 +5779,15 @@ msgstr "Details"
 #: src/ui/management/ManagementMetaGalleryView.tsx
 msgid "Details & Metadaten"
 msgstr "Details & Metadaten"
+
+#: src/ui/management/ManagementGalleryView.tsx
+#: src/ui/management/ManagementMetaGalleryView.tsx
+msgid "Details & Metadaten: {name}"
+msgstr "Details & Metadaten: {name}"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Details zu Projekt {cardName}"
+msgstr "Details zu Projekt {cardName}"
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Details zur Lizenz..."
@@ -5830,6 +6000,10 @@ msgstr "Die Berichtigung wurde heruntergeladen. Bitte signieren Sie diese Datei 
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
 msgstr "Die Bestätigung ist noch nicht eingetroffen. Der Zahlungsvorgang bleibt erhalten; bitte prüfe den Status in Kürze erneut."
+
+#: src/ui/PhotoDetailView.tsx
+msgid "Die Bewertung kannst du in der Auswahl-Galerie ändern."
+msgstr "Die Bewertung kannst du in der Auswahl-Galerie ändern."
 
 #: src/ui/management/components/BillingDetailsCard.tsx
 msgid "Die Branchenkennzahl (ÖNACE) muss zwischen 11 und 990 liegen."
@@ -6072,6 +6246,10 @@ msgstr "Die Korrektur hängt an der gewählten Buchung: Rechnungsnummer, Ursprun
 msgid "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar."
 msgstr "Die Lieferung der bestellten digitalen Inhalte erfolgt ausschließlich in elektronischer Form. Unmittelbar nach Abschluss der Zahlung werden die bestellten Dateien für den Download freigeschaltet (sofortiger Download). Der Kunde erhält über sein Konto oder per E-Mail Zugriff auf die Download-Bereiche. Mangels körperlicher Übertragung sind die Regelungen über Versand und Gefahrübergang nicht anwendbar."
 
+#: src/ui/client/ClientCartView.tsx
+msgid "Die Lizenzpreise sind vorläufig. Die Summe wird beim Bezahlen verbindlich berechnet."
+msgstr "Die Lizenzpreise sind vorläufig. Die Summe wird beim Bezahlen verbindlich berechnet."
+
 #. placeholder {0}: cents(result.amount_cents)
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Die markierte Rechnung {invoiceNumber} über {0} wurde als Einnahme gebucht und nicht diesem Gut zugeordnet."
@@ -6145,6 +6323,10 @@ msgstr "Die Nummer ist ein Vorschlag des Servers und wird erst beim Generieren r
 #: src/ui/management/ManagementEaView.tsx
 msgid "Die Nutzungseinlagen werden vorbereitet …"
 msgstr "Die Nutzungseinlagen werden vorbereitet …"
+
+#: src/ui/management/components/CouponFormDrawer.tsx
+msgid "Die Organisations-ID findest du in der Organisationsübersicht."
+msgstr "Die Organisations-ID findest du in der Organisationsübersicht."
 
 #: src/ui/ResetPassword.tsx
 msgid "Die Passwörter stimmen nicht überein."
@@ -6373,6 +6555,10 @@ msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen si
 #~ msgid "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
 #~ msgstr "Die Vorjahres-AfA wird als Gesamtbetrag ausgewiesen: Im Portal lassen sich Anlagen keinem Projekt zuordnen (D-85), daher erfolgt keine Verteilung auf Projekte. Gebuchte 9225-Beiträge werden außer im UV-Modus aus den Ausgaben herausgerechnet. „Euro pro Stunde\" ist das Ergebnis in ganzen Cent geteilt durch die erfassten ganzen Minuten, mal 60. Die entstehenden ganzen Cent pro Stunde werden erst beim Rendern in ganze Euro und einen zweistelligen Cent-Rest umgerechnet."
 
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+msgid "Die Vorschau der Angaben konnte nicht geladen werden."
+msgstr "Die Vorschau der Angaben konnte nicht geladen werden."
+
 #: src/ui/management/components/CustomerModal.tsx
 msgid "Die Vorschau konnte nicht angezeigt werden."
 msgstr "Die Vorschau konnte nicht angezeigt werden."
@@ -6579,9 +6765,27 @@ msgstr "Dieser Einladungslink ist ungültig oder abgelaufen."
 msgid "Dieser Entwurf wurde verworfen."
 msgstr "Dieser Entwurf wurde verworfen."
 
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+msgid "Dieser Link ist abgelaufen. Bitte fordere beim Anbieter, der dir diesen Link geschickt hat, einen neuen Link an."
+msgstr "Dieser Link ist abgelaufen. Bitte fordere beim Anbieter, der dir diesen Link geschickt hat, einen neuen Link an."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Dieser Link ist gültig bis"
+msgstr "Dieser Link ist gültig bis"
+
 #: src/ui/ModelContactSheetShareView.tsx
 msgid "Dieser Link ist ungültig oder abgelaufen."
 msgstr "Dieser Link ist ungültig oder abgelaufen."
+
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+msgid "Dieser Link ist ungültig. Bitte prüfe den Link oder fordere beim Anbieter, der ihn geschickt hat, einen neuen Link an."
+msgstr "Dieser Link ist ungültig. Bitte prüfe den Link oder fordere beim Anbieter, der ihn geschickt hat, einen neuen Link an."
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Dieser Profil-Link ist gültig bis"
+msgstr "Dieser Profil-Link ist gültig bis"
 
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Dieser Profil-Link ist ungültig oder abgelaufen."
@@ -6655,6 +6859,10 @@ msgstr "Doppelte Arten sind nicht erlaubt. Bitte fassen Sie die Einträge je Ric
 msgid "Download"
 msgstr "Download"
 
+#: src/ui/client/ClientOrdersView.tsx
+msgid "Download nach Zahlungseingang verfügbar"
+msgstr "Download nach Zahlungseingang verfügbar"
+
 #: src/ui/management/components/ManagementGalleryActions.tsx
 msgid "Downloads"
 msgstr "Downloads"
@@ -6715,6 +6923,10 @@ msgstr "Du bist dabei, <0>{orgName}</0> beizutreten. Erstelle deinen Account, um
 msgid "Du erhältst Zugriff auf freigeschaltete Galerien"
 msgstr "Du erhältst Zugriff auf freigeschaltete Galerien"
 
+#: src/ui/client/CheckoutReturnView.tsx
+msgid "Du erreichst uns unter"
+msgstr "Du erreichst uns unter"
+
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Du gibst diesen Entwurf jetzt frei: Die E-Mail wird an den Kunden gesendet. Es wird keine neue Nachricht erzeugt – geprüft werden Empfänger und Inhalt dieses Entwurfs."
 #~ msgstr "Du gibst diesen Entwurf jetzt frei: Die E-Mail wird an den Kunden gesendet. Es wird keine neue Nachricht erzeugt – geprüft werden Empfänger und Inhalt dieses Entwurfs."
@@ -6746,6 +6958,10 @@ msgstr "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weite
 #: src/ui/OrgInviteView.tsx
 msgid "Du wurdest eingeladen, der Organisation <0>{orgName}</0> beizutreten."
 msgstr "Du wurdest eingeladen, der Organisation <0>{orgName}</0> beizutreten."
+
+#: src/ui/management/components/RatingStatusModal.tsx
+msgid "Durchschnitt {formatted} von 5 Sternen"
+msgstr "Durchschnitt {formatted} von 5 Sternen"
 
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Durchsuche registrierte Models und filtere nach Kriterien."
@@ -7312,6 +7528,11 @@ msgstr "Einstellungen anwenden"
 msgid "Einstellungen speichern"
 msgstr "Einstellungen speichern"
 
+#. placeholder {0}: item.label
+#: src/ui/management/ManagementTrashView.tsx
+msgid "Eintrag {0} wiederherstellen"
+msgstr "Eintrag {0} wiederherstellen"
+
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Eintrag {label} wiederherstellen"
 msgstr "Eintrag {label} wiederherstellen"
@@ -7347,6 +7568,10 @@ msgstr "Einträge erfolgreich aktualisiert"
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Einträge konnten nicht geladen werden."
 msgstr "Einträge konnten nicht geladen werden."
+
+#: src/ui/management/ManagementTrashView.tsx
+msgid "Einträge werden 30 Tage nach dem Löschen automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen."
+msgstr "Einträge werden 30 Tage nach dem Löschen automatisch endgültig entfernt. Bis dahin kannst du sie wiederherstellen."
 
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Einträge werden geladen …"
@@ -7785,6 +8010,13 @@ msgstr "Erneut prüfen"
 
 #: src/ui/components/ErrorBoundary.tsx
 #: src/ui/components/ErrorMessage.tsx
+#: src/ui/ContractJoinView.tsx
+#: src/ui/ContractSignView.tsx
+#: src/ui/management/components/RatingStatusModal.tsx
+#: src/ui/management/ManagementActionDraftDetailView.tsx
+#: src/ui/management/ManagementActionDraftsView.tsx
+#: src/ui/management/ManagementTrashView.tsx
+#: src/ui/PhotoDetailView.tsx
 msgid "Erneut versuchen"
 msgstr "Erneut versuchen"
 
@@ -8354,8 +8586,8 @@ msgid "Festbetrag"
 msgstr "Festbetrag"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
-msgid "Festpreis darf nicht negativ sein"
-msgstr "Festpreis darf nicht negativ sein"
+#~ msgid "Festpreis darf nicht negativ sein"
+#~ msgstr "Festpreis darf nicht negativ sein"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Festpreis in € (Y)"
@@ -8446,9 +8678,13 @@ msgstr "Folgen des Widerrufs"
 msgid "Fordere die Zugangsdaten an: im Dashboard unter<0> FTP Inbox → Kamera-Konto</0> auf<1> „Kamera-Zugang einrichten\"</1> klicken. Es sind {resetLimitPerHour} Anforderungen pro Stunde möglich."
 msgstr "Fordere die Zugangsdaten an: im Dashboard unter<0> FTP Inbox → Kamera-Konto</0> auf<1> „Kamera-Zugang einrichten\"</1> klicken. Es sind {resetLimitPerHour} Anforderungen pro Stunde möglich."
 
+#: src/ui/ResetPassword.tsx
+msgid "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+msgstr "Fordere einen neuen persönlichen Link an oder kehre zum Login zurück."
+
 #: src/ui/client/DeliveryView.tsx
-msgid "Format"
-msgstr "Format"
+#~ msgid "Format"
+#~ msgstr "Format"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Formatierung entfernen"
@@ -8467,9 +8703,41 @@ msgstr "Fortschritt"
 msgid "Foto"
 msgstr "Foto"
 
+#: src/ui/ModelRegistrationView.tsx
+msgid "Foto {photoNumber} als Hauptbild"
+msgstr "Foto {photoNumber} als Hauptbild"
+
+#: src/ui/management/components/ModelDetailModal.tsx
+msgid "Foto {photoNumber} als Hauptbild setzen"
+msgstr "Foto {photoNumber} als Hauptbild setzen"
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Foto {photoNumber} entfernen"
+msgstr "Foto {photoNumber} entfernen"
+
+#: src/ui/management/components/ModelDetailModal.tsx
+msgid "Foto {photoNumber} löschen"
+msgstr "Foto {photoNumber} löschen"
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Foto {photoNumber} nach oben"
+msgstr "Foto {photoNumber} nach oben"
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Foto {photoNumber} nach unten"
+msgstr "Foto {photoNumber} nach unten"
+
+#: src/ui/management/components/ModelDetailModal.tsx
+msgid "Foto {photoNumber} öffnen"
+msgstr "Foto {photoNumber} öffnen"
+
 #: src/ui/ModelProfileAccessView.tsx
 msgid "Foto {slot}"
 msgstr "Foto {slot}"
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Foto {slot} als Hauptbild"
+msgstr "Foto {slot} als Hauptbild"
 
 #: src/ui/PhotoDetailView.tsx
 msgid "Foto konnte nicht geladen werden oder keine Berechtigung."
@@ -8529,8 +8797,8 @@ msgid "Fragen zu Zwecken, Rechtsgrundlagen, Aufbewahrung, Löschung oder Auskunf
 msgstr "Fragen zu Zwecken, Rechtsgrundlagen, Aufbewahrung, Löschung oder Auskunft richten Sie bitte an den verantwortlichen Betreiber oder die zuständige Datenschutz-Kontaktperson."
 
 #: src/logic/useActionDrafts.ts
-msgid "Freigabe ausstehend"
-msgstr "Freigabe ausstehend"
+#~ msgid "Freigabe ausstehend"
+#~ msgstr "Freigabe ausstehend"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Freigeben"
@@ -8812,9 +9080,18 @@ msgstr "Für ungültig erklärt"
 msgid "Galerie"
 msgstr "Galerie"
 
+#: src/ui/management/ManagementStructureView.tsx
+msgid "Galerie {nodeName} bearbeiten"
+msgstr "Galerie {nodeName} bearbeiten"
+
 #: src/ui/components/GalleryModal.tsx
+#: src/ui/management/ManagementGalleryView.tsx
 msgid "Galerie bearbeiten"
 msgstr "Galerie bearbeiten"
+
+#: src/ui/management/components/AIGalleryDefaultsModal.tsx
+msgid "Galerie beschreiben"
+msgstr "Galerie beschreiben"
 
 #: src/ui/components/GalleryModal.tsx
 msgid "Galerie erfolgreich aktualisiert."
@@ -8832,6 +9109,10 @@ msgstr "Galerie erfolgreich gelöscht."
 msgid "Galerie hier erstellen"
 msgstr "Galerie hier erstellen"
 
+#: src/ui/management/ManagementStructureView.tsx
+msgid "Galerie in {nodeName} erstellen"
+msgstr "Galerie in {nodeName} erstellen"
+
 #: src/ui/components/GalleryModal.tsx
 msgid "Galerie löschen?"
 msgstr "Galerie löschen?"
@@ -8847,6 +9128,11 @@ msgstr "Galerie nicht gefunden."
 #: src/ui/InviteView.tsx
 msgid "Galerie öffnen"
 msgstr "Galerie öffnen"
+
+#: src/ui/management/ManagementGalleryView.tsx
+#: src/ui/management/ManagementMetaGalleryView.tsx
+msgid "Galerie-Ansicht"
+msgstr "Galerie-Ansicht"
 
 #: src/logic/useActionDrafts.ts
 #~ msgid "Galerie-E-Mail"
@@ -8895,6 +9181,10 @@ msgstr "Galerien"
 #: src/ui/components/Sidebar.tsx
 msgid "Galerien & Ordner"
 msgstr "Galerien & Ordner"
+
+#: src/ui/photographer/components/PhotoJobModal.tsx
+msgid "Galerien konnten nicht geladen werden. Die gespeicherte Ziel-Galerie bleibt erhalten."
+msgstr "Galerien konnten nicht geladen werden. Die gespeicherte Ziel-Galerie bleibt erhalten."
 
 #: src/ui/PhotoDetailView.tsx
 msgid "Gallery-Kontext: {galleryDefaults}"
@@ -9128,6 +9418,8 @@ msgstr "Geschlossener Monat:"
 #~ msgid "Gesendet"
 #~ msgstr "Gesendet"
 
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+#: src/ui/client/components/GridPhotoActions.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Gespeichert"
 msgstr "Gespeichert"
@@ -9617,6 +9909,10 @@ msgstr "Im Dokument wurde kein lesbarer Text gefunden. Bitte fotografieren Sie d
 msgid "Im Frontend verstecken"
 msgstr "Im Frontend verstecken"
 
+#: src/ui/McpAccessView.tsx
+msgid "Im KI-Client als MCP-Server beziehungsweise Connector eintragen."
+msgstr "Im KI-Client als MCP-Server beziehungsweise Connector eintragen."
+
 #: src/ui/Privacy.tsx
 msgid "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vollständigen Zahlungsdatensatz des Anbieters. Kartendaten werden ausschließlich auf der Seite von Mollie eingegeben und erreichen das Portal nicht. Die genannten Daten werden für die Zahlungsabwicklung, die Erkennung und Begrenzung automatisierter Kartentests und die Nachvollziehbarkeit von Transaktionen verarbeitet. Die jeweils zutreffende Rechtsgrundlage und die Aufbewahrung ergeben sich je nach Datenkategorie aus der geltenden Datenschutz- und Aufbewahrungsrichtlinie sowie den einschlägigen rechtlichen, steuerlichen und abrechnungsbezogenen Pflichten."
 msgstr "Im Portal speichern wir keine Kartendaten wie PAN oder CVC und keinen vollständigen Zahlungsdatensatz des Anbieters. Kartendaten werden ausschließlich auf der Seite von Mollie eingegeben und erreichen das Portal nicht. Die genannten Daten werden für die Zahlungsabwicklung, die Erkennung und Begrenzung automatisierter Kartentests und die Nachvollziehbarkeit von Transaktionen verarbeitet. Die jeweils zutreffende Rechtsgrundlage und die Aufbewahrung ergeben sich je nach Datenkategorie aus der geltenden Datenschutz- und Aufbewahrungsrichtlinie sowie den einschlägigen rechtlichen, steuerlichen und abrechnungsbezogenen Pflichten."
@@ -9699,6 +9995,10 @@ msgstr "In „Nutzungseinlagen\" wechseln"
 #~ msgid "In „Private Güter\" wechseln"
 #~ msgstr "In „Private Güter\" wechseln"
 
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "In {title} suchen"
+msgstr "In {title} suchen"
+
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "In bestehender UI öffnen"
 #~ msgstr "In bestehender UI öffnen"
@@ -9717,6 +10017,10 @@ msgstr "In den Warenkorb"
 msgid "In den Warenkorb gelegt"
 msgstr "In den Warenkorb gelegt"
 
+#: src/ui/management/ManagementTrashView.tsx
+msgid "In diesem Bereich gibt es aktuell keine wiederherstellbaren Einträge."
+msgstr "In diesem Bereich gibt es aktuell keine wiederherstellbaren Einträge."
+
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "In Flatrates inkludieren"
 msgstr "In Flatrates inkludieren"
@@ -9724,6 +10028,10 @@ msgstr "In Flatrates inkludieren"
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "In Flatrates inkludiert"
 msgstr "In Flatrates inkludiert"
+
+#: src/ui/management/ManagementActionDraftsView.tsx
+msgid "In Papierkorb verschieben"
+msgstr "In Papierkorb verschieben"
 
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "In Projekt übernehmen"
@@ -10076,6 +10384,10 @@ msgstr "Katalog löschen?"
 msgid "Katalog-Eintrag bearbeiten"
 msgstr "Katalog-Eintrag bearbeiten"
 
+#: src/ui/photographer/components/PhotoJobModal.tsx
+msgid "Kataloge konnten nicht geladen werden. Der gespeicherte Katalog bleibt erhalten."
+msgstr "Kataloge konnten nicht geladen werden. Der gespeicherte Katalog bleibt erhalten."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -10242,6 +10554,10 @@ msgstr "Keine Berichtigung vorhanden. Bitte schließen Sie den Dialog und erzeug
 #: src/ui/management/components/ProductBatchTable.tsx
 msgid "Keine Beschreibung"
 msgstr "Keine Beschreibung"
+
+#: src/ui/client/SelectionView.tsx
+msgid "Keine Bilder für diesen Filter."
+msgstr "Keine Bilder für diesen Filter."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 msgid "Keine Coupons für diese Galerie vorhanden."
@@ -10563,8 +10879,12 @@ msgid "Kommentar für {photoLabel}"
 msgstr "Kommentar für {photoLabel}"
 
 #: src/ui/client/components/DaisyUIRatingBridge.tsx
-msgid "Kommentar hinzufügen... (Speichert automatisch)"
-msgstr "Kommentar hinzufügen... (Speichert automatisch)"
+msgid "Kommentar hinzufügen..."
+msgstr "Kommentar hinzufügen..."
+
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+#~ msgid "Kommentar hinzufügen... (Speichert automatisch)"
+#~ msgstr "Kommentar hinzufügen... (Speichert automatisch)"
 
 #: src/ui/client/components/GridPhotoActions.tsx
 msgid "Kommentar..."
@@ -10627,6 +10947,10 @@ msgstr "Kopieren"
 #: src/ui/McpAccessView.tsx
 msgid "Kopieren nicht möglich. Bitte die URL manuell markieren."
 msgstr "Kopieren nicht möglich. Bitte die URL manuell markieren."
+
+#: src/ui/management/components/ShowOncePassword.tsx
+msgid "Kopieren nicht möglich. Bitte markiere das Passwort und kopiere es manuell."
+msgstr "Kopieren nicht möglich. Bitte markiere das Passwort und kopiere es manuell."
 
 #: src/ui/management/components/InviteModal.tsx
 msgid "Kopiert!"
@@ -10711,6 +11035,14 @@ msgid "Kunde (Standard, nicht explizit gespeichert)"
 msgstr "Kunde (Standard, nicht explizit gespeichert)"
 
 #: src/ui/management/ManagementCustomersView.tsx
+msgid "Kunde {customerLabel} bearbeiten"
+msgstr "Kunde {customerLabel} bearbeiten"
+
+#: src/ui/management/ManagementCustomersView.tsx
+msgid "Kunde {customerLabel} löschen"
+msgstr "Kunde {customerLabel} löschen"
+
+#: src/ui/management/ManagementCustomersView.tsx
 msgid "Kunde aktualisiert"
 msgstr "Kunde aktualisiert"
 
@@ -10742,6 +11074,10 @@ msgstr "Kunden (CRM)"
 #: src/ui/management/components/GalleryMetadataDefaultsModal.tsx
 msgid "Kunden dürfen Metadaten bearbeiten"
 msgstr "Kunden dürfen Metadaten bearbeiten"
+
+#: src/ui/management/ManagementCustomersView.tsx
+msgid "Kunden suchen"
+msgstr "Kunden suchen"
 
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Kunden suchen..."
@@ -10788,8 +11124,8 @@ msgid "KV"
 msgstr "KV"
 
 #: src/ui/management/ManagementGalleryView.tsx
-msgid "Lade Bilder per Drag & Drop hoch oder importiere sie über die FTP-Inbox."
-msgstr "Lade Bilder per Drag & Drop hoch oder importiere sie über die FTP-Inbox."
+#~ msgid "Lade Bilder per Drag & Drop hoch oder importiere sie über die FTP-Inbox."
+#~ msgstr "Lade Bilder per Drag & Drop hoch oder importiere sie über die FTP-Inbox."
 
 #: src/ui/client/DeliveryView.tsx
 msgid "Lade deine Bilder herunter."
@@ -11088,8 +11424,8 @@ msgid "Lizenzierungsmodus"
 msgstr "Lizenzierungsmodus"
 
 #: src/ui/components/SidebarLoginForm.tsx
-msgid "Login"
-msgstr "Login"
+#~ msgid "Login"
+#~ msgstr "Login"
 
 #: src/logic/useAuth.ts
 #: src/ui/components/SidebarLoginForm.tsx
@@ -11125,7 +11461,6 @@ msgstr "Lokal:"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaTravelPanel.tsx
-#: src/ui/management/ManagementActionDraftsView.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
 #: src/ui/management/ManagementOrgDetailView.tsx
@@ -11156,9 +11491,21 @@ msgstr "Löschen fehlgeschlagen"
 msgid "Löschen nicht möglich (bereits verwendet)"
 msgstr "Löschen nicht möglich (bereits verwendet)"
 
+#: src/ui/management/ManagementCouponsView.tsx
+msgid "Löschen: {code}"
+msgstr "Löschen: {code}"
+
 #: src/ui/management/ea/EaEntriesPanel.tsx
 msgid "Löschen: {kindTypeText}, {receiptText}, {amountText}"
 msgstr "Löschen: {kindTypeText}, {receiptText}, {amountText}"
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Löschen: {name}"
+msgstr "Löschen: {name}"
+
+#: src/ui/management/ManagementTextSnippetsView.tsx
+msgid "Löschen: {title}"
+msgstr "Löschen: {title}"
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Löschen?"
@@ -11261,8 +11608,12 @@ msgid "Maximal 5 Fotos pro Person."
 msgstr "Maximal 5 Fotos pro Person."
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
-msgstr "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+#~ msgid "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+#~ msgstr "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig sind Fotos intern und nur im Studio sichtbar; nur öffentliche Fotos dürfen vom Studio veröffentlicht und als Hauptbild verwendet werden."
+msgstr "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig sind Fotos intern und nur im Studio sichtbar; nur öffentliche Fotos dürfen vom Studio veröffentlicht und als Hauptbild verwendet werden."
 
 #: src/ui/ModelRegistrationView.tsx
 #~ msgid "Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
@@ -11408,6 +11759,7 @@ msgid "Meta-Galerie"
 msgstr "Meta-Galerie"
 
 #: src/ui/components/GalleryGroupModal.tsx
+#: src/ui/management/ManagementMetaGalleryView.tsx
 msgid "Meta-Galerie bearbeiten"
 msgstr "Meta-Galerie bearbeiten"
 
@@ -11861,6 +12213,18 @@ msgstr "Musterstraße 1"
 msgid "Nach Ablauf kann niemand mehr über den Link beitreten"
 msgstr "Nach Ablauf kann niemand mehr über den Link beitreten"
 
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Nach Bewertung filtern"
+msgstr "Nach Bewertung filtern"
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto anlegen lässt, kommen die Zugangsdaten per E-Mail."
+msgstr "Nach dem Absenden prüft das Studio deine Angaben und meldet sich bei dir. Falls du ein Portal-Konto anlegen lässt, kommen die Zugangsdaten per E-Mail."
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
+msgstr "Nach dem Absenden wird für diese Person ein Portal-Konto angelegt beziehungsweise mit der angegebenen E-Mail-Adresse verknüpft. Die Zugangsdaten kommen per E-Mail mit einem Link, um ein Passwort festzulegen."
+
 #: src/ui/management/ManagementContractView.tsx
 msgid "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
 msgstr "Nach dem Schließen können keine weiteren Unterzeichner beitreten oder unterschreiben. Fortfahren?"
@@ -11874,12 +12238,12 @@ msgid "Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen
 msgstr "Nach dem Start kann die Vorlage über den Join-Link von mehreren Personen signiert werden. Jeder Unterzeichner erhält eine eigene Vertragsinstanz. Fortfahren?"
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Nach oben"
-msgstr "Nach oben"
+#~ msgid "Nach oben"
+#~ msgstr "Nach oben"
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Nach unten"
-msgstr "Nach unten"
+#~ msgid "Nach unten"
+#~ msgstr "Nach unten"
 
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Nachbestellung (keine Setup-Gebühr)"
@@ -11908,6 +12272,14 @@ msgstr "Nachricht Senden"
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Nächste Rechnungsnummer wird geladen …"
 #~ msgstr "Nächste Rechnungsnummer wird geladen …"
+
+#: src/ui/photographer/PhotographerPayoutsView.tsx
+msgid "Nächster Schritt: Rechnung über {amount} mit der Belegnummer {sequenceNumber} legen und an {address} senden."
+msgstr "Nächster Schritt: Rechnung über {amount} mit der Belegnummer {sequenceNumber} legen und an {address} senden."
+
+#: src/ui/PhotoDetailView.tsx
+msgid "Nächstes Bild"
+msgstr "Nächstes Bild"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Nacht"
@@ -12071,8 +12443,8 @@ msgid "Netzwerkfehler: Rabattcode konnte nicht geprüft werden."
 msgstr "Netzwerkfehler: Rabattcode konnte nicht geprüft werden."
 
 #: src/ui/client/components/SelectionFilterBar.tsx
-msgid "Neu"
-msgstr "Neu"
+#~ msgid "Neu"
+#~ msgstr "Neu"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Neue Anlagegüter werden mit beiden Verfahren verglichen. Die vorgeschlagene AfA-Kategorie können Sie bestätigen oder ändern."
@@ -12179,6 +12551,10 @@ msgstr "Neuen Eintrag anlegen"
 msgid "Neuen Gutscheincode anlegen"
 msgstr "Neuen Gutscheincode anlegen"
 
+#: src/ui/ResetPassword.tsx
+msgid "Neuen Link anfordern"
+msgstr "Neuen Link anfordern"
+
 #: src/ui/management/components/InviteModal.tsx
 msgid "Neuen Link generieren"
 msgstr "Neuen Link generieren"
@@ -12222,6 +12598,10 @@ msgstr "Neuer Antrag für {year}"
 #: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Neuer Auftrag"
 msgstr "Neuer Auftrag"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Neuer Auftrag in {label}"
+msgstr "Neuer Auftrag in {label}"
 
 #: src/ui/management/ManagementTextSnippetsView.tsx
 msgid "Neuer Baustein"
@@ -12295,6 +12675,10 @@ msgstr "Neues Projekt"
 #: src/ui/management/components/ProjectModal.tsx
 msgid "Neues Projekt anlegen"
 msgstr "Neues Projekt anlegen"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Neues Projekt in {label}"
+msgstr "Neues Projekt in {label}"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Neues Volume-Preset"
@@ -12562,6 +12946,10 @@ msgstr "Noch keine Zuschläge angelegt."
 msgid "Noch möglich"
 msgstr "Noch möglich"
 
+#: src/logic/useActionDrafts.ts
+msgid "Noch nicht ausgeführt"
+msgstr "Noch nicht ausgeführt"
+
 #: src/ui/management/ManagementMcpUsageView.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Noch nie verwendet"
@@ -12629,6 +13017,18 @@ msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nu
 msgid "Nur Betrieb"
 msgstr "Nur Betrieb"
 
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Nur bewertete Bilder anzeigen"
+msgstr "Nur bewertete Bilder anzeigen"
+
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Nur Bilder mit {star} Sternen anzeigen"
+msgstr "Nur Bilder mit {star} Sternen anzeigen"
+
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Nur Bilder mit 1 Stern anzeigen"
+msgstr "Nur Bilder mit 1 Stern anzeigen"
+
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Nur Bruttolohn"
 msgstr "Nur Bruttolohn"
@@ -12646,6 +13046,10 @@ msgstr "Nur ein Hinweis — keine Auswahl nötig."
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Nur für redaktionelle Nutzung (Shop)"
 msgstr "Nur für redaktionelle Nutzung (Shop)"
+
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Nur ignorierte Bilder anzeigen"
+msgstr "Nur ignorierte Bilder anzeigen"
 
 #: src/ui/management/components/TextSnippetModal.tsx
 msgid "Nur Kleinbuchstaben, Zahlen, - und _"
@@ -12695,6 +13099,10 @@ msgstr "Nur Super-Admins können diese Einstellungen bearbeiten."
 msgid "Nur Super-Admins können inaktive Profile sehen. Der Status-Filter wurde zurückgesetzt."
 msgstr "Nur Super-Admins können inaktive Profile sehen. Der Status-Filter wurde zurückgesetzt."
 
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Nur unbewertete Bilder anzeigen"
+msgstr "Nur unbewertete Bilder anzeigen"
+
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "nur Unfallversicherung"
@@ -12719,6 +13127,10 @@ msgstr "Nutzer anlegen & Einladen"
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Nutzer in Organisation einladen"
 msgstr "Nutzer in Organisation einladen"
+
+#: src/ui/management/components/GalleryAccessModal.tsx
+msgid "Nutzer suchen"
+msgstr "Nutzer suchen"
 
 #: src/ui/management/ManagementUserView.tsx
 msgid "Nutzer suchen (Name oder E-Mail)..."
@@ -12896,8 +13308,12 @@ msgid "OCR-Hinweise: {name}"
 msgstr "OCR-Hinweise: {name}"
 
 #: src/ui/management/components/UploadDropzone.tsx
-msgid "oder auf den Button klicken, um Dateien auszuwählen"
-msgstr "oder auf den Button klicken, um Dateien auszuwählen"
+#~ msgid "oder auf den Button klicken, um Dateien auszuwählen"
+#~ msgstr "oder auf den Button klicken, um Dateien auszuwählen"
+
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "oder Bilder hierher ziehen"
+msgstr "oder Bilder hierher ziehen"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Oder klicken, um die signierte PDF auszuwählen."
@@ -13069,6 +13485,10 @@ msgstr "Optionale Ist-Kosten"
 msgid "Ordner"
 msgstr "Ordner"
 
+#: src/ui/management/ManagementStructureView.tsx
+msgid "Ordner {nodeName} bearbeiten"
+msgstr "Ordner {nodeName} bearbeiten"
+
 #: src/ui/components/GalleryModal.tsx
 msgid "Ordner / Meta-Galerie erstellen"
 msgstr "Ordner / Meta-Galerie erstellen"
@@ -13142,6 +13562,10 @@ msgstr "Organisationen-Feature aktivieren"
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Organisations-Filter"
 msgstr "Organisations-Filter"
+
+#: src/ui/management/components/CouponFormDrawer.tsx
+msgid "Organisations-ID"
+msgstr "Organisations-ID"
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Organisations-Name"
@@ -13300,6 +13724,14 @@ msgstr "Passwort erforderlich"
 msgid "Passwort festlegen"
 msgstr "Passwort festlegen"
 
+#: src/ui/management/components/ShowOncePassword.tsx
+msgid "Passwort kopieren"
+msgstr "Passwort kopieren"
+
+#: src/ui/management/components/ShowOncePassword.tsx
+msgid "Passwort kopiert"
+msgstr "Passwort kopiert"
+
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Passwort nicht mehr bekannt?"
 msgstr "Passwort nicht mehr bekannt?"
@@ -13321,8 +13753,8 @@ msgid "Passwort vergessen?"
 msgstr "Passwort vergessen?"
 
 #: src/ui/ResetPassword.tsx
-msgid "Passwort vergessen? Neuen Link anfordern"
-msgstr "Passwort vergessen? Neuen Link anfordern"
+#~ msgid "Passwort vergessen? Neuen Link anfordern"
+#~ msgstr "Passwort vergessen? Neuen Link anfordern"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 #: src/ui/ResetPassword.tsx
@@ -13490,6 +13922,10 @@ msgstr "PLZ ist erforderlich"
 msgid "PLZ:"
 msgstr "PLZ:"
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "PNG, JPEG, WebP oder PDF, maximal 10 MB."
+msgstr "PNG, JPEG, WebP oder PDF, maximal 10 MB."
+
 #: src/ui/management/ManagementPayoutsView.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Pool:"
@@ -13575,6 +14011,10 @@ msgstr "Position entfernen bestätigen"
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Position hinzufügen"
 msgstr "Position hinzufügen"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Position von {cardName}"
+msgstr "Position von {cardName}"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Positionen"
@@ -13862,6 +14302,22 @@ msgid "Projekt"
 msgstr "Projekt"
 
 #: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Projekt {cardName} in Bildbearbeitung übernehmen"
+msgstr "Projekt {cardName} in Bildbearbeitung übernehmen"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Projekt {cardName} löschen"
+msgstr "Projekt {cardName} löschen"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Projekt {cardName} nach oben"
+msgstr "Projekt {cardName} nach oben"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Projekt {cardName} nach unten"
+msgstr "Projekt {cardName} nach unten"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
 msgid "Projekt aktualisiert"
 msgstr "Projekt aktualisiert"
 
@@ -13907,9 +14363,22 @@ msgstr "Projektübernahme fehlgeschlagen"
 msgid "Prozent"
 msgstr "Prozent"
 
+#: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/components/ProductModal.tsx
+msgid "Prozent darf maximal 100 sein"
+msgstr "Prozent darf maximal 100 sein"
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Prozent darf maximal 100 sein."
+msgstr "Prozent darf maximal 100 sein."
+
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
 msgid "Prozentual (%)"
 msgstr "Prozentual (%)"
+
+#: src/ui/management/components/ProductModal.tsx
+msgid "Prozentualer Rabatt in % (max. 100)"
+msgstr "Prozentualer Rabatt in % (max. 100)"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Prüfe deinen FTP-Ordner-Slug im Profil — er ist der Benutzername der Kamera. Eine Änderung ist per Definition ein Reset: alter Account weg, neuer Account, neues Passwort."
@@ -14359,6 +14828,10 @@ msgstr "Rollen"
 msgid "Rollen (verfügbar für Unterzeichner)"
 msgstr "Rollen (verfügbar für Unterzeichner)"
 
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Rollover"
+msgstr "Rollover"
+
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Rollover:"
 msgstr "Rollover:"
@@ -14514,6 +14987,7 @@ msgid "Seite nicht gefunden"
 msgstr "Seite nicht gefunden"
 
 #: src/ui/management/ManagementContractView.tsx
+#: src/ui/management/ManagementCustomersView.tsx
 msgid "Seitlich wischen für weitere Spalten."
 msgstr "Seitlich wischen für weitere Spalten."
 
@@ -14586,6 +15060,10 @@ msgid "SFTP-Port"
 msgstr "SFTP-Port"
 
 #: src/ui/management/ManagementPayoutsView.tsx
+msgid "Shares"
+msgstr "Shares"
+
+#: src/ui/management/ManagementPayoutsView.tsx
 msgid "Shares / Info"
 msgstr "Shares / Info"
 
@@ -14602,14 +15080,20 @@ msgid "Sicherheitsprüfung"
 msgstr "Sicherheitsprüfung"
 
 #: src/ui/components/GalleryModal.tsx
-#: src/ui/ModelProfileAccessView.tsx
-#: src/ui/ModelRegistrationView.tsx
 msgid "Sichtbarkeit"
 msgstr "Sichtbarkeit"
 
 #: src/ui/management/components/WatermarkSettingsCard.tsx
 msgid "Sichtbarkeit (Deckkraft)"
 msgstr "Sichtbarkeit (Deckkraft)"
+
+#: src/ui/ModelRegistrationView.tsx
+msgid "Sichtbarkeit für Foto {photoNumber}"
+msgstr "Sichtbarkeit für Foto {photoNumber}"
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Sichtbarkeit für Foto {slot}"
+msgstr "Sichtbarkeit für Foto {slot}"
 
 #: src/ui/components/GalleryGroupModal.tsx
 msgid "Sichtbarkeits-Vorgabe"
@@ -14798,6 +15282,10 @@ msgstr "SMTP-Verbindungstest"
 msgid "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
 msgstr "Sobald alle Unterzeichner unterschrieben haben und der Vertrag geschlossen ist, erhältst du das unterschriebene Vertragsdokument per E-Mail an {signerEmail}."
 
+#: src/ui/MyModelsView.tsx
+msgid "Sobald das Studio ein Model-Profil mit deinem Konto verknüpft, erscheint es hier. Bitte wende dich an das Studio, wenn du ein Profil erwartest."
+msgstr "Sobald das Studio ein Model-Profil mit deinem Konto verknüpft, erscheint es hier. Bitte wende dich an das Studio, wenn du ein Profil erwartest."
+
 #: src/ui/management/ManagementOrgDetailView.tsx
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Sofort (automatisch)"
@@ -14857,8 +15345,8 @@ msgstr "Soll der Beleg {name} dauerhaft gelöscht werden? Er hängt an {linkedCo
 #~ msgstr "Soll der Entwurf „{pendingDeleteSubject}“ wirklich gelöscht werden?"
 
 #: src/ui/management/ManagementActionDraftsView.tsx
-msgid "Soll der Entwurf „{pendingDeleteSummary}“ wirklich gelöscht werden?"
-msgstr "Soll der Entwurf „{pendingDeleteSummary}“ wirklich gelöscht werden?"
+#~ msgid "Soll der Entwurf „{pendingDeleteSummary}“ wirklich gelöscht werden?"
+#~ msgstr "Soll der Entwurf „{pendingDeleteSummary}“ wirklich gelöscht werden?"
 
 #. placeholder {0}: pendingRevoke.name
 #: src/ui/McpAccessView.tsx
@@ -15486,6 +15974,10 @@ msgstr "Tagesgeld für Geschäftstage, Nächtigung für Geschäftsnächte. Priva
 msgid "Tagesgeld je Tag"
 msgstr "Tagesgeld je Tag"
 
+#: src/ui/client/components/DaisyUIRatingBridge.tsx
+msgid "Tasten 1–5: bewerten und weiter · 0: Auswahl zurücksetzen"
+msgstr "Tasten 1–5: bewerten und weiter · 0: Auswahl zurücksetzen"
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tatsächliche Fahrtkosten (€)"
 msgstr "Tatsächliche Fahrtkosten (€)"
@@ -15716,6 +16208,10 @@ msgstr "Typ"
 msgid "U-ID (Umsatzsteuer-ID)"
 msgstr "U-ID (Umsatzsteuer-ID)"
 
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Über diesen Link kannst du deine Angaben und die Sichtbarkeit deiner Fotos pflegen. Neue Fotos lassen sich hier nicht hochladen."
+msgstr "Über diesen Link kannst du deine Angaben und die Sichtbarkeit deiner Fotos pflegen. Neue Fotos lassen sich hier nicht hochladen."
+
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Überfällig"
 msgstr "Überfällig"
@@ -15907,6 +16403,7 @@ msgstr "Unbekannter Fehler"
 msgid "Unbekannter Grund ({reason})"
 msgstr "Unbekannter Grund ({reason})"
 
+#: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/MyModelsView.tsx
 msgid "Unbenannt"
 msgstr "Unbenannt"
@@ -15915,6 +16412,10 @@ msgstr "Unbenannt"
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Unbenanntes Model"
 msgstr "Unbenanntes Model"
+
+#: src/ui/client/components/SelectionFilterBar.tsx
+msgid "Unbewertet"
+msgstr "Unbewertet"
 
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Unbezahlt"
@@ -16009,6 +16510,18 @@ msgstr "Unterordner einklappen"
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Unterordner hier erstellen"
 msgstr "Unterordner hier erstellen"
+
+#: src/ui/management/ManagementStructureView.tsx
+msgid "Unterordner in {nodeName} erstellen"
+msgstr "Unterordner in {nodeName} erstellen"
+
+#: src/ui/management/ManagementStructureView.tsx
+msgid "Unterordner von {nodeName} ausklappen"
+msgstr "Unterordner von {nodeName} ausklappen"
+
+#: src/ui/management/ManagementStructureView.tsx
+msgid "Unterordner von {nodeName} einklappen"
+msgstr "Unterordner von {nodeName} einklappen"
 
 #: src/ui/management/ManagementContractView.tsx
 msgid "Unterschrieben"
@@ -16123,6 +16636,10 @@ msgid "URL kopieren"
 msgstr "URL kopieren"
 
 #: src/ui/McpAccessView.tsx
+msgid "URL kopieren (Button oben)."
+msgstr "URL kopieren (Button oben)."
+
+#: src/ui/McpAccessView.tsx
 msgid "URL kopiert"
 msgstr "URL kopiert"
 
@@ -16187,6 +16704,10 @@ msgstr "Verbindung ok, aber 0 Bilder in der Warteschlange"
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "Verbindung testen"
 msgstr "Verbindung testen"
+
+#: src/ui/McpAccessView.tsx
+msgid "Verbindung testen – danach erscheint hier die letzte Nutzung."
+msgstr "Verbindung testen – danach erscheint hier die letzte Nutzung."
 
 #: src/ui/management/FtpConnectionRows.tsx
 msgid "Verbindungsdaten der Kamera nicht verfügbar"
@@ -16500,6 +17021,10 @@ msgstr "Volumenpreis (Tier {tierNum})"
 msgid "Von"
 msgstr "Von"
 
+#: src/ui/management/components/RatingStatusModal.tsx
+msgid "von 5"
+msgstr "von 5"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Vor dem Test existiert bewusst kein FTP-Konto. Dein FTP-Ordner-Slug ist nur der Name; in SFTPGo wird nichts angelegt, bis die Zugangsdaten angefordert werden. Ein Konto vorab zu provisionieren hieße, Zugangsdaten zu erzeugen, die niemand kennt."
 msgstr "Vor dem Test existiert bewusst kein FTP-Konto. Dein FTP-Ordner-Slug ist nur der Name; in SFTPGo wird nichts angelegt, bis die Zugangsdaten angefordert werden. Ein Konto vorab zu provisionieren hieße, Zugangsdaten zu erzeugen, die niemand kennt."
@@ -16558,6 +17083,10 @@ msgstr "Vorhandene Signatur erfassen"
 msgid "Vorherige Bereiche anzeigen"
 msgstr "Vorherige Bereiche anzeigen"
 
+#: src/ui/PhotoDetailView.tsx
+msgid "Vorheriges Bild"
+msgstr "Vorheriges Bild"
+
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Vorjahres-AfA"
 msgstr "Vorjahres-AfA"
@@ -16595,8 +17124,8 @@ msgstr "Vorschau {name}"
 #~ msgstr "Vorschau {previewTitleName}"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
-msgid "Vorschau {selectedReceiptFileName}"
-msgstr "Vorschau {selectedReceiptFileName}"
+#~ msgid "Vorschau {selectedReceiptFileName}"
+#~ msgstr "Vorschau {selectedReceiptFileName}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Vorschau berechnen"
@@ -16831,6 +17360,11 @@ msgstr "Wenn Sie Bilder aus unseren Galerien herunterladen, dokumentieren wir di
 msgid "Wenn Sie diesen Vertrag widerrufen, haben wir Ihnen alle Zahlungen, die wir von Ihnen erhalten haben, einschließlich der Lieferkosten, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurückzuzahlen, an dem die Mitteilung über Ihren Widerruf bei uns eingegangen ist. Für die Rückzahlung verwenden wir dasselbe Zahlungsmittel, das Sie bei der ursprünglichen Transaktion eingesetzt haben, es sei denn, mit Ihnen wurde ausdrücklich etwas anderes vereinbart."
 msgstr "Wenn Sie diesen Vertrag widerrufen, haben wir Ihnen alle Zahlungen, die wir von Ihnen erhalten haben, einschließlich der Lieferkosten, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurückzuzahlen, an dem die Mitteilung über Ihren Widerruf bei uns eingegangen ist. Für die Rückzahlung verwenden wir dasselbe Zahlungsmittel, das Sie bei der ursprünglichen Transaktion eingesetzt haben, es sei denn, mit Ihnen wurde ausdrücklich etwas anderes vereinbart."
 
+#: src/ui/management/components/ModelDetailModal.tsx
+#: src/ui/management/ManagementModelsView.tsx
+msgid "Wer diesen Link hat, kann das Contact Sheet ohne Login herunterladen. Bitte nur an vertraute Personen weitergeben und den Link geheim halten."
+msgstr "Wer diesen Link hat, kann das Contact Sheet ohne Login herunterladen. Bitte nur an vertraute Personen weitergeben und den Link geheim halten."
+
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
@@ -16846,6 +17380,10 @@ msgstr "Wert"
 msgid "Wert darf nicht negativ sein"
 msgstr "Wert darf nicht negativ sein"
 
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Wert für {name}"
+msgstr "Wert für {name}"
+
 #. placeholder {0}: idx + 1
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
 #~ msgid "Wert für Rabatt {0}"
@@ -16856,8 +17394,8 @@ msgid "Wert für Rabatt {position}"
 msgstr "Wert für Rabatt {position}"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
-msgid "Wert muss eine Zahl sein"
-msgstr "Wert muss eine Zahl sein"
+#~ msgid "Wert muss eine Zahl sein"
+#~ msgstr "Wert muss eine Zahl sein"
 
 #: src/ui/management/components/ProductModal.tsx
 msgid "Wert muss positiv sein"
@@ -16950,6 +17488,11 @@ msgstr "Wird eine E-Mail angegeben, versenden wir den Link zusätzlich per Mail.
 msgid "Wird erst mit der Abschlussvorbereitung vergeben"
 msgstr "Wird erst mit der Abschlussvorbereitung vergeben"
 
+#: src/ui/management/components/RatingStatusModal.tsx
+#: src/ui/PhotoDetailView.tsx
+msgid "Wird geladen …"
+msgstr "Wird geladen …"
+
 #: src/ui/ContractJoinView.tsx
 msgid "Wird geladen…"
 msgstr "Wird geladen…"
@@ -17036,6 +17579,16 @@ msgstr "z.B. 10"
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "z.B. 100"
 msgstr "z.B. 100"
+
+#: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/components/ProductModal.tsx
+msgid "z.B. 12,50 %"
+msgstr "z.B. 12,50 %"
+
+#: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/components/ProductModal.tsx
+msgid "z.B. 12,50 €"
+msgstr "z.B. 12,50 €"
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "z.B. 150"
@@ -17291,6 +17844,10 @@ msgstr "Ziel-Galerie setzen, dann „Bilder Importieren\". Die Datei wird erst n
 msgid "Ziel-ID"
 msgstr "Ziel-ID"
 
+#: src/ui/management/components/CouponFormDrawer.tsx
+msgid "Ziel-ID ist für diesen Geltungsbereich erforderlich"
+msgstr "Ziel-ID ist für diesen Geltungsbereich erforderlich"
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Zielgruppe"
 msgstr "Zielgruppe"
@@ -17318,6 +17875,10 @@ msgstr "Zu linear wechseln"
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Zu meinen Einkäufen"
 msgstr "Zu meinen Einkäufen"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Zu Spalte springen"
+msgstr "Zu Spalte springen"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Zu versteuernder Gewinn"
