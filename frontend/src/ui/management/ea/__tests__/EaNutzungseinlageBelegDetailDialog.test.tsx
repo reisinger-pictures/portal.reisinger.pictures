@@ -132,6 +132,23 @@ describe('EaNutzungseinlageBelegDetailDialog (Owner 2026-11-28)', () => {
         expect(screen.getByRole('heading', {name: /Nummer folgt mit der Abschlussvorbereitung/})).toBeVisible();
     });
 
+    // NE-05: Vorschau am Viewport (keine festen 512 px) und Werte-Grid
+    // zweispaltig kompakt — kein verschachteltes Scrollen auf Mobil.
+    it('begrenzt die Vorschau viewport-abhängig und hält das Werte-Grid zweispaltig (NE-05)', () => {
+        renderWithProviders(
+            <EaNutzungseinlageBelegDetailDialog
+                asset={asset()}
+                plan={plan()}
+                onClose={vi.fn()}
+            />,
+        );
+
+        const preview = screen.getByTestId('ea-nutzungseinlage-beleg-detail-preview');
+        expect(preview).toHaveClass('h-[50dvh]');
+        expect(preview.className).not.toContain('h-128');
+        expect(screen.getByTestId('ea-nutzungseinlage-beleg-detail-values')).toHaveClass('grid-cols-2');
+    });
+
     // NE-14: die Zeitform folgt dem Buchungsstand.
     it('beschreibt einen gebuchten Beleg in der Vergangenheit statt im Futur (NE-14)', () => {
         renderWithProviders(

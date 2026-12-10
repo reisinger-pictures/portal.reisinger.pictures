@@ -222,6 +222,32 @@ describe('loadExtractedData', () => {
         expect(result.current.formData.customer_uid).toBe('DE123456789');
         expect(result.current.formData.terms_html).toBe('<p>Zahlungsbedingungen</p>');
     });
+
+    // RE-09: eine Extraktion mit fehlenden Feldern/Zeilen löscht nichts, was
+    // bereits getippt wurde — nur nicht-leere Werte werden übernommen.
+    it('preserves typed recipient fields and items when the extraction is partial (RE-09)', () => {
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+
+        act(() => {
+            result.current.handleUpdateField('customer_name', 'Getippter Name');
+            result.current.handleUpdateField('customer_company', 'Getippte Firma');
+            result.current.handleItemChange(0, 'description', 'Getippte Leistung');
+        });
+
+        act(() => {
+            result.current.loadExtractedData({
+                customer_name: '',
+                customer_company: 'Extrahierte Firma',
+                items: [],
+                discounts: [],
+            });
+        });
+
+        expect(result.current.formData.customer_name).toBe('Getippter Name');
+        expect(result.current.formData.customer_company).toBe('Extrahierte Firma');
+        expect(result.current.items).toHaveLength(1);
+        expect(result.current.items[0]?.description).toBe('Getippte Leistung');
+    });
 });
 
 describe('manual invoice serialization', () => {

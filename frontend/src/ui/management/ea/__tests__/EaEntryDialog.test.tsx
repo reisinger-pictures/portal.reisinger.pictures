@@ -1278,3 +1278,94 @@ describe('EaEntryDialog · Zukunftsdatum (#404)', () => {
             .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
 });
+
+// BE-09/BE-10/BE-11/BE-14: echtes Formular mit verknüpften Fehlern, ehrlicher
+// Servergrund auch beim Anlegen, Input-Rücksetzung im Beleg-Picker und
+// Anfangsfokus auf dem ersten Feld statt auf dem Schließen-Knopf.
+describe('EaEntryDialog · Formular, Fehlerverknüpfung und Servergrund (BE-09/BE-10/BE-11/BE-14)', () => {
+    stubPreviewUrls();
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaEntry).mockResolvedValue(undefined);
+    });
+
+    it('fokussiert beim Öffnen den Monat statt den Schließen-Knopf (BE-14)', () => {
+        renderDialog();
+
+        expect(document.activeElement).toBe(screen.getByLabelText('Monat'));
+    });
+
+    it('verknüpft den Betrag-Fehler per aria-describedby mit dem Feld (BE-09)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        const amount = screen.getByLabelText('Betrag (€)');
+        await user.type(amount, 'abc');
+        expect(await screen.findByText(/gültigen Betrag/)).toBeVisible();
+
+        expect(amount).toHaveAttribute('aria-invalid', 'true');
+        const describedBy = amount.getAttribute('aria-describedby');
+        expect(describedBy).toBeTruthy();
+        expect(document.getElementById(describedBy as string))
+            .toHaveTextContent(/gültigen Betrag/);
+        // Der deaktivierte Speicher-Knopf verweist auf den Feldgruppen-Hinweis.
+        const hintId = saveButton().getAttribute('aria-describedby');
+        expect(hintId).toBeTruthy();
+        expect(document.getElementById(hintId as string)).toHaveTextContent(/Betrag/);
+    });
+
+    it('speichert über das Formular ab — Enter im Betragsfeld (BE-09)', async () => {
+        const user = userEvent.setup();
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        await user.type(screen.getByLabelText('Betrag (€)'), '50');
+        await fillDescription(user);
+        expect(saveButton()).toHaveAttribute('type', 'submit');
+
+        const form = saveButton().closest('form');
+        expect(form).not.toBeNull();
+        fireEvent.submit(form as HTMLFormElement);
+
+        await waitFor(() => expect(createEaEntry).toHaveBeenCalledTimes(1));
+    });
+
+    it('zeigt den deutschen Servergrund beim Anlegen und behält die Werte (BE-10)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(createEaEntry).mockRejectedValueOnce(Object.assign(
+            new Error('422'),
+            {status: 422, info: {error: 'Der Monat Mai 2026 ist abgeschlossen und gesperrt.'}},
+        ));
+        renderDialog();
+
+        await user.selectOptions(categorySelect(), 'Bürobedarf');
+        const amount = screen.getByLabelText('Betrag (€)');
+        await user.type(amount, '50');
+        await fillDescription(user, 'Wert bleibt stehen');
+        await user.click(saveButton());
+
+        expect(await screen.findByRole('alert'))
+            .toHaveTextContent('Der Monat Mai 2026 ist abgeschlossen und gesperrt.');
+        expect(screen.getByRole('dialog', {name: 'Neue Ausgabe'})).toBeVisible();
+        expect(amount).toHaveValue('50');
+        expect(screen.getByLabelText('Beschreibung')).toHaveValue('Wert bleibt stehen');
+    });
+
+    it('setzt das Picker-Input beim Entfernen zurück, sodass dieselbe Datei erneut wählbar ist (BE-11)', async () => {
+        const user = userEvent.setup();
+        const file = new File(['%PDF-1.4'], 'beleg.pdf', {type: 'application/pdf'});
+        renderDialog();
+
+        const input = screen.getByLabelText('Beleg auswählen') as HTMLInputElement;
+        await user.upload(input, file);
+        expect(screen.getByText('beleg.pdf')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Auswahl entfernen'}));
+        expect(screen.queryByText('beleg.pdf')).not.toBeInTheDocument();
+        expect(input.value).toBe('');
+
+        await user.upload(input, file);
+        expect(screen.getByText('beleg.pdf')).toBeInTheDocument();
+    });
+});

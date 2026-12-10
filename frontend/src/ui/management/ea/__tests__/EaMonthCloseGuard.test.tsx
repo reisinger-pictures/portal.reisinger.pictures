@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { closeEaMonth, useEaMonth, type EaMonthData } from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaMonthPanel from '../EaMonthPanel';
@@ -120,6 +121,44 @@ describe('EaMonthPanel · Abschluss-Guard (D-124)', () => {
         expect(screen.queryByTestId('ea-month-close')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ea-month-reopen')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ea-month-close-blocked')).not.toBeInTheDocument();
+    });
+
+    // MS-08: `allowed=false` ohne Blocker (älterer Cache) darf den Knopf nicht
+    // stumm deaktivieren — Fallback-Text, per aria-describedby verknüpft, und
+    // die Statusleiste steht unter der Überschrift statt am Panel-Ende.
+    it('nennt auch ohne Blocker einen Grund und verknüpft ihn mit dem Knopf (MS-08)', () => {
+        renderPanel({...base, close: {allowed: false, blockers: []}});
+
+        const close = screen.getByTestId('ea-month-close');
+        const blocked = screen.getByTestId('ea-month-close-blocked');
+        expect(close).toBeDisabled();
+        expect(close).toHaveAttribute('aria-describedby', blocked.id);
+        expect(blocked).toHaveTextContent(/kann derzeit nicht abgeschlossen werden/);
+        expect(close).toHaveClass('min-h-11', 'md:min-h-0');
+        const bar = screen.getByTestId('ea-month-close-bar');
+        expect(bar.compareDocumentPosition(screen.getByText('Zeilen des Monats')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    // MS-12: während des Abschlusses zeigt der Knopf den Arbeitszustand.
+    it('zeigt beim Abschließen einen Arbeitszustand am Knopf (MS-12)', async () => {
+        const user = userEvent.setup();
+        confirmMock.mockResolvedValue(true);
+        let resolveClose: (value: undefined) => void = () => undefined;
+        vi.mocked(closeEaMonth).mockImplementationOnce(() => new Promise<undefined>((resolve) => {
+            resolveClose = resolve;
+        }));
+        renderPanel(base);
+
+        await user.click(screen.getByTestId('ea-month-close'));
+
+        await waitFor(() => expect(closeEaMonth).toHaveBeenCalledWith({year: 2026, month: 5}));
+        const close = screen.getByTestId('ea-month-close');
+        expect(close).toBeDisabled();
+        expect(close).toHaveAttribute('aria-busy', 'true');
+        expect(close).toHaveTextContent(/Monat wird abgeschlossen/);
+
+        resolveClose(undefined);
+        await waitFor(() => expect(screen.getByTestId('ea-month-close')).toHaveTextContent('Monat abschließen'));
     });
 
     it('ersetzt den Abschluss-Guard bei einem dirty Monat durch den Berichtigungs-Hinweis (D-136)', () => {

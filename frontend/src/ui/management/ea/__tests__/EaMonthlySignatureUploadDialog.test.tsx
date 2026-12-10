@@ -96,6 +96,10 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
             'Aktuellen Monatsbericht herunterladen',
         );
         expect(screen.getByTestId('ea-monthly-signature-upload')).toHaveTextContent('Signierte PDF hochladen');
+        // MS-06/MS-07: 44-px-Ziele und begrenzte, intern scrollbare Dialogbox.
+        expect(screen.getByTestId('ea-monthly-signature-download')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-monthly-signature-upload')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-monthly-signature-dialog')).toHaveClass('max-h-90dvh', 'overflow-y-auto');
         expect(screen.getByTestId('ea-monthly-signature-source-hint')).toHaveTextContent(
             'Es entsteht kein Dokument, solange keine gültige signierte Monats-PDF hochgeladen wird.',
         );

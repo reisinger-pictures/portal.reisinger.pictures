@@ -139,4 +139,14 @@ describe('InvoiceDiscountsSection German value input (RE-15)', () => {
         expect(screen.getByRole('button', {name: 'Rabatt 1 „Festpreisrabatt“ löschen'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Rabatt 2 „Erster Prozentsatz“ löschen'})).toBeInTheDocument();
     });
+
+    // RE-13: Rabatt-Zeilenaktionen halten 44 px auf Touch.
+    it('gives move and delete buttons a 44px touch target (RE-13)', () => {
+        renderCapturing();
+
+        expect(screen.getByRole('button', {name: 'Rabatt 1 nach oben verschieben'}))
+            .toHaveClass('min-h-11', 'min-w-11', 'md:min-h-0', 'md:min-w-0');
+        expect(screen.getByRole('button', {name: 'Rabatt 1 „Festpreisrabatt“ löschen'}))
+            .toHaveClass('min-h-11', 'md:min-h-0');
+    });
 });

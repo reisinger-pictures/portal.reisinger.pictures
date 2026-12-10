@@ -73,6 +73,11 @@ export default function EaAnalyticsPanel({year}: Props) {
     /** #392-F1: das Jahres-ZIP bereitet das Jahr erst vor, dann lädt es. */
     const [isDownloadingYearZip, setIsDownloadingYearZip] = useState(false);
     const [yearZipError, setYearZipError] = useState<string | null>(null);
+    /** MS-10: das signierte Jahres-PDF ist ein Knopf mit deutschem Fehler
+     * statt eines immer aktiven href, der ohne signierte Fassung auf die
+     * Server-Fehlerseite navigiert hätte. */
+    const [isDownloadingSigned, setIsDownloadingSigned] = useState(false);
+    const [signedError, setSignedError] = useState<string | null>(null);
 
     if (analytics.isLoading) {
         return (
@@ -94,7 +99,7 @@ export default function EaAnalyticsPanel({year}: Props) {
                         <Trans>Die Auswertungen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie sie erneut.</Trans>
                     </p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void analytics.mutate()}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => void analytics.mutate()}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>
@@ -124,6 +129,25 @@ export default function EaAnalyticsPanel({year}: Props) {
             ).message);
         } finally {
             setIsPreparingAnnual(false);
+        }
+    };
+
+    /** MS-10: die signierte Fassung ist gespeichert — kein Vorbereitungsschritt,
+     * nur der Download; fehlt sie, kommt die deutsche Servermeldung hierher. */
+    const downloadSigned = async () => {
+        if (isDownloadingSigned) return;
+        setIsDownloadingSigned(true);
+        setSignedError(null);
+        try {
+            const {blob, filename} = await apiDownload(eaExportYearUrl(year, 'signed'));
+            saveDownloadedFile(blob, filename, `Jahresbericht-${year}.pdf`);
+        } catch (cause) {
+            setSignedError(monthPdfFailure(
+                cause,
+                t`Das signierte Jahres-PDF konnte nicht heruntergeladen werden.`,
+            ).message);
+        } finally {
+            setIsDownloadingSigned(false);
         }
     };
 
@@ -157,20 +181,23 @@ export default function EaAnalyticsPanel({year}: Props) {
                     <Trans>Umsatz und Marge je Kunde und Projekt sowie der Verlauf über das Jahr. Die Werte kommen aus dem Journal und werden nicht im Browser nachgerechnet. Alle Beträge sind Bruttobeträge aus dem Journal.</Trans>
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" className="btn btn-outline btn-sm"
+                    <button type="button" className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                             data-testid="ea-pdf-annual"
                             aria-busy={isPreparingAnnual}
                             disabled={isPreparingAnnual}
                             onClick={() => void downloadAnnual()}>
                         <Trans>Jahresübersicht als PDF</Trans>
                     </button>
-                    <a href={eaExportYearUrl(year, 'signed')}
-                       className="btn btn-outline btn-sm"
-                       data-testid="ea-export-year-signed"
-                       title={t`Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
+                    <button type="button"
+                            className="btn btn-outline btn-sm min-h-11 md:min-h-0"
+                            data-testid="ea-export-year-signed"
+                            aria-busy={isDownloadingSigned}
+                            disabled={isDownloadingSigned}
+                            onClick={() => void downloadSigned()}
+                            title={t`Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
                         <Trans>Signiertes Jahres-PDF herunterladen</Trans>
-                    </a>
-                    <button type="button" className="btn btn-outline btn-sm"
+                    </button>
+                    <button type="button" className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                             data-testid="ea-export-year-all"
                             aria-busy={isDownloadingYearZip}
                             disabled={isDownloadingYearZip}
@@ -184,6 +211,17 @@ export default function EaAnalyticsPanel({year}: Props) {
                 <p className="text-sm opacity-70 mt-2">
                     <Trans>Das signierte Jahres-PDF steht nur bereit, wenn eine signierte Fassung vorliegt; sonst meldet der Server einen Fehler.</Trans>
                 </p>
+                {isDownloadingSigned && (
+                    <p className="alert alert-info text-sm mt-3" role="status" data-testid="ea-export-year-signed-working">
+                        <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
+                        <Trans>Das signierte Jahres-PDF wird heruntergeladen …</Trans>
+                    </p>
+                )}
+                {signedError && (
+                    <p className="alert alert-warning text-sm mt-3" role="alert" data-testid="ea-export-year-signed-error">
+                        {signedError}
+                    </p>
+                )}
                 {isDownloadingYearZip && (
                     <p className="alert alert-info text-sm mt-3" role="status" data-testid="ea-export-year-all-working">
                         <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
@@ -223,7 +261,7 @@ export default function EaAnalyticsPanel({year}: Props) {
                                     <tr>
                                         <th scope="col"><Trans>Monat</Trans></th>
                                         <th scope="col" className="text-right"><Trans>Einnahmen</Trans></th>
-                                        <th scope="col" className="text-right"><Trans>Ausgaben</Trans></th>
+                                        <th scope="col" className="text-right"><Trans>Ausgaben betrieblich</Trans></th>
                                         <th scope="col" className="text-right"><Trans>Ergebnis</Trans></th>
                                     </tr>
                                 </thead>

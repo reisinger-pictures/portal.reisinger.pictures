@@ -150,4 +150,14 @@ describe('InvoiceItemsTable German euro price (RE-15)', () => {
         expect(screen.getByRole('button', {name: 'Position 1 nach unten verschieben'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Position 1 „Teilstunde“ löschen'})).toBeInTheDocument();
     });
+
+    // RE-13: die Zeilen-Aktionen unterschreiten auf Touch kein 44-px-Ziel.
+    it('gives move and delete buttons a 44px touch target (RE-13)', () => {
+        renderCapturing();
+
+        expect(screen.getByRole('button', {name: 'Position 1 nach oben verschieben'}))
+            .toHaveClass('min-h-11', 'min-w-11', 'md:min-h-0', 'md:min-w-0');
+        expect(screen.getByRole('button', {name: 'Position 1 „Teilstunde“ löschen'}))
+            .toHaveClass('min-h-11', 'md:min-h-0');
+    });
 });

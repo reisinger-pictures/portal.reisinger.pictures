@@ -153,7 +153,7 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
         const response = await requested;
         expect(response.ok()).toBeTruthy();
         const body = await response.json() as {
-            created: unknown[];
+            created: {month: number}[];
             skipped: {month: number; reason: string}[];
             count: number;
         };
@@ -183,6 +183,17 @@ test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
                     await expect(result).not.toContainText(entry.reason);
                 }
             }
+        }
+
+        // MS-13: der Erfolg ist keine reine Response-Anzeige — jede erfasste
+        // Signatur steht danach in der persistierten Signaturliste (GET).
+        const persisted = await page.request.get(`/api/management/ea/signatures?year=${batchYear}`, {headers});
+        expect(persisted.ok(), `Signaturliste nicht lesbar: ${await persisted.text()}`).toBe(true);
+        const persistedBody = await persisted.json() as {signatures: {month: number; provider: string}[]};
+        for (const created of body.created) {
+            const row = persistedBody.signatures.find((signature) => signature.month === created.month);
+            expect(row, `Signatur für Monat ${created.month} fehlt in der GET-Liste`).toBeDefined();
+            expect(row?.provider).toBe('test-signaturdienst');
         }
     });
 

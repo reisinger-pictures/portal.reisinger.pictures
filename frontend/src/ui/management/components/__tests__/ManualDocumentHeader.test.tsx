@@ -46,6 +46,19 @@ describe('ManualDocumentHeader · Zukunftsdatum (#404)', () => {
     });
 });
 
+// RE-12: Labels sind mit ihren Feldern assoziiert — getByLabel findet sie
+// semantisch statt über CSS-Klassen.
+describe('ManualDocumentHeader · Label-Assoziation (RE-12)', () => {
+    it('verknüpft Belegnummer, Datum, Leistungsdatum und Zahlungsziel mit ihren Feldern', () => {
+        renderHeader('invoice');
+
+        expect(screen.getByLabelText('Belegnummer')).toHaveValue('R-2026-001');
+        expect(screen.getByLabelText('Rechnungsdatum')).toHaveValue('2026-01-15');
+        expect(screen.getByLabelText(/Leistungsdatum/)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Zahlungsziel/)).toBeInTheDocument();
+    });
+});
+
 // RE-10: die Nummernhinweise müssen den wahren Zustand sagen — Vorschlag
 // vor dem Generieren, eigene Nummer bei fehlgeschlagener Vorschau,
 // fest reserviert nach dem Generieren (Feld dann schreibgeschützt).

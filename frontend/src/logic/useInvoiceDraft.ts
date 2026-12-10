@@ -259,23 +259,23 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         discounts: InvoiceDiscount[];
     }) => {
         markDirty();
-        setFormData(prev => ({
-            ...prev,
-            customer_name: data.customer_name || '',
-            customer_company: data.customer_company || '',
-            customer_street: data.customer_street || '',
-            customer_zip: data.customer_zip || '',
-            customer_city: data.customer_city || '',
-            customer_country: data.customer_country || '',
-            customer_email: data.customer_email || '',
-            customer_uid: data.customer_uid || '',
-            terms_html: data.terms_html || '',
-        }));
+        // RE-09: nur nicht-leere extrahierte Felder übernehmen — ein fehlendes
+        // Feld im PDF darf bereits Getipptes nie mit '' überschreiben.
+        setFormData(prev => {
+            const next = {...prev};
+            const fields = ['customer_name', 'customer_company', 'customer_street', 'customer_zip', 'customer_city', 'customer_country', 'customer_email', 'customer_uid', 'terms_html'] as const;
+            for (const field of fields) {
+                const value = data[field];
+                if (value !== undefined && value.trim() !== '') next[field] = value;
+            }
+            return next;
+        });
         // Consistent with handleAddPackageFromCalculator (K-01): drop empty placeholder rows.
-        // If after filtering nothing is left, provide a single empty row as fallback.
+        // RE-09: liefert die Extraktion keine Zeilen, bleiben bereits erfasste
+        // Zeilen stehen; nur ein noch leerer Entwurf bekommt die Platzhalterzeile.
         const filtered = data.items.filter(i => !isEmptyRow(i));
-        setItems(filtered.length > 0 ? filtered : [{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
-        setDiscounts(data.discounts);
+        setItems(prev => filtered.length > 0 ? filtered : (prev.length > 0 ? prev : [{type: 'item', description: '', notes: '', qty: 1, price: 0}]));
+        setDiscounts(prev => data.discounts.length > 0 ? data.discounts : prev);
     };
 
     const handleDownload = async (e: React.FormEvent) => {

@@ -85,7 +85,7 @@ describe('EaAnalyticsPanel months empty state', () => {
         renderWithProviders(<EaAnalyticsPanel year={2027}/>);
 
         const button = screen.getByRole('button', {name: 'Jahresübersicht als PDF'});
-        expect(button).toHaveClass('btn', 'btn-outline', 'btn-sm');
+        expect(button).toHaveClass('btn', 'btn-outline', 'btn-sm', 'min-h-11', 'md:min-h-0');
         await userEvent.click(button);
 
         await waitFor(() => expect(apiDownload).toHaveBeenCalledWith('/api/management/ea/pdf/annual?year=2027'));
@@ -122,10 +122,13 @@ describe('EaAnalyticsPanel months empty state', () => {
 
         renderWithProviders(<EaAnalyticsPanel year={2027}/>);
 
-        const signed = screen.getByRole('link', {name: 'Signiertes Jahres-PDF herunterladen'});
-        expect(signed).toHaveAttribute('href', '/api/management/ea/export/year?year=2027&scope=signed');
+        // MS-10: kein immer aktiver href mehr — ein Knopf, dessen Fehler
+        // deutsch in der Auswertung erscheint statt als Server-Fehlerseite.
+        const signed = screen.getByRole('button', {name: 'Signiertes Jahres-PDF herunterladen'});
+        expect(signed).toHaveAttribute('type', 'button');
+        expect(signed).not.toHaveAttribute('href');
+        expect(signed).toHaveClass('min-h-11', 'md:min-h-0');
         expect(signed).toHaveAttribute('title', expect.stringContaining('Signierten Jahresbericht'));
-        expect(signed).not.toHaveAttribute('target');
 
         // #392-F1: das ZIP ist kein reiner href mehr — erst Vorbereitung,
         // dann der Download der scope=all-URL.
@@ -143,6 +146,27 @@ describe('EaAnalyticsPanel months empty state', () => {
         expect(click).toHaveBeenCalledOnce();
     });
 
+    // MS-10: ohne signierte Jahresfassung zeigt der Knopf die deutsche
+    // Servermeldung in der Auswertung — keine Navigation auf die Fehlerseite.
+    it('shows the German missing-signed reason in place instead of navigating (MS-10)', async () => {
+        vi.mocked(useEaAnalytics).mockReturnValue(analyticsResult(zeroMonths));
+        vi.mocked(apiDownload).mockRejectedValueOnce(Object.assign(
+            new Error('Request failed'),
+            {
+                status: 409,
+                info: {message: 'Für das Jahr 2027 liegt noch keine signierte PDF vor. Bitte zuerst den Jahresbericht signieren und hochladen.'},
+            },
+        ));
+
+        renderWithProviders(<EaAnalyticsPanel year={2027}/>);
+        await userEvent.click(screen.getByRole('button', {name: 'Signiertes Jahres-PDF herunterladen'}));
+
+        expect(await screen.findByTestId('ea-export-year-signed-error')).toHaveTextContent(
+            'Für das Jahr 2027 liegt noch keine signierte PDF vor.',
+        );
+        expect(screen.queryByRole('link', {name: 'Signiertes Jahres-PDF herunterladen'})).not.toBeInTheDocument();
+    });
+
     it('renders the months table once at least one month has a non-zero value', () => {
         const monthWithValues = zeroMonths.map((month, index) =>
             index === 4 ? {...month, income_cents: 12500, profit_cents: 10000} : month,
@@ -153,6 +177,8 @@ describe('EaAnalyticsPanel months empty state', () => {
 
         expect(screen.queryByText(/Noch keine Monatswerte vorhanden/)).not.toBeInTheDocument();
         const table = screen.getByRole('table');
+        // MS-09: die Monatstabelle meint betriebliche Ausgaben ohne AfA.
+        expect(within(table).getByRole('columnheader', {name: 'Ausgaben betrieblich'})).toBeVisible();
         expect(within(table).getByText('Mai')).toBeVisible();
         expect(within(table).getByText(/125,00/)).toBeVisible();
         expect(within(table).getByText(/100,00/)).toBeVisible();

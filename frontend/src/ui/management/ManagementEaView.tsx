@@ -1115,7 +1115,7 @@ export default function ManagementEaView() {
                                         data-cents={yearIncome}>
                                         {euro(yearIncome)}
                                     </dd>
-                                    <dt className="opacity-60"><Trans>Ausgaben</Trans></dt>
+                                    <dt className="opacity-60"><Trans>Ausgaben betrieblich</Trans></dt>
                                     <dd className="text-right text-rose-700"
                                         data-testid="ea-year-expense"
                                         data-cents={yearExpense}>
@@ -1175,7 +1175,7 @@ export default function ManagementEaView() {
                                                     data-cents={income}>
                                                     {euro(income)}
                                                 </dd>
-                                                <dt className="opacity-60"><Trans>Ausgaben</Trans></dt>
+                                                <dt className="opacity-60"><Trans>Ausgaben betrieblich</Trans></dt>
                                                 <dd className="text-right text-rose-700"
                                                     data-testid={`ea-month-expense-${value}`}
                                                     data-cents={expense}>
@@ -1224,20 +1224,20 @@ export default function ManagementEaView() {
                                     <Plural value={documentsForMonth} one="# Beleg" other="# Belege" />
                                 </span>
                                 <span className="text-sm opacity-70"><Trans>Stunden: {hoursText}</Trans></span>
-                                <button type="button" className="btn btn-outline btn-sm"
+                                <button type="button" className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                                     onClick={() => setIsMonthInterneAusgabeOpen(true)}>
                                     <Trans>+ Interne Ausgabe</Trans>
                                 </button>
                                 {signedPdfAvailable && (
                                     <a href={eaExportMonthUrl(year, month, 'signed')}
-                                       className="btn btn-outline btn-sm"
+                                       className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                                        data-testid="ea-export-month-signed"
                                        title={t`Signierten Monatsbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler`}>
                                         <Trans>Signiertes PDF herunterladen</Trans>
                                     </a>
                                 )}
                                 {(!signedPdfAvailable || needsCorrection) && (
-                                    <button type="button" className="btn btn-primary btn-sm"
+                                    <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                                             data-testid="ea-month-sign"
                                             onClick={() => void openMonthSignature(needsCorrection ? 'correction' : 'initial')}>
                                         {needsCorrection
@@ -1245,7 +1245,7 @@ export default function ManagementEaView() {
                                             : <Trans>Monat signieren</Trans>}
                                     </button>
                                 )}
-                                <button type="button" className="btn btn-outline btn-sm"
+                                <button type="button" className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                                         data-testid="ea-export-month-all"
                                         aria-busy={isDownloadingMonthZip}
                                         disabled={isDownloadingMonthZip}
@@ -1254,6 +1254,12 @@ export default function ManagementEaView() {
                                     <Trans>Alles als ZIP herunterladen</Trans>
                                 </button>
                             </div>
+                            {isDownloadingMonthZip && (
+                                <p className="alert alert-info text-sm mt-3" role="status" data-testid="ea-export-month-all-working">
+                                    <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
+                                    <Trans>Das Monats-ZIP wird vorbereitet …</Trans>
+                                </p>
+                            )}
                             {monthZipError && (
                                 <p className="alert alert-warning text-sm mt-3" role="alert" data-testid="ea-export-month-all-error">
                                     {monthZipError}
@@ -1267,7 +1273,7 @@ export default function ManagementEaView() {
                                 <div className="text-2xl font-bold text-emerald-700">{euro(monthIncome)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
-                                <div className="text-sm opacity-60"><Trans>Ausgaben betrieblich</Trans></div>
+                                <div className="text-sm opacity-60"><Trans>Ausgaben betrieblich ohne AfA</Trans></div>
                                 <div className="text-2xl font-bold text-rose-700">{euro(monthExpense)}</div>
                             </div>
                             <div className="rounded-box border border-base-300 p-4">
@@ -1439,6 +1445,7 @@ export default function ManagementEaView() {
                         <>
                             <EaIncomeTaxPanel
                                 key={year}
+                                year={year}
                                 defaultProfitCents={summary.data?.profit_cents ?? 0}
                                 e1ByCode={monthData.data?.e1_by_code}
                             />

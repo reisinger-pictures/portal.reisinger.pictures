@@ -123,11 +123,20 @@ describe('EaDepreciationPanel (D-93, #90)', () => {
         expect(screen.getByText(/lineare Abschreibung über 10 Jahre\./)).toBeVisible();
     });
 
-    it('zeigt für private Güter keinen Verlauf und fragt die API nicht ab', () => {
-        renderPanel({scope: 'nutzungseinlage', draft: {...draft, businessShare: 0}});
+    // AN-12: private Güter erhalten die Projektion linear-only — keine
+    // degressiven Spalten, keine Buchung, aber eine Wirkungsvorschau.
+    it('zeigt für private Güter den Verlauf nur linear und fragt die API ab (AN-12)', async () => {
+        renderPanel({scope: 'nutzungseinlage', draft: {...draft, businessShare: 30}});
 
-        expect(screen.queryByTestId('ea-depreciation-panel')).not.toBeInTheDocument();
-        expect(fetchEaComparison).not.toHaveBeenCalled();
+        const projection = await screen.findByTestId('ea-depreciation-projection');
+        const table = await within(projection).findByRole('table');
+        const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent);
+        expect(headers).toEqual(expect.arrayContaining(['Jahr', 'Linear', 'Restbuchwert linear']));
+        expect(headers).not.toContain('Degressiv');
+        expect(headers).not.toContain('Differenz');
+        expect(screen.getByText(/lineare Abschreibung über 10 Jahre/)).toBeVisible();
+        expect(screen.getByText(/es wird nichts gebucht/)).toBeVisible();
+        expect(fetchEaComparison).toHaveBeenCalledWith(expect.objectContaining({business_share: 30}));
     });
 
     it('fragt nichts ab, solange die Anschaffungsdaten unvollständig sind', () => {

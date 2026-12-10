@@ -143,10 +143,25 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
             await expect(annual).toBeVisible();
             await expect(annual).toHaveAttribute('type', 'button');
 
-            const signed = analytics.getByRole('link', {name: 'Signiertes Jahres-PDF herunterladen'});
-            await expect(signed).toHaveAttribute(
-                'href', `/api/management/ea/export/year?year=${year}&scope=signed`);
-            await expect(signed).not.toHaveAttribute('target');
+            // MS-10: kein href-Link mehr — ein Knopf. Ohne signierte Fassung
+            // erscheint die deutsche Servermeldung in der Auswertung statt
+            // einer Navigation auf die Fehlerseite; mit Fassung lädt die
+            // Datei herunter. Welcher Zustand vorliegt, entscheidet die
+            // geteilte E2E-Datenbank, daher beide Ausgänge akzeptieren.
+            const signed = analytics.getByRole('button', {name: 'Signiertes Jahres-PDF herunterladen'});
+            await expect(signed).toBeVisible();
+            await expect(signed).toHaveAttribute('type', 'button');
+            await expect(signed).not.toHaveAttribute('href');
+            const signedOutcome = signed.click().then(async () => Promise.race([
+                page.waitForEvent('download', {timeout: 15_000}).then(() => 'download' as const),
+                analytics.getByTestId('ea-export-year-signed-error')
+                    .waitFor({timeout: 15_000}).then(() => 'error' as const),
+            ]));
+            const signedResult = await signedOutcome;
+            if (signedResult === 'error') {
+                await expect(analytics.getByTestId('ea-export-year-signed-error'))
+                    .toContainText('signierte PDF');
+            }
 
             // #392-F1: auch das Jahres-ZIP ist ein Knopf — erst die Jahres-
             // vorbereitung, dann der Download (Reihenfolge wie oben nachweisen).

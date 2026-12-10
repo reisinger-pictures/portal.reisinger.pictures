@@ -40,6 +40,7 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         headers: Record<string, string>,
         name: string,
         businessShare: number,
+        costCents = 80000,
     ): Promise<void> {
         const response = await page.request.post('/api/management/ea/assets', {
             headers,
@@ -48,7 +49,7 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
                 invoice_no: `R-${name}`,
                 supplier: 'Lieferant',
                 purchase_date: `${year}-01-15`,
-                cost_cents: 80000,
+                cost_cents: costCents,
                 useful_life_years: 3,
                 business_share: businessShare,
                 method: 'linear',
@@ -62,9 +63,12 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         const suffix = Date.now();
         const privateName = `D93-Privat-${suffix}`;
         const businessName = `D93-Betrieb-${suffix}`;
+        // AN-26: die Grenze selbst ist nicht mehr „unter" der Grenze.
+        const atLimitName = `D93-Grenze-${suffix}`;
 
         await createLowCostAsset(page, headers, privateName, 30);
         await createLowCostAsset(page, headers, businessName, 100);
+        await createLowCostAsset(page, headers, atLimitName, 100, 100000);
 
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
@@ -82,6 +86,13 @@ test.describe('EAR · GWG nur im Erwerbsjahr (D-93)', () => {
         // Betriebsgut im Erwerbsjahr unter der Grenze: Hinweis mit der dynamisch formatierten Grenze.
         await expect(businessRow.getByText('GWG', { exact: true })).toBeVisible();
         await expect(businessRow.getByTestId('ea-gwg-hint')).toHaveText(hint);
+
+        // AN-26/Grenze: exakt 1.000,00 € ist nicht GWG (strikt unter der Grenze).
+        const atLimitRow = businessPanel.locator('article:visible')
+            .filter({ hasText: atLimitName }).first();
+        await expect(atLimitRow).toBeVisible();
+        await expect(atLimitRow.getByText('GWG', { exact: true })).toHaveCount(0);
+        await expect(atLimitRow.getByTestId('ea-gwg-hint')).toHaveCount(0);
 
         await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
         const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');

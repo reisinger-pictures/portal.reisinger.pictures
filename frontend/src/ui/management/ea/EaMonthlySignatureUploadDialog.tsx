@@ -229,7 +229,7 @@ export default function EaMonthlySignatureUploadDialog({
 
     return (
         <div className="modal modal-open" role="presentation">
-            <div className="modal-box max-w-2xl relative" role="dialog" aria-modal="true"
+            <div className="modal-box max-h-90dvh max-w-2xl overflow-y-auto relative" role="dialog" aria-modal="true"
                  aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-monthly-signature-dialog"
                  onDragEnter={onDragEnter} onDragOver={onDragOver}
@@ -268,7 +268,7 @@ export default function EaMonthlySignatureUploadDialog({
 
                     <ol className="list-decimal list-inside space-y-4 text-sm">
                         <li>
-                            <button type="button" className="btn btn-outline btn-sm"
+                            <button type="button" className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                                     data-testid="ea-monthly-signature-download"
                                     disabled={isWorking || (isCorrection && documentId === null)}
                                     onClick={() => void download()}>
@@ -283,7 +283,7 @@ export default function EaMonthlySignatureUploadDialog({
                             </p>
                         </li>
                         <li>
-                            <button type="button" className="btn btn-primary btn-sm min-h-11"
+                            <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                                     data-testid="ea-monthly-signature-upload"
                                     disabled={isWorking || correctionBlocked}
                                     aria-describedby={correctionBlocked ? `${titleId}-correction-missing` : undefined}

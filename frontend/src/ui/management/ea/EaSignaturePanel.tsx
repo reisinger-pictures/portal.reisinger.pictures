@@ -221,7 +221,7 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
 
     return (
         <div className="modal modal-open" role="presentation">
-            <div className="modal-box max-w-xl" role="dialog" aria-modal="true"
+            <div className="modal-box max-h-90dvh max-w-xl overflow-y-auto" role="dialog" aria-modal="true"
                  aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-signature-batch-dialog">
                 <EaDialogHeader
@@ -325,13 +325,15 @@ function EaSignatureBatchDialog({year, onClose, onCompleted}: BatchDialogProps) 
                         </p>
                     )}
 
-                    <div className="form-actions mt-6">
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={guardedClose} disabled={isSaving}>
+                    <div className="form-actions sticky bottom-0 mt-6 bg-base-100 pt-3 pb-1">
+                        <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0" onClick={guardedClose} disabled={isSaving}>
                             <Trans>Abbrechen</Trans>
                         </button>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving || !previewReady}
-                                data-testid="ea-signature-batch-confirm">
-                            <Trans>Alle offenen Monate als signiert erfassen</Trans>
+                        <button type="submit" className="btn btn-primary btn-sm min-h-11 md:min-h-0" disabled={!isValid || isSaving || !previewReady}
+                                aria-busy={isSaving} data-testid="ea-signature-batch-confirm">
+                            {isSaving
+                                ? <><span className="loading loading-spinner loading-sm" aria-hidden="true"/><Trans>Signaturen werden erfasst …</Trans></>
+                                : <Trans>Alle offenen Monate als signiert erfassen</Trans>}
                         </button>
                     </div>
                 </form>
@@ -379,7 +381,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                         <Trans>Die Signaturen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut.</Trans>
                     </p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void signatures.mutate()}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => void signatures.mutate()}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>
@@ -410,7 +412,7 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" className="btn btn-sm"
+                        <button type="button" className="btn btn-sm min-h-11 md:min-h-0"
                                 data-testid="ea-signature-batch-open"
                                 onClick={() => {
                                     setBatchResult(null);
@@ -418,13 +420,13 @@ export default function EaSignaturePanel({year, month, onOpenReceipts, onOpenMon
                                 }}>
                             <Trans>Alle offenen Monate als signiert erfassen</Trans>
                         </button>
-                        <button type="button" className="btn btn-primary btn-sm"
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                                 data-testid="ea-signature-open"
                                 onClick={() => setIsDialogOpen(true)}>
                             <Trans>Signatur erfassen</Trans>
                         </button>
                         {onOpenReceipts && (
-                            <button type="button" className="btn btn-ghost btn-sm"
+                            <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
                                     data-testid="ea-signature-open-receipts"
                                     onClick={onOpenReceipts}>
                                 <Trans>Zu den Belegen</Trans>

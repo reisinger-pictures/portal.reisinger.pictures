@@ -345,7 +345,7 @@ describe('EaMonthPanel Monatsabschluss (D-97, #94, D-136)', () => {
 
         const alert = await screen.findByTestId('ea-month-close-error');
         expect(alert).toHaveTextContent(
-            'Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.',
+            'Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise oben und versuchen Sie es erneut.',
         );
         expect(alert).not.toHaveTextContent('Fehlende Belege:');
     });
@@ -360,6 +360,9 @@ describe('EaMonthPanel Ausgaben-Kachel (#253)', () => {
         });
 
         const tile = screen.getByTestId('ea-month-total-expense');
+        // MS-09: die Kachel ist nicht dieselbe „Ausgaben“-Größe wie die
+        // Jahres-/Kopfwerte ohne AfA — das Label sagt es.
+        expect(screen.getByText('Ausgaben inkl. AfA')).toBeVisible();
         expect(tile).toHaveTextContent(/35,00/);
         expect(tile).not.toHaveTextContent(/20,00/);
     });

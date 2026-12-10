@@ -51,17 +51,39 @@ function swrResult<R>(data: unknown): R {
     return {data, error: undefined, isLoading: false, mutate: vi.fn()} as unknown as R;
 }
 
-function renderPanel(e1ByCode?: EaIncomeTaxResult['e1_by_code'], profitCents = 100000) {
+function renderPanel(e1ByCode?: EaIncomeTaxResult['e1_by_code'], profitCents = 100000, year?: number) {
     vi.mocked(useEaHelpTexts).mockReturnValue(swrResult<ReturnType<typeof useEaHelpTexts>>({help: []}));
     return renderWithProviders(
-        <EaIncomeTaxPanel defaultProfitCents={profitCents} e1ByCode={e1ByCode}/>,
+        <EaIncomeTaxPanel year={year} defaultProfitCents={profitCents} e1ByCode={e1ByCode}/>,
     );
 }
 
 describe('EaIncomeTaxPanel completion controls', () => {
+    it('updates the untouched profit from the selected year and keeps an edited value', async () => {
+        const user = userEvent.setup();
+        const view = renderPanel(undefined, 123456, 2026);
+        const profit = screen.getByRole('textbox', {name: 'Gewinn (€)'});
+
+        expect(profit).toHaveValue('1.234,56');
+        expect(screen.getByTestId('ea-income-tax-year')).toHaveTextContent('2026');
+
+        view.rerender(
+            <EaIncomeTaxPanel year={2027} defaultProfitCents={100000} />,
+        );
+        expect(profit).toHaveValue('1.000,00');
+        expect(screen.getByTestId('ea-income-tax-year')).toHaveTextContent('2027');
+
+        await user.clear(profit);
+        await user.type(profit, '900,00');
+        view.rerender(
+            <EaIncomeTaxPanel year={2028} defaultProfitCents={200000} />,
+        );
+        expect(profit).toHaveValue('900,00');
+    });
+
     it('offers six German Rechenmodus options and sends every completed input', async () => {
         vi.mocked(calculateEaIncomeTax).mockResolvedValue(result);
-        renderPanel();
+        renderPanel(undefined, 100000, 2027);
 
         const selector = screen.getByRole('combobox', {name: 'Rechenmodus'});
         expect(selector).toHaveValue('total');
@@ -86,6 +108,7 @@ describe('EaIncomeTaxPanel completion controls', () => {
 
         expect(calculateEaIncomeTax).toHaveBeenCalledWith(100000, {
             mode: 'business',
+            year: 2027,
             employment_income_cents: 100000,
             wage_tax_cents: 20000,
             prepayment_cents: 10000,
@@ -106,7 +129,11 @@ describe('EaIncomeTaxPanel completion controls', () => {
         await userEvent.selectOptions(screen.getByRole('combobox', {name: 'Prognose'}), 'nein');
         await userEvent.click(screen.getByRole('button', {name: 'Steuer berechnen'}));
 
-        expect(calculateEaIncomeTax).toHaveBeenCalledWith(100000, {mode: 'gross_wage', prognose: false});
+        expect(calculateEaIncomeTax).toHaveBeenCalledWith(100000, {
+            mode: 'gross_wage',
+            prognose: false,
+            year: 2026,
+        });
     });
 
     it('validates E40 and E39 inline before sending', async () => {

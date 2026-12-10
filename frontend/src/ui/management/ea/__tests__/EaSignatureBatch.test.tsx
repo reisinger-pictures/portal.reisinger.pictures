@@ -367,12 +367,20 @@ describe('EaSignaturePanel — Sammelsignatur', () => {
         }));
         renderPanel();
 
+        expect(screen.getByTestId('ea-signature-batch-open')).toHaveClass('min-h-11', 'md:min-h-0');
         await user.click(screen.getByTestId('ea-signature-batch-open'));
         await user.selectOptions(screen.getByLabelText(/Anbieter/), 'signaturdienst');
         await user.click(screen.getByTestId('ea-signature-batch-confirm'));
 
         await waitFor(() => expect(prepareEaClosing).toHaveBeenCalledTimes(1));
         expect(screen.getByRole('button', {name: 'Schließen'})).toBeDisabled();
+        // MS-06/MS-07/MS-12: Arbeitszustand am Confirm, begrenzte Dialogbox.
+        const confirmButton = screen.getByTestId('ea-signature-batch-confirm');
+        expect(confirmButton).toHaveAttribute('aria-busy', 'true');
+        expect(confirmButton).toHaveTextContent(/Signaturen werden erfasst/);
+        expect(confirmButton).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-signature-batch-dialog')).toHaveClass('max-h-90dvh', 'overflow-y-auto');
+        expect(confirmButton.closest('.form-actions')).toHaveClass('sticky', 'bottom-0');
         await user.keyboard('{Escape}');
         expect(screen.getByTestId('ea-signature-batch-dialog')).toBeVisible();
         expect(signAllEaSignatures).not.toHaveBeenCalled();

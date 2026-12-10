@@ -37,6 +37,7 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
         page: Page,
         headers: Record<string, string>,
         name: string,
+        businessShare = 30,
     ): Promise<{id: number}> {
         const response = await page.request.post('/api/management/ea/assets', {
             headers,
@@ -47,7 +48,7 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
                 purchase_date: '2026-01-15',
                 cost_cents: 240000,
                 useful_life_years: 3,
-                business_share: 30,
+                business_share: businessShare,
                 method: 'linear',
             },
         });
@@ -150,5 +151,77 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
             await expect(main.getByTestId('ea-nutzungseinlage-beleg-dialog')).toHaveCount(0);
             await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]'))
                 .toHaveText(/automatisch im Hintergrund/);
+        });
+
+    // NE-07: ein Gut mit genau 0 % Betriebsanteil hat weder Beleg-Badge
+    // noch 31.12.-AfA-Versprechen — die Karte sagt „rein privat".
+    test('zeigt bei 0 % kein Status-Badge und keine Ausgabe am 31.12. (NE-02, NE-07)',
+        {tag: ['@regression', '@feature:ea']}, async ({page}) => {
+            const headers = await login(page);
+            const name = `E2E-NE-Null-${Date.now()}`;
+            await createPrivateAsset(page, headers, name, 0);
+
+            const main = await openPrivateAssets(page);
+            const row = visibleAsset(main, name);
+            await expect(row).toBeVisible({timeout: 20_000});
+            await expect(row.getByTestId('ea-asset-status-badge')).toHaveCount(0);
+            await expect(row.getByTestId('ea-asset-booking-status'))
+                .toContainText('rein privat – keine Buchung');
+            await expect(row.getByTestId('ea-afa-documentation-badge')).toHaveCount(0);
+        });
+
+    // NE-01/NE-07: der angelegte, noch nummerlose Beleg ist vor der
+    // Abschlussvorbereitung eine erreichbare Schaltfläche in den
+    // Detaildialog — keine Leere, keine erfundene Nummer. NE-06/NE-05:
+    // im Mobile-Projekt misst der Test Tap-Target und Vorschauhöhe.
+    test('öffnet den nummerlosen Beleg vor der Abschlussvorbereitung per Schaltfläche (NE-01, NE-06)',
+        {tag: ['@regression', '@feature:ea']}, async ({page}) => {
+            const headers = await login(page);
+            const name = `E2E-NE-Nummerlos-${Date.now()}`;
+            const asset = await createPrivateAsset(page, headers, name, 30);
+
+            // Server-Baseline: Beleg angelegt (Zeitstempel), Nummer noch null.
+            await expect.poll(async () => {
+                const response = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, {headers});
+                if (!response.ok()) return false;
+                const body = await response.json() as {
+                    asset: {years: Array<{year: number; nutzungseinlage_beleg_no: string | null; nutzungseinlage_beleg_created_at: string | null}>};
+                };
+                const row2026 = body.asset.years.find((candidate) => candidate.year === 2026);
+                return row2026?.nutzungseinlage_beleg_no === null
+                    && row2026?.nutzungseinlage_beleg_created_at !== null;
+            }, {timeout: 20_000}).toBe(true);
+
+            const main = await openPrivateAssets(page);
+            const row = visibleAsset(main, name);
+            await expect(row).toBeVisible({timeout: 20_000});
+
+            const badge = row.getByRole('button', {
+                name: 'Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung',
+            });
+            await expect(badge).toBeVisible();
+            await expect(badge).toHaveAttribute('type', 'button');
+
+            // NE-06: 44-px-Tap-Target nur im Mobile-Projekt messbar.
+            if (test.info().project.name === 'Mobile Chrome') {
+                const box = await badge.boundingBox();
+                expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+            }
+
+            await badge.click();
+            const detail = main.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
+            await expect(detail).toBeVisible();
+            await expect(detail.getByRole('heading', {
+                name: 'Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung',
+            })).toBeVisible();
+
+            // NE-05: die Vorschau bleibt im Mobile-Viewport kompakt
+            // (50dvh statt fester 512 px).
+            if (test.info().project.name === 'Mobile Chrome') {
+                const viewportHeight = page.viewportSize()?.height ?? 0;
+                const previewBox = await detail.getByTestId('ea-nutzungseinlage-beleg-detail-preview').boundingBox();
+                expect(previewBox?.height ?? Number.POSITIVE_INFINITY)
+                    .toBeLessThanOrEqual(viewportHeight * 0.6);
+            }
         });
 });

@@ -19,10 +19,11 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * #246/#386 — „Aus Vorjahr übernehmen" is disabled in an empty directory and
  * without a previous-year row in the shown directory, and says why.
  * Assets are brand-wide, not per user, so an isolated user alone does not
- * guarantee an empty directory in the shared CI shards. This E2E checks the
- * branch only when the API list is actually empty and skips with a named
- * reason otherwise; the authoritative local pin is the EaAssetsPanel Vitest
- * case. No guaranteed E2E coverage of the empty-state branch is claimed here.
+ * guarantee an empty directory in the shared CI shards. AN-25: the two
+ * branches are separate tests, each skipping only when its own API-derived
+ * precondition is absent; the authoritative local pin is the EaAssetsPanel
+ * Vitest case. No brand isolation exists for EA assets, so a guaranteed
+ * empty-directory E2E is not claimed here.
  *
  * All locators stay scoped to <main> and to the asset's own row (D-10).
  * Navigation is SPA-only; the E2E suite is a CI gate on this host (RAM policy).
@@ -184,12 +185,16 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await expect(row).toBeVisible({timeout: 20_000});
 
             const share = row.getByTestId('ea-asset-share-input');
+            // AN-24: ausdrücklich auf das Feld warten, nicht nur auf die Karte.
+            await expect(share).toBeVisible({timeout: 20_000});
             await share.fill('50');
             await expect(row.getByRole('button', {name: 'Nutzungseinlage buchen'})).toHaveCount(0);
             await expect(row.getByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'})).toHaveCount(0);
 
+            // AN-06: der gültige Entwurf liest „Speichern folgt …", bis der
+            // Debounce feuert — danach „Gespeichert".
             await expect(row.getByTestId('ea-asset-share-state'))
-                .toContainText('Nicht gespeichert', {timeout: 5_000});
+                .toContainText('Speichern folgt', {timeout: 5_000});
             await expect(row.getByTestId('ea-asset-share-state'))
                 .toContainText('Gespeichert', {timeout: 15_000});
             await expect(main.getByTestId('ea-share-simulation-preview')).toHaveCount(0);
@@ -198,16 +203,37 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             expect(assetsResponse.ok()).toBe(true);
             const assetsBody = await assetsResponse.json() as {assets: Array<{id: number; business_share: number}>};
             expect(assetsBody.assets.find((candidate) => candidate.id === asset.id)?.business_share).toBe(50);
+
+            // NE-08: die Automatik läuft serverseitig — nach der
+            // Anteilsänderung trägt die Jahreszeile 2026 den angelegten
+            // Beleg und die gebuchte Ausgabe (ea_entry_id), ohne dass die
+            // UI einen Buchungsschritt anbietet.
+            await expect.poll(async () => {
+                const planResponse = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, {headers});
+                if (!planResponse.ok()) return false;
+                const planBody = await planResponse.json() as {
+                    asset: {years: Array<{
+                        year: number;
+                        ea_entry_id: number | null;
+                        nutzungseinlage_beleg_created_at: string | null;
+                    }>};
+                };
+                const row2026 = planBody.asset.years.find((candidate) => candidate.year === 2026);
+                return row2026?.ea_entry_id !== null && row2026?.ea_entry_id !== undefined
+                    && row2026?.nutzungseinlage_beleg_created_at !== null;
+            }, {timeout: 20_000}).toBe(true);
         });
 
-    test('deaktiviert „Aus Vorjahr übernehmen" im leeren Verzeichnis und ohne Vorjahreszeile (#246, #386)',
+    // AN-25: Leer- und Vorjahresgrund sind getrennte Tests mit je eigener
+    // Vorbedingung. Güter gehören zur Marke, nicht zum User; die CI-Shards
+    // teilen dieselbe Datenbank mit parallelen admin/ea-Specs. Fremde Güter
+    // werden nicht angefasst — erfüllt eine Vorbedingung kein Lauf, skippt
+    // nur dieser eine Test mit genanntem Grund; der andere Zweig läuft
+    // trotzdem (vorher hat ein voller Brand beide Zweige übersprungen).
+    test('deaktiviert „Aus Vorjahr übernehmen" im leeren Verzeichnis (#246)',
         {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
             const headers = await login(page);
 
-            // Güter gehören zur Marke, nicht zum User; die CI-Shards teilen
-            // dieselbe Datenbank mit parallelen admin/ea-Specs. Fremde Güter
-            // werden nicht angefasst — ohne leeres Verzeichnis skippt dieser
-            // Test mit genanntem Grund, statt den Leerzustand zu behaupten.
             const before = await page.request.get('/api/management/ea/assets?scope=nutzungseinlage', {headers});
             expect(before.ok(), await before.text()).toBe(true);
             const existing = await before.json() as {assets: Array<{id: number}>};
@@ -227,18 +253,41 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await expect(reason).toBeVisible();
             await expect(reason).toContainText('keine Güter, für die das Vorjahr übernommen werden könnte');
             await expect(panel.getByTestId('ea-carry-over-hint')).toContainText('Aus Vorjahr übernehmen');
+        });
+
+    test('deaktiviert „Aus Vorjahr übernehmen" ohne Vorjahreszeile mit Vorjahresgrund (#386, AN-25)',
+        {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
+            const headers = await login(page);
+
+            // Vorbedingung dieses Zweigs: kein Nutzungseinlagen-Gut der
+            // Marke trägt eine Zeile aus 2025 (sonst wäre der Button
+            // berechtigt frei). Parallele Specs können das zwischen
+            // Prüfung und Anzeige verändern — dann skippt nur dieser Test.
+            const before = await page.request.get('/api/management/ea/assets?scope=nutzungseinlage', {headers});
+            expect(before.ok(), await before.text()).toBe(true);
+            const existing = await before.json() as {
+                assets: Array<{years?: Array<{year: number}>}>;
+            };
+            const hasPreviousYearRow = existing.assets.some(
+                (asset) => asset.years?.some((row) => row.year === 2025) ?? false,
+            );
+            test.skip(
+                hasPreviousYearRow,
+                'shared brand already has a 2025 Nutzungseinlage row from parallel specs; the carry-over button is legitimately enabled',
+            );
 
             // #386: ein neu angelegtes Gut ohne Vorjahreszeile (Kauf 2026,
             // Paneljahr 2026) schaltet den Button nicht frei — der
-            // Leergrund entfällt, der Vorjahresgrund erscheint stattdessen.
+            // Vorjahresgrund erscheint statt des Leergrunds.
             const name = `E2E-Leerzustand-${Date.now()}`;
             const created = await createPrivateAsset(page, headers, name, '2026-01-15', 3);
             expect(created.scope).toBe('nutzungseinlage');
-            await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
-            await page.getByRole('tab', {name: 'Nutzungseinlagen', exact: true}).click();
+
+            const main = await openPrivateAssets(page);
+            const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
             await expect(visibleAsset(main, name)).toBeVisible({timeout: 20_000});
             await expect(panel.getByTestId('ea-carry-over-empty-reason')).toHaveCount(0);
-            await expect(carryOver).toBeDisabled();
+            await expect(panel.getByTestId('ea-carry-over')).toBeDisabled();
             const noPreviousYear = panel.getByTestId('ea-carry-over-no-previous-year-reason');
             await expect(noPreviousYear).toBeVisible();
             await expect(noPreviousYear).toContainText('Für dieses Verzeichnis gibt es kein Vorjahr');

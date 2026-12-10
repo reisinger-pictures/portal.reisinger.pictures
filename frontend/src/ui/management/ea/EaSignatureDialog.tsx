@@ -216,7 +216,7 @@ export default function EaSignatureDialog({
 
     return (
         <div className="modal modal-open" role="presentation">
-            <div className="modal-box max-w-2xl" role="dialog" aria-modal="true"
+            <div className="modal-box max-h-90dvh max-w-2xl overflow-y-auto" role="dialog" aria-modal="true"
                  aria-labelledby={titleId} ref={dialogRef}
                  data-testid="ea-signature-dialog">
                 <EaDialogHeader
@@ -288,7 +288,7 @@ export default function EaSignatureDialog({
                                 {(onOpenReceipts || onOpenMonth) && (
                                     <div className="flex flex-wrap gap-2 mt-2">
                                         {onOpenReceipts && (
-                                            <button type="button" className="btn btn-sm"
+                                            <button type="button" className="btn btn-sm min-h-11 md:min-h-0"
                                                     data-testid="ea-signature-open-receipts"
                                                     onClick={() => {
                                                         onClose();
@@ -298,7 +298,7 @@ export default function EaSignatureDialog({
                                             </button>
                                         )}
                                         {onOpenMonth && (
-                                            <button type="button" className="btn btn-sm"
+                                            <button type="button" className="btn btn-sm min-h-11 md:min-h-0"
                                                     data-testid="ea-signature-open-month"
                                                     onClick={() => {
                                                         onClose();
@@ -317,13 +317,15 @@ export default function EaSignatureDialog({
                         <div className="alert alert-error mt-4" role="alert"><span>{genericError}</span></div>
                     )}
 
-                    <div className="form-actions mt-6">
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={guardedClose} disabled={isSaving}>
+                    <div className="form-actions sticky bottom-0 mt-6 bg-base-100 pt-3 pb-1">
+                        <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0" onClick={guardedClose} disabled={isSaving}>
                             <Trans>Abbrechen</Trans>
                         </button>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={!isValid || isSaving}
-                                data-testid="ea-signature-confirm">
-                            <Trans>Vorhandene Signatur erfassen</Trans>
+                        <button type="submit" className="btn btn-primary btn-sm min-h-11 md:min-h-0" disabled={!isValid || isSaving}
+                                aria-busy={isSaving} data-testid="ea-signature-confirm">
+                            {isSaving
+                                ? <><span className="loading loading-spinner loading-sm" aria-hidden="true"/><Trans>Signatur wird erfasst …</Trans></>
+                                : <Trans>Vorhandene Signatur erfassen</Trans>}
                         </button>
                     </div>
                 </form>

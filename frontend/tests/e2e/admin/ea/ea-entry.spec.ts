@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -66,6 +67,17 @@ test.describe('EAR sub-application', () => {
         await dialog.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(dialog).toHaveCount(0);
 
+        // BE-16: der Create ist über die echte API belegt, nicht nur über die
+        // Dialog-Schließung — die Buchung ist persistiert (Betrag/Anteil).
+        const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+        const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+        expect(entriesResponse.ok()).toBe(true);
+        const storedEntry = ((await entriesResponse.json()) as {
+            entries: Array<{ receipt_no: string | null; amount_cents: number; business_share: number }>;
+        }).entries.find((entry) => entry.receipt_no === receiptNo);
+        expect(storedEntry?.amount_cents).toBe(10000);
+        expect(storedEntry?.business_share).toBe(60);
+
         // #264: the lists follow the cockpit month (December when this runs),
         // but the booking above is in May. Switch to the year scope so the row
         // is actually in the rendered list.
@@ -81,6 +93,13 @@ test.describe('EAR sub-application', () => {
         const bookedEntry = main.locator('#ea-buchungen').locator('article:visible, tr:visible').filter({ hasText: receiptNo }).first();
         await expect(bookedEntry).toContainText('Software');
         await expect(bookedEntry).toContainText('60 %');
+        await expect(bookedEntry).toContainText('60,00 €');
+
+        // BE-16: auch nach einem Reload ist die Zeile aus der API da — kein
+        // reiner SWR-Cache-Treffer.
+        await page.reload();
+        await expect(main.getByRole('heading', { name: 'Buchungen', exact: true }))
+            .toBeVisible({ timeout: 30_000 });
         await expect(bookedEntry).toContainText('60,00 €');
 
         // Reisen: Kilometer, Tagesgeld und Nächtigung.

@@ -261,8 +261,22 @@ describe('EaAssetEditDialog (#84)', () => {
         // the hint sits inside the label, so query the field by its value.
         expect(within(dialog).getByDisplayValue('100')).toBeDisabled();
         expect(within(dialog).getByDisplayValue('100')).toHaveAttribute('id', 'ea-asset-edit-share');
+        // AN-09: mit der effektiven Prozentzahl (D-89).
         expect(within(dialog).getByTestId('ea-edit-group-share-hint'))
-            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+            .toHaveTextContent('Anteil folgt der Anlagegruppe (30 %)');
+    });
+
+    // AN-12: die AfA-Wirkungsvorschau steht auch im Edit-Dialog, bevor
+    // gespeichert wird — dieselbe informative Projektion wie im Create.
+    it('zeigt die AfA-Projektion vor dem Speichern im Edit-Dialog (AN-12)', async () => {
+        // Eigener Kaufmonat: die Projektionsabfrage darf den SWR-Schlüssel
+        // des #121-Vorschlagstests (März) nicht vorab füllen.
+        renderWithProviders(<EaAssetEditDialog asset={asset({purchase_date: '2022-05-09'})} onClose={vi.fn()} onSaved={vi.fn()}/>);
+
+        const dialog = screen.getByTestId('ea-asset-edit-dialog');
+        const projection = await within(dialog).findByTestId('ea-depreciation-projection');
+        expect(projection).toBeVisible();
+        expect(within(projection).getByText(/Abschreibungsverlauf/)).toBeVisible();
     });
 
     it('zeigt „degressiv" ohne Satz und behält die Methode beim Speichern (#84, DEG-013)', async () => {
@@ -424,8 +438,11 @@ describe('EaAssetEditDialog (#84)', () => {
     });
 
     it('schlägt bei einem Altbestand ohne Kategorie den Katalogwert vor (#121)', async () => {
+        // Eigener Kaufmonat (Juni): die AN-12-Projektionsabfrage der
+        // übrigen Edit-Tests füllt sonst denselben SWR-Schlüssel vorab —
+        // gleiches Muster wie der April-Test oben.
         renderWithProviders(<EaAssetEditDialog
-            asset={asset({category: undefined})}
+            asset={asset({category: undefined, purchase_date: '2022-06-09'})}
             onClose={vi.fn()}
             onSaved={vi.fn()}/>);
 

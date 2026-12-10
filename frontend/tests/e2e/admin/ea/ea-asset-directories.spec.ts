@@ -425,6 +425,36 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             .toBeVisible({ timeout: 20_000 });
     });
 
+    // AN-26 (Drop-Fehlerpfad): eine nicht akzeptierte Datei wird auf der
+    // Karte abgelehnt und bleibt unbelegt — sichtbares Feedback statt
+    // stiller Annahme; der Karten-Upload-Button (#400) ist der Einstieg.
+    test('lehnt eine ungeeignete Datei auf der Karte sichtbar ab (Drop-Fehlerpfad)',
+        { tag: ['@regression', '@feature:ea-asset-directories'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `DROPFEHLER-${Date.now()}`;
+            const asset = await createAsset(page, headers, name, 100, year);
+
+            const main = await openAssets(page);
+            const businessPanel = scopePanel(main, 'business');
+            const row = visibleAsset(businessPanel, name);
+            await expect(row).toBeVisible({ timeout: 20_000 });
+            await expect(row.getByTestId(`ea-asset-card-upload-${asset.id}`)).toBeVisible();
+
+            await row.evaluate((element: HTMLElement) => {
+                const file = new File(['not a receipt'], 'drop-notiz.txt', {type: 'text/plain'});
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                const target = element.querySelector('.card-body') ?? element;
+                for (const type of ['dragenter', 'dragover', 'drop']) {
+                    target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer}));
+                }
+            });
+
+            await expect(row.getByTestId('ea-asset-drop-feedback'))
+                .toContainText('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.', { timeout: 20_000 });
+            await expect(row.getByTestId('ea-asset-documents').getByText('drop-notiz.txt')).toHaveCount(0);
+        });
+
     /**
      * #162/UX-08: the reason field had only an sr-only label, and `Bestätigen`
      * stayed disabled below five characters without an explanation. The row

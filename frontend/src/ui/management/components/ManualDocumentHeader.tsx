@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {DocumentFormData} from '../../../api';
@@ -20,6 +21,15 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
     const isOffer = docType === 'offer';
     // #404: kein Rechnungs-/Angebotsdatum in der Zukunft (Zahlungsziel bleibt frei).
     const todayIso = localTodayIsoDate();
+    // RE-12: Label↔Feld-Assoziation per htmlFor/id (vorher fokussierte ein
+    // Label-Klick nichts und Screenreader nannten das Feld nicht).
+    const uid = useId();
+    const invoiceNumberId = `${uid}-invoice-number`;
+    const dateId = `${uid}-date`;
+    const serviceDateId = `${uid}-service-date`;
+    const dueLabelId = `${uid}-due-label`;
+    const dueSelectId = `${uid}-due-date-option`;
+    const dueTextId = `${uid}-due-date-text`;
 
     return (
         <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm">
@@ -28,8 +38,8 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
             </h2>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="form-control">
-                    <label className="label"><span className="label-text font-bold"><Trans>Belegnummer</Trans></span></label>
-                    <input required type="text" value={data.invoice_number}
+                    <label className="label" htmlFor={invoiceNumberId}><span className="label-text font-bold"><Trans>Belegnummer</Trans></span></label>
+                    <input id={invoiceNumberId} required type="text" value={data.invoice_number}
                            readOnly={!isOffer && invoiceNumberReserved}
                            onChange={e => onUpdate('invoice_number', e.target.value)}
                            className="input input-bordered font-mono"/>
@@ -50,16 +60,17 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
                     )}
                 </div>
                 <div className="form-control">
-                    <label className="label"><span
+                    <label className="label" htmlFor={dateId}><span
                         className="label-text font-bold">{isOffer ? 'Angebotsdatum' : 'Rechnungsdatum'}</span></label>
-                    <input required type="date" max={todayIso} value={data.date} onChange={e => onUpdate('date', e.target.value)}
+                    <input id={dateId} required type="date" max={todayIso} value={data.date} onChange={e => onUpdate('date', e.target.value)}
                            className="input input-bordered"/>
                 </div>
 
                 {!isOffer && (
                     <div className="form-control lg:col-span-2">
-                        <label className="label"><span className="label-text font-bold"><Trans>Leistungsdatum / Zeitraum</Trans></span></label>
+                        <label className="label" htmlFor={serviceDateId}><span className="label-text font-bold"><Trans>Leistungsdatum / Zeitraum</Trans></span></label>
                         <input
+                            id={serviceDateId}
                             type="text"
                             value={data.service_date || ''}
                             onChange={e => onServiceDateChange(e.target.value)}
@@ -70,10 +81,10 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
                 )}
 
                 <div className="form-control lg:col-span-2">
-                    <label className="label"><span
+                    <label className="label" id={dueLabelId} htmlFor={dueSelectId}><span
                         className="label-text font-bold">                        {isOffer ? <Trans>Hinweistext (Gültigkeit & Annahme)</Trans> : <Trans>Zahlungsziel / Fälligkeitstext</Trans>}</span></label>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 w-full">
-                        <select className="select select-bordered w-full sm:col-span-1" value={dueDateOption}
+                        <select id={dueSelectId} className="select select-bordered w-full sm:col-span-1" value={dueDateOption}
                                 onChange={e => onOptionChange(e.target.value)}>
                             <option value="0"><Trans>Standard</Trans></option>
                             <option value="custom"><Trans>Freitext...</Trans></option>
@@ -83,7 +94,7 @@ export default function ManualDocumentHeader({ docType, data, dueDateOption, onU
                                 className="input input-bordered bg-base-200 opacity-70 flex items-center overflow-hidden whitespace-nowrap sm:col-span-2"
                                 title={data.due_date}>{data.due_date}</div>
                         ) : (
-                            <input type="text" required value={data.due_date}
+                            <input id={dueTextId} aria-labelledby={dueLabelId} type="text" required value={data.due_date}
                                    onChange={e => onUpdate('due_date', e.target.value)}
                                    className="input input-bordered w-full sm:col-span-2"                                     placeholder={t`Individueller Text...`}/>
                         )}

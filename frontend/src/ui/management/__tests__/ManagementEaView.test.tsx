@@ -921,7 +921,9 @@ describe('ManagementEaView', () => {
 
         await userEvent.click(screen.getByRole('button', {name: '+ Ausgabe'}));
         const dialog = screen.getByRole('dialog', {name: 'Neue Ausgabe'});
-        expect(within(dialog).getByRole('button', {name: 'Schließen'})).toHaveFocus();
+        // BE-14: der Anfangsfokus liegt auf dem ersten Feld (Monat), nicht auf
+        // dem Schließen-Knopf — die Falle hält Tab trotzdem im Dialog.
+        expect(within(dialog).getByLabelText('Monat')).toHaveFocus();
 
         for (let index = 0; index < 12; index += 1) {
             await userEvent.tab();
@@ -1181,7 +1183,8 @@ describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)
         const card = screen.getByTestId('ea-month-option-3');
         expect(within(card).getByText('Saldo')).toBeVisible();
         expect(within(card).getByText('Einnahmen')).toBeVisible();
-        expect(within(card).getByText('Ausgaben')).toBeVisible();
+        // MS-09: die Karten nennen ihren Geltungsbereich (betrieblich, ohne AfA).
+        expect(within(card).getByText('Ausgaben betrieblich')).toBeVisible();
 
         expect(screen.getByTestId('ea-month-income-3')).toHaveAttribute('data-cents', '50000');
         expect(screen.getByTestId('ea-month-income-3')).toHaveTextContent(/500,00\s€/);
@@ -1210,7 +1213,7 @@ describe('ManagementEaView Monatskarten mit Saldo, Einnahmen und Ausgaben (#182)
             const card = screen.getByTestId('ea-month-option-3');
             expect(within(card).getByText('Saldo')).toBeVisible();
             expect(within(card).getByText('Einnahmen')).toBeVisible();
-            expect(within(card).getByText('Ausgaben')).toBeVisible();
+            expect(within(card).getByText('Ausgaben betrieblich')).toBeVisible();
             expect(screen.getByTestId('ea-month-balance-3')).toHaveAttribute('data-cents', '50000');
         }
     });
@@ -1450,6 +1453,8 @@ describe('ManagementEaView Monats-Export-Links (#317/#320, D-135, D-136)', () =>
         const view = main();
         const sign = view.getByTestId('ea-month-sign');
         expect(sign).toBeVisible();
+        // MS-06: die Monatssteuerungs-Aktionen halten 44 px auf Touch.
+        expect(sign).toHaveClass('min-h-11', 'md:min-h-0');
         expect(sign).toBeEnabled();
         expect(sign).toHaveTextContent('Monat signieren');
         expect(view.queryByTestId('ea-export-month-signed')).not.toBeInTheDocument();
@@ -1865,7 +1870,8 @@ describe('ManagementEaView Steuer-Tab und Rechnungskorrektur (AW-01/RE-05)', () 
 
         renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
 
-        await userEvent.click(screen.getAllByRole('button', {name: 'Korrektur'})[0]);
+        // BE-07: kontextreicher Name („Korrektur: Art, Nummer, Betrag“).
+        await userEvent.click(screen.getAllByRole('button', {name: /^Korrektur:/})[0]!);
 
         const dialog = await screen.findByRole('dialog', {name: 'Rechnungskorrektur'});
         expect(within(dialog).getByText('Bereits korrigiert')).toBeVisible();

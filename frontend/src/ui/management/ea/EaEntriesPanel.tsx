@@ -95,18 +95,25 @@ const invoiceNumberPending = (entry: EaEntry): boolean => {
 };
 
 const invoiceNumberPendingBadge = (entry: EaEntry) => invoiceNumberPending(entry) ? (
-    <span className="badge badge-outline badge-warning ml-1 whitespace-normal h-auto"
+    <span className="badge badge-outline badge-warning ml-1 whitespace-normal h-auto focus-visible:ring-2 focus-visible:ring-primary"
+        tabIndex={0} role="note"
+        aria-label={t`Eine Korrektur ist erst möglich, wenn die Rechnung eine Nummer trägt — sie folgt mit der Abschlussvorbereitung.`}
         title={t`Eine Korrektur ist erst möglich, wenn die Rechnung eine Nummer trägt — sie folgt mit der Abschlussvorbereitung.`}
         data-testid="ea-entry-invoice-number-pending">
         <Trans>Nummer folgt mit der Abschlussvorbereitung</Trans>
     </span>
 ) : null;
 
-/** Compact check pill; the full text stays in `title` (#156). */
+/**
+ * Compact check pill; the full text stays in `title` (#156). BE-08: a
+ * `title` alone never reaches touch or keyboard users, so the pill itself is
+ * focusable and carries the full message plus hint as its accessible name.
+ */
 function CheckPill({check}: {check: {code: string; message: string; hint: string}}) {
+    const fullText = check.hint ? `${check.message} — ${check.hint}` : check.message;
     return (
-        <span className="badge badge-warning max-w-40 whitespace-nowrap"
-            title={check.hint ? `${check.message} — ${check.hint}` : check.message}>
+        <span className="badge badge-warning max-w-40 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-primary"
+            tabIndex={0} role="note" aria-label={fullText} title={fullText}>
             <span className="truncate">{check.message}</span>
         </span>
     );
@@ -157,14 +164,14 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                     <p className="text-sm">
-                        <span className="opacity-70"><Trans>Summe</Trans></span>{' '}
+                        <span className="opacity-70"><Trans>Summe betrieblich</Trans></span>{' '}
                         <span className={`whitespace-nowrap font-semibold ${isExpense ? 'text-rose-700' : 'text-emerald-700'}`}
                             data-testid={`ea-entries-sum-${direction}`}
                             data-cents={total}>
                             {cents(total)}
                         </span>
                     </p>
-                    <button type="button" className={`btn btn-sm ${isExpense ? 'btn-error' : 'btn-success'}`}
+                    <button type="button" className={`btn btn-sm min-h-11 md:min-h-0 ${isExpense ? 'btn-error' : 'btn-success'}`}
                         onClick={onCreate}>
                         {isExpense ? <Trans>+ Ausgabe</Trans> : <Trans>+ Einnahme</Trans>}
                     </button>
@@ -179,10 +186,17 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                 </p>
             ) : (
                 <>
-                    <div className="md:hidden mt-3 space-y-3">
+                    {/* BE-12: Karten bis `lg` — im Tablet-Band (768–1023 px) war die
+                        7- bis 9-spaltige Tabelle nur horizontal scrollbar, die
+                        Aktions-Spalte lag außerhalb des ersten Sichtbereichs. */}
+                    <div className="lg:hidden mt-3 space-y-3">
                         {entries.map((entry) => {
                             const receiptNo = entry.receipt_no?.trim() ?? '';
                             const receiptCount = receiptCounts.get(receiptNo) ?? 0;
+                            // BE-07: Zeilenaktionen nennen ihre Buchung (Art, Nummer, Betrag).
+                            const receiptText = receiptNo === '' ? '—' : receiptNo;
+                            const kindTypeText = entry.kind_type;
+                            const amountText = cents(entry.amount_cents);
                             return (
                             <article key={entry.id} className="card card-compact bg-base-200 border border-base-300">
                                 <div className="card-body gap-2">
@@ -209,16 +223,23 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                         <dt className="opacity-60"><Trans>Betrieblich</Trans></dt>
                                         <dd className="text-right">{cents(entry.business_amount_cents)}</dd>
                                         <dt className="opacity-60"><Trans>Beleg</Trans></dt>
-                                        <dd className="text-right">
-                                            {entry.receipt_no?.trim() || '—'}
-                                            {receiptCount > 1 && (
-                                                <span className="badge badge-warning badge-xs ml-1"
-                                                    title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
-                                                    data-testid="ea-entry-receipt-multiple">
-                                                    <Trans>mehrfach ({receiptCount})</Trans>
-                                                </span>
-                                            )}
-                                            {invoiceNumberPendingBadge(entry)}
+                                        {/* BE-12: die Belegnummer ist ein Token und bleibt
+                                            in der halbbreiten Karte einzeilig; die Zelle
+                                            scrollt horizontal statt das Token zu brechen. */}
+                                        <dd className="text-right min-w-0 overflow-x-auto">
+                                            <span className="whitespace-nowrap" data-testid="ea-entry-receipt-card">
+                                                {entry.receipt_no?.trim() || '—'}
+                                                {receiptCount > 1 && (
+                                                    <span className="badge badge-warning badge-xs ml-1 focus-visible:ring-2 focus-visible:ring-primary"
+                                                        tabIndex={0} role="note"
+                                                        aria-label={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
+                                                        title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
+                                                        data-testid="ea-entry-receipt-multiple">
+                                                        <Trans>mehrfach ({receiptCount})</Trans>
+                                                    </span>
+                                                )}
+                                                {invoiceNumberPendingBadge(entry)}
+                                            </span>
                                         </dd>
                                         {hasOwnReceipt && (
                                             <>
@@ -235,16 +256,19 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                         </div>
                                     )}
                                     <div className="flex flex-wrap gap-1">
-                                        <button type="button" className="btn btn-ghost btn-xs"
+                                        <button type="button" className="btn btn-ghost btn-xs min-h-11"
+                                            aria-label={t`Bearbeiten: ${kindTypeText}, ${receiptText}, ${amountText}`}
                                             onClick={() => onEdit(entry)}>
                                             <Trans>Bearbeiten</Trans>
                                         </button>
-                                        <button type="button" className="btn btn-ghost btn-xs"
+                                        <button type="button" className="btn btn-ghost btn-xs min-h-11"
+                                            aria-label={t`Löschen: ${kindTypeText}, ${receiptText}, ${amountText}`}
                                             onClick={() => onDelete(entry)}>
                                             <Trans>Löschen</Trans>
                                         </button>
                                         {canCorrect(entry) && (
-                                            <button type="button" className="btn btn-outline btn-xs"
+                                            <button type="button" className="btn btn-outline btn-xs min-h-11"
+                                                aria-label={t`Korrektur: ${kindTypeText}, ${receiptText}, ${amountText}`}
                                                 onClick={() => onCorrect(entry)}>
                                                 <Trans>Korrektur</Trans>
                                             </button>
@@ -255,7 +279,7 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                             );
                         })}
                     </div>
-                    <div className="hidden md:block overflow-x-auto mt-3">
+                    <div className="hidden lg:block overflow-x-auto mt-3">
                         <table className="table table-sm">
                             <thead>
                                 <tr>
@@ -274,6 +298,10 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                 {entries.map((entry) => {
                                     const receiptNo = entry.receipt_no?.trim() ?? '';
                                     const receiptCount = receiptCounts.get(receiptNo) ?? 0;
+                                    // BE-07: Zeilenaktionen nennen ihre Buchung (Art, Nummer, Betrag).
+                                    const receiptText = receiptNo === '' ? '—' : receiptNo;
+                            const kindTypeText = entry.kind_type;
+                                    const amountText = cents(entry.amount_cents);
                                     return (
                                     <tr key={entry.id}>
                                         <td>{MONTHS[entry.month - 1]}</td>
@@ -302,7 +330,9 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                         <td className="whitespace-nowrap" data-testid="ea-entry-receipt">
                                             {entry.receipt_no?.trim() || '—'}
                                             {receiptCount > 1 && (
-                                                <span className="badge badge-warning badge-xs ml-1"
+                                                <span className="badge badge-warning badge-xs ml-1 focus-visible:ring-2 focus-visible:ring-primary"
+                                                    tabIndex={0} role="note"
+                                                    aria-label={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
                                                     title={t`Beleg ${receiptNo} ist auf ${receiptCount} Buchungen verwendet.`}
                                                     data-testid="ea-entry-receipt-multiple">
                                                     <Trans>mehrfach ({receiptCount})</Trans>
@@ -328,15 +358,18 @@ function EntrySection({direction, entries, receiptCounts, scopeLabel, onCreate, 
                                             {/* #263: no wrapping — both actions stay on one line. */}
                                             <div className="flex flex-nowrap gap-1 whitespace-nowrap">
                                                 <button type="button" className="btn btn-ghost btn-xs"
+                                                    aria-label={t`Bearbeiten: ${kindTypeText}, ${receiptText}, ${amountText}`}
                                                     onClick={() => onEdit(entry)}>
                                                     <Trans>Bearbeiten</Trans>
                                                 </button>
                                                 <button type="button" className="btn btn-ghost btn-xs"
+                                                    aria-label={t`Löschen: ${kindTypeText}, ${receiptText}, ${amountText}`}
                                                     onClick={() => onDelete(entry)}>
                                                     <Trans>Löschen</Trans>
                                                 </button>
                                                 {canCorrect(entry) && (
                                                     <button type="button" className="btn btn-outline btn-xs"
+                                                        aria-label={t`Korrektur: ${kindTypeText}, ${receiptText}, ${amountText}`}
                                                         onClick={() => onCorrect(entry)}>
                                                         <Trans>Korrektur</Trans>
                                                     </button>
@@ -435,10 +468,10 @@ function EntryDeleteDialog({entry, onClose}: EntryDeleteDialogProps) {
                 )}
 
                 <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={isDeleting}>
+                    <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0" onClick={onClose} disabled={isDeleting}>
                         <Trans>Abbrechen</Trans>
                     </button>
-                    <button type="button" className="btn btn-error btn-sm" onClick={() => void confirm()} disabled={isDeleting}>
+                    <button type="button" className="btn btn-error btn-sm min-h-11 md:min-h-0" onClick={() => void confirm()} disabled={isDeleting}>
                         <Trans>Buchung löschen</Trans>
                     </button>
                 </div>
@@ -481,7 +514,7 @@ export default function EaEntriesPanel({
                     <h2 className="card-title text-primary"><Trans>Buchungen nicht verfügbar</Trans></h2>
                     <p><Trans>Die Buchungen konnten nicht geladen werden.</Trans></p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={onRetry}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={onRetry}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>
@@ -508,7 +541,7 @@ export default function EaEntriesPanel({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {onScopeChange !== undefined && (
-                            <label className="flex items-center gap-2 text-sm cursor-pointer"
+                            <label className="flex items-center gap-2 text-sm cursor-pointer min-h-11 md:min-h-0"
                                 data-testid="ea-entries-scope-switch">
                                 {/*
                                  * Uncontrolled on purpose: the router commits
@@ -525,16 +558,19 @@ export default function EaEntriesPanel({
                                 <span><Trans>Ganzes Jahr</Trans></span>
                             </label>
                         )}
-                        <button type="button" className="btn btn-info btn-sm" onClick={onCreateLeistungstausch}>
+                        <button type="button" className="btn btn-info btn-sm min-h-11 md:min-h-0" onClick={onCreateLeistungstausch}>
                             <Trans>+ Leistungstausch</Trans>
                         </button>
                         {/* #290: der versteckte Input braucht einen eigenen
                             Namen, sonst teilt er mit dem sichtbaren Button
                             „Datei hochladen" denselben zugänglichen Namen. */}
+                        {/* BE-14: der sichtbare Button aktiviert das Input — es selbst
+                            darf kein unsichtbarer Tab-Stopp davor sein. */}
                         <input
                             ref={intakeInputRef}
                             type="file"
                             accept={EA_INTAKE_ACCEPT}
+                            tabIndex={-1}
                             className="peer sr-only"
                             aria-label={t`Datei auswählen`}
                             onChange={(event) => {
@@ -542,7 +578,7 @@ export default function EaEntriesPanel({
                                 event.target.value = '';
                             }}
                         />
-                        <button type="button" className="btn btn-primary btn-sm min-h-11"
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                                 onClick={() => intakeInputRef.current?.click()}>
                             <Trans>Datei hochladen</Trans>
                         </button>
@@ -584,7 +620,7 @@ export default function EaEntriesPanel({
                 {error ? (
                     <div className="alert alert-error mt-4" role="alert" data-testid="ea-entries-refresh-error">
                         <span><Trans>Die Buchungen konnten nicht aktualisiert werden. Der zuletzt geladene Stand bleibt sichtbar.</Trans></span>
-                        <button type="button" className="btn btn-sm" onClick={onRetry}>
+                        <button type="button" className="btn btn-sm min-h-11 md:min-h-0" onClick={onRetry}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>

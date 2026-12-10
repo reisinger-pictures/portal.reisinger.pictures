@@ -13,7 +13,7 @@ const cents = (value: number): string => formatEuro(value / 100);
 type EaAssetScope = 'business' | 'nutzungseinlage';
 
 export interface EaDepreciationPanelProps {
-    /** The directory the entry belongs to; the projection is business-only. */
+    /** AN-12: Nutzungseinlagen erhalten dieselbe Projektion linear-only. */
     scope: EaAssetScope;
     /** D-93: used goods are linear-only, so the degressive columns are hidden. */
     isUsed: boolean;
@@ -34,12 +34,13 @@ export interface EaDepreciationPanelProps {
  * and degressive side by side — per year the amounts, the difference, the
  * degressive and the linear book value, with the last year marked as the
  * remaining 1 cent (Erinnerungswert). Degressive is only offered for new
- * business goods; Nutzungseinlage goods are always linear, so they get no projection
- * here at all.
+ * business goods; Nutzungseinlage goods are always linear, so AN-12 shows
+ * them the same projection without the degressive columns — an impact
+ * preview before saving, never a booking.
  */
 export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }: EaDepreciationPanelProps) {
-    const usableDraft = scope === 'business' ? draft : null;
-    const degressiveAllowed = !isUsed;
+    const usableDraft = draft;
+    const degressiveAllowed = scope === 'business' && !isUsed;
     const usefulLife = draft?.usefulLifeYears ?? 0;
     const degressivePercent = Math.round((draft?.degressiveRateBasisPoints ?? 3000) / 100);
 
@@ -63,8 +64,6 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
     const lastLinearYear = linearRows.length > 0 ? linearRows[linearRows.length - 1].year : null;
     const completedRelativeYear = linearRows.find((row) => row.book_value_cents === 0)?.year ?? lastLinearYear;
     const completedYear = completedRelativeYear === null ? null : calendarYear(completedRelativeYear);
-
-    if (scope !== 'business') return null;
 
     return (
         <section className="rounded-box border border-base-300 bg-base-100 p-4" data-testid="ea-depreciation-panel">
@@ -146,7 +145,7 @@ export default function EaDepreciationPanel({ scope, isUsed, draft, startYear }:
                     </p>
                 )}
 
-                {!degressiveAllowed && (
+                {isUsed && scope === 'business' && (
                     <p className="text-sm opacity-70 mt-2">
                         <Trans>Gebrauchte Güter werden linear abgeschrieben; degressive AfA ist ausgeschlossen.</Trans>
                     </p>

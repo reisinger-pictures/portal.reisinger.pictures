@@ -239,6 +239,14 @@ describe('EaSignatureDialog (#91)', () => {
         await waitFor(() => expect(prepareEaClosing).toHaveBeenCalledTimes(1));
         expect(screen.getByRole('button', {name: 'Schließen'})).toBeDisabled();
         expect(screen.getByRole('button', {name: 'Abbrechen'})).toBeDisabled();
+        // MS-06/MS-07/MS-12: 44-px-Ziele, begrenzte scrollbare Box mit sticky
+        // Fußzeile und sichtbarer Arbeitszustand am Confirm-Knopf.
+        const confirmButton = screen.getByTestId('ea-signature-confirm');
+        expect(confirmButton).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(confirmButton).toHaveAttribute('aria-busy', 'true');
+        expect(confirmButton).toHaveTextContent(/Signatur wird erfasst/);
+        expect(screen.getByTestId('ea-signature-dialog')).toHaveClass('max-h-90dvh', 'overflow-y-auto');
+        expect(confirmButton.closest('.form-actions')).toHaveClass('sticky', 'bottom-0');
         await user.keyboard('{Escape}');
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByTestId('ea-signature-dialog')).toBeVisible();

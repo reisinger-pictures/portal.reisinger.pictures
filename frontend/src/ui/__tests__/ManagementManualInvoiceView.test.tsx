@@ -56,12 +56,14 @@ vi.mock('../../logic/usePdfExtraction', () => ({
     OFFER_PDF_ACCEPT: ['application/pdf', '.pdf'],
     OFFER_PDF_MAX_BYTES: 10 * 1024 * 1024,
     usePdfExtraction: vi.fn(() => ({
+        isExtracting: false,
         processPdfFile: vi.fn(),
         handleFileUpload: vi.fn(),
     })),
 }));
 
 import { useInvoiceDraft } from '../../logic/useInvoiceDraft';
+import { usePdfExtraction } from '../../logic/usePdfExtraction';
 
 const baseDraft = {
     formData: {
@@ -197,6 +199,40 @@ describe('ManagementManualInvoiceView', () => {
         renderView();
         const submitButton = screen.getByText('PDF Generieren');
         expect(submitButton.closest('button')).toBeDisabled();
+    });
+
+    // RE-08: während der Extraktion ist der Zustand sichtbar und der
+    // Submit gesperrt — kein Generieren mit halb gefülltem Formular.
+    it('shows the extracting status and blocks submit while reading the offer (RE-08)', () => {
+        vi.mocked(usePdfExtraction).mockReturnValueOnce({
+            isExtracting: true,
+            processPdfFile: vi.fn(),
+            handleFileUpload: vi.fn(),
+        });
+
+        renderView();
+
+        expect(screen.getByTestId('manual-invoice-extracting')).toHaveTextContent(/Angebot wird gelesen/);
+        const form = document.querySelector('form');
+        expect(form!.querySelector('button[type="submit"]')).toBeDisabled();
+    });
+
+    // RE-11: der Sperrgrund ist sichtbarer, mit dem Knopf verknüpfter Text.
+    it('names the missing fields visibly and links them to the submit button (RE-11)', () => {
+        vi.mocked(useInvoiceDraft).mockReturnValueOnce({
+            ...baseDraft,
+            isFormValid: false,
+            items: [{type: 'item', description: '', notes: '', qty: 1, price: 0}],
+        });
+
+        renderView();
+        const submitButton = screen.getByText('PDF Generieren').closest('button') as HTMLElement;
+        const hint = screen.getByTestId('manual-invoice-submit-hint');
+        expect(hint).toBeVisible();
+        expect(hint).toHaveTextContent(/Belegnummer/);
+        expect(hint).toHaveTextContent(/Titel bei allen Leistungen/);
+        expect(submitButton).toHaveAttribute('aria-describedby', hint.id);
+        expect(submitButton).toBeDisabled();
     });
 
     it('submit button shows spinner when generating', () => {

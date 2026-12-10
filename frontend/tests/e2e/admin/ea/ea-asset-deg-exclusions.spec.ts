@@ -66,6 +66,21 @@ test.describe('EAR · DEG-Ausschlüsse', () => {
         });
         expect(created.status()).toBe(201);
 
+        // AN-26: auch die Ausnahmen eco und health sind zulässig und
+        // erscheinen mit ihrem Wortlaut an der Karte.
+        const ecoName = `DEG-Eco-${Date.now()}`;
+        const eco = await page.request.post('/api/management/ea/assets', {
+            headers,
+            data: {...payload, name: ecoName, is_immaterial: true, immaterial_exception: 'eco'},
+        });
+        expect(eco.status(), await eco.text()).toBe(201);
+        const healthName = `DEG-Health-${Date.now()}`;
+        const health = await page.request.post('/api/management/ea/assets', {
+            headers,
+            data: {...payload, name: healthName, is_immaterial: true, immaterial_exception: 'health'},
+        });
+        expect(health.status(), await health.text()).toBe(201);
+
         await sidebar.navigateTo('EA Rechnung');
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
@@ -76,5 +91,10 @@ test.describe('EAR · DEG-Ausschlüsse', () => {
         await expect(row.getByText(/Ausnahme: Digitalisierung/)).toBeVisible();
         await expect(row.getByText('Sonder-AfA')).toBeVisible();
         await expect(row.getByText('Elektroauto')).toBeVisible();
+
+        const ecoRow = main.locator('article:visible').filter({hasText: ecoName}).first();
+        await expect(ecoRow.getByText(/Ausnahme: Ökologisierung/)).toBeVisible({ timeout: 20_000 });
+        const healthRow = main.locator('article:visible').filter({hasText: healthName}).first();
+        await expect(healthRow.getByText(/Ausnahme: Gesundheit\/Life-Science/)).toBeVisible({ timeout: 20_000 });
     });
 });

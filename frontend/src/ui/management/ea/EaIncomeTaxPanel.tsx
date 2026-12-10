@@ -18,6 +18,8 @@ import EaHelpPopover from './EaHelpPopover';
 const cents = (value: number): string => formatEuro(value / 100);
 
 interface Props {
+    /** Year selected in the EA cockpit; shown beside the calculation controls. */
+    year?: number;
     defaultProfitCents?: number;
     /** E1A/E1B amounts keyed by code, supplied by the month endpoint when available. */
     e1ByCode?: EaE1ByCode;
@@ -83,11 +85,16 @@ function isMoneyEntry(entry: [string, unknown]): entry is [string, number] {
     return entry[0] !== 'pauschalen' && typeof entry[1] === 'number';
 }
 
-export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Props) {
+export default function EaIncomeTaxPanel({year, defaultProfitCents = 0, e1ByCode}: Props) {
     const help = useEaHelpTexts();
     const [ergonomicsEuro, setErgonomicsEuro] = useState('');
     const [workplaceEuro, setWorkplaceEuro] = useState('');
-    const [profitEuro, setProfitEuro] = useState(defaultProfitCents === 0 ? '' : formatGermanEuroInput(defaultProfitCents));
+    // Keep the summary value live until the user edits it. The summary query
+    // may resolve after this panel mounts on a year change; storing its initial
+    // (often still zero) value would leave a blank/stale gain field.
+    const [profitOverride, setProfitOverride] = useState<string | null>(null);
+    const profitEuro = profitOverride
+        ?? (defaultProfitCents === 0 ? '' : formatGermanEuroInput(defaultProfitCents));
     const [mode, setMode] = useState<EaIncomeTaxMode>('total');
     const [result, setResult] = useState<EaIncomeTaxResult | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -114,6 +121,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     const [prognose, setPrognose] = useState('');
     const [businessForecastEuro, setBusinessForecastEuro] = useState('');
     const [rentalForecastEuro, setRentalForecastEuro] = useState('');
+    const setProfitEuro = (value: string) => setProfitOverride(value);
 
     // #219: an empty required field is missing input, never an invented 0 €.
     const profit = parseMoneyInput(profitEuro);
@@ -178,7 +186,7 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
         setError(null);
         setIsStale(false);
 
-        const options: EaIncomeTaxOptions = {mode};
+        const options: EaIncomeTaxOptions = {mode, year: year ?? 2026};
         if (employmentIncome.cents !== null) options.employment_income_cents = employmentIncome.cents;
         if (wageTax.cents !== null) options.wage_tax_cents = wageTax.cents;
         if (prepayment.cents !== null) options.prepayment_cents = prepayment.cents;
@@ -228,6 +236,11 @@ export default function EaIncomeTaxPanel({defaultProfitCents = 0, e1ByCode}: Pro
     return (
         <div className="rounded-box border border-base-300 bg-base-100 p-6">
             <h2 className="text-xl font-semibold"><Trans>Einkommensteuer</Trans></h2>
+            {year !== undefined && (
+                <p className="text-sm opacity-70" data-testid="ea-income-tax-year">
+                    <Trans>Steuerjahr {year}</Trans>
+                </p>
+            )}
             <p className="text-sm opacity-70">
                 <Trans>Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif 2026. Der Gewinn wird serverseitig versteuert.</Trans>
             </p>

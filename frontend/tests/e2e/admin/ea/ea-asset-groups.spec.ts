@@ -212,4 +212,73 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
                 return deleteBody.groups.some((entry) => entry.id === group?.id);
             }).toBe(false);
         });
+
+    // AN-04/AN-26: der Gruppenanteil wechselt erst nach Bestätigung mit
+    // Mitgliederzahl und Alt→Neu — Abbruch schreibt nichts und stellt den
+    // Select-Wert wieder her; die Bestätigung schreibt per API nachweisbar.
+    test('Gruppenanteil wechselt nur nach Bestätigung mit Wirkungserklärung (AN-04)',
+        { tag: ['@regression', '@feature:ea-asset-groups'] }, async ({ page }) => {
+            const headers = await login(page);
+            const suffix = Date.now();
+            const asset = await createAsset(page, headers, `Anteilsgruppe-${suffix}`, 240000);
+
+            const panel = await openGroups(page);
+            const groupName = `AnteilSet-${suffix}`;
+            const createForm = panel.locator('form');
+            await createForm.locator('input[type="text"]').fill(groupName);
+            await createForm.locator('select').selectOption('100');
+            await createForm.getByRole('button', { name: 'Gruppe anlegen' }).click();
+            await expect(panel.getByRole('status')
+                .getByText(`Gruppe ${groupName} wurde angelegt.`, { exact: true }))
+                .toBeVisible({ timeout: 20_000 });
+
+            type AssetGroup = { id: number; name: string; business_share: number };
+            let group: AssetGroup | undefined;
+            await expect.poll(async () => {
+                const response = await page.request.get('/api/management/ea/asset-groups', { headers });
+                expect(response.ok()).toBe(true);
+                const body = await response.json() as { groups: AssetGroup[] };
+                group = body.groups.find((entry) => entry.name === groupName);
+                return group !== undefined;
+            }, { message: `Gruppe ${groupName} muss in der API vorhanden sein` }).toBe(true);
+
+            const card = panel.getByTestId(`ea-asset-group-${group?.id}`);
+            await expect(card).toBeVisible();
+            // AN-24: ausdrücklich aufs Zuordnungsfeld warten, nicht nur auf die Karte.
+            const assignSelect = card.getByLabel('Anlagegut zuordnen');
+            await expect(assignSelect).toBeVisible({ timeout: 20_000 });
+            await assignSelect.selectOption(String(asset.id));
+            await card.getByRole('button', { name: 'Zuordnen' }).click();
+            await expect(card.getByText('1 Anlagegüter', { exact: true })).toBeVisible();
+
+            const shareSelect = card.getByLabel('Betriebsanteil ändern');
+            await expect(shareSelect).toBeVisible({ timeout: 20_000 });
+
+            // Abbruch: Dialog nennt Gruppe, Mitgliederzahl und Alt→Neu;
+            // danach bleibt der Anteil unverändert (UI-Select und API).
+            await shareSelect.selectOption('30');
+            const dialog = page.getByRole('dialog', { name: 'Betriebsanteil der Gruppe ändern?' });
+            await expect(dialog).toBeVisible();
+            await expect(dialog).toContainText(groupName);
+            await expect(dialog).toContainText('1 Anlagegüter');
+            await expect(dialog).toContainText('100 % auf 30 %');
+            await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect.poll(async () => shareSelect.inputValue()).toBe('100');
+            let response = await page.request.get('/api/management/ea/asset-groups', { headers });
+            let body = await response.json() as { groups: AssetGroup[] };
+            expect(body.groups.find((entry) => entry.id === group?.id)?.business_share).toBe(100);
+
+            // Bestätigung: der Anteil wird geschrieben und die Karte meldet ihn.
+            await shareSelect.selectOption('30');
+            await expect(dialog).toBeVisible();
+            await dialog.getByRole('button', { name: 'Betriebsanteil ändern' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(panel.getByRole('status')
+                .getByText(`Der Betriebsanteil von ${groupName} wurde auf 30 % gesetzt.`, { exact: true }))
+                .toBeVisible({ timeout: 20_000 });
+            response = await page.request.get('/api/management/ea/asset-groups', { headers });
+            body = await response.json() as { groups: AssetGroup[] };
+            expect(body.groups.find((entry) => entry.id === group?.id)?.business_share).toBe(30);
+        });
 });

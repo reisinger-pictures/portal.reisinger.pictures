@@ -197,7 +197,8 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'},
             }
 
             // Beide Zeilenaktionen hängen am selben, nicht umbrechenden Eltern-
-            // element. Die Klassenprüfung ersetzt hier die Pixelmessung.
+            // element. BE-16: zusätzlich zur Klassenprüfung per BoundingBox
+            // gemessen — beide Knöpfe stehen auf derselben Zeile (ein y-Wert).
             const row = rowOf(tableOf(main, 'expense'), expenseReceipt);
             const edit = row.getByRole('button', {name: 'Bearbeiten'});
             await expect(edit).toBeVisible();
@@ -206,6 +207,11 @@ test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'},
             await expect(actions.getByRole('button', {name: 'Löschen'})).toHaveCount(1);
             await expect(actions).toHaveClass(/(^|\s)flex-nowrap(\s|$)/);
             await expect(actions).not.toHaveClass(/(^|\s)flex-wrap(\s|$)/);
+            const editBox = await edit.boundingBox();
+            const deleteBox = await row.getByRole('button', {name: 'Löschen'}).boundingBox();
+            expect(editBox).not.toBeNull();
+            expect(deleteBox).not.toBeNull();
+            expect(Math.round(editBox!.y)).toBe(Math.round(deleteBox!.y));
         });
 
     test('zeigt die Spalten wieder, sobald Wert oder Check vorliegen',

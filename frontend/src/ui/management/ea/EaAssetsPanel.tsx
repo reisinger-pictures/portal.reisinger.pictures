@@ -70,7 +70,8 @@ const cents = (value: number): string => formatEuro(value / 100);
 
 /**
  * D-128 (#151): Grund und Boden hat keine AfA; Gebäude nennen ihren festen
- * Jahressatz. Bewegliche Güter behalten die bisherige Jahresangabe.
+ * Jahressatz. AN-11: Bewegliche Güter nennen Methode und Nutzungsdauer bzw.
+ * den degressiven Satz.
  */
 const depreciationLabel = (asset: EaAsset): string => {
     if (asset.asset_kind === 'land') return t`keine AfA`;
@@ -78,7 +79,13 @@ const depreciationLabel = (asset: EaAsset): string => {
         return `${asset.building_rate_per_10000 === 150 ? '1,5' : '2,5'} %`;
     }
 
-    return asset.method === 'degressive' ? t`degressiv` : `${asset.useful_life_years} ${t`Jahre`}`;
+    if (asset.method === 'degressive') {
+        if (asset.degressive_rate == null) return t`degressiv`;
+        const rateText = (asset.degressive_rate / 100).toLocaleString('de-DE', {maximumFractionDigits: 2});
+        return `${t`degressiv`} ${rateText} %`;
+    }
+
+    return `${t`linear`}, ${asset.useful_life_years} ${t`Jahre`}`;
 };
 
 // Offline-Fallback, bis die Referenzantwort den gepinnten Katalogwert liefert.
@@ -419,6 +426,8 @@ interface AssetStatusProps {
 /** #101: the status stays a short badge; the detail values live in the title. */
 function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinlageBeleg }: AssetStatusProps) {
     const gap = shareGapReason(asset, year, hasShareBlockingBookedYear(asset, year));
+    const effectiveShare = asset.effective_business_share ?? asset.business_share;
+    const groupShareHint = t`Anteil folgt der Anlagegruppe (${effectiveShare} %)`;
     // #217: a missing year row, land and group membership are documented facts.
     // Only an existing row with a missing Beleg der Nutzungseinlage is an open action.
     // #394/M2: a group member's own (cleared) plan row never derives a
@@ -428,7 +437,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
         || asset.ea_asset_group_id != null;
     // Ein gebuchtes Jahr erklärt nicht, warum das gewählte Jahr keine Zeile hat.
     const statusHint = asset.ea_asset_group_id != null
-        ? shareGapHint('group', year)
+        ? groupShareHint
         : plan === undefined && gap !== 'land' && gap !== 'group'
             ? t`keine AfA-Zeile für ${year}`
             : gap !== null
@@ -438,7 +447,6 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const remainingText = cents(remaining);
     // #394/M1: the effective share (group share for members) decides the
     // private hint — the member's own share says nothing about the booking.
-    const effectiveShare = asset.effective_business_share ?? asset.business_share;
     const privateShareText = `${100 - effectiveShare} %`;
     const isGroupMember = asset.ea_asset_group_id != null;
     const nutzungseinlageBelegNo = plan?.nutzungseinlage_beleg_no ?? '';
@@ -686,11 +694,13 @@ const sortAssetsForView = (assets: readonly EaAsset[], sort: AssetSort): EaAsset
 interface AssetDocumentsProps {
     asset: EaAsset;
     documents: EaAssetDocument[];
+    documentsError: unknown;
     selection: string;
     busy: boolean;
     onSelectionChange: (value: string) => void;
     onAttach: () => void;
     onDetach: (document: EaAssetDocument) => void;
+    onRetryDocuments: () => void;
     /** #400: Karten-Button — dieselbe Pipeline wie der Karten-Drop. */
     onUploadFile: (file: File) => void;
 }
@@ -701,7 +711,8 @@ interface AssetDocumentsProps {
  * the viewport. Both are capped; the full filename stays in the `title`.
  */
 function AssetDocuments({
-    asset, documents, selection, busy, onSelectionChange, onAttach, onDetach, onUploadFile,
+    asset, documents, documentsError, selection, busy, onSelectionChange, onAttach, onDetach,
+    onRetryDocuments, onUploadFile,
 }: AssetDocumentsProps) {
     // #214: the filename opens the same same-origin preview the document tab
     // uses; detach and attach stay separate actions next to/below it.
@@ -763,6 +774,16 @@ function AssetDocuments({
                 ))}
             </ul>
             <div className="mt-1">
+                {documentsError !== undefined && documentsError !== null && (
+                    <div className="alert alert-error mb-2 p-2 text-xs" role="alert"
+                        data-testid="ea-asset-documents-load-error">
+                        <span><Trans>Die Belege für dieses Anlagegut konnten nicht geladen werden.</Trans></span>
+                        <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0"
+                            onClick={onRetryDocuments} data-testid="ea-asset-documents-retry">
+                            <Trans>Erneut laden</Trans>
+                        </button>
+                    </div>
+                )}
                 <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
                 {showDocumentSearch && (
                     <div className="mb-1">
@@ -1020,7 +1041,9 @@ export default function EaAssetsPanel({
     // alone therefore rendered ,,keine Anlagen erfasst" for a moment even
     // though the API was about to deliver 29 assets. `isValidating` stays out
     // on purpose: a background revalidation must keep the loaded rows visible.
-    const isAssetsPending = assets.data === undefined || assets.isLoading || reference.isLoading;
+    const assetsLoadError = assets.data === undefined && assets.error != null;
+    const isAssetsPending = assets.data === undefined && !assetsLoadError;
+    const referenceLoadError = reference.error != null;
     // D-93: the GWG area and the GWG badge share one rule — only the
     // acquisition year, never Nutzungseinlage assets, strictly below the limit.
     const gwgAssets = visibleAssets.filter((asset) => gwgEligible(asset, year, gwgLimitCents));
@@ -1074,8 +1097,14 @@ export default function EaAssetsPanel({
 
     // #113/#217: derselbe sachliche Grund steht in der Karte am Anteilsfeld;
     // die Anzeige behauptet keine offene Eingabe.
-    const shareUnavailableHint = (gap: ShareGapReason | null): string =>
-        shareGapHint(gap ?? 'missing-year', year);
+    const shareUnavailableHint = (asset: EaAsset, gap: ShareGapReason | null): string => {
+        const reason = gap ?? 'missing-year';
+        if (reason === 'group') {
+            const effectiveShare = asset.effective_business_share ?? asset.business_share;
+            return t`Anteil folgt der Anlagegruppe (${effectiveShare} %)`;
+        }
+        return shareGapHint(reason, year);
+    };
 
     // The last value this panel has persisted for the asset; until the first
     // background save, the asset's own share is the saved baseline. This is
@@ -1291,7 +1320,12 @@ export default function EaAssetsPanel({
             && (!hasDraft || draftShareNumber(asset) === entry.value)) {
             return t`Gespeichert`;
         }
-        if (draftShareNumber(asset) !== asset.business_share) return t`Nicht gespeichert`;
+        if (draftShareNumber(asset) !== asset.business_share) {
+            return draftShareValid(asset)
+                && isShareSaveable(asset, year, hasShareBlockingBookedYear(asset, year))
+                ? t`Speichern folgt …`
+                : t`Nicht gespeichert`;
+        }
         return '';
     };
 
@@ -1867,6 +1901,10 @@ export default function EaAssetsPanel({
     };
 
     const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Nutzungseinlagen`;
+    const retryAssetData = () => {
+        void assets.mutate();
+        void reference.mutate();
+    };
     // AN-01: Lingui-Makros erlauben nur einfache Variablen im Text.
     const visibleAssetsCount = visibleAssets.length;
     const shownAssetsCount = shown.length;
@@ -1885,11 +1923,11 @@ export default function EaAssetsPanel({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="card-title text-primary" data-testid="ea-assets-title">{scopeTitle}</h2>
                     <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" className="btn btn-sm btn-primary"
+                        <button type="button" className="btn btn-sm btn-primary min-h-11 md:min-h-0"
                             onClick={() => setIsCreateOpen(true)} data-testid="ea-asset-create-open">
                             <Trans>Anlagegut anlegen</Trans>
                         </button>
-                        <button type="button" className="btn btn-sm btn-outline"
+                        <button type="button" className="btn btn-sm btn-outline min-h-11 md:min-h-0"
                             disabled={carryOverDisabled}
                             onClick={() => void carryOver()} title={carryOverTitle}
                             aria-describedby="ea-carry-over-hint" data-testid="ea-carry-over">
@@ -1906,12 +1944,12 @@ export default function EaAssetsPanel({
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
                     <Trans>„Aus Vorjahr übernehmen" ergänzt global für beide Verzeichnisse aktive, nicht veräußerte Güter ohne Jahreszeile im Zieljahr den AfA-Plan aus {previousYear}: AfA-Art, Jahres-AfA, Restbuchwert und den Betriebsanteil samt privater Aufteilung. Die ergänzten Jahre erscheinen als offene AfA-Zeilen; vorhandene und gebuchte Jahre bleiben unverändert.</Trans>
-                    {!isAssetsPending && shown.length === 0 && (
+                    {!isAssetsPending && !assetsLoadError && shown.length === 0 && (
                         <span className="block break-words" data-testid="ea-carry-over-empty-reason">
                             <Trans>Dieses Verzeichnis ist leer; es gibt keine Güter, für die das Vorjahr übernommen werden könnte. Legen Sie zuerst ein Anlagegut an.</Trans>
                         </span>
                     )}
-                    {!isAssetsPending && shown.length > 0 && !hasPreviousYearRow && (
+                    {!isAssetsPending && !assetsLoadError && shown.length > 0 && !hasPreviousYearRow && (
                         <span className="block break-words" data-testid="ea-carry-over-no-previous-year-reason">
                             <Trans>Für dieses Verzeichnis gibt es kein Vorjahr ({previousYear}); keines der gezeigten Güter hat eine Jahreszeile aus {previousYear}, die übernommen werden könnte.</Trans>
                         </span>
@@ -1935,7 +1973,7 @@ export default function EaAssetsPanel({
                          data-testid="ea-assets-search-bar">
                         <label className="form-control">
                             <span className="label-text"><Trans>Anlagegut suchen</Trans></span>
-                            <input type="search" className="input input-bordered input-sm w-56 max-w-full"
+                            <input type="search" className="input input-bordered input-sm w-56 max-w-full min-h-11 md:min-h-0"
                                 value={assetSearch}
                                 placeholder={t`Name, Lieferant oder Belegnummer`}
                                 onChange={(event) => setAssetSearch(event.target.value)}
@@ -1946,7 +1984,7 @@ export default function EaAssetsPanel({
                         </label>
                         <label className="form-control">
                             <span className="label-text"><Trans>Sortierung</Trans></span>
-                            <select className="select select-bordered select-sm"
+                            <select className="select select-bordered select-sm min-h-11 md:min-h-0"
                                 value={assetSort}
                                 onChange={(event) => setAssetSort(event.target.value as AssetSort)}
                                 data-testid="ea-asset-sort">
@@ -1982,7 +2020,7 @@ export default function EaAssetsPanel({
                         <label className="form-control">
                             <span className="label-text"><Trans>Betriebsanteil setzen (%)</Trans></span>
                             <input type="number" min={batchBounds.min} max={batchBounds.max} step={5}
-                                className="input input-bordered input-sm w-24"
+                                className="input input-bordered input-sm w-24 min-h-11 md:min-h-0"
                                 aria-invalid={!batchShareValid}
                                 aria-describedby={!batchShareValid ? 'ea-batch-share-hint' : undefined}
                                 value={batchShare}
@@ -1992,7 +2030,7 @@ export default function EaAssetsPanel({
                                 <Trans>{batchMin}–{batchMax} % in 5-%-Schritten in diesem Verzeichnis</Trans>
                             </span>
                         </label>
-                        <button type="button" className="btn btn-sm btn-primary"
+                        <button type="button" className="btn btn-sm btn-primary min-h-11 md:min-h-0"
                             disabled={selectedCount === 0 || !batchShareValid || isBatchBusy}
                             onClick={() => void applyBatchShare()} data-testid="ea-batch-apply">
                             <Trans>Betriebsanteil setzen</Trans>
@@ -2010,6 +2048,16 @@ export default function EaAssetsPanel({
                             <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Ein gültiger neuer Anteil wird während der Eingabe gespeichert – kurz nach der letzten Änderung, ohne zusätzlichen Knopf. Der Speicherzustand steht je Zeile am Eingabefeld.</Trans>
                         </span>
                     </div>
+                )}
+
+                {scope === 'business' && referenceLoadError && (
+                    <p className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-gwg-limit-fallback">
+                        <Trans>Der GWG-Grenzwert konnte nicht geladen werden. Die vorläufige Grenze von {gwgLimitText} wird nur als Fallback verwendet.</Trans>
+                        <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
+                            onClick={retryAssetData} data-testid="ea-gwg-limit-retry">
+                            <Trans>Erneut laden</Trans>
+                        </button>
+                    </p>
                 )}
 
                 {scope === 'business' && gwgAssets.length > 0 && (
@@ -2033,7 +2081,15 @@ export default function EaAssetsPanel({
                     </section>
                 )}
 
-                {isAssetsPending ? (
+                {assetsLoadError ? (
+                    <div className="alert alert-error mt-4" role="alert" data-testid="ea-assets-load-error">
+                        <span><Trans>Die Anlagegüter konnten nicht geladen werden.</Trans></span>
+                        <button type="button" className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
+                            onClick={retryAssetData} data-testid="ea-assets-load-retry">
+                            <Trans>Erneut laden</Trans>
+                        </button>
+                    </div>
+                ) : isAssetsPending ? (
                     <p className="mt-4 text-sm opacity-70" role="status" data-testid="ea-assets-loading">
                         <Trans>Anlagegüter werden geladen …</Trans>
                     </p>
@@ -2090,7 +2146,12 @@ export default function EaAssetsPanel({
                                 const shareStateClass = shareEntry?.kind === 'error' && shareStateText === shareEntry.message
                                     ? 'text-error-strong'
                                     : shareEntry?.kind === 'saved' ? 'text-success-strong' : 'opacity-70';
-                                const shareUnavailable = shareUnavailableHint(shareGap);
+                                const shareUnavailable = shareUnavailableHint(asset, shareGap);
+                                const shareInputId = `ea-asset-share-${asset.id}`;
+                                const showAfaExpenseBadge = istNutzungseinlage
+                                    && effectiveBusinessShare > 0
+                                    && plan !== undefined
+                                    && !isDisposed;
                                 // #376: ohne Zeile im gewählten Jahr wird die Zeile erst beim
                                 // Speichern angelegt — die Eingabe ist schon jetzt möglich.
                                 const createHint = shareEditable && istNutzungseinlage && plan === undefined
@@ -2138,9 +2199,13 @@ export default function EaAssetsPanel({
                                                 <dd className="text-right">{cents(asset.cost_cents)}</dd>
                                                 <dt className="flex flex-wrap items-center gap-1">
                                                     <span className="opacity-60"><Trans>AfA {year}</Trans></span>
-                                                    {scope === 'nutzungseinlage' && effectiveBusinessShare > 0 && <AfaDocumentationBadge />}
+                                                    {showAfaExpenseBadge && <AfaDocumentationBadge />}
                                                 </dt>
                                                 <dd className="text-right">{plan ? cents(plan.depreciation_cents) : '—'}</dd>
+                                                <dt className="opacity-60"><Trans>Restbuchwert {year}</Trans></dt>
+                                                <dd className="text-right" data-testid="ea-asset-book-value">
+                                                    {plan ? cents(plan.book_value_cents) : '—'}
+                                                </dd>
                                                 {scope === 'business' && (
                                                     <>
                                                         <dt className="opacity-60"><Trans>Betriebl. Anteil</Trans></dt>
@@ -2155,12 +2220,15 @@ export default function EaAssetsPanel({
                                                 )}
                                             </dl>
                                             <div className="flex flex-col gap-1" data-testid="ea-asset-share-field">
-                                                <span className="text-sm opacity-60"><Trans>Betriebsanteil (%)</Trans></span>
+                                                <label htmlFor={shareInputId} className="text-sm opacity-60">
+                                                    <Trans>Betriebsanteil (%)</Trans>
+                                                </label>
                                                 {shareEditable ? (
                                                     <>
                                                         <input type="number" step={5}
                                                             min={shareMin} max={shareMax}
-                                                            className="input input-bordered input-sm w-full"
+                                                            id={shareInputId}
+                                                            className="input input-bordered input-sm w-full min-h-11 md:min-h-0"
                                                             aria-label={t`Betriebsanteil für ${assetName}`}
                                                             aria-invalid={!draftShareIsValid}
                                                             aria-describedby={draftShareIsValid ? undefined : shareErrorId}
@@ -2246,6 +2314,7 @@ export default function EaAssetsPanel({
                                             <AssetDocuments
                                                 asset={asset}
                                                 documents={documents.data?.documents ?? []}
+                                                documentsError={documents.error}
                                                 selection={linkSelection[asset.id] ?? ''}
                                                 busy={documentBusyId === asset.id}
                                                 onSelectionChange={(value) => setLinkSelection((previous) => ({
@@ -2253,6 +2322,7 @@ export default function EaAssetsPanel({
                                                 }))}
                                                 onAttach={() => void attach(asset)}
                                                 onDetach={(document) => void detach(asset, document)}
+                                                onRetryDocuments={() => { void documents.mutate(); }}
                                                 onUploadFile={(file) => {
                                                     void handleAssetFiles(asset, [file]);
                                                 }}

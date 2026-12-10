@@ -114,7 +114,7 @@ export default function InvoiceItemsTable({
                                 onClick={() => onMoveItemUp(idx)}
                                 disabled={idx === 0}
                                 aria-label={moveUpLabel}
-                                className="btn btn-xs btn-ghost btn-square"
+                                className="btn btn-xs btn-ghost btn-square min-h-11 min-w-11 md:min-h-0 md:min-w-0"
                             >
                                 <span className="iconify mdi--arrow-up text-lg opacity-50"></span>
                             </button>
@@ -123,7 +123,7 @@ export default function InvoiceItemsTable({
                                 onClick={() => onMoveItemDown(idx)}
                                 disabled={idx === items.length - 1}
                                 aria-label={moveDownLabel}
-                                className="btn btn-xs btn-ghost btn-square"
+                                className="btn btn-xs btn-ghost btn-square min-h-11 min-w-11 md:min-h-0 md:min-w-0"
                             >
                                 <span className="iconify mdi--arrow-down text-lg opacity-50"></span>
                             </button>
@@ -208,7 +208,7 @@ export default function InvoiceItemsTable({
                             type="button"
                             onClick={() => onRemoveItem(idx)}
                             aria-label={deleteLabel}
-                            className="btn btn-sm btn-ghost text-error shrink-0 mt-7 ml-auto"
+                            className="btn btn-sm btn-ghost text-error shrink-0 mt-7 ml-auto min-h-11 md:min-h-0"
                         >
                             <span className="iconify mdi--trash-can text-lg"></span>
                         </button>

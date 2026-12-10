@@ -188,6 +188,17 @@ export default function EaEntryDialog({
         return file === undefined ? null : {file, previewUrl: createPreviewUrl(file)};
     });
     const receiptInputId = useId();
+    // BE-09: Feldfehler und Eingaben sind per `aria-describedby`/`aria-invalid`
+    // verknüpft; die IDs brauchen einen selector-freundlichen Präfix.
+    const uid = useId().replace(/:/g, '');
+    const monthErrorId = `${uid}-month-error`;
+    const dateErrorId = `${uid}-date-error`;
+    const kindTypeErrorId = `${uid}-kindType-error`;
+    const amountErrorId = `${uid}-amountEuro-error`;
+    const businessShareErrorId = `${uid}-businessShare-error`;
+    const receiptNoErrorId = `${uid}-receiptNo-error`;
+    const descriptionErrorId = `${uid}-description-error`;
+    const formHintId = `${uid}-form-hint`;
     // #180: die Prüfung ist beratend; bei Abweichung verlangt das Speichern
     // eine ausdrückliche Bestätigung. Ein geprüfter Beleg wird nicht erneut
     // hochgeladen.
@@ -379,8 +390,12 @@ export default function EaEntryDialog({
             setDeviationConfirmed(false);
             revokePreviewUrl(receiptSelection.previewUrl);
             setReceiptSelection(null);
-        } catch {
-            setSvError(t`Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut.`);
+        } catch (cause) {
+            // BE-10: den deutschen Servergrund zeigen statt nur generisch zu melden.
+            setSvError(readServerError(
+                cause,
+                t`Der Beleg konnte nicht geprüft werden. Prüfen Sie die Datei und versuchen Sie es erneut.`,
+            ));
         } finally {
             setSvUploading(false);
         }
@@ -450,8 +465,12 @@ export default function EaEntryDialog({
                 setReceiptDocumentId(uploaded.document.id);
                 revokePreviewUrl(receiptSelection.previewUrl);
                 setReceiptSelection(null);
-            } catch {
-                setSaveError(t`Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert.`);
+            } catch (cause) {
+                // BE-10: den deutschen Servergrund zeigen statt nur generisch zu melden.
+                setSaveError(readServerError(
+                    cause,
+                    t`Der Beleg konnte nicht hochgeladen werden. Die Buchung wurde nicht gespeichert.`,
+                ));
                 setIsSaving(false);
                 return;
             }
@@ -480,6 +499,9 @@ export default function EaEntryDialog({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-entry-dialog-title"
                  className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl">
+                {/* BE-12: Kopf und Fuß bleiben beim Scrollen im langen Formular
+                    sichtbar (sticky), statt erst am Ende erreichbar zu sein. */}
+                <div className="sticky top-0 z-10 bg-base-100">
                 <EaDialogHeader
                     titleId="ea-entry-dialog-title"
                     title={direction === 'income' ? <Trans>Neue Einnahme</Trans> : <Trans>Neue Ausgabe</Trans>}
@@ -488,39 +510,52 @@ export default function EaEntryDialog({
                         : <Trans>Erfassen Sie eine Ausgabe mit Betriebsanteil und Belegnummer.</Trans>}
                     onClose={requestClose}
                 />
+                </div>
 
+                {/* BE-09: echtes Formular wie im Bearbeiten-Dialog — Enter in einem
+                    Textfeld speichert; `noValidate`, weil Zod die Regeln besitzt. */}
+                <form onSubmit={handleSubmit(submit)} noValidate>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
                     <label className="form-control">
                         <span className="label-text"><Trans>Monat</Trans></span>
-                        {/* #235: chronological order is factual — months stay in calendar order. */}
-                        <select className="select select-bordered" {...register('month')}
-                            onChange={(event) => changeMonth(event.target.value)} required>
+                        {/* #235: chronological order is factual — months stay in calendar order.
+                            BE-14: `autoFocus` aufs erste Feld — die Fokus-Falle ehrt die
+                            eigene Deklaration und lässt den Schließen-Knopf nicht zuerst
+                            fokussieren. */}
+                        <select className="select select-bordered min-h-11 md:min-h-0" {...register('month')}
+                            onChange={(event) => changeMonth(event.target.value)} required autoFocus
+                            aria-invalid={errors.month ? true : undefined}
+                            aria-describedby={errors.month ? monthErrorId : undefined}>
                             {MONTHS.map((name, index) => (
                                 <option key={name} value={String(index + 1)}>{name}</option>
                             ))}
                         </select>
-                        {errors.month && <span className="text-error-strong text-xs mt-1">{errors.month.message}</span>}
+                        {errors.month && <span id={monthErrorId} className="text-error-strong text-xs mt-1">{errors.month.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Datum</Trans></span>
-                        <input type="date" className="input input-bordered" max={localTodayIsoDate()} {...dateField}
+                        <input type="date" className="input input-bordered min-h-11 md:min-h-0" max={localTodayIsoDate()} {...dateField}
                             onChange={(event) => {
                                 void dateField.onChange(event);
                                 changeDate(event.target.value);
-                            }} required/>
-                        {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
+                            }} required
+                            aria-invalid={errors.date ? true : undefined}
+                            aria-describedby={errors.date ? dateErrorId : undefined}/>
+                        {errors.date && <span id={dateErrorId} className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
                     </label>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Kategorie</Trans></span>
-                            <select className="select select-bordered" {...register('kindType')}
-                                onChange={(event) => selectCategory(event.target.value)} required>
+                            <select className="select select-bordered min-h-11 md:min-h-0" {...register('kindType')}
+                                onChange={(event) => selectCategory(event.target.value)} required
+                                aria-invalid={errors.kindType ? true : undefined}
+                                aria-describedby={errors.kindType ? kindTypeErrorId : undefined}>
                                 <option value="">—</option>
                                 {sortedKinds.map((kind) => (
                                     <option key={kind.type} value={kind.type}>{kind.type}</option>
                                 ))}
                             </select>
-                            {errors.kindType && <span className="text-error-strong text-xs mt-1">{errors.kindType.message}</span>}
+                            {errors.kindType && <span id={kindTypeErrorId} className="text-error-strong text-xs mt-1">{errors.kindType.message}</span>}
                         </label>
                         <span className="block text-xs opacity-70 mt-1" data-testid="ea-kind-details" aria-live="polite">
                             {/*
@@ -538,32 +573,38 @@ export default function EaEntryDialog({
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Betrag (€)</Trans></span>
-                            <input type="text" inputMode="decimal" className="input input-bordered"
-                                {...register('amountEuro')} required/>
+                            <input type="text" inputMode="decimal" className="input input-bordered min-h-11 md:min-h-0"
+                                {...register('amountEuro')} required
+                                aria-invalid={errors.amountEuro ? true : undefined}
+                                aria-describedby={errors.amountEuro ? amountErrorId : undefined}/>
                         </label>
                         <span className="text-xs opacity-70 mt-1">
                             <Trans>Negative Beträge kennzeichnen eine Korrektur.</Trans>
                         </span>
-                        {errors.amountEuro && <span className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
+                        {errors.amountEuro && <span id={amountErrorId} className="text-error-strong text-xs mt-1">{errors.amountEuro.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Betriebsanteil (%)</Trans></span>
-                            <input type="number" min={0} max={100} step={5} className="input input-bordered"
-                                {...register('businessShare', {onChange: () => setShareEdited(true)})} required/>
+                            <input type="number" min={0} max={100} step={5} className="input input-bordered min-h-11 md:min-h-0"
+                                {...register('businessShare', {onChange: () => setShareEdited(true)})} required
+                                aria-invalid={errors.businessShare ? true : undefined}
+                                aria-describedby={errors.businessShare ? businessShareErrorId : undefined}/>
                         </label>
                         {privateShare !== null && (
                             <span className="text-sm opacity-70 mt-1">
                                 <Trans>Privatanteil: {privateShare} %</Trans>
                             </span>
                         )}
-                        {errors.businessShare && <span className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
+                        {errors.businessShare && <span id={businessShareErrorId} className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </div>
                     <div>
                         <label className="form-control">
                             <span className="label-text"><Trans>Belegnummer</Trans></span>
-                            <input type="text" className="input input-bordered" {...register('receiptNo')} required/>
-                            {errors.receiptNo && <span className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
+                            <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...register('receiptNo')} required
+                                aria-invalid={errors.receiptNo ? true : undefined}
+                                aria-describedby={errors.receiptNo ? receiptNoErrorId : undefined}/>
+                            {errors.receiptNo && <span id={receiptNoErrorId} className="text-error-strong text-xs mt-1">{errors.receiptNo.message}</span>}
                         </label>
                         {/* F18: die 2026-Ausnahme (D-122) ist bewusst, kein offener
                             Fehler — der Hinweis steht nur vor 2027 und ändert
@@ -576,7 +617,7 @@ export default function EaEntryDialog({
                     </div>
                     <label className="form-control">
                         <span className="label-text"><Trans>Zahlungsart</Trans></span>
-                        <select className="select select-bordered" {...register('paymentMethod')}>
+                        <select className="select select-bordered min-h-11 md:min-h-0" {...register('paymentMethod')}>
                             <option value="">—</option>
                             {sortGerman(reference?.payment_methods ?? [], (method) => method.kind).map((method) => (
                                 <option key={method.kind} value={method.kind}>{method.kind}</option>
@@ -585,7 +626,7 @@ export default function EaEntryDialog({
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Projekt</Trans></span>
-                        <select className="select select-bordered" {...register('projectId')}>
+                        <select className="select select-bordered min-h-11 md:min-h-0" {...register('projectId')}>
                             <option value="">—</option>
                             {sortGerman(reference?.ea_projects ?? [], (project) => project.name).map((project) => (
                                 <option key={project.id} value={project.id}>{project.name}</option>
@@ -594,7 +635,7 @@ export default function EaEntryDialog({
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>USt-Behandlung</Trans></span>
-                        <select className="select select-bordered" {...register('vatKind')}>
+                        <select className="select select-bordered min-h-11 md:min-h-0" {...register('vatKind')}>
                             <option value="">—</option>
                             {sortGerman(reference?.vat_kinds ?? [], (kind) => kind).map((kind) => (
                                 <option key={kind} value={kind}>{kind}</option>
@@ -603,8 +644,10 @@ export default function EaEntryDialog({
                     </label>
                     <label className="form-control md:col-span-2">
                         <span className="label-text"><Trans>Beschreibung</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('description')} required/>
-                        {errors.description && <span className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
+                        <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...register('description')} required
+                            aria-invalid={errors.description ? true : undefined}
+                            aria-describedby={errors.description ? descriptionErrorId : undefined}/>
+                        {errors.description && <span id={descriptionErrorId} className="text-error-strong text-xs mt-1">{errors.description.message}</span>}
                     </label>
                 </div>
 
@@ -644,7 +687,7 @@ export default function EaEntryDialog({
                             <p className="opacity-70">
                                 <Trans>Laden Sie die Abbuchung der Sozialversicherung hoch. Die Prüfung vergleicht den erkannten Betrag mit diesem Entwurf; das erkannte Datum wird nur angezeigt, nicht geprüft. Sie bucht nichts und ändert keinen Wert.</Trans>
                             </p>
-                            <button type="button" className="btn btn-primary btn-sm mt-2"
+                            <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0 mt-2"
                                 onClick={() => void uploadSvReceipt()}
                                 disabled={!canCheckReceipt}>
                                 {svUploading ? <Trans>Prüfung läuft …</Trans> : <Trans>Beleg prüfen</Trans>}
@@ -656,7 +699,7 @@ export default function EaEntryDialog({
                                 <OcrAnalysisCell analysis={svAnalysis} documentId={receiptDocumentId} showText/>
                             )}
                             {svAnalysis?.status === 'deviation' && (
-                                <label className="label mt-2 cursor-pointer justify-start gap-2">
+                                <label className="label mt-2 cursor-pointer justify-start gap-2 min-h-11">
                                     <input type="checkbox" className="checkbox checkbox-warning checkbox-sm"
                                         checked={deviationConfirmed}
                                         onChange={(event) => setDeviationConfirmed(event.target.checked)}/>
@@ -671,7 +714,7 @@ export default function EaEntryDialog({
                 </div>
 
                 {!isValid && (
-                    <p className="text-sm opacity-70 mt-4">
+                    <p id={formHintId} className="text-sm opacity-70 mt-4">
                         <Trans>Datum, Kategorie, Beschreibung und Belegnummer angeben sowie Betrag und Betriebsanteil in 5-%-Schritten.</Trans>
                     </p>
                 )}
@@ -679,13 +722,17 @@ export default function EaEntryDialog({
                     <div className="alert alert-error mt-4" role="alert"><span>{saveError}</span></div>
                 )}
 
-                <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-outline" onClick={requestClose}><Trans>Abbrechen</Trans></button>
-                    <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
+                {/* BE-12: der Fuß bleibt beim Scrollen sichtbar; BE-09: der
+                    deaktivierte Speicher-Knopf verweist auf den Hinweis. */}
+                <div className="form-actions mt-6 sticky bottom-0 bg-base-100 py-3">
+                    <button type="button" className="btn btn-outline min-h-11 md:min-h-0" onClick={requestClose}><Trans>Abbrechen</Trans></button>
+                    <button type="submit" className="btn btn-primary min-h-11 md:min-h-0"
+                        aria-describedby={!isValid ? formHintId : undefined}
                         disabled={!isValid || isSaving || needsDeviationConfirmation}>
                         <Trans>Buchung speichern</Trans>
                     </button>
                 </div>
+                </form>
             </div>
         </div>
     );

@@ -43,7 +43,7 @@ export default function EaDialogHeader({
                 <Heading id={headingId} className={titleClassName}>{title}</Heading>
                 {intro !== undefined && <p className="text-sm opacity-70">{intro}</p>}
             </div>
-            <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={onClose}
+            <button type="button" className="btn btn-ghost btn-sm min-h-11 shrink-0 gap-1 md:min-h-0" onClick={onClose}
                 disabled={closeDisabled} aria-label={t`Schließen`}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
                      className="h-4 w-4" aria-hidden="true">

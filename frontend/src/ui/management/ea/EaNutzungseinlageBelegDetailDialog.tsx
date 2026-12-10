@@ -47,7 +47,7 @@ export default function EaNutzungseinlageBelegDetailDialog({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ea-nutzungseinlage-beleg-detail-title"
-                 className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl"
+                 className="max-h-dvh w-full max-w-3xl overflow-y-auto rounded-box bg-base-100 p-4 sm:p-6 shadow-xl"
                  data-testid="ea-nutzungseinlage-beleg-detail-dialog">
                 <EaDialogHeader
                     titleId="ea-nutzungseinlage-beleg-detail-title"
@@ -67,7 +67,8 @@ export default function EaNutzungseinlageBelegDetailDialog({
                     )}
                 </p>
 
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm" data-testid="ea-nutzungseinlage-beleg-detail-values">
+                {/* NE-05: zweispaltig kompakt auch auf schmalen Viewports. */}
+                <dl className="grid grid-cols-2 gap-3 mt-4 text-sm" data-testid="ea-nutzungseinlage-beleg-detail-values">
                     <div>
                         <dt className="opacity-70"><Trans>Theoretische AfA</Trans></dt>
                         <dd className="font-medium">{cents(plan.theoretical_depreciation_cents ?? plan.depreciation_cents)}</dd>
@@ -88,10 +89,12 @@ export default function EaNutzungseinlageBelegDetailDialog({
                     </div>
                 </dl>
 
+                {/* NE-05: Vorschauhöhe am Viewport statt fester 512 px —
+                    kein verschachteltes Scrollen auf 390-px-Handys. */}
                 <iframe
                     src={previewUrl}
                     title={t`Vorschau des Belegs der Nutzungseinlage ${previewLabel}`}
-                    className="mt-4 h-128 w-full rounded-box border border-base-300"
+                    className="mt-4 h-[50dvh] w-full rounded-box border border-base-300"
                     data-testid="ea-nutzungseinlage-beleg-detail-preview"
                 />
                 <p className="text-sm opacity-70 mt-2">

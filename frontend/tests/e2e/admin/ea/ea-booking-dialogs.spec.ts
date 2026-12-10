@@ -56,12 +56,27 @@ test.describe('EA booking dialogs', () => {
         await expect(expense.getByLabel('Betriebsanteil (%)')).toHaveValue('70');
         await expense.getByLabel('Beschreibung').fill('E2E Softwarelizenz');
         await expect(expense.getByText(/Privatanteil: 30 %/)).toBeVisible();
+        // BE-16: eindeutige Nummer, damit der Create per GET belegt werden kann.
+        const expenseReceipt = `E2E-DLG-AUS-${Date.now()}`;
+        await expense.getByLabel('Belegnummer').fill(expenseReceipt);
         await expense.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(expense).toHaveCount(0);
 
         const booked = main.locator('#ea-buchungen').locator('article:visible, tr:visible').filter({ hasText: 'Software' }).first();
         await expect(booked).toContainText('70 %');
         await expect(booked).toContainText('120,00 €');
+
+        const headers = { ...await browserAuthHeadersFromPage(page), 'Accept': 'application/json' };
+        const expenseStored = async () => {
+            const response = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+            expect(response.ok()).toBe(true);
+            return ((await response.json()) as {
+                entries: Array<{ receipt_no: string | null; direction: string; amount_cents: number; business_share: number }>;
+            }).entries.find((entry) => entry.receipt_no === expenseReceipt);
+        };
+        const storedExpense = await expenseStored();
+        expect(storedExpense?.amount_cents).toBe(12000);
+        expect(storedExpense?.business_share).toBe(70);
 
         await main.getByRole('button', { name: '+ Einnahme' }).click();
         const income = main.getByRole('dialog', { name: 'Neue Einnahme' });
@@ -73,8 +88,24 @@ test.describe('EA booking dialogs', () => {
         await expect(dismissals).toHaveCount(1);
         await expect(dismissals).toHaveText(/Schließen/);
         await expect(dismissals).toHaveClass(/shrink-0/);
-        await dismissals.click();
+
+        // BE-16: die Einnahmen-Seite wird auch gespeichert und per GET belegt
+        // (vorher wurde der Dialog nur geschlossen).
+        const incomeReceipt = `E2E-DLG-EIN-${Date.now()}`;
+        await income.locator('select[name="kindType"]').selectOption({ label: 'Vermietung Einnahmen' });
+        await income.getByLabel('Betrag (€)').fill('500');
+        await income.getByLabel('Belegnummer').fill(incomeReceipt);
+        await income.getByLabel('Beschreibung').fill('E2E Mieteinnahme');
+        await income.getByRole('button', { name: 'Buchung speichern' }).click();
         await expect(income).toHaveCount(0);
+
+        const incomeResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+        expect(incomeResponse.ok()).toBe(true);
+        const storedIncome = ((await incomeResponse.json()) as {
+            entries: Array<{ receipt_no: string | null; direction: string; amount_cents: number }>;
+        }).entries.find((entry) => entry.receipt_no === incomeReceipt);
+        expect(storedIncome?.direction).toBe('income');
+        expect(storedIncome?.amount_cents).toBe(50000);
     });
 
     test('#174: 2026 behält den bisherigen Belegnummern-Vorschlag (D-122-Ausnahme)', { tag: ['@feature:ea-booking-dialogs'] }, async ({ page }) => {

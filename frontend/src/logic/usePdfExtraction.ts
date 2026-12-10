@@ -3,7 +3,25 @@ import {t} from "@lingui/core/macro";
 import {useUI} from '../ui/components/UIContext';
 import {apiUpload, InvoiceDiscount, InvoiceItem} from '../api';
 import {fixedPointToMajorUnits, MANUAL_QUANTITY_SCALE} from './contractPricing';
+import {firstServerValidationError} from './eaInputGuards';
 import {selectedFileRejection} from './useDocumentDrop';
+
+/**
+ * RE-09: Fehler deutsch melden. Die Feldmeldung des Servers (422) bleibt
+ * erhalten; ein rohes `err.message` (z. B. „Failed to fetch“ im Netzwerkfall)
+ * wird nie gezeigt — stattdessen die deutsche Fallback-Meldung.
+ */
+function extractionErrorMessage(err: unknown): string {
+    const fieldError = firstServerValidationError(err);
+    if (fieldError !== null) return fieldError;
+    const info = err !== null && typeof err === 'object' && 'info' in err ? err.info : null;
+    if (info !== null && typeof info === 'object') {
+        const record = info as Record<string, unknown>;
+        if (typeof record.message === 'string' && record.message.trim() !== '') return record.message;
+        if (typeof record.error === 'string' && record.error.trim() !== '') return record.error;
+    }
+    return t`Das Angebot konnte nicht gelesen werden.`;
+}
 
 /** Server `mimes:pdf|max:10240` for `/extract-offer` — picker and drop pre-check (#399/R6+R7). */
 export const OFFER_PDF_ACCEPT = ['application/pdf', '.pdf'];
@@ -119,9 +137,17 @@ export function usePdfExtraction(
                 discounts,
             });
 
-            showToast('success', options.successMessage ?? t`Angebotsdaten erfolgreich übernommen!`);
+            // RE-09: Erfolg nur melden, wenn etwas übernommen wurde — eine
+            // leere Extraktion ist kein Erfolg (Teilerfolg bleibt Erfolg).
+            const scalarTaken = [data.customer_name, data.customer_company, data.customer_street, data.customer_zip, data.customer_city, data.customer_country, data.customer_email, data.customer_uid, data.terms_html]
+                .filter((value) => value !== undefined && value.trim() !== '').length;
+            if (scalarTaken > 0 || items.length > 0 || discounts.length > 0) {
+                showToast('success', options.successMessage ?? t`Angebotsdaten erfolgreich übernommen!`);
+            } else {
+                showToast('info', t`Im Angebot wurden keine Daten gefunden, die übernommen werden konnten.`);
+            }
         } catch (err: unknown) {
-            showToast('error', err instanceof Error ? err.message : String(err));
+            showToast('error', extractionErrorMessage(err));
         } finally {
             setIsExtracting(false);
         }

@@ -508,6 +508,38 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             .toHaveTextContent('rein privat – keine Buchung');
     });
 
+    // NE-02 (Rest): auch ohne Jahreszeile im gewählten Jahr und nach dem
+    // Ausscheiden verspricht das AfA-Feld keine 31.12.-Ausgabe.
+    it('zeigt ohne Jahreszeile und nach Ausscheiden kein „Ausgabe am 31.12."-Badge (NE-02)', () => {
+        setAssets(
+            asset({
+                id: 1,
+                name: 'Ohne Zeile',
+                scope: 'nutzungseinlage',
+                is_nutzungseinlage: true,
+                business_share: 30,
+                years: [plan({year: 2025, scope: 'nutzungseinlage'})],
+            }),
+            asset({
+                id: 2,
+                name: 'Ausgeschieden',
+                scope: 'nutzungseinlage',
+                is_nutzungseinlage: true,
+                business_share: 30,
+                status: 'disposed',
+                disposed_on: '2026-06-30',
+                years: [plan({scope: 'nutzungseinlage'})],
+            }),
+        );
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        for (const name of ['Ohne Zeile', 'Ausgeschieden']) {
+            const card = assetCards().getByText(name).closest('article') as HTMLElement;
+            expect(within(card).queryByTestId('ea-afa-documentation-badge'), name).not.toBeInTheDocument();
+        }
+    });
+
     it('kennzeichnet das AfA-Feld im betrieblichen Verzeichnis nicht als Dokumentation (#201)', () => {
         setAssets(asset());
 
@@ -663,7 +695,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(dialog).getByLabelText('Betriebsanteil (%)')).toHaveValue(30);
     });
 
-    it('führt die Abschreibung als Jahreszahl bzw. als „degressiv", nicht als Prozent', () => {
+    // AN-11: die Methode mit Zahl — linear über die Nutzungsdauer,
+    // degressiv mit ihrem Satz (3000 Basispunkte = 30 %).
+    it('führt die Abschreibung als Methode mit Zahl: „linear, 10 Jahre" bzw. „degressiv 30 %"', () => {
         setAssets(
             asset({id: 1, name: 'Linear-Gut', method: 'linear'}),
             asset({id: 2, name: 'Degressiv-Gut', method: 'degressive', degressive_rate: 3000}),
@@ -673,9 +707,8 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const linearRow = assetCards().getByText('Linear-Gut').closest('article') as HTMLElement;
         const degressiveRow = assetCards().getByText('Degressiv-Gut').closest('article') as HTMLElement;
-        expect(within(linearRow).getByTestId('ea-asset-method')).toHaveTextContent('10 Jahre');
-        expect(within(degressiveRow).getByTestId('ea-asset-method')).toHaveTextContent('degressiv');
-        expect(within(degressiveRow).getByTestId('ea-asset-method')).not.toHaveTextContent('%');
+        expect(within(linearRow).getByTestId('ea-asset-method')).toHaveTextContent('linear, 10 Jahre');
+        expect(within(degressiveRow).getByTestId('ea-asset-method')).toHaveTextContent('degressiv 30 %');
     });
 
     // #396 (Owner 2026-12-10): kein manueller Buchungsweg auf der Karte —
@@ -2125,8 +2158,12 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const first = within(cards[0]!);
         expect(first.getByRole('heading', {name: 'Kamera A'})).toBeVisible();
         expect(first.getByText('Abschreibung')).toBeVisible();
-        expect(first.getByText('10 Jahre')).toBeVisible();
+        expect(first.getByText('linear, 10 Jahre')).toBeVisible();
         expect(first.getByText('AfA 2026')).toBeVisible();
+        // AN-11: Restbuchwert nach der AfA des gewählten Jahres (Planzeile
+        // book_value_cents 180000 = 1.800,00 €).
+        expect(first.getByText('Restbuchwert 2026')).toBeVisible();
+        expect(first.getByTestId('ea-asset-book-value')).toHaveTextContent(/1\.800,00/);
         expect(first.getByTestId('ea-asset-status')).toHaveTextContent('Offen');
         const selectCheckbox = first.getByLabelText('Anlagegut auswählen');
         expect(selectCheckbox).toBeEnabled();
@@ -2332,8 +2369,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.clear(input);
         await user.type(input, '55');
 
-        // Noch nicht gespeichert: das Debounce ist noch nicht abgelaufen.
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        // AN-06: gültiger Entwurf wartet auf den Debounce — dritter Zustand
+        // statt „Nicht gespeichert"; gespeichert wird erst danach.
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
         expect(updateEaAsset).not.toHaveBeenCalled();
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
@@ -2455,7 +2493,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // 55 erneut eingeben feuert wieder einen PUT — erst danach „Gespeichert".
         await user.clear(input);
         await user.type(input, '55');
-        expect(state()).toHaveTextContent('Nicht gespeichert');
+        expect(state()).toHaveTextContent('Speichern folgt …');
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(3), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenLastCalledWith(1, expect.objectContaining({business_share: 55}));
         await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
@@ -2474,7 +2512,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '50');
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
@@ -2522,7 +2560,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         await user.clear(input);
         await user.type(input, '50');
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
@@ -2569,7 +2607,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
 
         // Tab before the 600 ms debounce elapses: the pending save fires now.
         await user.tab();
@@ -2766,7 +2804,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // the persisted baseline, and the card must not claim „Gespeichert".
         await user.clear(input);
         await user.type(input, '55');
-        expect(state()).toHaveTextContent('Nicht gespeichert');
+        expect(state()).toHaveTextContent('Speichern folgt …');
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(3), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenNthCalledWith(3, 1, expect.objectContaining({business_share: 55}));
         await waitFor(() => expect(state()).toHaveTextContent('Gespeichert'), {timeout: 3000});
@@ -2795,7 +2833,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         // draft state, so it must no longer announce as an alert.
         await user.clear(input);
         await user.type(input, '60');
-        expect(state()).toHaveTextContent('Nicht gespeichert');
+        expect(state()).toHaveTextContent('Speichern folgt …');
         expect(state()).not.toHaveAttribute('role', 'alert');
         expect(state()).toHaveAttribute('role', 'status');
     });
@@ -2956,7 +2994,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(card).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '55');
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
 
         rerender(panelTree(<EaAssetsPanel year={2027} scope="business"/>));
 
@@ -3035,7 +3073,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.type(input, '55');
         expect(input).toHaveAttribute('aria-invalid', 'false');
         expect(input).not.toHaveAttribute('aria-describedby');
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
 
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({business_share: 55}));
@@ -3078,6 +3116,86 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
         expect(screen.getByText(/keine Anlagen erfasst/)).toBeVisible();
+    });
+
+    // AN-05: ein Erstladefehler ist kein Dauer-Ladezustand — Fehler-Alert
+    // mit Retry, der beide Schlüssel revalidiert.
+    it('zeigt bei fehlgeschlagener Erstladeabfrage einen Fehler mit Retry statt „werden geladen" (AN-05)', async () => {
+        const user = userEvent.setup();
+        const mutate = vi.fn(async () => undefined);
+        vi.mocked(useEaAssets).mockReturnValue({
+            data: undefined, error: new Error('Netzfehler'), isLoading: false, mutate,
+        } as unknown as ReturnType<typeof useEaAssets>);
+        vi.mocked(useEaReference).mockReturnValue(swrResult<ReturnType<typeof useEaReference>>({
+            assets: {gwg_limit_cents: 100000},
+        }));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents: []}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        expect(screen.queryByTestId('ea-assets-loading')).not.toBeInTheDocument();
+        expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
+        const alert = screen.getByTestId('ea-assets-load-error');
+        expect(alert).toBeVisible();
+        expect(alert).toHaveTextContent(/konnten nicht geladen werden/);
+        await user.click(screen.getByTestId('ea-assets-load-retry'));
+        expect(mutate).toHaveBeenCalled();
+    });
+
+    // AN-05: Beleg-Load-Fehler und GWG-Referenzfehler werden benannt statt
+    // still als leere Liste bzw. Katalogwert zu gelten.
+    it('kennzeichnet Beleg- und GWG-Ladefehler sichtbar statt still leer bzw. Fallback (AN-05)', () => {
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+        const documentsMutate = vi.fn(async () => undefined);
+        vi.mocked(useEaDocuments).mockReturnValue({
+            data: undefined, error: new Error('Netzfehler'), isLoading: false, mutate: documentsMutate,
+        } as unknown as ReturnType<typeof useEaDocuments>);
+        vi.mocked(useEaReference).mockReturnValue({
+            data: undefined, error: new Error('Netzfehler'), isLoading: false, mutate: vi.fn(),
+        } as unknown as ReturnType<typeof useEaReference>);
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.getByTestId('ea-gwg-limit-fallback')).toBeVisible();
+        expect(screen.getByTestId('ea-gwg-limit-fallback')).toHaveTextContent(/vorläufige/);
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        expect(within(card).getByTestId('ea-asset-documents-load-error')).toBeVisible();
+        expect(within(card).getByTestId('ea-asset-documents-load-error'))
+            .toHaveTextContent(/konnten nicht geladen werden/);
+    });
+
+    // AN-07: die sichtbare Anteil-Beschriftung ist ein echtes Label —
+    // sein Klick fokussiert das Feld (htmlFor ↔ id).
+    it('fokussiert das Anteilsfeld per Klick auf seine Beschriftung (AN-07)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        const input = within(card).getByTestId('ea-asset-share-input');
+        const label = within(card).getByText('Betriebsanteil (%)');
+        expect(label.tagName).toBe('LABEL');
+        expect(label).toHaveAttribute('for', input.id);
+        expect(input.id).not.toBe('');
+        await user.click(label);
+        expect(document.activeElement).toBe(input);
+    });
+
+    // AN-08: die kleinen Controls (Kopf, Suche, Batch, Anteilsfeld) tragen
+    // das 44-px-Tap-Target unter md.
+    it('gibt Kopf-, Such-, Batch- und Anteilsfeld-Controls min-h-11 unter md (AN-08)', () => {
+        setAssets(asset({id: 1, name: 'Kamera', scope: 'business'}));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        expect(screen.getByTestId('ea-asset-create-open')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-asset-search')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-asset-sort')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-batch-share')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByTestId('ea-batch-apply')).toHaveClass('min-h-11', 'md:min-h-0');
+        const card = assetCards().getByText('Kamera').closest('article') as HTMLElement;
+        expect(within(card).getByTestId('ea-asset-share-input')).toHaveClass('min-h-11', 'md:min-h-0');
     });
 
     /**
@@ -3187,7 +3305,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         await user.clear(shareInput);
         await user.type(shareInput, '40');
-        expect(within(row).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(row).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             business_share: 40,
             is_nutzungseinlage: true,
@@ -3328,7 +3446,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const input = within(row).getByTestId('ea-asset-share-input');
         await user.clear(input);
         await user.type(input, '60');
-        expect(within(row).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        expect(within(row).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
 
         // Ein Entwurf gehört zum sichtbaren Jahr; im neuen Jahr wäre er eine
         // Änderung an einer nicht mehr gezeigten AfA-Zeile.
@@ -3346,16 +3464,18 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             scope: 'nutzungseinlage',
             is_nutzungseinlage: true,
             ea_asset_group_id: 5,
+            effective_business_share: 30,
             years: [plan({scope: 'nutzungseinlage'})],
         }));
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const row = assetCards().getByText('Gruppen-Gut').closest('article') as HTMLElement;
+        // AN-09: mit der effektiven Prozentzahl (D-89), nicht nur dem Wortlaut.
         expect(within(row).getByTestId('ea-asset-status-hint'))
-            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+            .toHaveTextContent('Anteil folgt der Anlagegruppe (30 %)');
         expect(within(row).getByTestId('ea-asset-share-unavailable'))
-            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+            .toHaveTextContent('Anteil folgt der Anlagegruppe (30 %)');
         expect(within(row).queryByText('Beleg der Nutzungseinlage offen')).not.toBeInTheDocument();
         expect(within(row).queryByText('nicht simulierbar')).not.toBeInTheDocument();
     });
@@ -3376,7 +3496,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         const row = assetCards().getByText('Gruppen-Gut').closest('article') as HTMLElement;
         expect(within(row).getByTestId('ea-asset-status-hint'))
-            .toHaveTextContent('Anteil folgt der Anlagegruppe');
+            .toHaveTextContent('Anteil folgt der Anlagegruppe (80 %)');
         expect(within(row).getByTestId('ea-asset-group-booking-hint'))
             .toHaveTextContent('Gruppenjahr');
         expect(within(row).queryByTestId('ea-asset-status-badge')).not.toBeInTheDocument();
@@ -3874,8 +3994,9 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         // Intermediate keystrokes on the way to `after` (e.g. '4' towards
         // '40') are invalid or superseded: exactly one PUT, for the final
-        // valid value, after the debounce.
-        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Nicht gespeichert');
+        // valid value, after the debounce. AN-06: the final valid draft
+        // reads „Speichern folgt …" while the debounce runs.
+        expect(within(card).getByTestId('ea-asset-share-state')).toHaveTextContent('Speichern folgt …');
         await waitFor(() => expect(updateEaAsset).toHaveBeenCalledTimes(1), {timeout: 3000});
         expect(updateEaAsset).toHaveBeenCalledWith(1, expect.objectContaining({
             business_share: after,

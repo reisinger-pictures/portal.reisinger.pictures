@@ -51,12 +51,13 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
         handleDownload,
         subtotal,
         total,
+        hasInvalidItems,
         isFormValid,
         isInvoiceNumberReserved,
         invoiceNumberPreviewFailed,
     } = draft;
 
-    const {processPdfFile, handleFileUpload} = usePdfExtraction(loadExtractedData);
+    const {isExtracting, processPdfFile, handleFileUpload} = usePdfExtraction(loadExtractedData);
     // #399/R6: the shared document drop instead of a surface-local drag hook;
     // an offer document itself takes no import drop (picker hidden there too).
     const {isDragging, handleDragOver, handleDragLeave, handleDrop} = useDocumentDrop({
@@ -65,7 +66,8 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
             void processPdfFile(file);
         },
         maxBytes: OFFER_PDF_MAX_BYTES,
-        disabled: isOffer,
+        // RE-08: während der Extraktion kein zweiter Import und kein Absenden.
+        disabled: isOffer || isExtracting,
         rejectMessage: t`Bitte lade eine gültige PDF-Datei hoch.`,
     });
 
@@ -81,6 +83,22 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
         return () => window.removeEventListener('beforeunload', handler);
     }, [isDirty]);
 
+    // RE-11: der Grund für den gesperrten Knopf ist sichtbarer Text (nicht nur
+    // ein Hover-title). Geprüft wird, was Server (`GenerateManualInvoiceRequest`)
+    // und `isFormValid` tatsächlich verlangen — Empfängerfelder sind optional
+    // und werden daher nicht als fehlend behauptet.
+    const missingFields: string[] = [];
+    if (formData.invoice_number.trim() === '') missingFields.push(isOffer ? t`Angebotsnummer` : t`Belegnummer`);
+    if (formData.date.trim() === '') missingFields.push(isOffer ? t`Angebotsdatum` : t`Rechnungsdatum`);
+    if (formData.due_date.trim() === '') missingFields.push(isOffer ? t`Hinweistext (Gültigkeit & Annahme)` : t`Zahlungsziel / Fälligkeitstext`);
+    const itemsInvalid = items.length === 0
+        || hasInvalidItems === true
+        || items.some((item) => item.description.trim() === '')
+        || discounts.some((discount) => discount.description.trim() === '');
+    if (itemsInvalid) missingFields.push(t`Titel bei allen Leistungen, gültige Menge und Preis`);
+    const missingText = missingFields.join(', ');
+    const submitBlocked = !isFormValid || missingFields.length > 0;
+
     if (!isSuperAdmin) return <div className="p-8"><ErrorMessage message={t`Keine Berechtigung.`}/></div>;
 
     return (
@@ -95,7 +113,15 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
                 isDragging={isDragging}
                 isOffer={isOffer}
                 onFileUpload={handleFileUpload}
+                disabled={isExtracting}
             />
+
+            {isExtracting && (
+                <p className="alert alert-info text-sm mb-4" role="status" aria-live="polite" data-testid="manual-invoice-extracting">
+                    <span className="loading loading-spinner loading-sm" aria-hidden="true"/>
+                    <Trans>Angebot wird gelesen …</Trans>
+                </p>
+            )}
 
             <form onSubmit={handleDownload} className="grid grid-cols-1 gap-4">
                 <ManualDocumentHeader
@@ -160,12 +186,18 @@ export default function ManagementManualInvoiceView({type = 'invoice'}: Manageme
                 )}
 
                 <div className="form-actions pt-4 pb-20">
-                    <button type="submit" disabled={isGenerating || !isFormValid}
+                    <button type="submit" disabled={isGenerating || isExtracting || submitBlocked}
                             className="btn btn-primary btn-lg shadow-xl"
-                            title={!isFormValid ? t`Bitte alle Pflichtfelder ausfüllen (Titel/Menge).` : ''}>
+                            aria-busy={isGenerating || isExtracting}
+                            aria-describedby={missingFields.length > 0 ? 'manual-invoice-submit-hint' : undefined}>
                         {isGenerating ? <span className="loading loading-spinner"></span> : <Trans>PDF Generieren</Trans>}
                     </button>
                 </div>
+                {missingFields.length > 0 && (
+                    <p className="text-sm text-warning-strong" id="manual-invoice-submit-hint" data-testid="manual-invoice-submit-hint">
+                        <Trans>Bitte ausfüllen: {missingText}.</Trans>
+                    </p>
+                )}
             </form>
 
             <ShootingCalculatorModal

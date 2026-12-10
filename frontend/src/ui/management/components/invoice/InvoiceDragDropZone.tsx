@@ -4,12 +4,15 @@ interface InvoiceDragDropZoneProps {
     isDragging: boolean;
     isOffer: boolean;
     onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    /** RE-08: während der Extraktion ist ein zweiter Import gesperrt. */
+    disabled?: boolean;
 }
 
 export default function InvoiceDragDropZone({
     isDragging,
     isOffer,
-    onFileUpload
+    onFileUpload,
+    disabled = false
 }: InvoiceDragDropZoneProps) {
     return (
         <>
@@ -36,9 +39,9 @@ export default function InvoiceDragDropZone({
 
                 {!isOffer && (
                     <div className="flex-none">
-                        <label className="btn btn-outline btn-primary shadow-sm cursor-pointer min-h-11">
+                        <label className={`btn btn-outline btn-primary shadow-sm min-h-11 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
                             <span className="iconify mdi--upload text-xl"></span> <Trans>Angebot importieren (.pdf)</Trans>
-                            <input type="file" accept="application/pdf" className="hidden" onChange={onFileUpload} />
+                            <input type="file" accept="application/pdf" className="hidden" disabled={disabled} onChange={onFileUpload} />
                         </label>
                     </div>
                 )}

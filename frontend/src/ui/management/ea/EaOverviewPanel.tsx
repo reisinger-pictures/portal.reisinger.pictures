@@ -62,7 +62,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                     <h2 className="card-title text-primary"><Trans>Übersicht nicht verfügbar</Trans></h2>
                     <p><Trans>Die Buchhaltungsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</Trans></p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={onRetry}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={onRetry}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>
@@ -76,7 +76,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
     // stabil, unabhängig vom Wert.
     const cards = [
         {id: 'income', label: <Trans>Einnahmen</Trans>, value: cents(summary.income_cents), tone: 'text-success-strong'},
-        {id: 'expense', label: <Trans>Ausgaben</Trans>, value: cents(summary.expense_cents), tone: 'text-error-strong'},
+        {id: 'expense', label: <Trans>Ausgaben ohne AfA</Trans>, value: cents(summary.expense_cents), tone: 'text-error-strong'},
         {id: 'afa', label: <Trans>Abschreibungen</Trans>, value: cents(summary.afa_cents), tone: 'text-warning-strong'},
         // F1: negativ → error-strong wie die Salden, positiv → success-strong,
         // null neutral — nie pauschal primär.
@@ -156,7 +156,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                                     </span>
                                 </span>
                                 {svPrepared !== null && svPrepared.quarter === quarter && onPrepareSvBooking && (
-                                    <button type="button" className="btn btn-warning btn-sm"
+                                    <button type="button" className="btn btn-warning btn-sm min-h-11 md:min-h-0"
                                         onClick={() => onPrepareSvBooking(svPrepared)}>
                                         <Trans>SV-Buchung vorbereiten</Trans>
                                     </button>
@@ -206,7 +206,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                     <label className="form-control">
                         <span className="label-text"><Trans>SV-Modus</Trans></span>
                         <select
-                            className="select select-bordered select-sm"
+                            className="select select-bordered select-sm min-h-11 md:min-h-0"
                             value={svModeFilter}
                             onChange={(event) => setSvModeFilter(event.target.value)}
                         >
@@ -269,7 +269,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                     <label className="form-control">
                         <span className="label-text"><Trans>Kunde</Trans></span>
                         <select
-                            className="select select-bordered select-sm"
+                            className="select select-bordered select-sm min-h-11 md:min-h-0"
                             value={customerFilter}
                             onChange={(event) => setCustomerFilter(event.target.value)}
                         >
@@ -282,7 +282,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                     <label className="form-control">
                         <span className="label-text"><Trans>Projekt</Trans></span>
                         <select
-                            className="select select-bordered select-sm"
+                            className="select select-bordered select-sm min-h-11 md:min-h-0"
                             value={projectFilter}
                             onChange={(event) => setProjectFilter(event.target.value)}
                         >

@@ -19,6 +19,11 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * test `EaMonthlySignedPdfUploadApiTest` with a real self-signed PAdES signature.
  * The success-path test below mocks only the POST response: it verifies the
  * browser-side global toast and dialog close, not signature verification.
+ * MS-13: der echte Dialog-Upload mit CMS-Signatur ist im Correction-Pfad
+ * gepinnt (`ea-month-close.spec.ts`, Testroute signiert die gespeicherte
+ * Berichtigung); für die Initial-Fassung gibt es kein gespeichertes
+ * Dokument, das die Testroute signieren könnte — sie bleibt beim Backend-
+ * Feature-Test mit echter PAdES-Signatur (`EaMonthlySignedPdfUploadApiTest`).
  * #398 adds the intake wiring case: a `signed_monthly` classify verdict
  * auto-uploads without opening the preview dialog (both endpoints mocked;
  * detection and signature verification stay covered by the backend tests).

@@ -201,6 +201,7 @@ export default function EaAssetCreateDialog({
     onSwitchScope,
 }: EaAssetCreateDialogProps) {
     const {showToast} = useUI();
+    const intakeFileName = intakeFile?.name ?? '';
     const [isCreating, setIsCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
     // #121: the catalogue suggestion prefills the AfA category — until the user
@@ -471,7 +472,7 @@ export default function EaAssetCreateDialog({
                             )}
                         </p>
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1" onClick={requestClose}
+                    <button type="button" className="btn btn-ghost btn-sm shrink-0 gap-1 min-h-11 md:min-h-0" onClick={requestClose}
                         aria-label={t`Schließen`}>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
                              className="h-4 w-4" aria-hidden="true">
@@ -480,6 +481,17 @@ export default function EaAssetCreateDialog({
                         <span><Trans>Schließen</Trans></span>
                     </button>
                 </div>
+
+                {/* AN-13: die mitgebrachte Intake-Datei war im Dialog
+                    unsichtbar — sie wird erst nach der Bestätigung
+                    zugeordnet, aber der Dialog sagt das jetzt ausdrücklich. */}
+                {intakeFile !== undefined && (
+                    <p className="alert alert-info mt-4" role="status" data-testid="ea-asset-create-intake-file">
+                        <span>
+                            <Trans>Datei {intakeFileName} wird nach dem Anlegen zugeordnet.</Trans>
+                        </span>
+                    </p>
+                )}
 
                 <form onSubmit={handleSubmit((values) => void submit(values, 'linear'))}
                       noValidate data-testid="ea-asset-create-form">
@@ -617,7 +629,9 @@ export default function EaAssetCreateDialog({
                     </div>
                 )}
 
-                {scope === 'business' && depreciationProjection && (
+                {/* AN-12: die Projektion steht auch im NE-Create — dort
+                    linear-only (das Panel blendet degressive Spalten aus). */}
+                {depreciationProjection && (
                     <div className="mt-5">
                         <EaDepreciationPanel
                             scope={scope}

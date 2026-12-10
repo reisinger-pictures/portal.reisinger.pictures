@@ -63,6 +63,18 @@ describe('EaOverviewPanel Filter-Reihenfolge (#240)', () => {
     });
 });
 
+// MS-09/MS-06: die Jahreskarte meint betriebliche Ausgaben ohne AfA (die AfA
+// steht auf der eigenen Karte) — und die Panel-Aktionen halten 44 px auf Touch.
+describe('EaOverviewPanel Ausgaben-Definition und Touch-Ziele (MS-06/MS-09)', () => {
+    it('beschriftet die Ausgabenkarte als ohne AfA und hebt Filter auf 44 px', () => {
+        renderPanel(settings());
+
+        expect(screen.getByText('Ausgaben ohne AfA')).toBeVisible();
+        expect(screen.getByLabelText('Kunde')).toHaveClass('min-h-11');
+        expect(screen.getByLabelText('SV-Modus')).toHaveClass('min-h-11');
+    });
+});
+
 describe('EaOverviewPanel Gewinn-Karte (F1)', () => {
     function profitCardValue(pattern: RegExp) {
         const card = screen.getByText('Gewinn').parentElement as HTMLElement;

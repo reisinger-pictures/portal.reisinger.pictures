@@ -126,7 +126,8 @@ function renderIncomePanel(overrides: Partial<EaEntry>) {
     });
 }
 
-const correctionButtons = () => screen.queryAllByRole('button', {name: 'Korrektur'});
+// BE-07: die Namen nennen ihre Buchung („Korrektur: Art, Nummer, Betrag“).
+const correctionButtons = () => screen.queryAllByRole('button', {name: /^Korrektur:/});
 
 describe('EaEntriesPanel', () => {
     it('renders one mobile card per entry with the same values and labels as the table', () => {
@@ -259,7 +260,7 @@ describe('EaEntriesPanel', () => {
 
     it('offers a contextual correction only for an income booking with a receipt', () => {
         renderPanel();
-        const corrections = screen.getAllByRole('button', {name: 'Korrektur'});
+        const corrections = screen.getAllByRole('button', {name: /^Korrektur:/});
         // One action in the mobile card and one in the desktop table of entry 2.
         expect(corrections).toHaveLength(2);
     });
@@ -337,11 +338,13 @@ describe('EaEntriesPanel', () => {
         expect(correctionButtons()).toHaveLength(2);
     });
 
-    it('shows the cards only on mobile and the table only from md upwards', () => {
+    // BE-12: Karten bis `lg`, Tabelle erst ab `lg` — im Tablet-Band lag die
+    // Aktions-Spalte außerhalb des ersten Sichtbereichs.
+    it('shows the cards up to lg and the table only from lg upwards (BE-12)', () => {
         const {container} = renderPanel();
 
-        const mobile = container.querySelectorAll('.md\\:hidden');
-        const desktop = container.querySelectorAll('.hidden.md\\:block');
+        const mobile = container.querySelectorAll('.lg\\:hidden');
+        const desktop = container.querySelectorAll('.hidden.lg\\:block');
         // #181: both sections keep the same card/table split.
         expect(mobile).toHaveLength(2);
         expect(desktop).toHaveLength(2);
@@ -404,7 +407,57 @@ describe('EaEntriesPanel', () => {
             expect(badge).toHaveAttribute('title', expect.stringContaining(message));
             expect(badge).toHaveAttribute('title', expect.stringContaining('WEB-Panel'));
             expect(within(badge).getByText(message)).toHaveClass('truncate');
+            // BE-08: ohne Maus erreichbar — fokussierbar mit vollem Namen.
+            expect(badge).toHaveAttribute('tabindex', '0');
+            expect(badge).toHaveAttribute('aria-label', expect.stringContaining('WEB-Panel'));
         }
+    });
+
+    // BE-07/BE-06/BE-14: Zeilenaktionen nennen ihre Buchung, Kartenaktionen
+    // haben 44-px-Mindesthöhe, das versteckte Intake-Input ist kein Tab-Stopp.
+    it('benennt Zeilenaktionen mit Art, Belegnummer und Betrag (BE-07)', () => {
+        renderPanel({
+            entries: [{
+                ...data.entries[1]!,
+                receipt_no: 'R-9',
+            }],
+            totals: {income_cents: 25000, expense_cents: 0},
+        });
+
+        const editNames = screen.getAllByRole('button', {name: /^Bearbeiten:/})
+            .map((button) => button.getAttribute('aria-label'));
+        // Karte und Tabelle: beide nennen dieselbe Buchung.
+        expect(editNames).toHaveLength(2);
+        for (const name of editNames) {
+            expect(name).toContain('Dienstleistung');
+            expect(name).toContain('R-9');
+            expect(name).toContain('250,00');
+        }
+        expect(screen.getAllByRole('button', {name: /^Löschen: Dienstleistung, R-9,/})).toHaveLength(2);
+        expect(correctionButtons()).toHaveLength(2);
+        expect(correctionButtons()[0]!).toHaveAttribute('aria-label', expect.stringContaining('R-9'));
+    });
+
+    it('gibt Kartenaktionen und Kopf-Knöpfen 44-px-Mindesthöhe (BE-06)', () => {
+        renderPanel();
+        const card = screen.getAllByRole('article')[0]!;
+        for (const button of within(card).getAllByRole('button')) {
+            expect(button).toHaveClass('min-h-11');
+        }
+        expect(screen.getByRole('button', {name: /\+ Ausgabe/})).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByRole('button', {name: /\+ Einnahme/})).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByRole('button', {name: '+ Leistungstausch'})).toHaveClass('min-h-11');
+        expect(screen.getByRole('button', {name: 'Datei hochladen'})).toHaveClass('min-h-11');
+        expect(screen.getByTestId('ea-entries-sum-expense')).toBeVisible();
+        // Die Summenbeschriftung nennt den betrieblichen Geltungsbereich (BE-13).
+        expect(screen.getAllByText('Summe betrieblich')).toHaveLength(2);
+    });
+
+    it('nimmt das versteckte Intake-Input aus der Tab-Reihenfolge (BE-14)', () => {
+        renderPanel();
+        const input = screen.getByLabelText('Datei auswählen');
+        expect(input).toHaveAttribute('tabindex', '-1');
+        expect(screen.getByRole('button', {name: 'Datei hochladen'})).toBeVisible();
     });
 
     it('keeps the loading and error states unchanged', () => {
@@ -440,7 +493,8 @@ function renderEditablePanel(entry: EaEntry = editableEntry) {
 
 /** The desktop table's action cell of the expense section; the mobile card carries a second copy. */
 function tableAction(name: string) {
-    return within(sectionTable('expense')).getByRole('button', {name});
+    // BE-07: kontextreiche Namen („Bearbeiten: Software, …, 100,00 €“).
+    return within(sectionTable('expense')).getByRole('button', {name: new RegExp(`^${name}:`)});
 }
 
 function editDialog() {
@@ -805,16 +859,16 @@ describe('EaEntriesPanel Ausgaben und Einnahmen (#181)', () => {
         // Bearbeiten und Löschen stehen an jeder Zeile, in Karte und Tabelle, in
         // beiden Abschnitten.
         for (const direction of ['expense', 'income'] as const) {
-            expect(within(entrySection(direction)).getAllByRole('button', {name: 'Bearbeiten'}).length)
+            expect(within(entrySection(direction)).getAllByRole('button', {name: /^Bearbeiten:/}).length)
                 .toBeGreaterThan(0);
-            expect(within(entrySection(direction)).getAllByRole('button', {name: 'Löschen'}).length)
+            expect(within(entrySection(direction)).getAllByRole('button', {name: /^Löschen:/}).length)
                 .toBeGreaterThan(0);
         }
         // Berichtigen (Korrektur) nur an einer übernommenen Rechnung — im
         // Einnahmen-Abschnitt der Buchung mit Beleg R-4.
-        expect(within(entrySection('income')).getAllByRole('button', {name: 'Korrektur'}).length)
+        expect(within(entrySection('income')).getAllByRole('button', {name: /^Korrektur:/}).length)
             .toBeGreaterThan(0);
-        expect(within(entrySection('expense')).queryAllByRole('button', {name: 'Korrektur'})).toHaveLength(0);
+        expect(within(entrySection('expense')).queryAllByRole('button', {name: /^Korrektur:/})).toHaveLength(0);
     });
 
     it('reicht eine über 10 MiB große Datei an den Intake-Hook weiter (#399/R4: eine Prüfung dort)', async () => {
@@ -871,6 +925,10 @@ describe('EaEntriesPanel Belegnummer (#173)', () => {
         const cell = within(entrySection('income')).getByTestId('ea-entry-receipt');
         expect(cell).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
         expect(cell).toHaveClass('whitespace-nowrap');
+        // BE-12: auch die mobile Karte hält das Token einzeilig (`nowrap`).
+        const cardReceipt = within(screen.getAllByRole('article')[0]!).getByTestId('ea-entry-receipt-card');
+        expect(cardReceipt).toHaveTextContent('KERSCHI-2026-05-ABCDEF');
+        expect(cardReceipt).toHaveClass('whitespace-nowrap');
     });
 });
 
@@ -958,8 +1016,8 @@ describe('EaEntriesPanel Tabellenbreite (#263)', () => {
         expect(table.getAllByRole('columnheader')).toHaveLength(7);
         expect(table.queryByTestId('ea-entry-own-receipt')).not.toBeInTheDocument();
 
-        const edit = table.getByRole('button', {name: 'Bearbeiten'});
-        const del = table.getByRole('button', {name: 'Löschen'});
+        const edit = table.getByRole('button', {name: /^Bearbeiten:/});
+        const del = table.getByRole('button', {name: /^Löschen:/});
         expect(edit.parentElement).toBe(del.parentElement);
         expect(edit.parentElement).toHaveClass('flex-nowrap');
         expect(edit.parentElement).not.toHaveClass('flex-wrap');

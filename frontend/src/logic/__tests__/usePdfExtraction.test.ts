@@ -198,6 +198,51 @@ describe('usePdfExtraction', () => {
         expect(result.current.isExtracting).toBe(false);
     });
 
+    // RE-09: Netzwerkfehler werden deutsch gemeldet, nie als rohes
+    // 'Failed to fetch'; die Feldmeldung des Servers bleibt erhalten.
+    it('maps a network failure to the German fallback toast (RE-09)', async () => {
+        const onDataExtracted = vi.fn();
+        mockFetchNetworkError();
+        showToastMock.mockClear();
+
+        const { result } = renderHook(() => usePdfExtraction(onDataExtracted));
+        await act(async () => {
+            await result.current.processPdfFile(createMockFile());
+        });
+
+        expect(showToastMock).toHaveBeenCalledWith('error', 'Das Angebot konnte nicht gelesen werden.');
+    });
+
+    it('keeps the German server field message on a 422 (RE-09)', async () => {
+        const onDataExtracted = vi.fn();
+        mockFetch({errors: {pdf: ['Die Datei ist kein gültiges PDF.']}}, false);
+        showToastMock.mockClear();
+
+        const { result } = renderHook(() => usePdfExtraction(onDataExtracted));
+        await act(async () => {
+            await result.current.processPdfFile(createMockFile());
+        });
+
+        expect(showToastMock).toHaveBeenCalledWith('error', 'Die Datei ist kein gültiges PDF.');
+        expect(onDataExtracted).not.toHaveBeenCalled();
+    });
+
+    // RE-09: eine leere Extraktion meldet keinen Erfolg.
+    it('does not celebrate an empty extraction (RE-09)', async () => {
+        const onDataExtracted = vi.fn();
+        mockFetch({items: []});
+        showToastMock.mockClear();
+
+        const { result } = renderHook(() => usePdfExtraction(onDataExtracted));
+        await act(async () => {
+            await result.current.processPdfFile(createMockFile());
+        });
+
+        expect(onDataExtracted).toHaveBeenCalledTimes(1);
+        expect(showToastMock).toHaveBeenCalledWith('info', 'Im Angebot wurden keine Daten gefunden, die übernommen werden konnten.');
+        expect(showToastMock).not.toHaveBeenCalledWith('success', expect.anything());
+    });
+
     it('handles empty items array', async () => {
         const onDataExtracted = vi.fn();
         mockFetch({ items: [] });

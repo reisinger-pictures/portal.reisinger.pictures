@@ -880,3 +880,28 @@ describe('EaEntryEditDialog · Zukunftsdatum (#404)', () => {
             .toHaveTextContent('Das Datum darf nicht in der Zukunft liegen.');
     });
 });
+
+// BE-09/BE-14: Feldfehler sind programmatisch mit ihrem Feld verknüpft und der
+// Dialog öffnet mit Fokus auf dem ersten Feld statt auf dem Schließen-Knopf.
+describe('EaEntryEditDialog · Fehlerverknüpfung und Anfangsfokus (BE-09/BE-14)', () => {
+    it('fokussiert beim Öffnen das Datum statt den Schließen-Knopf (BE-14)', () => {
+        const dialog = renderEdit();
+
+        expect(document.activeElement).toBe(within(dialog).getByLabelText('Datum'));
+    });
+
+    it('verknüpft den Beschreibung-Fehler per aria-describedby mit dem Feld (BE-09)', async () => {
+        const user = userEvent.setup();
+        const dialog = renderEdit();
+        const description = within(dialog).getByLabelText('Beschreibung');
+
+        await user.clear(description);
+        expect(await within(dialog).findByText('Bitte eine Beschreibung angeben')).toBeVisible();
+
+        expect(description).toHaveAttribute('aria-invalid', 'true');
+        const describedBy = description.getAttribute('aria-describedby');
+        expect(describedBy).toBeTruthy();
+        expect(document.getElementById(describedBy as string))
+            .toHaveTextContent('Bitte eine Beschreibung angeben');
+    });
+});

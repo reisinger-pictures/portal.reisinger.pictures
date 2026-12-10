@@ -17,6 +17,7 @@ import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { isCalendarIsoDate } from '../../../logic/eaInputGuards';
 import EaDialogHeader from './EaDialogHeader';
+import EaDepreciationPanel from './EaDepreciationPanel';
 import { MovableAssetDepreciationHint } from './MovableAssetDepreciationHint';
 
 /**
@@ -225,6 +226,36 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
 
     const share = Number(useWatch({control, name: 'businessShare'}));
     const buildingRateInput = useWatch({control, name: 'buildingRate'});
+    const costEuroInput = useWatch({control, name: 'costEuro'});
+    const usefulLifeInput = useWatch({control, name: 'usefulLife'});
+    const purchaseDateInput = useWatch({control, name: 'purchaseDate'});
+    const degressiveRateInput = useWatch({control, name: 'degressiveRate'});
+    const nameInput = useWatch({control, name: 'name'});
+    // AN-09: der effektive Gruppenanteil (D-89) gehört an den Hinweis.
+    const groupShare = asset.effective_business_share ?? asset.business_share;
+    // AN-12: AfA-Wirkungsvorschau vor dem Speichern aus den Live-Feldern —
+    // dieselbe informative Projektion wie im Create-Dialog, nie eine Buchung.
+    const editCostCents = centsOrNull(costEuroInput ?? '');
+    const editLife = Number(usefulLifeInput);
+    const editMonth = monthOf(purchaseDateInput ?? '');
+    const editRate = Number(degressiveRateInput);
+    const projectionDraft = !isLand && !isBuilding && editCostCents !== null
+        && Number.isInteger(editLife) && editLife >= 2 && editLife <= 99
+        && Number.isInteger(editMonth) && editMonth >= 1 && editMonth <= 12
+        && Number.isFinite(share)
+        ? {
+            name: (nameInput ?? '').trim(),
+            costCents: editCostCents,
+            usefulLifeYears: editLife,
+            acquisitionMonth: editMonth,
+            businessShare: isGroupMember ? groupShare : share,
+            degressiveRateBasisPoints: Number.isFinite(editRate) && editRate >= 1 && editRate <= 30
+                ? Math.round(editRate * 100)
+                : DEFAULT_DEGRESSIVE_RATE_BASIS_POINTS,
+        }
+        : null;
+    const purchaseYear = Number((purchaseDateInput ?? '').slice(0, 4))
+        || Number(asset.purchase_date.slice(0, 4));
 
     // #99: Fehler erst nach Berühren/Verlassen oder einem Submit-Versuch.
     const showError = (field: keyof EditFormValues): boolean =>
@@ -380,7 +411,7 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                             disabled={isGroupMember} />
                         {isGroupMember && (
                             <span className="text-xs opacity-70 mt-1" data-testid="ea-edit-group-share-hint">
-                                <Trans>Anteil folgt der Anlagegruppe</Trans>
+                                <Trans>Anteil folgt der Anlagegruppe ({groupShare} %)</Trans>
                             </span>
                         )}
                         {showError('businessShare') && errors.businessShare && <span id="ea-asset-edit-share-error" className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
@@ -416,6 +447,18 @@ export default function EaAssetEditDialog({ asset, onClose, onSaved }: EaAssetEd
                 <p className="text-sm opacity-70 mt-3">
                     <Trans>Abschreibung: {methodLabel}</Trans>
                 </p>
+
+                {/* AN-12: Wirkungsvorschau vor dem Speichern (Edit). */}
+                {!isLand && !isBuilding && (
+                    <div className="mt-4">
+                        <EaDepreciationPanel
+                            scope={currentScope}
+                            isUsed={asset.is_used ?? false}
+                            draft={projectionDraft}
+                            startYear={purchaseYear}
+                        />
+                    </div>
+                )}
 
                 {shareOutsideBand && (
                     <p className="alert alert-warning mt-3" role="status" data-testid="ea-edit-scope-hint">

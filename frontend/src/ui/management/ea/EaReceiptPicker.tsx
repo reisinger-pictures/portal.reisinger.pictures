@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import DocumentDropZone from '../components/DocumentDropZone';
@@ -35,6 +35,7 @@ export default function EaReceiptPicker({
     previewTestId = 'ea-receipt-preview', className = '',
 }: Props) {
     const [selectionError, setSelectionError] = useState<string | null>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
     const fileName = file?.name ?? '';
     const select = (file: File | null) => {
         // #298/#399-R7: der native Picker darf weder die Accept-Liste noch die
@@ -53,8 +54,13 @@ export default function EaReceiptPicker({
         setSelectionError(null);
         onSelect(file);
     };
+    // BE-11/#399: der native Input wird beim Entfernen zurückgesetzt — sonst
+    // löst dieselbe Datei beim erneuten Wählen in Chrome/Firefox kein
+    // `change` aus und die Auswahl wirkt tot. Die Validierungsmeldung wird
+    // mit verworfen; `onRemove` bleibt der Hook für besitzende Flows.
     const remove = () => {
         setSelectionError(null);
+        if (inputRef.current !== null) inputRef.current.value = '';
         if (onRemove !== undefined) {
             onRemove();
         } else {
@@ -66,6 +72,7 @@ export default function EaReceiptPicker({
         <div className={className}>
             <div className="flex flex-wrap items-center gap-2">
                 <input
+                    ref={inputRef}
                     id={inputId}
                     type="file"
                     accept={EA_DOCUMENT_ACCEPT.join(',')}
@@ -77,13 +84,13 @@ export default function EaReceiptPicker({
                     }}
                 />
                 <label htmlFor={inputId}
-                       className="btn btn-outline btn-sm min-h-11 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                       className="btn btn-outline btn-sm min-h-11 md:min-h-0 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
                     <Trans>Beleg auswählen</Trans>
                 </label>
                 {file !== null && (
                     <>
                         <span className="text-xs opacity-70" aria-live="polite">{fileName}</span>
-                        <button type="button" className="btn btn-ghost btn-xs min-h-11" onClick={remove}>
+                        <button type="button" className="btn btn-ghost btn-xs min-h-11 md:min-h-0" onClick={remove}>
                             <Trans>Auswahl entfernen</Trans>
                         </button>
                     </>

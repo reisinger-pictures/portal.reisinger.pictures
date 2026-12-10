@@ -245,8 +245,10 @@ describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
         expect(await screen.findByTestId('ea-hours-saved-notice'))
             .toHaveTextContent('Die Stunde wurde im Monat Mai 2026 gespeichert.');
         expect(screen.getByTestId('ea-hours-displayed-month')).toHaveTextContent(/Mai 2026/);
-        // The saved row is present in the now-visible target month.
-        expect(screen.getByText('12.05.2026')).toBeVisible();
+        // The saved row is present in the now-visible target month — in the
+        // mobile card and in the desktop table (SB-17 renders both).
+        expect(screen.getAllByText('12.05.2026').length).toBeGreaterThan(0);
+        expect(within(screen.getByTestId('ea-hours-cards')).getByText('12.05.2026')).toBeVisible();
         expect(useEaHours).toHaveBeenCalledWith(2026, 5);
     });
 
@@ -259,5 +261,65 @@ describe('EaHoursPanel (#119/D-116, #145, D-104)', () => {
 
         expect(await screen.findByTestId('ea-hours-saved-notice'))
             .toHaveTextContent('Die Stunde wurde gespeichert.');
+    });
+
+    // SB-07: echtes <form> — Absenden über das Formular (Enter) speichert.
+    it('speichert über das Formular ab (SB-07)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.type(screen.getByLabelText('Stunden'), '2');
+        const save = screen.getByRole('button', {name: 'Stunden speichern'});
+        expect(save).toHaveAttribute('type', 'submit');
+        const form = save.closest('form');
+        expect(form).not.toBeNull();
+        fireEvent.submit(form as HTMLFormElement);
+
+        expect(await screen.findByTestId('ea-hours-saved-notice'))
+            .toHaveTextContent('Die Stunde wurde gespeichert.');
+        expect(createEaHour).toHaveBeenCalledTimes(1);
+    });
+
+    // SB-16: die Erfolgsmeldung verschwindet beim nächsten Tippen.
+    it('blendet die Erfolgsmeldung beim nächsten Tippen aus (SB-16)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        await user.type(screen.getByLabelText('Stunden'), '2');
+        await user.click(screen.getByRole('button', {name: 'Stunden speichern'}));
+        expect(await screen.findByTestId('ea-hours-saved-notice')).toBeVisible();
+
+        await user.type(screen.getByLabelText('Beschreibung'), 'x');
+        expect(screen.queryByTestId('ea-hours-saved-notice')).not.toBeInTheDocument();
+    });
+
+    // SB-20: Feldfehler sind programmatisch mit ihrem Feld verknüpft.
+    it('verknüpft Feldfehler per aria-describedby und aria-invalid (SB-20)', async () => {
+        const user = userEvent.setup();
+        renderPanel();
+
+        // Element vor dem Fehler greifen: die Meldung steht im Label und
+        // ändert dessen Text danach.
+        const hours = screen.getByLabelText('Stunden');
+        await user.type(hours, '0');
+        expect(await screen.findByText('Geben Sie eine positive Stundenzahl an')).toBeVisible();
+        expect(hours).toHaveAttribute('aria-invalid', 'true');
+        const describedBy = hours.getAttribute('aria-describedby');
+        expect(describedBy).toBeTruthy();
+        expect(document.getElementById(describedBy as string))
+            .toHaveTextContent('Geben Sie eine positive Stundenzahl an');
+    });
+
+    // SB-17: auf schmalen Viewports zeigen Karten dieselben Zeilen wie die Tabelle.
+    it('rendert mobile Karten neben der Tabelle (SB-17)', () => {
+        renderPanel([hour({description: 'Beratung'})]);
+
+        const cards = screen.getByTestId('ea-hours-cards');
+        expect(cards).toHaveClass('md:hidden');
+        expect(within(cards).getByText('12.03.2026')).toBeVisible();
+        expect(within(cards).getByText('1 h 30 min')).toBeVisible();
+        expect(within(cards).getByText('Beratung')).toBeVisible();
+        // Die Tabelle bleibt für `md`+ vorhanden.
+        expect(screen.getAllByRole('row')).toHaveLength(2);
     });
 });

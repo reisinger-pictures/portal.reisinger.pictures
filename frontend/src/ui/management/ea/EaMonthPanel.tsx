@@ -178,7 +178,7 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
                 setCloseError(failure.message);
                 setCloseMissing(failure.missing);
             } else {
-                setCloseError(t`Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise unten und versuchen Sie es erneut.`);
+                setCloseError(t`Der Monat konnte nicht abgeschlossen werden. Prüfen Sie die Hinweise oben und versuchen Sie es erneut.`);
             }
         } finally {
             setIsClosing(false);
@@ -205,7 +205,7 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
                         <Trans>Die Monatsdaten konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie den Monat erneut.</Trans>
                     </p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void monthData.mutate()}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => void monthData.mutate()}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>
@@ -231,6 +231,12 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
     // und ohne offene Prüfung möglich; die Ansicht nennt den Grund.
     const closeBlockers = data.close?.blockers ?? [];
     const closeAllowed = data.close?.allowed ?? false;
+    // MS-08: der Abschlusszustand steht kompakt unter der Überschrift — Status,
+    // Aktion und Grund sind erreichbar, ohne erst Zeilen/Prüfungen zu überrollen.
+    // Auch ohne mitgelieferte Blocker (älterer Cache) bleibt der deaktivierte
+    // Knopf nie grundlos: die Werkzeile nennt dann den Ladezustand als Grund.
+    const showCloseBlockers = !isClosed && !needsCorrection && !closeAllowed;
+    const closeBlockerId = 'ea-month-close-blockers';
     const e1Rows = e1ByCodeRows(data.e1_by_code);
 
     return (
@@ -248,7 +254,7 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
                     </div>
                     <label className="form-control">
                         <span className="label-text"><Trans>Monat</Trans></span>
-                        <select className="select select-bordered select-sm" value={month}
+                        <select className="select select-bordered select-sm min-h-11 md:min-h-0" value={month}
                             onChange={(event) => onMonthChange(Number(event.target.value))} required>
                             {MONTHS.map((name, index) => (
                                 <option key={name} value={index + 1}>{name}</option>
@@ -257,14 +263,72 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
                     </label>
                 </div>
 
+                {/* MS-08: Status/Aktion/Blocker kompakt unter der Überschrift
+                    statt erst am Ende des langen Panels. */}
+                <div className="mt-4" data-testid="ea-month-close-bar">
+                    <div className="form-actions">
+                        {isClosed ? (
+                            <span className="text-sm opacity-70">
+                                <Trans>Der Monat ist abgeschlossen. Nachträgliche Änderungen erscheinen als „Änderungen nach Signatur“ und verlangen eine signierte Berichtigung.</Trans>
+                            </span>
+                        ) : needsCorrection ? (
+                            <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => onSignCorrection?.()}
+                                data-testid="ea-month-sign-correction">
+                                <Trans>Berichtigung signieren</Trans>
+                            </button>
+                        ) : (
+                            <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => void close()}
+                                disabled={isClosing || !closeAllowed} data-testid="ea-month-close"
+                                aria-busy={isClosing}
+                                aria-describedby={showCloseBlockers ? closeBlockerId : undefined}>
+                                {isClosing
+                                    ? <><span className="loading loading-spinner loading-sm" aria-hidden="true"/><Trans>Monat wird abgeschlossen …</Trans></>
+                                    : <Trans>Monat abschließen</Trans>}
+                            </button>
+                        )}
+                        <span className="text-sm opacity-70">
+                            <Trans>Status: {reportStatus} · Signatur: {signatureStatus}</Trans>
+                        </span>
+                    </div>
+                    {needsCorrection && (
+                        <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-dirty-notice">
+                            <p>
+                                <Trans>Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen.</Trans>
+                            </p>
+                        </div>
+                    )}
+                    {showCloseBlockers && (
+                        <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-close-blocked" id={closeBlockerId}>
+                            <div>
+                                {closeBlockers.length > 0 ? closeBlockers.map((blocker) => (
+                                    <p key={blocker.code}>{blocker.message}</p>
+                                )) : (
+                                    <p><Trans>Der Monat kann derzeit nicht abgeschlossen werden. Bitte laden Sie den Monat erneut und prüfen Sie die Hinweise im Monatsabschluss.</Trans></p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                    {closeMessage && <p className="alert alert-success mt-3" role="status">{closeMessage}</p>}
+                    {closeError && (
+                        <div className="alert alert-error mt-3" role="alert" data-testid="ea-month-close-error">
+                            <span>{closeError}</span>
+                            {closeMissing.length > 0 && (
+                                <span className="text-sm">
+                                    <Trans>Fehlende Belege: {missingList}</Trans>
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-5">
                     <div className="rounded-box border border-base-300 p-3">
                         <div className="text-xs opacity-60"><Trans>Einnahmen</Trans></div>
                         <div className="font-semibold">{cents(totals.income_cents)}</div>
                     </div>
                     <div className="rounded-box border border-base-300 p-3">
-                        <div className="text-xs opacity-60"><Trans>Ausgaben</Trans></div>
-                        {/* #253: die Kachel zeigt denselben Journalbetrag wie die
+                        <div className="text-xs opacity-60"><Trans>Ausgaben inkl. AfA</Trans></div>
+                        {/* #253/MS-09: die Kachel zeigt denselben Journalbetrag wie die
                             BA-ART-Prüfung; `expense_cents` lässt die AfA außen vor. */}
                         <div className="font-semibold" data-testid="ea-month-total-expense">
                             {cents(totals.journal_expense_cents ?? totals.expense_cents)}
@@ -471,55 +535,6 @@ export default function EaMonthPanel({year, month, onMonthChange, onSignCorrecti
                     </>
                 )}
 
-                <div className="divider my-4"/>
-
-                <div className="form-actions mt-4">
-                    {isClosed ? (
-                        <span className="text-sm opacity-70">
-                            <Trans>Der Monat ist abgeschlossen. Nachträgliche Änderungen erscheinen als „Änderungen nach Signatur“ und verlangen eine signierte Berichtigung.</Trans>
-                        </span>
-                    ) : needsCorrection ? (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onSignCorrection?.()}
-                            data-testid="ea-month-sign-correction">
-                            <Trans>Berichtigung signieren</Trans>
-                        </button>
-                    ) : (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void close()}
-                            disabled={isClosing || !closeAllowed} data-testid="ea-month-close">
-                            <Trans>Monat abschließen</Trans>
-                        </button>
-                    )}
-                    <span className="text-sm opacity-70">
-                        <Trans>Status: {reportStatus} · Signatur: {signatureStatus}</Trans>
-                    </span>
-                </div>
-                {needsCorrection && (
-                    <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-dirty-notice">
-                        <p>
-                            <Trans>Änderungen nach Signatur: Der Monat wurde nach der Signatur geändert. Die historisch signierte PDF bleibt als Nachweis downloadbar; mit der signierten Berichtigung wird der Monat erneut abgeschlossen.</Trans>
-                        </p>
-                    </div>
-                )}
-                {!isClosed && !needsCorrection && closeBlockers.length > 0 && (
-                    <div className="alert alert-warning mt-3 text-sm" role="status" data-testid="ea-month-close-blocked">
-                        <div>
-                            {closeBlockers.map((blocker) => (
-                                <p key={blocker.code}>{blocker.message}</p>
-                            ))}
-                        </div>
-                    </div>
-                )}
-                {closeMessage && <p className="alert alert-success mt-3" role="status">{closeMessage}</p>}
-                {closeError && (
-                    <div className="alert alert-error mt-3" role="alert" data-testid="ea-month-close-error">
-                        <span>{closeError}</span>
-                        {closeMissing.length > 0 && (
-                            <span className="text-sm">
-                                <Trans>Fehlende Belege: {missingList}</Trans>
-                            </span>
-                        )}
-                    </div>
-                )}
             </div>
         </div>
     );

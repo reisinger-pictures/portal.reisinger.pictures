@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
@@ -107,6 +107,11 @@ export default function EaHoursPanel({year, month}: Props) {
     const projects = sortGerman(reference.data?.ea_projects ?? [], (project) => project.name);
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    // SB-20: Feldfehler und Eingaben per `aria-describedby`/`aria-invalid` verknüpfen.
+    const uid = useId().replace(/:/g, '');
+    const dateErrorId = `${uid}-date-error`;
+    const timeErrorId = `${uid}-time-error`;
+    const hoursErrorId = `${uid}-hours-error`;
     const {register, handleSubmit, reset, control, formState: {errors, isValid}} = useForm<HoursFormValues>({
         resolver: zodResolver(createHoursSchema()),
         defaultValues: initialValues(year, month),
@@ -202,7 +207,7 @@ export default function EaHoursPanel({year, month}: Props) {
                         <Trans>Das Stundenbuch konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie es erneut.</Trans>
                     </p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void hours.mutate()}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => void hours.mutate()}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>
@@ -240,41 +245,70 @@ export default function EaHoursPanel({year, month}: Props) {
                         <Trans>Noch keine Stunden erfasst. Tragen Sie unten die erste Leistung ein.</Trans>
                     </p>
                 ) : (
-                    <div className="overflow-x-auto mt-4">
-                        <table className="table table-sm">
-                            <thead>
-                                <tr>
-                                    <th><Trans>Datum</Trans></th>
-                                    <th><Trans>Uhrzeit</Trans></th>
-                                    <th><Trans>Dauer</Trans></th>
-                                    <th><Trans>Projekt</Trans></th>
-                                    <th><Trans>Beschreibung</Trans></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {entries.map((entry) => (
-                                    <tr key={entry.id}>
-                                        <td>{formatDate(entry.date)}</td>
-                                        <td>{entry.time}</td>
-                                        <td>{formatDuration(entry.minutes)}</td>
-                                        <td>{entry.project ?? '—'}</td>
-                                        <td>{entry.description ?? '—'}</td>
+                    <>
+                        {/* SB-17: auf schmalen Viewports Karten statt der nur
+                            horizontal scrollbareren Tabelle. */}
+                        <div className="md:hidden mt-4 space-y-3" data-testid="ea-hours-cards">
+                            {entries.map((entry) => (
+                                <article key={entry.id} className="card card-compact bg-base-200 border border-base-300">
+                                    <div className="card-body gap-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-semibold">{formatDate(entry.date)}</span>
+                                            <span className="font-semibold">{formatDuration(entry.minutes)}</span>
+                                        </div>
+                                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                            <dt className="opacity-60"><Trans>Uhrzeit</Trans></dt>
+                                            <dd className="text-right">{entry.time}</dd>
+                                            <dt className="opacity-60"><Trans>Projekt</Trans></dt>
+                                            <dd className="text-right">{entry.project ?? '—'}</dd>
+                                            <dt className="opacity-60"><Trans>Beschreibung</Trans></dt>
+                                            <dd className="text-right">{entry.description ?? '—'}</dd>
+                                        </dl>
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                        <div className="hidden md:block overflow-x-auto mt-4">
+                            <table className="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th><Trans>Datum</Trans></th>
+                                        <th><Trans>Uhrzeit</Trans></th>
+                                        <th><Trans>Dauer</Trans></th>
+                                        <th><Trans>Projekt</Trans></th>
+                                        <th><Trans>Beschreibung</Trans></th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody>
+                                    {entries.map((entry) => (
+                                        <tr key={entry.id}>
+                                            <td>{formatDate(entry.date)}</td>
+                                            <td>{entry.time}</td>
+                                            <td>{formatDuration(entry.minutes)}</td>
+                                            <td>{entry.project ?? '—'}</td>
+                                            <td>{entry.description ?? '—'}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
 
                 <div className="divider my-4"/>
 
                 <h3 className="font-semibold"><Trans>Stunden eintragen</Trans></h3>
+                {/* SB-07: echtes Formular — Enter speichert wie im Buchungsdialog.
+                    SB-16: die Erfolgsmeldung verschwindet beim nächsten Tippen. */}
+                <form onSubmit={handleSubmit(submit)} noValidate onChange={() => setSavedNotice(null)}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                     <label className="form-control">
                         <span className="label-text"><Trans>Datum</Trans></span>
-                        <input type="date" className="input input-bordered" max={localTodayIsoDate()}
-                            {...register('date')} required/>
-                        {errors.date && <span className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
+                        <input type="date" className="input input-bordered min-h-11 md:min-h-0" max={localTodayIsoDate()}
+                            {...register('date')} required
+                            aria-invalid={errors.date ? true : undefined}
+                            aria-describedby={errors.date ? dateErrorId : undefined}/>
+                        {errors.date && <span id={dateErrorId} className="text-error-strong text-xs mt-1">{errors.date.message}</span>}
                         {crossMonthHint !== null && (
                             <span className="text-warning-strong text-xs mt-1" role="status" data-testid="ea-hours-cross-month-hint">
                                 {crossMonthHint}
@@ -283,19 +317,23 @@ export default function EaHoursPanel({year, month}: Props) {
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Uhrzeit</Trans></span>
-                        <input type="time" className="input input-bordered"
-                            {...register('time')} required/>
-                        {errors.time && <span className="text-error-strong text-xs mt-1">{errors.time.message}</span>}
+                        <input type="time" className="input input-bordered min-h-11 md:min-h-0"
+                            {...register('time')} required
+                            aria-invalid={errors.time ? true : undefined}
+                            aria-describedby={errors.time ? timeErrorId : undefined}/>
+                        {errors.time && <span id={timeErrorId} className="text-error-strong text-xs mt-1">{errors.time.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Stunden</Trans></span>
-                        <input type="text" inputMode="decimal" className="input input-bordered"
-                            {...register('hours')} required/>
-                        {errors.hours && <span className="text-error-strong text-xs mt-1">{errors.hours.message}</span>}
+                        <input type="text" inputMode="decimal" className="input input-bordered min-h-11 md:min-h-0"
+                            {...register('hours')} required
+                            aria-invalid={errors.hours ? true : undefined}
+                            aria-describedby={errors.hours ? hoursErrorId : undefined}/>
+                        {errors.hours && <span id={hoursErrorId} className="text-error-strong text-xs mt-1">{errors.hours.message}</span>}
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Projekt</Trans></span>
-                        <select className="select select-bordered" {...register('project')}>
+                        <select className="select select-bordered min-h-11 md:min-h-0" {...register('project')}>
                             <option value=""><Trans>Kein Projekt</Trans></option>
                             {projects.map((project) => (
                                 <option key={project.id} value={project.name}>{project.name}</option>
@@ -304,7 +342,7 @@ export default function EaHoursPanel({year, month}: Props) {
                     </label>
                     <label className="form-control md:col-span-2">
                         <span className="label-text"><Trans>Beschreibung</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('description')}/>
+                        <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...register('description')}/>
                     </label>
                 </div>
 
@@ -319,11 +357,12 @@ export default function EaHoursPanel({year, month}: Props) {
                 )}
 
                 <div className="form-actions mt-4">
-                    <button type="button" className="btn btn-primary btn-sm"
-                        onClick={() => void handleSubmit(submit)()} disabled={!isValid || isSaving}>
+                    <button type="submit" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
+                        disabled={!isValid || isSaving}>
                         <Trans>Stunden speichern</Trans>
                     </button>
                 </div>
+                </form>
             </div>
         </div>
     );

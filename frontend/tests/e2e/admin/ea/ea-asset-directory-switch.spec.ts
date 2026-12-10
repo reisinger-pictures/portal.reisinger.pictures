@@ -132,4 +132,61 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', () => {
         expect(wechsel?.receipt_no).toMatch(/^WECHSEL-2026-\d{3}$/);
         expect(wechsel?.original_name).toMatch(/^Verzeichniswechsel-Beleg-2026-\d{2}\.pdf$/);
     });
+
+    // AN-26: die Gegenrichtung — von den Nutzungseinlagen (50 %) ins
+    // Anlagenverzeichnis — mit derselben Begründungspflicht.
+    test('wechselt von den Nutzungseinlagen bei 50 % ins Anlagenverzeichnis',
+        { tag: ['@feature:ea-asset-directory-switch', '@regression'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `D131-WechselNE-${Date.now()}`;
+            const created = await page.request.post('/api/management/ea/assets', {
+                headers,
+                data: {
+                    name,
+                    supplier: 'Lieferant',
+                    purchase_date: `${year}-01-15`,
+                    cost_cents: 240000,
+                    useful_life_years: 3,
+                    business_share: 50,
+                    scope: 'nutzungseinlage',
+                    method: 'linear',
+                },
+            });
+            expect(created.status(), await created.text()).toBe(201);
+            const assetId = ((await created.json()) as { asset: { id: number; scope: string } }).asset.id;
+
+            const main = await openAssets(page, 'Nutzungseinlagen');
+            const privatePanel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
+            const row = visibleAsset(privatePanel, name);
+            await expect(row).toBeVisible({ timeout: 20_000 });
+
+            await row.getByTestId('ea-asset-directory-switch-open').click();
+            const dialog = main.getByTestId('ea-directory-switch-dialog');
+            await expect(dialog).toBeVisible();
+            const reason = dialog.getByTestId('ea-directory-switch-reason');
+            const confirm = dialog.getByTestId('ea-directory-switch-confirm');
+            await expect(confirm).toBeDisabled();
+            await reason.fill('Die Nutzung wechselt dauerhaft in den Betrieb.');
+            await expect(confirm).toBeEnabled();
+
+            const switchResponse = page.waitForResponse((response) =>
+                response.request().method() === 'POST'
+                && response.url().endsWith(`/api/management/ea/assets/${assetId}/switch-directory`)
+                && response.status() === 200);
+            await confirm.click();
+            expect((await switchResponse).ok()).toBe(true);
+            await expect(dialog).toHaveCount(0);
+
+            const body = await (await switchResponse).json() as { asset: { scope: string } };
+            expect(body.asset.scope).toBe('business');
+
+            await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+            const businessPanel = main.locator('[data-testid="ea-assets-panel"][data-scope="business"]');
+            await expect(main.getByRole('heading', { name: 'Anlagenverzeichnis', exact: true })).toBeVisible();
+            await expect(visibleAsset(businessPanel, name)).toContainText('Verzeichnis wechseln');
+
+            const list = await page.request.get('/api/management/ea/assets', { headers });
+            const assets = (await list.json()) as { assets: Array<{ id: number; scope: string }> };
+            expect(assets.assets.find((candidate) => candidate.id === assetId)?.scope).toBe('business');
+        });
 });

@@ -306,10 +306,10 @@ test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-20
             await editDialog.getByRole('button', {name: 'Buchung speichern'}).click();
 
             // #231: removing a receipt deletes a stored file, so the save asks
-            // first. The global confirm lives outside <main> (`.modal-global`),
-            // like the month-close confirmation.
-            // `.modal-global` is the dialog box itself (role="dialog").
-            const confirm = page.locator('.modal-global');
+            // first. The global confirm lives outside <main>, like the
+            // month-close confirmation — addressed by role/name (BE-16), not
+            // by its styling class.
+            const confirm = page.getByRole('dialog', { name: 'Beleg löschen?' });
             await expect(confirm).toBeVisible();
             await expect(confirm).toHaveAccessibleName('Beleg löschen?');
             await confirm.getByRole('button', {name: 'Abbrechen', exact: true}).click();

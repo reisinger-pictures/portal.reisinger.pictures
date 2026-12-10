@@ -137,5 +137,8 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
             const badge = row.getByTestId('ea-asset-disposed-badge');
             await expect(badge).toContainText('ausgeschieden am 30.06.2026', {timeout: 20_000});
             await expect(badge).not.toContainText('Erlös');
+            // NE-02/NE-07: nach dem Ausscheiden verspricht das AfA-Feld
+            // keine Ausgabe am 31.12. mehr.
+            await expect(row.getByTestId('ea-afa-documentation-badge')).toHaveCount(0);
         });
 });

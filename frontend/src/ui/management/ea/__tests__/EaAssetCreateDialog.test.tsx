@@ -286,6 +286,32 @@ describe('EaAssetCreateDialog (D-95, #82, #85, #90)', () => {
         expect(onCreated).toHaveBeenCalled();
     });
 
+    // AN-13 + AN-12: die mitgebrachte Intake-Datei ist im Dialog sichtbar
+    // (Zuordnung erst nach dem Anlegen), und die NE-Projektion steht
+    // linear-only im Create-Dialog.
+    it('zeigt Intake-Datei-Chip und lineare Projektion im NE-Create (AN-12, AN-13)', async () => {
+        const user = userEvent.setup();
+        renderDialog({
+            scope: 'nutzungseinlage',
+            intakeFile: new File(['%PDF-1.4'], 'kamera-rechnung.pdf', {type: 'application/pdf'}),
+        });
+
+        const dialog = screen.getByTestId('ea-asset-create-dialog');
+        expect(within(dialog).getByTestId('ea-asset-create-intake-file')).toBeVisible();
+        expect(within(dialog).getByTestId('ea-asset-create-intake-file'))
+            .toHaveTextContent('kamera-rechnung.pdf wird nach dem Anlegen zugeordnet');
+
+        const share = within(dialog).getByLabelText('Betriebsanteil (%)');
+        await user.clear(share);
+        await user.type(share, '30');
+
+        const projection = await within(dialog).findByTestId('ea-depreciation-projection');
+        const table = await within(projection).findByRole('table');
+        const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent);
+        expect(headers).toContain('Linear');
+        expect(headers).not.toContain('Degressiv');
+    });
+
     it('akzeptiert im privaten Verzeichnis ein beliebiges Anschaffungsdatum (#85)', async () => {
         const user = userEvent.setup();
         renderDialog({scope: 'nutzungseinlage'});

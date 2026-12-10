@@ -230,7 +230,7 @@ export default function EaAssetGroupsPanel() {
                 <form className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mt-3" onSubmit={handleSubmit(create)}>
                     <label className="form-control">
                         <span className="label-text"><Trans>Name der Gruppe</Trans></span>
-                        <input type="text" className="input input-bordered" {...register('name')} required
+                        <input type="text" className="input input-bordered min-h-11 md:min-h-0" {...register('name')} required
                             id="ea-asset-group-name"
                             aria-invalid={errors.name ? true : undefined}
                             aria-describedby={errors.name ? 'ea-asset-group-name-error' : undefined} />
@@ -238,7 +238,7 @@ export default function EaAssetGroupsPanel() {
                     </label>
                     <label className="form-control">
                         <span className="label-text"><Trans>Betriebsanteil</Trans></span>
-                        <select className="select select-bordered" {...register('businessShare')} required
+                        <select className="select select-bordered min-h-11 md:min-h-0" {...register('businessShare')} required
                             id="ea-asset-group-share"
                             aria-invalid={errors.businessShare ? true : undefined}
                             aria-describedby={errors.businessShare ? 'ea-asset-group-share-error' : undefined}>
@@ -248,7 +248,7 @@ export default function EaAssetGroupsPanel() {
                         </select>
                         {errors.businessShare && <span id="ea-asset-group-share-error" className="text-error-strong text-xs mt-1">{errors.businessShare.message}</span>}
                     </label>
-                    <button type="submit" className="btn btn-primary w-full" disabled={creating || !isValid}>
+                    <button type="submit" className="btn btn-primary w-full min-h-11 md:min-h-0" disabled={creating || !isValid}>
                         <Trans>Gruppe anlegen</Trans>
                     </button>
                 </form>
@@ -285,7 +285,7 @@ export default function EaAssetGroupsPanel() {
                                                 <Trans>{memberCount} Anlagegüter</Trans>
                                             </span>
                                         </div>
-                                        <button type="button" className="btn btn-error btn-outline btn-sm w-full"
+                                        <button type="button" className="btn btn-error btn-outline btn-sm w-full min-h-11 md:min-h-0"
                                             disabled={busyId === group.id}
                                             onClick={() => void remove(group)}>
                                             <Trans>Gruppe löschen</Trans>
@@ -295,7 +295,7 @@ export default function EaAssetGroupsPanel() {
                                     <div className="form-actions-3 mt-3">
                                         <label className="form-control">
                                             <span className="label-text"><Trans>Betriebsanteil ändern</Trans></span>
-                                            <select key={shareSelectRevisions[group.id] ?? 0} className="select select-bordered select-sm"
+                                            <select key={shareSelectRevisions[group.id] ?? 0} className="select select-bordered select-sm min-h-11 md:min-h-0"
                                                 value={group.business_share}
                                                 disabled={busyId === group.id}
                                                 onChange={(event) => void changeShare(group, event.target.value)}>
@@ -306,7 +306,7 @@ export default function EaAssetGroupsPanel() {
                                         </label>
                                         <label className="form-control">
                                             <span className="label-text"><Trans>Anlagegut zuordnen</Trans></span>
-                                            <select className="select select-bordered select-sm"
+                                            <select className="select select-bordered select-sm min-h-11 md:min-h-0"
                                                 value={assignments[group.id] ?? ''}
                                                 disabled={busyId === group.id}
                                                 onChange={(event) => setAssignments((previous) => ({
@@ -318,7 +318,7 @@ export default function EaAssetGroupsPanel() {
                                                 ))}
                                             </select>
                                         </label>
-                                        <button type="button" className="btn btn-outline btn-sm w-full"
+                                        <button type="button" className="btn btn-outline btn-sm w-full min-h-11 md:min-h-0"
                                             disabled={busyId === group.id || (assignments[group.id] ?? '') === ''}
                                             onClick={() => void assign(group)}>
                                             <Trans>Zuordnen</Trans>
