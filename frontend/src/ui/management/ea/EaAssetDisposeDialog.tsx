@@ -83,7 +83,8 @@ export default function EaAssetDisposeDialog({
         try {
             const result = await disposeEaAsset(asset.id, {
                 disposed_on: values.disposedOn,
-                disposal_proceeds_cents: proceedsCents(values.proceedsEuro),
+                // #370: a Nutzungseinlage leaves purely privately — no proceeds.
+                disposal_proceeds_cents: istNutzungseinlage ? 0 : proceedsCents(values.proceedsEuro),
                 reason: values.reason.trim() === '' ? null : values.reason.trim(),
             });
             onDisposed(result);
@@ -106,14 +107,20 @@ export default function EaAssetDisposeDialog({
                  data-testid="ea-asset-dispose-dialog">
                 <EaDialogHeader
                     titleId="ea-dispose-title"
-                    title={<Trans>Anlagegut ausscheiden</Trans>}
-                    intro={<Trans>{assetName} · Stichtag und Erlös</Trans>}
+                    title={istNutzungseinlage
+                        ? <Trans>Nutzungseinlage ausscheiden</Trans>
+                        : <Trans>Anlagegut ausscheiden</Trans>}
+                    intro={istNutzungseinlage
+                        ? <Trans>{assetName} · Stichtag und Begründung</Trans>
+                        : <Trans>{assetName} · Stichtag und Erlös</Trans>}
                     onClose={onClose}
                 />
 
-                <p className="text-sm mt-4">
-                    <Trans>Bis 30.06. wird die Jahres-AfA des Ausscheidungsjahres halbiert, ab 01.07. bleibt sie voll. Danach entsteht keine AfA mehr; das Jahr bleibt als letztes Nutzungsjahr im Verzeichnis sichtbar.</Trans>
-                </p>
+                {!istNutzungseinlage && (
+                    <p className="text-sm mt-4">
+                        <Trans>Bis 30.06. wird die Jahres-AfA des Ausscheidungsjahres halbiert, ab 01.07. bleibt sie voll. Danach entsteht keine AfA mehr; das Jahr bleibt als letztes Nutzungsjahr im Verzeichnis sichtbar.</Trans>
+                    </p>
+                )}
                 <p className="text-sm opacity-70 mt-1" data-testid="ea-dispose-booking-hint">
                     {istNutzungseinlage
                         ? <Trans>Für eine Nutzungseinlage wird keine Buchung erzeugt; das Gut scheidet nur aus.</Trans>
@@ -129,17 +136,19 @@ export default function EaAssetDisposeDialog({
                             <span className="text-error-strong text-xs mt-1" role="alert">{errors.disposedOn.message}</span>
                         )}
                     </label>
-                    <label className="form-control">
-                        <span className="label-text"><Trans>Verkaufserlös</Trans></span>
-                        <input type="text" inputMode="decimal" className="input input-bordered"
-                               {...register('proceedsEuro')} data-testid="ea-dispose-proceeds" />
-                        {errors.proceedsEuro && (
-                            <span className="text-error-strong text-xs mt-1" role="alert">{errors.proceedsEuro.message}</span>
-                        )}
-                        <span className="text-xs opacity-70 mt-1">
-                            <Trans>Deutscher Euro-Betrag; leer bedeutet 0 €.</Trans>
-                        </span>
-                    </label>
+                    {!istNutzungseinlage && (
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Verkaufserlös</Trans></span>
+                            <input type="text" inputMode="decimal" className="input input-bordered"
+                                   {...register('proceedsEuro')} data-testid="ea-dispose-proceeds" />
+                            {errors.proceedsEuro && (
+                                <span className="text-error-strong text-xs mt-1" role="alert">{errors.proceedsEuro.message}</span>
+                            )}
+                            <span className="text-xs opacity-70 mt-1">
+                                <Trans>Deutscher Euro-Betrag; leer bedeutet 0 €.</Trans>
+                            </span>
+                        </label>
+                    )}
                     <label className="form-control">
                         <span className="label-text"><Trans>Begründung</Trans></span>
                         <textarea className="textarea textarea-bordered" rows={3} {...register('reason')}
@@ -165,9 +174,11 @@ export default function EaAssetDisposeDialog({
                         <Trans>Ausscheiden bestätigen</Trans>
                     </button>
                 </div>
-                <p className="text-xs opacity-70 mt-2" data-testid="ea-dispose-preview">
-                    <Trans>Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt eine separate Aktion.</Trans>
-                </p>
+                {!istNutzungseinlage && (
+                    <p className="text-xs opacity-70 mt-2" data-testid="ea-dispose-preview">
+                        <Trans>Erlös laut Eingabe: {proceedsPreview} · endgültiges Löschen bleibt eine separate Aktion.</Trans>
+                    </p>
+                )}
             </div>
         </div>
     );

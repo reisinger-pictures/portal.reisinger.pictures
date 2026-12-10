@@ -25,8 +25,8 @@ final class AssetPlausibilityTest extends TestCase
     private function linearAsset(array $overrides = []): array
     {
         return array_merge([
-            'current_year' => 2026,
-            'acquisition_year' => 2024,
+            'current_year' => 2028,
+            'acquisition_year' => 2026,
             'acquisition_month' => 1,
             'cost_cents' => 30000,
             'useful_life_years' => 3,
@@ -34,8 +34,8 @@ final class AssetPlausibilityTest extends TestCase
             'degressive_rate_per_10000' => 0,
             'switch_year' => null,
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
-                ['year' => 2025, 'depreciation_cents' => 10000, 'book_value_cents' => 10000],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 10000, 'book_value_cents' => 10000],
             ],
         ], $overrides);
     }
@@ -48,6 +48,53 @@ final class AssetPlausibilityTest extends TestCase
     }
 
     /**
+     * Produktionsfall: Legacy-Zeilen aus dem Anschaffungsdatum liegen vor dem
+     * ersten Buchungsjahr und dürfen keine Hinweise erzeugen.
+     */
+    public function test_legacy_pre_booking_years_produce_no_warning(): void
+    {
+        $asset = [
+            'current_year' => 2026,
+            'acquisition_year' => 2022,
+            'acquisition_month' => 10,
+            'cost_cents' => 29912,
+            'useful_life_years' => 5,
+            'method' => DepreciationCalculator::METHOD_LINEAR,
+            'switched' => false,
+            'nutzungseinlage' => true,
+            'business_share_percent' => 0,
+            'degressive_rate_per_10000' => 0,
+            'switch_year' => null,
+            'years' => [
+                ['year' => 2022, 'depreciation_cents' => 2137, 'book_value_cents' => 27775],
+                ['year' => 2023, 'depreciation_cents' => 4273, 'book_value_cents' => 23502],
+                ['year' => 2024, 'depreciation_cents' => 4273, 'book_value_cents' => 19229],
+                ['year' => 2025, 'depreciation_cents' => 4273, 'book_value_cents' => 14956],
+            ],
+        ];
+
+        $this->assertSame([], $this->plausibility()->warnings($asset));
+    }
+
+    /** EUE-056 bleibt für echte Buchungsjahre aktiv. */
+    public function test_eue_056_still_warns_for_a_booking_year_mismatch(): void
+    {
+        $asset = $this->linearAsset([
+            'current_year' => 2027,
+            'acquisition_year' => 2026,
+            'years' => [
+                ['year' => 2026, 'depreciation_cents' => 12000, 'book_value_cents' => 20000],
+            ],
+        ]);
+
+        $warnings = $this->plausibility()->warnings($asset);
+
+        $this->assertCount(1, $warnings);
+        $this->assertSame('EUE-056', $warnings[0]['code']);
+        $this->assertStringContainsString('Abschreibung 2026', $warnings[0]['text']);
+    }
+
+    /**
      * D-130: eine Nutzungseinlage endet bei 0 ct und speichert den Buchwert
      * als `Kosten - kumulierter Beleg der Nutzungseinlage`. Der Vergleich gegen den linearen
      * Festplan würde hier zu Fehlalarmen führen.
@@ -57,13 +104,13 @@ final class AssetPlausibilityTest extends TestCase
         $rules = new RuleValues;
         $plan = (new DepreciationCalculator($rules))->linearPlanUntilConsumed(30000, 3, 1, 30);
         $years = array_map(static fn (array $row): array => [
-            'year' => 2024 + $row['year'] - 1,
+            'year' => 2026 + $row['year'] - 1,
             'depreciation_cents' => $row['depreciation_cents'],
             'book_value_cents' => $row['book_value_cents'],
         ], $plan);
 
         $asset = $this->linearAsset([
-            'current_year' => 2034,
+            'current_year' => 2036,
             'nutzungseinlage' => true,
             'business_share_percent' => 30,
             'years' => $years,
@@ -77,8 +124,8 @@ final class AssetPlausibilityTest extends TestCase
     {
         $asset = $this->linearAsset([
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
-                ['year' => 2025, 'depreciation_cents' => 12000, 'book_value_cents' => 10000],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 12000, 'book_value_cents' => 10000],
             ],
         ]);
 
@@ -86,7 +133,7 @@ final class AssetPlausibilityTest extends TestCase
 
         $this->assertCount(1, $warnings);
         $this->assertSame('EUE-056', $warnings[0]['code']);
-        $this->assertStringContainsString('Abschreibung 2025', $warnings[0]['text']);
+        $this->assertStringContainsString('Abschreibung 2027', $warnings[0]['text']);
         $this->assertStringContainsString('erwartet: 100,00 €', $warnings[0]['text']);
         $this->assertStringContainsString('tatsächlich: 120,00 €', $warnings[0]['text']);
     }
@@ -95,8 +142,8 @@ final class AssetPlausibilityTest extends TestCase
     {
         $asset = $this->linearAsset([
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
-                ['year' => 2025, 'depreciation_cents' => 10001, 'book_value_cents' => 10000],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 10001, 'book_value_cents' => 10000],
             ],
         ]);
 
@@ -107,8 +154,8 @@ final class AssetPlausibilityTest extends TestCase
     {
         $asset = $this->linearAsset([
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
-                ['year' => 2025, 'depreciation_cents' => 10000, 'book_value_cents' => null],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 10000, 'book_value_cents' => null],
             ],
         ]);
 
@@ -116,30 +163,30 @@ final class AssetPlausibilityTest extends TestCase
 
         $this->assertCount(1, $warnings);
         $this->assertSame('EUE-057', $warnings[0]['code']);
-        $this->assertStringContainsString('Restbuchwert 2025 fehlt.', $warnings[0]['text']);
+        $this->assertStringContainsString('Restbuchwert 2027 fehlt.', $warnings[0]['text']);
     }
 
     public function test_zero_book_value_is_the_portal_equivalent_of_a_missing_ods_cell(): void
     {
         $asset = $this->linearAsset([
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
-                ['year' => 2025, 'depreciation_cents' => 10000, 'book_value_cents' => 0],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 10000, 'book_value_cents' => 0],
             ],
         ]);
 
         $warnings = $this->plausibility()->warnings($asset);
 
         $this->assertCount(1, $warnings);
-        $this->assertStringContainsString('Restbuchwert 2025 fehlt.', $warnings[0]['text']);
+        $this->assertStringContainsString('Restbuchwert 2027 fehlt.', $warnings[0]['text']);
     }
 
     public function test_eue_057_warns_when_prior_year_book_value_differs(): void
     {
         $asset = $this->linearAsset([
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
-                ['year' => 2025, 'depreciation_cents' => 10000, 'book_value_cents' => 12345],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2027, 'depreciation_cents' => 10000, 'book_value_cents' => 12345],
             ],
         ]);
 
@@ -154,9 +201,10 @@ final class AssetPlausibilityTest extends TestCase
     public function test_eue_057_asks_to_remove_a_prior_year_value_in_the_acquisition_year(): void
     {
         $asset = $this->linearAsset([
-            'acquisition_year' => 2026,
+            'current_year' => 2027,
+            'acquisition_year' => 2027,
             'years' => [
-                ['year' => 2025, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
+                ['year' => 2026, 'depreciation_cents' => 10000, 'book_value_cents' => 20000],
             ],
         ]);
 
@@ -164,7 +212,7 @@ final class AssetPlausibilityTest extends TestCase
 
         $this->assertCount(1, $warnings);
         $this->assertSame('EUE-057', $warnings[0]['code']);
-        $this->assertStringContainsString('Abschreibung 2025 entfernen.', $warnings[0]['text']);
+        $this->assertStringContainsString('Abschreibung 2026 entfernen.', $warnings[0]['text']);
     }
 
     public function test_a_completed_method_switch_suspends_the_reconstructed_plan_comparison(): void
@@ -176,8 +224,8 @@ final class AssetPlausibilityTest extends TestCase
             'switched' => true,
             'degressive_rate_per_10000' => 2000,
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 6000, 'book_value_cents' => 24000],
-                ['year' => 2025, 'depreciation_cents' => 12000, 'book_value_cents' => 12000],
+                ['year' => 2026, 'depreciation_cents' => 6000, 'book_value_cents' => 24000],
+                ['year' => 2027, 'depreciation_cents' => 12000, 'book_value_cents' => 12000],
             ],
         ]);
 
@@ -190,8 +238,8 @@ final class AssetPlausibilityTest extends TestCase
             'method' => DepreciationCalculator::METHOD_DEGRESSIVE,
             'degressive_rate_per_10000' => 2000,
             'years' => [
-                ['year' => 2024, 'depreciation_cents' => 6000, 'book_value_cents' => 24000],
-                ['year' => 2025, 'depreciation_cents' => 5000, 'book_value_cents' => 19200],
+                ['year' => 2026, 'depreciation_cents' => 6000, 'book_value_cents' => 24000],
+                ['year' => 2027, 'depreciation_cents' => 5000, 'book_value_cents' => 19200],
             ],
         ]);
 

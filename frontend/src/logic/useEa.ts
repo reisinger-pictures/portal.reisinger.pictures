@@ -148,6 +148,8 @@ export interface EaSummary {
     sv_reminder?: EaSvReminder;
     insurance_blocks?: EaInsuranceBlock[];
     afa_card?: EaAfaCard;
+    /** #372: Summe der automatischen 31.12.-Nutzungseinlagen — nicht AfA. */
+    nutzungseinlage_cents?: number;
     by_customer?: EaByCustomer[];
     open_documents?: number;
     signature_status?: string;
@@ -411,6 +413,20 @@ export interface EaShareSimulationRow {
     simulated_entnahme_cents: number;
     /** Buchungsjahr der automatischen Entnahme (= Anschaffungsjahr). */
     entnahme_year: number;
+    /** #376: keine Zeile im gewählten Jahr; sie wird erst beim Übernehmen angelegt. */
+    missing_year?: boolean;
+    /**
+     * #372: automatische Nutzungseinlage, getrennt von der AfA. Simulierter
+     * und bisheriger Betrag sowie die Differenz, alle in ganzen Cent; 0 bei
+     * einem betrieblichen Gut ohne Nutzungseinlage.
+     */
+    nutzungseinlage_cents?: number;
+    nutzungseinlage_previous_cents?: number;
+    nutzungseinlage_delta_cents?: number;
+    /** Buchungsmonat der automatischen Nutzungseinlage (31.12.). */
+    booking_month?: number;
+    /** Belegnummer der Nutzungseinlage, falls im Plan vorhanden. */
+    nutzungseinlage_beleg_no?: string | null;
 }
 
 /**

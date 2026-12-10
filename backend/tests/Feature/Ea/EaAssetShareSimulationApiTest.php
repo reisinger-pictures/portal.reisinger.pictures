@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ea;
 
+use App\Ea\Reference\EaYear;
 use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
@@ -13,6 +14,7 @@ use App\Models\EaEntry;
 use App\Models\EaMonthlyReport;
 use App\Models\EaSignature;
 use App\Services\Ea\EaAssetCreationService;
+use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Services\SettingResolver;
 use App\Support\BrandRegistry;
 
@@ -435,6 +437,286 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
     }
 
+    /**
+     * #372: die automatische Nutzungseinlage wird als eigener Betrag
+     * ausgewiesen. Sie nutzt dieselbe Cent-Rechnung wie der Schreibpfad,
+     * bleibt aber außerhalb der AfA-Summen und der Gewinnregel.
+     */
+    public function test_the_nutzungseinlage_effect_is_reported_separately_from_afa(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+        $entriesBefore = EaEntry::query()->count();
+        $auditBefore = EaAuditLog::query()->count();
+
+        $private = $this->createAssetWithYear($brand, 'NE-Vorschau', 30, 12345, [], [
+            'nutzungseinlage_beleg_no' => 'NE-2026-001',
+        ]);
+        $business = $this->createAssetWithYear($brand, 'AV-Vorschau', 100, 20000);
+
+        $currentPrivateUse = self::businessUseFor(12345, 30);
+        $simulatedPrivateUse = self::businessUseFor(12345, 50);
+        // Der Schreibpfad legt den Anteil direkt auf die theoretische AfA
+        // (hier 12345 ct): 3704 ct statt der 3703 ct der AfA-Zeile.
+        $currentNutzungseinlage = Share::apply(12345, 30);
+        $simulatedNutzungseinlage = Share::apply(12345, 50);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [
+                ['id' => $private->id, 'business_share' => 50],
+                ['id' => $business->id, 'business_share' => 100],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('current_afa_cents', $currentPrivateUse + 20000)
+            ->assertJsonPath('simulated_afa_cents', $simulatedPrivateUse + 20000)
+            ->assertJsonPath('current_profit_cents', -($currentPrivateUse + 20000))
+            ->assertJsonPath('simulated_profit_cents', -($simulatedPrivateUse + 20000))
+            // Nutzungseinlage: eigene Felder, 31.12. und der vorhandene Beleg.
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', $simulatedNutzungseinlage)
+            ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', $currentNutzungseinlage)
+            ->assertJsonPath('assets.0.nutzungseinlage_delta_cents', $simulatedNutzungseinlage - $currentNutzungseinlage)
+            ->assertJsonPath('assets.0.booking_month', 12)
+            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', 'NE-2026-001')
+            // Ein betriebliches Gut erzeugt keine Nutzungseinlage.
+            ->assertJsonPath('assets.1.nutzungseinlage_cents', 0)
+            ->assertJsonPath('assets.1.nutzungseinlage_previous_cents', 0)
+            ->assertJsonPath('assets.1.nutzungseinlage_delta_cents', 0)
+            ->assertJsonPath('assets.1.booking_month', 12)
+            ->assertJsonPath('assets.1.nutzungseinlage_beleg_no', null);
+
+        $this->assertSame(3703, $currentPrivateUse);
+        $this->assertSame(6172, $simulatedPrivateUse);
+        // 1-Cent-Fall: AfA 3703/6172, Buchung und Vorschau 3704/6173.
+        $this->assertSame(3704, $currentNutzungseinlage);
+        $this->assertSame(6173, $simulatedNutzungseinlage);
+        $this->assertSame($entriesBefore, EaEntry::query()->count());
+        $this->assertSame($auditBefore, EaAuditLog::query()->count());
+    }
+
+    /**
+     * #372: die Vorschau liest den gespeicherten Belegbetrag und rechnet den
+     * künftigen Betrag aus der theoretischen AfA — genau wie der Schreibpfad.
+     */
+    public function test_the_nutzungseinlage_preview_uses_the_stored_beleg_and_theoretical_depreciation(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+
+        // AfA-Zeile 12345 ct, aber eine gekappte theoretische AfA von 10000 ct
+        // und ein bereits dokumentierter Beleg über 4321 ct.
+        $stored = $this->createAssetWithYear($brand, 'NE-Beleg', 30, 12345, [], [
+            'theoretical_depreciation_cents' => 10000,
+            'usage_percent' => 30,
+            'nutzungseinlage_beleg_no' => 'NE-2026-077',
+            'nutzungseinlage_beleg_cents' => 4321,
+        ]);
+        // Ein gespeicherter Betrag von 0 ct zählt als vorhanden, nicht als
+        // fehlend — sonst würde die Vorschau einen Betrag erfinden.
+        $zero = $this->createAssetWithYear($brand, 'NE-Null', 30, 12345, [], [
+            'nutzungseinlage_beleg_cents' => 0,
+        ]);
+
+        $simulatedStored = Share::apply(10000, 50);
+        $simulatedZero = Share::apply(12345, 50);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [
+                ['id' => $stored->id, 'business_share' => 50],
+                ['id' => $zero->id, 'business_share' => 50],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', $simulatedStored)
+            ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', 4321)
+            ->assertJsonPath('assets.0.nutzungseinlage_delta_cents', $simulatedStored - 4321)
+            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', 'NE-2026-077')
+            ->assertJsonPath('assets.0.booking_month', 12)
+            // Die AfA-Felder bleiben von der NE-Berechnung unberührt.
+            ->assertJsonPath('assets.0.simulated_business_use_cents', self::businessUseFor(12345, 50))
+            ->assertJsonPath('assets.1.nutzungseinlage_cents', $simulatedZero)
+            ->assertJsonPath('assets.1.nutzungseinlage_previous_cents', 0)
+            ->assertJsonPath('assets.1.nutzungseinlage_delta_cents', $simulatedZero);
+
+        $this->assertSame(5000, $simulatedStored);
+        $this->assertSame(6173, $simulatedZero);
+    }
+
+    /**
+     * #376: eine aktive Nutzungseinlage, deren Plan vor dem gewählten Jahr
+     * endet, wird beim Übernehmen neu angelegt. Die Vorschau muss deshalb
+     * etwas anzeigen und den künftigen Betriebsanteil aus der linearen
+     * Jahres-AfA der Stammdaten projizieren.
+     */
+    public function test_a_nutzungseinlage_without_a_year_row_can_be_simulated(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+
+        // Kauf 2021-12-08, 26670 ct, 5 Jahre, Anteil 0; Zeilen 2021–2025.
+        $asset = EaAsset::create([
+            'brand' => $brand,
+            'name' => 'Canon 85mm inkl. Gegenlichtblende',
+            'invoice_no' => 'SIM-NE-376',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2021-12-08',
+            'cost_cents' => 26670,
+            'useful_life_years' => 5,
+            'business_share' => 0,
+            'scope' => 'nutzungseinlage',
+            'method' => 'linear',
+        ]);
+
+        foreach (range(2021, 2025) as $planYear) {
+            EaAssetYear::create([
+                'brand' => $brand,
+                'ea_asset_id' => $asset->id,
+                'year' => $planYear,
+                'scope' => 'nutzungseinlage',
+                'method' => 'linear',
+                'depreciation_cents' => 5334,
+                'book_value_cents' => 0,
+                'private_use_percent' => 100,
+                'private_use_cents' => 5334,
+                'business_use_cents' => 0,
+                'status' => 'planned',
+            ]);
+        }
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.id', $asset->id)
+            ->assertJsonPath('assets.0.missing_year', true)
+            ->assertJsonPath('assets.0.current_business_use_cents', 0)
+            // 26670 / 5 = 5334 ct lineare Jahres-AfA; 50 % = 2667 ct.
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 2667)
+            ->assertJsonPath('assets.0.afa_delta_cents', 2667)
+            ->assertJsonPath('assets.0.simulated_entnahme_cents', 0)
+            // #372: ohne Zeile im Jahr gibt es noch keine dokumentierte NE.
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', 2667)
+            ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', 0)
+            ->assertJsonPath('assets.0.nutzungseinlage_delta_cents', 2667)
+            ->assertJsonPath('assets.0.booking_month', 12)
+            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', null);
+    }
+
+    /**
+     * #377/D-136: der erste Anteilswechsel bucht den 31.12.-NE-Beleg. Die
+     * Vorschau eines weiteren Wechsels bleibt möglich und weist den gebuchten
+     * Beleg als previous aus.
+     */
+    public function test_a_nutzungseinlage_can_be_simulated_after_the_first_automatic_booking(): void
+    {
+        $year = EaYear::currentOrLast();
+        $headers = $this->bearer($this->tokenFor());
+        $name = 'NE nach Buchung';
+        $asset = $this->createAssetViaApi($headers, 30, $name);
+
+        $this->updateAssetViaApi($headers, $asset, 40, $name)->assertOk();
+
+        $plan = $this->yearRow($asset, $year);
+        $this->assertSame('booked', $plan->status);
+        $this->assertNotNull($plan->ea_entry_id);
+        $belegNo = (string) $plan->nutzungseinlage_beleg_no;
+        $this->assertNotSame('', $belegNo);
+        $previous = (int) $plan->nutzungseinlage_beleg_cents;
+        $this->assertSame(32000, $previous);
+        $simulated = Share::apply(80000, 50);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => $year,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.id', $asset->id)
+            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', $belegNo)
+            ->assertJsonPath('assets.0.booking_month', 12)
+            ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', $previous)
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', $simulated)
+            ->assertJsonPath('assets.0.nutzungseinlage_delta_cents', $simulated - $previous);
+
+        $this->assertSame(40000, $simulated);
+        $this->assertSame(8000, $simulated - $previous);
+        // Die Vorschau bleibt lesend: Beleg und Buchung sind unverändert.
+        $this->assertSame((int) $plan->ea_entry_id, (int) $this->yearRow($asset, $year)->ea_entry_id);
+        $this->assertSame(32000, (int) EaEntry::forCurrentBrand()->findOrFail($plan->ea_entry_id)->amount_cents);
+    }
+
+    public function test_a_business_asset_with_a_booked_afa_year_is_still_rejected_after_a_share_change(): void
+    {
+        $year = EaYear::currentOrLast();
+        $headers = $this->bearer($this->tokenFor());
+        $name = 'AV mit gebuchtem Jahr';
+        $asset = $this->createAssetViaApi($headers, 70, $name);
+
+        $this->withHeaders($headers)->postJson('/api/management/ea/assets/'.$asset->id.'/book-depreciation', ['year' => $year])
+            ->assertCreated();
+        $this->updateAssetViaApi($headers, $asset, 80, $name)->assertOk();
+
+        $response = $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => $year,
+            'changes' => [['id' => $asset->id, 'business_share' => 90]],
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors('changes.0.id');
+        $this->assertStringContainsString(
+            'Gebuchte AfA-Jahre bleiben unverändert.',
+            (string) $response->json('message'),
+        );
+        $this->assertSame('booked', $this->yearRow($asset, $year)->status);
+    }
+
+    /**
+     * #377: ein rückwirkender Anteilswechsel (+1000 ct) erhöht den wirksamen
+     * Betrag von 3000 auf 4000 ct. Die Vorschau darf den previous nicht aus
+     * dem Ursprungsbeleg allein nehmen.
+     */
+    public function test_the_nutzungseinlage_preview_includes_an_expense_amendment(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $brand = BrandRegistry::currentId();
+        $asset = $this->createAssetWithYear($brand, 'NE-Änderung', 40, 12345, [], [
+            'theoretical_depreciation_cents' => 10000,
+            'nutzungseinlage_beleg_no' => 'NE-2026-AE1',
+            'nutzungseinlage_beleg_cents' => 3000,
+        ]);
+        $this->createAmendment($asset, 2026, 'expense', 1000, '3000:4000');
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.nutzungseinlage_beleg_no', 'NE-2026-AE1')
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', 5000)
+            ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', 4000)
+            ->assertJsonPath('assets.0.nutzungseinlage_delta_cents', 1000);
+    }
+
+    /** #377: eine Einnahme aus einer Anteilsenkung mindert den previous. */
+    public function test_the_nutzungseinlage_preview_subtracts_an_income_amendment(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $brand = BrandRegistry::currentId();
+        $asset = $this->createAssetWithYear($brand, 'NE-Minderung', 40, 12345, [], [
+            'theoretical_depreciation_cents' => 10000,
+            'nutzungseinlage_beleg_cents' => 3000,
+        ]);
+        $this->createAmendment($asset, 2026, 'expense', 1000, '3000:4000');
+        $this->createAmendment($asset, 2026, 'income', 500, '4000:3500');
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [['id' => $asset->id, 'business_share' => 50]],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', 5000)
+            ->assertJsonPath('assets.0.nutzungseinlage_previous_cents', 3500)
+            ->assertJsonPath('assets.0.nutzungseinlage_delta_cents', 1500);
+    }
+
     public function test_year_and_list_bounds_are_validated(): void
     {
         $token = $this->tokenFor();
@@ -482,6 +764,69 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             'business_share' => 100,
             'amount_cents' => $cents,
             'business_amount_cents' => $cents,
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function assetPayload(int $share, string $name): array
+    {
+        return [
+            'name' => $name,
+            'supplier' => 'Lieferant',
+            'purchase_date' => EaYear::currentOrLast().'-01-15',
+            'cost_cents' => 240000,
+            'asset_kind' => 'movable',
+            'useful_life_years' => 3,
+            'business_share' => $share,
+            'method' => 'linear',
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function createAssetViaApi(array $headers, int $share, string $name): EaAsset
+    {
+        $id = $this->withHeaders($headers)->postJson('/api/management/ea/assets', $this->assetPayload($share, $name))
+            ->assertCreated()
+            ->json('asset.id');
+
+        return EaAsset::forCurrentBrand()->findOrFail($id);
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function updateAssetViaApi(array $headers, EaAsset $asset, int $share, string $name)
+    {
+        return $this->withHeaders($headers)->putJson(
+            '/api/management/ea/assets/'.$asset->id,
+            $this->assetPayload($share, $name),
+        );
+    }
+
+    private function createAmendment(
+        EaAsset $asset,
+        int $year,
+        string $direction,
+        int $cents,
+        string $suffix,
+    ): EaEntry {
+        return EaEntry::create([
+            'brand' => $asset->brand,
+            'year' => $year,
+            'month' => 12,
+            'day' => 31,
+            'direction' => $direction,
+            'kind_type' => 'AfA',
+            'category' => 'AfA',
+            'description' => 'Änderungsbeleg Nutzungseinlage '.$asset->name,
+            'e1a_code' => '9130',
+            'business_share' => 100,
+            'amount_cents' => $cents,
+            'business_amount_cents' => $cents,
+            'receipt_no' => 'NEÄ-'.$year.'-'.$suffix,
+            'external_id' => EaNutzungseinlageBookingService::AMENDMENT_EXTERNAL_PREFIX.$asset->id.':'.$year.':'.$suffix,
         ]);
     }
 
@@ -567,11 +912,11 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
             ->firstOrFail();
     }
 
-    private function yearRow(EaAsset $asset): EaAssetYear
+    private function yearRow(EaAsset $asset, int $year = 2026): EaAssetYear
     {
         return EaAssetYear::query()
             ->where('ea_asset_id', $asset->id)
-            ->where('year', 2026)
+            ->where('year', $year)
             ->firstOrFail();
     }
 }

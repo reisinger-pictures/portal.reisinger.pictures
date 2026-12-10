@@ -5,9 +5,10 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
- * #112: the status cell of a private asset stays a short Beleg der Nutzungseinlage badge. A
- * click opens the read-only detail view with the PDF preview; the edit form is
- * only reached through the explicit „Bearbeiten" action — never implicitly.
+ * #112/#377: the status cell of a private asset stays a short Beleg der Nutzungseinlage badge. A
+ * click opens the read-only detail view with the PDF preview. Since #377 the
+ * panel offers no form and no manual booking: changing the percentage creates
+ * and books the Beleg in the background.
  *
  * The private asset is created through the real endpoint, because creating the
  * auto-generated Beleg der Nutzungseinlage is backend behaviour (#101) and the subject here is
@@ -102,7 +103,7 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
             .first();
     }
 
-    test('öffnet aus dem Status-Badge die Vorschau und erst auf „Bearbeiten" das Formular',
+    test('öffnet aus dem Status-Badge nur die lesende Vorschau ohne Formular (#377)',
         {tag: ['@feature:ea']}, async ({page}) => {
             const headers = await login(page);
             const name = `E2E-Beleg der Nutzungseinlage-${Date.now()}`;
@@ -136,11 +137,11 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
             await expect(preview).toBeVisible();
             await expect(detail.locator('input, select, textarea')).toHaveCount(0);
 
-            // Erst der explizite Schritt öffnet das bestehende Formular.
-            await detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit').click();
-            await expect(detail).toHaveCount(0);
-            const edit = main.getByTestId('ea-nutzungseinlage-beleg-dialog');
-            await expect(edit).toBeVisible();
-            await expect(edit.getByRole('heading', {name: 'AfA buchen'})).toBeVisible();
+            // #377: rein lesend — kein Bearbeiten-Schritt und kein manuelles
+            // Buchungsformular. Der Beleg entsteht beim Anteilwechsel automatisch.
+            await expect(detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit')).toHaveCount(0);
+            await expect(main.getByTestId('ea-nutzungseinlage-beleg-dialog')).toHaveCount(0);
+            await expect(main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]'))
+                .toHaveText(/automatisch im Hintergrund/);
         });
 });

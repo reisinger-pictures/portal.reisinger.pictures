@@ -78,11 +78,13 @@ describe('EaNutzungseinlageBelegDialog (#89)', () => {
         expect(within(dialog).getByLabelText(/Betriebsanteil/)).toHaveValue(30);
         expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-business')).toHaveTextContent(/60,00/);
         expect(within(dialog).getByTestId('ea-nutzungseinlage-beleg-private')).toHaveTextContent(/140,00/);
-        // D-133: der Beleg dokumentiert, die Aktion bucht die Ausgabe am 31.12.
+        // D-133/#369: der Beleg dokumentiert die Höhe, die Aktion bucht den
+        // gekappten Betriebsanteil am 31.12. als AfA-Ausgabe.
+        expect(dialog).toHaveTextContent(/Höhe der Nutzungseinlage/);
+        expect(dialog).toHaveTextContent(/gekappten betrieblichen Anteil am 31\.12\./);
         expect(dialog).toHaveTextContent(/AfA-Ausgabe/);
-        expect(dialog).toHaveTextContent(/31\.12\./);
-        expect(within(dialog).getByRole('heading', {name: 'AfA buchen'})).toBeVisible();
-        expect(within(dialog).getByRole('button', {name: 'AfA buchen'})).toBeVisible();
+        expect(within(dialog).getByRole('heading', {name: 'Nutzungseinlage buchen'})).toBeVisible();
+        expect(within(dialog).getByRole('button', {name: 'Nutzungseinlage buchen'})).toBeVisible();
     });
 
     it('aktualisiert die Vorschau live und erzeugt den Beleg im Hintergrund', async () => {
@@ -121,7 +123,7 @@ describe('EaNutzungseinlageBelegDialog (#89)', () => {
         expect(updateEaAsset).not.toHaveBeenCalled();
     });
 
-    it('meldet einen fehlgeschlagenen Buchungsaufruf als AfA-Buchungsfehler (#302)', async () => {
+    it('meldet einen fehlgeschlagenen Buchungsaufruf als Nutzungseinlage-Fehler (#302, #369)', async () => {
         const user = userEvent.setup();
         vi.mocked(bookEaAssetDepreciation).mockRejectedValueOnce(new Error('422'));
         renderWithProviders(<EaNutzungseinlageBelegDialog asset={asset()} plan={plan()} onClose={vi.fn()} onCreated={vi.fn()}/>);
@@ -129,7 +131,7 @@ describe('EaNutzungseinlageBelegDialog (#89)', () => {
         await user.click(screen.getByTestId('ea-nutzungseinlage-beleg-confirm'));
 
         await waitFor(() => expect(screen.getByRole('alert'))
-            .toHaveTextContent(/Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden/));
+            .toHaveTextContent(/Die Nutzungseinlage konnte nicht gebucht werden\. Bitte erneut versuchen\./));
     });
 
     it('weist mehr als 50 % im privaten Verzeichnis zurück (D-130)', async () => {

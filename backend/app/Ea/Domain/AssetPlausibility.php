@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ea\Domain;
 
+use App\Ea\Reference\EaYear;
 use App\Support\PersistedMoney;
 use InvalidArgumentException;
 
@@ -86,6 +87,12 @@ final class AssetPlausibility
                 continue;
             }
 
+            // Vor dem ersten Buchungsjahr gibt es keine EA-Historie: Legacy-Zeilen
+            // aus dem Anschaffungsdatum erzeugen keine Plausibilitätshinweise.
+            if ($year < EaYear::BOOKING_FROM) {
+                continue;
+            }
+
             $priorRows[$year] = $row;
             $index = $year - $acquisitionYear;
             $expectedRow = $expected[$index] ?? null;
@@ -112,6 +119,12 @@ final class AssetPlausibility
         }
 
         $priorYear = $currentYear - 1;
+
+        // EUE-057: im ersten Buchungsjahr gibt es keinen Vorjahres-Restbuchwert.
+        if ($priorYear < EaYear::BOOKING_FROM) {
+            return $warnings;
+        }
+
         $stored = $priorRows[$priorYear] ?? null;
         $expectedRow = $expected[$priorYear - $acquisitionYear] ?? null;
 

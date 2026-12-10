@@ -13,14 +13,17 @@ export interface EaNutzungseinlageBelegDetailDialogProps {
     asset: EaAsset;
     plan: EaPlanYear;
     onClose: () => void;
-    /** Explicit opt-in to the existing Beleg der Nutzungseinlage form; never opened implicitly. */
-    onEdit: () => void;
+    /**
+     * #377: optional edit opt-in. The asset panel no longer passes it — the Beleg
+     * and its booking are created automatically — so the dialog is read-only there.
+     */
+    onEdit?: () => void;
 }
 
 /**
  * Read-only detail view of a generated Beleg der Nutzungseinlage. The status cell stays a
- * short badge; the details and the PDF preview live here, and the edit form is
- * only reached through the explicit „Bearbeiten" action.
+ * short badge; the details and the PDF preview live here. An edit action only
+ * appears when a caller explicitly provides one.
  */
 export default function EaNutzungseinlageBelegDetailDialog({
     asset,
@@ -49,7 +52,7 @@ export default function EaNutzungseinlageBelegDetailDialog({
                 />
 
                 <p className="text-sm mt-4">
-                    <Trans>Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht.</Trans>
+                    <Trans>Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn.</Trans>
                 </p>
 
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm" data-testid="ea-nutzungseinlage-beleg-detail-values">
@@ -83,12 +86,14 @@ export default function EaNutzungseinlageBelegDetailDialog({
                     <Trans>Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert.</Trans>
                 </p>
 
-                <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-primary" onClick={onEdit}
-                        data-testid="ea-nutzungseinlage-beleg-detail-edit">
-                        <Trans>Bearbeiten</Trans>
-                    </button>
-                </div>
+                {onEdit && (
+                    <div className="form-actions mt-6">
+                        <button type="button" className="btn btn-primary" onClick={onEdit}
+                            data-testid="ea-nutzungseinlage-beleg-detail-edit">
+                            <Trans>Bearbeiten</Trans>
+                        </button>
+                    </div>
+                )}
             </div>
         </div>
     );

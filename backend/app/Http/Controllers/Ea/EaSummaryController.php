@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ea;
 use App\Ea\Reference\EaYear;
 use App\Http\Controllers\Controller;
 use App\Models\EaAsset;
+use App\Models\EaAssetGroupYear;
 use App\Models\EaAssetYear;
 use App\Models\EaDocument;
 use App\Models\EaEntry;
@@ -49,6 +50,20 @@ class EaSummaryController extends Controller
         $assetYears = EaAssetYear::forCurrentBrand()->where('year', $year)->get();
         $afa = (int) $assetYears->sum('business_use_cents');
 
+        // #372: die automatische Nutzungseinlage bucht am 31.12. mit der
+        // Nummer ihres Belegs. Die Nummern kommen aus den Jahreszeilen der
+        // Einzelgüter und der privaten Gruppen — alte Formate bleiben gültig.
+        $nutzungseinlageBelegNos = $assetYears
+            ->pluck('nutzungseinlage_beleg_no')
+            ->merge(EaAssetGroupYear::forCurrentBrand()
+                ->where('year', $year)
+                ->pluck('nutzungseinlage_beleg_no'))
+            ->filter(static fn (mixed $no): bool => $no !== null && $no !== '')
+            ->map(static fn (mixed $no): string => (string) $no)
+            ->unique()
+            ->values()
+            ->all();
+
         // EUE-107/EUE-115: dieselbe Gewinnregel wie die Anteils-Vorschau
         // (EaOverviewService::profitTotals) — keine zweite Formel.
         $totals = $this->overview->profitTotals($entries, $afa);
@@ -76,6 +91,13 @@ class EaSummaryController extends Controller
             'kv_rate_hidden' => $this->overview->kvRateHidden(),
             'insurance_blocks' => $this->overview->insuranceBlocks($svMonthly),
             'afa_card' => $this->overview->afaCard($assetYears->all()),
+            // #372: gesonderte Summe der 31.12.-Nutzungseinlagen — keine AfA
+            // und keine zweite Gewinnminderung; alle obigen Werte bleiben gleich.
+            'nutzungseinlage_cents' => $this->overview->nutzungseinlageBookingCents(
+                $entries,
+                $nutzungseinlageBelegNos,
+                $year,
+            ),
             'by_customer' => $this->overview->byCustomer($withRelations),
             'open_documents' => EaDocument::forCurrentBrand()
                 ->where('year', $year)

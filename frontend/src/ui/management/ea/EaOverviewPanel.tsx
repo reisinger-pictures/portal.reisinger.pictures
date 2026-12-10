@@ -251,6 +251,12 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                         <Trans>Für dieses Jahr sind keine AfA-Werte hinterlegt.</Trans>
                     </p>
                 )}
+                {/* #372: gesondert von der AfA — die Summe der automatischen
+                    Nutzungseinlage-Buchungen (31.12.) ist keine Abschreibung. */}
+                <p className="text-sm mt-2" data-testid="ea-nutzungseinlage-total">
+                    <span className="font-semibold"><Trans>Höhe der Nutzungseinlage</Trans>:</span>{' '}
+                    <span>{cents(summary.nutzungseinlage_cents ?? 0)}</span>
+                </p>
 
                 <div className="divider my-4"/>
 

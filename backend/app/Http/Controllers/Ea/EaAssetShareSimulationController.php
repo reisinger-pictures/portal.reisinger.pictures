@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Ea;
 
+use App\Ea\Domain\DepreciationCalculator;
+use App\Ea\Parity\RuleValues;
 use App\Ea\Reference\EaYear;
 use App\Ea\Support\Share;
 use App\Http\Controllers\Controller;
@@ -11,6 +13,7 @@ use App\Models\EaAsset;
 use App\Models\EaAssetYear;
 use App\Models\EaEntry;
 use App\Services\Ea\EaEntnahmeService;
+use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Services\Ea\EaOverviewService;
 use Carbon\Carbon;
 use Closure;
@@ -27,14 +30,21 @@ use InvalidArgumentException;
  * (`depreciation − Share::apply(depreciation, 100 − share)`), die dadurch
  * entstehende oder entfallende automatische Entnahme (EUE-055) und leitet
  * daraus die Jahres-AfA und den Gesamtgewinn über dieselbe Regel wie die
- * Übersicht ab ({@see EaOverviewService::profitTotals()}). Es entstehen weder
- * Journalbuchungen noch Audit-Einträge noch geänderte Anlagegüter.
+ * Übersicht ab ({@see EaOverviewService::profitTotals()}). Die Nutzungseinlage
+ * folgt dagegen der Schreibpfad-Formel
+ * (`Share::apply(theoretical_depreciation_cents ?? depreciation_cents, share)`).
+ * Es entstehen weder Journalbuchungen noch Audit-Einträge noch geänderte
+ * Anlagegüter.
  *
  * Was für das gewählte Jahr nicht projizierbar ist oder der Schreibpfad nicht
  * ändern würde, wird auch nicht simuliert: ein gebuchtes AfA-Jahr, ein
  * Gruppenmitglied (der Gruppenanteil gilt) und ein Jahr ohne AfA-Zeile werden
- * mit 422 und einem wahrheitsgemäßen Grund abgelehnt. Ein bereits signierter
- * oder abgeschlossener Monat ist seit D-136 kein Hindernis mehr: die Vorschau
+ * mit 422 und einem wahrheitsgemäßen Grund abgelehnt — außer bei einer aktiven
+ * Nutzungseinlage (#376), für die der Schreibpfad die Zeile neu anlegt und die
+ * Vorschau deshalb mit der linearen Jahresrate der Stammdaten rechnet. Die
+ * automatische 31.12.-Buchung der Nutzungseinlage (#377) im laufenden Jahr
+ * blockiert weitere Vorschauen nicht (D-136); jede andere gebuchte Zeile bleibt
+ * abgelehnt. Ein bereits signierter oder abgeschlossener Monat ist seit D-136 kein Hindernis mehr: die Vorschau
  * bleibt lesend, und das Übernehmen markiert den betroffenen Monat automatisch
  * dirty (auditiert) statt ihn zu sperren.
  */
@@ -116,8 +126,14 @@ final class EaAssetShareSimulationController extends Controller
             $this->assertSimulatable($asset, $plan, $index);
             $this->assertDirectoryShare($asset, $change['business_share'], $index);
 
-            $depreciationCents = (int) $plan->depreciation_cents;
-            $currentUseCents = (int) $plan->business_use_cents;
+            // #376: eine aktive Nutzungseinlage ohne Zeile im gewählten Jahr
+            // wird beim Übernehmen neu angelegt. Ihre Jahres-AfA ist die
+            // lineare Jahresrate; der aktuelle Betriebsanteil ist 0.
+            $missingYear = ! $plan instanceof EaAssetYear;
+            $depreciationCents = $missingYear
+                ? $this->syntheticDepreciationCents($asset, $year)
+                : (int) $plan->depreciation_cents;
+            $currentUseCents = $missingYear ? 0 : (int) $plan->business_use_cents;
             // Dieselbe Rechnung wie EaAssetCreationService::writePlan(): der
             // Privatanteil wird gerundet und vom AfA-Betrag abgezogen. Die
             // direkte Multiplikation mit dem Betriebsanteil weicht bei
@@ -132,6 +148,21 @@ final class EaAssetShareSimulationController extends Controller
             $existingEntnahme = $this->existingEntnahme($asset);
             $purchaseYear = (int) Carbon::parse($asset->purchase_date)->format('Y');
             $simulatedEntnahmeCents = $this->projectedEntnahmeCents($asset, $change['business_share']);
+            $istNutzungseinlage = $this->istNutzungseinlage($asset);
+
+            // #372: die NE bucht der Schreibpfad direkt aus der theoretischen
+            // AfA und dem Betriebsanteil, nicht über den Privatanteil der
+            // AfA-Zeile. Bei .5-Cent-Fällen weicht das um einen Cent ab
+            // (z. B. 12345 ct @ 30 %: AfA 3703 ct, NE 3704 ct).
+            $theoreticalCents = $plan instanceof EaAssetYear && $plan->theoretical_depreciation_cents !== null
+                ? (int) $plan->theoretical_depreciation_cents
+                : $depreciationCents;
+            $simulatedNutzungseinlageCents = $istNutzungseinlage
+                ? Share::apply($theoreticalCents, $change['business_share'])
+                : 0;
+            $previousNutzungseinlageCents = $istNutzungseinlage
+                ? $this->previousNutzungseinlageCents($asset, $plan, $year, $theoreticalCents)
+                : 0;
 
             if ($existingEntnahme['year'] === $year) {
                 $entnahmeDelta -= $existingEntnahme['amount_cents'];
@@ -147,6 +178,21 @@ final class EaAssetShareSimulationController extends Controller
                 'current_business_use_cents' => $currentUseCents,
                 'simulated_business_use_cents' => $simulatedUseCents,
                 'afa_delta_cents' => $simulatedUseCents - $currentUseCents,
+                // #376: die Zeile existiert noch nicht und wird erst beim
+                // Übernehmen angelegt; die Vorschau rechnet mit einer synthe-
+                // tischen Jahres-AfA auf Basis der Stammdaten.
+                'missing_year' => $missingYear,
+                // #372: die automatische Nutzungseinlage ist keine AfA. Ihr
+                // Betrag folgt genau der Cent-Rechnung des Schreibpfads
+                // (Share::apply(theoretische AfA, Betriebsanteil)) und wird
+                // nur zusätzlich ausgewiesen — nie in die AfA-Summe
+                // einbezogen und nie ein zweites Mal vom Gewinn abgezogen.
+                'nutzungseinlage_cents' => $simulatedNutzungseinlageCents,
+                'nutzungseinlage_previous_cents' => $previousNutzungseinlageCents,
+                'nutzungseinlage_delta_cents' => $simulatedNutzungseinlageCents - $previousNutzungseinlageCents,
+                'booking_month' => 12,
+                'nutzungseinlage_beleg_no' => $istNutzungseinlage
+                    ? $plan?->nutzungseinlage_beleg_no : null,
                 // EUE-055: Betrag der automatischen Entnahme vor/nach der
                 // Änderung; 0 bedeutet, dass es keine (neue) Entnahme gibt.
                 'current_entnahme_cents' => $existingEntnahme['amount_cents'],
@@ -170,6 +216,43 @@ final class EaAssetShareSimulationController extends Controller
             'entnahme_delta_cents' => $entnahmeDelta,
             'assets' => $rows,
         ]);
+    }
+
+    /**
+     * #377: der bestehende Betrag ist der dokumentierte Ursprungsbeleg plus
+     * die vorzeichenbehaftete Summe aller Änderungsbelege des Gutjahres. Der
+     * Schreibpfad rechnet für die nächste Änderung genauso; nur so bleibt der
+     * ausgewiesene Delta-Betrag die tatsächliche Differenz.
+     */
+    private function previousNutzungseinlageCents(
+        EaAsset $asset,
+        ?EaAssetYear $plan,
+        int $year,
+        int $theoreticalCents,
+    ): int {
+        $belegCents = $plan?->nutzungseinlage_beleg_cents !== null
+            ? (int) $plan->nutzungseinlage_beleg_cents
+            : Share::apply($theoreticalCents, (int) $asset->business_share);
+
+        return $belegCents + $this->amendmentDeltaCents($asset, $year);
+    }
+
+    /** Vorzeichenbehaftete Summe der #377-Änderungsbelege, ganzzahlig in Cent. */
+    private function amendmentDeltaCents(EaAsset $asset, int $year): int
+    {
+        $prefix = EaNutzungseinlageBookingService::AMENDMENT_EXTERNAL_PREFIX.$asset->getKey().':'.$year.':';
+        $cents = 0;
+
+        $entries = EaEntry::forCurrentBrand()
+            ->where('external_id', 'like', $prefix.'%')
+            ->get(['direction', 'business_amount_cents']);
+
+        foreach ($entries as $entry) {
+            $amount = (int) $entry->business_amount_cents;
+            $cents += $entry->direction === 'income' ? -$amount : $amount;
+        }
+
+        return $cents;
     }
 
     /**
@@ -219,11 +302,14 @@ final class EaAssetShareSimulationController extends Controller
     }
 
     /**
-     * Ein Gruppenmitglied folgt dem Gruppenanteil, ein gebuchtes Jahr ist
-     * final, und ohne AfA-Zeile im gewählten Jahr gibt es für dieses Jahr
-     * nichts zu projizieren. Jeder Fall wird mit seinem eigenen Grund
-     * abgelehnt, damit die Vorschau nicht mehr verspricht, als das Speichern
-     * leistet.
+     * Ein Gruppenmitglied folgt dem Gruppenanteil und ein gebuchtes Jahr ist
+     * final. Ohne AfA-Zeile im gewählten Jahr gibt es für betriebliche Güter
+     * nichts zu projizieren; eine aktive Nutzungseinlage ist die Ausnahme
+     * (#376), weil der Schreibpfad die Zeile beim Übernehmen neu anlegt. Nach
+     * #377 ist auch ihre automatische 31.12.-Buchung des laufenden Jahres kein
+     * Hindernis (D-136) — alle anderen gebuchten Zeilen bleiben final. Jeder
+     * Fall wird mit seinem eigenen Grund abgelehnt, damit die Vorschau nicht
+     * mehr verspricht, als das Speichern leistet.
      */
     private function assertSimulatable(?EaAsset $asset, ?EaAssetYear $plan, int $index): void
     {
@@ -243,17 +329,105 @@ final class EaAssetShareSimulationController extends Controller
             static fn (EaAssetYear $year): bool => $year->status === 'booked' || $year->ea_entry_id !== null,
         );
 
-        if ($hasBookedYear) {
+        if ($hasBookedYear && ! $this->canProjectAfterBooking($asset)) {
             throw ValidationException::withMessages([
                 'changes.'.$index.'.id' => 'Ein Anlagegut mit gebuchtem Jahr kann nicht simuliert werden. Gebuchte AfA-Jahre bleiben unverändert.',
             ]);
         }
 
-        if (! $plan instanceof EaAssetYear) {
+        if (! $plan instanceof EaAssetYear && ! $this->canProjectMissingYear($asset)) {
             throw ValidationException::withMessages([
                 'changes.'.$index.'.id' => 'Für dieses Anlagegut gibt es im gewählten Jahr keine AfA-Zeile.',
             ]);
         }
+    }
+
+    /**
+     * #376/#377: nur eine aktive, nicht ausgeschiedene Nutzungseinlage ohne
+     * Gruppe darf ohne Zeile im gewählten Jahr simuliert werden — genau dann
+     * legt der Schreibpfad die Zeile neu an. Eine vorhandene Buchung ist nur
+     * dann zulässig, wenn es die automatische NE-Buchung des laufenden Jahres
+     * ist; danach erlaubt der Schreibpfad eine reine Anteilsänderung weiterhin
+     * (D-136).
+     */
+    private function canProjectMissingYear(EaAsset $asset): bool
+    {
+        return $this->isSimulatableNutzungseinlage($asset)
+            && $this->canProjectAfterBooking($asset);
+    }
+
+    private function isSimulatableNutzungseinlage(EaAsset $asset): bool
+    {
+        return $asset->status === 'active'
+            && $asset->disposed_on === null
+            && $asset->ea_asset_group_id === null
+            && $this->istNutzungseinlage($asset);
+    }
+
+    /**
+     * #377/D-136: die einzige erlaubte gebuchte Zeile ist die 31.12.-Buchung
+     * des NE-Belegs im laufenden Buchungsjahr. Jede weitere oder anders
+     * geartete Buchung bleibt mit der bestehenden 422 abgelehnt.
+     */
+    private function canProjectAfterBooking(EaAsset $asset): bool
+    {
+        if (! $this->isSimulatableNutzungseinlage($asset)) {
+            return false;
+        }
+
+        $booked = $asset->years->filter(
+            static fn (EaAssetYear $year): bool => $year->status === 'booked' || $year->ea_entry_id !== null,
+        );
+
+        if ($booked->count() > 1) {
+            return false;
+        }
+
+        $bookingYear = EaYear::currentOrLast();
+
+        foreach ($booked as $plan) {
+            if ((int) $plan->year !== $bookingYear
+                || ! $this->isAutomatedNutzungseinlageBooking($plan)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isAutomatedNutzungseinlageBooking(EaAssetYear $plan): bool
+    {
+        if ($plan->ea_entry_id === null) {
+            return false;
+        }
+
+        $entry = EaEntry::forCurrentBrand()->find($plan->ea_entry_id);
+        $belegNo = trim((string) $plan->nutzungseinlage_beleg_no);
+
+        return $entry instanceof EaEntry
+            && $entry->direction === 'expense'
+            && (int) $entry->month === 12
+            && (int) $entry->day === 31
+            && $belegNo !== ''
+            && $belegNo === trim((string) $entry->receipt_no);
+    }
+
+    /**
+     * #376: lineare Jahres-AfA aus den Stammdaten, wie sie der Schreibpfad
+     * (`linearPlanUntilConsumed`) für das neue Jahr ansetzen würde. Im
+     * Anschaffungsjahr gilt die Halbjahresregel ab Juli.
+     */
+    private function syntheticDepreciationCents(EaAsset $asset, int $year): int
+    {
+        $calculator = new DepreciationCalculator(new RuleValues);
+        $purchaseDate = Carbon::parse($asset->purchase_date);
+
+        return $calculator->linearAnnualCents(
+            (int) $asset->cost_cents,
+            (int) $asset->useful_life_years,
+            (int) $purchaseDate->format('n'),
+            $year === (int) $purchaseDate->format('Y'),
+        );
     }
 
     /**

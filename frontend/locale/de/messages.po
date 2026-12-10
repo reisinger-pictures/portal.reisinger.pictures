@@ -137,6 +137,10 @@ msgid "{assetName} · Jahr {planYear}"
 msgstr "{assetName} · Jahr {planYear}"
 
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "{assetName} · Stichtag und Begründung"
+msgstr "{assetName} · Stichtag und Begründung"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "{assetName} · Stichtag und Erlös"
 msgstr "{assetName} · Stichtag und Erlös"
 
@@ -839,13 +843,12 @@ msgid "AfA {year} neu"
 msgstr "AfA {year} neu"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
 msgid "AfA buchen"
 msgstr "AfA buchen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
-msgstr "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
+#~ msgid "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
+#~ msgstr "AfA-Ausgabe {name} {planYear} wurde mit Beleg {receipt} gebucht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "AfA-Differenz"
@@ -1233,6 +1236,10 @@ msgstr "Altersnachweis unrichtig"
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Anbieter"
 msgstr "Anbieter"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Änderung {neDeltaText}"
+msgstr "Änderung {neDeltaText}"
 
 #: src/ui/management/ea/EaValidityHint.tsx
 #~ msgid "Änderungen gelten ab {nextYear}; {lastPinnedYear} ist das letzte gepinnte Wirtschaftsjahr."
@@ -1821,6 +1828,10 @@ msgid "Ausgaben-Arten"
 msgstr "Ausgaben-Arten"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "ausgeschieden am {disposedOn}"
+msgstr "ausgeschieden am {disposedOn}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "ausgeschieden am {disposedOn} · Erlös {proceedsText}"
 msgstr "ausgeschieden am {disposedOn} · Erlös {proceedsText}"
 
@@ -2010,6 +2021,14 @@ msgstr "Auto-Join Domain"
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Auto-Join Policy"
 msgstr "Auto-Join Policy"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "automatische Buchung am 31.12."
+msgstr "automatische Buchung am 31.12."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "automatische Buchung beim Übernehmen"
+msgstr "automatische Buchung beim Übernehmen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Automatische Entnahme im Kaufjahr"
@@ -2224,8 +2243,8 @@ msgid "Beleg {linkedFileName} verknüpft."
 msgstr "Beleg {linkedFileName} verknüpft."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
-msgstr "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
+#~ msgid "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
+#~ msgstr "Beleg {number} und AfA-Ausgabe für {name} {planYear} wurden gebucht ({amount} bei {usage} % Nutzung)."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg {originalName} ist bereits mit {name} verknüpft."
@@ -2286,12 +2305,12 @@ msgid "Beleg der Nutzungseinlage {nutzungseinlageBelegNo}"
 msgstr "Beleg der Nutzungseinlage {nutzungseinlageBelegNo}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Beleg der Nutzungseinlage erzeugen"
-msgstr "Beleg der Nutzungseinlage erzeugen"
+#~ msgid "Beleg der Nutzungseinlage erzeugen"
+#~ msgstr "Beleg der Nutzungseinlage erzeugen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Beleg der Nutzungseinlage für {year} erzeugen"
-msgstr "Beleg der Nutzungseinlage für {year} erzeugen"
+#~ msgid "Beleg der Nutzungseinlage für {year} erzeugen"
+#~ msgstr "Beleg der Nutzungseinlage für {year} erzeugen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Beleg der Nutzungseinlage offen"
@@ -2372,7 +2391,6 @@ msgid "Belegbetrag: {totalLabel} · verteilt: {allocated} · offen: {remaining}"
 msgstr "Belegbetrag: {totalLabel} · verteilt: {allocated} · offen: {remaining}"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
-#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Belege"
@@ -4281,8 +4299,16 @@ msgid "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und v
 msgstr "Der Antrag konnte nicht gespeichert werden. Prüfen Sie den Betreff und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
-msgstr "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+#~ msgid "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+#~ msgstr "Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+msgstr "Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Beleg der Nutzungseinlage für {year} wird beim Ändern des Anteils automatisch erzeugt"
+msgstr "Der Beleg der Nutzungseinlage für {year} wird beim Ändern des Anteils automatisch erzeugt"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Beleg der Nutzungseinlage ist reine Dokumentation und verändert den Gewinn nicht."
@@ -4379,12 +4405,20 @@ msgid "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe geb
 msgstr "Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
-msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
-msgstr "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgid "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgstr "Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+#~ msgstr "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreicher Übernahme; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
+msgstr "Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreicher Übernahme; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil konnte nicht geändert werden."
@@ -4395,20 +4429,32 @@ msgstr "Der Betriebsanteil konnte nicht geändert werden."
 #~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen ab 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
-msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
+#~ msgstr "Der Betriebsanteil von {count} Anlagen wird auf {nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
 msgstr "Der Betriebsanteil von {name} wurde auf {share} % gesetzt."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
-msgstr "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
+#~ msgid "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
+#~ msgstr "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
-msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+msgid "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
+msgstr "Der Betriebsanteil von {updated} {updatedWord} wurde übernommen. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+#~ msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
+msgstr "Der Betriebsanteil von {updated} Anlagen wurde auf {nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Der Client erwartet implizites TLS"
@@ -4695,12 +4741,16 @@ msgid "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfeld
 msgstr "Der Wareneingang konnte nicht gespeichert werden. Prüfen Sie Pflichtfelder, Belegnummer und Ausgaben-Art und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
+msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe."
 #~ msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
-msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
+#~ msgid "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
+#~ msgstr "Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Der Wechsel zur linearen AfA ist dauerhaft."
@@ -4758,12 +4808,12 @@ msgid "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unveränder
 msgstr "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
-msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgid "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
+#~ msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
-msgid "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
-msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgid "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+#~ msgstr "Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
@@ -5006,6 +5056,10 @@ msgstr "Die Gruppe konnte nicht gelöscht werden."
 msgid "Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet."
 msgstr "Die Gruppe wurde gelöscht. Die Anlagegüter werden einzeln abgerechnet."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
+msgstr "Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Die Inhaltsprüfung belegt genau drei Dinge:"
 msgstr "Die Inhaltsprüfung belegt genau drei Dinge:"
@@ -5090,6 +5144,15 @@ msgstr "Die Nummer ist ein Vorschlag des Servers und nicht reserviert."
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Die Nummer wird beim Speichern verbindlich."
 #~ msgstr "Die Nummer wird beim Speichern verbindlich."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen."
+msgstr "Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
+msgstr "Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut."
 
 #: src/ui/ResetPassword.tsx
 msgid "Die Passwörter stimmen nicht überein."
@@ -5290,8 +5353,12 @@ msgid "Die Vorschau konnte nicht geladen werden."
 msgstr "Die Vorschau konnte nicht geladen werden."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
-msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
+#~ msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
+#~ msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Vorschau rechnet nur; gespeichert wird erst mit „Anteil übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
+msgstr "Die Vorschau rechnet nur; gespeichert wird erst mit „Anteil übernehmen\". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar."
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 msgid "Die Vorschau wird direkt vom Portal geladen und nicht im Browser gespeichert."
@@ -6507,8 +6574,12 @@ msgid "Erneut versuchen"
 msgstr "Erneut versuchen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
-msgstr "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Der Beleg der Nutzungseinlage und die Buchung werden beim Übernehmen automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+msgstr "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Der Beleg der Nutzungseinlage und die Buchung werden beim Übernehmen automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+#~ msgstr "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
@@ -7383,6 +7454,10 @@ msgstr "Für dieses Jahr sind keine AfA-Werte hinterlegt."
 msgid "Für dieses Jahr sind keine monatlichen Sozialversicherungswerte hinterlegt."
 msgstr "Für dieses Jahr sind keine monatlichen Sozialversicherungswerte hinterlegt."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt"
+msgstr "Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt"
+
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Für E39 sind 0 € bis 300 € erlaubt."
 msgstr "Für E39 sind 0 € bis 300 € erlaubt."
@@ -8094,6 +8169,14 @@ msgstr "Hochladen"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen."
 msgstr "Höchstens {MAX_SHARE_CHANGES} Änderungen je Vorschau. Bitte prüfen Sie die Anteile in Gruppen."
+
+#: src/ui/management/ea/EaOverviewPanel.tsx
+msgid "Höhe der Nutzungseinlage"
+msgstr "Höhe der Nutzungseinlage"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Höhe der Nutzungseinlage {name} {planYear} wurde mit Beleg {receipt} gebucht."
+msgstr "Höhe der Nutzungseinlage {name} {planYear} wurde mit Beleg {receipt} gebucht."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Ich akzeptiere die <0>Allgemeinen Geschäftsbedingungen und Lizenzvereinbarungen</0>."
@@ -9435,6 +9518,10 @@ msgstr "Letzte Nutzung"
 #: src/ui/McpAccessView.tsx
 msgid "Letzte Nutzung:"
 msgstr "Letzte Nutzung:"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Letztes Nutzungsjahr {lastUsageYear}"
+msgstr "Letztes Nutzungsjahr {lastUsageYear}"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Letztes Nutzungsjahr {lastUsageYear} · Erlös {proceedsText}"
@@ -10876,8 +10963,12 @@ msgid "Nur andere Gewinne"
 msgstr "Nur andere Gewinne"
 
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
-msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
-msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
+msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn."
+msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; sein betrieblicher Anteil wird automatisch am 31.12. als Ausgabe gebucht und mindert den Gewinn."
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
+#~ msgid "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
+#~ msgstr "Nur Ansicht. Der Beleg der Nutzungseinlage dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaEigenbelegDetailDialog.tsx
 #~ msgid "Nur Ansicht. Der Eigenbeleg dokumentiert die private Nutzung; er ist keine Ausgabe und verändert den Gewinn nicht."
@@ -11038,6 +11129,26 @@ msgid "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Nutzungseinlage (Höhe)"
+msgstr "Nutzungseinlage (Höhe)"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Nutzungseinlage (Höhe) {neAmountText} € · {neBookingText} · bisher {nePreviousText} € · {neDeltaText}"
+msgstr "Nutzungseinlage (Höhe) {neAmountText} € · {neBookingText} · bisher {nePreviousText} € · {neDeltaText}"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Nutzungseinlage (Höhe) {neAmountText} € · Beleg {neBelegNo} · {neBookingText} · bisher {nePreviousText} € · {neDeltaText}"
+msgstr "Nutzungseinlage (Höhe) {neAmountText} € · Beleg {neBelegNo} · {neBookingText} · bisher {nePreviousText} € · {neDeltaText}"
+
+#: src/ui/management/ea/EaAssetDisposeDialog.tsx
+msgid "Nutzungseinlage ausscheiden"
+msgstr "Nutzungseinlage ausscheiden"
+
+#: src/ui/management/ea/EaNutzungseinlageBelegDialog.tsx
+msgid "Nutzungseinlage buchen"
+msgstr "Nutzungseinlage buchen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Nutzungseinlagen"
 msgstr "Nutzungseinlagen"
@@ -11059,8 +11170,12 @@ msgstr "Nutzungseinlagen werden immer linear abgeschrieben. Den Beleg der Nutzun
 #~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Den Eigenbeleg erzeugt das System automatisch; er ist reine Dokumentation und verändert den Gewinn nicht."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
-msgid "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen\" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
-msgstr "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen\" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
+#~ msgid "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen\" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
+#~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen\" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; die Schaltfläche „Nutzungseinlage buchen\" bucht den gekappten Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
+#~ msgstr "Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage; die Schaltfläche „Nutzungseinlage buchen\" bucht den gekappten Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen\" gemeinsam mit der Buchung."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Nutzungseinlagen werden linear abgeschrieben. Einen offenen Beleg der Nutzungseinlage erzeugen Sie über den Status oder die Schaltfläche „Beleg der Nutzungseinlage erzeugen\" in der Zeile; er ist reine Dokumentation und verändert den Gewinn nicht."

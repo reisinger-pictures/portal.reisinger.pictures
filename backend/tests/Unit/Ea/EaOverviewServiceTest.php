@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Ea;
 
+use App\Models\EaEntry;
+use App\Services\Ea\EaNutzungseinlageBookingService;
 use App\Services\Ea\EaOverviewService;
 use App\Services\SettingResolver;
+use Illuminate\Support\Collection;
 use PHPUnit\Framework\TestCase;
 
 /** EAR · Zusatzwerte der Jahresübersicht aus gepinnten Jahrestabellen. */
@@ -105,6 +108,58 @@ class EaOverviewServiceTest extends TestCase
             ['business_use_cents' => 10000, 'private_use_cents' => 0, 'book_value_cents' => 40000],
         ]);
         $this->assertSame(['booking_cents' => 30000, 'private_cents' => 5000, 'residual_cents' => 120000], $card);
+    }
+
+    /**
+     * #372/#377: nur 31.12.-Ausgaben mit einer der übergebenen NE-Belegnummern
+     * und Änderungsbelege mit dem stabilen `external_id`-Präfix zählen. Eine
+     * Einnahme (Verringerung) mindert die Summe; fremde AfA bleibt draußen.
+     */
+    public function test_nutzungseinlage_bookings_include_signed_amendment_deltas(): void
+    {
+        $entry = static fn (
+            int $year,
+            int $month,
+            int $day,
+            string $direction,
+            string $receipt,
+            int $cents,
+            string $externalId = '',
+        ): EaEntry => new EaEntry([
+            'year' => $year,
+            'month' => $month,
+            'day' => $day,
+            'direction' => $direction,
+            'kind_type' => 'AfA',
+            'category' => 'AfA',
+            'e1a_code' => '9130',
+            'business_share' => 100,
+            'amount_cents' => $cents,
+            'business_amount_cents' => $cents,
+            'receipt_no' => $receipt,
+            'external_id' => $externalId,
+        ]);
+
+        $prefix = EaNutzungseinlageBookingService::AMENDMENT_EXTERNAL_PREFIX;
+        $entries = new Collection([
+            $entry(2026, 12, 31, 'expense', 'NE-2026-001', 2000),
+            $entry(2026, 12, 31, 'expense', ' NE-2026-002 ', 3000),
+            // Erhöhung und Verringerung desselben Gutjahres.
+            $entry(2026, 12, 31, 'expense', 'NEÄ-2026-001', 500, $prefix.'7:2026:2000:2500'),
+            $entry(2026, 12, 31, 'income', 'NEÄ-2026-002', 800, $prefix.'7:2026:2500:1700'),
+            // Gewöhnliche AfA mit fremder Nummer — auch mit NEÄ-ähnlichem Text.
+            $entry(2026, 12, 31, 'expense', 'AV-1-2026', 7000),
+            $entry(2026, 12, 31, 'expense', 'NEÄ-2026-999', 9000, 'invoice:other'),
+            $entry(2026, 12, 30, 'expense', 'NE-2026-001', 4000, $prefix.'7:2026:0:4000'),
+            $entry(2026, 11, 31, 'expense', 'NE-2026-001', 5000),
+            $entry(2026, 12, 31, 'income', 'NE-2026-001', 6000),
+            $entry(2025, 12, 31, 'expense', 'NE-2025-001', 1000, $prefix.'7:2025:0:1000'),
+        ]);
+
+        $belegNos = ['NE-2026-001', '', 'NE-2026-002'];
+        $this->assertSame(4700, $this->service()->nutzungseinlageBookingCents($entries, $belegNos, 2026));
+        $this->assertSame(1000, $this->service()->nutzungseinlageBookingCents($entries, [], 2025));
+        $this->assertSame(0, $this->service()->nutzungseinlageBookingCents(new Collection, [], 2026));
     }
 
     public function test_signature_status_is_stable(): void

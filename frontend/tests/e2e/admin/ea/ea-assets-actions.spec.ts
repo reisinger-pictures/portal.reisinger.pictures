@@ -128,15 +128,17 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await expect(badge).toHaveText(`Beleg der Nutzungseinlage ${currentYear?.nutzungseinlage_beleg_no ?? ''}`);
             await badge.click();
 
-            // Der Klick in der Statuszelle führt in den geführten Beleg der Nutzungseinlage-
-            // Dialog: zuerst die lesende Ansicht, dann „Bearbeiten" das
-            // Formular mit dem bekannten testid.
+            // #377: der Klick in der Statuszelle führt nur noch in die lesende
+            // Ansicht. Es gibt keinen Bearbeiten-Schritt und kein manuelles
+            // Buchungsformular mehr — Beleg und Buchung entstehen automatisch.
             const detail = main.getByTestId('ea-nutzungseinlage-beleg-detail-dialog');
             await expect(detail).toBeVisible();
-            await detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit').click();
-            const dialog = main.getByTestId('ea-nutzungseinlage-beleg-dialog');
-            await expect(dialog).toBeVisible();
-            await expect(dialog.getByRole('heading', {name: 'AfA buchen'})).toBeVisible();
+            await expect(detail.getByRole('heading', {
+                name: `Beleg der Nutzungseinlage ${currentYear?.nutzungseinlage_beleg_no ?? ''}`,
+            })).toBeVisible();
+            await expect(detail.getByTestId('ea-nutzungseinlage-beleg-detail-edit')).toHaveCount(0);
+            await expect(main.getByTestId('ea-nutzungseinlage-beleg-dialog')).toHaveCount(0);
+            await detail.getByRole('button', {name: 'Schließen'}).click();
 
             // Ohne AfA-Zeile im Jahr bleibt es beim sachlichen Hinweis: kein
             // Badge, keine Handlungsaufforderung (Akzeptanz #245/#217).
@@ -145,8 +147,35 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
             await expect(shortRow.getByTestId('ea-asset-status-badge')).toHaveCount(0);
 
             const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
-            await expect(panel).not.toHaveText(/erzeugt das System automatisch/);
-            await expect(panel).toHaveText(/AfA buchen/);
+            await expect(row.getByRole('button', {name: 'Nutzungseinlage buchen'})).toHaveCount(0);
+            await expect(row.getByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'})).toHaveCount(0);
+            await expect(panel).toHaveText(/entstehen automatisch im Hintergrund/);
+            await expect(panel).not.toHaveText(/Nutzungseinlage buchen/);
+        });
+
+    test('zeigt nach einer Anteilsänderung keine manuelle Buchung, sondern die automatische Nutzungseinlage in der Vorschau (#372, #377)',
+        {tag: ['@regression', '@feature:ea-assets']}, async ({page}) => {
+            const headers = await login(page);
+            const name = `E2E-Automatik-${Date.now()}`;
+            await createPrivateAsset(page, headers, name, '2026-01-15', 3);
+
+            const main = await openPrivateAssets(page);
+            const row = visibleAsset(main, name);
+            await expect(row).toBeVisible({timeout: 20_000});
+
+            const share = row.getByTestId('ea-asset-share-input');
+            await share.fill('50');
+            await expect(row.getByRole('button', {name: 'Nutzungseinlage buchen'})).toHaveCount(0);
+            await expect(row.getByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'})).toHaveCount(0);
+
+            await main.getByTestId('ea-share-simulation-run').click();
+            const preview = main.getByTestId('ea-share-simulation-preview');
+            await expect(preview).toBeVisible();
+            await expect(preview.getByRole('columnheader', {name: 'Nutzungseinlage (Höhe)'})).toBeVisible();
+            const neCell = preview.locator('tbody tr').first()
+                .getByTestId('ea-share-simulation-nutzungseinlage');
+            await expect(neCell).toBeVisible();
+            await expect(neCell).toHaveText(/\d{1,3}(?:\.\d{3})*,\d{2}\s?€/);
         });
 
     test('deaktiviert „Jahr übernehmen" im leeren Verzeichnis und aktiviert es mit Gütern (#246)',

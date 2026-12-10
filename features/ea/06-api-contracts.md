@@ -1087,15 +1087,23 @@ jedes Gut ist brand-scoped, ein fremdes oder unbekanntes Gut wird mit 422
 abgelehnt, ohne Werte zu offenbaren. `business_share` gilt in 5-%-Schritten
 und nur innerhalb des Verzeichnisses des Guts (privat 0–50 %, betrieblich
 50–100 %; D-131/#289); ein Wechsel zwischen den Verzeichnissen bleibt dem
-eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre,
-Gruppenmitglieder (der Gruppenanteil gilt), Güter ohne AfA-Zeile im gewählten
-Jahr und jeder Monat, in den das Gut schreibt, sobald er abgeschlossen oder
-signiert ist — der Anschaffungsmonat (auch im privaten Verzeichnis und bei
+eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre —
+bei einer aktiven, ungruppierten Nutzungseinlage ist jedoch genau die
+31.12.-Buchung des laufenden Buchungsjahrs aus #377 kein Ablehnungsgrund,
+sonst wäre nach der ersten automatischen Buchung keine weitere Änderung
+vorschaubar —,
+Gruppenmitglieder (der Gruppenanteil gilt) und jeder Monat, in den das Gut
+schreibt, sobald er abgeschlossen oder signiert ist — der Anschaffungsmonat (auch im privaten Verzeichnis und bei
 Anteil 100 %), der Monat einer automatischen Entnahme und der Monat einer
 gebuchten AfA-Zeile, dieselbe Liste wie
 `EnsureEaMonthWritable::monthsOfAsset()`. Jede Ablehnung nennt den Grund, den
 auch das Speichern anwenden würde, statt eine Vorschau zu zeigen, die beim
 Übernehmen nichts bewirkt oder fehlschlägt.
+Fehlt die Jahreszeile des Guts im gewählten Jahr (z. B. weil die Nutzungsdauer
+kürzer ist), lehnt der Endpunkt nicht ab: Er rechnet mit einer synthetischen
+Basis aus Kosten und Nutzungsdauer und markiert die Zeile mit
+`missing_year: true` (#376). Eine bereits gebuchte Nutzungseinlage wird dabei
+nicht in die AfA-Vorschau einbezogen.
 Für ungebuchte Jahre projiziert der Endpunkt den betrieblichen Betrag mit
 derselben Rechnung wie `EaAssetCreationService::writePlan()`
 (`depreciation_cents − Share::apply(depreciation_cents, 100 − business_share)`,
@@ -1107,7 +1115,16 @@ keine Entnahme). Er liefert `current_afa_cents`, `simulated_afa_cents`,
 `entnahme_delta_cents` sowie je Anlagegut `{id, current_business_share,
 simulated_business_share, current_business_use_cents,
 simulated_business_use_cents, afa_delta_cents, current_entnahme_cents,
-simulated_entnahme_cents, entnahme_year}`. `simulated_profit_cents` enthält den
+simulated_entnahme_cents, entnahme_year, missing_year, nutzungseinlage_cents,
+nutzungseinlage_previous_cents, nutzungseinlage_delta_cents, booking_month,
+nutzungseinlage_beleg_no}`. Die Nutzungseinlage-Felder sind #372: der simulierte
+Betrag der automatischen Nutzungseinlage (`nutzungseinlage_cents`, bei
+betrieblichen Gütern 0), der bisherige Betrag (gespeicherter Belegbetrag
+zuzüglich der vorzeichenbehafteten Deltas bereits ausgestellter
+Änderungsbelege), die Vorzeichen-Differenz in Cent,
+der Buchungsmonat (12) und eine vorhandene Belegnummer oder `null`. Sie stehen
+**zusätzlich** zu den AfA-Werten und werden nicht in die AfA-Summe einbezogen.
+`simulated_profit_cents` enthält den
 Anteil der Entnahme, der im gewählten Jahr wirkt. Die Gewinnregel ist
 `EaOverviewService::profitTotals()` — dieselbe wie `GET /ea/summary`, keine
 zweite Formel. Der Endpunkt schreibt nichts: keine `ea_entries`, kein
@@ -1151,6 +1168,43 @@ deutsche `note`). Die Antwort enthält `entry`, `already_booked`,
 neu geschrieben, eine vorhandene Buchung nicht verdoppelt. Bei 0 Cent
 betriebslichem Betrag antwortet der Endpunkt mit der deutschen 422 „Für dieses
 Jahr ist keine betriebliche Abschreibung vorhanden." — ohne 0-€-Buchung.
+
+**#377 — automatische Buchung bei Anteilsänderung.** Die UI ruft
+`book-depreciation` für Nutzungseinlagen nicht mehr auf. `PUT /ea/assets/{id}`
+löst im selben Write-Transaktionsschritt genau einmal
+`EaNutzungseinlageBookingService::syncAfterShareChange($asset, $year)` aus,
+wenn sich der effektive Anteil eines aktiven, ungruppierten Nutzungseinlage-Guts
+geändert hat; ein Fehler beim Sync rollt die Anteilsänderung zurück. `markDirty()`
+läuft erst nach dem Commit. Bevor der offene Plan neu geschrieben wird,
+bewahrt der Controller Nummer, Erstellungszeitpunkt und dokumentierten
+Ausgangsbetrag eines bereits ausgestellten Belegs auf den neu angelegten
+Jahreszeilen auf — sonst würde die erste Anteilsänderung die Nummer
+ersetzen und nach Abschluss den vollen Betrag statt eines Deltas buchen.
+Der Service ist idempotent und liefert `{mode, beleg,
+amendment_no, entry_delta_cents}` mit `mode = created|updated|amended|unchanged`.
+Solange `EaMonthLockService::lockReason($year, 12)` leer ist, aktualisieren
+sich Belegnummer und 31.12.-Buchung in-place (gleiche Nummer, gleiche
+`ea_entry_id`). Nach Abschluss/Signatur des Dezembers bleibt der Ursprung
+byte-identisch; jede weitere Anteilsänderung erzeugt aus dem eigenen,
+race-sicheren Nummernkreis `nea` einen Änderungsbeleg `NEÄ-<Jahr>-<NNN>` und
+eine Delta-Buchung (`expense` bei Erhöhung, `income` bei Verringerung,
+`amount_cents = abs(delta)`). Der Replay-Schutz liegt im vorhandenen
+`ea_entries.external_id`
+(`nutzungseinlage-aenderung:<asset>:<year>:<from>:<to>:<count>`, wobei `<count>`
+die Zahl der bereits ausgestellten Änderungsbelege des Gutjahres ist — ohne
+diesen Zähler würde eine umgekehrte und erneut wiederholte Anteilsänderung
+denselben Schlüssel treffen) und benötigt keine Migration. Der Änderungsbeleg liest Anteil, Ursprungsbetrag
+und vorhandene Deltas nach `lockForUpdate()` aus der Datenbank neu, damit zwei
+parallele, unterschiedliche Anteilsänderungen keinen veralteten Ausgangswert
+verrechnen. Beträge bleiben ganze Cent, Meldungen deutsch.
+Der Button in der UI entfällt; die Read-Only-Belegansicht bleibt erreichbar.
+
+`GET /ea/summary` ergänzt #372 ein gesondertes `nutzungseinlage_cents`: die
+Summe der 31.12.-Buchungen mit einer Belegnummer aus `ea_asset_years` oder
+`ea_asset_group_years` zuzüglich der vorzeichenbehafteten Deltas aller
+Änderungsbelege (stabiler `external_id`-Präfix `nutzungseinlage-aenderung:`).
+Der Wert ist ganze Cent, keine AfA und keine zweite Gewinnminderung; alle
+bestehenden Summen bleiben unverändert.
 
 Ein **Gruppenmitglied** bucht über denselben Endpunkt die eine Buchung seiner
 Gruppe und Jahr (`EaNutzungseinlageBookingService::bookGroup()`), verankert in
@@ -1274,7 +1328,10 @@ Belege und vergebene Nummern werden nicht umgenummert.
 `POST /ea/assets/{id}/book-depreciation` mit `{year}` erzeugt die
 Jahresabschlussbuchung über den bereits im AfA-Plan enthaltenen
 `business_use_cents`. Die Buchung ist über `ea_asset_years.ea_entry_id`
-idempotent (zweiter Aufruf: 200 mit `already_booked: true`).
+idempotent (zweiter Aufruf: 200 mit `already_booked: true`). Für
+Nutzungseinlagen ist der Endpunkt weiterhin ein gültiger, idempotenter
+Buchungsweg (z. B. für den täglichen Befehl); die UI löst die Buchung seit #377
+automatisch über `PUT /ea/assets/{id}` aus und bietet keinen eigenen Button mehr.
 
 **#348 — Ausscheidung mit Stichtag (Owner 2026-12-07).** Gewählt wurden zwei
 POST-Endpunkte statt eines PUT-Teils, weil beide einen fachlichen Vorgang mit

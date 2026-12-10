@@ -39,6 +39,15 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
         return main;
     }
 
+    async function openPrivateDirectory(page: Page): Promise<Locator> {
+        await new SidebarHelper(page).navigateTo('EA Rechnung');
+        await page.getByRole('tab', {name: 'Nutzungseinlagen', exact: true}).click();
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', {name: 'Nutzungseinlagen', exact: true}))
+            .toBeVisible({timeout: 30_000});
+        return main;
+    }
+
     test('scheidet ein Gut im Anlagenverzeichnis aus und nimmt die Ausscheidung zurück',
         {tag: ['@feature:ea']}, async ({page}) => {
             const headers = await login(page);
@@ -86,5 +95,42 @@ test.describe('EAR Anlagegut-Ausscheidung mit Stichtag (#348)', () => {
             const restored = await page.request.get(`/api/management/ea/assets/${assetId}/plan`, {headers});
             expect(restored.ok(), await restored.text()).toBe(true);
             expect(((await restored.json()) as {asset: {status: string}}).asset.status).toBe('active');
+        });
+
+    test('scheidet eine Nutzungseinlage rein privat ohne Erlös-Frage aus (#370)',
+        {tag: ['@regression', '@feature:ea']}, async ({page}) => {
+            const headers = await login(page);
+            const name = `E2E-Privatabgang-${Date.now()}`;
+            const created = await page.request.post('/api/management/ea/assets', {
+                headers,
+                data: {
+                    name,
+                    invoice_no: `R-${name}`,
+                    supplier: 'Lieferant',
+                    purchase_date: '2026-01-15',
+                    cost_cents: 240000,
+                    useful_life_years: 3,
+                    business_share: 30,
+                    method: 'linear',
+                },
+            });
+            expect(created.status(), await created.text()).toBe(201);
+
+            const main = await openPrivateDirectory(page);
+            const row = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]')
+                .locator('article:visible, tr:visible').filter({hasText: name}).first();
+            await expect(row).toBeVisible({timeout: 20_000});
+            await row.getByTestId('ea-asset-dispose-open').click();
+
+            const dialog = main.getByTestId('ea-asset-dispose-dialog');
+            await expect(dialog.getByRole('heading', {name: 'Nutzungseinlage ausscheiden'})).toBeVisible();
+            await expect(dialog.getByTestId('ea-dispose-proceeds')).toHaveCount(0);
+            await expect(dialog.getByTestId('ea-dispose-preview')).toHaveCount(0);
+            await dialog.getByTestId('ea-dispose-date').fill('2026-06-30');
+            await dialog.getByTestId('ea-dispose-confirm').click();
+
+            const badge = row.getByTestId('ea-asset-disposed-badge');
+            await expect(badge).toContainText('ausgeschieden am 2026-06-30', {timeout: 20_000});
+            await expect(badge).not.toContainText('Erlös');
         });
 });

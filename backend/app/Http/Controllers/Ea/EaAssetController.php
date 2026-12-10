@@ -262,7 +262,11 @@ class EaAssetController extends Controller
             $changeMonth,
         );
 
-        DB::transaction(function () use ($asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare, $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate, $pureShareChange, $auditExtra): void {
+        DB::transaction(function () use (
+            $asset, $data, $calculator, $month, $previousGroupId, $previousCostCents, $previousShare,
+            $previousUsefulLife, $previousPurchaseDate, $previousKind, $previousBuildingRate,
+            $pureShareChange, $auditExtra, $effectiveShare, $previousEffectiveShare, $groupId,
+        ): void {
             // Portal #59: zuerst mit den ALTEN Werten aufräumen — die Entnahme
             // wird über Belegnummer und Positionsschlüssel gefunden. Nach dem
             // Speichern einer neuen Belegnummer wäre die alte Buchung nicht
@@ -291,9 +295,62 @@ class EaAssetController extends Controller
             if ($istNutzungseinlage) {
                 $openYears->where('year', '>=', EaYear::currentOrLast());
             }
+
+            // #374/#377: ein bereits ausgestellter Beleg der Nutzungseinlage
+            // behält seine Nummer und seinen Erstellungszeitpunkt. `writePlan()`
+            // erzeugt die offenen Zeilen neu und `createForYear()` würde sonst
+            // eine neue `NE-…`-Nummer vergeben. Nur die tatsächlich gelöschten
+            // Nutzungseinlage-Zeilen mit Beleg werden erfasst; gebuchte Jahre
+            // bleiben unangetastet. Bei einer Anteilsänderung trägt der
+            // gespeicherte Betrag zusätzlich die Basis für den Änderungsbeleg
+            // nach Abschluss — der offene Dezember wird davon unabhängig vom
+            // Buchungsservice in-place auf den neuen Betrag gesetzt.
+            $belegIdentities = [];
+            if ($istNutzungseinlage) {
+                $shareChangeSynced = $effectiveShare !== $previousEffectiveShare
+                    && $groupId === null
+                    && $asset->ea_asset_group_id === null
+                    && $asset->disposed_on === null
+                    && $asset->status !== 'disposed'
+                    && $asset->asset_kind !== EaAsset::KIND_LAND;
+
+                /** @var array<int, array{no: string|null, created_at: mixed, cents: int|null}> $belegIdentities */
+                $belegIdentities = $openYears
+                    ->get(['year', 'nutzungseinlage_beleg_no', 'nutzungseinlage_beleg_created_at', 'nutzungseinlage_beleg_cents'])
+                    ->filter(static fn (EaAssetYear $row): bool => $row->nutzungseinlage_beleg_created_at !== null)
+                    ->mapWithKeys(static fn (EaAssetYear $row): array => [
+                        (int) $row->year => [
+                            'no' => $row->nutzungseinlage_beleg_no,
+                            'created_at' => $row->nutzungseinlage_beleg_created_at,
+                            'cents' => $shareChangeSynced ? (int) $row->nutzungseinlage_beleg_cents : null,
+                        ],
+                    ])
+                    ->all();
+            }
             $openYears->delete();
 
             $this->creationService->writePlan($asset, $calculator, $month);
+
+            // Identität auf die neu angelegten Zeilen derselben Jahre
+            // zurückspielen (gleiches Gut, gleiche Marke). Nur Nummer und
+            // Erstellungszeitpunkt — und bei Anteilsänderung der dokumentierte
+            // Ausgangsbetrag als Basis für einen NEÄ. Der neue Betrag entsteht
+            // weiterhin aus dem Plan und `syncAfterShareChange()`.
+            foreach ($belegIdentities as $year => $identity) {
+                $recreated = $asset->years()->forCurrentBrand()->where('year', $year)->first();
+                if (! $recreated instanceof EaAssetYear) {
+                    continue;
+                }
+
+                $restore = [
+                    'nutzungseinlage_beleg_no' => $identity['no'],
+                    'nutzungseinlage_beleg_created_at' => $identity['created_at'],
+                ];
+                if ($identity['cents'] !== null) {
+                    $restore['nutzungseinlage_beleg_cents'] = $identity['cents'];
+                }
+                $recreated->forceFill($restore)->save();
+            }
 
             if (! $pureShareChange && $asset->ea_asset_group_id === null && $asset->scope === 'business') {
                 // Der Positionsschlüssel hält die Entnahme je Belegposition
@@ -318,6 +375,21 @@ class EaAssetController extends Controller
             );
 
             $this->audit('updated', $asset, $auditExtra);
+
+            // #377: Beleg und 31.12.-Buchung folgen der Anteilsänderung im
+            // selben Write. Ein Fehler hier rollt die Anteilsänderung zurück;
+            // `markDirty()` läuft bewusst erst nach dem Commit. Vor dem Sync,
+            // damit ein abgeschlossener Dezember noch als abgeschlossen
+            // erkannt wird und einen Änderungsbeleg statt In-place auslöst.
+            if ($effectiveShare !== $previousEffectiveShare
+                && $groupId === null
+                && $asset->ea_asset_group_id === null
+                && $asset->disposed_on === null
+                && $asset->status !== 'disposed'
+                && $asset->asset_kind !== EaAsset::KIND_LAND
+                && $asset->isNutzungseinlage()) {
+                $this->nutzungseinlageBookingService->syncAfterShareChange($asset, EaYear::currentOrLast());
+            }
         });
 
         // D-136: der zentrale Guard lässt diesen Pfad aus — die fachliche

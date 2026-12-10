@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useUI } from '../../components/UIContext';
-import { formatEuro } from '../../../logic/formatCurrency';
+import { formatEuro, formatEuroDecimal } from '../../../logic/formatCurrency';
 import { gwgEligible } from '../../../logic/eaAssetGwg';
 import { sortGerman } from '../../../logic/sortGerman';
 import {
@@ -23,18 +23,30 @@ import {
     type EaAssetDisposalResult,
     type EaAssetDocument,
     type EaCreateAssetPayload,
-    type EaNutzungseinlageBeleg,
     type EaPlanYear,
     type EaShareSimulation,
+    type EaShareSimulationRow,
 } from '../../../logic/useEa';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetDisposeDialog from './EaAssetDisposeDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
-import EaNutzungseinlageBelegDialog from './EaNutzungseinlageBelegDialog';
 import EaNutzungseinlageBelegDetailDialog from './EaNutzungseinlageBelegDetailDialog';
 
 const cents = (value: number): string => formatEuro(value / 100);
+
+/**
+ * #372/#377: the share simulation may still answer without the automatic
+ * Nutzungseinlage fields while the backend rolls out. Read them as optional so
+ * the preview never breaks on an older response; a missing amount means 0.
+ */
+interface NutzungseinlageSimulationFields {
+    nutzungseinlage_cents?: number | null;
+    nutzungseinlage_previous_cents?: number | null;
+    nutzungseinlage_delta_cents?: number | null;
+    booking_month?: number | null;
+    nutzungseinlage_beleg_no?: string | null;
+}
 
 /**
  * D-128 (#151): Grund und Boden hat keine AfA; Gebäude nennen ihren festen
@@ -101,10 +113,40 @@ const hasBookedYear = (asset: EaAsset): boolean =>
     asset.years.some((year) => year.ea_entry_id != null || year.status === 'booked');
 
 /**
- * #217: why no business share can be changed in this year. A missing year row
- * is a data fact, not an open input — the binding Nutzungseinlage rule keeps
- * depreciating until the total costs are used up, and a group member follows
- * its group's share.
+ * #377/D-136: the first share change on a Nutzungseinlage creates its NE Beleg
+ * and books the current year in the same write. From then on `hasBookedYear()`
+ * is true although the backend still accepts a pure share change — every later
+ * change writes the open December in place or, after closure, a new
+ * Änderungsbeleg. Only that single current-year NE Beleg is not a final AfA
+ * year; it must not block the share input, preview, status or actions. Booked
+ * AfA years on business assets and every other booked state stay final.
+ * This relaxes share gating only; every other field remains guarded (server-side
+ * by `isPureShareChange`, client-side by the unchanged booking states below).
+ */
+const hasShareBlockingBookedYear = (asset: EaAsset, year: number): boolean => {
+    if (!hasBookedYear(asset)) return false;
+    if (scopeOf(asset) !== 'nutzungseinlage'
+        || asset.status !== 'active'
+        || asset.disposed_on != null
+        || asset.ea_asset_group_id != null
+        || asset.asset_kind === 'land') {
+        return true;
+    }
+
+    const booked = asset.years.filter((row) => row.ea_entry_id != null || row.status === 'booked');
+    const onlyCurrentYearNeBeleg = booked.length === 1
+        && booked[0].year === year
+        && (booked[0].nutzungseinlage_beleg_no != null
+            || booked[0].nutzungseinlage_beleg_created_at != null);
+
+    return !onlyCurrentYearNeBeleg;
+};
+
+/**
+ * #217/#376: why no business share can be changed in this year. A missing year
+ * row is a data fact, not an open input — except for a Nutzungseinlage (#376):
+ * its row is created on apply, so the share can already be entered and previewed.
+ * A group member follows its group's share.
  */
 type ShareGapReason = 'booked' | 'group' | 'land' | 'missing-year';
 
@@ -112,9 +154,15 @@ const shareGapReason = (asset: EaAsset, year: number, booked: boolean): ShareGap
     if (booked) return 'booked';
     if (asset.ea_asset_group_id != null) return 'group';
     if (asset.asset_kind === 'land') return 'land';
-    if (!asset.years.some((candidate) => candidate.year === year)) return 'missing-year';
+    if (!asset.years.some((candidate) => candidate.year === year)) {
+        return scopeOf(asset) === 'nutzungseinlage' ? null : 'missing-year';
+    }
     return null;
 };
+
+/** #376: one German sentence for the share field and the preview row. */
+const missingYearHintText = (): string =>
+    t`Für dieses Jahr wird die Nutzungseinlage beim Übernehmen angelegt`;
 
 const shareGapHint = (gap: ShareGapReason, selectedYear: number): string =>
     gap === 'booked'
@@ -139,7 +187,6 @@ interface AssetActionsProps {
     reason: string;
     idPrefix: string;
     onBook: (plan: EaPlanYear) => void;
-    onCreateNutzungseinlageBeleg: (plan: EaPlanYear) => void;
     onEdit: () => void;
     onRemove: () => void;
     onStartSwitch: () => void;
@@ -155,12 +202,13 @@ interface AssetActionsProps {
  * and therefore invisible on touch, so the same sentence is rendered as text
  * and referenced through `aria-describedby` by the controls it explains.
  */
-function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?: string}) {
+function DisabledReason({busy, booked, id, wide = false}: {busy: boolean, booked: boolean, id?: string, wide?: boolean}) {
     const busyText = t`Wird gespeichert …`;
     const bookedText = t`Gebuchte Jahre bleiben unverändert`;
     if (!busy && !booked) return null;
     return (
-        <span id={id} className="block text-xs opacity-70" data-testid="ea-disabled-reason">
+        <span id={id} className={wide ? 'block basis-full text-xs opacity-70' : 'block text-xs opacity-70'}
+            data-testid="ea-disabled-reason">
             {busy ? busyText : bookedText}
         </span>
     );
@@ -172,22 +220,28 @@ function DisabledReason({busy, booked, id}: {busy: boolean, booked: boolean, id?
  * line (`flex-wrap: nowrap`), so the label drew outside the button. A single
  * column lets the widest label define the cell's min-content instead of
  * summing two columns, which keeps its width below the former grid.
- * `hyphens-auto` on the stack is inherited by every label: with `html lang="de"`
- * Chromium hyphenates long compounds such as "Nutzungseinlage", so the button's
- * min-content drops from ~106 px to ~53 px instead of forcing the table past
- * its container. All words stay visible, and no touch target changes.
+ * #377: receipt controls live in a full-width sub-row and the remaining action
+ * labels fit on one line. Do NOT add `whitespace-nowrap` to the table stack:
+ * with `table-layout: auto` its inherited nowrap inflated the column from 103 px
+ * to 206 px, pushing the table from 918 px to 1029 px and clipping the buttons
+ * inside the 918 px scroll container. The cells' own `whitespace-normal` keeps
+ * every whole label visible without that overflow.
  * `min-h-11` gives phones a 44 px tap target; `md` resets it to the compact
- * table height.
+ * table height. #373: the card keeps the single column only where it is narrow;
+ * at half width its wider body lays the same buttons out in a wrapping row.
  */
 function AssetActions({
     asset, plan, istNutzungseinlage, booked, busy, switching, reason, idPrefix,
-    onBook, onCreateNutzungseinlageBeleg, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
+    onBook, onEdit, onRemove, onStartSwitch, onReasonChange, onConfirmSwitch,
     onStartDirectorySwitch, onStartDispose, onUndoDispose,
 }: AssetActionsProps) {
     const reasonLabel = t`Begründung`;
     const reasonPlaceholder = t`Mindestens 5 Zeichen`;
     const reasonHint = t`Mindestens 5 Zeichen; der Wechsel ist einmalig und dauerhaft.`;
     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
+    // #377: only the business directory keeps the explicit booking action; the
+    // private directory's Beleg and 31.12. booking are created automatically.
+    const bookLabel = t`AfA buchen`;
     const switched = asset.switched_to_linear_at != null;
     // Table and card share this markup; the id must stay unique per copy.
     const reasonId = `reason-${idPrefix}-${asset.id}`;
@@ -198,28 +252,18 @@ function AssetActions({
     const disabledDescription = booked || busy ? disabledReasonId : undefined;
 
     return (
-        <div className="flex flex-col items-stretch gap-1 hyphens-auto" data-testid="ea-asset-actions">
-            <DisabledReason busy={busy} booked={booked} id={disabledReasonId} />
-            {plan && plan.ea_entry_id == null && (
-                istNutzungseinlage
-                    && !(plan.nutzungseinlage_beleg_no != null || plan.nutzungseinlage_beleg_created_at != null)
-                    ? (
-                        // Altjahr ohne Beleg: der geführte Dialog erzeugt Beleg
-                        // und Ausgabe-Buchung gemeinsam (D-133).
-                        <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                            disabled={busy}
-                            aria-describedby={disabledDescription}
-                            onClick={() => onCreateNutzungseinlageBeleg(plan)}>
-                            <Trans>Beleg der Nutzungseinlage erzeugen</Trans>
-                        </button>
-                    ) : (
-                        <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
-                            disabled={busy}
-                            aria-describedby={disabledDescription}
-                            onClick={() => onBook(plan)}>
-                            <Trans>AfA buchen</Trans>
-                        </button>
-                    )
+        <div className={idPrefix === 'card'
+            ? 'flex flex-row flex-wrap items-stretch gap-1 hyphens-auto'
+            : 'flex flex-col items-stretch gap-1'}
+            data-testid="ea-asset-actions">
+            <DisabledReason busy={busy} booked={booked} id={disabledReasonId} wide={idPrefix === 'card'} />
+            {!istNutzungseinlage && plan && plan.ea_entry_id == null && (
+                <button type="button" className="btn btn-primary btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
+                    disabled={busy}
+                    aria-describedby={disabledDescription}
+                    onClick={() => onBook(plan)}>
+                    {bookLabel}
+                </button>
             )}
             <button type="button" className="btn btn-outline btn-xs whitespace-normal h-auto min-h-11 md:min-h-0"
                 disabled={booked || busy}
@@ -269,7 +313,7 @@ function AssetActions({
             )}
             {!istNutzungseinlage && asset.method === 'degressive' && !switched && (
                 switching ? (
-                    <div className="flex flex-col gap-1">
+                    <div className={idPrefix === 'card' ? 'flex w-full flex-col gap-1' : 'flex flex-col gap-1'}>
                         {/* #162: the label and the five-character rule used to be
                             invisible, so the disabled button had no explanation. */}
                         <label className="label-text text-xs" htmlFor={reasonId}>{reasonLabel}</label>
@@ -358,12 +402,11 @@ interface AssetStatusProps {
     year: number;
     istNutzungseinlage: boolean;
     onShowNutzungseinlageBeleg: () => void;
-    onCreateNutzungseinlageBeleg: (plan: EaPlanYear) => void;
 }
 
 /** #101: the status stays a short badge; the detail values live in the title. */
-function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinlageBeleg, onCreateNutzungseinlageBeleg }: AssetStatusProps) {
-    const gap = shareGapReason(asset, year, hasBookedYear(asset));
+function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinlageBeleg }: AssetStatusProps) {
+    const gap = shareGapReason(asset, year, hasShareBlockingBookedYear(asset, year));
     // #217: a missing year row, land and group membership are documented facts.
     // Only an existing row with a missing Beleg der Nutzungseinlage is an open action.
     const showPlanHint = plan === undefined || gap === 'land' || gap === 'group';
@@ -386,7 +429,10 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const lastUsageYear = asset.years.length > 0
         ? Math.max(...asset.years.map((row) => row.year))
         : year;
-    const disposalTitle = t`Letztes Nutzungsjahr ${lastUsageYear} · Erlös ${proceedsText}`;
+    // #370: eine Nutzungseinlage scheidet rein privat aus — kein Erlös im Titel.
+    const disposalTitle = istNutzungseinlage
+        ? t`Letztes Nutzungsjahr ${lastUsageYear}`
+        : t`Letztes Nutzungsjahr ${lastUsageYear} · Erlös ${proceedsText}`;
     const withdrawalTitle = t`Entnahme bei Anschaffung (EUE-055)`;
     // Lingui-Makros erlauben im Text nur einfache
     // Variablen, keine Ausdrücke oder Property-Zugriffe.
@@ -397,12 +443,12 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
     const nutzungseinlageBelegAmountText = plan?.nutzungseinlage_beleg_cents != null
         ? cents(plan.nutzungseinlage_beleg_cents) : '—';
     const nutzungseinlageBelegDetail = t`Theoretische AfA ${theoreticalText} · Nutzung ${usageText} · Beleg der Nutzungseinlage ${nutzungseinlageBelegAmountText}`;
-    // #242: the complete number must be readable without hover. The badge wraps
-    // inside the same capped width as the hints and grows vertically (`h-auto`),
-    // so the 864 px table keeps its width budget and no value is clipped.
+    // #242/#373: the complete number must be readable without hover. The old
+    // `w-16 max-w-20` cap wrapped it over three lines at 720 px; the badge now
+    // keeps its natural width and stays on one line in cards and the table.
     const nutzungseinlageBelegBadgeLabel = t`Beleg der Nutzungseinlage ${nutzungseinlageBelegNo}`;
     const nutzungseinlageBelegTitle = `${nutzungseinlageBelegBadgeLabel} · ${nutzungseinlageBelegDetail}`;
-    const nutzungseinlageBelegOpenTitle = t`Beleg der Nutzungseinlage für ${year} erzeugen`;
+    const nutzungseinlageBelegOpenTitle = t`Der Beleg der Nutzungseinlage für ${year} wird beim Ändern des Anteils automatisch erzeugt`;
     const switchTitle = t`Der Wechsel zur linearen AfA ist dauerhaft.`;
 
     return (
@@ -425,24 +471,23 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                 </span>
             ) : istNutzungseinlage ? (
                 nutzungseinlageBelegDone ? (
-                    // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage;
-                    // die längere Nummer bleibt lesbar, aber die Pill darf den
-                    // 864 px-Spaltenhaushalt nicht überschreiten (#101/#242).
-                    <button type="button" className="badge badge-success h-auto w-16 max-w-20 break-words whitespace-normal text-left"
+                    // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage.
+                    // #373: keine feste Breite — die volle Nummer bleibt einzeilig lesbar.
+                    <button type="button" className="badge badge-success whitespace-nowrap"
                         title={nutzungseinlageBelegTitle}
                         onClick={onShowNutzungseinlageBeleg}
                         data-testid="ea-asset-status-badge">
                         <Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>
                     </button>
                 ) : (
-                    // #245: an open Beleg der Nutzungseinlage is a reachable action, not dead text.
-                    // Without a plan year #217 already shows the factual hint above.
-                    <button type="button" className="badge badge-ghost badge-outline whitespace-nowrap"
+                    // #377: without a Beleg there is no manual action any more — the
+                    // share change creates it in the background. No plan year is
+                    // already covered by the factual hint above.
+                    <span className="badge badge-ghost badge-outline whitespace-nowrap"
                         title={nutzungseinlageBelegOpenTitle}
-                        onClick={() => { if (plan) onCreateNutzungseinlageBeleg(plan); }}
                         data-testid="ea-asset-status-badge">
                         <Trans>Beleg der Nutzungseinlage offen</Trans>
-                    </button>
+                    </span>
                 )
             ) : (
                 plan && plan.ea_entry_id != null ? (
@@ -478,7 +523,9 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
             {asset.status === 'disposed' && (
                 <span className="badge badge-warning badge-outline ml-1 max-w-28 break-words whitespace-normal h-auto text-left"
                     title={disposalTitle} data-testid="ea-asset-disposed-badge">
-                    <Trans>ausgeschieden am {disposedOn} · Erlös {proceedsText}</Trans>
+                    {istNutzungseinlage
+                        ? <Trans>ausgeschieden am {disposedOn}</Trans>
+                        : <Trans>ausgeschieden am {disposedOn} · Erlös {proceedsText}</Trans>}
                 </span>
             )}
         </>
@@ -569,7 +616,7 @@ function AssetDocuments({
             <div className="mt-1">
                 <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
                 <div className="flex flex-wrap items-center gap-1">
-                    <select id={selectId} className="select select-bordered select-xs max-w-24"
+                    <select id={selectId} className="select select-bordered select-xs max-w-56"
                         value={selection}
                         aria-describedby={sharedHintId}
                         onChange={(event) => onSelectionChange(event.target.value)}>
@@ -658,9 +705,9 @@ export default function EaAssetsPanel({
     // A draft handed over from the other directory opens the create dialog
     // directly, so the entered values are not lost on the directory switch.
     const [isCreateOpen, setIsCreateOpen] = useState(prefill !== undefined);
-    const [nutzungseinlageBelegTarget, setNutzungseinlageBelegTarget] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
-    // Read-only Beleg der Nutzungseinlage detail with PDF preview; the form is only opened
-    // through the explicit „Bearbeiten" action inside it.
+    // Read-only Beleg der Nutzungseinlage detail with PDF preview (#377): the
+    // Beleg and its booking are created in the background, so no create form is
+    // reachable from this panel any more.
     const [nutzungseinlageBelegDetail, setNutzungseinlageBelegDetail] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [batchShare, setBatchShare] = useState('100');
@@ -705,11 +752,12 @@ export default function EaAssetsPanel({
 
     // Batch-Änderung des Betriebsanteils (owner 2026-11-28): Mehrfachauswahl in
     // beiden Verzeichnissen; gebuchte Jahre bleiben unveränderlich und sind
-    // deshalb nicht auswählbar.
+    // deshalb nicht auswählbar. #377/D-136: der automatisch gebuchte aktuelle
+    // NE-Beleg ist kein finales AfA-Jahr und bleibt für Anteile auswählbar.
     const batchShareNumber = Number(batchShare);
     const batchShareValid = Number.isInteger(batchShareNumber)
         && batchShareNumber >= 0 && batchShareNumber <= 100 && batchShareNumber % 5 === 0;
-    const selectableAssets = shown.filter((asset) => !hasBookedYear(asset));
+    const selectableAssets = shown.filter((asset) => !hasShareBlockingBookedYear(asset, year));
     const selectedAssets = shown.filter((asset) => selectedIds.includes(asset.id));
     const selectedCount = selectedAssets.length;
     const allSelectableSelected = selectableAssets.length > 0
@@ -741,7 +789,7 @@ export default function EaAssetsPanel({
     // Nur gültige, tatsächlich geänderte und simulierbare Güter werden
     // übernommen — auch beim Bestätigen, nicht nur in der Vorschau.
     const changedShareAssets = shown.filter((asset) =>
-        isSimulatableShare(asset, year, hasBookedYear(asset))
+        isSimulatableShare(asset, year, hasShareBlockingBookedYear(asset, year))
         && draftShareValid(asset)
         && draftShareNumber(asset) !== asset.business_share);
     const changedShareCount = changedShareAssets.length;
@@ -800,7 +848,7 @@ export default function EaAssetsPanel({
         const assetWord = count === 1 ? t`Anlage` : t`Anlagen`;
         const confirmed = await confirm({
             title: t`Betriebsanteil für ${count} ${assetWord} übernehmen?`,
-            message: t`Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF.`,
+            message: t`Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Bei gemischten Gütern entsteht oder entfällt die automatische Entnahme im Kaufjahr. Der Beleg der Nutzungseinlage und die Buchung werden beim Übernehmen automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF.`,
             confirmText: t`Anteil übernehmen`,
             confirmColor: 'primary',
         });
@@ -828,14 +876,14 @@ export default function EaAssetsPanel({
             }
             clearShareDrafts();
             const updatedWord = updated === 1 ? t`Anlage` : t`Anlagen`;
-            setMessage(t`Der Betriebsanteil von ${updated} ${updatedWord} wurde übernommen.`);
+            setMessage(t`Der Betriebsanteil von ${updated} ${updatedWord} wurde übernommen. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig.`);
         } catch (error) {
             clearShareDrafts();
             // Der 422-Grund (z. B. gesperrter Anschaffungsmonat) ist die
             // einzige Information, die dem Nutzer sagt, was zu tun ist.
             setErrorMessage(error instanceof Error && error.message !== ''
                 ? error.message
-                : t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
+                : t`Der Betriebsanteil konnte nicht für alle Anlagen übernommen werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreicher Übernahme; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
         } finally {
             setIsShareApplyBusy(false);
             void assets.mutate();
@@ -852,7 +900,7 @@ export default function EaAssetsPanel({
         const nextShare = batchShareNumber;
         const confirmed = await confirm({
             title: t`Betriebsanteil für ${count} Anlagen setzen?`,
-            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
+            message: t`Der Betriebsanteil von ${count} Anlagen wird auf ${nextShare} % gesetzt. Anlagen über 50 % gehören ins Anlagenverzeichnis, darunter zu den Nutzungseinlagen. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund; ein manueller Buchungsschritt entfällt. Die Dokumentation erfolgt über das signierte Monatsübersichts-PDF und das Audit-Log.`,
             confirmText: t`Betriebsanteil setzen`,
             confirmColor: 'primary',
         });
@@ -878,11 +926,11 @@ export default function EaAssetsPanel({
                 updated += 1;
             }
             setSelectedIds([]);
-            setMessage(t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt.`);
+            setMessage(t`Der Betriebsanteil von ${updated} Anlagen wurde auf ${nextShare} % gesetzt. Der Beleg der Nutzungseinlage und die Buchung werden automatisch im Hintergrund erzeugt; ein manueller Buchungsschritt ist nicht nötig.`);
             void assets.mutate();
         } catch {
             setSelectedIds([]);
-            setErrorMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
+            setErrorMessage(t`Der Betriebsanteil konnte nicht für alle Anlagen gesetzt werden. Der automatische Beleg der Nutzungseinlage und die Buchung entstehen erst nach erfolgreichem Setzen; bitte prüfen Sie die markierten Anlagen und versuchen Sie es erneut.`);
             void assets.mutate();
         } finally {
             setIsBatchBusy(false);
@@ -900,26 +948,16 @@ export default function EaAssetsPanel({
             setMessage(result.already_booked
                 ? t`AfA ${name} ${planYear} ist bereits gebucht.`
                 : scopeOf(asset) === 'nutzungseinlage'
-                    ? t`AfA-Ausgabe ${name} ${planYear} wurde mit Beleg ${receipt} gebucht.`
+                    ? t`Höhe der Nutzungseinlage ${name} ${planYear} wurde mit Beleg ${receipt} gebucht.`
                     : t`AfA ${name} ${planYear} wurde gebucht (${receipt}).`);
             void assets.mutate();
         } catch {
-            setErrorMessage(t`Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.`);
+            setErrorMessage(scopeOf(asset) === 'nutzungseinlage'
+                ? t`Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen.`
+                : t`Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen.`);
         } finally {
             setBusyId(null);
         }
-    };
-
-    const nutzungseinlageBelegCreated = (asset: EaAsset, plan: EaPlanYear, nutzungseinlageBeleg: EaNutzungseinlageBeleg) => {
-        const amount = nutzungseinlageBeleg.nutzungseinlage_beleg_cents === null ? '' : cents(nutzungseinlageBeleg.nutzungseinlage_beleg_cents);
-        const usage = nutzungseinlageBeleg.usage_percent ?? 0;
-        const planYear = plan.year;
-        const number = nutzungseinlageBeleg.nutzungseinlage_beleg_no ?? '';
-        const name = asset.name;
-        // D-133: der Beleg bleibt zusätzlich bestehen; dieselbe Aktion bucht
-        // den gekappten Betriebsanteil als AfA-Ausgabe am 31.12.
-        setMessage(t`Beleg ${number} und AfA-Ausgabe für ${name} ${planYear} wurden gebucht (${amount} bei ${usage} % Nutzung).`);
-        void assets.mutate();
     };
 
     const remove = async (asset: EaAsset) => {
@@ -1109,7 +1147,7 @@ export default function EaAssetsPanel({
                     {scope === 'business' ? (
                         <Trans>Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverändert; der Wechsel zur linearen AfA ist einmalig und dauerhaft.</Trans>
                     ) : (
-                        <Trans>Nutzungseinlagen werden linear abgeschrieben. Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA; die Schaltfläche „AfA buchen" bucht den Betriebsanteil am 31.12. als AfA-Ausgabe. Fehlt der Beleg in einem Altjahr, erzeugt ihn die Aktion „Beleg der Nutzungseinlage erzeugen" gemeinsam mit der Buchung.</Trans>
+                        <Trans>Die Höhe der Nutzungseinlage wird linear abgeschrieben. Der Beleg der Nutzungseinlage und die Buchung entstehen automatisch im Hintergrund, sobald sich der Betriebsanteil ändert. Solange Dezember offen ist, wird derselbe Beleg aktualisiert; nach Abschluss des Dezembers erzeugt eine geänderte Höhe einen Änderungsbeleg.</Trans>
                     )}
                 </p>
                 <p className="text-xs opacity-70 mt-1" id="ea-carry-over-hint" data-testid="ea-carry-over-hint">
@@ -1154,7 +1192,7 @@ export default function EaAssetsPanel({
                             onClick={() => void applyBatchShare()} data-testid="ea-batch-apply">
                             <Trans>Betriebsanteil setzen</Trans>
                         </button>
-                        <span className="text-sm opacity-70" data-testid="ea-batch-count">
+                        <span className="min-w-0 text-sm opacity-70" data-testid="ea-batch-count">
                             <Trans>{selectedCount} ausgewählt</Trans>
                         </span>
                     </div>
@@ -1163,7 +1201,7 @@ export default function EaAssetsPanel({
                 {shown.length > 0 && (
                     <div className="mt-3 flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3"
                          data-testid="ea-share-simulation-bar">
-                        <span className="text-sm opacity-70">
+                        <span className="min-w-0 flex-1 basis-full text-sm opacity-70 sm:basis-auto">
                             <Trans>Anteil je Anlage: 5-%-Schritte innerhalb des Verzeichnisses. Die Vorschau ist read-only; gespeichert wird erst nach der Bestätigung.</Trans>
                         </span>
                         <span className="text-sm" data-testid="ea-share-changed-count">
@@ -1218,12 +1256,12 @@ export default function EaAssetsPanel({
                     <div className="mt-3 md:overflow-x-auto">
                         {/* #154: below `md` the table cannot fit a phone; the cards
                             carry the same values, actions and receipt picker. */}
-                        <div className="md:hidden space-y-3" data-testid="ea-assets-cards">
+                        <div className="2xl:hidden space-y-3" data-testid="ea-assets-cards">
                             {shown.map((asset) => {
                                 const plan = asset.years.find((candidate) => candidate.year === year);
                                 const isGwg = gwgEligible(asset, year, gwgLimitCents);
                                 const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
-                                const booked = hasBookedYear(asset);
+                                const booked = hasShareBlockingBookedYear(asset, year);
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                 // #113: dasselbe Anteilsfeld wie in der Tabelle, damit
                                 // die Vorschau-Leiste auf dem Handy bedienbar bleibt.
@@ -1237,6 +1275,11 @@ export default function EaAssetsPanel({
                                 const draftShareIsValid = draftShareValid(asset);
                                 const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
                                 const shareUnavailable = shareUnavailableHint(shareGap);
+                                // #376: ohne Zeile im gewählten Jahr wird die Zeile erst beim
+                                // Übernehmen angelegt — die Eingabe ist schon jetzt möglich.
+                                const createHint = simulatable && istNutzungseinlage && plan === undefined
+                                    ? missingYearHintText()
+                                    : null;
                                 // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
                                 const methodText = depreciationLabel(asset);
                                 return (
@@ -1290,7 +1333,7 @@ export default function EaAssetsPanel({
                                                     <>
                                                         <input type="number" step={5}
                                                             min={shareMin} max={shareMax}
-                                                            className="input input-bordered input-sm w-24"
+                                                            className="input input-bordered input-sm w-full"
                                                             aria-label={t`Betriebsanteil für ${assetName}`}
                                                             aria-invalid={!draftShareIsValid}
                                                             aria-describedby={draftShareIsValid ? undefined : shareErrorId}
@@ -1302,6 +1345,12 @@ export default function EaAssetsPanel({
                                                             <span className="text-error-strong text-xs" id={shareErrorId}
                                                                 data-testid="ea-asset-share-error">
                                                                 <Trans>{shareMin}–{shareMax} % in 5-%-Schritten</Trans>
+                                                            </span>
+                                                        )}
+                                                        {createHint !== null && (
+                                                            <span className="text-xs opacity-70"
+                                                                data-testid="ea-asset-share-create-hint">
+                                                                {createHint}
                                                             </span>
                                                         )}
                                                     </>
@@ -1318,8 +1367,7 @@ export default function EaAssetsPanel({
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowNutzungseinlageBeleg={() => {
                                                         if (plan) setNutzungseinlageBelegDetail({asset, plan});
-                                                    }}
-                                                    onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})} />
+                                                    }} />
                                             </div>
                                             <AssetActions
                                                 asset={asset}
@@ -1331,7 +1379,6 @@ export default function EaAssetsPanel({
                                                 reason={reason}
                                                 idPrefix="card"
                                                 onBook={(target) => void bookAfA(asset, target)}
-                                                onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})}
                                                 onEdit={() => setEditing(asset)}
                                                 onRemove={() => void remove(asset)}
                                                 onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
@@ -1370,7 +1417,7 @@ export default function EaAssetsPanel({
                             clicks landed on table cells instead of the panel's
                             buttons. Hide a plain wrapper with no display
                             utility of its own below `md`. */}
-                        <div className="hidden md:block">
+                        <div className="hidden 2xl:block">
                             <table className="table table-xs w-full" data-testid="ea-assets-table">
                             {/* #101: daisyUI setzt `whitespace: nowrap` auf
                                 `thead`; ohne die Normalisierung treiben die
@@ -1407,10 +1454,9 @@ export default function EaAssetsPanel({
                                     {/* #101: wie Anteil — `px-1` statt der
                                         8 px Standard-Padding spart 8 px Breite. */}
                                     <th className="px-1"><Trans>Status</Trans></th>
-                                    <th><Trans>Aktion</Trans></th>
-                                    {/* #101: wie Anteil und Status — `px-1` statt der
-                                        8 px Standard-Padding spart 8 px Breite. */}
-                                    <th className="px-1"><Trans>Belege</Trans></th>
+                                    {/* #377: die Aktionen behalten ihre feste Breite; die
+                                        Beleg-Zuordnung steht in einer eigenen Zeile. */}
+                                    <th className="w-40"><Trans>Aktion</Trans></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1419,7 +1465,7 @@ export default function EaAssetsPanel({
                                     // D-93: GWG nur im Erwerbsjahr, nie für Nutzungseinlagen.
                                     const isGwg = gwgEligible(asset, year, gwgLimitCents);
                                     const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
-                                    const booked = hasBookedYear(asset);
+                                    const booked = hasShareBlockingBookedYear(asset, year);
                                     const assetScope = scopeOf(asset);
                                     const shareGap = shareGapReason(asset, year, booked);
                                     const simulatable = shareGap === null;
@@ -1432,11 +1478,17 @@ export default function EaAssetsPanel({
                                     const shareErrorId = `ea-asset-share-error-${asset.id}`;
                                     // #113/#217: der sachliche Grund steht am Anteilsfeld.
                                     const shareUnavailable = shareUnavailableHint(shareGap);
+                                    // #376: ohne Zeile im gewählten Jahr wird die Zeile erst beim
+                                    // Übernehmen angelegt — die Eingabe ist schon jetzt möglich.
+                                    const createHint = simulatable && istNutzungseinlage && plan === undefined
+                                        ? missingYearHintText()
+                                        : null;
                                     // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
                                     const methodText = depreciationLabel(asset);
                                     const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
                                     return (
-                                        <tr key={asset.id}>
+                                        <Fragment key={asset.id}>
+                                        <tr>
                                             <td>
                                                 <input type="checkbox" className="checkbox checkbox-xs"
                                                     aria-label={t`Anlagegut auswählen`}
@@ -1507,8 +1559,15 @@ export default function EaAssetsPanel({
                                                 <AssetStatus asset={asset} plan={plan} year={year} istNutzungseinlage={istNutzungseinlage}
                                                     onShowNutzungseinlageBeleg={() => {
                                                         if (plan) setNutzungseinlageBelegDetail({asset, plan});
-                                                    }}
-                                                    onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})} />
+                                                    }} />
+                                                {/* #377: der Hinweis stand in der 88 px-Anteilsspalte
+                                                    senkrecht gestapelt; Status hat Platz dafür. */}
+                                                {createHint !== null && (
+                                                    <span className="block text-xs opacity-70"
+                                                        data-testid="ea-asset-share-create-hint">
+                                                        {createHint}
+                                                    </span>
+                                                )}
                                             </td>
                                             <td>
                                                 <AssetActions
@@ -1521,8 +1580,7 @@ export default function EaAssetsPanel({
                                                     reason={reason}
                                                     idPrefix="table"
                                                     onBook={(target) => void bookAfA(asset, target)}
-                                                    onCreateNutzungseinlageBeleg={(target) => setNutzungseinlageBelegTarget({asset, plan: target})}
-                                                    onEdit={() => setEditing(asset)}
+                                                        onEdit={() => setEditing(asset)}
                                                     onRemove={() => void remove(asset)}
                                                     onStartSwitch={() => { setSwitchingId(asset.id); setReason(''); }}
                                                     onReasonChange={setReason}
@@ -1535,8 +1593,12 @@ export default function EaAssetsPanel({
                                                     onUndoDispose={() => void undoDispose(asset)}
                                                 />
                                             </td>
-                                            {/* #101: `px-1` wie im Header hält die Tabelle schmal genug. */}
-                                            <td className="px-1">
+                                        </tr>
+                                        {/* #377: die Beleg-Zuordnung braucht mehr Breite als die
+                                            80 px-Spalte bot; eine eigene Zeile nutzt die volle
+                                            Tabellenbreite und befreit 80 px für die Aktionen. */}
+                                        <tr className="border-b border-base-300">
+                                            <td colSpan={scope === 'business' ? 10 : 8}>
                                                 <AssetDocuments
                                                     asset={asset}
                                                     documents={documents.data?.documents ?? []}
@@ -1551,6 +1613,7 @@ export default function EaAssetsPanel({
                                                 />
                                             </td>
                                         </tr>
+                                        </Fragment>
                                     );
                                 })}
                             </tbody>
@@ -1567,7 +1630,7 @@ export default function EaAssetsPanel({
                             <Trans>Verzeichnis wechseln</Trans>
                         </h3>
                         <p className="text-sm opacity-70 mt-1" data-testid="ea-directory-switch-explanation">
-                            <Trans>Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit fiktiver AfA als Beleg der Nutzungseinlage ohne Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant.</Trans>
+                            <Trans>Der Wechsel erzeugt einen Verzeichniswechsel-Beleg. Er dokumentiert nur und bucht selbst nichts; die Buchungswirkung folgt ausschließlich aus dem Zielverzeichnis: betrieblich mit AfA und Entnahme, privat mit der Höhe der Nutzungseinlage als Beleg und automatischer 31.12.-Ausgabe. Bereits gebuchte Jahre bleiben unverändert; nur offene Jahre werden für das Ziel neu geplant.</Trans>
                         </p>
                         <label className="form-control mt-3">
                             <span className="label-text"><Trans>Begründung</Trans></span>
@@ -1602,7 +1665,7 @@ export default function EaAssetsPanel({
                             <Trans>Vorschau der Anteilsänderung — noch nicht gespeichert</Trans>
                         </h3>
                         <p className="text-sm opacity-70 mt-1">
-                            <Trans>Die Vorschau rechnet nur; gespeichert wird erst mit „Änderungen übernehmen". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar.</Trans>
+                            <Trans>Die Vorschau rechnet nur; gespeichert wird erst mit „Anteil übernehmen". Gebuchte AfA-Jahre bleiben unverändert und sind deshalb nicht simulierbar.</Trans>
                         </p>
                         <dl className="grid grid-cols-2 gap-2 mt-3 text-sm sm:grid-cols-3">
                             <dt className="opacity-70"><Trans>AfA {year} jetzt</Trans></dt>
@@ -1648,20 +1711,55 @@ export default function EaAssetsPanel({
                                         <th className="text-right"><Trans>Betriebl. Betrag jetzt</Trans></th>
                                         <th className="text-right"><Trans>Betriebl. Betrag neu</Trans></th>
                                         <th className="text-right"><Trans>AfA-Differenz</Trans></th>
+                                        <th className="text-right"><Trans>Nutzungseinlage (Höhe)</Trans></th>
                                         <th className="text-right"><Trans>Entnahme (Kaufjahr)</Trans></th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {shareSimulation.assets.map((row) => {
                                         const assetName = shown.find((asset) => asset.id === row.id)?.name ?? '';
+                                        // #372: defensive read — an older response may not carry
+                                        // the automatic Nutzungseinlage fields yet.
+                                        const neRow = row as EaShareSimulationRow & NutzungseinlageSimulationFields;
+                                        const neCents = neRow.nutzungseinlage_cents ?? 0;
+                                        const nePreviousCents = neRow.nutzungseinlage_previous_cents ?? 0;
+                                        const neDeltaCents = neRow.nutzungseinlage_delta_cents ?? 0;
+                                        const neAmountText = formatEuroDecimal(neCents / 100);
+                                        const nePreviousText = formatEuroDecimal(nePreviousCents / 100);
+                                        const neDeltaText = signedCents(neDeltaCents);
+                                        const neBelegNo = neRow.nutzungseinlage_beleg_no ?? '';
+                                        const neBookingText = neRow.booking_month === 12
+                                            ? t`automatische Buchung am 31.12.`
+                                            : t`automatische Buchung beim Übernehmen`;
+                                        const neTitle = neBelegNo !== ''
+                                            ? t`Nutzungseinlage (Höhe) ${neAmountText} € · Beleg ${neBelegNo} · ${neBookingText} · bisher ${nePreviousText} € · ${neDeltaText}`
+                                            : t`Nutzungseinlage (Höhe) ${neAmountText} € · ${neBookingText} · bisher ${nePreviousText} € · ${neDeltaText}`;
                                         return (
                                             <tr key={row.id} data-testid={`ea-share-simulation-row-${row.id}`}>
-                                                <td>{assetName}</td>
+                                                <td>
+                                                    {assetName}
+                                                    {row.missing_year === true && (
+                                                        <span className="block text-xs opacity-70"
+                                                            data-testid="ea-share-simulation-missing-year">
+                                                            {missingYearHintText()}
+                                                        </span>
+                                                    )}
+                                                </td>
                                                 <td className="text-right">{row.current_business_share} %</td>
                                                 <td className="text-right">{row.simulated_business_share} %</td>
                                                 <td className="text-right">{cents(row.current_business_use_cents)}</td>
                                                 <td className="text-right">{cents(row.simulated_business_use_cents)}</td>
                                                 <td className="text-right">{signedCents(row.afa_delta_cents)}</td>
+                                                <td className="text-right" title={neTitle}
+                                                    data-testid="ea-share-simulation-nutzungseinlage">
+                                                    <span className="font-medium">{cents(neCents)}</span>
+                                                    {neDeltaCents !== 0 && (
+                                                        <span className="block text-xs opacity-70"
+                                                            data-testid="ea-share-simulation-nutzungseinlage-delta">
+                                                            <Trans>Änderung {neDeltaText}</Trans>
+                                                        </span>
+                                                    )}
+                                                </td>
                                                 <td className="text-right">
                                                     {row.simulated_entnahme_cents > 0
                                                         ? cents(row.simulated_entnahme_cents)
@@ -1746,19 +1844,6 @@ export default function EaAssetsPanel({
                         asset={nutzungseinlageBelegDetail.asset}
                         plan={nutzungseinlageBelegDetail.plan}
                         onClose={() => setNutzungseinlageBelegDetail(null)}
-                        onEdit={() => {
-                            setNutzungseinlageBelegTarget(nutzungseinlageBelegDetail);
-                            setNutzungseinlageBelegDetail(null);
-                        }}
-                    />
-                )}
-
-                {nutzungseinlageBelegTarget && (
-                    <EaNutzungseinlageBelegDialog
-                        asset={nutzungseinlageBelegTarget.asset}
-                        plan={nutzungseinlageBelegTarget.plan}
-                        onClose={() => setNutzungseinlageBelegTarget(null)}
-                        onCreated={(nutzungseinlageBeleg) => nutzungseinlageBelegCreated(nutzungseinlageBelegTarget.asset, nutzungseinlageBelegTarget.plan, nutzungseinlageBeleg)}
                     />
                 )}
             </div>

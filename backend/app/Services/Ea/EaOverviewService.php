@@ -201,6 +201,67 @@ final class EaOverviewService
     }
 
     /**
+     * #372/#377: Summe der automatischen Nutzungseinlage-Buchungen des Jahres.
+     *
+     * Der Schreibpfad bucht eine Nutzungseinlage am 31.12. als gesonderte
+     * Ausgabe und trägt als Belegnummer die Nummer ihres Belegs ein. Seit #377
+     * kommt eine rückwirkende Anteilsänderung als Änderungsbeleg hinzu: ihre
+     * Delta-Buchung trägt denselben 31.12., aber eine eigene `NEÄ`-Nummer und
+     * eine stabile `external_id`. Genau diese Buchungen werden hier gezählt —
+     * getrennt von der AfA und ohne Einfluss auf {@see profitTotals()}. Der
+     * Betrag bleibt ganzzahlig in Cent; eine Einnahme mindert die Summe.
+     *
+     * @param  Collection<int, EaEntry>  $entries  brand-scoped Buchungen des Jahres
+     * @param  list<string>  $nutzungseinlageBelegNos  Belegnummern des Jahres (Einzelgüter und Gruppen)
+     */
+    public function nutzungseinlageBookingCents(
+        Collection $entries,
+        array $nutzungseinlageBelegNos,
+        int $year,
+    ): int {
+        $wanted = [];
+
+        foreach ($nutzungseinlageBelegNos as $belegNo) {
+            $trimmed = trim((string) $belegNo);
+            if ($trimmed !== '') {
+                $wanted[$trimmed] = true;
+            }
+        }
+
+        $amendmentPrefix = EaNutzungseinlageBookingService::AMENDMENT_EXTERNAL_PREFIX;
+        $cents = 0;
+
+        foreach ($entries as $entry) {
+            if ((int) $entry->year !== $year || (int) $entry->month !== 12 || (int) $entry->day !== 31) {
+                continue;
+            }
+
+            $amount = (int) $entry->business_amount_cents;
+
+            // #377: Änderungsbelege sind über ihren stabilen Replay-Schlüssel
+            // erkennbar; `NEÄ`-Nummern stehen nicht in den Ursprungszeilen.
+            if (str_starts_with((string) $entry->external_id, $amendmentPrefix)) {
+                $cents += $entry->direction === 'income' ? -$amount : $amount;
+
+                continue;
+            }
+
+            if ($entry->direction !== 'expense') {
+                continue;
+            }
+
+            $receiptNo = trim((string) $entry->receipt_no);
+            if ($receiptNo === '' || ! isset($wanted[$receiptNo])) {
+                continue;
+            }
+
+            $cents += $amount;
+        }
+
+        return $cents;
+    }
+
+    /**
      * @param  iterable<mixed>  $entries  Eloquent-Zeilen mit customer/project-Relation
      * @return list<array{customer: string, revenue_cents: int, cost_cents: int, margin_cents: int, project: string}>
      */

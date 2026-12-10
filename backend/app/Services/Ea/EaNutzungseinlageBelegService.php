@@ -22,8 +22,10 @@ use App\Support\BrandRegistry;
  *
  * Der Service wird beim Anlegen des AfA-Plans und beim Jahreswechsel
  * aufgerufen, also ohne Benutzeraktion. Er ist über `nutzungseinlage_beleg_created_at`
- * idempotent; ein bereits erstellter Beleg der Nutzungseinlage wird nie überschrieben.
- * Alle Beträge bleiben ganze Cent.
+ * idempotent; `createForYear()` überschreibt einen bereits erstellten Beleg nie.
+ * #377: bei einer Anteilsänderung aktualisiert der Buchungsservice einen
+ * noch offenen Dezember in-place (gleiche Nummer) bzw. stellt nach Abschluss
+ * einen Änderungsbeleg aus. Alle Beträge bleiben ganze Cent.
  *
  * Neue Nummern kommen aus dem eigenen Kreis `ne` (eine Serie je Brand und
  * Jahr, `NE-<Jahr>-<NNN>`, D-131). Bestehende Nummern — auch die alten
@@ -92,5 +94,18 @@ final class EaNutzungseinlageBelegService
             'nutzungseinlage_beleg_cents' => $year->nutzungseinlage_beleg_cents === null ? null : (int) $year->nutzungseinlage_beleg_cents,
             'nutzungseinlage_beleg_created_at' => $year->nutzungseinlage_beleg_created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * #377: Bequemer Einstieg für Aufrufer, die den Beleg-Service bereits
+     * kennen. Die Buchung liegt bewusst beim Buchungsservice als einzigem
+     * Schreiber von `EaEntry`; dieser Delegat löst ihn erst beim Aufruf auf
+     * und hält damit die Konstruktion zyklusfrei.
+     *
+     * @return array{mode: string, beleg: array<string, mixed>, amendment_no: ?string, entry_delta_cents: int}
+     */
+    public function syncAfterShareChange(EaAsset $asset, int $year): array
+    {
+        return app(EaNutzungseinlageBookingService::class)->syncAfterShareChange($asset, $year);
     }
 }

@@ -56,10 +56,14 @@ class EaAssetPlausibilityApiTest extends EaBookkeepingTestCase
 
     public function test_api_exposes_prior_year_plausibility_warnings(): void
     {
+        // Das erste Buchungsjahr 2026 hat kein Vorjahr; ein Vorjahresvergleich
+        // existiert erst ab 2027. Der Token wird nach dem Reisen erzeugt, damit
+        // er nicht sofort abgelaufen ist.
+        $this->travelTo('2027-02-01 09:00:00');
         $token = $this->tokenFor();
         $id = $this->store($token);
 
-        EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->where('year', 2025)
+        EaAssetYear::forCurrentBrand()->where('ea_asset_id', $id)->where('year', 2026)
             ->update(['depreciation_cents' => 12000, 'book_value_cents' => 0]);
 
         $response = $this->withHeaders($this->bearer($token))->getJson('/api/management/ea/assets');
@@ -70,8 +74,8 @@ class EaAssetPlausibilityApiTest extends EaBookkeepingTestCase
 
         $this->assertContains('EUE-056', $codes);
         $this->assertContains('EUE-057', $codes);
-        $this->assertStringContainsString('erwartet: 100,00 €', implode(' ', array_column($asset['warnings'], 'text')));
-        $this->assertStringContainsString('Restbuchwert 2025 fehlt.', implode(' ', array_column($asset['warnings'], 'text')));
+        $this->assertStringContainsString('erwartet: 99,99 €', implode(' ', array_column($asset['warnings'], 'text')));
+        $this->assertStringContainsString('Restbuchwert 2026 fehlt.', implode(' ', array_column($asset['warnings'], 'text')));
     }
 
     /** D-130: der Plan des Belegs der Nutzungseinlage einer Einlage ist kein Fehlalarm-Fall. */

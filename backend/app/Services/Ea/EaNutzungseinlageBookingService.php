@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ea;
 
+use App\Ea\Support\Share;
 use App\Models\EaAsset;
 use App\Models\EaAssetGroup;
 use App\Models\EaAssetGroupYear;
@@ -11,6 +12,7 @@ use App\Models\EaAssetYear;
 use App\Models\EaAuditLog;
 use App\Models\EaEntry;
 use App\Support\BrandRegistry;
+use App\Support\PersistedMoney;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -30,8 +32,16 @@ use InvalidArgumentException;
  */
 final class EaNutzungseinlageBookingService
 {
+    /** #377: eigener, race-sicherer Kreis für Änderungsbelege (`NEÄ-…`). */
+    public const AMENDMENT_CIRCLE = 'nea';
+
+    /** #377: stabiler Replay-Schlüssel je Anteilsschritt, ohne neues Schema. */
+    public const AMENDMENT_EXTERNAL_PREFIX = 'nutzungseinlage-aenderung:';
+
     public function __construct(
         private readonly EaNutzungseinlageBelegService $belege = new EaNutzungseinlageBelegService,
+        private readonly EaMonthLockService $locks = new EaMonthLockService,
+        private readonly EaNumberSequenceService $sequences = new EaNumberSequenceService,
     ) {}
 
     /**
@@ -98,6 +108,108 @@ final class EaNutzungseinlageBookingService
             'nutzungseinlage_beleg' => $beleg['nutzungseinlage_beleg'],
             'already_created' => $beleg['already_created'],
         ];
+    }
+
+    /**
+     * #377: Beleg und 31.12.-Buchung einer Nutzungseinlage folgen einer
+     * Anteilsänderung ohne Benutzeraktion. Der Aufruf ist auf jedem
+     * Bearbeitungspfad sicher: ohne Änderung, ohne Planzeile oder für ein
+     * gruppiertes/ausgeschiedenes Gut passiert nichts.
+     *
+     * Solange der Dezember offen ist, werden dieselbe Belegnummer und
+     * dieselbe Buchung in-place aktualisiert. Nach Abschluss/Signatur — und
+     * auch nach dem ersten Änderungsbeleg — bleiben Ursprungsbeleg und
+     * Ursprungsbuchung byte-identisch; jede weitere Änderung erzeugt einen
+     * eigenen Änderungsbeleg samt Delta-Buchung (Ausgabe bei Erhöhung,
+     * Einnahme bei Verringerung). Die maßgebliche Sperre ist
+     * `EaMonthLockService::lockReason()`; der Replay-Schutz liegt im
+     * vorhandenen `ea_entries.external_id`, ohne neue Tabelle.
+     *
+     * @return array{mode: 'created'|'updated'|'amended'|'unchanged', beleg: array<string, mixed>, amendment_no: ?string, entry_delta_cents: int}
+     */
+    public function syncAfterShareChange(EaAsset $asset, int $year): array
+    {
+        $noop = ['mode' => 'unchanged', 'beleg' => [], 'amendment_no' => null, 'entry_delta_cents' => 0];
+
+        if (! $asset->isNutzungseinlage()
+            || $asset->ea_asset_group_id !== null
+            || $asset->disposed_on !== null
+            || $asset->status === 'disposed') {
+            return $noop;
+        }
+
+        $plan = $asset->years()->where('year', $year)->first();
+        if (! $plan instanceof EaAssetYear) {
+            return $noop;
+        }
+
+        $created = $this->belege->createForYear($asset, $plan);
+        if (! $created['already_created']) {
+            $this->auditBeleg($asset, $year, $created['nutzungseinlage_beleg']);
+        }
+        $plan = $plan->fresh() ?? $plan;
+
+        $share = $asset->effectiveBusinessShare();
+        $theoreticalCents = $plan->theoretical_depreciation_cents !== null
+            ? (int) $plan->theoretical_depreciation_cents
+            : (int) $plan->depreciation_cents;
+        $targetCents = Share::apply($theoreticalCents, $share);
+
+        $entry = $plan->ea_entry_id === null
+            ? null
+            : EaEntry::forCurrentBrand()->find($plan->ea_entry_id);
+        // Ein einmal ausgestellter Änderungsbeleg macht den Ursprung dauerhaft
+        // unveränderlich — auch wenn der Dezember zwischenzeitlich wieder
+        // geöffnet wurde (z. B. durch `month_dirtied`).
+        $amend = $this->locks->lockReason($year, 12) !== null || $this->hasAmendments($asset, $year);
+
+        if (! $entry instanceof EaEntry) {
+            if (! $amend) {
+                $this->rewriteOpenBeleg($asset, $plan, $targetCents, $share, null);
+            }
+
+            $booked = $this->bookAsset($asset, $year);
+            $plan = $plan->fresh() ?? $plan;
+
+            if (! $amend) {
+                return [
+                    'mode' => 'created',
+                    'beleg' => $booked['nutzungseinlage_beleg'],
+                    'amendment_no' => null,
+                    'entry_delta_cents' => 0,
+                ];
+            }
+
+            // Nach Abschluss bucht die Ursprungszeile den unveränderten Beleg;
+            // eine Abweichung vom neuen Anteil wird unten zum Änderungsbeleg.
+            // Ohne diesen Fall bliebe die Jahressumme zu niedrig oder zu hoch.
+            $entry = $booked['entry'];
+        }
+
+        $currentCents = (int) ($plan->nutzungseinlage_beleg_cents ?? 0) + $this->amendedDeltaCents($asset, $year);
+        $deltaCents = $targetCents - $currentCents;
+
+        if ($deltaCents === 0) {
+            return [
+                'mode' => 'unchanged',
+                'beleg' => $created['nutzungseinlage_beleg'],
+                'amendment_no' => null,
+                'entry_delta_cents' => 0,
+            ];
+        }
+
+        if (! $amend) {
+            $this->rewriteOpenBeleg($asset, $plan, $targetCents, $share, $entry);
+
+            return [
+                'mode' => 'updated',
+                'beleg' => $this->belege->serialize($plan->fresh() ?? $plan),
+                'amendment_no' => null,
+                'entry_delta_cents' => $deltaCents,
+            ];
+        }
+
+        return $this->amendBeleg($asset, $plan);
     }
 
     /**
@@ -254,6 +366,241 @@ final class EaNutzungseinlageBookingService
                 'description' => sprintf('Abschreibung (Nutzungseinlage) für %d gebucht.', $year),
             ],
         ]);
+    }
+
+    /**
+     * Offener Dezember: Beleg und (falls schon gebucht) die 31.12.-Buchung
+     * in-place aktualisieren. Nummer und Erstellungszeitpunkt des Belegs
+     * bleiben erhalten; nach einem Abschluss wird hier nichts geschrieben.
+     */
+    private function rewriteOpenBeleg(
+        EaAsset $asset,
+        EaAssetYear $plan,
+        int $cents,
+        int $share,
+        ?EaEntry $entry,
+    ): void {
+        DB::transaction(function () use ($asset, $plan, $cents, $share, $entry): void {
+            $locked = EaAssetYear::forCurrentBrand()
+                ->whereKey($plan->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($this->locks->lockReason((int) $locked->year, 12) !== null) {
+                return;
+            }
+
+            $previousCents = (int) ($locked->nutzungseinlage_beleg_cents ?? 0);
+            $locked->forceFill([
+                'usage_percent' => $share,
+                'nutzungseinlage_beleg_cents' => $cents,
+            ])->save();
+
+            if ($previousCents === $cents) {
+                return;
+            }
+
+            if ($entry instanceof EaEntry) {
+                $lockedEntry = EaEntry::forCurrentBrand()
+                    ->whereKey($entry->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $lockedEntry->forceFill([
+                    'amount_cents' => $cents,
+                    'business_amount_cents' => $cents,
+                ])->save();
+            }
+
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'nutzungseinlage_beleg_updated',
+                'subject_type' => 'ea_asset',
+                'subject_id' => $asset->id,
+                'payload' => [
+                    'year' => (int) $locked->year,
+                    'month' => 12,
+                    'affected_months' => [['year' => (int) $locked->year, 'month' => 12]],
+                    'nutzungseinlage_beleg_no' => $locked->nutzungseinlage_beleg_no,
+                    'previous_amount_cents' => $previousCents,
+                    'amount_cents' => $cents,
+                    'entry_id' => $entry?->id,
+                    'description' => sprintf(
+                        'Beleg der Nutzungseinlage %s für %d auf %s aktualisiert.',
+                        $asset->name,
+                        (int) $locked->year,
+                        PersistedMoney::formatEuroCents($cents),
+                    ),
+                ],
+            ]);
+        });
+    }
+
+    /**
+     * Abgeschlossener Dezember: neuer Änderungsbeleg aus dem Kreis `nea` und
+     * eine Delta-Buchung. Der Ursprungsbeleg liegt in der Jahreszeile und
+     * bleibt unangetastet; der Replay-Schlüssel verhindert eine zweite Buchung
+     * desselben Anteilsschritts.
+     *
+     * Die vor der Sperre berechneten Beträge sind nur ein schneller Pfad.
+     * Innerhalb der Transaktion werden Stamm, Planzeile und die bereits
+     * gebuchten Änderungen autoritativ neu gelesen und der Delta daraus
+     * neu berechnet — sonst könnten zwei parallele Anteilsänderungen denselben
+     * Ursprungsstand mehrfach ausgleichen.
+     *
+     * @return array{mode: 'amended'|'unchanged', beleg: array<string, mixed>, amendment_no: ?string, entry_delta_cents: int}
+     */
+    private function amendBeleg(EaAsset $asset, EaAssetYear $plan): array
+    {
+        $year = (int) $plan->year;
+        $brand = BrandRegistry::normalizeId($asset->brand) ?? BrandRegistry::currentId();
+
+        return DB::transaction(function () use ($asset, $plan, $year, $brand): array {
+            // Serialisiert zwei Änderungen desselben Gutjahres: beide lesen
+            // denselben Stand und dürfen nicht dieselbe Nummer vergeben.
+            $locked = EaAssetYear::forCurrentBrand()
+                ->whereKey($plan->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Autoritative Werte nach der Sperre: der Anteil aus dem Stamm,
+            // der dokumentierte Ursprungsbetrag aus der gesperrten Zeile und
+            // die vorzeichenbehaftete Summe aller vorhandenen Änderungen.
+            $freshAsset = $asset->fresh() ?? $asset;
+            $share = $freshAsset->effectiveBusinessShare();
+            $theoreticalCents = $locked->theoretical_depreciation_cents !== null
+                ? (int) $locked->theoretical_depreciation_cents
+                : (int) $locked->depreciation_cents;
+            $targetCents = Share::apply($theoreticalCents, $share);
+            $currentCents = (int) ($locked->nutzungseinlage_beleg_cents ?? 0)
+                + $this->amendedDeltaCents($asset, $year);
+            $deltaCents = $targetCents - $currentCents;
+
+            if ($deltaCents === 0) {
+                return [
+                    'mode' => 'unchanged',
+                    'beleg' => $this->belege->serialize($locked),
+                    'amendment_no' => null,
+                    'entry_delta_cents' => 0,
+                ];
+            }
+
+            // Der Replay-Schlüssel enthält zusätzlich die Anzahl bereits
+            // ausgestellter Änderungsbelege. Ohne diesen Zähler würde eine
+            // Umkehrung und die Wiederholung derselben Anteilsänderung
+            // (3000 → 4000 → 3000 → 4000) denselben Schlüssel treffen und die
+            // letzte, berechtigte Änderung als Replay unterdrücken. Ein
+            // unmittelbarer Replay desselben Schritts sieht unverändert
+            // denselben Zähler und bleibt idempotent.
+            $amendmentCount = EaEntry::forCurrentBrand()
+                ->where('external_id', 'like', $this->amendmentPrefix($freshAsset, $year).'%')
+                ->count();
+            $externalId = sprintf(
+                '%s%d:%d:%d:%d:%d',
+                self::AMENDMENT_EXTERNAL_PREFIX,
+                $freshAsset->getKey(),
+                $year,
+                $currentCents,
+                $targetCents,
+                $amendmentCount,
+            );
+
+            $existing = EaEntry::forCurrentBrand()->where('external_id', $externalId)->first();
+            if ($existing instanceof EaEntry) {
+                return [
+                    'mode' => 'unchanged',
+                    'beleg' => $this->belege->serialize($locked),
+                    'amendment_no' => (string) $existing->receipt_no,
+                    'entry_delta_cents' => 0,
+                ];
+            }
+
+            $number = $this->sequences->next($brand, self::AMENDMENT_CIRCLE, $year);
+            $amendmentNo = sprintf('NEÄ-%d-%s', $year, EaNumberSequenceService::format($number));
+            $direction = $deltaCents > 0 ? 'expense' : 'income';
+            $amountCents = abs($deltaCents);
+
+            $entry = EaEntry::create([
+                'brand' => $brand,
+                'year' => $year,
+                'month' => 12,
+                'day' => 31,
+                'direction' => $direction,
+                'kind_type' => 'AfA',
+                'category' => 'AfA',
+                'description' => sprintf('Änderungsbeleg Nutzungseinlage %s %d', $asset->name, $year),
+                'e1a_code' => '9130',
+                'business_share' => 100,
+                'amount_cents' => $amountCents,
+                'business_amount_cents' => $amountCents,
+                'receipt_no' => $amendmentNo,
+                'external_id' => $externalId,
+                'note' => sprintf(
+                    'Nutzungsanteil auf %d %% geändert: %s von %s auf %s. Ursprungsbeleg %s bleibt unverändert.',
+                    $share,
+                    $direction === 'expense' ? 'Ausgabe' : 'Einnahme',
+                    PersistedMoney::formatEuroCents($currentCents),
+                    PersistedMoney::formatEuroCents($targetCents),
+                    (string) $locked->nutzungseinlage_beleg_no,
+                ),
+            ]);
+
+            EaAuditLog::create([
+                'brand' => BrandRegistry::currentId(),
+                'user_id' => auth('api')->id(),
+                'action' => 'nutzungseinlage_beleg_amended',
+                'subject_type' => 'ea_asset',
+                'subject_id' => $asset->id,
+                'payload' => [
+                    'year' => $year,
+                    'month' => 12,
+                    'affected_months' => [['year' => $year, 'month' => 12]],
+                    'nutzungseinlage_beleg_no' => $locked->nutzungseinlage_beleg_no,
+                    'amendment_no' => $amendmentNo,
+                    'previous_amount_cents' => $currentCents,
+                    'amount_cents' => $targetCents,
+                    'entry_delta_cents' => $deltaCents,
+                    'entry_id' => $entry->id,
+                    'description' => sprintf('Änderungsbeleg %s für %d erstellt.', $amendmentNo, $year),
+                ],
+            ]);
+            $this->auditBooking('ea_asset', (int) $asset->id, $year, $entry, $amendmentNo);
+
+            return [
+                'mode' => 'amended',
+                'beleg' => $this->belege->serialize($locked),
+                'amendment_no' => $amendmentNo,
+                'entry_delta_cents' => $deltaCents,
+            ];
+        });
+    }
+
+    private function hasAmendments(EaAsset $asset, int $year): bool
+    {
+        return EaEntry::forCurrentBrand()
+            ->where('external_id', 'like', $this->amendmentPrefix($asset, $year).'%')
+            ->exists();
+    }
+
+    /** Summe der bereits gebuchten Änderungen, vorzeichenbehaftet in Cent. */
+    private function amendedDeltaCents(EaAsset $asset, int $year): int
+    {
+        $sum = 0;
+        $entries = EaEntry::forCurrentBrand()
+            ->where('external_id', 'like', $this->amendmentPrefix($asset, $year).'%')
+            ->get(['direction', 'amount_cents']);
+
+        foreach ($entries as $entry) {
+            $amount = (int) $entry->amount_cents;
+            $sum += $entry->direction === 'income' ? -$amount : $amount;
+        }
+
+        return $sum;
+    }
+
+    private function amendmentPrefix(EaAsset $asset, int $year): string
+    {
+        return self::AMENDMENT_EXTERNAL_PREFIX.$asset->getKey().':'.$year.':';
     }
 
     /**

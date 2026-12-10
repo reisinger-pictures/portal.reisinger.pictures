@@ -86,13 +86,13 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
             }
             const result = await bookEaAssetDepreciation(asset.id, plan.year);
             if (!result.nutzungseinlage_beleg) {
-                setSaveError(t`Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut.`);
+                setSaveError(t`Die Nutzungseinlage konnte nicht gebucht werden. Bitte prüfen Sie das Anlagegut und versuchen Sie es erneut.`);
                 return;
             }
             onCreated(result.nutzungseinlage_beleg);
             onClose();
         } catch {
-            setSaveError(t`Die AfA-Buchung der Nutzungseinlage konnte nicht erzeugt werden. Bitte erneut versuchen.`);
+            setSaveError(t`Die Nutzungseinlage konnte nicht gebucht werden. Bitte erneut versuchen.`);
         } finally {
             setIsSaving(false);
         }
@@ -104,13 +104,13 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
                  className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-box bg-base-100 p-6 shadow-xl" data-testid="ea-nutzungseinlage-beleg-dialog">
                 <EaDialogHeader
                     titleId="ea-nutzungseinlage-beleg-title"
-                    title={<Trans>AfA buchen</Trans>}
+                    title={<Trans>Nutzungseinlage buchen</Trans>}
                     intro={<Trans>{assetName} · Jahr {planYear}</Trans>}
                     onClose={onClose}
                 />
 
                 <p className="text-sm mt-4">
-                    <Trans>Der Beleg der Nutzungseinlage dokumentiert die fiktive AfA und bleibt bestehen. Die Bestätigung bucht den betrieblichen Anteil am 31.12. als AfA-Ausgabe.</Trans>
+                    <Trans>Der Beleg der Nutzungseinlage dokumentiert die Höhe der Nutzungseinlage und bleibt bestehen. Die Bestätigung bucht den gekappten betrieblichen Anteil am 31.12. als AfA-Ausgabe.</Trans>
                 </p>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Fehlt der Beleg im gewählten Jahr, erzeugt ihn das System gemeinsam mit der Buchung im Hintergrund und verknüpft beides mit dem Anlagegut und dem Jahr.</Trans>
@@ -151,7 +151,7 @@ export default function EaNutzungseinlageBelegDialog({ asset, plan, onClose, onC
                     <button type="button" className="btn btn-outline" onClick={onClose}><Trans>Abbrechen</Trans></button>
                     <button type="button" className="btn btn-primary" onClick={handleSubmit(submit)}
                         disabled={isSaving || !shareValid} data-testid="ea-nutzungseinlage-beleg-confirm">
-                        <Trans>AfA buchen</Trans>
+                        <Trans>Nutzungseinlage buchen</Trans>
                     </button>
                 </div>
             </div>

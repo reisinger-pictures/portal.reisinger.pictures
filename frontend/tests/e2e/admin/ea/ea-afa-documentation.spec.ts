@@ -86,8 +86,12 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
             await expect(row).toBeVisible({timeout: 20_000});
             await expect(row.getByTestId('ea-asset-status-badge'))
                 .toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Beleg der Nutzungseinlage/);
-            await expect(panel.getByText(/Nutzungseinlagen werden linear abgeschrieben/))
-                .toContainText('AfA-Ausgabe');
+            // #377: die Einleitung nennt die Höhe der Nutzungseinlage und die
+            // automatische Entstehung von Beleg und Buchung — keine manuelle Aktion.
+            const directoryIntro = panel.getByText(/Die Höhe der Nutzungseinlage wird linear abgeschrieben/);
+            await expect(directoryIntro).toContainText('entstehen automatisch im Hintergrund');
+            await expect(directoryIntro).not.toContainText('Nutzungseinlage buchen');
+            await expect(directoryIntro).not.toContainText('AfA-Ausgabe');
 
             // Gebuchte betriebliche AfA ist gewinnwirksam: dort steht der Hinweis nicht.
             await page.getByRole('tab', {name: 'Anlagenverzeichnis', exact: true}).click();
