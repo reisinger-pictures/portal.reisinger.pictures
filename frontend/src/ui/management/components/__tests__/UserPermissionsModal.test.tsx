@@ -5,6 +5,7 @@ import { renderWithProviders } from '../../../../test-setup';
 import UserPermissionsModal from '../UserPermissionsModal';
 import type { UserDetailed } from '../../../../logic/useUsers';
 import { UserRole } from '../../../../logic/useUsers';
+import type { Gallery, FlatGroup } from '../../../../logic/useGalleries';
 
 const user: UserDetailed = {
     id: 'user-1',
@@ -20,6 +21,16 @@ const user: UserDetailed = {
     gallery_groups: [],
     galleries: [],
 };
+
+const groups: FlatGroup[] = [
+    { id: 'group-print', name: 'Print', depth: 0, is_public: null },
+    { id: 'group-wedding', name: 'Hochzeit', depth: 0, is_public: null },
+];
+
+const galleries: Gallery[] = [
+    { id: 'gallery-print', name: 'Print Galerie', slug: 'print', full_path: 'print', type: 'delivery', is_live: true, is_public: false },
+    { id: 'gallery-wedding', name: 'Hochzeitsgalerie', slug: 'hochzeit', full_path: 'hochzeit', type: 'delivery', is_live: true, is_public: false },
+];
 
 describe('UserPermissionsModal', () => {
     it('sends the role set it opened with alongside the desired selection (D-51/D-56)', async () => {
@@ -101,6 +112,52 @@ describe('UserPermissionsModal', () => {
 
         await eventUser.click(orgAdminRole);
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('filters role, group and gallery options without changing the saved permissions', async () => {
+        const eventUser = userEvent.setup();
+        const onSave = vi.fn().mockResolvedValue(undefined);
+
+        renderWithProviders(
+            <UserPermissionsModal
+                user={user}
+                roles={[
+                    { id: 'role-admin', name: UserRole.ADMIN },
+                    { id: 'role-client', name: UserRole.CLIENT },
+                ]}
+                isOrgAdmin={false}
+                flatGroups={groups}
+                flatGalleries={galleries}
+                onClose={vi.fn()}
+                onSave={onSave}
+            />,
+        );
+
+        await eventUser.type(screen.getByRole('searchbox', { name: 'Rollen durchsuchen' }), 'admin');
+        expect(screen.getByRole('checkbox', { name: 'Administrator' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'Kunde' })).not.toBeInTheDocument();
+
+        await eventUser.type(screen.getByRole('searchbox', { name: 'Gruppen durchsuchen' }), 'hochzeit');
+        expect(screen.getByRole('checkbox', { name: 'Hochzeit' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'Print' })).not.toBeInTheDocument();
+
+        await eventUser.type(screen.getByRole('searchbox', { name: 'Galerien durchsuchen' }), 'hochzeit');
+        expect(screen.getByRole('checkbox', { name: 'Hochzeitsgalerie' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: 'Print Galerie' })).not.toBeInTheDocument();
+
+        await eventUser.click(screen.getByRole('button', { name: 'Speichern' }));
+        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onSave).toHaveBeenCalledWith(
+            'user-1',
+            [],
+            [],
+            [],
+            [],
+            false,
+            'none',
+            null,
+            false,
+        );
     });
 
     it('warns when the super_admin role is selected (OR-02)', async () => {

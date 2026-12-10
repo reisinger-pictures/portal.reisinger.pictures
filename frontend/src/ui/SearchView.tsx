@@ -8,6 +8,12 @@ import {useSearch} from '../logic/useSearch';
 import {useAuth} from '../logic/useAuth';
 import HighlightText from './components/HighlightText';
 
+function photoResultLabel(title: string | null | undefined, filename: string | undefined, galleryName: string | undefined) {
+    const photoName = title || filename || t`Bild`;
+    const gallery = galleryName || t`unbekannte Galerie`;
+    return t`Foto ${photoName} aus Galerie ${gallery}`;
+}
+
 export default function SearchView() {
     const [searchParams, setSearchParams] = useSearchParams();
     const query = searchParams.get('q') || '';
@@ -75,6 +81,7 @@ export default function SearchView() {
                                     className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
                                     {results.photos.map(p => (
                                         <Link key={p.id} to={`/photos/${p.id}`}
+                                              aria-label={photoResultLabel(p.title, p.filename, p.gallery?.name)}
                                               className="block relative aspect-square bg-base-300 rounded overflow-hidden group shadow-md hover:shadow-xl transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                                             <ResponsiveImage src={p.thumb_url} srcSet={p.srcset} alt={p.title || p.filename || t`Bild`} containerClassName="absolute inset-0 w-full h-full" className="object-cover w-full h-full group-hover:scale-105 transition-transform" />
                                             
@@ -96,7 +103,7 @@ export default function SearchView() {
                         {/* RT-12: guests only see public results; an empty
                             result must explain that private galleries appear
                             after signing in instead of looking broken. */}
-                        {!user && results.galleries.length === 0 && results.photos.length === 0 && (
+                        {!user && (
                             <p className="opacity-70">
                                 <Trans>Private Galerien werden erst nach der Anmeldung angezeigt. Bitte melden Sie sich über das Menü an, um Ihre Galerien zu sehen.</Trans>{' '}
                                 <Link to="/" className="link link-primary inline-flex min-h-11 items-center px-1"><Trans>Zur Anmeldung</Trans></Link>

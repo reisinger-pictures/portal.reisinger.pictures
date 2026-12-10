@@ -130,7 +130,15 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
                         <input id="product-description" type="text" {...register('description')} className="input input-bordered" />
                     </div>
                     <div className="form-control">
-                        <label htmlFor="product-price" className="label"><span className="label-text font-bold"><Trans>Standard-Wert</Trans></span></label>
+                        <label htmlFor="product-price" className="label">
+                            <span className="label-text font-bold">
+                                {watchType === 'discount_percent'
+                                    ? <Trans>Rabatt in Prozent</Trans>
+                                    : watchType === 'discount_fixed'
+                                        ? <Trans>Rabattbetrag (brutto)</Trans>
+                                        : <Trans>Standard-Wert (brutto)</Trans>}
+                            </span>
+                        </label>
                         <input
                             id="product-price"
                             required
@@ -145,7 +153,7 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
                         <span id="product-price-hint" className="text-xs opacity-60 mt-1">
                             {watchType === 'discount_percent'
                                 ? <Trans>Prozentualer Rabatt in % (max. 100)</Trans>
-                                : <Trans>Betrag in €</Trans>}
+                                : <Trans>Betrag in € (brutto)</Trans>}
                         </span>
                         {errors.price && <span id="product-price-error" role="alert" className="text-error text-xs mt-1">{errors.price.message}</span>}
                     </div>

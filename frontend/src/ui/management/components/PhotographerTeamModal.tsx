@@ -21,6 +21,7 @@ export default function PhotographerTeamModal({ isOpen, onClose, item, isGroup, 
     const { showToast } = useUI();
     const [status, setStatus] = useState<'null' | 'true' | 'false'>('null');
     const [isSaving, setIsSaving] = useState(false);
+    const [savingUserIds, setSavingUserIds] = useState<string[]>([]);
 
     const users = Array.isArray(response) ? response : response?.data;
 
@@ -40,6 +41,7 @@ export default function PhotographerTeamModal({ isOpen, onClose, item, isGroup, 
     const isEffectivelyRestricted = status === 'true' || (status === 'null' && item.effective_restricted_photographers);
 
     const handleStatusChange = async (newStatus: 'null' | 'true' | 'false') => {
+        const previousStatus = status;
         setStatus(newStatus);
         setIsSaving(true);
         const val = newStatus === 'null' ? null : newStatus === 'true';
@@ -49,19 +51,24 @@ export default function PhotographerTeamModal({ isOpen, onClose, item, isGroup, 
             onUpdateState();
             showToast('success', t`Status gespeichert`);
         } catch (e: unknown) {
+            setStatus(previousStatus);
             showToast('error', e instanceof Error ? e.message : 'Fehler beim Speichern');
+        } finally {
+            setIsSaving(false);
         }
-        setIsSaving(false);
     };
 
     const toggleAccess = async (userId: string, hasAccess: boolean) => {
         const endpoint = isGroup ? `/api/management/gallery-groups/${item.id}/sync-photographers` : `/api/management/galleries/${item.id}/sync-photographers`;
+        setSavingUserIds(ids => ids.includes(userId) ? ids : [...ids, userId]);
         try {
             await apiMutate(endpoint, 'POST', { user_id: userId, action: hasAccess ? 'detach' : 'attach' });
             mutate();
             showToast('success', hasAccess ? t`Zugriff entfernt` : t`Zugriff erteilt`);
         } catch(e: unknown) {
             showToast('error', e instanceof Error ? e.message : t`Fehler beim Speichern`);
+        } finally {
+            setSavingUserIds(ids => ids.filter(id => id !== userId));
         }
     };
 
@@ -84,8 +91,8 @@ export default function PhotographerTeamModal({ isOpen, onClose, item, isGroup, 
                     <p className="text-sm opacity-70 mb-4">{isGroup ? <Trans>Ordner</Trans> : <Trans>Galerie</Trans>}: <strong>{item.name}</strong></p>
 
                     <div className="form-control w-full mb-6">
-                        <label className="label"><span className="label-text font-bold"><Trans>Zugriffs-Status (Fotografen)</Trans></span></label>
-                        <select className="select select-bordered w-full" value={status} onChange={e => handleStatusChange(e.target.value as 'null' | 'true' | 'false')} disabled={isSaving}>
+                        <label className="label" htmlFor="photographer-access-status"><span className="label-text font-bold"><Trans>Zugriffs-Status (Fotografen)</Trans></span></label>
+                        <select id="photographer-access-status" className="select select-bordered w-full" value={status} onChange={e => handleStatusChange(e.target.value as 'null' | 'true' | 'false')} disabled={isSaving} aria-busy={isSaving}>
                             <option value="null">{t`Erben (Aktuell:`} {item.effective_restricted_photographers ? t`Restriktiv` : t`Offen`})</option>
                             <option value="false"><Trans>Offen (Jeder Fotograf hat Zugriff)</Trans></option>
                             <option value="true"><Trans>Restriktiv (Nur zugewiesene Fotografen)</Trans></option>
@@ -103,6 +110,7 @@ export default function PhotographerTeamModal({ isOpen, onClose, item, isGroup, 
                                 const hasAccess = isGroup
                                     ? u.photographer_gallery_groups?.some(g => g.id === item.id)
                                     : u.photographer_galleries?.some(g => g.id === item.id);
+                                const name = u.name;
                                 return (
                                     <div key={u.id} className="flex items-center justify-between p-2 hover:bg-base-200 rounded">
                                         <div>
@@ -110,7 +118,10 @@ export default function PhotographerTeamModal({ isOpen, onClose, item, isGroup, 
                                             <div className="text-sm opacity-70">{u.email}</div>
                                         </div>
                                         <button
+                                            type="button"
                                             className={`btn btn-sm w-28 ${hasAccess ? 'btn-error btn-outline' : 'btn-primary'}`}
+                                            disabled={savingUserIds.includes(u.id)}
+                                            aria-label={hasAccess ? t`Zugriff für ${name} entfernen` : t`Zugriff für ${name} erteilen`}
                                             onClick={() => toggleAccess(u.id, !!hasAccess)}
                                         >
                                             {hasAccess ? <Trans>Entfernen</Trans> : <Trans>Hinzufügen</Trans>}

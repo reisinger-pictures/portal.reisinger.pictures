@@ -140,6 +140,7 @@ describe('BrandSettingsCard', () => {
 
         await waitFor(() => expect(updateBrandSettings).toHaveBeenCalledTimes(1));
         expect(updateBrandSettings).toHaveBeenCalledWith('rp', { pricing_strategy: 'volume_licensing' });
+        expect(screen.getByRole('status')).toHaveTextContent('Markeneinstellungen gespeichert.');
     });
 
     it('sends null when the pricing strategy is reset to the standard', async () => {
@@ -154,6 +155,7 @@ describe('BrandSettingsCard', () => {
             'rp',
             expect.objectContaining({ pricing_strategy: null })
         );
+        expect(screen.getByRole('status')).toHaveTextContent('Markeneinstellungen auf Standard zurückgesetzt.');
     });
 
     it('shows the standard again after a reset and does not re-send the strategy with the next save', async () => {

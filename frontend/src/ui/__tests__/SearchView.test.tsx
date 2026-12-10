@@ -68,25 +68,31 @@ describe('SearchView gallery results (FS-01)', () => {
         expect(screen.getByRole('link', { name: 'Zur Anmeldung' })).toHaveAttribute('href', '/');
     });
 
-    it('renders photo hits as keyboard-operable links with a focus ring (RT-12)', () => {
+    it('renders photo hits with gallery context and a guest sign-in path (RT-12)', () => {
         vi.mocked(useSearch).mockReturnValue({
             results: {
                 galleries: [],
-                photos: [{ id: 'p1', thumb_url: 'x.jpg', srcset: '', title: 'Sommerfest Bild' }],
+                photos: [{
+                    id: 'p1',
+                    thumb_url: 'x.jpg',
+                    srcset: '',
+                    title: 'Sommerfest Bild',
+                    gallery: { name: 'Sommerfest Galerie' },
+                }],
             },
             isLoading: false,
             isError: false,
         } as never);
 
-        const { container } = renderSearch();
+        renderSearch();
 
-        const link = container.querySelector('a[href="/photos/p1"]');
-        expect(link).not.toBeNull();
+        const link = screen.getByRole('link', { name: 'Foto Sommerfest Bild aus Galerie Sommerfest Galerie' });
+        expect(link).toHaveAttribute('href', '/photos/p1');
         expect(link).toHaveClass('focus-visible:ring-2');
-        (link as HTMLElement).focus();
+        link.focus();
         expect(link).toHaveFocus();
-        // No guest CTA while results exist.
-        expect(screen.queryByText(/Private Galerien werden erst/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Private Galerien werden erst/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Zur Anmeldung' })).toHaveAttribute('href', '/');
     });
 
     it('opens the gallery when the result is activated by keyboard', async () => {

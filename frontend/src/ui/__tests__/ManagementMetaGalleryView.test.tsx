@@ -373,7 +373,7 @@ describe('ManagementMetaGalleryView', () => {
         })).toHaveTextContent('80,00 €');
         expect(screen.getByTestId('meta-gallery-pricing-group-preset-a')).toHaveTextContent('80,00 €');
         expect(screen.getByTestId('meta-gallery-pricing-group-preset-b')).toHaveTextContent('70,00 €');
-        expect(screen.getByTestId('meta-gallery-pricing-group-default')).toHaveTextContent('Scope-Lizenz');
+        expect(screen.getByTestId('meta-gallery-pricing-group-default')).toHaveTextContent('Scope-Lizenzierung');
         expect(screen.getByTestId('meta-gallery-volume-subtotal')).toHaveTextContent('150,00 €');
     });
 

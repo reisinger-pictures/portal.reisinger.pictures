@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { t } from '@lingui/core/macro';
 import { UIContext } from './UIContext';
 import type { ConfirmOptions, Toast } from './UIContext';
@@ -170,25 +171,28 @@ export default function UIProvider({ children }: UIProviderProps) {
 
                 {/* Global Confirm Modal */}
                 {confirmState && (
-                    <ModalDialogShell
-                        key={confirmState.id}
-                        title={confirmState.options.title}
-                        onClose={() => handleConfirm(false)}
-                        isSubmitting={false}
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            handleConfirm(true);
-                        }}
-                        submitText={confirmState.options.confirmText || t`Bestätigen`}
-                        cancelText={confirmState.options.cancelText || t`Abbrechen`}
-                        submitClassName={CONFIRM_BUTTON_CLASS[confirmState.options.confirmColor || 'primary']}
-                        descriptionId={`confirm-message-${confirmState.id}`}
-                        className="modal-global"
-                    >
-                        <p id={`confirm-message-${confirmState.id}`} className="mb-8 opacity-80">
-                            {confirmState.options.message}
-                        </p>
-                    </ModalDialogShell>
+                    createPortal(
+                        <ModalDialogShell
+                            key={confirmState.id}
+                            title={confirmState.options.title}
+                            onClose={() => handleConfirm(false)}
+                            isSubmitting={false}
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                handleConfirm(true);
+                            }}
+                            submitText={confirmState.options.confirmText || t`Bestätigen`}
+                            cancelText={confirmState.options.cancelText || t`Abbrechen`}
+                            submitClassName={CONFIRM_BUTTON_CLASS[confirmState.options.confirmColor || 'primary']}
+                            descriptionId={`confirm-message-${confirmState.id}`}
+                            className="modal-global"
+                        >
+                            <p id={`confirm-message-${confirmState.id}`} className="mb-8 opacity-80">
+                                {confirmState.options.message}
+                            </p>
+                        </ModalDialogShell>,
+                        document.querySelector('main') ?? document.body,
+                    )
                 )}
             </UIContext.Provider>
         </ModalConfirmContext.Provider>

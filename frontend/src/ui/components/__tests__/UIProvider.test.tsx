@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '../../../test-setup';
 import { useUI, type ConfirmOptions } from '../UIContext';
@@ -20,7 +20,7 @@ function ConfirmCapture({ onReady }: { onReady: (confirm: Confirm) => void }) {
 function renderProvider(onReady: (confirm: Confirm) => void) {
     return renderWithProviders(
         <UIProvider>
-            <ConfirmCapture onReady={onReady} />
+            <main><ConfirmCapture onReady={onReady} /></main>
         </UIProvider>,
     );
 }
@@ -61,6 +61,7 @@ describe('UIProvider confirmations', () => {
         });
 
         await waitFor(() => expect(screen.getByRole('dialog', { name: 'Erste Aktion' })).toBeInTheDocument());
+        expect(within(screen.getByRole('main')).getByRole('dialog', { name: 'Erste Aktion' })).toBeInTheDocument();
         expect(screen.queryByRole('dialog', { name: 'Zweite Aktion' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Fortfahren' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeInTheDocument();

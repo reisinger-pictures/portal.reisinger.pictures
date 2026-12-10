@@ -34,6 +34,25 @@ test.describe('Product Batch Edit Workflow', () => {
         if (helper) await helper.teardown();
     });
 
+    test('product amount labels explain gross values and discount percentages', { tag: ['@regression', '@feature:admin:products'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        await auth.login(testUser.email, testUser.password);
+        await sidebar.navigateTo('Produkte & Leistungen');
+
+        const main = page.getByRole('main');
+        await main.getByRole('button', { name: '+ Neuer Eintrag' }).click();
+        const dialog = main.getByRole('dialog', { name: 'Neuen Eintrag anlegen' });
+        await expect(dialog.getByLabel('Standard-Wert (brutto)')).toBeVisible();
+        await expect(dialog.getByText('Betrag in € (brutto)')).toBeVisible();
+
+        await dialog.getByLabel('Typ').selectOption('discount_percent');
+        await expect(dialog.getByLabel('Rabatt in Prozent')).toBeVisible();
+        await expect(dialog.getByText('Prozentualer Rabatt in % (max. 100)')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    });
+
     test('Super Admin can search and batch edit products', { tag: ['@feature:admin:products'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

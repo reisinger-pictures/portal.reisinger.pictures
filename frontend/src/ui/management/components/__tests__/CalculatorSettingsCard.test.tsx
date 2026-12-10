@@ -64,6 +64,7 @@ describe('CalculatorSettingsCard', () => {
             srp_privacy_fee: 20000,
             srp_extra_image_fee: 1500,
         }));
+        expect(screen.getByRole('status')).toHaveTextContent('Kalkulator-Einstellungen gespeichert.');
     });
 
     it('keeps the calc_* cent fallbacks and divides present srp_* cents (ES-01)', () => {

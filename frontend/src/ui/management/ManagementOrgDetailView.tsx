@@ -183,7 +183,7 @@ interface OrgRelationsProps {
     selGroups: string[];
     setSelGroups: React.Dispatch<React.SetStateAction<string[]>>;
     handleSaveRelations: () => void;
-    setInviteModalOpen: (v: boolean) => void;
+    onOpenInviteModal: () => void;
     toggleId: (arr: string[], setArr: React.Dispatch<React.SetStateAction<string[]>>, toggleId: string) => void;
 }
 
@@ -195,35 +195,59 @@ const OrgRelations = ({
                          selGroups,
                          setSelGroups,
                          handleSaveRelations,
-                         setInviteModalOpen,
-                         toggleId
-                     }: OrgRelationsProps) => (
+                          onOpenInviteModal,
+                          toggleId
+                      }: OrgRelationsProps) => {
+    const [userSearch, setUserSearch] = useState('');
+    const [groupSearch, setGroupSearch] = useState('');
+    const normalizedUserSearch = userSearch.trim().toLocaleLowerCase();
+    const normalizedGroupSearch = groupSearch.trim().toLocaleLowerCase();
+    const filteredUsers = users?.filter(user =>
+        `${user.name} ${user.email}`.toLocaleLowerCase().includes(normalizedUserSearch),
+    );
+    const filteredGroups = flatGroups.filter(group =>
+        group.name.toLocaleLowerCase().includes(normalizedGroupSearch),
+    );
+
+    return (
     <div className="bg-base-100 p-6 rounded-box border border-base-300 shadow-sm h-full flex flex-col">
         <div className="flex justify-between items-center border-b border-base-300 pb-2 mb-4">
             <h2 className="font-bold text-xl"><Trans>Zuweisungen</Trans></h2>
-            <button onClick={handleSaveRelations} className="btn btn-primary btn-sm"><Trans>Zuweisungen speichern</Trans></button>
+            <button onClick={handleSaveRelations} className="btn btn-primary btn-sm min-h-11"><Trans>Zuweisungen speichern</Trans></button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 flex-1 min-h-0">
             <div className="flex flex-col h-full border border-base-300 rounded overflow-hidden">
                 <div className="bg-base-200 p-2 flex justify-between items-center shrink-0 border-b border-base-300">
                     <span className="font-bold text-sm"><Trans>Zugeordnete Nutzer</Trans></span>
-                    <button className="btn btn-xs btn-primary" onClick={() => setInviteModalOpen(true)}>+ <Trans>Einladen</Trans>
+                    <button className="btn btn-xs btn-primary min-h-11" onClick={onOpenInviteModal}>+ <Trans>Einladen</Trans>
                     </button>
                 </div>
                 <div className="p-2 overflow-y-auto flex-1 h-64">
-                    {users?.map(u => (
+                    <div className="sticky top-0 z-10 bg-base-100 pb-2">
+                        <label htmlFor="org-user-search" className="sr-only"><Trans>Zugeordnete Nutzer durchsuchen</Trans></label>
+                        <input
+                            id="org-user-search"
+                            type="search"
+                            className="input input-bordered input-sm w-full min-h-11"
+                            placeholder={t`Nutzer suchen`}
+                            value={userSearch}
+                            onChange={event => setUserSearch(event.target.value)}
+                        />
+                    </div>
+                    {filteredUsers?.map(u => (
                         <label key={u.id}
                                className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
                             <input type="checkbox" checked={selUsers.includes(u.id)}
                                    onChange={() => toggleId(selUsers, setSelUsers, u.id)}
                                    className="checkbox checkbox-primary shrink-0"/>
                             <div className="min-w-0">
-                                <span className="label-text block font-bold truncate">{u.name}</span>
+                                <span className="label-text block font-bold truncate">{u.name}</span>{' '}
                                 <span className="text-sm opacity-70 block truncate">{u.email}</span>
                             </div>
                         </label>
                     ))}
+                    {users && filteredUsers?.length === 0 && <p className="p-2 text-sm opacity-70"><Trans>Keine passenden Nutzer gefunden.</Trans></p>}
                 </div>
             </div>
 
@@ -232,7 +256,18 @@ const OrgRelations = ({
                     Meta-Galerien</Trans>
                 </div>
                 <div className="p-2 overflow-y-auto flex-1 h-64">
-                    {flatGroups.map(g => (
+                    <div className="sticky top-0 z-10 bg-base-100 pb-2">
+                        <label htmlFor="org-gallery-search" className="sr-only"><Trans>Zugewiesene Meta-Galerien durchsuchen</Trans></label>
+                        <input
+                            id="org-gallery-search"
+                            type="search"
+                            className="input input-bordered input-sm w-full min-h-11"
+                            placeholder={t`Meta-Galerien suchen`}
+                            value={groupSearch}
+                            onChange={event => setGroupSearch(event.target.value)}
+                        />
+                    </div>
+                    {filteredGroups.map(g => (
                         <label key={g.id}
                                className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
                             <input type="checkbox" checked={selGroups.includes(g.id)}
@@ -241,11 +276,13 @@ const OrgRelations = ({
                             <span className="label-text truncate">{'- '.repeat(g.depth)}{g.name}</span>
                         </label>
                     ))}
+                    {filteredGroups.length === 0 && <p className="p-2 text-sm opacity-70"><Trans>Keine passenden Meta-Galerien gefunden.</Trans></p>}
                 </div>
             </div>
         </div>
     </div>
-);
+    );
+};
 
 export default function ManagementOrgDetailView() {
     // `?inviteDraft=` prefills this view's invite form; `?collectiveInvoiceDraft=`
@@ -279,6 +316,7 @@ export default function ManagementOrgDetailView() {
     const [selUsers, setSelUsers] = useState<string[]>([]);
     const [selGroups, setSelGroups] = useState<string[]>([]);
     const [isInviteModalOpen, setInviteModalOpen] = useState(false);
+    const [inviteError, setInviteError] = useState('');
     const [inviteEmail, setInviteEmail] = useState('');
     const [isInviting, setIsInviting] = useState(false);
     const [onlyCreateLink, setOnlyCreateLink] = useState(false);
@@ -310,15 +348,21 @@ export default function ManagementOrgDetailView() {
         setInviteEmail(draftText(invitePrefill.payload.email) || draftText(invitePrefill.payload.model_email));
         setOnlyCreateLink(draftText(invitePrefill.payload.delivery) === 'copy_link');
         setCreatedInviteLink('');
+        setInviteError('');
         setInviteModalOpen(true);
     }
     const completedInviteDraftIdRef = useRef('');
     const closeInviteModal = () => {
         setInviteModalOpen(false);
+        setInviteError('');
         if (invitePrefillActive && completedInviteDraftIdRef.current !== invitePrefill.draft?.id) {
             showToast('info', t`Der Entwurf wurde nicht ausgeführt.`);
         }
         invitePrefill.clearParam();
+    };
+    const openInviteModal = () => {
+        setInviteError('');
+        setInviteModalOpen(true);
     };
 
     const completedInvoiceDraftIdRef = useRef('');
@@ -388,6 +432,7 @@ export default function ManagementOrgDetailView() {
 
     const handleInvite = async (e: React.FormEvent) => {
         e.preventDefault();
+        setInviteError('');
         setIsInviting(true);
         try {
             const response = await apiMutate<OrgInviteResponse | undefined>(
@@ -397,7 +442,9 @@ export default function ManagementOrgDetailView() {
             if (onlyCreateLink) {
                 const link = response?.link ?? '';
                 if (link === '') {
-                    showToast('error', t`Es wurde kein Einladungslink zurückgegeben.`);
+                    const message = t`Es wurde kein Einladungslink zurückgegeben.`;
+                    setInviteError(message);
+                    showToast('error', message);
                     return;
                 }
                 setCreatedInviteLink(link);
@@ -412,7 +459,11 @@ export default function ManagementOrgDetailView() {
                 void invitePrefill.completeDraft();
             }
         } catch (err: unknown) {
-            showToast('error', err instanceof Error ? err.message : String(err) || t`Fehler beim Versenden der Einladung.`);
+            const message = err instanceof Error && err.message !== ''
+                ? err.message
+                : t`Fehler beim Versenden der Einladung.`;
+            setInviteError(message);
+            showToast('error', message);
         } finally {
             setIsInviting(false);
         }
@@ -581,9 +632,9 @@ export default function ManagementOrgDetailView() {
                     </div>
                     <div className="lg:col-span-2">
                         <OrgRelations users={users} flatGroups={visibleGroups} selUsers={selUsers}
-                                         setSelUsers={setSelUsers} selGroups={selGroups} setSelGroups={setSelGroups}
-                                         handleSaveRelations={handleSaveRelations}
-                                         setInviteModalOpen={setInviteModalOpen} toggleId={toggleId}/>
+                                          setSelUsers={setSelUsers} selGroups={selGroups} setSelGroups={setSelGroups}
+                                          handleSaveRelations={handleSaveRelations}
+                                          onOpenInviteModal={openInviteModal} toggleId={toggleId}/>
                     </div>
                 </div>
             </div>
@@ -608,11 +659,21 @@ export default function ManagementOrgDetailView() {
                                 : <Trans>Der Nutzer erhält eine E-Mail mit einem Link, um sein Passwort festzulegen und wird automatisch dieser Organisation zugewiesen.</Trans>}
                         </p>
                         <div className="grid grid-cols-1 gap-4">
+                            {inviteError !== '' && (
+                                <p id="org-invite-error" role="alert" className="alert alert-error">
+                                    {inviteError}
+                                </p>
+                            )}
                             <div className="form-control">
-                                <label className="label"><span
+                                <label className="label" htmlFor="org-invite-email"><span
                                     className="label-text font-bold"><Trans>E-Mail Adresse</Trans></span></label>
-                                <input type="email" required value={inviteEmail}
-                                       onChange={e => setInviteEmail(e.target.value)}
+                                <input id="org-invite-email" type="email" required autoFocus value={inviteEmail}
+                                       aria-invalid={inviteError !== '' ? true : undefined}
+                                       aria-describedby={inviteError !== '' ? 'org-invite-error' : undefined}
+                                       onChange={e => {
+                                           setInviteEmail(e.target.value);
+                                           setInviteError('');
+                                       }}
                                         className="input input-bordered w-full" placeholder={t`kollege@firma.de`}/>
                             </div>
                             <label className="label cursor-pointer justify-start gap-3">

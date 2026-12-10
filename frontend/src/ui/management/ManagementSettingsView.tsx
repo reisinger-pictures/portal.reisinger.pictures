@@ -72,6 +72,14 @@ export default function ManagementSettingsView() {
                 <h1 className="text-4xl font-bold"><Trans>System-Einstellungen</Trans></h1>
             </div>
 
+            <nav aria-label={t`Einstellungsbereiche`} className="flex flex-wrap gap-2">
+                {isSuperAdmin && <a href="#settings-prices" className="link link-primary inline-flex min-h-11 items-center rounded-box border border-base-300 px-3"><Trans>Preise</Trans></a>}
+                <a href="#settings-billing" className="link link-primary inline-flex min-h-11 items-center rounded-box border border-base-300 px-3"><Trans>Bankverbindung & Impressum</Trans></a>
+                {isSuperAdmin && <a href="#settings-brand" className="link link-primary inline-flex min-h-11 items-center rounded-box border border-base-300 px-3"><Trans>Markeneinstellungen</Trans></a>}
+                <a href="#settings-watermark" className="link link-primary inline-flex min-h-11 items-center rounded-box border border-base-300 px-3"><Trans>Bildschutz</Trans></a>
+                {isSuperAdmin && <a href="#settings-calculator" className="link link-primary inline-flex min-h-11 items-center rounded-box border border-base-300 px-3"><Trans>Paket-Rechner</Trans></a>}
+            </nav>
+
             {isImpressumMissing && (
                 <div className="alert alert-error shadow-sm">
                     <span className="iconify mdi--alert-circle text-xl"></span>
@@ -85,17 +93,33 @@ export default function ManagementSettingsView() {
 
             {/* ES-11: price edits are super_admin writes server-side — a
                 normal admin must not see active editors whose save 403s. */}
-            {isSuperAdmin ? <PricingSettingsTabs/> : (
+            {isSuperAdmin ? (
+                <section id="settings-prices" aria-label={t`Preise`} className="scroll-mt-24">
+                    <PricingSettingsTabs/>
+                </section>
+            ) : (
                 <p className="text-sm opacity-70" role="status"><Trans>Nur Super-Admins können Preise bearbeiten.</Trans></p>
             )}
 
-            <BillingDetailsCard/>
-            {isSuperAdmin && <BrandSettingsCard/>}
-            <WatermarkSettingsCard/>
+            <section id="settings-billing" aria-label={t`Bankverbindung & Impressum`} className="scroll-mt-24">
+                <BillingDetailsCard/>
+            </section>
+            {isSuperAdmin && (
+                <section id="settings-brand" aria-label={t`Markeneinstellungen`} className="scroll-mt-24">
+                    <BrandSettingsCard/>
+                </section>
+            )}
+            <section id="settings-watermark" aria-label={t`Bildschutz`} className="scroll-mt-24">
+                <WatermarkSettingsCard/>
+            </section>
 
             {/* `CalculatorSettingsCard` reads the full (super_admin-only)
                 license-terms payload — gate it like `BrandSettingsCard`. */}
-            {isSuperAdmin && <CalculatorSettingsCard/>}
+            {isSuperAdmin && (
+                <section id="settings-calculator" aria-label={t`Paket-Rechner`} className="scroll-mt-24">
+                    <CalculatorSettingsCard/>
+                </section>
+            )}
 
             {isSuperAdmin && (
                 <div className="card bg-base-100 border border-base-300 shadow-sm">

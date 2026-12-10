@@ -706,6 +706,8 @@ export default function ClientCartView() {
                                                 key={turnstileWidgetVersion}
                                                 siteKey={turnstileSiteKey}
                                                 userId={user?.id ?? ''}
+                                                action="checkout"
+                                                cData={`checkout-${(user?.id ?? '').slice(0, 23)}`}
                                                 onSuccess={setTurnstileToken}
                                                 onExpire={() => setTurnstileToken(null)}
                                                 onError={() => {

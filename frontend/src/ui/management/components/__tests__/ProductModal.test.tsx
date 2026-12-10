@@ -36,7 +36,9 @@ describe('ProductModal', () => {
         renderWithProviders(<ProductModal isOpen onClose={vi.fn()} onSave={onSave} />);
 
         await user.type(screen.getByLabelText('Titel / Name'), 'Reportage');
-        await user.type(screen.getByLabelText(/Standard-Wert/), '1.234,56');
+        expect(screen.getByLabelText('Standard-Wert (brutto)')).toBeInTheDocument();
+        expect(screen.getByText('Betrag in € (brutto)')).toBeInTheDocument();
+        await user.type(screen.getByLabelText('Standard-Wert (brutto)'), '1.234,56');
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -54,7 +56,8 @@ describe('ProductModal', () => {
 
         await user.type(screen.getByLabelText('Titel / Name'), 'Aktionsrabatt');
         await user.selectOptions(screen.getByLabelText('Typ'), 'discount_percent');
-        await user.type(screen.getByLabelText(/Standard-Wert/), '12,50');
+        expect(screen.getByLabelText('Rabatt in Prozent')).toBeInTheDocument();
+        await user.type(screen.getByLabelText('Rabatt in Prozent'), '12,50');
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -68,7 +71,7 @@ describe('ProductModal', () => {
         renderWithProviders(<ProductModal isOpen onClose={vi.fn()} onSave={onSave} />);
         await user.type(screen.getByLabelText('Titel / Name'), 'Zu viel');
         await user.selectOptions(screen.getByLabelText('Typ'), 'discount_percent');
-        await user.type(screen.getByLabelText(/Standard-Wert/), '150');
+        await user.type(screen.getByLabelText('Rabatt in Prozent'), '150');
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
         await waitFor(() => expect(screen.getByText('Prozent darf maximal 100 sein')).toBeInTheDocument());

@@ -167,6 +167,16 @@ describe('ManagementOrgsView', () => {
         expect(screen.queryByRole('button', { name: /Neue Organisation/ })).not.toBeInTheDocument();
     });
 
+    it('filters organisations by name and domain through an accessible search field', async () => {
+        const eventUser = userEvent.setup();
+        renderView();
+
+        await eventUser.type(screen.getByRole('searchbox', { name: 'Organisationen durchsuchen' }), 'firma.de');
+
+        expect(screen.getByRole('heading', { name: 'Firma XYZ' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Ohne Domain' })).not.toBeInTheDocument();
+    });
+
     // OR-03 regression: the card was a clickable <div> — reachable by mouse
     // only. It must be a real link: focusable, named, and navigable by
     // keyboard (Enter) to the organisation detail route.

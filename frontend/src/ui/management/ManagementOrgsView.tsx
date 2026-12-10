@@ -17,9 +17,14 @@ export default function ManagementOrgsView() {
     const [isCreateOpen, setCreateOpen] = useState(false);
     const [newName, setNewName] = useState('');
     const [newDomain, setNewDomain] = useState('');
+    const [orgSearch, setOrgSearch] = useState('');
     const [isCreating, setIsCreating] = useState(false);
     const [newDefaultFlatrateLevel, setNewDefaultFlatrateLevel] = useState<'none' | 'web' | 'print' | 'original'>('none');
     const [newAutoJoinPolicy, setNewAutoJoinPolicy] = useState<'immediate' | 'requires_invite' | 'disabled'>('immediate');
+    const normalizedOrgSearch = orgSearch.trim().toLocaleLowerCase();
+    const filteredOrgs = orgs?.filter(org =>
+        `${org.name} ${org.domain ?? ''}`.toLocaleLowerCase().includes(normalizedOrgSearch),
+    );
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -58,21 +63,33 @@ export default function ManagementOrgsView() {
                 {isAdmin && <button className="btn btn-primary" onClick={() => setCreateOpen(true)}>+ <Trans>Neue Organisation</Trans></button>}
             </div>
 
+            <div className="form-control mb-6 max-w-xl">
+                <label htmlFor="org-search" className="sr-only"><Trans>Organisationen durchsuchen</Trans></label>
+                <input
+                    id="org-search"
+                    type="search"
+                    className="input input-bordered w-full min-h-11"
+                    placeholder={t`Organisationen suchen`}
+                    value={orgSearch}
+                    onChange={event => setOrgSearch(event.target.value)}
+                />
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {orgs?.map(t => {
-                    const metaGalleryCount = t.gallery_groups_count || 0;
-                    const flatrateLevel = t.default_flatrate_level || 'keine';
+                {filteredOrgs?.map(org => {
+                    const metaGalleryCount = org.gallery_groups_count || 0;
+                    const flatrateLevel = org.default_flatrate_level || 'keine';
                     const flatrateLabel = flatrateLevel === 'web' ? t`Web` : flatrateLevel === 'print' ? t`Print` : flatrateLevel === 'original' ? t`Original` : t`Keine`;
-                    const autoJoinLabel = t.auto_join_policy === 'requires_invite' ? t`Einladung erforderlich` : t.auto_join_policy === 'disabled' ? t`Deaktiviert` : t`Sofort (automatisch)`;
-                    const invoiceFrequency = t.invoice_frequency === 'immediate' ? 'Einzel' : t.invoice_frequency === 'monthly' ? 'Monatlich' : 'Quartal';
+                    const autoJoinLabel = org.auto_join_policy === 'requires_invite' ? t`Einladung erforderlich` : org.auto_join_policy === 'disabled' ? t`Deaktiviert` : t`Sofort (automatisch)`;
+                    const invoiceFrequency = org.invoice_frequency === 'immediate' ? 'Einzel' : org.invoice_frequency === 'monthly' ? 'Monatlich' : 'Quartal';
                     return (
-                    <Link key={t.id} to={`/orgs/${t.id}`} className="card block bg-base-100 border border-base-300 shadow-sm hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+                    <Link key={org.id} to={`/orgs/${org.id}`} className="card block bg-base-100 border border-base-300 shadow-sm hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                         <div className="card-body p-5">
-                            <h2 className="card-title text-xl text-primary">{t.name}</h2>
-                            {t.domain ? <code className="text-sm bg-base-200 p-1 rounded">@{t.domain}</code> : <span className="text-sm opacity-50 italic"><Trans>Keine Auto-Join Domain</Trans></span>}
+                            <h2 className="card-title text-xl text-primary">{org.name}</h2>
+                            {org.domain ? <code className="text-sm bg-base-200 p-1 rounded">@{org.domain}</code> : <span className="text-sm opacity-50 italic"><Trans>Keine Auto-Join Domain</Trans></span>}
                             
                                 <div className="flex gap-4 mt-4 text-sm opacity-80">
-                                    <div className="flex items-center gap-1"><span className="iconify mdi--account-group"></span> {t.users_count || 0} <Trans>Nutzer</Trans></div>
+                                    <div className="flex items-center gap-1"><span className="iconify mdi--account-group"></span> {org.users_count || 0} <Trans>Nutzer</Trans></div>
                                     <div className="flex items-center gap-1"><span className="iconify mdi--folder-multiple"></span> <Trans>{metaGalleryCount} Meta-Galerien</Trans></div>
                                 </div>
                                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs opacity-60">
@@ -84,8 +101,11 @@ export default function ManagementOrgsView() {
                     </Link>
                     );
                 })}
-                {orgs?.length === 0 && (
+                {filteredOrgs?.length === 0 && orgs?.length === 0 && (
                     <EmptyState icon="mdi--domain" title={t`Noch keine Organisationen angelegt.`} className="col-span-full py-12" />
+                )}
+                {filteredOrgs?.length === 0 && (orgs?.length ?? 0) > 0 && (
+                    <p className="col-span-full text-center opacity-70 py-8"><Trans>Keine passenden Organisationen gefunden.</Trans></p>
                 )}
             </div>
 
@@ -104,19 +124,19 @@ export default function ManagementOrgsView() {
                 >
                             <div className="grid grid-cols-1 gap-4">
                             <div className="form-control">
-                                <label className="label"><span className="label-text font-bold"><Trans>Name (z.B. Firma XYZ)</Trans></span></label>
-                                <input type="text" required value={newName} onChange={e => setNewName(e.target.value)} className="input input-bordered" />
+                                <label className="label" htmlFor="org-new-name"><span className="label-text font-bold"><Trans>Name (z.B. Firma XYZ)</Trans></span></label>
+                                <input id="org-new-name" type="text" required value={newName} onChange={e => setNewName(e.target.value)} className="input input-bordered" />
                             </div>
                             <div className="form-control">
-                                <label className="label">
+                                <label className="label" htmlFor="org-new-domain">
                                         <span className="label-text font-bold"><Trans>Auto-Join Domain</Trans></span>
                                         <span className="label-text-alt opacity-70"><Trans>ohne @</Trans></span>
                                 </label>
-                                <input type="text" value={newDomain} onChange={e => setNewDomain(e.target.value)} placeholder="firma.de" className="input input-bordered font-mono" />
+                                <input id="org-new-domain" type="text" value={newDomain} onChange={e => setNewDomain(e.target.value)} placeholder="firma.de" className="input input-bordered font-mono" />
                             </div>
                             <div className="form-control">
-                                <label className="label"><span className="label-text font-bold">Standard-Flatrate-Level</span></label>
-                                <select value={newDefaultFlatrateLevel} onChange={e => setNewDefaultFlatrateLevel(e.target.value as 'none' | 'web' | 'print' | 'original')} className="select select-bordered">
+                                <label className="label" htmlFor="org-new-flatrate"><span className="label-text font-bold">Standard-Flatrate-Level</span></label>
+                                <select id="org-new-flatrate" value={newDefaultFlatrateLevel} onChange={e => setNewDefaultFlatrateLevel(e.target.value as 'none' | 'web' | 'print' | 'original')} className="select select-bordered">
                                     <option value="none"><Trans>Keine Flatrate</Trans></option>
                                     <option value="web">Web</option>
                                     <option value="print">Print</option>
@@ -124,8 +144,8 @@ export default function ManagementOrgsView() {
                                 </select>
                             </div>
                             <div className="form-control">
-                                <label className="label"><span className="label-text font-bold"><Trans>Auto-Join Policy</Trans></span></label>
-                                <select value={newAutoJoinPolicy} onChange={e => setNewAutoJoinPolicy(e.target.value as 'immediate' | 'requires_invite' | 'disabled')} className="select select-bordered">
+                                <label className="label" htmlFor="org-new-auto-join"><span className="label-text font-bold"><Trans>Auto-Join Policy</Trans></span></label>
+                                <select id="org-new-auto-join" value={newAutoJoinPolicy} onChange={e => setNewAutoJoinPolicy(e.target.value as 'immediate' | 'requires_invite' | 'disabled')} className="select select-bordered">
                                 <option value="immediate"><Trans>Sofort (automatisch)</Trans></option>
                                 <option value="requires_invite"><Trans>Einladung erforderlich</Trans></option>
                                 <option value="disabled"><Trans>Deaktiviert</Trans></option>

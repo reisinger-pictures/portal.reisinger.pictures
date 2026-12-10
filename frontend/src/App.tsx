@@ -64,7 +64,9 @@ export function ProtectedRoute({children, requiredFeature, guestFallback}: Prote
     }
     if (isLoading) return <div className="flex h-screen items-center justify-center"><span
         data-testid="app-loader" className="loading loading-spinner loading-lg text-primary"></span></div>;
-    if (isError || !user) return guestFallback ?? <Navigate to="/" replace/>;
+    if (isError || !user) {
+        return guestFallback ?? <Navigate to="/" replace state={{from: location}}/>;
+    }
     // D-98: the accounting role reaches the EA cockpit only; every other
     // management route stays with the non-accounting staff roles.
     if (requiredFeature === 'b2b' && !hasManagementAccess(permissions)) return <Navigate to="/" replace/>;
@@ -83,7 +85,8 @@ const SuspenseFallback = () => <div className="flex h-screen items-center justif
 
 function TenantRedirect() {
     const { id } = useParams<{ id: string }>();
-    return <Navigate to={`/orgs/${id}`} replace />;
+    if (!id) return <Navigate to="/orgs" replace />;
+    return <Navigate to={`/orgs/${encodeURIComponent(id)}`} replace />;
 }
 
 interface GlobalSWRConfigProps { children: React.ReactNode }
@@ -179,8 +182,8 @@ export default function App() {
                             <Route path="/my-models" element={<ProtectedRoute><ErrorBoundary><MyModelsView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/orgs" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementOrgsView/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/orgs/:id" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ManagementOrgDetailView/></ErrorBoundary></ProtectedRoute>}/>
-                            <Route path="/tenants" element={<Navigate to="/orgs" replace />}/>
-                            <Route path="/tenants/:id" element={<TenantRedirect />}/>
+                            <Route path="/tenants" element={<ProtectedRoute requiredFeature="b2b"><Navigate to="/orgs" replace /></ProtectedRoute>}/>
+                            <Route path="/tenants/:id" element={<ProtectedRoute requiredFeature="b2b"><TenantRedirect /></ProtectedRoute>}/>
                             <Route path="/admin-orders" element={<ProtectedRoute requiredFeature="b2b"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/steuern" element={<ProtectedRoute requiredFeature="ea"><ErrorBoundary><ProtectedDashboard/></ErrorBoundary></ProtectedRoute>}/>
                             <Route path="/ea" element={<Navigate to="/steuern" replace/>}/>

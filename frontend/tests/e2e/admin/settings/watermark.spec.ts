@@ -41,6 +41,22 @@ test.describe('Watermark Configuration', () => {
         await expect(submitBtn).toBeVisible();
     });
 
+    test('Admin can jump to a settings section from the section navigation', { tag: ['@regression', '@feature:admin:watermark'] }, async ({ page }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        await auth.login(testUser.email, testUser.password);
+        await sidebar.navigateTo('Einstellungen');
+
+        const main = page.getByRole('main');
+        const sectionNavigation = main.getByRole('navigation', { name: 'Einstellungsbereiche' });
+        await sectionNavigation.getByRole('link', { name: 'Bildschutz' }).click();
+
+        await expect(page).toHaveURL(/#settings-watermark$/);
+        await expect(main.locator('#settings-watermark')).toBeInViewport();
+        await expect(main.getByRole('heading', { name: 'Bildschutz' })).toBeVisible();
+    });
+
     test('Admin can adjust watermark opacity and submit the form', { tag: ['@feature:admin:watermark'] }, async ({ page }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);

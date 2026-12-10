@@ -1,5 +1,6 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest';
-import {screen} from '@testing-library/react';
+import {screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {renderWithProviders} from '../../../../test-setup';
 import PhotographerTeamModal from '../PhotographerTeamModal';
 import type {GalleryGroup} from '../../../../logic/useGalleries';
@@ -12,6 +13,11 @@ vi.mock('swr', () => ({
 vi.mock('../../../components/UIContext', () => ({
     useUI: () => ({ showToast: vi.fn() }),
 }));
+vi.mock('../../../../api', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../../api')>()),
+    apiMutate: vi.fn(),
+}));
+import {apiMutate} from '../../../../api';
 
 // One assignable photographer and one super-admin (always filtered out).
 const USERS = [
@@ -62,5 +68,26 @@ describe('PhotographerTeamModal bounded layout', () => {
         expect(scroller).not.toContainElement(screen.getByRole('combobox'));
         expect(scroller).not.toContainElement(screen.getByText('Team Galerie', {exact: true}));
         expect(scroller).toContainElement(screen.getByText('anna@example.com'));
+    });
+
+    it('disables the status while saving and restores it when the save fails', async () => {
+        const eventUser = userEvent.setup();
+        let rejectSave: ((error: Error) => void) | null = null;
+        vi.mocked(apiMutate).mockImplementation(() => new Promise<never>((_resolve, reject) => {
+            rejectSave = reject;
+        }));
+
+        renderModal();
+
+        const status = screen.getByRole('combobox', { name: 'Zugriffs-Status (Fotografen)' });
+        await eventUser.selectOptions(status, 'false');
+        expect(status).toBeDisabled();
+        expect(status).toHaveAttribute('aria-busy', 'true');
+
+        if (!rejectSave) throw new Error('Expected the save request to be pending');
+        rejectSave(new Error('Speichern fehlgeschlagen'));
+        await waitFor(() => expect(status).toHaveValue('true'));
+        expect(status).toBeEnabled();
+        expect(status).toHaveAttribute('aria-busy', 'false');
     });
 });

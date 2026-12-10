@@ -124,5 +124,6 @@ describe('BillingDetailsCard', () => {
 
         await waitFor(() => expect(mocks.updateBillingDetails).toHaveBeenCalledTimes(1));
         expect(mocks.showToast).toHaveBeenCalledWith('success', 'Bankdaten gespeichert.');
+        expect(screen.getByRole('status')).toHaveTextContent('Bankdaten gespeichert.');
     });
 });

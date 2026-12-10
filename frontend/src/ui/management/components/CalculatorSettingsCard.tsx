@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {useEffect} from 'react';
+import {useEffect, useState} from 'react';
 import {useLicenseTerms} from '../../../logic/useLicenseTerms';
 import {useUI} from '../../components/UIContext';
 import {useForm} from 'react-hook-form';
@@ -106,6 +106,7 @@ export default function CalculatorSettingsCard() {
     "use no memo";
     const {terms, updateTerms} = useLicenseTerms();
     const {showToast} = useUI();
+    const [saveStatus, setSaveStatus] = useState('');
     const calculatorSettingsSchema = createCalculatorSettingsSchema();
 
     const {register, handleSubmit, reset, formState: {isSubmitting, isDirty, errors}} = useForm<CalculatorSettingsFormValues>({
@@ -143,8 +144,10 @@ export default function CalculatorSettingsCard() {
                 mult_unlimited: terms?.mult_unlimited || '1.5',
                 mult_international: terms?.mult_international || '1.5'
             });
+            setSaveStatus(t`Kalkulator-Einstellungen gespeichert.`);
             showToast('success', t`Kalkulator-Einstellungen gespeichert.`);
         } catch {
+            setSaveStatus('');
             showToast('error', t`Fehler beim Speichern.`);
         }
     };
@@ -159,7 +162,7 @@ export default function CalculatorSettingsCard() {
                     <Trans>Definiere die Parameter für den manuellen "Paket-Kalkulator" in Angeboten und Rechnungen.</Trans>
                 </p>
                 {termsPending && <span className="loading loading-spinner loading-md"></span>}
-                <form onSubmit={handleSubmit(onSubmit)}>
+                <form onSubmit={handleSubmit(onSubmit)} onChange={() => setSaveStatus('')}>
                     <div className="mb-4 font-bold border-b border-base-300 pb-2 text-primary"><Trans>Standard Tarif</Trans></div>
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
                         <div className="form-control">
@@ -249,6 +252,7 @@ export default function CalculatorSettingsCard() {
                         <button type="submit" disabled={isSubmitting || termsPending || !isDirty} className="btn btn-primary px-8"><Trans>Einstellungen anwenden</Trans>
                         </button>
                     </div>
+                    {saveStatus !== '' && <p role="status" className="mt-3 text-sm text-success">{saveStatus}</p>}
                 </form>
             </div>
         </div>

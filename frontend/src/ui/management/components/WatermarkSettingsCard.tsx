@@ -214,6 +214,9 @@ export default function WatermarkSettingsCard() {
                     <img src={svgUrl} alt={t`Aktuelles Marken-Logo`} className="h-10 w-auto shrink-0" />
                     <span><Trans>Dein aktuelles Marken-Logo wird automatisch als Basis für das Wasserzeichen verwendet.</Trans></span>
                 </div>
+                <p className="text-sm opacity-70 mb-4">
+                    <Trans>Das Logo wird als Marken-Asset unter <code>{svgUrl}</code> bereitgestellt.</Trans>
+                </p>
 
                 <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4">
                     <div className="form-control w-full max-w-xl">

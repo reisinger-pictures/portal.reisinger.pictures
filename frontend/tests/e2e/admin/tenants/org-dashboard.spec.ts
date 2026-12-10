@@ -21,7 +21,7 @@ test.describe('Org Management & Invoicing Workflow', () => {
         if (helper) await helper.teardown();
     });
 
-    test('Flow AB & AE: Org Invite and Collective Invoice View', { tag: ['@feature:admin:Org'] }, async ({ page, request }) => {
+    test('Flow AB & AE: Org Invite and Collective Invoice View', { tag: ['@regression', '@feature:admin:Org'] }, async ({ page, request }) => {
         const auth = new AuthHelper(page);
         const sidebar = new SidebarHelper(page);
         const modal = new ModalHelper(page);
@@ -41,11 +41,26 @@ test.describe('Org Management & Invoicing Workflow', () => {
         const resData = await modal.submitModal('Speichern');
         if (resData?.org?.id) helper.trackOrg(resData.org.id);
 
+        const orgSearch = main.getByRole('searchbox', { name: 'Organisationen durchsuchen' });
+        await orgSearch.fill(orgName);
+        await expect(main.getByRole('link', { name: new RegExp(orgName) })).toBeVisible();
         await main.getByRole('link').filter({ hasText: orgName }).click();
         await expect(main.getByRole('heading', { level: 1, name: orgName })).toBeVisible();
 
         await main.getByRole('button', { name: '+ Einladen' }).click();
-        await modal.activeModal.locator('input[type="email"]').fill(guestEmail);
+        const inviteDialog = main.getByRole('dialog', { name: 'Nutzer in Organisation einladen' });
+        const inviteEmail = inviteDialog.getByRole('textbox', { name: 'E-Mail Adresse' });
+        await expect(inviteEmail).toBeFocused();
+        await page.route('**/api/management/orgs/*/invites', route => route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            body: JSON.stringify({ message: 'Einladung konnte nicht versendet werden.' }),
+        }));
+        await inviteEmail.fill(guestEmail);
+        await modal.submitModal('Einladung Senden');
+        await expect(inviteDialog.getByRole('alert')).toContainText('Einladung konnte nicht versendet werden.');
+        await expect(inviteEmail).toHaveAttribute('aria-invalid', 'true');
+        await page.unroute('**/api/management/orgs/*/invites');
         await modal.submitModal('Einladung Senden');
         await expect(page.locator('.toast')).toContainText('Einladung erfolgreich versendet');
         

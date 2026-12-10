@@ -68,7 +68,12 @@ test.describe('Organisation membership (sync and delete)', () => {
         await openOrgDetail(page, org.name);
 
         const main = page.getByRole('main');
+        const userSearch = main.getByRole('searchbox', { name: 'Zugeordnete Nutzer durchsuchen' });
+        await userSearch.fill(currentMember.email);
         const currentCheckbox = main.getByRole('checkbox', { name: currentMember.email });
+        await expect(currentCheckbox).toBeVisible();
+        await expect(main.getByRole('checkbox', { name: newMember.email })).toHaveCount(0);
+        await userSearch.clear();
         const newCheckbox = main.getByRole('checkbox', { name: newMember.email });
 
         // The view starts from the current membership: the member is ticked,
@@ -210,10 +215,7 @@ test.describe('Organisation membership (sync and delete)', () => {
 
         const main = page.getByRole('main');
         await main.getByRole('button', { name: 'Löschen', exact: true }).click();
-        // The confirmation of the delete is the global confirm dialog, which
-        // lives outside the `<main>` landmark by design (the repo convention
-        // for it is the `.modal-global` scope).
-        const confirmDialog = page.locator('.modal-global');
+        const confirmDialog = main.getByRole('dialog', { name: 'Organisation löschen?' });
         await expect(confirmDialog).toBeVisible({ timeout: 20000 });
         await confirmDialog.getByRole('button', { name: 'Bestätigen', exact: true }).click();
 

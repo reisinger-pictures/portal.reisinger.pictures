@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {useEffect} from 'react';
+import {useEffect, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {z} from 'zod';
@@ -55,6 +55,7 @@ export default function BillingDetailsCard() {
     const {billingDetails, updateBillingDetails, isLoading} = useBillingDetails();
     const {showToast} = useUI();
     const {isSuperAdmin} = usePermissions();
+    const [saveStatus, setSaveStatus] = useState('');
     const billingDetailsSchema = createBillingDetailsSchema();
 
     const canEdit = isSuperAdmin;
@@ -89,8 +90,10 @@ export default function BillingDetailsCard() {
     const onSubmit = async (data: BillingFormValues) => {
         try {
             await updateBillingDetails(data);
+            setSaveStatus(t`Bankdaten gespeichert.`);
             showToast('success', t`Bankdaten gespeichert.`);
         } catch {
+            setSaveStatus('');
             showToast('error', t`Fehler beim Speichern.`);
         }
     };
@@ -105,7 +108,7 @@ export default function BillingDetailsCard() {
                     <Trans>Diese Daten werden im Header und Footer deiner PDF-Rechnungen und Lieferscheine angezeigt.</Trans>
                 </p>
 
-                <form onSubmit={handleSubmit(onSubmit)} noValidate>
+                <form onSubmit={handleSubmit(onSubmit)} onChange={() => setSaveStatus('')} noValidate>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div className="form-control md:col-span-2">
                             <label htmlFor="billing-bank-holder" className="label"><span className="label-text font-bold"><Trans>Firmenname / Kontoinhaber</Trans></span></label>
@@ -279,6 +282,7 @@ export default function BillingDetailsCard() {
                             <span className="text-sm opacity-60"><Trans>Nur Super-Admins können diese Daten bearbeiten.</Trans></span>
                         )}
                     </div>
+                    {saveStatus !== '' && <p role="status" className="mt-3 text-sm text-success">{saveStatus}</p>}
                 </form>
             </div>
         </div>

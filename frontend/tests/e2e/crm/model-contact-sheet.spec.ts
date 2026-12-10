@@ -25,21 +25,24 @@ test.describe('Model Contact Sheet Export', () => {
 
         await auth.login(adminUser.email, adminUser.password);
         await sidebar.navigateTo('Models');
-        await expect(page.locator('main').getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { name: 'Models', exact: true })).toBeVisible({ timeout: 15000 });
         // The Models filter shares its accessible name "Suche" with the header
         // gallery search and that search's submit button, so getByLabel('Suche')
         // is a strict-mode violation. The `main` landmark cannot disambiguate
         // either: it wraps the sticky header as well. Target the filter via the
         // id its <label htmlFor> points at.
-        await page.locator('#model-filter-q').fill(model.firstName);
+        await main.locator('#model-filter-q').fill(model.firstName);
 
         // The prefix matches the card button only: the wrapper around it uses
         // the `model-frame-` test id, so one element per model is hit.
-        const card = page.locator('[data-testid^="model-card-"]').first();
+        const card = main.locator('[data-testid^="model-card-"]').first();
         await expect(card).toBeVisible({ timeout: 15000 });
+        await expect(main.getByRole('checkbox', { name: 'Model für den Contact Sheet auswählen' }).first()).toBeVisible();
+        await expect(main.getByText('Contact Sheet').first()).toBeVisible();
         await card.click();
 
-        const detail = page.locator('main');
+        const detail = main;
         const internalButton = detail.getByTestId('model-contact-sheet-internal');
         await expect(internalButton).toBeVisible();
         await expect(detail.getByTestId('model-contact-sheet-external')).toBeVisible();

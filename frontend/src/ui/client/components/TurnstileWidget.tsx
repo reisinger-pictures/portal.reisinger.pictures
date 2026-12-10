@@ -79,12 +79,22 @@ const loadTurnstileApi = (): Promise<TurnstileApi> => {
 export interface TurnstileWidgetProps {
     siteKey: string;
     userId: string;
+    action?: string;
+    cData?: string;
     onSuccess: (token: string) => void;
     onExpire: () => void;
     onError: () => void;
 }
 
-export function TurnstileWidget({siteKey, userId, onSuccess, onExpire, onError}: TurnstileWidgetProps) {
+export function TurnstileWidget({
+    siteKey,
+    userId,
+    action = 'checkout',
+    cData = `checkout-${userId.slice(0, 23)}`,
+    onSuccess,
+    onExpire,
+    onError,
+}: TurnstileWidgetProps) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const successCallbackRef = useRef(onSuccess);
     const expireCallbackRef = useRef(onExpire);
@@ -108,8 +118,8 @@ export function TurnstileWidget({siteKey, userId, onSuccess, onExpire, onError}:
 
             widgetId = turnstile.render(container, {
                 sitekey: siteKey,
-                action: 'checkout',
-                cData: `checkout-${userId.slice(0, 23)}`,
+                action,
+                cData,
                 appearance: 'interaction-only',
                 language: 'de',
                 callback: (token) => {
@@ -144,7 +154,7 @@ export function TurnstileWidget({siteKey, userId, onSuccess, onExpire, onError}:
                 // The external API may already have removed a failed widget.
             }
         };
-    }, [siteKey, userId]);
+    }, [siteKey, userId, action, cData]);
 
     return <div ref={containerRef} data-testid="turnstile-widget" aria-label={t`Cloudflare Turnstile`}/>;
 }

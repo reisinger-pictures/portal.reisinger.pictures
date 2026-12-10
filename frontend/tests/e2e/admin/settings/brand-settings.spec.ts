@@ -51,7 +51,7 @@ test.describe('Brand Settings (Markeneinstellungen)', () => {
         }
     });
 
-    test('Super-Admin kann Markeneinstellungen bearbeiten; Farben und Werte bleiben nach Reload erhalten', { tag: ['@feature:admin:brand-settings'] }, async ({ page }, testInfo) => {
+    test('Super-Admin kann Markeneinstellungen bearbeiten; Farben und Werte bleiben nach Reload erhalten', { tag: ['@regression', '@feature:admin:brand-settings'] }, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name === 'Mobile Chrome', 'Globale rp-Einstellungen werden nur einmal im Desktop-Worker verändert');
         shouldResetBrandSettings = true;
         await helper.seedBrandSettings();
@@ -90,6 +90,7 @@ test.describe('Brand Settings (Markeneinstellungen)', () => {
         await brand.getByRole('button', { name: 'Speichern' }).click();
 
         await new ToastHelper(page).expectToast('Markeneinstellungen gespeichert');
+        await expect(card.getByRole('status')).toHaveText('Markeneinstellungen gespeichert.');
         const html = page.locator('html');
         await expect(html).toHaveCSS('--color-primary', primaryColor);
         await expect(html).toHaveCSS('--color-secondary', secondaryColor);

@@ -81,4 +81,38 @@ describe('TurnstileWidget', () => {
         await waitFor(() => expect(renderWidget).toHaveBeenCalledTimes(2));
         expect(document.querySelectorAll('#cloudflare-turnstile-api')).toHaveLength(1);
     });
+
+    it('passes an explicitly configured action and cData to the renderer', async () => {
+        let renderOptions: TurnstileRenderOptions | undefined;
+        const turnstileApi: TurnstileApi = {
+            render: vi.fn((_container: HTMLElement | string, options: TurnstileRenderOptions) => {
+                renderOptions = options;
+                return 'widget-configured';
+            }),
+            remove: vi.fn(),
+            reset: vi.fn(),
+        };
+        const script = document.createElement('script');
+        script.id = 'cloudflare-turnstile-api';
+        document.head.appendChild(script);
+        vi.stubGlobal('turnstile', turnstileApi);
+
+        render(
+            <TurnstileWidget
+                siteKey="site-key"
+                userId="user-42"
+                action="payment-confirmation"
+                cData="payment-confirmation-42"
+                onSuccess={vi.fn()}
+                onExpire={vi.fn()}
+                onError={vi.fn()}
+            />,
+        );
+
+        await waitFor(() => expect(turnstileApi.render).toHaveBeenCalledTimes(1));
+        expect(renderOptions).toEqual(expect.objectContaining({
+            action: 'payment-confirmation',
+            cData: 'payment-confirmation-42',
+        }));
+    });
 });

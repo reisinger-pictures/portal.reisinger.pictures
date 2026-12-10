@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ProtectedDashboard from '../ProtectedDashboard';
 import { useAuth } from '../../logic/useAuth';
 import { usePermissions } from '../../logic/usePermissions';
@@ -184,5 +184,58 @@ describe('ProtectedDashboard', () => {
         renderProtectedDashboard();
         expect(screen.getByTestId('client-dashboard')).toBeInTheDocument();
         expect(screen.queryByTestId('management-dashboard')).not.toBeInTheDocument();
+    });
+
+    it('returns an authenticated user to a safe internal path after login', () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: mockUser,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+
+        render(
+            <MemoryRouter initialEntries={[{
+                pathname: '/',
+                state: { from: { pathname: '/orders', search: '?page=2', hash: '#latest' } },
+            }]}>
+                <Routes>
+                    <Route path="/" element={<ProtectedDashboard />} />
+                    <Route path="/orders" element={<p>Bestellungen geöffnet</p>} />
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByText('Bestellungen geöffnet')).toBeInTheDocument();
+    });
+
+    it('does not navigate to an external URL from forged location state', () => {
+        vi.mocked(useAuth).mockReturnValue({
+            user: mockUser,
+            isLoading: false,
+            isError: undefined,
+            login: vi.fn(),
+            register: vi.fn(),
+            logout: vi.fn(),
+            mutate: vi.fn(),
+        });
+
+        render(
+            <MemoryRouter initialEntries={[{
+                pathname: '/',
+                state: { from: { pathname: '//attacker.example/path' } },
+            }]}>
+                <Routes>
+                    <Route path="/" element={<ProtectedDashboard />} />
+                    <Route path="/orders" element={<p>Bestellungen geöffnet</p>} />
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByTestId('client-dashboard')).toBeInTheDocument();
+        expect(screen.queryByText('Bestellungen geöffnet')).not.toBeInTheDocument();
     });
 });

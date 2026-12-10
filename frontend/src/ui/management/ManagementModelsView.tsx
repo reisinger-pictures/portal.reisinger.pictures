@@ -98,7 +98,7 @@ function ModelCard({ model, matchedCategories, pinnedCategories, onOpen, selecte
         // a prefix selector (`[data-testid^="model-card-"]`) must match the
         // card button only, otherwise it hits two elements per model.
         <div className="relative" data-testid={`model-frame-${model.id}`}>
-            <label className="absolute top-2 left-2 z-10 flex items-center justify-center min-h-11 min-w-11 rounded-box bg-base-100/90 px-2 py-1 shadow-sm">
+            <label className="absolute top-2 left-2 z-10 flex items-center justify-center gap-2 min-h-11 rounded-box bg-base-100/90 px-2 py-1 shadow-sm">
                 <input
                     type="checkbox"
                     className="checkbox"
@@ -106,8 +106,10 @@ function ModelCard({ model, matchedCategories, pinnedCategories, onOpen, selecte
                     onChange={onToggleSelect}
                     onClick={event => event.stopPropagation()}
                     aria-label={t`Model für den Contact Sheet auswählen`}
+                    title={t`Model für den Contact Sheet auswählen`}
                     data-testid={`model-select-${model.id}`}
                 />
+                <span className="text-xs font-medium whitespace-nowrap"><Trans>Contact Sheet</Trans></span>
             </label>
             <button
                 type="button"

@@ -144,7 +144,7 @@ export default function ManagementMetaGalleryView() {
                                                 </span>
                                             </div>
                                         ) : (
-                                            <span className="badge badge-ghost"><Trans>Scope-Lizenz</Trans></span>
+                                            <span className="badge badge-ghost"><Trans>Scope-Lizenzierung</Trans></span>
                                         )}
                                     </article>
                                 );

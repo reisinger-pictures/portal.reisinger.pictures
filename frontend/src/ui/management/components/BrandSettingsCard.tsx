@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -62,6 +62,7 @@ function BrandSettingsForm({ brand }: { brand: BrandSetting }) {
     const { mutate: revalidateBrandConfig } = useSWRConfig();
     const { showToast } = useUI();
     const { isSuperAdmin } = usePermissions();
+    const [saveStatus, setSaveStatus] = useState('');
     const canEdit = isSuperAdmin;
 
     const schema = createBrandSettingsSchema();
@@ -141,8 +142,10 @@ function BrandSettingsForm({ brand }: { brand: BrandSetting }) {
             } catch {
                 // The write succeeded; a later mount/reload can retry this cache.
             }
+            setSaveStatus(t`Markeneinstellungen gespeichert.`);
             showToast('success', t`Markeneinstellungen gespeichert.`);
         } catch {
+            setSaveStatus('');
             showToast('error', t`Fehler beim Speichern der Markeneinstellungen.`);
         }
     };
@@ -175,14 +178,16 @@ function BrandSettingsForm({ brand }: { brand: BrandSetting }) {
             // overlay row. The `brand` prop is still the pre-reset snapshot at
             // this moment, so the pricing strategy is cleared explicitly.
             reset({ ...brandToFormValues(brand), pricing_strategy: '' });
+            setSaveStatus(t`Markeneinstellungen auf Standard zurückgesetzt.`);
             showToast('success', t`Markeneinstellungen auf Standard zurückgesetzt.`);
         } catch {
+            setSaveStatus('');
             showToast('error', t`Fehler beim Zurücksetzen der Markeneinstellungen.`);
         }
     };
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="pt-2">
+        <form onSubmit={handleSubmit(onSubmit)} onChange={() => setSaveStatus('')} noValidate className="pt-2">
             <fieldset className="min-w-0 border-0 p-0 m-0" data-testid="brand-settings-section-identitaet">
                 <legend className="text-sm font-semibold text-primary"><Trans>Identität</Trans></legend>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -322,6 +327,7 @@ function BrandSettingsForm({ brand }: { brand: BrandSetting }) {
                     <span className="text-sm opacity-60"><Trans>Nur Super-Admins können diese Einstellungen bearbeiten.</Trans></span>
                 )}
             </div>
+            {saveStatus !== '' && <p role="status" className="mt-3 text-sm text-success">{saveStatus}</p>}
         </form>
     );
 }

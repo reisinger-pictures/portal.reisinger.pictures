@@ -143,6 +143,8 @@ describe('ManagementModelsView selection toolbar', () => {
 
     it('offers the export and share actions to an admin', () => {
         renderView();
+        expect(screen.getByText('Contact Sheet')).toBeInTheDocument();
+        expect(screen.getByRole('checkbox', { name: 'Model für den Contact Sheet auswählen' })).toBeInTheDocument();
         selectModel();
 
         expect(screen.getByTestId('model-selection-toolbar')).toBeInTheDocument();

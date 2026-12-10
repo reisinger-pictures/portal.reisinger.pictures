@@ -34,6 +34,9 @@ export default function UserPermissionsModal({
     const [expectedRoleIds] = useState<string[]>(() => user.roles.map(r => r.id));
     const [selGroups, setSelGroups] = useState<string[]>(user.gallery_groups.map(g => g.id));
     const [selGalleries, setSelGalleries] = useState<string[]>(user.galleries.map(g => g.id));
+    const [roleSearch, setRoleSearch] = useState('');
+    const [groupSearch, setGroupSearch] = useState('');
+    const [gallerySearch, setGallerySearch] = useState('');
 
     const [canEditMeta, setCanEditMeta] = useState<boolean>(user.can_edit_metadata || false);
     const [flatrateLevel, setFlatrateLevel] = useState<string>(user.flatrate_level || 'none');
@@ -51,6 +54,26 @@ export default function UserPermissionsModal({
     // gallery) stays visible and selected, so an unrelated save does not
     // revoke it. Unchecking it removes the grant deliberately.
     const legacyGalleries = user.galleries.filter(gallery => !selectableGalleryIds.has(gallery.id));
+    const normalizedRoleSearch = roleSearch.trim().toLocaleLowerCase();
+    const normalizedGroupSearch = groupSearch.trim().toLocaleLowerCase();
+    const normalizedGallerySearch = gallerySearch.trim().toLocaleLowerCase();
+    const filteredRoles = (roles ?? []).filter(role =>
+        `${roleLabel(role.name)} ${role.name} ${roleDescription(role.name) ?? ''}`
+            .toLocaleLowerCase()
+            .includes(normalizedRoleSearch),
+    );
+    const filteredGroups = flatGroups.filter(group =>
+        group.name.toLocaleLowerCase().includes(normalizedGroupSearch),
+    );
+    const filteredLegacyGroups = legacyGroups.filter(group =>
+        group.name.toLocaleLowerCase().includes(normalizedGroupSearch),
+    );
+    const filteredGalleries = flatGalleries.filter(gallery =>
+        gallery.name.toLocaleLowerCase().includes(normalizedGallerySearch),
+    );
+    const filteredLegacyGalleries = legacyGalleries.filter(gallery =>
+        gallery.name.toLocaleLowerCase().includes(normalizedGallerySearch),
+    );
 
     const selectedRoleNames = (roles ?? [])
         .filter(r => selRoles.includes(r.id))
@@ -184,8 +207,14 @@ export default function UserPermissionsModal({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
-                        <h4 className="font-bold mb-2 sticky top-0 bg-base-100 z-10"><Trans>Rollen</Trans></h4>
-                        {roles?.map(r => {
+                        <div className="sticky top-0 bg-base-100 z-10 pb-2">
+                            <h4 className="font-bold mb-2"><Trans>Rollen</Trans></h4>
+                            <label htmlFor="permissions-role-search" className="sr-only"><Trans>Rollen durchsuchen</Trans></label>
+                            <input id="permissions-role-search" type="search" className="input input-bordered input-sm w-full min-h-11"
+                                   placeholder={t`Rollen suchen`} value={roleSearch}
+                                   onChange={event => setRoleSearch(event.target.value)} />
+                        </div>
+                        {filteredRoles.map(r => {
                             const description = roleDescription(r.name);
                             return (
                             <div key={r.id}>
@@ -201,10 +230,18 @@ export default function UserPermissionsModal({
                         })}
                         {(!roles || roles.length === 0) &&
                             <p className="text-sm opacity-50 italic"><Trans>Keine Rollen zuweisbar.</Trans></p>}
+                        {roles && roles.length > 0 && filteredRoles.length === 0 &&
+                            <p className="text-sm opacity-50 italic"><Trans>Keine passenden Rollen gefunden.</Trans></p>}
                     </div>
                     <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
-                        <h4 className="font-bold mb-2 sticky top-0 bg-base-100 z-10"><Trans>Gruppen</Trans></h4>
-                        {flatGroups.map(g => (
+                        <div className="sticky top-0 bg-base-100 z-10 pb-2">
+                            <h4 className="font-bold mb-2"><Trans>Gruppen</Trans></h4>
+                            <label htmlFor="permissions-group-search" className="sr-only"><Trans>Gruppen durchsuchen</Trans></label>
+                            <input id="permissions-group-search" type="search" className="input input-bordered input-sm w-full min-h-11"
+                                   placeholder={t`Gruppen suchen`} value={groupSearch}
+                                   onChange={event => setGroupSearch(event.target.value)} />
+                        </div>
+                        {filteredGroups.map(g => (
                             <label key={g.id} className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
                                 <input type="checkbox" checked={selGroups.includes(g.id)}
                                        onChange={() => toggleItem(selGroups, setSelGroups, g.id)}
@@ -212,12 +249,12 @@ export default function UserPermissionsModal({
                                 <span className="label-text">{'- '.repeat(g.depth)}{g.name}</span>
                             </label>
                         ))}
-                        {legacyGroups.length > 0 && (
+                        {filteredLegacyGroups.length > 0 && (
                             <div className="mt-3 border-t border-base-300 pt-3">
                                 <p role="alert" className="alert alert-info mb-2 py-2 text-sm">
                                     <Trans>Bestehende Freigaben außerhalb des verfügbaren Bereichs bleiben erhalten. Abwählen, um sie zu entfernen.</Trans>
                                 </p>
-                                {legacyGroups.map(group => (
+                                {filteredLegacyGroups.map(group => (
                                     <label key={group.id} className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
                                         <input type="checkbox" checked={selGroups.includes(group.id)}
                                                onChange={() => toggleItem(selGroups, setSelGroups, group.id)}
@@ -227,10 +264,18 @@ export default function UserPermissionsModal({
                                 ))}
                             </div>
                         )}
+                        {filteredGroups.length === 0 && filteredLegacyGroups.length === 0 &&
+                            <p className="text-sm opacity-50 italic"><Trans>Keine passenden Gruppen gefunden.</Trans></p>}
                     </div>
                     <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
-                        <h4 className="font-bold mb-2 sticky top-0 bg-base-100 z-10"><Trans>Galerien</Trans></h4>
-                        {flatGalleries.map(g => (
+                        <div className="sticky top-0 bg-base-100 z-10 pb-2">
+                            <h4 className="font-bold mb-2"><Trans>Galerien</Trans></h4>
+                            <label htmlFor="permissions-gallery-search" className="sr-only"><Trans>Galerien durchsuchen</Trans></label>
+                            <input id="permissions-gallery-search" type="search" className="input input-bordered input-sm w-full min-h-11"
+                                   placeholder={t`Galerien suchen`} value={gallerySearch}
+                                   onChange={event => setGallerySearch(event.target.value)} />
+                        </div>
+                        {filteredGalleries.map(g => (
                             <label key={g.id} className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
                                 <input type="checkbox" checked={selGalleries.includes(g.id)}
                                        onChange={() => toggleItem(selGalleries, setSelGalleries, g.id)}
@@ -238,12 +283,12 @@ export default function UserPermissionsModal({
                                 <span className="label-text truncate" title={g.name}>{g.name}</span>
                             </label>
                         ))}
-                        {legacyGalleries.length > 0 && (
+                        {filteredLegacyGalleries.length > 0 && (
                             <div className="mt-3 border-t border-base-300 pt-3">
                                 <p role="alert" className="alert alert-info mb-2 py-2 text-sm">
                                     <Trans>Bestehende Freigaben außerhalb des verfügbaren Bereichs bleiben erhalten. Abwählen, um sie zu entfernen.</Trans>
                                 </p>
-                                {legacyGalleries.map(gallery => (
+                                {filteredLegacyGalleries.map(gallery => (
                                     <label key={gallery.id} className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
                                         <input type="checkbox" checked={selGalleries.includes(gallery.id)}
                                                onChange={() => toggleItem(selGalleries, setSelGalleries, gallery.id)}
@@ -253,6 +298,8 @@ export default function UserPermissionsModal({
                                 ))}
                             </div>
                         )}
+                        {filteredGalleries.length === 0 && filteredLegacyGalleries.length === 0 &&
+                            <p className="text-sm opacity-50 italic"><Trans>Keine passenden Galerien gefunden.</Trans></p>}
                     </div>
                 </div>
 

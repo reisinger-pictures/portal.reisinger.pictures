@@ -321,6 +321,42 @@ describe('ManagementOrgDetailView', () => {
         });
     });
 
+    it('focuses the invite email field and keeps a failed invitation error inline', async () => {
+        const eventUser = userEvent.setup();
+        vi.mocked(apiMutate).mockRejectedValueOnce(new Error('Einladung konnte nicht versendet werden.'));
+
+        renderView();
+        const dialog = await openInviteDialog(eventUser);
+        const email = within(dialog).getByRole('textbox', { name: 'E-Mail Adresse' });
+        expect(email).toHaveFocus();
+
+        await eventUser.type(email, 'kollege@firma.de');
+        submitFormOf(dialog, 'Einladung Senden');
+
+        const error = await within(dialog).findByRole('alert');
+        expect(error).toHaveTextContent('Einladung konnte nicht versendet werden.');
+        expect(email).toHaveAttribute('aria-invalid', 'true');
+        expect(email).toHaveAttribute('aria-describedby', 'org-invite-error');
+        expect(screen.getByRole('dialog', { name: 'Nutzer in Organisation einladen' })).toBeInTheDocument();
+    });
+
+    it('filters assigned users and galleries by their names', async () => {
+        const eventUser = userEvent.setup();
+        renderView();
+
+        await eventUser.type(
+            screen.getByRole('searchbox', { name: 'Zugeordnete Nutzer durchsuchen' }),
+            'erika',
+        );
+        expect(screen.getByRole('checkbox', { name: /Erika Musterfrau erika@example\.com/ })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /Max Mustermann max@example\.com/ })).not.toBeInTheDocument();
+
+        const groupSearch = screen.getByRole('searchbox', { name: 'Zugewiesene Meta-Galerien durchsuchen' });
+        await eventUser.type(groupSearch, 'hochzeit');
+        expect(screen.getByRole('checkbox', { name: /Hochzeit/ })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /Print/ })).not.toBeInTheDocument();
+    });
+
     it('closes the invite dialog on cancel without sending anything', async () => {
         const eventUser = userEvent.setup();
 
