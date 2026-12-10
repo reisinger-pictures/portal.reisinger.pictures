@@ -156,19 +156,25 @@ async function routeEaIntakeFile(
         // booking. The monthly-signed endpoint re-checks signature, text
         // binding, month state and brand server-side before it writes.
         //
-        // #403 hook — the exact interposition point: when the server fills
-        // `similar_documents`, #403 shows its side-by-side duplicate
-        // preview here instead of the auto-upload below. Until #403
-        // lands the list is always empty; a duplicate is then only
-        // rejected by the endpoint (already_signed) and handled by the
-        // preview fallback, never silently merged.
+        // #403: weak hits (`requires_choice: false`, the adjacent-month
+        // amount hint) never block the auto-upload; the success feedback
+        // names the similar file instead. Any hit requiring a choice opens
+        // the duplicate preview below without uploading — a monthly
+        // statement is the signed proof itself, booking linkage
+        // ("Bestehende verwenden") does not apply, so that preview only
+        // offers uploading the new file anyway or cancelling.
         let monthlyFallbackReason: string | null = null;
-        if (decision.kind === 'signed_monthly' && decision.similar_documents.length === 0) {
+        if (decision.kind === 'signed_monthly'
+            && !decision.similar_documents.some((similar) => similar.requires_choice)) {
             try {
                 await uploadSignedMonthlyEaDocument({year: decision.year, month: decision.month, file});
                 const documentName = decision.document_name;
                 const monthLabel = `${String(decision.month).padStart(2, '0')}/${decision.year}`;
-                showToast('success', t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen.`);
+                const successMessage = t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen.`;
+                const similarName = decision.similar_documents[0]?.original_name;
+                showToast('success', similarName === undefined
+                    ? successMessage
+                    : `${successMessage} ${t`Hinweis: Die ähnliche Datei ${similarName} ist bereits vorhanden.`}`);
                 onDocumentUploaded?.();
                 await revalidateEa().catch(() => undefined);
                 return null;
@@ -184,7 +190,11 @@ async function routeEaIntakeFile(
         const suggestions = decision.kind === 'preview' ? (decision.suggestions ?? null) : null;
         const reason = monthlyFallbackReason ?? ('reason' in decision ? (decision.reason ?? null) : null);
         const reasonCode = decision.kind === 'preview' ? (decision.reason_code ?? null) : null;
-        const similarDocuments = decision.kind === 'preview' ? (decision.similar_documents ?? []) : [];
+        const similarDocuments = decision.kind === 'preview'
+            ? (decision.similar_documents ?? [])
+            : decision.kind === 'signed_monthly'
+                ? decision.similar_documents
+                : [];
         const fingerprint = decision.kind === 'signed_document' ? decision.fingerprint : null;
         const signedDocument = findSignedDocumentForFingerprint(documents, fingerprint);
         onPreview({
@@ -209,8 +219,9 @@ async function routeEaIntakeFile(
 /**
  * #290/#296/#398: one file in, one decision. A marked manual invoice is taken
  * over by the server (and only then revalidated); a signed standard monthly
- * PDF without a marker is auto-uploaded as a document into its detected
- * month; every other file opens the preview dialog without a single write.
+ * PDF without a marker auto-uploads as a document into its detected month
+ * unless a similar hit requires a choice (#403), in which case it opens the
+ * preview dialog without a write; every other file does the same.
  * `cancel` only clears local state.
  */
 export function useEaDocumentIntake({documents, onPreview, onBooked, onDocumentUploaded}: EaDocumentIntakeOptions) {

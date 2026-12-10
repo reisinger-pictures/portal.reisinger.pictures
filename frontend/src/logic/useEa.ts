@@ -1878,18 +1878,6 @@ export interface EaIntakeSuggestions {
     external_receipt_no: string | null;
 }
 
-/**
- * #403 hook: a similar existing document the duplicate preview will show
- * side by side. #398 only ever receives the empty list (no auto-merge, no
- * silent discard); #403 fills it brand-scoped from `classify`.
- */
-export interface EaIntakeSimilarDocument {
-    id: number;
-    original_name: string;
-    year: number;
-    month: number | null;
-}
-
 export type EaIntakeDecision =
     | {
         kind: 'manual_invoice';
@@ -1909,8 +1897,12 @@ export type EaIntakeDecision =
         year: number;
         month: number;
         document_name: string;
-        /** #403 hook — non-empty means: show the duplicate preview, never auto-upload. */
-        similar_documents: EaIntakeSimilarDocument[];
+        /**
+         * #403: full brand-scoped hits (same shape as the preview decision).
+         * Weak-only hits (`requires_choice: false`) still auto-upload with a
+         * hint; any hit requiring a choice interposes the duplicate preview.
+         */
+        similar_documents: EaSimilarDocument[];
     }
     | {
         kind: 'preview';

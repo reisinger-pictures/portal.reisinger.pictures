@@ -19,6 +19,7 @@ import {
     prepareEaClosing,
     saveEaSettings,
     uploadSignedEaDocument,
+    uploadSignedMonthlyEaDocument,
     useEaDocuments,
     useEaEntries,
     useEaHours,
@@ -865,6 +866,25 @@ export default function ManagementEaView() {
         selectTab('anlagen');
     };
 
+    /** #403: the monthly duplicate preview uploads the new file anyway; the
+     *  monthly-signed endpoint re-checks and its German rejection (e.g.
+     *  already_signed) surfaces as the existing error toast. */
+    const uploadIntakeSignedMonthly = () => {
+        if (intakePreview === null || intakePreview.decision.kind !== 'signed_monthly') return;
+        const {decision, file} = intakePreview;
+        setIntakePreview(null);
+        const documentName = decision.document_name;
+        const monthLabel = `${String(decision.month).padStart(2, '0')}/${decision.year}`;
+        void uploadSignedMonthlyEaDocument({year: decision.year, month: decision.month, file})
+            .then(() => {
+                showToast('success', t`Die signierte Monatsbericht-PDF ${documentName} für ${monthLabel} wurde hochgeladen.`);
+                reloadAll();
+            })
+            .catch((cause: unknown) => {
+                showToast('error', readIntakeError(cause, t`Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden.`));
+            });
+    };
+
     const uploadIntakeSignature = (documentId: number, file: File) => {
         setIntakePreview(null);
         selectTab('belege');
@@ -1423,6 +1443,7 @@ export default function ManagementEaView() {
                             onClose={() => setIntakePreview(null)}
                             onTarget={openIntakeTarget}
                             onSignature={uploadIntakeSignature}
+                            onUploadSignedMonthly={uploadIntakeSignedMonthly}
                             onTravel={openIntakeTravel}
                             onAsset={openIntakeAsset}
                             signedDocumentName={signedIntakeDocument?.original_name ?? null}

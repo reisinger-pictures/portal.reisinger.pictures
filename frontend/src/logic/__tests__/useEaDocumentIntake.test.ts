@@ -8,6 +8,7 @@ import {
     uploadSignedMonthlyEaDocument,
     type EaDocument,
     type EaIntakeDecision,
+    type EaSimilarDocument,
 } from '../useEa';
 import {EA_DOCUMENT_MAX_BYTES, readIntakeError, useEaDocumentIntake} from '../useEaDocumentIntake';
 import {I18nProvider} from '../I18nProvider';
@@ -83,6 +84,24 @@ const signedMonthly: EaIntakeDecision = {
     document_name: 'Monatsbericht-2026-11.pdf',
     similar_documents: [],
 };
+
+const similarDocument = (overrides: Partial<EaSimilarDocument> = {}): EaSimilarDocument => ({
+    id: 5,
+    original_name: 'Monatsbericht-2026-10.pdf',
+    year: 2026,
+    month: 10,
+    receipt_no: null,
+    sha256_match: false,
+    text_score: null,
+    amount_cents: 123456,
+    similarity: 'weak',
+    reasons: ['amount_adjacent_month'],
+    requires_choice: false,
+    month_locked: false,
+    linked_entry_ids: [],
+    linked_entries: [],
+    ...overrides,
+});
 
 const document = (id: number, sha256: string): EaDocument => ({
     id,
@@ -197,13 +216,46 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         expect(onPreview.mock.calls[0][0]).toMatchObject({
             decision: {kind: 'signed_monthly'},
             reason: 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.',
+            similarDocuments: [],
         });
     });
 
-    it('interponiert die #403-Vorschau statt Auto-Upload, sobald ähnliche Belege gemeldet werden', async () => {
+    it('lädt bei ausschließlich schwachen #403-Treffern automatisch hoch und nennt die ähnliche Datei im Erfolg (#403)', async () => {
+        const weak = similarDocument();
         vi.mocked(classifyEaIntakeFile).mockResolvedValue({
             ...signedMonthly,
-            similar_documents: [{id: 5, original_name: 'Monatsbericht-2026-11.pdf', year: 2026, month: 11}],
+            similar_documents: [weak],
+        });
+        const {result, onPreview, onDocumentUploaded} = setup();
+        const file = pdf();
+
+        await result.current.start(file);
+
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledTimes(1);
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({year: 2026, month: 11, file});
+        expect(onPreview).not.toHaveBeenCalled();
+        expect(onDocumentUploaded).toHaveBeenCalledTimes(1);
+        expect(showToast).toHaveBeenCalledWith(
+            'success',
+            'Die signierte Monatsbericht-PDF Monatsbericht-2026-11.pdf für 11/2026 wurde hochgeladen. '
+                + 'Hinweis: Die ähnliche Datei Monatsbericht-2026-10.pdf ist bereits vorhanden.',
+        );
+    });
+
+    it('interponiert die #403-Vorschau ohne Upload, sobald ein Treffer eine Auswahl verlangt, und reicht alle Treffer weiter', async () => {
+        const weak = similarDocument();
+        const strong = similarDocument({
+            id: 6,
+            original_name: 'Monatsbericht-2026-11.pdf',
+            month: 11,
+            similarity: 'exact',
+            requires_choice: true,
+            reasons: ['sha256'],
+            sha256_match: true,
+        });
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            ...signedMonthly,
+            similar_documents: [weak, strong],
         });
         const {result, onPreview} = setup();
 
@@ -212,6 +264,7 @@ describe('useEaDocumentIntake · Routing (D-132)', () => {
         expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
         expect(onPreview).toHaveBeenCalledTimes(1);
         expect(onPreview.mock.calls[0][0].decision).toMatchObject({kind: 'signed_monthly'});
+        expect(onPreview.mock.calls[0][0].similarDocuments).toEqual([weak, strong]);
     });
 
     it('öffnet einen unbekannten Upload nur als Vorschau ohne jeden Schreibzugriff', async () => {

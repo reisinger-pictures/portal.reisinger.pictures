@@ -1675,6 +1675,88 @@ describe('Reisekosten-Ziel aus dem Upload-Intake (#305)', () => {
     });
 });
 
+describe('Signierte Monats-PDF mit Duplikat-Treffer aus dem Intake (#403)', () => {
+    const strongHit = {
+        id: 88,
+        original_name: 'Monatsbericht-2026-10.pdf',
+        year: 2026,
+        month: 10,
+        receipt_no: null,
+        sha256_match: false,
+        text_score: 0.9,
+        amount_cents: 234500,
+        similarity: 'very_likely' as const,
+        reasons: ['text_similarity'],
+        requires_choice: true,
+        month_locked: true,
+        linked_entry_ids: [],
+        linked_entries: [],
+    };
+
+    async function openMonthlyPreview() {
+        mockHooks();
+        vi.mocked(classifyEaIntakeFile).mockResolvedValue({
+            kind: 'signed_monthly',
+            year: 2026,
+            month: 11,
+            document_name: 'Monatsbericht-2026-11.pdf',
+            similar_documents: [strongHit],
+        });
+        renderView('/steuern?bereich=buchungen&jahr=2026&monat=5');
+
+        const file = new File(['%PDF-1.4'], 'Monatsbericht-2026-11.pdf', {type: 'application/pdf'});
+        fireEvent.change(screen.getByTestId('ea-header-file-input'), {target: {files: [file]}});
+
+        await waitFor(() => expect(classifyEaIntakeFile).toHaveBeenCalledWith(file));
+        const preview = await screen.findByTestId('ea-intake-preview-dialog');
+        return {file, preview};
+    }
+
+    it('lädt die neue Monatsdatei erst nach „trotzdem hochladen“ genau einmal hoch', async () => {
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset().mockResolvedValue({document: {id: 99}} as never);
+        const {file, preview} = await openMonthlyPreview();
+
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+        expect(within(preview).getByTestId('ea-intake-similar-88')).toHaveTextContent('Monatsbericht-2026-10.pdf');
+        expect(within(preview).getByTestId('ea-intake-action-upload-monthly')).toBeVisible();
+
+        await userEvent.click(within(preview).getByTestId('ea-intake-action-upload-monthly'));
+
+        await waitFor(() => expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledTimes(1));
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledWith({year: 2026, month: 11, file});
+        expect(await screen.findByText(
+            'Die signierte Monatsbericht-PDF Monatsbericht-2026-11.pdf für 11/2026 wurde hochgeladen.',
+        )).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByTestId('ea-intake-preview-dialog')).not.toBeInTheDocument());
+    });
+
+    it('zeigt bei Ablehnung des Monats-Uploads die deutsche Servermeldung als Toast', async () => {
+        const cause = Object.assign(new Error('already signed'), {
+            info: {error: 'Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.'},
+            status: 409,
+        });
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset().mockRejectedValue(cause);
+        const {preview} = await openMonthlyPreview();
+
+        await userEvent.click(within(preview).getByTestId('ea-intake-action-upload-monthly'));
+
+        expect(await screen.findByText('Für diesen Monat liegt bereits eine signierte Monatsbericht-PDF vor.'))
+            .toBeInTheDocument();
+        expect(uploadSignedMonthlyEaDocument).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.queryByTestId('ea-intake-preview-dialog')).not.toBeInTheDocument());
+    });
+
+    it('lädt bei „Abbrechen“ nichts hoch', async () => {
+        vi.mocked(uploadSignedMonthlyEaDocument).mockReset().mockResolvedValue({document: {id: 99}} as never);
+        const {preview} = await openMonthlyPreview();
+
+        await userEvent.click(within(preview).getByRole('button', {name: 'Abbrechen'}));
+
+        await waitFor(() => expect(screen.queryByTestId('ea-intake-preview-dialog')).not.toBeInTheDocument());
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+    });
+});
+
 describe('ManagementEaView Steuer-Tab und Rechnungskorrektur (AW-01/RE-05)', () => {
     beforeEach(() => {
         locationKeys.length = 0;

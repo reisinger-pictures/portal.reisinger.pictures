@@ -58,6 +58,7 @@ function renderDialog(
     signedDocumentName: string | null = null,
     onUseExisting = vi.fn(),
     onKeepNew = vi.fn(),
+    onUploadSignedMonthly = vi.fn(),
 ) {
     renderWithProviders(
         <EaDocumentIntakePreviewDialog
@@ -70,9 +71,10 @@ function renderDialog(
             signedDocumentName={signedDocumentName}
             onUseExisting={onUseExisting}
             onKeepNew={onKeepNew}
+            onUploadSignedMonthly={onUploadSignedMonthly}
         />,
     );
-    return {onClose, onTarget, onSignature, onTravel, onAsset, onUseExisting, onKeepNew};
+    return {onClose, onTarget, onSignature, onTravel, onAsset, onUseExisting, onKeepNew, onUploadSignedMonthly};
 }
 
 const similarDocument = (overrides: Partial<EaSimilarDocument> = {}): EaSimilarDocument => ({
@@ -95,6 +97,19 @@ const similarDocument = (overrides: Partial<EaSimilarDocument> = {}): EaSimilarD
         receipt_no: 'R-42', category: 'Software',
     }],
     ...overrides,
+});
+
+const signedMonthlyPayload = (similar: EaSimilarDocument): EaIntakePreviewPayload => payload({
+    file: new File(['%PDF-1.4'], 'Monatsbericht-2026-11.pdf', {type: 'application/pdf'}),
+    previewUrl: 'blob:monthly',
+    decision: {
+        kind: 'signed_monthly',
+        year: 2026,
+        month: 11,
+        document_name: 'Monatsbericht-2026-11.pdf',
+        similar_documents: [similar],
+    },
+    suggestions: null,
 });
 
 beforeEach(() => {
@@ -384,5 +399,89 @@ describe('EaDocumentIntakePreviewDialog · Vorschau und Zielwahl (#296/#304)', (
         expect(screen.queryByTestId('ea-intake-action-keep-new')).not.toBeInTheDocument();
         // Die regulären Zielaktionen bleiben verfügbar.
         expect(screen.getByTestId('ea-intake-action-expense')).toBeVisible();
+    });
+
+    it('#403 signierte Monats-PDF mit starkem Treffer: nur lesender Vergleich und genau zwei Aktionen', () => {
+        const similar = similarDocument({
+            id: 88,
+            original_name: 'Monatsbericht-2026-10.pdf',
+            year: 2026,
+            month: 10,
+            receipt_no: 'MB-2026-10',
+            amount_cents: 234500,
+            similarity: 'very_likely',
+            requires_choice: true,
+            reasons: ['amount_adjacent_month', 'text_similarity'],
+            text_score: 0.9,
+            month_locked: true,
+            linked_entry_ids: [],
+            linked_entries: [],
+        });
+        renderDialog(signedMonthlyPayload(similar));
+
+        // Vorhandene Datei: Name, Monat/Jahr, Betrag, Belegnummer, Monatsstatus, Signalgründe.
+        const existing = screen.getByTestId('ea-intake-similar-88');
+        expect(existing).toHaveTextContent('Monatsbericht-2026-10.pdf');
+        expect(existing).toHaveTextContent('10/2026');
+        expect(existing).toHaveTextContent(/2\.345,00/);
+        expect(existing).toHaveTextContent('MB-2026-10');
+        expect(existing).toHaveTextContent('Monat abgeschlossen');
+        expect(screen.getByTestId('ea-intake-similar-reasons-88'))
+            .toHaveTextContent('Gleicher Betrag in einem benachbarten Monat');
+        expect(screen.getByTestId('ea-intake-similar-reasons-88'))
+            .toHaveTextContent('Ähnlicher Inhalt (Textübereinstimmung 90 %)');
+
+        // Neue Monatsdatei: kanonischer Dokumentname und erkannter Zeitraum.
+        const fresh = screen.getByTestId('ea-intake-similar-new');
+        expect(fresh).toHaveTextContent('Monatsbericht-2026-11.pdf');
+        expect(fresh).toHaveTextContent('11/2026');
+        expect(fresh).not.toHaveTextContent('Vorschlag');
+
+        // Genau zwei Aktionen: trotzdem hochladen oder abbrechen — keine Buchungs-/Auswahlwege.
+        expect(screen.getByTestId('ea-intake-action-upload-monthly'))
+            .toHaveTextContent('Neue Datei trotzdem hochladen');
+        expect(screen.getByRole('button', {name: 'Abbrechen'})).toBeVisible();
+        expect(screen.queryByTestId('ea-intake-action-income')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-expense')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-travel')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-asset')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-signature')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-similar-use-88')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-action-keep-new')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Bestehende verwenden/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-intake-suggestions-empty')).not.toBeInTheDocument();
+    });
+
+    it('#403 „Neue Datei trotzdem hochladen“ meldet den Monats-Upload genau einmal, ohne zu schließen', async () => {
+        const user = userEvent.setup();
+        const similar = similarDocument({id: 89, requires_choice: true, reasons: ['sha256'], sha256_match: true});
+        const {onClose, onTarget, onSignature, onTravel, onAsset, onUploadSignedMonthly} =
+            renderDialog(signedMonthlyPayload(similar));
+
+        await user.click(screen.getByTestId('ea-intake-action-upload-monthly'));
+
+        expect(onUploadSignedMonthly).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onTarget).not.toHaveBeenCalled();
+        expect(onSignature).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onAsset).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:monthly');
+    });
+
+    it('#403 „Abbrechen“ im Monats-Vergleich lädt nichts hoch', async () => {
+        const user = userEvent.setup();
+        const similar = similarDocument({id: 90, requires_choice: true, reasons: ['sha256'], sha256_match: true});
+        const {onClose, onTarget, onSignature, onTravel, onAsset, onUploadSignedMonthly} =
+            renderDialog(signedMonthlyPayload(similar));
+
+        await user.click(screen.getByRole('button', {name: 'Abbrechen'}));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onUploadSignedMonthly).not.toHaveBeenCalled();
+        expect(onTarget).not.toHaveBeenCalled();
+        expect(onSignature).not.toHaveBeenCalled();
+        expect(onTravel).not.toHaveBeenCalled();
+        expect(onAsset).not.toHaveBeenCalled();
     });
 });

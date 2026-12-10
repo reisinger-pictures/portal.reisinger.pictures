@@ -29,6 +29,8 @@ interface Props {
     onUseExisting?: (similar: EaSimilarDocument) => void;
     /** #403: the user explicitly confirmed keeping the new file (the default). */
     onKeepNew?: () => void;
+    /** Uploads the new signed monthly file despite the similar hits (#403). */
+    onUploadSignedMonthly?: () => void;
 }
 
 const formatSize = (bytes: number): string => {
@@ -66,7 +68,7 @@ function draftFromIntakePreview(payload: EaIntakePreviewPayload): EaEntryDraft {
  * explicit action is the signature upload to a matching unsigned document.
  */
 export default function EaDocumentIntakePreviewDialog({
-    payload, onClose, onTarget, onSignature, onTravel, onAsset, signedDocumentName, onUseExisting, onKeepNew,
+    payload, onClose, onTarget, onSignature, onTravel, onAsset, signedDocumentName, onUseExisting, onKeepNew, onUploadSignedMonthly,
 }: Props) {
     const titleId = useId();
     const {file, previewUrl, suggestions, reason, fingerprint, signedDocumentId, decision} = payload;
@@ -74,11 +76,17 @@ export default function EaDocumentIntakePreviewDialog({
     // bleibt „neue Datei behalten" — die Auswahl des vorhandenen Belegs ist
     // eine ausdrückliche, sichtbare Entscheidung, nie ein stilles Zusammenführen.
     const similarDocuments = payload.similarDocuments
-        ?? (decision.kind === 'preview' ? (decision.similar_documents ?? []) : []);
+        ?? (decision.kind === 'preview'
+            ? (decision.similar_documents ?? [])
+            : decision.kind === 'signed_monthly'
+                ? decision.similar_documents
+                : []);
     const hasChoice = similarDocuments.some((similar) => similar.requires_choice);
     const [selectedExistingId, setSelectedExistingId] = useState<number | null>(null);
     const selectedExisting = similarDocuments.find((similar) => similar.id === selectedExistingId) ?? null;
     const isSigned = decision.kind === 'signed_document';
+    // signed_monthly: read-only comparison only — upload the new file anyway, or cancel.
+    const isSignedMonthly = decision.kind === 'signed_monthly';
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     const canUploadSignature = isSigned && fingerprint !== null && signedDocumentId !== null;
     const signatureTarget = signedDocumentName ?? t`dem passenden Beleg`;
@@ -137,6 +145,12 @@ export default function EaDocumentIntakePreviewDialog({
         onSignature(signedDocumentId, file);
     };
 
+    const uploadMonthlyAnyway = () => {
+        if (!isSignedMonthly || onUploadSignedMonthly === undefined) return;
+        revokePreviewUrl(previewUrl);
+        onUploadSignedMonthly();
+    };
+
     // #403: jeder Treffer nennt sein Signal — keine Blackbox-Ähnlichkeit.
     const reasonLabel = (code: string, similar: EaSimilarDocument): ReactNode => {
         switch (code) {
@@ -190,7 +204,7 @@ export default function EaDocumentIntakePreviewDialog({
                 {/* #304: sticky directly under the preview, so every action stays
                     reachable on a phone without scrolling past metadata and hints. */}
                 <div data-testid="ea-intake-actions"
-                     className={isSigned
+                     className={isSigned || isSignedMonthly
                          ? 'form-actions sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'
                          : 'form-actions-5 sticky top-0 z-10 mt-2 border-b border-base-300 bg-base-100 py-2'}>
                     {canUploadSignature && (
@@ -199,17 +213,23 @@ export default function EaDocumentIntakePreviewDialog({
                         </p>
                     )}
                     <button type="button"
-                            className={isSigned ? 'btn btn-ghost btn-sm' : 'btn btn-ghost btn-sm col-span-2 sm:col-span-1'}
+                            className={isSigned || isSignedMonthly ? 'btn btn-ghost btn-sm' : 'btn btn-ghost btn-sm col-span-2 sm:col-span-1'}
                             onClick={close}>
                         <Trans>Abbrechen</Trans>
                     </button>
+                    {isSignedMonthly && onUploadSignedMonthly !== undefined && (
+                        <button type="button" className="btn btn-primary btn-sm" data-testid="ea-intake-action-upload-monthly"
+                                onClick={uploadMonthlyAnyway}>
+                            <Trans>Neue Datei trotzdem hochladen</Trans>
+                        </button>
+                    )}
                     {canUploadSignature && (
                         <button type="button" className="btn btn-secondary btn-sm" data-testid="ea-intake-action-signature"
                                 onClick={chooseSignature}>
                             <Trans>Signatur hochladen</Trans>
                         </button>
                     )}
-                    {!isSigned && (
+                    {!isSigned && !isSignedMonthly && (
                         <>
                             <button type="button" className="btn btn-outline btn-sm" data-testid="ea-intake-action-travel"
                                     onClick={chooseTravel}>
@@ -260,9 +280,14 @@ export default function EaDocumentIntakePreviewDialog({
                                 ? <Trans>Ähnliche Datei bereits vorhanden</Trans>
                                 : <Trans>Hinweis: ähnlicher Betrag in einem Nachbarmonat</Trans>}
                         </p>
-                        {hasChoice && (
+                        {hasChoice && !isSignedMonthly && (
                             <p className="opacity-70 mt-1">
                                 <Trans>Vergleichen Sie die vorhandene Datei mit der neuen. Standard ist „Neue Datei behalten“. „Bestehende verwenden“ verknüpft die neue Buchung mit dem vorhandenen Beleg, ohne eine zweite Datei zu speichern.</Trans>
+                            </p>
+                        )}
+                        {isSignedMonthly && (
+                            <p className="opacity-70 mt-1">
+                                <Trans>Vergleichen Sie die vorhandene Datei mit der neuen signierten Monatsbericht-PDF, bevor Sie sie trotz des ähnlichen Belegs hochladen.</Trans>
                             </p>
                         )}
 
@@ -306,7 +331,7 @@ export default function EaDocumentIntakePreviewDialog({
                                                     <li key={code}>{reasonLabel(code, similar)}</li>
                                                 ))}
                                             </ul>
-                                            {similar.linked_entries.length > 0 ? (
+                                            {!isSignedMonthly && similar.linked_entries.length > 0 ? (
                                                 <ul className="mt-1 space-y-1 text-xs">
                                                     {similar.linked_entries.map((entry) => (
                                                         <li key={entry.id} data-testid={`ea-intake-similar-linked-${entry.id}`}>
@@ -314,10 +339,10 @@ export default function EaDocumentIntakePreviewDialog({
                                                         </li>
                                                     ))}
                                                 </ul>
-                                            ) : (
+                                            ) : !isSignedMonthly ? (
                                                 <p className="mt-1 text-xs opacity-70"><Trans>Keine verknüpfte Buchung</Trans></p>
-                                            )}
-                                            {similar.requires_choice ? (
+                                            ) : null}
+                                            {isSignedMonthly ? null : similar.requires_choice ? (
                                                 <button type="button"
                                                         className={selectedExistingId === similar.id ? 'btn btn-primary btn-sm mt-2' : 'btn btn-outline btn-sm mt-2'}
                                                         data-testid={`ea-intake-similar-use-${similar.id}`}
@@ -337,35 +362,49 @@ export default function EaDocumentIntakePreviewDialog({
 
                             <div data-testid="ea-intake-similar-new">
                                 <p className="font-semibold"><Trans>Neue Datei</Trans></p>
-                                <div className="mt-1 rounded-box border border-base-300 bg-base-100 p-2">
-                                    <p className="font-semibold break-all" title={file.name}>{file.name}</p>
-                                    <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
-                                        <div>
-                                            <dt className="opacity-70"><Trans>Größe</Trans></dt>
-                                            <dd className="font-semibold">{formatSize(file.size)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt className="opacity-70"><Trans>Betrag (Vorschlag)</Trans></dt>
-                                            <dd className="font-semibold">
-                                                {suggestions?.amount_cents === null || suggestions?.amount_cents === undefined
-                                                    ? '—'
-                                                    : formatEuro(suggestions.amount_cents / 100)}
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt className="opacity-70"><Trans>Datum (Vorschlag)</Trans></dt>
-                                            <dd className="font-semibold">{suggestions?.date ?? '—'}</dd>
-                                        </div>
-                                        <div>
-                                            <dt className="opacity-70"><Trans>Belegnummer (Vorschlag)</Trans></dt>
-                                            <dd className="font-semibold">{suggestions?.external_receipt_no ?? '—'}</dd>
-                                        </div>
-                                    </dl>
-                                </div>
+                                {decision.kind === 'signed_monthly' ? (
+                                    <div className="mt-1 rounded-box border border-base-300 bg-base-100 p-2">
+                                        <p className="font-semibold break-all" title={decision.document_name}>
+                                            {decision.document_name}
+                                        </p>
+                                        <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
+                                            <div>
+                                                <dt className="opacity-70"><Trans>Erkannter Zeitraum</Trans></dt>
+                                                <dd className="font-semibold">{monthLabel(decision.year, decision.month)}</dd>
+                                            </div>
+                                        </dl>
+                                    </div>
+                                ) : (
+                                    <div className="mt-1 rounded-box border border-base-300 bg-base-100 p-2">
+                                        <p className="font-semibold break-all" title={file.name}>{file.name}</p>
+                                        <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
+                                            <div>
+                                                <dt className="opacity-70"><Trans>Größe</Trans></dt>
+                                                <dd className="font-semibold">{formatSize(file.size)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="opacity-70"><Trans>Betrag (Vorschlag)</Trans></dt>
+                                                <dd className="font-semibold">
+                                                    {suggestions?.amount_cents === null || suggestions?.amount_cents === undefined
+                                                        ? '—'
+                                                        : formatEuro(suggestions.amount_cents / 100)}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt className="opacity-70"><Trans>Datum (Vorschlag)</Trans></dt>
+                                                <dd className="font-semibold">{suggestions?.date ?? '—'}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="opacity-70"><Trans>Belegnummer (Vorschlag)</Trans></dt>
+                                                <dd className="font-semibold">{suggestions?.external_receipt_no ?? '—'}</dd>
+                                            </div>
+                                        </dl>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
-                        {hasChoice && (
+                        {hasChoice && !isSignedMonthly && (
                             <div className="mt-3 flex flex-wrap items-center gap-2">
                                 <button type="button"
                                         className={selectedExistingId === null ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'}
@@ -379,7 +418,7 @@ export default function EaDocumentIntakePreviewDialog({
                                 </span>
                             </div>
                         )}
-                        {selectedExisting !== null && (
+                        {!isSignedMonthly && selectedExisting !== null && (
                             <p className="alert alert-info mt-2" role="status" data-testid="ea-intake-similar-selected">
                                 <Trans>Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei.</Trans>
                             </p>
@@ -388,7 +427,11 @@ export default function EaDocumentIntakePreviewDialog({
                 )}
 
                 <div className="rounded-box border border-base-300 p-3 mt-4 text-sm" data-testid="ea-intake-suggestions">
-                    {isSigned ? (
+                    {decision.kind === 'signed_monthly' ? (
+                        <p className="opacity-70" data-testid="ea-intake-suggestions-signed-monthly">
+                            <Trans>Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen.</Trans>
+                        </p>
+                    ) : isSigned ? (
                         <p className="opacity-70" data-testid="ea-intake-suggestions-signed">
                             <Trans>Dies ist ein signiertes Portal-Dokument. Dafür werden keine Buchungsvorschläge gelesen. Bitte prüfen Sie die Signatur und laden Sie die Datei über den passenden Beleg hoch.</Trans>
                         </p>

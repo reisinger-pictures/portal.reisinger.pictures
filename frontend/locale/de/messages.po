@@ -6046,11 +6046,13 @@ msgid "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde ho
 msgstr "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen und nicht diesem Gut zugeordnet."
 
 #: src/logic/useEaDocumentIntake.ts
+#: src/ui/management/ManagementEaView.tsx
 msgid "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen."
 msgstr "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen."
 
 #: src/logic/useEaDocumentIntake.ts
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ManagementEaView.tsx
 msgid "Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden."
 msgstr "Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden."
 
@@ -6187,6 +6189,10 @@ msgstr "Dies ist eine LIVE Galerie. Diese Ansicht aktualisiert sich automatisch 
 #: src/ui/client/DeliveryView.tsx
 msgid "Dies ist eine LIVE Galerie. Sobald der Fotograf Bilder hochlädt, erscheinen sie hier (automatischer Refresh alle 10s)."
 msgstr "Dies ist eine LIVE Galerie. Sobald der Fotograf Bilder hochlädt, erscheinen sie hier (automatischer Refresh alle 10s)."
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen."
+msgstr "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen."
 
 #: src/ui/LicenseTerms.tsx
 msgid "Diese Allgemeinen Geschäftsbedingungen (AGB) und Lizenzbedingungen gelten für sämtliche über dieses Portal angebotenen Fotoprodukte und digitalen Inhalte (im Folgenden „Download-Dateien“) sowie für alle Verträge, die über dieses Portal geschlossen werden."
@@ -7406,6 +7412,10 @@ msgstr "Erhaltene und erbrachte Leistung in einem Schritt: Ein Speichern erzeugt
 #: src/ui/management/ea/EaOcrAnalysisView.tsx
 msgid "Erkannt: {recognised}"
 msgstr "Erkannt: {recognised}"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Erkannter Zeitraum"
+msgstr "Erkannter Zeitraum"
 
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "erklären."
@@ -9138,6 +9148,12 @@ msgstr "Hinweis: ähnlicher Betrag in einem Nachbarmonat"
 #~ msgid "Hinweis: Akt- oder Boudoir-Shooting"
 #~ msgstr "Hinweis: Akt- oder Boudoir-Shooting"
 
+#. placeholder {0}: similarHit.original_name
+#: src/logic/useEaDocumentIntake.ts
+#~ msgid "Hinweis: Die ähnliche Datei {0} ist bereits vorhanden."
+#~ msgstr "Hinweis: Die ähnliche Datei {0} ist bereits vorhanden."
+
+#: src/logic/useEaDocumentIntake.ts
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Hinweis: Die ähnliche Datei {similarName} ist bereits vorhanden."
 msgstr "Hinweis: Die ähnliche Datei {similarName} ist bereits vorhanden."
@@ -11672,6 +11688,10 @@ msgstr "Neue Datei"
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Neue Datei behalten"
 msgstr "Neue Datei behalten"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Neue Datei trotzdem hochladen"
+msgstr "Neue Datei trotzdem hochladen"
 
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Neue Einladung"
@@ -15650,6 +15670,10 @@ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insb
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Vergleich berechnen"
 #~ msgstr "Vergleich berechnen"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Vergleichen Sie die vorhandene Datei mit der neuen signierten Monatsbericht-PDF, bevor Sie sie trotz des ähnlichen Belegs hochladen."
+msgstr "Vergleichen Sie die vorhandene Datei mit der neuen signierten Monatsbericht-PDF, bevor Sie sie trotz des ähnlichen Belegs hochladen."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Vergleichen Sie die vorhandene Datei mit der neuen. Standard ist „Neue Datei behalten“. „Bestehende verwenden“ verknüpft die neue Buchung mit dem vorhandenen Beleg, ohne eine zweite Datei zu speichern."
