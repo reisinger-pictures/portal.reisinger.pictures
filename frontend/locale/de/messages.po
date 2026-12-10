@@ -179,6 +179,12 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 #~ msgid "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 #~ msgstr "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 
+#. placeholder {0}: visibleAssets.length
+#. placeholder {1}: shown.length
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "{0} von {1} Anlagegütern werden angezeigt."
+#~ msgstr "{0} von {1} Anlagegütern werden angezeigt."
+
 #. placeholder {0}: ignored.length
 #: src/logic/useDocumentDrop.ts
 #~ msgid "{0} weitere Dateien wurden nicht verarbeitet: {ignoredNames}. Bitte legen Sie jede Datei einzeln ab."
@@ -482,6 +488,10 @@ msgstr "{totalDownloads} Downloads gesamt"
 msgid "{userNameEdit} bearbeiten"
 msgstr "{userNameEdit} bearbeiten"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{visibleAssetsCount} von {shownAssetsCount} Anlagegütern werden angezeigt."
+msgstr "{visibleAssetsCount} von {shownAssetsCount} Anlagegütern werden angezeigt."
+
 #: src/ui/management/ManagementEaView.tsx
 msgid "{yearCount, plural, one {# Buchung} other {# Buchungen}}"
 msgstr "{yearCount, plural, one {# Buchung} other {# Buchungen}}"
@@ -598,6 +608,15 @@ msgstr "1 Datei liegt im Quarantäne-Ordner"
 #: src/ui/client/components/GridPhotoActions.tsx
 msgid "1 Stern"
 msgstr "1 Stern"
+
+#. placeholder {0}: shown.length
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "1 von {0} Anlagegütern wird angezeigt."
+#~ msgstr "1 von {0} Anlagegütern wird angezeigt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "1 von {shownAssetsCount} Anlagegütern wird angezeigt."
+msgstr "1 von {shownAssetsCount} Anlagegütern wird angezeigt."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -1629,6 +1648,10 @@ msgstr "Anlagegut bearbeiten"
 msgid "Anlagegut löschen?"
 msgstr "Anlagegut löschen?"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anlagegut suchen"
+msgstr "Anlagegut suchen"
+
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Anlagegut wählen"
 msgstr "Anlagegut wählen"
@@ -1695,6 +1718,14 @@ msgstr "Anonymer Gast"
 msgid "Anschaffung"
 msgstr "Anschaffung"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anschaffung älteste zuerst"
+msgstr "Anschaffung älteste zuerst"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anschaffung neueste zuerst"
+msgstr "Anschaffung neueste zuerst"
+
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Anschaffungen bis 1.000 € können Sie im Jahr des Kaufs direkt als Ausgabe erfassen."
 #~ msgstr "Anschaffungen bis 1.000 € können Sie im Jahr des Kaufs direkt als Ausgabe erfassen."
@@ -1720,6 +1751,14 @@ msgstr "Anschaffungsdatum"
 #: src/ui/management/ea/EaAssetEditDialog.tsx
 msgid "Anschaffungskosten (€)"
 msgstr "Anschaffungskosten (€)"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anschaffungskosten höchste zuerst"
+msgstr "Anschaffungskosten höchste zuerst"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Anschaffungskosten niedrigste zuerst"
+msgstr "Anschaffungskosten niedrigste zuerst"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 #~ msgid "Anschaffungsmonat"
@@ -2661,6 +2700,10 @@ msgstr "Beleg löschen?"
 #: src/ui/management/ea/EaEntryDialog.tsx
 msgid "Beleg prüfen"
 msgstr "Beleg prüfen"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg suchen"
+msgstr "Beleg suchen"
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Beleg und Speichern"
@@ -7806,6 +7849,10 @@ msgstr "Es wurde nur „{acceptedName}“ übernommen. {ignoredCount} weitere Da
 msgid "Es wurde nur „{acceptedName}“ übernommen. Die Datei „{ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab."
 msgstr "Es wurde nur „{acceptedName}“ übernommen. Die Datei „{ignoredNames}“ wurde nicht verarbeitet. Bitte legen Sie jede Datei einzeln ab."
 
+#: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
+msgid "Es wurden mehrere Dateien abgelegt: {droppedNames}. Es wurde keine Datei hochgeladen — bitte legen Sie die signierte Datei einzeln ab."
+msgstr "Es wurden mehrere Dateien abgelegt: {droppedNames}. Es wurde keine Datei hochgeladen — bitte legen Sie die signierte Datei einzeln ab."
+
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Euro pro Stunde"
 msgstr "Euro pro Stunde"
@@ -10029,6 +10076,15 @@ msgstr "keine AfA-Zeile für {year}"
 msgid "Keine Angabe"
 msgstr "Keine Angabe"
 
+#. placeholder {0}: assetSearch.trim()
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Keine Anlagegüter für „{0}“ gefunden."
+#~ msgstr "Keine Anlagegüter für „{0}“ gefunden."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Keine Anlagegüter für „{assetSearchTrimmed}“ gefunden."
+msgstr "Keine Anlagegüter für „{assetSearchTrimmed}“ gefunden."
+
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Keine Antworten gespeichert."
 msgstr "Keine Antworten gespeichert."
@@ -10040,6 +10096,15 @@ msgstr "Keine Auto-Join Domain"
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Keine Bausteine gefunden"
 msgstr "Keine Bausteine gefunden"
+
+#. placeholder {0}: documentSearch.trim()
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "Keine Belege für „{0}“ gefunden."
+#~ msgstr "Keine Belege für „{0}“ gefunden."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Keine Belege für „{documentSearchTrimmed}“ gefunden."
+msgstr "Keine Belege für „{documentSearchTrimmed}“ gefunden."
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "Keine Belege zugeordnet."
@@ -11755,6 +11820,10 @@ msgstr "Name / Notiz"
 msgid "Name / Notiz darf höchstens 255 Zeichen lang sein."
 msgstr "Name / Notiz darf höchstens 255 Zeichen lang sein."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Name A–Z"
+msgstr "Name A–Z"
+
 #: src/ui/components/GalleryModal.tsx
 msgid "Name der Galerie"
 msgstr "Name der Galerie"
@@ -11809,6 +11878,14 @@ msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie; bei eine
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 #~ msgid "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
 #~ msgstr "Name, E1A/E1B-Kennzahl und Vorgabe-Betriebsanteil je Kategorie. Leere Kennzahl oder Anteil bleiben ungesetzt."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Name, Lieferant oder Belegnummer"
+msgstr "Name, Lieferant oder Belegnummer"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Name, Lieferant, Beleg- oder Rechnungsnummer"
+msgstr "Name, Lieferant, Beleg- oder Rechnungsnummer"
 
 #: src/ui/ContractSignView.tsx
 #: src/ui/Widerrufsbelehrung.tsx
@@ -14644,6 +14721,7 @@ msgstr "Sonstiger Wert"
 msgid "Sonstiges"
 msgstr "Sonstiges"
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Sortierung"
 msgstr "Sortierung"
@@ -15060,6 +15138,10 @@ msgstr "Suche nach \"{searchQuery}\""
 #: src/ui/management/components/RecipientFormSection.tsx
 msgid "Suche nach Kunden (CRM) oder gib die Daten manuell ein."
 msgstr "Suche nach Kunden (CRM) oder gib die Daten manuell ein."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Suche zurücksetzen"
+msgstr "Suche zurücksetzen"
 
 #: src/ui/SearchView.tsx
 msgid "Suchergebnisse für"
@@ -16589,6 +16671,10 @@ msgstr "Widerrufsbelehrung"
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Widerrufsrecht"
 msgstr "Widerrufsrecht"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Wie erfasst"
+msgstr "Wie erfasst"
 
 #: src/ui/components/PhotoHistoryModal.tsx
 #: src/ui/management/ManagementTrashView.tsx

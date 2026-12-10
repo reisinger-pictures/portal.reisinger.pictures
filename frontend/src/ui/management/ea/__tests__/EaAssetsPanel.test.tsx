@@ -1110,6 +1110,104 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
     });
 
+    // AN-01: Register durchsuchbar/sortierbar — reine Anzeige, kein Schreibpfad.
+    it('filtert das Register nach Name, Lieferant und Beleg-/Rechnungsnummer (AN-01)', async () => {
+        setAssets(
+            asset({id: 1, name: 'Kamera', supplier: 'Fotohaus', invoice_no: 'ANG-2026-0001', supplier_invoice_no: 'RE-100'}),
+            asset({id: 2, name: 'Stativ', supplier: 'Musikhaus', invoice_no: 'ANG-2026-0002', supplier_invoice_no: 'RE-200'}),
+        );
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const search = screen.getByTestId('ea-asset-search');
+        const visibleNames = () => assetCards().getAllByRole('article')
+            .map((card) => within(card).getByRole('heading').textContent);
+
+        fireEvent.change(search, {target: {value: 'kamera'}});
+        expect(visibleNames()).toEqual(['Kamera']);
+        expect(screen.getByTestId('ea-asset-search-count')).toHaveTextContent('1 von 2');
+
+        fireEvent.change(search, {target: {value: 'Musikhaus'}});
+        expect(visibleNames()).toEqual(['Stativ']);
+
+        fireEvent.change(search, {target: {value: 'ang-2026-0002'}});
+        expect(visibleNames()).toEqual(['Stativ']);
+
+        fireEvent.change(search, {target: {value: 'RE-100'}});
+        expect(visibleNames()).toEqual(['Kamera']);
+        expect(updateEaAsset).not.toHaveBeenCalled();
+    });
+
+    it('zeigt bei leerer Suche einen eigenen Trefferzustand mit Rücksetzen statt des Leerzustands (AN-01)', async () => {
+        const user = userEvent.setup();
+        setAssets(asset({id: 1, name: 'Kamera'}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+
+        fireEvent.change(screen.getByTestId('ea-asset-search'), {target: {value: 'gibtsnicht'}});
+
+        expect(screen.getByTestId('ea-assets-search-empty')).toHaveTextContent('Keine Anlagegüter für „gibtsnicht“ gefunden.');
+        expect(screen.queryByTestId('ea-assets-cards')).not.toBeInTheDocument();
+        expect(screen.queryByText(/keine Anlagen erfasst/)).not.toBeInTheDocument();
+        expect(screen.getByTestId('ea-asset-search-count')).toHaveTextContent('0 von 1');
+
+        await user.click(screen.getByTestId('ea-asset-search-reset'));
+        expect(screen.getByTestId('ea-assets-cards')).toBeVisible();
+        expect(assetCards().getByRole('heading', {name: 'Kamera'})).toBeVisible();
+        expect(screen.getByTestId('ea-asset-search')).toHaveValue('');
+    });
+
+    it('sortiert das Register nach Name, Anschaffung und Anschaffungskosten (AN-01)', async () => {
+        const user = userEvent.setup();
+        setAssets(
+            asset({id: 1, name: 'Zeta', purchase_date: '2025-01-01', cost_cents: 300000}),
+            asset({id: 2, name: 'Alpha', purchase_date: '2026-06-01', cost_cents: 100000}),
+        );
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const sort = screen.getByTestId('ea-asset-sort');
+        const visibleNames = () => assetCards().getAllByRole('article')
+            .map((card) => within(card).getByRole('heading').textContent);
+
+        // Default bleibt die Erfassungsreihenfolge der API.
+        expect(visibleNames()).toEqual(['Zeta', 'Alpha']);
+
+        await user.selectOptions(sort, 'name');
+        expect(visibleNames()).toEqual(['Alpha', 'Zeta']);
+
+        await user.selectOptions(sort, 'purchase-desc');
+        expect(visibleNames()).toEqual(['Alpha', 'Zeta']);
+
+        await user.selectOptions(sort, 'purchase-asc');
+        expect(visibleNames()).toEqual(['Zeta', 'Alpha']);
+
+        await user.selectOptions(sort, 'cost-asc');
+        expect(visibleNames()).toEqual(['Alpha', 'Zeta']);
+
+        await user.selectOptions(sort, 'cost-desc');
+        expect(visibleNames()).toEqual(['Zeta', 'Alpha']);
+    });
+
+    it('filtert den Beleg-Picker bei vielen Belegen und nennt den Leerstand (AN-01)', () => {
+        setAssets(asset({id: 1, documents: []}));
+        const documents = [7, 8, 9, 10, 11, 12, 13].map((id) => ({
+            ...receiptDocument, id, receipt_no: `R-${id}`, original_name: `beleg-${id}.pdf`,
+        }));
+        vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({documents}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const picker = within(card).getByLabelText('Beleg zum Anhängen wählen');
+        const optionTexts = () => [...picker.querySelectorAll('option')].map((option) => option.textContent);
+
+        expect(optionTexts()).toHaveLength(8);
+        fireEvent.change(within(card).getByTestId('ea-asset-document-search-1'), {target: {value: 'beleg-11'}});
+        expect(optionTexts()).toEqual(['Beleg zum Anhängen wählen', 'R-11']);
+
+        fireEvent.change(within(card).getByTestId('ea-asset-document-search-1'), {target: {value: 'nichts'}});
+        expect(optionTexts()).toEqual(['Beleg zum Anhängen wählen']);
+        expect(within(card).getByTestId('ea-asset-document-search-empty-1'))
+            .toHaveTextContent('Keine Belege für „nichts“ gefunden.');
+
+        fireEvent.change(within(card).getByTestId('ea-asset-document-search-1'), {target: {value: ''}});
+        expect(optionTexts()).toHaveLength(8);
+    });
+
     // Drop-on-card (Owner 2026-12-10, Q1/#391 korrigiert): EIN Upload mit
     // `asset_id` lädt hoch und ordnet zu; der Monat kommt aus dem Kaufdatum,
     // eine Nummer sendet der Client nie (sie folgt mit der

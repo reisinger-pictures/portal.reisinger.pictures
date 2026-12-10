@@ -305,6 +305,24 @@ describe('EaMonthlySignatureUploadDialog — content-checked upload (#311)', () 
         expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
     });
 
+    // BV-01: eine Mehrfach-Ablage darf nie still auf die erste Datei
+    // reduziert werden — nichts wird hochgeladen, alle Namen stehen da.
+    it('weist eine Mehrfach-Ablage ohne Upload mit allen Dateinamen ab (BV-01)', async () => {
+        const {onClose} = renderDialog();
+        const first = new File(['%PDF-1.4 a'], 'signiert-a.pdf', {type: 'application/pdf'});
+        const second = new File(['%PDF-1.4 b'], 'signiert-b.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(dialog(), {dataTransfer: {files: [first, second]}});
+
+        expect(await screen.findByTestId('ea-monthly-signature-error')).toHaveTextContent(
+            'Es wurden mehrere Dateien abgelegt: signiert-a.pdf, signiert-b.pdf. Es wurde keine Datei hochgeladen — bitte legen Sie die signierte Datei einzeln ab.',
+        );
+        expect(uploadSignedMonthlyEaDocument).not.toHaveBeenCalled();
+        expect(uploadSignedEaDocument).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(dialog()).toBeVisible();
+    });
+
     it('shows the German stale-content message and the same-dialog download hint', async () => {
         vi.mocked(uploadSignedMonthlyEaDocument).mockRejectedValue({
             info: {

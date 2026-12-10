@@ -6,7 +6,7 @@ import { formatGermanDate } from '../components/germanDateInput';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import { formatEuro } from '../../../logic/formatCurrency';
 import { gwgEligible } from '../../../logic/eaAssetGwg';
-import { sortGerman } from '../../../logic/sortGerman';
+import { compareGerman, sortGerman } from '../../../logic/sortGerman';
 import {
     attachEaAssetDocument,
     carryOverEaAssets,
@@ -630,6 +630,51 @@ function AfaDocumentationBadge() {
     );
 }
 
+/**
+ * AN-01: Suche und Sortierung für das Register. Die Suche ist rein lokal —
+ * sie filtert nur die Anzeige (Name, Lieferant, Belegnummer, Rechnungsnummer
+ * und angehängte Belege), schreibt nichts und berührt weder den Anteil- noch
+ * den Batch-Speicherpfad (#388). „default" behält die API-Reihenfolge.
+ */
+type AssetSort = 'default' | 'name' | 'purchase-asc' | 'purchase-desc' | 'cost-asc' | 'cost-desc';
+
+const searchTokens = (query: string): string[] =>
+    query.trim().toLocaleLowerCase('de-DE').split(/\s+/).filter((token) => token !== '');
+
+const assetMatchesSearch = (asset: EaAsset, tokens: readonly string[]): boolean => {
+    if (tokens.length === 0) return true;
+    const fields = [
+        asset.name,
+        asset.supplier,
+        asset.invoice_no ?? '',
+        asset.supplier_invoice_no ?? '',
+        asset.category ?? '',
+        ...(asset.documents ?? []).flatMap((document) => [document.receipt_no ?? '', document.original_name]),
+    ].map((field) => field.toLocaleLowerCase('de-DE'));
+    return tokens.every((token) => fields.some((field) => field.includes(token)));
+};
+
+const sortAssetsForView = (assets: readonly EaAsset[], sort: AssetSort): EaAsset[] => {
+    const byName = (left: EaAsset, right: EaAsset): number =>
+        compareGerman(left.name, right.name) || left.id - right.id;
+    switch (sort) {
+        case 'name':
+            return [...assets].sort(byName);
+        case 'purchase-asc':
+            return [...assets].sort((left, right) =>
+                compareGerman(left.purchase_date, right.purchase_date) || byName(left, right));
+        case 'purchase-desc':
+            return [...assets].sort((left, right) =>
+                compareGerman(right.purchase_date, left.purchase_date) || byName(left, right));
+        case 'cost-asc':
+            return [...assets].sort((left, right) => left.cost_cents - right.cost_cents || byName(left, right));
+        case 'cost-desc':
+            return [...assets].sort((left, right) => right.cost_cents - left.cost_cents || byName(left, right));
+        default:
+            return [...assets];
+    }
+};
+
 interface AssetDocumentsProps {
     asset: EaAsset;
     documents: EaAssetDocument[];
@@ -653,6 +698,10 @@ function AssetDocuments({
     // #214: the filename opens the same same-origin preview the document tab
     // uses; detach and attach stay separate actions next to/below it.
     const [previewDocument, setPreviewDocument] = useState<EaAssetDocument | null>(null);
+    // AN-01: Bei vielen Jahresbelegen lässt sich die Auswahl filtern, statt
+    // die ganze Liste durchzuscrollen. Rein Anzeige: Clearing stellt alle
+    // Optionen wieder her; eine bereits gewählte Option bleibt sichtbar.
+    const [documentSearch, setDocumentSearch] = useState('');
     // #215: the picker adds a link, it does not replace one. Label, option text
     // and the visible hint all say so; attached receipts stay selectable so the
     // existing (idempotent) attach call keeps its semantics.
@@ -665,6 +714,26 @@ function AssetDocuments({
     const isDisposed = asset.disposed_on != null;
     // #235: sorted by receipt/filename only; the "(bereits zugeordnet)" suffix is display-only.
     const sortedDocuments = sortGerman(documents, (document) => document.receipt_no ?? document.original_name);
+    const documentSearchTokens = searchTokens(documentSearch);
+    const filteredDocuments = documentSearchTokens.length === 0
+        ? sortedDocuments
+        : sortedDocuments.filter((document) => {
+            const fields = [document.receipt_no ?? '', document.original_name]
+                .map((field) => field.toLocaleLowerCase('de-DE'));
+            return documentSearchTokens.every((token) => fields.some((field) => field.includes(token)));
+        });
+    // Eine gewählte Option darf durch den Filter nicht unsichtbar werden —
+    // sonst ließe sich ein Treffer anhängen, den die Auswahl nicht zeigt.
+    const selectedDocument = selection === ''
+        ? undefined
+        : sortedDocuments.find((document) => String(document.id) === selection);
+    const pickerDocuments = selectedDocument !== undefined
+        && !filteredDocuments.some((document) => document.id === selectedDocument.id)
+        ? [...filteredDocuments, selectedDocument]
+        : filteredDocuments;
+    const showDocumentSearch = documents.length > 5;
+    const documentSearchId = `document-search-card-${asset.id}`;
+    const documentSearchTrimmed = documentSearch.trim();
 
     return (
         <>
@@ -687,6 +756,18 @@ function AssetDocuments({
             </ul>
             <div className="mt-1">
                 <label className="sr-only" htmlFor={selectId}>{documentLabel}</label>
+                {showDocumentSearch && (
+                    <div className="mb-1">
+                        <label className="sr-only" htmlFor={documentSearchId}><Trans>Beleg suchen</Trans></label>
+                        <input id={documentSearchId} type="search"
+                            className="input input-bordered input-xs w-full max-w-56"
+                            value={documentSearch}
+                            placeholder={t`Beleg suchen`}
+                            aria-describedby={sharedHintId}
+                            data-testid={`ea-asset-document-search-${asset.id}`}
+                            onChange={(event) => setDocumentSearch(event.target.value)} />
+                    </div>
+                )}
                 <div className="flex flex-wrap items-center gap-1">
                     <select id={selectId} className="select select-bordered select-xs max-w-56"
                         value={selection}
@@ -694,7 +775,7 @@ function AssetDocuments({
                         aria-describedby={sharedHintId}
                         onChange={(event) => onSelectionChange(event.target.value)}>
                         <option value=""><Trans>Beleg zum Anhängen wählen</Trans></option>
-                        {sortedDocuments.map((document) => {
+                        {pickerDocuments.map((document) => {
                             const label = document.receipt_no ?? document.original_name;
                             return (
                                 <option key={document.id} value={document.id}>
@@ -730,6 +811,12 @@ function AssetDocuments({
                         />
                     </label>
                 </div>
+                {showDocumentSearch && documentSearchTokens.length > 0 && filteredDocuments.length === 0 && (
+                    <span className="block text-xs text-error-strong mt-1" role="alert"
+                        data-testid={`ea-asset-document-search-empty-${asset.id}`}>
+                        <Trans>Keine Belege für „{documentSearchTrimmed}“ gefunden.</Trans>
+                    </span>
+                )}
                 <span id={sharedHintId} className="block max-w-40 break-words text-xs opacity-70">
                     {isDisposed
                         ? <Trans>Ausgeschiedene Güter erhalten keine Belege.</Trans>
@@ -837,6 +924,10 @@ export default function EaAssetsPanel({
     // reachable from this panel any more.
     const [nutzungseinlageBelegDetail, setNutzungseinlageBelegDetail] = useState<{asset: EaAsset; plan: EaPlanYear} | null>(null);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    // AN-01: lokale Anzeige-Filterung des Registers — global je Panel, nie
+    // gespeichert und ohne Wirkung auf Speicherpfade.
+    const [assetSearch, setAssetSearch] = useState('');
+    const [assetSort, setAssetSort] = useState<AssetSort>('default');
     // #394/H2: the batch starts inside this directory's band.
     const [batchShare, setBatchShare] = useState(scope === 'nutzungseinlage' ? '50' : '100');
     const [isBatchBusy, setIsBatchBusy] = useState(false);
@@ -899,6 +990,15 @@ export default function EaAssetsPanel({
 
     const all = assets.data?.assets ?? [];
     const shown = all.filter((asset) => scopeOf(asset) === scope);
+    // AN-01: `visibleAssets` ist die Kartenansicht (Suche + Sortierung).
+    // Verzeichnis-Globals (Jahrübernahme, Leerzustand) bleiben an `shown`;
+    // Auswahl/Batch und GWG-Liste folgen der sichtbaren Menge, damit eine
+    // Suche nie unsichtbare Güter still mitauswählt oder -verändert.
+    const assetSearchTokens = searchTokens(assetSearch);
+    const visibleAssets = sortAssetsForView(
+        shown.filter((asset) => assetMatchesSearch(asset, assetSearchTokens)),
+        assetSort,
+    );
     // #386: „Aus Vorjahr übernehmen" trägt nur, wenn ein gezeigtes Gut eine
     // Jahreszeile aus dem Vorjahr hat — sonst gibt es nichts zu übernehmen
     // und der Knopf bleibt mit sichtbarem Grund deaktiviert.
@@ -915,7 +1015,7 @@ export default function EaAssetsPanel({
     const isAssetsPending = assets.data === undefined || assets.isLoading || reference.isLoading;
     // D-93: the GWG area and the GWG badge share one rule — only the
     // acquisition year, never Nutzungseinlage assets, strictly below the limit.
-    const gwgAssets = shown.filter((asset) => gwgEligible(asset, year, gwgLimitCents));
+    const gwgAssets = visibleAssets.filter((asset) => gwgEligible(asset, year, gwgLimitCents));
     const directoryReasonLength = directoryReason.trim().length;
     const directoryReasonValid = directoryReasonLength >= 10 && directoryReasonLength <= 2000;
 
@@ -933,8 +1033,8 @@ export default function EaAssetsPanel({
     const batchMin = batchBounds.min;
     const batchMax = batchBounds.max;
     const batchShareValid = isDirectoryShare(batchShareNumber, scope);
-    const selectableAssets = shown.filter((asset) => !hasShareBlockingBookedYear(asset, year));
-    const selectedAssets = shown.filter((asset) => selectedIds.includes(asset.id));
+    const selectableAssets = visibleAssets.filter((asset) => !hasShareBlockingBookedYear(asset, year));
+    const selectedAssets = visibleAssets.filter((asset) => selectedIds.includes(asset.id));
     const selectedCount = selectedAssets.length;
     const allSelectableSelected = selectableAssets.length > 0
         && selectedCount === selectableAssets.length;
@@ -1755,6 +1855,10 @@ export default function EaAssetsPanel({
     };
 
     const scopeTitle = scope === 'business' ? t`Anlagenverzeichnis` : t`Nutzungseinlagen`;
+    // AN-01: Lingui-Makros erlauben nur einfache Variablen im Text.
+    const visibleAssetsCount = visibleAssets.length;
+    const shownAssetsCount = shown.length;
+    const assetSearchTrimmed = assetSearch.trim();
     const gwgLimitText = cents(gwgLimitCents);
     // #171: der Ein-Klick-Button sagte nicht, was er kopiert. Der Hinweis nennt
     // die übernommenen Werte und das Vorjahr; er steht sichtbar unter der
@@ -1810,6 +1914,46 @@ export default function EaAssetsPanel({
                     >
                         {message.text}
                     </p>
+                )}
+
+                {/* AN-01: Suche/Sortierung über dem Register — rein Anzeige,
+                    ohne Speichern; die Trefferzahl sagt, was die Suche tut. */}
+                {shown.length > 0 && (
+                    <div className="mt-4 flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-3"
+                         data-testid="ea-assets-search-bar">
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Anlagegut suchen</Trans></span>
+                            <input type="search" className="input input-bordered input-sm w-56 max-w-full"
+                                value={assetSearch}
+                                placeholder={t`Name, Lieferant oder Belegnummer`}
+                                onChange={(event) => setAssetSearch(event.target.value)}
+                                data-testid="ea-asset-search" />
+                            <span className="text-xs opacity-70 mt-1">
+                                <Trans>Name, Lieferant, Beleg- oder Rechnungsnummer</Trans>
+                            </span>
+                        </label>
+                        <label className="form-control">
+                            <span className="label-text"><Trans>Sortierung</Trans></span>
+                            <select className="select select-bordered select-sm"
+                                value={assetSort}
+                                onChange={(event) => setAssetSort(event.target.value as AssetSort)}
+                                data-testid="ea-asset-sort">
+                                <option value="default"><Trans>Wie erfasst</Trans></option>
+                                <option value="name"><Trans>Name A–Z</Trans></option>
+                                <option value="purchase-asc"><Trans>Anschaffung älteste zuerst</Trans></option>
+                                <option value="purchase-desc"><Trans>Anschaffung neueste zuerst</Trans></option>
+                                <option value="cost-desc"><Trans>Anschaffungskosten höchste zuerst</Trans></option>
+                                <option value="cost-asc"><Trans>Anschaffungskosten niedrigste zuerst</Trans></option>
+                            </select>
+                        </label>
+                        {assetSearch.trim() !== '' && (
+                            <span className="min-w-0 text-sm opacity-70" role="status" data-testid="ea-asset-search-count">
+                                {visibleAssetsCount === 1
+                                    ? t`1 von ${shownAssetsCount} Anlagegütern wird angezeigt.`
+                                    : t`${visibleAssetsCount} von ${shownAssetsCount} Anlagegütern werden angezeigt.`}
+                            </span>
+                        )}
+                    </div>
                 )}
 
                 {shown.length > 0 && (
@@ -1889,10 +2033,20 @@ export default function EaAssetsPanel({
                     </p>
                 ) : (
                     <div className="mt-3">
+                        {visibleAssets.length === 0 ? (
+                            <div className="rounded-box border border-base-300 p-3" role="status" data-testid="ea-assets-search-empty">
+                                <p><Trans>Keine Anlagegüter für „{assetSearchTrimmed}“ gefunden.</Trans></p>
+                                <button type="button" className="btn btn-outline btn-sm mt-2 min-h-11 md:min-h-0"
+                                    onClick={() => setAssetSearch('')} data-testid="ea-asset-search-reset">
+                                    <Trans>Suche zurücksetzen</Trans>
+                                </button>
+                            </div>
+                        ) : (
+                        <>
                         {/* Owner 2026-12-10 (#387): cards only in both directories —
                             one column on narrow screens, two side by side when wide. */}
                         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3" data-testid="ea-assets-cards">
-                            {shown.map((asset) => {
+                            {visibleAssets.map((asset) => {
                                 const plan = asset.years.find((candidate) => candidate.year === year);
                                 const isGwg = gwgEligible(asset, year, gwgLimitCents);
                                 const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
@@ -2089,7 +2243,8 @@ export default function EaAssetsPanel({
                                 );
                             })}
                         </div>
-
+                        </>
+                        )}
                     </div>
                 )}
 

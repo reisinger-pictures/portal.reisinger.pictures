@@ -210,7 +210,20 @@ export default function EaMonthlySignatureUploadDialog({
         dropDepth.current = 0;
         setIsDragging(false);
         if (isWorking) return;
-        const file = event.dataTransfer.files?.[0];
+        // BV-01: mehrere Dateien nie still auf die erste reduzieren — der
+        // Dialog nimmt genau eine signierte Datei; bei Mehrfach-Ablage wird
+        // nichts hochgeladen und jede Datei namentlich genannt.
+        const files = Array.from(event.dataTransfer.files ?? []);
+        if (files.length > 1) {
+            const droppedNames = files.map((file) => file.name).join(', ');
+            setError({
+                message: t`Es wurden mehrere Dateien abgelegt: ${droppedNames}. Es wurde keine Datei hochgeladen — bitte legen Sie die signierte Datei einzeln ab.`,
+                needsCurrentDownload: false,
+            });
+            setMessage(null);
+            return;
+        }
+        const file = files[0];
         if (file !== undefined) void upload(file);
     };
 
