@@ -974,6 +974,71 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(panel).getByRole('status')).toHaveTextContent(/rechnung.pdf/);
     });
 
+    // Drop-on-card (Owner 2026-12-10): Beleg auf die Karte fallen lassen —
+    // hochladen und direkt diesem Gut zuordnen; die globalen Zonen bleiben
+    // reine Intake ohne Buchung/Zuordnung.
+    it('zeigt beim Darüberziehen den Ablage-Hinweis und blendet ihn beim Verlassen wieder aus', () => {
+        setAssets(asset({id: 1, documents: []}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        expect(within(card).queryByTestId('ea-asset-drop-hint')).not.toBeInTheDocument();
+        fireEvent.dragOver(card, {dataTransfer: {files: [file]}});
+        expect(within(card).getByTestId('ea-asset-drop-hint'))
+            .toHaveTextContent('Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet.');
+        fireEvent.dragLeave(card);
+        expect(within(card).queryByTestId('ea-asset-drop-hint')).not.toBeInTheDocument();
+    });
+
+    it('lädt einen losgelassenen Beleg hoch und ordnet ihn dieser Karte zu', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(uploadEaDocument).mockResolvedValue({document: {id: 12}} as never);
+        vi.mocked(attachEaAssetDocument).mockResolvedValue({
+            document: {id: 12, receipt_no: null, original_name: 'rechnung.pdf', sha256: 'abc'},
+            already_linked: false,
+        } as never);
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        await waitFor(() => expect(uploadEaDocument).toHaveBeenCalledTimes(1));
+        expect(uploadEaDocument).toHaveBeenCalledWith({file, year: 2026});
+        await waitFor(() => expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 12));
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('rechnung.pdf wurde hochgeladen und diesem Gut zugeordnet.');
+    });
+
+    it('weist eine Datei mit falschem Typ in der Karte ab, ohne hochzuladen', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['hello'], 'notizen.txt', {type: 'text/plain'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.');
+        expect(uploadEaDocument).not.toHaveBeenCalled();
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+    });
+
+    it('meldet einen fehlgeschlagenen Upload in der Karte, statt die Datei zu verschlucken', async () => {
+        setAssets(asset({id: 1, documents: []}));
+        vi.mocked(uploadEaDocument).mockRejectedValue(new Error('Netzfehler'));
+        renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
+        const card = assetCards().getByRole('article');
+        const file = new File(['%PDF-1.4'], 'rechnung.pdf', {type: 'application/pdf'});
+
+        fireEvent.drop(card, {dataTransfer: {files: [file]}});
+
+        expect(await within(card).findByTestId('ea-asset-drop-feedback'))
+            .toHaveTextContent('Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden.');
+        expect(attachEaAssetDocument).not.toHaveBeenCalled();
+    });
+
     it('benennt das Anhängen eindeutig und erklärt geteilte Belege (#215)', () => {
         setAssets(asset({documents: []}));
         vi.mocked(useEaDocuments).mockReturnValue(swrResult<ReturnType<typeof useEaDocuments>>({
@@ -1329,7 +1394,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(attachEaAssetDocument).toHaveBeenCalledWith(1, 7);
     });
 
-    it('zeigt die volle Nummer des Belegs der Nutzungseinlage einzeilig ohne Hover-Zwang (#242, #373)', () => {
+    it('zeigt die volle Nummer des Belegs der Nutzungseinlage in der kompakten Aktions-Schaltfläche ohne Hover-Zwang (#242, #373, UI-Review)', () => {
         setAssets(asset({
             id: 1,
             name: 'Privat-Kamera',
@@ -1345,15 +1410,19 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const badge = assetCards().getByTestId('ea-asset-status-badge');
-        // Die ganze Nummer steht sichtbar im Badge, nicht nur im Tooltip.
+        // Die ganze Nummer steht sichtbar in der Schaltfläche, nicht nur im Tooltip.
         expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-123456$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Beleg der Nutzungseinlage EB-2026-123456'));
-        // #373: ohne w-16/max-w-20 bleibt die lange Nummer auf einer Zeile.
-        expect(badge).toHaveClass('badge', 'badge-success', 'whitespace-nowrap');
-        expect(badge).not.toHaveClass('w-16', 'max-w-20', 'break-words', 'whitespace-normal', 'truncate');
-        expect(badge.querySelector('.truncate')).toBeNull();
-        // Das Badge bleibt eine Schaltfläche mit derselben Detailansicht.
+        // UI-Review: kompakte Aktions-Schaltfläche (btn-Chrom) statt Badge-Pille —
+        // btn-outline btn-success btn-xs wie die Karten-Aktionen, kein badge/nowrap-Stretch.
+        expect(badge.tagName).toBe('BUTTON');
         expect(badge).toHaveAttribute('type', 'button');
+        expect(assetCards().getByRole('button', {name: 'Beleg der Nutzungseinlage EB-2026-123456'})).toBe(badge);
+        expect(badge).toHaveClass('btn', 'btn-outline', 'btn-success', 'btn-xs');
+        expect(badge).not.toHaveClass('badge', 'badge-success', 'whitespace-nowrap', 'w-16', 'max-w-20', 'break-words', 'truncate');
+        expect(badge.querySelector('.truncate')).toBeNull();
+        // Führendes Icon ist dekorativ und ändert den Namen nicht.
+        expect(badge.querySelector('[aria-hidden="true"]')).not.toBeNull();
     });
 
     it('hält Entnahme- und Linear-Badges ohne Zeilenumbruch und ohne Breiten-Cap (#156, F2/F6)', () => {
@@ -2669,9 +2738,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             expect(within(area).getByTestId('ea-asset-booking-status'))
                 .toHaveTextContent('Buchung gespeichert · NE-2026-001');
         }
-        // Der Beleg bleibt eine echte Schaltfläche mit zugänglichem Namen.
+        // Der Beleg bleibt eine echte Schaltfläche mit zugänglichem Namen —
+        // als kompakte btn-outline-Aktion statt Badge-Pille (UI-Review).
         const badge = within(row).getByRole('button', {name: 'Beleg der Nutzungseinlage NE-2026-001'});
-        expect(badge).toHaveClass('btn', 'cursor-pointer', 'whitespace-nowrap', 'focus-visible:outline');
+        expect(badge).toHaveClass('btn', 'btn-outline', 'btn-success', 'btn-xs');
+        expect(badge).not.toHaveClass('badge', 'badge-success', 'whitespace-nowrap');
     });
 
     it('zeigt bei 0 % keinen Beleg und keine Detailaktion, aber den Privat-Status (#383, #385)', () => {

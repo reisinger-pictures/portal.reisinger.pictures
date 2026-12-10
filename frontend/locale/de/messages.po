@@ -131,6 +131,11 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 #~ msgid "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 #~ msgstr "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 
+#. placeholder {0}: file.name
+#: src/ui/management/ea/EaAssetsPanel.tsx
+#~ msgid "{0} wurde hochgeladen und diesem Gut zugeordnet."
+#~ msgstr "{0} wurde hochgeladen und diesem Gut zugeordnet."
+
 #: src/ui/ContractSignView.tsx
 msgid "{age} Jahre (geb. {birthDateLabel})"
 msgstr "{age} Jahre (geb. {birthDateLabel})"
@@ -179,6 +184,10 @@ msgstr "{entryCount} Buchungen und {assetCount} Anlagegüter im Wirtschaftsjahr.
 #: src/ui/management/components/UploadDropzone.tsx
 msgid "{failureCount} Bild(er) konnten nicht hochgeladen werden."
 msgstr "{failureCount} Bild(er) konnten nicht hochgeladen werden."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "{fileName} wurde hochgeladen und diesem Gut zugeordnet."
+msgstr "{fileName} wurde hochgeladen und diesem Gut zugeordnet."
 
 #: src/ui/management/ManagementStatsView.tsx
 msgid "{galleryCount} Downloads"
@@ -2350,6 +2359,10 @@ msgstr "Beleg einer Gruppe zuordnen"
 msgid "Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht."
 msgstr "Beleg hier ablegen — die Datei wird zuerst geprüft, es wird nichts gebucht."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet."
+msgstr "Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Beleg hochladen"
 msgstr "Beleg hochladen"
@@ -3538,6 +3551,7 @@ msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
 
 #: src/logic/useEaDocumentIntake.ts
 #: src/logic/useEaFullPageDrop.ts
+#: src/ui/management/ea/EaAssetsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #: src/ui/management/ea/EaReceiptPicker.tsx
@@ -5049,6 +5063,10 @@ msgstr "Die Datei ist zu groß. Maximal {maxLabel} erlaubt."
 #: src/logic/useEaDocumentIntake.ts
 msgid "Die Datei konnte nicht eingestuft werden."
 msgstr "Die Datei konnte nicht eingestuft werden."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut."
+msgstr "Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Die Datei liegt in einem Unterordner"
@@ -14919,6 +14937,10 @@ msgstr "Wird eine E-Mail angegeben, versenden wir den Link zusätzlich per Mail.
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Wird gespeichert …"
 msgstr "Wird gespeichert …"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Wird hochgeladen …"
+msgstr "Wird hochgeladen …"
 
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx

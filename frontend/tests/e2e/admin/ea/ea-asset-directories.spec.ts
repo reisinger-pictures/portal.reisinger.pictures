@@ -368,6 +368,53 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(businessPanel.getByRole('status').filter({ hasText: /gelöst/ })).toBeVisible();
     });
 
+    // Owner 2026-12-10: Beleg per Drag & Drop direkt auf die Karte — hochladen
+    // und diesem Gut zuordnen, ohne Umweg über die globale Intake-Zone.
+    test('Beleg per Drag & Drop auf die Karte hochladen und zuordnen', { tag: ['@feature:ea-asset-directories'] }, async ({ page }) => {
+        const headers = await login(page);
+        const name = `DROP-${Date.now()}`;
+        const asset = await createAsset(page, headers, name, 100, year);
+
+        const main = await openAssets(page);
+        const businessPanel = scopePanel(main, 'business');
+        const row = visibleAsset(businessPanel, name);
+        await expect(row).toBeVisible({ timeout: 20_000 });
+
+        // Echten Drop synthetisieren: Datei und DataTransfer in der Seite bauen
+        // und Drag-Events auf der Karte auslösen (React hört auf dem article).
+        await row.evaluate((element: HTMLElement) => {
+            const file = new File(['%PDF-1.4'], 'drop-beleg.pdf', {type: 'application/pdf'});
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            element.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: transfer}));
+        });
+        await expect(row.getByTestId('ea-asset-drop-hint')).toBeVisible({ timeout: 10_000 });
+
+        await row.evaluate((element: HTMLElement) => {
+            const file = new File(['%PDF-1.4'], 'drop-beleg.pdf', {type: 'application/pdf'});
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            element.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: transfer}));
+        });
+
+        await expect(row.getByTestId('ea-asset-drop-feedback'))
+            .toContainText('drop-beleg.pdf wurde hochgeladen und diesem Gut zugeordnet.', { timeout: 20_000 });
+
+        // Dauerhafter Nachweis über die API: das Dokument hängt an diesem Gut.
+        await expect.poll(async () => {
+            const list = await page.request.get('/api/management/ea/assets', { headers });
+            if (!list.ok()) return false;
+            const body = await list.json() as {
+                assets: Array<{id: number; documents?: Array<{original_name: string}>}>;
+            };
+            const persisted = body.assets.find((candidate) => candidate.id === asset.id);
+            return persisted?.documents?.some((document) => document.original_name === 'drop-beleg.pdf') ?? false;
+        }, { timeout: 20_000 }).toBe(true);
+
+        await expect(row.getByTestId('ea-asset-documents').getByText('drop-beleg.pdf'))
+            .toBeVisible({ timeout: 20_000 });
+    });
+
     /**
      * #162/UX-08: the reason field had only an sr-only label, and `Bestätigen`
      * stayed disabled below five characters without an explanation. The row

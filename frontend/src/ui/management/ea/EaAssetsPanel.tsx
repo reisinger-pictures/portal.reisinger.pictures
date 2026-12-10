@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useUI } from '../../components/UIContext';
@@ -15,6 +15,7 @@ import {
     switchEaAssetToLinear,
     undoEaAssetDisposal,
     updateEaAsset,
+    uploadEaDocument,
     useEaAssets,
     useEaDocuments,
     useEaReference,
@@ -24,11 +25,20 @@ import {
     type EaCreateAssetPayload,
     type EaPlanYear,
 } from '../../../logic/useEa';
+import { documentTooLargeMessage, isAcceptedDocumentFile } from '../../../logic/useDocumentDrop';
+import { EA_DOCUMENT_MAX_BYTES, isEaDocumentTooLarge } from '../../../logic/useEaDocumentIntake';
 import EaAssetCreateDialog from './EaAssetCreateDialog';
 import EaAssetDisposeDialog from './EaAssetDisposeDialog';
 import EaAssetEditDialog from './EaAssetEditDialog';
 import EaDocumentPreviewDialog from './EaDocumentPreviewDialog';
 import EaNutzungseinlageBelegDetailDialog from './EaNutzungseinlageBelegDetailDialog';
+
+/** #298: dieselben Dateitypen wie die Intake-Dropzonen des Cockpits. */
+const ASSET_DROP_ACCEPT = [
+    'application/pdf', '.pdf', 'image/png', '.png', 'image/jpeg', '.jpg', '.jpeg',
+] as const;
+
+interface AssetDropFeedback {kind: 'busy' | 'success' | 'error'; text: string}
 
 const cents = (value: number): string => formatEuro(value / 100);
 
@@ -465,14 +475,18 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                     </span>
                 ) : nutzungseinlageBelegDone ? (
                     // D-130: der Plan läuft bis zum Verbrauch der Belege der Nutzungseinlage.
-                    // #373: keine feste Breite — die volle Nummer bleibt einzeilig lesbar.
-                    // #385: als Schaltfläche mit Fokus-/Hover-Hinweis erkennbar.
+                    // #385/UI-Review: kompakte Aktions-Schaltfläche im btn-outline-Stil
+                    // der Karten-Aktionen (grün = gebucht/gespeichert) statt Badge-Pille —
+                    // inhaltsbreit, 44-px-Tap-Target nur unter md wie die Geschwister,
+                    // volle Nummer bleibt sichtbar und darf schmal umbrechen.
+                    // Klick öffnet die lesende Detailansicht (#385) unverändert.
                     <button type="button"
-                        className="btn btn-xs badge badge-success h-auto min-h-0 cursor-pointer gap-1 whitespace-nowrap normal-case hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
+                        className="btn btn-outline btn-success btn-xs h-auto min-h-11 md:min-h-0 whitespace-normal normal-case"
                         aria-label={nutzungseinlageBelegBadgeLabel}
                         title={nutzungseinlageBelegTitle}
                         onClick={onShowNutzungseinlageBeleg}
                         data-testid="ea-asset-status-badge">
+                        <span className="iconify mdi--file-document-outline shrink-0" aria-hidden="true"></span>
                         <Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>
                     </button>
                 ) : (
@@ -759,6 +773,10 @@ export default function EaAssetsPanel({
     const [carryOverBusy, setCarryOverBusy] = useState(false);
     const [documentBusyId, setDocumentBusyId] = useState<number | null>(null);
     const [linkSelection, setLinkSelection] = useState<Record<number, string>>({});
+    // Drop-on-card: je Karte genau ein markiertes Ziel; Rückmeldung je Gut
+    // in der Karte (hochladen + zuordnen), nie nur Toast.
+    const [dropHoverId, setDropHoverId] = useState<number | null>(null);
+    const [dropFeedback, setDropFeedback] = useState<Record<number, AssetDropFeedback>>({});
 
     const all = assets.data?.assets ?? [];
     const shown = all.filter((asset) => scopeOf(asset) === scope);
@@ -1222,6 +1240,71 @@ export default function EaAssetsPanel({
         }
     };
 
+    const setDropFeedbackFor = (assetId: number, feedback: AssetDropFeedback) => {
+        setDropFeedback((previous) => ({...previous, [assetId]: feedback}));
+    };
+
+    const handleAssetDragOver = (assetId: number) => (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        setDropHoverId(assetId);
+    };
+
+    const handleAssetDragLeave = (event: DragEvent<HTMLElement>) => {
+        // Dragleave feuert auch beim Wechsel zwischen Kind-Elementen der
+        // Karte — die Markierung fällt erst außerhalb der Karte selbst.
+        const related = event.relatedTarget;
+        if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
+            setDropHoverId(null);
+        }
+    };
+
+    // Drop auf die Karte: hochladen wie im Intake, dann diesem Gut zuordnen.
+    // preventDefault + stopPropagation, damit die globalen Zonen dieselbe
+    // Datei nicht zusätzlich als Intake aufnehmen.
+    const handleAssetDrop = (asset: EaAsset) => async (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setDropHoverId(null);
+
+        const file = event.dataTransfer.files?.[0];
+        if (!file) return;
+        if (!isAcceptedDocumentFile(file, ASSET_DROP_ACCEPT)) {
+            setDropFeedbackFor(asset.id, {
+                kind: 'error',
+                text: t`Bitte laden Sie eine PDF-, PNG- oder JPEG-Datei hoch.`,
+            });
+            return;
+        }
+        if (isEaDocumentTooLarge(file)) {
+            setDropFeedbackFor(asset.id, {
+                kind: 'error',
+                text: documentTooLargeMessage(EA_DOCUMENT_MAX_BYTES),
+            });
+            return;
+        }
+
+        setDocumentBusyId(asset.id);
+        setDropFeedbackFor(asset.id, {kind: 'busy', text: t`Wird hochgeladen …`});
+        try {
+            const uploaded = await uploadEaDocument({file, year});
+            await attachEaAssetDocument(asset.id, uploaded.document.id);
+            const fileName = file.name;
+            setDropFeedbackFor(asset.id, {
+                kind: 'success',
+                text: t`${fileName} wurde hochgeladen und diesem Gut zugeordnet.`,
+            });
+            void assets.mutate();
+        } catch {
+            setDropFeedbackFor(asset.id, {
+                kind: 'error',
+                text: t`Die Datei konnte nicht hochgeladen und diesem Gut zugeordnet werden. Bitte versuchen Sie es erneut.`,
+            });
+        } finally {
+            setDocumentBusyId(null);
+        }
+    };
+
     const switchToLinear = async (asset: EaAsset) => {
         if (reason.trim().length < 5) {
             setErrorMessage(t`Bitte eine Begründung mit mindestens fünf Zeichen angeben.`);
@@ -1420,6 +1503,7 @@ export default function EaAssetsPanel({
                                 const draftShareIsValid = draftShareValid(asset);
                                 const shareErrorId = `ea-asset-share-error-card-${asset.id}`;
                                 const shareEntry = shareSaveEntries[asset.id];
+                                const dropFeedbackForAsset = dropFeedback[asset.id];
                                 const shareStateText = shareStateFor(asset);
                                 const shareStateClass = shareEntry?.kind === 'error' && shareStateText === shareEntry.message
                                     ? 'text-error-strong'
@@ -1433,8 +1517,12 @@ export default function EaAssetsPanel({
                                 // DEG-013/D-128: Methode bzw. Jahressatz je Wirtschaftsgutart.
                                 const methodText = depreciationLabel(asset);
                                 return (
-                                    <article key={asset.id} className="card card-compact bg-base-200 border border-base-300"
-                                             data-testid="ea-asset-card">
+                                    <article key={asset.id}
+                                             className={`card card-compact bg-base-200 ${dropHoverId === asset.id ? 'border-2 border-dashed border-primary' : 'border border-base-300'}`}
+                                             data-testid="ea-asset-card"
+                                             onDragOver={handleAssetDragOver(asset.id)}
+                                             onDragLeave={handleAssetDragLeave}
+                                             onDrop={(event) => void handleAssetDrop(asset)(event)}>
                                         <div className="card-body gap-3">
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="min-w-0">
@@ -1553,6 +1641,22 @@ export default function EaAssetsPanel({
                                                 onStartDispose={() => setDisposeTarget({asset, istNutzungseinlage})}
                                                 onUndoDispose={() => void undoDispose(asset)}
                                             />
+                                            {dropHoverId === asset.id && (
+                                                <div role="status" data-testid="ea-asset-drop-hint"
+                                                     className="rounded-box border-2 border-dashed border-primary bg-base-100 p-3 text-center text-sm">
+                                                    <Trans>Beleg hier ablegen — wird hochgeladen und diesem Gut zugeordnet.</Trans>
+                                                </div>
+                                            )}
+                                            {dropFeedbackForAsset && (
+                                                <p role={dropFeedbackForAsset.kind === 'error' ? 'alert' : 'status'}
+                                                   data-testid="ea-asset-drop-feedback"
+                                                   className={`text-xs ${dropFeedbackForAsset.kind === 'error'
+                                                       ? 'text-error-strong'
+                                                       : dropFeedbackForAsset.kind === 'success'
+                                                           ? 'text-success-strong' : 'opacity-70'}`}>
+                                                    {dropFeedbackForAsset.text}
+                                                </p>
+                                            )}
                                             <AssetDocuments
                                                 asset={asset}
                                                 documents={documents.data?.documents ?? []}
