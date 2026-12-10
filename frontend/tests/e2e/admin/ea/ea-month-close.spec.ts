@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { resetEaMonth } from '../../helpers/EaMonthResetHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 
@@ -31,7 +32,7 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
  * auf Deutsch; die API bleibt die harte Grenze. Alle Ansichts-Lokatoren sind
  * auf `<main>` beschränkt (D-10).
  */
-test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)', () => {
+test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)', {lock: 'ea-month-2026-02'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -46,6 +47,11 @@ test.describe('EAR Monat — Abschluss nach der signierten Fassung (D-124/D-136)
     const month = 2;
 
     test.beforeEach(async ({request}) => {
+        // #432: the month is irreversible server state. The reset removes this
+        // brand's February booking/receipt/report/signature before every run,
+        // so the spec does not depend on a fresh database or a previous run
+        // (the state shard job still owns its own database).
+        await resetEaMonth(request, {'Accept': 'application/json'}, year, month);
         helper = new E2ESessionHelper(request);
         superAdmin = await helper.createIsolatedUser('super_admin');
     });

@@ -21,7 +21,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * Panel locators stay inside <main> (D-10), the year selector inside <header>.
  */
-test.describe('EAR mehrfach verwendete Belegnummern (#262)', () => {
+test.describe('EAR mehrfach verwendete Belegnummern (#262)', {lock: 'ea-month-2026-05'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
     let year: number;

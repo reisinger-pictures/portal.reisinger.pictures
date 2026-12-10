@@ -38,6 +38,7 @@ use App\Http\Controllers\Ea\EaSettingsController;
 use App\Http\Controllers\Ea\EaSignatureController;
 use App\Http\Controllers\Ea\EaSummaryController;
 use App\Http\Controllers\Ea\EaTestSignatureController;
+use App\Http\Controllers\Ea\EaTestStateController;
 use App\Http\Controllers\Ea\EaTravelController;
 use App\Http\Controllers\Ea\EaVatController;
 use App\Http\Controllers\Ea\EaWarehouseController;
@@ -142,6 +143,14 @@ if (app()->environment('local', 'testing')) {
     // equivalent route is registered in production.
     Route::post('/test/ea/sign-document/{id}', [EaTestSignatureController::class, 'sign'])
         ->name('api.test.ea.sign-document');
+
+    // E2E only: remove the month-scoped state of the current brand so a spec
+    // starts from an untouched month without `migrate:fresh`. Both routes are
+    // registered only here and the controller refuses outside local/testing.
+    Route::post('/test/ea/reset-month', [EaTestStateController::class, 'resetMonth'])
+        ->name('api.test.ea.reset-month');
+    Route::post('/test/ea/reset-year', [EaTestStateController::class, 'resetYear'])
+        ->name('api.test.ea.reset-year');
 
     Route::delete('/test/cleanup-user/{id}', function ($id) {
         $user = User::find($id);

@@ -17,7 +17,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * `ea-month-pdf-feedback.spec.ts` (danach) und die Signatur-Uploads
  * (belegte Buchungen) sauber bleibt.
  */
-test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)', () => {
+test.describe('EAR Monat — Ausgaben-Kachel gleicht der BA-ART-Prüfung (#253)', {lock: 'ea-month-2026-10'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

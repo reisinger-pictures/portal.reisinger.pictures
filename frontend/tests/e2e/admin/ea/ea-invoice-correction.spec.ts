@@ -4,7 +4,7 @@ import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
-test.describe('EAR Rechnungskorrektur', () => {
+test.describe('EAR Rechnungskorrektur', {lock: 'ea-month-2026-05'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

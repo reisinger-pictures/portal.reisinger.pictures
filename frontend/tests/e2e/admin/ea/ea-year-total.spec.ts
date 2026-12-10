@@ -33,7 +33,7 @@ type EaEntryRow = {
 const euro = (cents: number): string =>
     `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
-test.describe('EA Jahreskarte (#204)', () => {
+test.describe('EA Jahreskarte (#204)', {lock: ['ea-month-2026-03', 'ea-month-2026-08']}, () => {
     let helper: E2ESessionHelper;
     let user = { email: '', password: '' };
     const createdEntryIds: number[] = [];

@@ -239,7 +239,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
     }
 
     test('sperrt den Abschluss ohne Beleg und nennt die fehlende Belegnummer',
-        {tag: ['@feature:ea-month-close']}, async ({page}) => {
+        {tag: ['@feature:ea-month-close'], lock: 'ea-month-2026-04'}, async ({page}) => {
             const month = 4;
             const headers = await login(page);
             const receipt = `E2E-CLOSE-${Date.now()}`;
@@ -311,7 +311,7 @@ test.describe('EAR Monatsabschluss verlangt die Beleglage (#129)', () => {
         });
 
     test('schließt den Monat ab, sobald jeder Beleg vorhanden ist',
-        {tag: ['@feature:ea-month-close']}, async ({page}) => {
+        {tag: ['@feature:ea-month-close'], lock: 'ea-month-2026-06'}, async ({page}) => {
             const month = 6;
             const headers = await login(page);
             // D-118: der Juni schließt nur mit gebuchter Q2-Quartalszahlung.

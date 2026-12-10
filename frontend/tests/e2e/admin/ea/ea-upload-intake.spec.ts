@@ -9,7 +9,10 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * unbekannte Datei → Vorschau → Ziel-Dialog. Es wird lokal kein Playwright
  * gefahren (RAM-Gate); dies ist das CI-Gate. Alle Locatoren bleiben auf `<main>`.
  */
-test.describe('EAR Upload-Intake (#290/#296)', () => {
+const INTAKE_NOW = new Date();
+const INTAKE_MONTH_LOCK = `ea-month-${INTAKE_NOW.getFullYear()}-${String(INTAKE_NOW.getMonth() + 1).padStart(2, '0')}`;
+
+test.describe('EAR Upload-Intake (#290/#296)', {lock: INTAKE_MONTH_LOCK}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

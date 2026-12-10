@@ -13,7 +13,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * unterscheidet sich von `ea-month-close.spec.ts` (11) sowie
  * `ea-month-expense-tile.spec.ts` (10).
  */
-test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', () => {
+test.describe('EAR Monat — E1-Kennzahlen mit Richtung und Vorzeichen (#252)', {lock: 'ea-month-2026-09'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

@@ -20,7 +20,7 @@ const SCOPE_MONTH = 9;
 const OTHER_MONTH = 12;
 const MONTH_NAME = 'September';
 
-test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', () => {
+test.describe('EAR Listen folgen dem Cockpit-Monat (#264)', {lock: ['ea-month-2026-09', 'ea-month-2026-12']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

@@ -62,7 +62,7 @@ interface PositionsResponse {
     positions: Array<{asset_id: number; amount_cents: number | null; ordinal: number | null}>;
 }
 
-test.describe('EAR Belege — Positionen und Gruppen (#59)', () => {
+test.describe('EAR Belege — Positionen und Gruppen (#59)', {lock: 'ea-month-2026-03'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

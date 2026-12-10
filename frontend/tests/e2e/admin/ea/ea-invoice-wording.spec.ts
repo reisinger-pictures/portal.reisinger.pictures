@@ -39,7 +39,7 @@ const jsonHeaders = async (page: Page) => ({
  * R-Nummer, Buchung erst mit Zahlungsdatum) bleiben unten über dieselben
  * Endpunkte geprüft.
  */
-test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
+test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', {lock: ['ea-month-2026-06', 'ea-number-series-2026']}, () => {
     // Serial: beide Fälle lesen den shared non-reserving next-number-Zähler;
     // parallele Worker könnten denselben Vorschlag sehen und verbrauchen.
     test.describe.configure({ mode: 'serial' });

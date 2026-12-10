@@ -5,12 +5,11 @@ import { SidebarHelper } from '../helpers/SidebarHelper';
 import { KanbanHelper } from '../helpers/KanbanHelper';
 import {browserAuthHeaders} from '../helpers/BrowserAuthHeaders';
 
-test.describe('Bildbearbeitungs-Board (Photographer)', () => {
+test.describe('Bildbearbeitungs-Board (Photographer)', {lock: 'board-workflow'}, () => {
     // Status-Select-Transitions verändern das Board live; die Tests teilen sich
-    // dieselbe Spalte. `fullyParallel: true` (playwright.config) würde die Tests
-    // dieser Datei parallel ausführen -> konkurrierende Board-Mutationen.
-    // Datei seriell ausführen (analog projects-board.spec.ts).
-    test.describe.configure({ mode: 'serial' });
+    // dieselbe Spalte. Der benannte Playwright-Lock serialisiert alle
+    // Board-Mutationen über Dateien, Worker und Projekte hinweg; andere Suites
+    // laufen parallel (#432).
 
     let helper: E2ESessionHelper;
     let photographer = { email: '', password: '', id: '' };

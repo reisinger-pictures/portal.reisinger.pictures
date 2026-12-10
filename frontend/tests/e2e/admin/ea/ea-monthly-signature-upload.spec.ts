@@ -123,7 +123,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
     }
 
     test('aktuellen Monatsbericht laden, Validierung und Ablehnungen sehen',
-        {tag: ['@feature:ea-signature-upload']}, async ({page}) => {
+        {tag: ['@feature:ea-signature-upload'], lock: 'ea-month-2026-07'}, async ({page}) => {
             const headers = await login(page);
             const year = 2026;
             const month = 7;
@@ -187,7 +187,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
         });
 
     test('per Drag-and-Drop abgelegte PDF nimmt denselben Upload-Pfad wie die Dateiauswahl',
-        {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
+        {tag: ['@feature:ea-signature-upload', '@regression'], lock: 'ea-month-2026-10'}, async ({page}) => {
             const headers = await login(page);
             const year = 2026;
             // Kein Quartalsmonat und kein Monat der anderen Fälle dieses
@@ -240,7 +240,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
         });
 
     test('nach erfolgreichem Upload erscheint der globale Toast und der Dialog schließt',
-        {tag: ['@feature:ea-signature-upload']}, async ({page}) => {
+        {tag: ['@feature:ea-signature-upload'], lock: 'ea-month-2026-03'}, async ({page}) => {
             const headers = await login(page);
             const year = 2026;
             // März 2026: der einzige fremde März-Eintrag (gebuchter Beleg der
@@ -289,7 +289,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
         });
 
     test('Intake lädt die erkannte signierte Monats-PDF ohne Vorschau automatisch hoch (#398)',
-        {tag: ['@feature:ea-signature-upload', '@regression']}, async ({page}) => {
+        {tag: ['@feature:ea-signature-upload', '@regression'], lock: 'ea-month-2026-07'}, async ({page}) => {
             const headers = await login(page);
             // Kein Fiktivjahr mehr (#404): die frühere Zufalls-Jahrzahl um 3600
             // liegt immer in der Zukunft und wird zu Recht mit 422 abgelehnt.
@@ -368,7 +368,7 @@ test.describe('EA Monats-PDF — expliziter Signatur-Upload (#311)', () => {
         test.use({viewport: {width: 390, height: 844}});
 
         test('beide Aktionen bleiben auf dem Telefon bedienbar',
-            {tag: ['@feature:ea-signature-upload', '@mobile']}, async ({page}, testInfo) => {
+            {tag: ['@feature:ea-signature-upload', '@mobile'], lock: 'ea-month-2026-08'}, async ({page}, testInfo) => {
                 test.skip(testInfo.project.name !== 'Mobile Chrome', 'nur das Telefon-Projekt rendert 390 px');
                 const headers = await login(page);
                 const year = 2026;

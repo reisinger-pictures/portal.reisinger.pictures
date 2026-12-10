@@ -30,7 +30,7 @@ type ByProject = {
     }>;
 };
 
-test.describe('EUE-121 Projekte-Auswertung', () => {
+test.describe('EUE-121 Projekte-Auswertung', {lock: 'ea-month-2026-11'}, () => {
     let helper: E2ESessionHelper;
     let user: { email: string; password: string; id: string };
 

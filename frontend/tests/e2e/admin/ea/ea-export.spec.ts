@@ -17,7 +17,8 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * signierte Download bleibt dagegen ein unveränderter Link ohne Vorbereitung.
  * Der serverseitige 409-Vertrag ohne Fallback bleibt unverändert.
  *
- * Navigation rein über die SPA (Login → Sidebar → Tab), ohne `page.goto`.
+ * Navigation über die SPA (Login → Sidebar → Tab); der Dezember-Lesefall
+ * springt zusätzlich per Deep-Link direkt in den Monat (`?monat=12`).
  * Alle Locators sind auf `<main>` gescoped (D-10); die Monatslinks werden
  * zusätzlich auf die Monatsübersicht, die Jahreslinks auf die Auswertungen
  * eingegrenzt, damit die doppelte Beschriftung „Alles als ZIP herunterladen"
@@ -54,10 +55,17 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
     }
 
     test('Monatsübersicht bietet ohne signierte Fassung den Signier-Knopf statt des Download-Links',
-        {tag: ['@feature:ea-export']}, async ({page}) => {
-            const main = await openEa(page);
-            await expect(page).toHaveURL(/[?&]jahr=\d{4}(?:&|$)/);
-            await expect(page).toHaveURL(/[?&]monat=\d{1,2}(?:&|$)/);
+        {tag: ['@feature:ea-export'], lock: ['ea-month-2026-12', 'ea-number-series-2026']}, async ({page}) => {
+            await openEa(page);
+            // Der Dezember ist der exklusive Schreibmonat der
+            // Irreversibilitäts-Suite; dieser Fall liest ihn nur (offen, ohne
+            // signierte Fassung) und hält denselben Lock (#432).
+            const readYear = 2026;
+            const readMonth = 12;
+            await page.goto(`/steuern?bereich=monat&jahr=${readYear}&monat=${readMonth}`);
+            const main = page.getByRole('main');
+            await expect(page).toHaveURL(new RegExp(`[?&]jahr=${readYear}(?:&|$)`));
+            await expect(page).toHaveURL(new RegExp(`[?&]monat=${readMonth}(?:&|$)`));
 
             const year = await selectedYear(page);
             const month = new URL(page.url()).searchParams.get('monat');
@@ -120,7 +128,7 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
         });
 
     test('Auswertungen verlinken Jahres-PDF, signiertes Jahres-PDF und Alles-ZIP',
-        {tag: ['@feature:ea-export']}, async ({page}) => {
+        {tag: ['@feature:ea-export'], lock: ['ea-month-2026-12', 'ea-number-series-2026']}, async ({page}) => {
             const main = await openEa(page);
             await page.getByRole('tab', {name: 'Auswertungen', exact: true}).click();
 
@@ -221,7 +229,7 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
         });
 
     test('nach dem Signieren bietet die Monatsübersicht den Download statt des Signier-Knopfs',
-        {tag: ['@feature:ea-export']}, async ({page}) => {
+        {tag: ['@feature:ea-export'], lock: ['ea-month-2026-11', 'ea-month-2026-12', 'ea-number-series-2026']}, async ({page}) => {
             await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
             const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
             // Seit #404 kein Fiktivjahr: Buchungsjahr 2026, November exklusiv

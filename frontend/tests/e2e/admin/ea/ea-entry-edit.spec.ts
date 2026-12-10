@@ -15,7 +15,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * Locators are scoped to <main> and the booking's own row (D-10).
  */
-test.describe('EAR Buchungen bearbeiten und löschen (#93)', () => {
+test.describe('EAR Buchungen bearbeiten und löschen (#93)', {lock: 'ea-month-2026-05'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

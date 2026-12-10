@@ -6,12 +6,12 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 import { KanbanHelper } from '../../helpers/KanbanHelper';
 import {browserAuthHeaders, browserAuthHeadersFromRequest} from '../../helpers/BrowserAuthHeaders';
 
-test.describe('Projekte-Board (Admin)', () => {
-    // Board-Mutationen verändern das Board live (Karten werden eingefügt/verschoben) und die
-    // Tests teilen sich dieselbe (dirty) DB + dieselbe Anfrage-Spalte. Der dedizierte DnD-Test
-    // darf deshalb nicht parallel zu anderen Board-Mutationen laufen — siehe
-    // features/b2b/11-kanban-board.md (DnD). Datei seriell ausführen.
-    test.describe.configure({ mode: 'serial' });
+test.describe('Projekte-Board (Admin)', {lock: 'board-workflow'}, () => {
+    // Board-Mutationen verändern das Board live (Karten werden eingefügt/verschoben)
+    // und die Tests teilen sich dieselbe (dirty) DB + dieselbe Anfrage-Spalte.
+    // Der benannte Playwright-Lock serialisiert alle Board-Mutationen über
+    // Dateien, Worker und Projekte hinweg; andere Suites laufen parallel.
+    // Siehe features/b2b/11-kanban-board.md (DnD) und #432.
 
     let helper: E2ESessionHelper;
     let admin = { email: '', password: '' };

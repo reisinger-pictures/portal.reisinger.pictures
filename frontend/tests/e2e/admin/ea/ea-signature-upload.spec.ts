@@ -2,6 +2,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
 import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
+import { resetEaMonth } from '../../helpers/EaMonthResetHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
 /**
@@ -35,7 +36,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *   Attempt 3: the row is derived from the stable Öffnen download anchor,
  *   which survives the re-render and still carries the document id.
  */
-test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
+test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-month-2026-09'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 
@@ -59,8 +60,10 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         const main = page.getByRole('main');
         await page.getByRole('tab', { name: 'Belege', exact: true }).click();
         await expect(main.getByRole('heading', { name: 'Belege', exact: true })).toBeVisible({ timeout: 20_000 });
-        // #275: only a correction PDF has a signature step.
-        await expect(main.getByRole('columnheader', { name: 'Signatur (Berichtigungs-PDF)' })).toBeVisible();
+        // The table (and its headers) renders only when the selected month has
+        // documents; on a fresh database the default month is empty. The #275
+        // column assertion therefore belongs after the correction exists, not
+        // here — see `createCorrection`.
         return main;
     }
 
@@ -100,6 +103,9 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         expect(body.document.status).toBe('unsigned');
         await expect(main.getByRole('link', { name: 'Unsigniertes Korrektur-PDF herunterladen' }))
             .toHaveAttribute('href', `/api/management/ea/documents/${body.document.id}/download`);
+        // #275: only a correction PDF has a signature step. The correction now
+        // exists, so the table and this header are rendered.
+        await expect(main.getByRole('columnheader', { name: 'Signatur (Berichtigungs-PDF)' })).toBeVisible();
         return body.document.id;
     }
 
@@ -242,6 +248,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', () => {
         // Monatsbericht-Signatur sonst vor der Inhaltsprüfung blockieren.
         const month = 9;
         const mm = String(month).padStart(2, '0');
+
+        // Der Spec erwartet einen unberührten Monat (`signed_pdf === false`).
+        // Ein früherer Lauf im selben Monat hinterlässt aber genau diese
+        // Signatur — der E2E-Reset macht den Lauf lokal und in einem
+        // wiederverwendeten Job wiederholbar (Locks regeln nur die
+        // Gleichzeitigkeit, nicht die Akkumulation; #432).
+        await resetEaMonth(page.request, headers, year, month);
 
         /** Beleg zur Buchung hochladen, damit der Monat vollständig ist. */
         async function uploadReceipt(receiptNo: string) {

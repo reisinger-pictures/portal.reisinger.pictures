@@ -174,21 +174,27 @@ unwirksam", nicht „unbekannte Option".
 
 ## Aktuelle Shard-Strategie
 
-`strategy.matrix.include` in `ci.yml` enthält aktuell **neun** Einträge: je
-vier prefix-basierte Gruppen für Desktop und Mobile plus einen dedizierten
-seriellen Eintrag. `--shard=x/3` wurde durch stabile Dateigruppen ersetzt
-(Issue #103); Playwright teilte nach Dateireihenfolge, nicht nach Laufzeit.
+`strategy.matrix.include` in `ci.yml` enthält aktuell (Stand 2026-12-10)
+**achtzehn** Einträge: je vier prefix-basierte Gruppen für Desktop und Mobile
+(jeweils zusätzlich per `--shard=1/2|2/2` innerhalb der Gruppe geteilt), einen
+dedizierten seriellen Eintrag und einen eigenen Eintrag `EA (Monatszustand)`
+für die Specs mit irreversiblem Monatszustand (#432) — Details und Union-Messung
+in `features/e2e-test-strategy.md`. `--shard=x/3` wurde durch stabile
+Dateigruppen ersetzt (Issue #103); Playwright teilte nach Dateireihenfolge,
+nicht nach Laufzeit.
 
 | Matrix-Eintrag | Projekt | Auswahl (zusätzlich zum gemeinsamen `--grep-invert` der isolierten Suites) | Workers | Tests |
 |---|---|---|---:|---:|
-| Desktop/Mobile (EA/Public) | je ein Projekt | `--grep "admin/ea/\|guest/\|brand/\|selection/"` | 2 | 50 je Projekt |
-| Desktop/Mobile (Admin) | je ein Projekt | `--grep "admin/"`, `--grep-invert "admin/ea/"` | 2 | 81 je Projekt |
-| Desktop/Mobile (Client) | je ein Projekt | `--grep "client/"` | 1 | 32 je Projekt |
-| Desktop/Mobile (Photographer/Workspace) | je ein Projekt | `--grep-invert "admin/\|client/\|guest/\|brand/\|selection/"` | 2 | 80 je Projekt |
-| serial (isolated suites) | beide Projekte | `--grep "projects-board\|production-board\|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds\|ea-signature-batch"`, ohne `--project` | 1 | 56 |
+| Desktop/Mobile (EA/Public) | je ein Projekt, `--shard=1/2\|2/2` | `--grep "admin/ea/\|guest/\|brand/\|selection/"`, invertiert zusätzlich die neun Monatszustand-Specs | 2 | 167 je Projekt |
+| Desktop/Mobile (Admin) | je ein Projekt, `--shard=1/2\|2/2` | `--grep "admin/"`, `--grep-invert "admin/ea/"` plus die vier seriellen Suiten | 2 | 119 je Projekt |
+| Desktop/Mobile (Client) | je ein Projekt, `--shard=1/2\|2/2` | `--grep "client/"`, invertiert die vier seriellen Suiten | 1 | 41 je Projekt |
+| Desktop/Mobile (Photographer/Workspace) | je ein Projekt, `--shard=1/2\|2/2` | `--grep-invert "admin/\|client/\|guest/\|brand/\|selection/"` plus die vier seriellen Suiten | 2 | 93 je Projekt |
+| serial (isolated suites) | beide Projekte | `--grep "brand-settings\|billing-details\|ea-booking-kinds\|ea-signature-batch"`, ohne `--project` | 1 | 20 |
+| EA (Monatszustand) | beide Projekte | `--grep` der neun Monatszustand-Specs (Monat schließen/signieren, Seriennummern), ohne `--project` | 2 | 38 |
 
-Alle Einträge behalten `--grep-invert "projects-board\|production-board\
-|project-clear-fields\|brand-settings\|billing-details\|ea-booking-kinds\|ea-signature-batch"`.
+Alle Gruppen invertieren die vier seriellen Suiten; die EA/Public-Einträge
+invertieren zusätzlich die neun Monatszustand-Specs, die Admin-Einträge
+zusätzlich `admin/ea/`.
 `ea-booking-kinds` läuft jetzt im seriellen Eintrag: es schreibt die
 brandweite Artenliste als Ganzes und überspringt Mobile bereits selbst.
 `ea-signature-batch` läuft mit ihm im seriellen Eintrag: es signiert

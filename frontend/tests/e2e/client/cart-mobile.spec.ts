@@ -96,7 +96,7 @@ test.describe('Mobile cart sticky total and touch targets', () => {
             await expect(main.getByTestId('checkout-submit')).toHaveCount(0);
 
             const stickySubmit = main.getByTestId('checkout-submit-sticky');
-            await expect(stickySubmit).toHaveAccessibleName(/Zahlungspflichtig bestellen.*1\.500,00 €/);
+            await expect(stickySubmit).toHaveAccessibleName(/Zahlungspflichtig bestellen.*1\.500,00\s*€/);
 
             const barBox = await stickyBar.boundingBox();
             expect(barBox).not.toBeNull();

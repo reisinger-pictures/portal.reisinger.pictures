@@ -9,7 +9,7 @@ import { browserAuthHeaders } from '../../helpers/BrowserAuthHeaders';
  * (state setup); both tab visits go through the sidebar, never `page.goto`.
  * All UI assertions are scoped to `<main>`.
  */
-test.describe('Shared workflow item name', () => {
+test.describe('Shared workflow item name', {lock: 'board-workflow'}, () => {
     let helper: E2ESessionHelper;
 
     test.beforeEach(async ({ request }) => {

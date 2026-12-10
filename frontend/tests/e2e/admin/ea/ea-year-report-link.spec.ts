@@ -13,7 +13,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  *
  * SPA-Navigation ohne `page.goto`, alle Locators auf <main> gescoped (D-10).
  */
-test.describe('EAR Auswertungen — Link zur Jahresübersicht (#270)', () => {
+test.describe('EAR Auswertungen — Link zur Jahresübersicht (#270)', {lock: ['ea-month-2026-12', 'ea-number-series-2026']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

@@ -12,7 +12,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Es wird lokal kein Playwright gefahren (RAM-Gate); dies ist das CI-Gate.
  * Alle Locatoren bleiben auf `<main>`.
  */
-test.describe('EAR Duplikat-Vorschau (#403)', () => {
+test.describe('EAR Duplikat-Vorschau (#403)', {lock: 'ea-month-2026-04'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

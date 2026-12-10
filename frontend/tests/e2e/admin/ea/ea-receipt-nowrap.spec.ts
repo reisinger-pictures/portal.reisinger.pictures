@@ -32,7 +32,7 @@ async function expectSingleLine(locator: Locator): Promise<void> {
     expect(await textLineCount(locator)).toBe(1);
 }
 
-test.describe('EA Belegnummern brechen nicht im Token um (#173)', () => {
+test.describe('EA Belegnummern brechen nicht im Token um (#173)', {lock: 'ea-month-2026-05'}, () => {
     // Die Buchungstabelle der Buchungen-Ansicht ist `hidden md:block`; unter
     // 768 px rendert das Panel nur die Karte. Die Messung braucht die Tabelle,
     // deshalb läuft die Spezifikation einmal im Desktop-Projekt.

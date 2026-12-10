@@ -11,7 +11,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Navigation is SPA-only (sidebar + tabs). All views are scoped to <main>
  * (D-10 in features/e2e-test-strategy.md). No `page.goto`, no `force`.
  */
-test.describe('EAR Belege — Jahresbericht als PDF', () => {
+test.describe('EAR Belege — Jahresbericht als PDF', {lock: 'ea-number-series-2026'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
 

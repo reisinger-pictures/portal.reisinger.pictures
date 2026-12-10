@@ -15,14 +15,16 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * SPA-Navigation ohne page.goto, alle Ansichts-Locators auf <main> bzw. die
  * Monatsleiste begrenzt (D-10). Das Jahr ist das buchbare Jahr 2026: Kaufdaten
  * in späteren Jahren weist die API inzwischen mit 422 ab, und nur buchbare
- * Jahre sind in der Cockpit-Auswahl enthalten. Der Februar 2026 ist der
- * exklusive Monat dieses Specs: Der E2E-Brand ist geteilt (der je Test frisch
- * angelegte Benutzer ist kein eigener Brand), und unbelegte Fremdbuchungen
- * im Monat lassen den Monatsbericht mit 422 scheitern. Der Juni kam dafür
- * nicht in Frage (Ausscheidungs- und Wortlaut-Specs schreiben dort), der
- * Januar scheidet wegen der Entnahme-Automatik aus. Die angelegte Buchung
- * wird am Ende gelöscht, damit der Februar für `ea-month-close.spec.ts`
- * (alphabetisch später, derselbe Monat, signiert ihn erst) sauber bleibt.
+ * Jahre sind in der Cockpit-Auswahl enthalten. Der Mai 2026 ist der
+ * exklusive Monat dieses Specs in der Zustands-Shard: Der E2E-Brand ist
+ * geteilt (der je Test frisch angelegte Benutzer ist kein eigener Brand), und
+ * unbelegte Fremdbuchungen im Monat lassen den Monatsbericht mit 422
+ * scheitern. Der Februar gehört `ea-month-close.spec.ts`, der Juni den
+ * Ausscheidungs- und Wortlaut-Specs; der Januar scheidet wegen der
+ * Entnahme-Automatik aus. Die angelegte Buchung wird am Ende gelöscht, damit
+ * der Mai für die Zustands-Suite sauber bleibt. Die Monatsansprüche der
+ * Shard stehen in `ea-month-ownership.ts` und werden von
+ * `e2eMonthOwnership.test.ts` geprüft.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -33,7 +35,7 @@ const MONTH_NAMES = [
     'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
 ];
 
-test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
+test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', {lock: ['ea-month-2026-05', 'ea-month-2026-12', 'ea-number-series-2026']}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 
@@ -137,7 +139,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
         {tag: ['@regression', '@feature:ea-closing-preparation']}, async ({page}) => {
             const headers = await login(page);
             const year = 2026;
-            const month = 2;
+            const month = 5;
             const name = `V384-NE-${Date.now()}`;
             const asset = await createNutzungseinlage(page, headers, name, year);
             expect(asset.scope).toBe('nutzungseinlage');
@@ -213,9 +215,9 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
                 return neBelegNo(body.assets, asset.id, year) ?? '';
             }).toMatch(new RegExp(`^NE-${year}-\\d+$`));
 
-            // Der Februar gehört danach `ea-month-close.spec.ts` (signiert ihn
-            // erst): die eigene Buchung geht, das Dokument bleibt als
-            // Waisenbeleg zurück und blockiert nichts.
+            // Der Mai gehört in der Zustands-Shard diesem Spec: die eigene
+            // Buchung geht, das Dokument bleibt als Waisenbeleg zurück und
+            // blockiert nichts.
             const removed = await page.request.delete(`/api/management/ea/entries/${fixtureEntryId}`, {headers});
             expect(removed.ok(), `Fixture-Buchung nicht entfernt: ${await removed.text()}`).toBe(true);
         });

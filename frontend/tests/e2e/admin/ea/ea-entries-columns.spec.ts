@@ -26,7 +26,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * Locators in the panel are scoped to <main> (D-10), the year selector to
  * <header>.
  */
-test.describe('EAR Buchungen Tabellenbreite (#263)', () => {
+test.describe('EAR Buchungen Tabellenbreite (#263)', {lock: 'ea-month-2026-05'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
     let year: number;

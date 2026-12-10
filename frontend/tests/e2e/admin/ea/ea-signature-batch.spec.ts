@@ -31,7 +31,11 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * selectable through `active_years`, which the document-less fixture entry
  * below feeds.
  */
-test.describe('EAR Signatur — Sammelsignatur offener Monate', () => {
+test.describe('EAR Signatur — Sammelsignatur offener Monate', {lock: [
+        'ea-month-2026-01', 'ea-month-2026-02', 'ea-month-2026-03', 'ea-month-2026-04',
+        'ea-month-2026-05', 'ea-month-2026-06', 'ea-month-2026-07', 'ea-month-2026-08',
+        'ea-month-2026-09', 'ea-month-2026-10', 'ea-month-2026-11', 'ea-month-2026-12',
+    ]}, () => {
     /** Batch-Jahr 2026 — sicher nur in der Serial-Shard-Datenbank (siehe Kopf). */
     const batchYear = 2026;
     let helper: E2ESessionHelper;

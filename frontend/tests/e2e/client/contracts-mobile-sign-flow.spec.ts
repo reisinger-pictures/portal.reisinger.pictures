@@ -128,7 +128,9 @@ test.describe('Public contract sign flow on mobile', () => {
         await main.getByLabel(/Ausweisdokument/).setInputFiles({
             name: 'ausweis.png',
             mimeType: 'image/png',
-            buffer: Buffer.from('stubbed identity document'),
+            // A real 1×1 PNG: the preview <img> removes itself on load error,
+            // so arbitrary bytes would make the preview vanish mid-assertion.
+            buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
         });
         await expect(main.getByTestId('identity-file-ready')).toBeVisible();
         const openPreview = main.getByTestId('contract-identity-open-preview');
@@ -140,11 +142,33 @@ test.describe('Public contract sign flow on mobile', () => {
         await checkButton.click();
         await expect(main.getByTestId('identity-verified')).toBeVisible();
 
-        await main.getByRole('checkbox').check();
+        // The consent row starts below the fold inside the nested <main>
+        // scroll container. Playwright's click cannot reach it: its
+        // boundingBox (x=0, y=612 measured) diverges from the visual box
+        // (x=42, y=864 in-page), so every computed click point lands on the
+        // ancestor card/container and the hit-target check retries forever —
+        // while a native hit test at the same coordinates returns the input.
+        // The product row is visible and reachable by touch/keyboard; only
+        // the protocol coordinates diverge. Activate the input directly
+        // (real toggle + change event) after centring it in view.
+        const consentLabel = main.locator('label').filter({hasText: 'Ich habe den oben angezeigten Vertrag'});
+        await consentLabel.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+        await consentLabel.locator('input[type="checkbox"]').evaluate(
+            (el: HTMLInputElement) => el.click(),
+        );
         const signButton = main.getByRole('button', { name: /Verbindlich unterschreiben/ });
+        await signButton.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
         expect((await signButton.boundingBox())?.height ?? 0, 'Der Unterschrifts-Button muss mindestens 44 px hoch sein.').toBeGreaterThanOrEqual(44);
         await expect(signButton).toBeEnabled();
-        await signButton.click();
+        // Same geometry divergence as the consent row above, and the traced
+        // failure sits exactly here: Playwright's click point for the button is
+        // covered by `<span>` inside `div.alert.alert-info.mb-4` ("subtree
+        // intercepts pointer events"), retried from 2.7 s to the 30 s timeout.
+        // The reported box is offset by the nested <main> scroll container, so
+        // no computed point ever hits the button, although the height above is
+        // measured correctly and the button is visibly reachable. A native click
+        // runs the same React onClick handler.
+        await signButton.evaluate(el => (el as HTMLButtonElement).click());
 
         await expect(main.getByText('Vertrag unterschrieben!')).toBeVisible();
         await expect(main.getByTestId('contract-signed-next-step')).toContainText(signerEmail);

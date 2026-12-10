@@ -35,47 +35,200 @@ decision and the fact that no local Playwright evidence is being claimed.
 
 ### Shard split: stable path groups (2026-11-28)
 
-The matrix has nine entries: four stable file groups per browser project plus
-one serial entry. The groups are disjoint and exhaustive — each test belongs to
-exactly one of them by its file path, so a new spec needs no matrix change and
-cannot silently drop out of the suite.
+The matrix has eighteen entries: four stable file groups per browser project
+(each additionally split via `--shard`, see below) plus one serial entry and
+one EA state-shard entry (#432). The groups are disjoint and exhaustive — each
+test belongs to exactly one of them by its file path, so a new spec needs no
+matrix change and cannot silently drop out of the suite.
 
 2026-12-10: each of the eight project groups additionally splits via
-`--shard=1/2|2/2` *within* the group (17 matrix entries including serial), halving
-the slowest jobs for faster feedback now that the suite has grown well past the
-counts below. Union completeness was measured per group via `playwright --list`
-(185=93+92, 105=53+52, 83=42+41, 41=21+20 per device project). The serial entry
-stays unsharded — its suites must run exactly once at `--workers=1`.
+`--shard=1/2|2/2` *within* the group (18 matrix entries including serial and the
+state shard), halving the slowest jobs for faster feedback now that the suite has
+grown well past the counts below. Union completeness was measured per group via
+`playwright --list` (167=84+83, 119=60+59, 93=47+46, 41=21+20 per device project).
+The serial entry stays unsharded; its remaining suites need one shared,
+browser-visible brand-settings surface and run at `--workers=1`.
+
+### State shard: irreversible month state (#432)
+
+A month is a shared, irreversible resource: closing it (`EaMonthlyReport.status =
+closed`), signing its monthly PDF, or assigning the year-wide `r` number series
+cannot be undone, and every later spec in that month observes the result.
+Measurements that forced this split: `ea-signature-upload` failed with
+`signature.signed_pdf === true` although it expects an untouched month;
+`ea-month-close-receipts` was blocked by the `SV-9225` quarter check that other
+specs create in June; month collisions exist in 5 (4 specs), 3 (4 specs) and
+11 (3 specs).
+
+The matrix therefore has a dedicated `EA (Monatszustand)` entry (own job → own
+database, `--workers=2`) containing `ea-month-close`,
+`ea-month-close-receipts`, `ea-monthly-signature-upload`,
+`ea-signature-upload`, `ea-closing-preparation`, `ea-export`, `ea-year-pdf`,
+`ea-year-report-link` and the explicit flow `ea-month-irreversibility`. Those
+specs are grep-inverted in all EA/Public entries; the union over the whole
+matrix still equals the full suite (measured 2026-12-10, see below). Everything
+else keeps running in parallel — the state split does not weaken any assertion,
+it only gives irreversible writers their own database.
+
+**Named test locks (Playwright ≥1.63).** The state shard no longer serializes
+the whole job with `--workers=1`. Playwright 1.63 introduced test locks: tests
+that declare the same `lock` never run concurrently, across files, workers and
+projects, while every other test keeps running in parallel. `test.details.lock`
+is typed in `node_modules/playwright/types/test.d.ts:2789`
+(`lock?: string | string[]`), `test.describe('…', {lock}, …)` is documented at
+`:3141`, `test.describe.configure({lock})` is supported since 1.64, and 1.65
+adds the built-in `-exclusive-` lock (`:2898`). Declaring a
+lock on a single test is the same mechanism:
+`test('…', {lock: 'ea-month-2026-09'}, …)`.
+
+Locks are named after the **shared resource**, not the spec:
+`ea-month-<year>-<MM>` for any test that writes or asserts bookings, receipts,
+close state or signatures of a month, and `ea-number-series-<year>` for the
+year-wide `r`/`NE` number series (`ea-closing-preparation`, `ea-export`). A test
+may hold several locks (`lock: [...]`). Two tests in different months may run
+side by side; two tests in September may not. The lock is a **mutex** against
+concurrent access; the reset endpoint below is the answer to **accumulated**
+state between runs. Neither replaces the other.
+
+The separate matrix job stays: each job gets its own PostgreSQL database, so
+locks are not needed *between* jobs — but they are needed *inside* a job, where
+two workers of the same project and both browser projects otherwise meet on one
+server state. `fullyParallel: true` in `frontend/playwright.config.ts:19` is the
+precondition for the lock to serialize only its tests instead of the whole file.
+
+
+`testIsolation: 'on'` (fresh browser context per test) does not help here: it
+isolates the browser, not server state. The durable follow-up is an E2E-only
+`/test/ea/reset-month|reset-year` endpoint (local/testing only, like
+`/test/ea/sign-document`) so specs become order-independent and locally
+repeatable without `migrate:fresh`.
+
+**Reset seam (2026-12-10).** `POST /api/test/ea/reset-month` (`{year, month}`)
+and `POST /api/test/ea/reset-year` (`{year}`) now exist behind the same
+`local`/`testing` registration and a controller-level environment guard. The
+reset deletes the current brand's bookings (including soft-deleted ones),
+receipts and their stored files/OCR rows, monthly row, signature and the
+close-gate inputs of the period — warehouse entries, travel trips, hours and
+invoice preparations (the preparation is month-scoped when the reset names a
+month) — and unbooks any asset-year row that pointed at a deleted booking
+while keeping the row itself (`ea_entry_id` cleared, `status = planned`,
+`booked_at` cleared); database rows are deleted in one transaction and stored
+files are deleted right after the commit, so a storage failure can orphan files
+whose rows are already gone; a second call is a 200 with zero counters. Neighbour
+months and other brands are untouched
+(`backend/tests/Feature/Ea/EaTestStateResetApiTest.php`). The E2E helper is
+`frontend/tests/e2e/helpers/EaMonthResetHelper.ts`; `ea-month-close.spec.ts`
+resets its February in `beforeEach`, so the month no longer depends on
+`migrate:fresh` between runs.
+
+**Explicit irreversibility flow.** `ea-month-irreversibility.spec.ts` is the
+state shard's one locked test with named `test.step`s for one exclusive month:
+booking without a receipt → missing-receipt blocker → receipt upload → signed
+monthly PDF closes the month → second close is idempotent (same `closed_at`) →
+a new booking is allowed and marks the month dirty per D-136, after which the
+close endpoint refuses with `stale_proof`. It is deliberately **one** test, not
+four `.serial` tests: the flow is inherently sequential, and the month lock
+belongs to the whole flow. `features/ea/05-ui.md` and
+`06-api-contracts.md` define this dirty-not-blocked behaviour; the suite proves
+the shipped contract, not a write lock.
+
+**Month ownership registry.** `frontend/tests/e2e/admin/ea/ea-month-ownership.ts`
+is the source of truth for the shard's `(year, month)` claims. `Vitest`
+(`src/logic/__tests__/e2eMonthOwnership.test.ts`) parses the spec contents,
+compares both directions, checks the matrix `--grep` and all four
+`--grep-invert` entries, and fails on a duplicate `(year, month)`. The existing
+state-shard collision on February was resolved by moving
+`ea-closing-preparation` to May; every shard month is now unique: February
+(`ea-month-close`), March/July/August/October
+(`ea-monthly-signature-upload`), April and June
+(`ea-month-close-receipts`), May (`ea-closing-preparation`), September
+(`ea-signature-upload`), November (`ea-export`), December
+(`ea-month-irreversibility`); the two year-PDF specs own no month. Parallel EA
+specs may still share a calendar month because every matrix job has its own
+database and locally the reset helper addresses repetition; the guard
+deliberately covers the irreversible owners, where a collision actually leaks
+into a later run. The spec-side locks use the same month names, so a shard
+collision would also be a lock collision.
+
+**Kanban retrospective (2026-12-10).** The serial grep used to hold
+`projects-board|production-board|project-clear-fields` purely because of the
+shared board state. With named locks the distinction is measurable:
+
+- `projects-board.spec.ts` and `production-board.spec.ts` replace their
+  file-level `test.describe.configure({mode: 'serial'})` with
+  `lock: 'board-workflow'`. They still create/move/delete cards on the same
+  brand-wide entity (`features/b2b/11-kanban-board.md`, D-137), so they must not
+  overlap — but a lock expresses exactly that without serializing the whole
+  job. They now run in the Admin and Photographer parallel entries with
+  `--workers=2`; those are separate jobs with separate databases.
+- `workflow-shared-name.spec.ts` and `workflow-unified.spec.ts` mutate the same
+  `workflow_items` entity on both tracks, so they hold the same
+  `board-workflow` lock. They were already in the Admin parallel entry.
+- `project-clear-fields.spec.ts` is a **separate file** with one self-contained
+  test: it creates its own project through the API and clears only that
+  project's fields, so `mode: 'serial'` was meaningless for a single test. It
+  drops the serial mode, keeps the `board-workflow` lock, and runs in the Admin
+  parallel entry.
+- `brand-settings` and `billing-details` stay in the serial entry. They write
+  and reset the same brand-wide settings surface (bank/legal details and the
+  pricing overlay) and a reset between another file's save and assertion would
+  fail; the in-process `GlobalSettingsLock` only covers the pricing overlay,
+  and readers outside these files do not declare it. Finding: keep
+  `--workers=1` for this pair, do not split it.
+- `ea-booking-kinds` stays: it writes the brand-wide booking-kind list with a
+  full-list `PUT`, so two concurrent writers overwrite each other, and the flow
+  is desktop-only. No lock can protect the readers that do not declare it.
+- `ea-signature-batch` stays and needs its own **database**, not merely a lock:
+  `sign-all` signs every complete month of the year and there is no endpoint to
+  lift a signature. A lock would serialize it but leave the signed months for
+  every later test in the same job. That is the line between concurrency
+  (lock) and accumulation (own DB or reset), and it is why this spec keeps its
+  isolated entry while the board specs leave it.
+
+The serial entry therefore keeps only the four remaining suites at
+`--workers=1`; the two board files moved into the parallel entries, and the
+union below still equals the full suite.
+
 
 | Matrix entry | Project | Test count | Workers |
 |---|---|---:|---:|
-| Desktop (EA/Public) | Desktop Chrome | 50 | 2 |
-| Desktop (Admin) | Desktop Chrome | 81 | 2 |
-| Desktop (Client) | Desktop Chrome | 32 | 1 |
-| Desktop (Photographer/Workspace) | Desktop Chrome | 80 | 2 |
-| Mobile (EA/Public) | Mobile Chrome | 50 | 2 |
-| Mobile (Admin) | Mobile Chrome | 81 | 2 |
-| Mobile (Client) | Mobile Chrome | 32 | 1 |
-| Mobile (Photographer/Workspace) | Mobile Chrome | 80 | 2 |
-| serial (isolated suites) | Both projects | 56 | 1 |
+| Desktop (EA/Public) | Desktop Chrome | 167 | 2 |
+| Desktop (Admin) | Desktop Chrome | 119 | 2 |
+| Desktop (Client) | Desktop Chrome | 41 | 1 |
+| Desktop (Photographer/Workspace) | Desktop Chrome | 93 | 2 |
+| Mobile (EA/Public) | Mobile Chrome | 167 | 2 |
+| Mobile (Admin) | Mobile Chrome | 119 | 2 |
+| Mobile (Client) | Mobile Chrome | 41 | 1 |
+| Mobile (Photographer/Workspace) | Mobile Chrome | 93 | 2 |
+| serial (isolated suites) | Both projects | 20 | 1 |
+| EA (Monatszustand) | Both projects | 38 | 2 |
 
-The counts are `npx playwright test --list` output for the tree that introduced
-the split (542 tests, 242 file/project pairs); they drift with the suite and are
-orientation only.
+Measured 2026-12-10 with #432 (`--list` per entry): the matrix sum is
+**898 = 898** against `npx playwright test --list`, including the new
+`ea-month-irreversibility` flow. The raw number fell from 902 to 898 because the
+flow is one test instead of three, and the board specs moved from the serial
+entry into the Admin/Photographer entries.
+
+The counts are `npx playwright test --list` output for the matrix as of
+2026-12-10 (#432); they drift with the suite and are orientation only. Each
+project/workspace group is additionally split `--shard=1/2|2/2`, so the per-job
+numbers are about half.
 
 ```text
-S = projects-board|production-board|project-clear-fields|brand-settings|billing-details|ea-booking-kinds|ea-signature-batch
+S = brand-settings|billing-details|ea-booking-kinds|ea-signature-batch
+M = ea-month-close|ea-month-close-receipts|ea-monthly-signature-upload|ea-signature-upload|ea-closing-preparation|ea-export|ea-year-pdf|ea-year-report-link|ea-month-irreversibility
 
-EA/Public               --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "$S"
+EA/Public               --grep "admin/ea/|guest/|brand/|selection/" --grep-invert "$S|$M"
 Admin                   --grep "admin/" --grep-invert "admin/ea/|$S"
 Client                  --grep "client/" --grep-invert "$S"
 Photographer/Workspace  --grep-invert "admin/|client/|guest/|brand/|selection/|$S"
 serial                  --grep "$S"
+EA (Monatszustand)      --grep "$M"
 ```
 
 Every project-scoped entry adds `--project="Desktop Chrome"` or
-`--project="Mobile Chrome"`; EA/Public, Admin, and Photographer/Workspace use
-`--workers=2`, Client and serial use `--workers=1`.
+`--project="Mobile Chrome"`; EA/Public, Admin, Photographer/Workspace and the EA
+state shard use `--workers=2`, Client and serial use `--workers=1`.
 
 Group rules:
 
@@ -98,18 +251,17 @@ Group rules:
 
 The serial entry deliberately runs without a `--project` restriction so the
 selected suites are offered to both browser projects; explicit project skips
-remain authoritative. It covers seven files:
+remain authoritative. It covers four files — the board specs left it in #432
+and now run in the parallel entries under `lock: 'board-workflow'`:
 
-- `frontend/tests/e2e/admin/boards/projects-board.spec.ts`
-- `frontend/tests/e2e/photographer/production-board.spec.ts`
-- `frontend/tests/e2e/admin/boards/project-clear-fields.spec.ts`
 - `frontend/tests/e2e/admin/settings/brand-settings.spec.ts`
 - `frontend/tests/e2e/admin/commerce/billing-details.spec.ts`
 - `frontend/tests/e2e/admin/ea/ea-booking-kinds.spec.ts`
 - `frontend/tests/e2e/admin/ea/ea-signature-batch.spec.ts`
 
-The first four use Playwright serial mode; billing-details is isolated because
-it writes global settings. `ea-booking-kinds` writes the brand-wide booking-kind
+Of these, only `brand-settings` uses Playwright serial mode;
+`billing-details` is isolated at `--workers=1` because it writes global
+settings. `ea-booking-kinds` writes the brand-wide booking-kind
 list as one PUT, so two parallel projects would overwrite each other's newly
 created kind; the spec skips Mobile Chrome itself (`test.skip` with an
 `isMobile` predicate) and therefore runs exactly once in the serial entry.
@@ -256,7 +408,7 @@ bare port check — so a foreign listener on :8001 cannot satisfy it.
 
 ### CI and deployment
 
-CI runs the full nine-entry E2E matrix on pushes and on normal same-repository
+CI runs the full eighteen-entry E2E matrix on pushes and on normal same-repository
 pull requests. Dependabot's `pull_request` event is intentionally skipped for
 the secret-dependent E2E job and its aggregate gate because that event has no
 usable repository secrets; the push run on the same head SHA is the sole
@@ -342,9 +494,11 @@ change on a current measurement:
 5. Re-balance by moving a whole path prefix between groups, never by
    re-introducing `--shard` and never by splitting a single spec file across
    entries.
-6. The dedicated serial entry stays: it carries the board suites, the global
-   settings writer `billing-details`, the brand-wide list writer
+6. The dedicated serial entry stays: it carries the brand-settings surface
+   and the global settings writer `billing-details`, the brand-wide list writer
    `ea-booking-kinds`, and the brand-wide month signer `ea-signature-batch`.
+   The board suites left it in #432 and run in the parallel entries under
+   `lock: 'board-workflow'`.
 
 The `1500000` ms global timeout is a bounded CI budget, not an SLA, and the
 per-test budget stays `120000` ms. The explicit 25-minute decision and its

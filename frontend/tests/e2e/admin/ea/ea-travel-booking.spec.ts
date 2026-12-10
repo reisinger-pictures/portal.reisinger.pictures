@@ -10,7 +10,10 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
  * Buchungen wieder. Die Monatswirkung zählt genau einmal (FR-Zeile plus
  * A-Buchung, nicht doppelt).
  */
-test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', () => {
+const LOCK_NOW = new Date();
+const TRAVEL_MONTH_LOCK = `ea-month-${LOCK_NOW.getFullYear()}-${String(LOCK_NOW.getMonth() + 1).padStart(2, '0')}`;
+
+test.describe('Reise speichern erzeugt Buchungen und Interne Ausgaben (D-126)', {lock: TRAVEL_MONTH_LOCK}, () => {
     test.skip(({isMobile}) => isMobile, 'Desktop-Spezifikation: der Speicher-Flow wird einmal geprüft');
 
     let helper: E2ESessionHelper;

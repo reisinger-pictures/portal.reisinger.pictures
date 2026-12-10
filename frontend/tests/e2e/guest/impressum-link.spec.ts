@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SidebarHelper } from '../helpers/SidebarHelper';
 
 // RT-01/RT-03: the portal renders no placeholder Impressum. The sidebar
 // links the Impressum entry straight to the brand's configured external URL
@@ -21,7 +22,9 @@ test.describe('Impressum & Datenschutz Links (G8)', () => {
     test('Datenschutz sidebar link opens the privacy page without placeholder legal data', { tag: ['@feature:guest'] }, async ({ page }) => {
         await page.goto('/');
 
-        await page.locator('aside').getByRole('link', { name: 'Datenschutz', exact: true }).click();
+        // On mobile the sidebar is a closed drawer (-translate-x-full); the
+        // helper opens it viewport-aware before clicking.
+        await new SidebarHelper(page).navigateTo('Datenschutz');
 
         await expect(page).toHaveURL(/\/privacy$/);
         await expect(page.getByRole('main').getByRole('heading', { name: 'Datenschutzerklärung' })).toBeVisible({ timeout: 10000 });

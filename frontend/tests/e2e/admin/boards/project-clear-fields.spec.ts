@@ -4,8 +4,10 @@ import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 import {browserAuthHeaders} from '../../helpers/BrowserAuthHeaders';
 
-test.describe('Project board clear-field regression', () => {
-    test.describe.configure({ mode: 'serial' });
+test.describe('Project board clear-field regression', {lock: 'board-workflow'}, () => {
+    // Der Test legt sein eigenes Projekt an und leert nur dessen Felder; er
+    // braucht deshalb keinen seriellen Modus. Der gemeinsame Board-Lock hält
+    // ihn von den Board-Mutationen der übrigen Specs fern (#432).
 
     let helper: E2ESessionHelper;
     let admin = { email: '', password: '', id: '' };

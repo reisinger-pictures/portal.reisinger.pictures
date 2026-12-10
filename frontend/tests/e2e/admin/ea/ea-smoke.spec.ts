@@ -48,7 +48,7 @@ function euroTextToCents(text: string): number {
     return digits === '' ? 0 : Number(digits);
 }
 
-test.describe('EAR Kernpfade (@smoke)', () => {
+test.describe('EAR Kernpfade (@smoke)', {lock: 'ea-month-2026-11'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = { email: '', password: '' };
     const fixtureEntryIds: number[] = [];

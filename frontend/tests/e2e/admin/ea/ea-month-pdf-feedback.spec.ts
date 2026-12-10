@@ -19,7 +19,7 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * folgen dem dokumentierten Weg: Tab → Jahr-Select → Monatsleiste, ohne
  * `page.goto`; alle Locators sind auf <main> gescoped (D-10). Desktop only.
  */
-test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', () => {
+test.describe('EAR Monatsbericht — Feedback zur Beleglage (#271/#274)', {lock: 'ea-month-2026-10'}, () => {
     let helper: E2ESessionHelper;
     let superAdmin = {email: '', password: ''};
 

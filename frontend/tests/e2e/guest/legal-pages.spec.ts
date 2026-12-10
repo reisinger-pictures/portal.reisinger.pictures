@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SidebarHelper } from '../helpers/SidebarHelper';
 
 test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
     test('Guest can access /widerruf page', { tag: ['@feature:legal'] }, async ({ page }) => {
@@ -32,7 +33,8 @@ test.describe('Rechtliche Seiten (AGB & Widerruf) (G)', () => {
     test('Widerrufsbelehrung is reachable from the sidebar', { tag: ['@feature:legal'] }, async ({ page }) => {
         await page.goto('/');
 
-        await page.locator('aside').getByRole('link', { name: 'Widerrufsbelehrung', exact: true }).click();
+        // On mobile the sidebar is a closed drawer; the helper opens it first.
+        await new SidebarHelper(page).navigateTo('Widerrufsbelehrung');
         await expect(page).toHaveURL(/\/widerruf$/);
         await expect(page.getByRole('main').getByRole('heading', { name: 'Widerrufsbelehrung' })).toBeVisible({ timeout: 10000 });
     });

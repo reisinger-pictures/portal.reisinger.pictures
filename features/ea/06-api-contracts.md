@@ -760,6 +760,27 @@ Endpunkts. Siehe
   die EA-UI nutzt sie nicht (die MCP-Toolregistry referenziert die beiden
   Aliasse); der Abschluss läuft über `POST /ea/month/close` und den
   signierten Nachweis.
+- **E2E-Test-Endpunkte, nur `local`/`testing`** (nie in Produktion
+  registriert; dieselbe Grenze wie `/test/ea/sign-document`):
+  `POST /api/test/ea/reset-month` mit `{year, month}` und
+  `POST /api/test/ea/reset-year` mit `{year}` löschen für die **aktuelle
+  Marke** die Buchungen (auch soft-deleted), Belege inklusive gespeicherter
+  Dateien/OCR-Analysen, die Monatszeile(n), die Signatur des Zeitraums sowie
+  die Abschluss-Eingaben Wareneingänge, Reisen, Stunden und
+  Rechnungsvorbereitungen (die Vorbereitung ist monatsgenau, wenn `month`
+  gesetzt ist, sonst jahresweit) — idempotent (zweiter Aufruf: 200 mit
+  Null-Zählern); die DB-Zeilen werden transaktional gelöscht, die
+  gespeicherten Dateien danach (bei einem Storage-Fehler können verwaiste
+  Dateien zurückbleiben, deren Zeilen schon weg sind). Jede
+  Anlagen-Jahreszeile, deren gebuchte Buchung dabei gelöscht wird, bleibt
+  bestehen und wird entkoppelt und auf den ungebuchten Ausgangszustand
+  zurückgesetzt (`ea_entry_id = null`, `status = planned`, `booked_at = null`),
+  damit die Jahresansicht das Jahr nicht weiter als gebucht sieht.
+  Nachbarmonate und andere Marken bleiben unberührt. Die Antwort ist deutsch
+  (`message`,
+  `deleted.{entries,documents,monthly_reports,signatures,warehouse_entries,travel_trips,hours,invoice_preparations}`).
+  Zweck: E2E-Wiederholbarkeit ohne `migrate:fresh`
+  (`frontend/tests/e2e/helpers/EaMonthResetHelper.ts`).
 - `POST /ea/closing-preparation` (#384) — expliziter, idempotenter
   Schreibschritt **vor** jedem Monats-, Jahres- und Anlagen-PDF sowie im
   Signaturdialog beim Download und vor der Signaturerfassung; die

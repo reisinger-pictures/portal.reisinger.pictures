@@ -9,7 +9,7 @@ import { browserAuthHeaders } from '../../helpers/BrowserAuthHeaders';
  * endpoints and the detail dialogs; the field-level masking of the project
  * payload is covered by the backend tests.
  */
-test.describe('Unified Workflow (WF-1)', () => {
+test.describe('Unified Workflow (WF-1)', {lock: 'board-workflow'}, () => {
     let helper: E2ESessionHelper;
 
     test.beforeEach(async ({ request }) => {
