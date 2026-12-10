@@ -10,10 +10,10 @@ use App\Models\EaAuditLog;
 use App\Models\EaDocument;
 use App\Models\EaDocumentOcrAnalysis;
 use App\Models\EaEntry;
-use Carbon\Carbon;
 use App\Rules\NotFutureDate;
 use App\Support\BrandRegistry;
 use App\Support\PersistedMoney;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -210,22 +210,23 @@ final class EaDocumentIntakeService
     }
 
     /**
-     * #403-Hook: ähnliche bestehende Belege zur Gegenüberstellung.
-     *
-     * Bewusst noch leer: Duplikate werden **nicht** automatisch
-     * zusammengeführt oder verworfen. Die parallel laufende #403-Welle
-     * füllt diese brand-scoped Liste hier (gleicher SHA, gleiche
-     * Belegnummer/Betrag/Datum, OCR-Textähnlichkeit); der Client
-     * interponiert dann die Duplikat-Vorschau an dieser Stelle, bevor
-     * irgendein Auto-Upload startet. Solange die Liste leer ist, läuft
-     * der #398-Auto-Upload weiter.
+     * #398/#403: ähnliche bestehende Belege zur Gegenüberstellung — dieselbe
+     * brand-scoped Berechnung wie in der Vorschau (#403): SHA-256 aus den
+     * Bytes, Dateiname/Größe aus der Datei und Betrag/Belegnummer/Datum
+     * sowie Texttoken aus der nur-lesenden OCR-Einsicht (`inspect()`), die
+     * `preview()` für seine Vorschläge nutzt. Rein lesend: Duplikate werden
+     * **nicht** automatisch zusammengeführt oder verworfen; der Client
+     * interponiert die Duplikat-Vorschau, bevor irgendein Auto-Upload
+     * startet. Solange die Liste leer ist, läuft der #398-Auto-Upload weiter.
      *
      * @param  array{year: int, month: int}  $period
      * @return list<array<string, mixed>>
      */
     private function similarDocumentsForSignedMonthly(UploadedFile $file, string $bytes, array $period): array
     {
-        return [];
+        $inspected = $this->inspect($file, $bytes);
+
+        return $this->similarDocuments($file, $bytes, $inspected['text'], $inspected['suggestions']);
     }
 
     /**

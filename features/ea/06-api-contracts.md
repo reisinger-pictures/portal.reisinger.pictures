@@ -985,10 +985,12 @@ signed_monthly | preview`:
   und der normalisierte Volltext gleicht dem aktuellen Monatsbericht der
   laufenden Marke. Der Client lädt die Datei dann ohne Vorschau über
   `POST /documents/monthly-signed` hoch (Dokument nur, nie eine Buchung;
-  der Endpunkt prüft alles erneut). `similar_documents` ist der #403-Hook:
-  leer, solange keine Duplikat-Vorschau existiert; sobald #403 ähnliche
-  Belege meldet, interponiert der Client die Gegenüberstellung statt des
-  Auto-Uploads. Asset-gebundene Uploads lehnen `signed_monthly` mit 422
+  der Endpunkt prüft alles erneut). `similar_documents` trägt dieselbe
+  brand-scoped #403-Berechnung wie die Vorschau (SHA-256, Dateiname/Größe,
+  OCR-Betrag/Nummer/Datum und Texttoken aus der nur-lesenden Einsicht);
+  ist die Liste nicht leer, interponiert der Client die Gegenüberstellung
+  statt des Auto-Uploads, bei leerer Liste läuft der Auto-Upload.
+  Asset-gebundene Uploads lehnen `signed_monthly` mit 422
   (`reason_code: signed_monthly`) ab.
 - `preview` — `{kind, filename, mime, size, booking_source: null}` und optional
   `suggestions`, `reason` und `reason_code`. `suggestions` trägt

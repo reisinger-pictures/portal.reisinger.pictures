@@ -63,6 +63,54 @@ class EaSignedMonthlyIntakeApiTest extends EaBookkeepingTestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
+    /**
+     * #398/#403: Eine signierte Monats-PDF mit einem ähnlichen vorhandenen
+     * Beleg trägt dieselben `similar_documents` wie die Vorschau; der Client
+     * interponiert dann die Gegenüberstellung statt des Auto-Uploads.
+     * `classify` bleibt nebenwirkungsfrei — kein neues Dokument.
+     */
+    public function test_a_signed_monthly_pdf_with_a_similar_existing_document_carries_the_hits_without_side_effects(): void
+    {
+        $token = $this->tokenFor();
+        $this->book('R-2026-008');
+        $signed = $this->signedBytes($this->standardPdf($token));
+
+        $existing = EaDocument::create([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 11,
+            'original_name' => 'Monatsbericht-2026-11.pdf',
+            'storage_path' => 'ea/test/bestehende-monatsbericht-2026-11.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => strlen($signed),
+            'sha256' => hash('sha256', $signed),
+            'status' => 'signed',
+        ]);
+        $documentsBefore = EaDocument::count();
+        $entriesBefore = EaEntry::count();
+
+        $response = $this->classify($token, $signed, 'Monatsbericht-2026-11.pdf');
+
+        $response->assertOk()
+            ->assertJsonPath('kind', 'signed_monthly')
+            ->assertJsonPath('year', 2026)
+            ->assertJsonPath('month', 11)
+            ->assertJsonPath('document_name', 'Monatsbericht-2026-11.pdf');
+        $hits = $response->json('similar_documents');
+        $this->assertIsArray($hits);
+        $this->assertNotEmpty($hits, 'Ein bytegleicher vorhandener Monatsbericht muss als Treffer gemeldet werden.');
+        $hit = collect($hits)->firstWhere('id', (int) $existing->id);
+        $this->assertNotNull($hit, 'Der vorhandene Monatsbericht muss in similar_documents stehen.');
+        $this->assertSame('exact', $hit['similarity']);
+        $this->assertContains('sha256', $hit['reasons']);
+        $this->assertTrue($hit['sha256_match']);
+        // classify bleibt nebenwirkungsfrei: kein neues Dokument, keine Buchung.
+        $this->assertSame($documentsBefore, EaDocument::count());
+        $this->assertSame($entriesBefore, EaEntry::count());
+        $this->assertDatabaseMissing('ea_audit_logs', ['action' => 'signed_uploaded']);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_the_auto_upload_creates_only_the_monthly_document_and_no_booking(): void
     {
         $token = $this->tokenFor();

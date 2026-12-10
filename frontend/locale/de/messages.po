@@ -999,6 +999,18 @@ msgstr "AfA-Satz pro Jahr"
 msgid "AGB & Lizenzbedingungen"
 msgstr "AGB & Lizenzbedingungen"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Ähnliche Datei bereits vorhanden"
+msgstr "Ähnliche Datei bereits vorhanden"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Ähnlicher Inhalt"
+msgstr "Ähnlicher Inhalt"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Ähnlicher Inhalt (Textübereinstimmung {pct} %)"
+msgstr "Ähnlicher Inhalt (Textübereinstimmung {pct} %)"
+
 #: src/logic/modelRegistration.ts
 msgid "Akt"
 msgstr "Akt"
@@ -2699,6 +2711,10 @@ msgstr "Belege werden geladen …"
 msgid "Belegnummer"
 msgstr "Belegnummer"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Belegnummer (Vorschlag)"
+msgstr "Belegnummer (Vorschlag)"
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Belegnummer darf höchstens 64 Zeichen lang sein"
 msgstr "Belegnummer darf höchstens 64 Zeichen lang sein"
@@ -2958,6 +2974,14 @@ msgstr "Bestehende Freigaben außerhalb des verfügbaren Bereichs bleiben erhalt
 msgid "Bestehende Links"
 msgstr "Bestehende Links"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Bestehende verwenden"
+msgstr "Bestehende verwenden"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Bestehende wird verwendet"
+msgstr "Bestehende wird verwendet"
+
 #: src/ui/McpAccessView.tsx
 msgid "Bestehende Zugänge"
 msgstr "Bestehende Zugänge"
@@ -3017,6 +3041,10 @@ msgstr "Betrag"
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Betrag (€)"
 msgstr "Betrag (€)"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Betrag (Vorschlag)"
+msgstr "Betrag (Vorschlag)"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Betrag als ganze Cent angeben"
@@ -3865,10 +3893,19 @@ msgstr "Bitte laden Sie eine gültige Datei hoch."
 msgid "Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch."
 msgstr "Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch."
 
+#: src/ui/ModelRegistrationView.tsx
+msgid "Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln."
+msgstr "Bitte laden Sie eine JPG-, PNG- oder WebP-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln."
+
 #: src/ui/ModelProfileAccessView.tsx
 #: src/ui/ModelRegistrationView.tsx
 msgid "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
 msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch."
+
+#: src/ui/ModelProfileAccessView.tsx
+#: src/ui/ModelRegistrationView.tsx
+msgid "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln."
+msgstr "Bitte laden Sie eine JPG-, PNG-, WebP- oder PDF-Datei hoch. iPhone-Fotos (HEIC/HEIF) werden nicht unterstützt — bitte in der Foto-App umwandeln."
 
 #: src/logic/useEaDocumentIntake.ts
 #: src/logic/useEaFullPageDrop.ts
@@ -3990,6 +4027,10 @@ msgstr "Buchhaltung"
 #: src/ui/components/Sidebar.tsx
 #~ msgid "Buchhaltung (EAR)"
 #~ msgstr "Buchhaltung (EAR)"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Buchung"
+msgstr "Buchung"
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Buchung gespeichert"
@@ -4535,6 +4576,10 @@ msgstr "Datenstand:"
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Datum"
 msgstr "Datum"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Datum (Vorschlag)"
+msgstr "Datum (Vorschlag)"
 
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Datum / Zeit"
@@ -5280,6 +5325,10 @@ msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, e
 #~ msgid "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
 #~ msgstr "Der Vorgang wird auditiert. Ist der Monat abgeschlossen oder signiert, lehnt der Server das Löschen ab."
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
+msgstr "Der vorhandene Beleg wird verwendet; es wird keine zweite Datei gespeichert. Reisekosten und Anlagegut verwenden weiterhin die neue Datei."
+
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert."
 msgstr "Der Vorschlag des Servers konnte nicht geladen werden. Bitte eine eigene Nummer eingeben — sie wird beim Generieren geprüft und reserviert."
@@ -5992,6 +6041,19 @@ msgstr "Die signierte Berichtigung wurde hochgeladen. Der Monat ist wieder abges
 msgid "Die signierte Monats-PDF wird hochgeladen."
 msgstr "Die signierte Monats-PDF wird hochgeladen."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen und nicht diesem Gut zugeordnet."
+msgstr "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen und nicht diesem Gut zugeordnet."
+
+#: src/logic/useEaDocumentIntake.ts
+msgid "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen."
+msgstr "Die signierte Monatsbericht-PDF {documentName} für {monthLabel} wurde hochgeladen."
+
+#: src/logic/useEaDocumentIntake.ts
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden."
+msgstr "Die signierte Monatsbericht-PDF konnte nicht hochgeladen werden."
+
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 msgid "Die signierte PDF wird hochgeladen …"
 msgstr "Die signierte PDF wird hochgeladen …"
@@ -6186,6 +6248,10 @@ msgstr "Diese Plattform verwendet sogenannte \"HttpOnly\"-Cookies, um angemeldet
 #: src/ui/McpAccessView.tsx
 msgid "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert. Gib sie nicht in Chats, Tickets oder Repositorys ein."
 msgstr "Diese URL enthält das Secret. Bei Verlust kannst du sie über „URL anzeigen“ erneut abrufen – jeder Abruf wird protokolliert. Gib sie nicht in Chats, Tickets oder Repositorys ein."
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Dieselbe Datei (identischer Inhalt)"
+msgstr "Dieselbe Datei (identischer Inhalt)"
 
 #: src/ui/ContractJoinView.tsx
 msgid "Diesem Vertrag sind noch keine Rollen zugeordnet. Bitte wende dich an den Anbieter."
@@ -7534,6 +7600,10 @@ msgstr "Es sind noch keine Anlagegruppen angelegt."
 msgid "Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert."
 msgstr "Es werden nur vollständige Monate bis einschließlich des aktuellen Monats im Jahr {year} erfasst. Bereits signierte Monate bleiben unverändert."
 
+#: src/ui/management/ea/EaEntryDialog.tsx
+msgid "Es wird der vorhandene Beleg verwendet; es wird keine zweite Datei gespeichert. Die Buchung wird über die Belegnummer mit ihm verknüpft."
+msgstr "Es wird der vorhandene Beleg verwendet; es wird keine zweite Datei gespeichert. Die Buchung wird über die Belegnummer mit ihm verknüpft."
+
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Es wird ein neues signierbares Monats-PDF erzeugt."
 #~ msgstr "Es wird ein neues signierbares Monats-PDF erzeugt."
@@ -8080,9 +8150,12 @@ msgstr "Fortschritt"
 
 #: src/ui/components/SearchBarWithSuggestions.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
-#: src/ui/ModelProfileAccessView.tsx
 msgid "Foto"
 msgstr "Foto"
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Foto {slot}"
+msgstr "Foto {slot}"
 
 #: src/ui/PhotoDetailView.tsx
 msgid "Foto konnte nicht geladen werden oder keine Berechtigung."
@@ -8269,6 +8342,10 @@ msgstr "Für diese Buchung ist noch keine Rechnungsnummer vergeben — sie wird 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
 #~ msgstr "Für diese Kategorie sollte ein Ausweisdokument erforderlich sein. Bitte aktiviere den Schalter bewusst selbst."
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Für diese Monatsbericht-PDF gibt es einen ähnlichen Beleg; die Datei wurde nicht hochgeladen. Bitte laden Sie sie im Belege-Bereich hoch."
+msgstr "Für diese Monatsbericht-PDF gibt es einen ähnlichen Beleg; die Datei wurde nicht hochgeladen. Bitte laden Sie sie im Belege-Bereich hoch."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Für diese signierte Datei wurde kein passender, noch nicht signierter Beleg gefunden. Sie bleibt eine Vorschau; laden Sie sie über den passenden Beleg im Tab „Belege\" hoch."
@@ -8770,6 +8847,18 @@ msgstr "Gewinn (€)"
 msgid "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
 msgstr "Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, schicken wir dir einen Link zum Zurücksetzen deines Passworts."
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Gleiche Belegnummer, gleicher Betrag und Datum innerhalb von 3 Tagen"
+msgstr "Gleiche Belegnummer, gleicher Betrag und Datum innerhalb von 3 Tagen"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Gleicher Betrag in einem benachbarten Monat"
+msgstr "Gleicher Betrag in einem benachbarten Monat"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Gleicher Dateiname und gleiche Größe"
+msgstr "Gleicher Dateiname und gleiche Größe"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Global"
@@ -9018,6 +9107,10 @@ msgstr "Hin-/Rückfahrt: kein Tagesgeld."
 msgid "Hinweis"
 msgstr "Hinweis"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Hinweis (#403): Die ähnliche Datei {resultSimilarName} ist bereits vorhanden; diese Datei wurde zusätzlich gespeichert."
+msgstr "Hinweis (#403): Die ähnliche Datei {resultSimilarName} ist bereits vorhanden; diese Datei wurde zusätzlich gespeichert."
+
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Hinweis (informativ): "
 msgstr "Hinweis (informativ): "
@@ -9037,9 +9130,17 @@ msgstr "Hinweis schließen"
 msgid "Hinweis:"
 msgstr "Hinweis:"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Hinweis: ähnlicher Betrag in einem Nachbarmonat"
+msgstr "Hinweis: ähnlicher Betrag in einem Nachbarmonat"
+
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Hinweis: Akt- oder Boudoir-Shooting"
 #~ msgstr "Hinweis: Akt- oder Boudoir-Shooting"
+
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Hinweis: Die ähnliche Datei {similarName} ist bereits vorhanden."
+msgstr "Hinweis: Die ähnliche Datei {similarName} ist bereits vorhanden."
 
 #: src/ui/management/components/ManualDocumentHeader.tsx
 msgid "Hinweistext (Gültigkeit & Annahme)"
@@ -9943,6 +10044,10 @@ msgstr "Keine Textbausteine vorhanden."
 msgid "Keine Tools im Zeitraum"
 msgstr "Keine Tools im Zeitraum"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Keine verknüpfte Buchung"
+msgstr "Keine verknüpfte Buchung"
+
 #: src/ui/components/GalleryGroupModal.tsx
 msgid "Keine Vorgabe (Unterordner entscheiden selbst)"
 msgstr "Keine Vorgabe (Unterordner entscheiden selbst)"
@@ -10768,8 +10873,12 @@ msgid "Maximal 5 Fotos pro Person."
 msgstr "Maximal 5 Fotos pro Person."
 
 #: src/ui/ModelRegistrationView.tsx
-msgid "Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
-msgstr "Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+msgid "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+msgstr "Maximal 5 Fotos pro Person. Bitte JPG, PNG oder WebP verwenden — iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+
+#: src/ui/ModelRegistrationView.tsx
+#~ msgid "Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
+#~ msgstr "Maximal 5 Fotos pro Person. Standardmäßig intern; nur öffentliche Fotos können als Hauptbild dienen."
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 msgid "Maximal 900%"
@@ -11195,6 +11304,7 @@ msgid "Mollie-Verbindungstest"
 msgstr "Mollie-Verbindungstest"
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
 #: src/ui/management/ea/EaEntryDialog.tsx
@@ -11207,6 +11317,10 @@ msgstr "Mollie-Verbindungstest"
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Monat"
 msgstr "Monat"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Monat abgeschlossen"
+msgstr "Monat abgeschlossen"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Monat abschließen"
@@ -11223,6 +11337,10 @@ msgstr "Monat des Korrektur-PDF"
 #: src/ui/management/ManagementEaView.tsx
 msgid "Monat nicht signiert"
 msgstr "Monat nicht signiert"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Monat offen"
+msgstr "Monat offen"
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #: src/ui/management/ManagementEaView.tsx
@@ -11286,6 +11404,10 @@ msgstr "Monatsdaten nicht verfügbar"
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Monatsdaten werden geladen …"
 msgstr "Monatsdaten werden geladen …"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Monatsstatus"
+msgstr "Monatsstatus"
 
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Monatsstatus wird geprüft …"
@@ -11542,6 +11664,14 @@ msgstr "Neue betriebliche Anlagegüter erfassen. Degressive AfA ist nur für Neu
 #: src/ui/management/ea/EaEntryDialog.tsx
 #~ msgid "Neue Buchung"
 #~ msgstr "Neue Buchung"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Neue Datei"
+msgstr "Neue Datei"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Neue Datei behalten"
+msgstr "Neue Datei behalten"
 
 #: src/ui/management/ManagementModelsView.tsx
 msgid "Neue Einladung"
@@ -12062,6 +12192,10 @@ msgstr "Nur Bruttolohn"
 #~ msgid "Nur Dokumentation"
 #~ msgstr "Nur Dokumentation"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Nur ein Hinweis — keine Auswahl nötig."
+msgstr "Nur ein Hinweis — keine Auswahl nötig."
+
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/GalleryModal.tsx
 #: src/ui/components/IptcMetadataEditor.tsx
@@ -12085,9 +12219,12 @@ msgid "Nur Link erzeugen (keine E-Mail)"
 msgstr "Nur Link erzeugen (keine E-Mail)"
 
 #: src/logic/modelRegistration.ts
-#: src/ui/ModelProfileAccessView.tsx
 msgid "Nur öffentliche Fotos können als Hauptbild dienen."
 msgstr "Nur öffentliche Fotos können als Hauptbild dienen."
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Nur öffentliche Fotos können als Hauptbild dienen. Neue Fotos lassen sich über diesen Profil-Link nicht hochladen — bitte wende dich dafür an die einladende Person oder lade ein neues Profil über eine erneute Registrierung."
+msgstr "Nur öffentliche Fotos können als Hauptbild dienen. Neue Fotos lassen sich über diesen Profil-Link nicht hochladen — bitte wende dich dafür an die einladende Person oder lade ein neues Profil über eine erneute Registrierung."
 
 #: src/ui/management/ea/EaKindsSettingsPanel.tsx
 msgid "Nur Super-Admins können die Arten ändern. Die gespeicherten Arten gelten weiterhin für alle Buchungen."
@@ -12847,8 +12984,12 @@ msgid "Persönlicher Link (Einzelperson)"
 msgstr "Persönlicher Link (Einzelperson)"
 
 #: src/ui/ModelProfileAccessView.tsx
-msgid "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB."
-msgstr "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB."
+#~ msgid "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB."
+#~ msgstr "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB."
+
+#: src/ui/ModelProfileAccessView.tsx
+msgid "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB. iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln."
+msgstr "Pflicht, solange noch kein Ausweis hinterlegt ist. JPG, PNG, WebP oder PDF, max. 10 MB. iPhone-Fotos (HEIC/HEIF) ggf. in der Foto-App umwandeln."
 
 #: src/ui/ModelRegistrationView.tsx
 msgid "Pflichtfelder sind mit * markiert. Der Altersnachweis wird ausschließlich verschlüsselt auf einem privaten Speicher abgelegt."
@@ -14464,6 +14605,10 @@ msgstr "Standard-Vertrag"
 msgid "Standard-Wert"
 msgstr "Standard-Wert"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Standard: Die neue Datei bleibt erhalten. Erst „Bestehende verwenden“ verknüpft mit dem vorhandenen Beleg."
+msgstr "Standard: Die neue Datei bleibt erhalten. Erst „Bestehende verwenden“ verknüpft mit dem vorhandenen Beleg."
+
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat."
 msgstr "Standard: Reisetage minus 1. Die 15-Nächte-Grenze gilt je Monat."
@@ -15506,6 +15651,10 @@ msgstr "Verbrauchern steht ein gesetzliches Widerrufsrecht zu. Die Details, insb
 #~ msgid "Vergleich berechnen"
 #~ msgstr "Vergleich berechnen"
 
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Vergleichen Sie die vorhandene Datei mit der neuen. Standard ist „Neue Datei behalten“. „Bestehende verwenden“ verknüpft die neue Buchung mit dem vorhandenen Beleg, ohne eine zweite Datei zu speichern."
+msgstr "Vergleichen Sie die vorhandene Datei mit der neuen. Standard ist „Neue Datei behalten“. „Bestehende verwenden“ verknüpft die neue Buchung mit dem vorhandenen Beleg, ohne eine zweite Datei zu speichern."
+
 #: src/ui/management/eur/EurDepreciationPanel.tsx
 #~ msgid "Vergleicht die lineare und die degressive Abschreibung für ein Anlagegut. Der Wechsel zur linearen Methode ist einmalig und nur mit Begründung möglich."
 #~ msgstr "Vergleicht die lineare und die degressive Abschreibung für ein Anlagegut. Der Wechsel zur linearen Methode ist einmalig und nur mit Begründung möglich."
@@ -15814,6 +15963,10 @@ msgstr "Vorgaben..."
 #: src/ui/management/ManagementEaView.tsx
 msgid "vorhanden"
 msgstr "vorhanden"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Vorhandene Datei"
+msgstr "Vorhandene Datei"
 
 #: src/ui/management/ea/EaSignatureDialog.tsx
 msgid "Vorhandene Signatur erfassen"

@@ -19,6 +19,7 @@ use App\Support\BrandRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -574,7 +575,7 @@ class ModelProfileAccessTest extends TestCase
         $photo = $this->storeProfilePhoto($profile);
         $token = $this->issueToken($profile->customer);
 
-        $this->get("/api/model-profil/{$token->token}/photos/".\Illuminate\Support\Str::uuid())->assertNotFound();
+        $this->get("/api/model-profil/{$token->token}/photos/".Str::uuid())->assertNotFound();
 
         $token->forceFill(['revoked_at' => now()])->save();
         $this->get("/api/model-profil/{$token->token}/photos/{$photo->id}")->assertStatus(410);
