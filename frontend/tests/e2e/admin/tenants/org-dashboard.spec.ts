@@ -33,16 +33,18 @@ test.describe('Org Management & Invoicing Workflow', () => {
         await auth.login(adminUser.email, adminUser.password);
         await sidebar.navigateTo('Organisationen');
 
-        await page.getByRole('button', { name: '+ Neue Organisation' }).click();
+        // OR-19: scope to <main> (D-10); only the toast stays global.
+        const main = page.getByRole('main');
+        await main.getByRole('button', { name: '+ Neue Organisation' }).click();
         const form = new FormHelper(page, modal);
         await form.fillOrgModal({ name: orgName });
         const resData = await modal.submitModal('Speichern');
         if (resData?.org?.id) helper.trackOrg(resData.org.id);
 
-        await page.getByRole('link').filter({ hasText: orgName }).click();
-        await expect(page.locator(`h1:has-text("${orgName}")`)).toBeVisible();
+        await main.getByRole('link').filter({ hasText: orgName }).click();
+        await expect(main.getByRole('heading', { level: 1, name: orgName })).toBeVisible();
 
-        await page.getByRole('button', { name: '+ Einladen' }).click();
+        await main.getByRole('button', { name: '+ Einladen' }).click();
         await modal.activeModal.locator('input[type="email"]').fill(guestEmail);
         await modal.submitModal('Einladung Senden');
         await expect(page.locator('.toast')).toContainText('Einladung erfolgreich versendet');
@@ -54,22 +56,22 @@ test.describe('Org Management & Invoicing Workflow', () => {
 
         const inviteLink = `/org-invite/${token}`;
         await page.goto(inviteLink);
-        await expect(page.locator('h2:has-text("Einladung zu Organisation")')).toBeVisible();
-        await page.getByRole('button', { name: 'Beitreten & Fortfahren' }).click();
-        await expect(page.locator('h2:has-text("Account erstellen")')).toBeVisible();
-        await page.getByPlaceholder('z.B. Maria Muster').fill('Org Angestellter');
-        await page.locator('.card-body').locator('input[type="password"]').fill('SecurePass123!');
-        await page.getByRole('checkbox', { name: /datenschutzerklärung/i }).check();
-        await page.getByRole('button', { name: 'Account aktivieren & Beitreten' }).click();
-        
-        await expect(page.locator('h1:has-text("Willkommen zurück")')).toBeVisible({ timeout: 15000 });
+        await expect(main.getByRole('heading', { name: /Einladung zu Organisation/ })).toBeVisible();
+        await main.getByRole('button', { name: 'Beitreten & Fortfahren' }).click();
+        await expect(main.getByRole('heading', { name: /Account erstellen/ })).toBeVisible();
+        await main.getByPlaceholder('z.B. Maria Muster').fill('Org Angestellter');
+        await main.locator('.card-body').locator('input[type="password"]').fill('SecurePass123!');
+        await main.getByRole('checkbox', { name: /datenschutzerklärung/i }).check();
+        await main.getByRole('button', { name: 'Account aktivieren & Beitreten' }).click();
+
+        await expect(main.getByRole('heading', { name: /Willkommen zurück/ })).toBeVisible({ timeout: 15000 });
         await auth.logout();
 
         await auth.login(adminUser.email, adminUser.password);
         await sidebar.navigateTo('Organisationen');
-        await page.getByRole('link').filter({ hasText: orgName }).click();
-        
-        const invBtn = page.getByRole('button', { name: 'Sammelrechnung erstellen' });
+        await main.getByRole('link').filter({ hasText: orgName }).click();
+
+        const invBtn = main.getByRole('button', { name: 'Sammelrechnung erstellen' });
         await expect(invBtn).toBeVisible();
 
         const usersRes = await request.get('/api/management/users', { headers: { 'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken())} });

@@ -41,7 +41,7 @@ test.describe('User Setup via Mailpit Workflow', () => {
         await auth.login(testUser.email, testUser.password);
         await sidebar.navigateTo('Benutzer & Rechte');
 
-        await page.getByRole('button', { name: '+ Neuen Nutzer anlegen' }).click();
+        await page.getByRole('main').getByRole('button', { name: '+ Neuen Nutzer anlegen' }).click();
         const form = new FormHelper(page, modal);
         await form.fillUserModal({ name: 'Test Mailpit User', email: newUserEmail });
         await modal.submitModal('Nutzer anlegen & Einladen');
@@ -70,7 +70,7 @@ test.describe('User Setup via Mailpit Workflow', () => {
 
         await resetMain.getByLabel('Neues Passwort').fill('SecurePassword123!');
         await resetMain.getByLabel('Passwort bestätigen').fill('SecurePassword123!'); 
-        await page.getByRole('button', { name: 'Passwort speichern & Anmelden' }).click();
+        await resetMain.getByRole('button', { name: 'Passwort speichern & Anmelden' }).click();
 
         await expect(page.locator('.loading-spinner')).toBeHidden();
         await expect(page.locator('text=Aktuell sind keine privaten Galerien für dich freigeschaltet').first()).toBeVisible();

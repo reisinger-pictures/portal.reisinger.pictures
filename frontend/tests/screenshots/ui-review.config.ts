@@ -619,7 +619,7 @@ export const uiReviewConfig: UiReviewConfig = {
             states: ['filled'],
             auth: 'admin',
             nav: [
-                { kind: 'click', target: 'label.tab:has-text("Volume-Pricing")', waitFor: 'role=button[name="Neues Preset"]' },
+                { kind: 'click', target: 'label.tab:has-text("Mengenpreise")', waitFor: 'role=button[name="Neues Preset"]' },
                 { kind: 'click', target: 'role=button[name="Neues Preset"]', waitFor: 'role=dialog[name="Neues Volume-Preset"]' },
             ],
             note: 'The new volume preset as a dialog. The Volume-Pricing tab is not the default, so the first step activates the tab that the second step acts on.',

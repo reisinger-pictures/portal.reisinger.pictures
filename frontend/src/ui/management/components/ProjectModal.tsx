@@ -9,6 +9,7 @@ import AutocompleteInput from '../../components/AutocompleteInput';
 import ModalDialogShell from '../../components/ModalDialogShell';
 import { Customer } from '../../../api';
 import { Project, ProjectInput } from '../../../logic/useProjectsBoard';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import { useUsers } from '../../../logic/useUsers';
 import WorkflowEventHistory from '../../components/WorkflowEventHistory';
 
@@ -19,9 +20,14 @@ const createProjectSchema = () => z.object({
     email: z.string().email(t`Bitte eine gültige E-Mail angeben`).optional().or(z.literal('')),
     phone: z.string().optional(),
     package: z.string().optional(),
+    // PB-17: German euro text (1.234,56) in, whole cents out — no float detour.
     price_eur: z.string().optional().refine(
-        (val) => val === undefined || val === '' || (!Number.isNaN(Number(val)) && Number(val) >= 0),
-        { message: t`Bitte einen gültigen Betrag eingeben` }
+        (val) => {
+            if (val === undefined || val === '') return true;
+            const cents = parseGermanEuroCents(val);
+            return cents !== null && cents >= 0;
+        },
+        { message: t`Bitte einen gültigen Betrag eingeben, z. B. 1.234,56` }
     ),
     payment_status: z.string().optional(),
     status: z.string().optional(),
@@ -79,7 +85,7 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
                 email: project?.email ?? initial?.email ?? '',
                 phone: project?.phone ?? '',
                 package: project?.package ?? '',
-                price_eur: project?.price_cents != null ? String(project.price_cents / 100) : '',
+                price_eur: project?.price_cents != null ? formatGermanEuroInput(project.price_cents) : '',
                 payment_status: project?.payment_status ?? 'open',
                 status: project?.status ?? defaultStatus ?? '',
                 assignee_id: project?.assignee?.id ?? '',
@@ -91,13 +97,13 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
     if (!isOpen) return null;
 
     const onSubmit = async (data: ProjectFormValues) => {
-        const priceEa = data.price_eur === undefined || data.price_eur === '' ? undefined : Number(data.price_eur);
+        const priceCents = data.price_eur === undefined || data.price_eur === '' ? null : parseGermanEuroCents(data.price_eur);
         const input: ProjectInput = {
             name: data.name,
             email: data.email || '',
             phone: data.phone || null,
             package: data.package || null,
-            price_cents: priceEa != null ? Math.round(priceEa * 100) : null,
+            price_cents: priceCents,
             payment_status: data.payment_status || 'open',
             assignee_id: data.assignee_id || null,
             notes: data.notes || null,
@@ -131,8 +137,8 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
                         <div className="form-control md:col-span-2">
                             {project ? (
                                 <>
-                                    <label className="label"><span className="label-text font-bold"><Trans>Kundenname</Trans></span></label>
-                                    <input required type="text" {...register('name')} className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`} />
+                                    <label className="label" htmlFor="project-name"><span className="label-text font-bold"><Trans>Kundenname</Trans></span></label>
+                                    <input id="project-name" required type="text" {...register('name')} aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? 'project-name-error' : undefined} className={`input input-bordered w-full ${errors.name ? 'input-error' : ''}`} />
                                 </>
                             ) : (
                                 <Controller
@@ -154,48 +160,48 @@ export default function ProjectModal({ isOpen, onClose, editing: project, onSave
                                     )}
                                 />
                             )}
-                            {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                            {errors.name && <span id="project-name-error" role="alert" className="text-error text-xs mt-1">{errors.name.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>E-Mail</Trans></span></label>
-                            <input type="email" {...register('email')} className="input input-bordered w-full" />
-                            {errors.email && <span className="text-error text-xs mt-1">{errors.email.message}</span>}
+                            <label className="label" htmlFor="project-email"><span className="label-text font-bold"><Trans>E-Mail</Trans></span></label>
+                            <input id="project-email" type="email" {...register('email')} aria-invalid={errors.email ? true : undefined} aria-describedby={errors.email ? 'project-email-error' : undefined} className="input input-bordered w-full" />
+                            {errors.email && <span id="project-email-error" role="alert" className="text-error text-xs mt-1">{errors.email.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Telefon</Trans></span></label>
-                            <input type="text" {...register('phone')} className="input input-bordered w-full" />
+                            <label className="label" htmlFor="project-phone"><span className="label-text font-bold"><Trans>Telefon</Trans></span></label>
+                            <input id="project-phone" type="text" {...register('phone')} className="input input-bordered w-full" />
                         </div>
                         <div className="form-control md:col-span-2">
-                            <label className="label"><span className="label-text font-bold"><Trans>Notiz</Trans></span></label>
-                            <textarea {...register('notes')} rows={3} className="textarea textarea-bordered w-full" />
+                            <label className="label" htmlFor="project-notes"><span className="label-text font-bold"><Trans>Notiz</Trans></span></label>
+                            <textarea id="project-notes" {...register('notes')} rows={3} className="textarea textarea-bordered w-full" />
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Paket</Trans></span></label>
-                            <input type="text" {...register('package')} className="input input-bordered w-full" />
+                            <label className="label" htmlFor="project-package"><span className="label-text font-bold"><Trans>Paket</Trans></span></label>
+                            <input id="project-package" type="text" {...register('package')} className="input input-bordered w-full" />
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Preis (€)</Trans></span></label>
+                            <label className="label" htmlFor="project-price"><span className="label-text font-bold"><Trans>Preis (€)</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" min="0" step="0.01" placeholder="0.00" {...register('price_eur')} className={`input input-bordered join-item w-full ${errors.price_eur ? 'input-error' : ''}`} />
+                                <input id="project-price" type="text" inputMode="decimal" placeholder="0,00" {...register('price_eur')} aria-invalid={errors.price_eur ? true : undefined} aria-describedby={errors.price_eur ? 'project-price-error' : undefined} className={`input input-bordered join-item w-full ${errors.price_eur ? 'input-error' : ''}`} />
                                 <span className="btn btn-disabled join-item px-3 no-animation">€</span>
                             </div>
-                            {errors.price_eur && <span className="text-error text-xs mt-1">{errors.price_eur.message}</span>}
+                            {errors.price_eur && <span id="project-price-error" role="alert" className="text-error text-xs mt-1">{errors.price_eur.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Zahlungsstatus</Trans></span></label>
-                            <select {...register('payment_status')} className="select select-bordered w-full">
+                            <label className="label" htmlFor="project-payment-status"><span className="label-text font-bold"><Trans>Zahlungsstatus</Trans></span></label>
+                            <select id="project-payment-status" {...register('payment_status')} className="select select-bordered w-full">
                                 {paymentOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                             </select>
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Status</Trans></span></label>
-                            <select {...register('status')} className="select select-bordered w-full">
+                            <label className="label" htmlFor="project-status"><span className="label-text font-bold"><Trans>Status</Trans></span></label>
+                            <select id="project-status" {...register('status')} className="select select-bordered w-full">
                                 {statusOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                             </select>
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Zuständig</Trans></span></label>
-                            <select {...register('assignee_id')} className="select select-bordered w-full">
+                            <label className="label" htmlFor="project-assignee"><span className="label-text font-bold"><Trans>Zuständig</Trans></span></label>
+                            <select id="project-assignee" {...register('assignee_id')} className="select select-bordered w-full">
                                 <option value=""><Trans>Keine Zuweisung</Trans></option>
                                 {users?.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </select>

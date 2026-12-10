@@ -101,17 +101,17 @@ test.describe('E2: Org-Admin editiert Org Settings', () => {
         await expect(orgCard).toBeVisible({ timeout: 10000 });
         await orgCard.click();
 
-        await expect(page.locator('h1:has-text("' + orgName + '")')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByRole('main').getByRole('heading', { level: 1, name: orgName })).toBeVisible({ timeout: 10000 });
 
         const newName = `Updated ${Math.random().toString(36).substring(2, 10)}`;
-        const nameInput = page.locator('input[value="' + orgName + '"]');
+        const nameInput = page.getByRole('main').locator('input[value="' + orgName + '"]');
         await expect(nameInput).toBeVisible();
         await nameInput.fill(newName);
 
-        await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+        await page.getByRole('main').getByRole('button', { name: 'Speichern', exact: true }).click();
 
         await expect(page.locator('.toast')).toContainText('Organisation aktualisiert.', { timeout: 10000 });
 
-        await expect(page.locator('h1:has-text("' + newName + '")')).toBeVisible();
+        await expect(page.getByRole('main').getByRole('heading', { level: 1, name: newName })).toBeVisible();
     });
 });

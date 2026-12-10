@@ -77,6 +77,19 @@ const createPhotoJobSchema = () => {
         status: z.string().optional(),
         assignee_id: z.string().optional(),
         notes: z.string().optional(),
+    }).superRefine((val, ctx) => {
+        // PJ-15: "Bilder selektiert" must never exceed "Bilder gesamt" — an
+        // empty field counts as 0, matching the submit mapping below.
+        const toCount = (raw: string | undefined) => raw === undefined || raw === '' ? 0 : Number(raw);
+        const total = toCount(val.total_count);
+        const selected = toCount(val.selected_count);
+        if (!Number.isNaN(total) && !Number.isNaN(selected) && selected > total) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['selected_count'],
+                message: t`Selektierte Bilder dürfen die Gesamtzahl nicht übersteigen`,
+            });
+        }
     });
 };
 

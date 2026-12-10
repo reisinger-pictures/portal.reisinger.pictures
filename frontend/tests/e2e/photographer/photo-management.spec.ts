@@ -38,8 +38,8 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
         const upload = new UploadHelper(page);
         await upload.uploadSampleImage();
 
-        await page.locator('button[title="Details & Metadaten"]').first().click();
-        await expect(page.locator('h4:has-text("IPTC Metadaten")')).toBeVisible();
+        await page.getByRole('main').getByRole('button', { name: /Details & Metadaten/ }).first().click();
+        await expect(page.getByRole('main').getByRole('heading', { name: /IPTC Metadaten/ })).toBeVisible();
 
         await page.getByRole('button', { name: 'Bild löschen' }).click();
 
@@ -71,8 +71,8 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
         const upload = new UploadHelper(page);
         await upload.uploadSampleImage();
 
-        await page.locator('button[title="Details & Metadaten"]').first().click();
-        await expect(page.locator('h4:has-text("IPTC Metadaten")')).toBeVisible();
+        await page.getByRole('main').getByRole('button', { name: /Details & Metadaten/ }).first().click();
+        await expect(page.getByRole('main').getByRole('heading', { name: /IPTC Metadaten/ })).toBeVisible();
 
         const titleInput = page.locator('div.form-control').filter({ hasText: 'Titel' }).locator('input');
         await titleInput.fill('Originaler Titel vom Fotografen');
@@ -100,8 +100,8 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
 
         await expect(page.locator(`h1:has-text("${galleryNameA}")`)).toBeVisible();
 
-        await page.locator('button[title="Details & Metadaten"]').first().click();
-        await expect(page.locator('h4:has-text("IPTC Metadaten")')).toBeVisible();
+        await page.getByRole('main').getByRole('button', { name: /Details & Metadaten/ }).first().click();
+        await expect(page.getByRole('main').getByRole('heading', { name: /IPTC Metadaten/ })).toBeVisible();
 
         const clientTitleInput = page.locator('div.form-control').filter({ hasText: 'Titel' }).locator('input');
         await expect(clientTitleInput).toHaveValue('Originaler Titel vom Fotografen');
@@ -116,7 +116,7 @@ test.describe('Photo Management Workflow (Flows A, B, K, L, M)', () => {
         await sidebar.navigateTo('Galerien');
         await page.locator('main').locator('a').filter({ hasText: galleryNameA }).first().click();
 
-        await page.locator('button[title="Details & Metadaten"]').first().click();
+        await page.getByRole('main').getByRole('button', { name: /Details & Metadaten/ }).first().click();
         await expect(page.locator('div.form-control').filter({ hasText: 'Titel' }).locator('input')).toHaveValue('Titel geändert durch den Kunden');
         await expect(page.getByRole('button', { name: 'Historie' })).toBeVisible({ timeout: 5000 });
         await page.getByRole('button', { name: 'Historie' }).click();

@@ -261,7 +261,7 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
 
     return (
         <ModalDialogShell
-            title={coupon ? <Trans>Rabattcode bearbeiten</Trans> : <Trans>Neuen Rabattcode anlegen</Trans>}
+            title={coupon ? <Trans>Gutscheincode bearbeiten</Trans> : <Trans>Neuen Gutscheincode anlegen</Trans>}
             icon="mdi--ticket-percent-outline"
             // `handleClose`, not `onClose`: it asks for confirmation whenever
             // the form is dirty. The shell routes its header button, its

@@ -183,6 +183,11 @@ msgstr "{0, plural, one {# Signatur erfasst.} other {# Signaturen erfasst.}}"
 #~ msgid "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 #~ msgstr "{0} Buchungen und {1} Anlagegüter im Wirtschaftsjahr."
 
+#. placeholder {0}: entry.value
+#: src/ui/management/ManagementStatsView.tsx
+#~ msgid "{0} Downloads"
+#~ msgstr "{0} Downloads"
+
 #. placeholder {0}: visibleAssets.length
 #. placeholder {1}: shown.length
 #: src/ui/management/ea/EaAssetsPanel.tsx
@@ -238,12 +243,20 @@ msgid "{count} Belege wurden der Gruppe „{groupName}“ zugeordnet."
 msgstr "{count} Belege wurden der Gruppe „{groupName}“ zugeordnet."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
-msgid "{couponsLength} Coupon{couponsPlural} für diese Galerie"
-msgstr "{couponsLength} Coupon{couponsPlural} für diese Galerie"
+#~ msgid "{couponsLength} Coupon{couponsPlural} für diese Galerie"
+#~ msgstr "{couponsLength} Coupon{couponsPlural} für diese Galerie"
 
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "{couponsLength} Coupon{couponsPlural} für diese Galerie-Gruppe"
-msgstr "{couponsLength} Coupon{couponsPlural} für diese Galerie-Gruppe"
+#~ msgid "{couponsLength} Coupon{couponsPlural} für diese Galerie-Gruppe"
+#~ msgstr "{couponsLength} Coupon{couponsPlural} für diese Galerie-Gruppe"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+msgid "{couponsLength} Gutschein{couponsPlural} für diese Galerie"
+msgstr "{couponsLength} Gutschein{couponsPlural} für diese Galerie"
+
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "{couponsLength} Gutschein{couponsPlural} für diese Galerie-Gruppe"
+msgstr "{couponsLength} Gutschein{couponsPlural} für diese Galerie-Gruppe"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 msgid "{documentCount} Belege"
@@ -257,6 +270,7 @@ msgstr "{documentsForMonth, plural, one {# Beleg} other {# Belege}}"
 #~ msgid "{documentsForMonth} Belege"
 #~ msgstr "{documentsForMonth} Belege"
 
+#: src/ui/management/ManagementStatsView.tsx
 #: src/ui/PhotoDetailView.tsx
 msgid "{downloadsCount} Downloads"
 msgstr "{downloadsCount} Downloads"
@@ -298,8 +312,12 @@ msgid "{groupName} (aktuell)"
 msgstr "{groupName} (aktuell)"
 
 #: src/ui/client/components/CartItemList.tsx
-msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
-msgstr "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
+msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Staffel {groupTotalTierIndex})"
+msgstr "{groupPayableCount} Bilder × {groupTotalPriceText} € (Staffel {groupTotalTierIndex})"
+
+#: src/ui/client/components/CartItemList.tsx
+#~ msgid "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
+#~ msgstr "{groupPayableCount} Bilder × {groupTotalPriceText} € (Tier {groupTotalTierIndex})"
 
 #: src/ui/components/McpPermissionPicker.tsx
 msgid "{groupToolsSelected}/{groupToolsTotal} Tools"
@@ -398,12 +416,20 @@ msgid "{price} € pro Bild"
 msgstr "{price} € pro Bild"
 
 #: src/ui/management/ManagementMetaGalleryView.tsx
-msgid "{pricePerItem} € pro Bild (Tier {tierIndex})"
-msgstr "{pricePerItem} € pro Bild (Tier {tierIndex})"
+msgid "{pricePerItem} € pro Bild (Staffel {tierIndex})"
+msgstr "{pricePerItem} € pro Bild (Staffel {tierIndex})"
+
+#: src/ui/management/ManagementMetaGalleryView.tsx
+#~ msgid "{pricePerItem} € pro Bild (Tier {tierIndex})"
+#~ msgstr "{pricePerItem} € pro Bild (Tier {tierIndex})"
 
 #: src/ui/client/components/CartItemList.tsx
-msgid "{pricePerItemStr} € pro Bild (Tier {tierNum})"
-msgstr "{pricePerItemStr} € pro Bild (Tier {tierNum})"
+msgid "{pricePerItemStr} € pro Bild (Staffel {tierNum})"
+msgstr "{pricePerItemStr} € pro Bild (Staffel {tierNum})"
+
+#: src/ui/client/components/CartItemList.tsx
+#~ msgid "{pricePerItemStr} € pro Bild (Tier {tierNum})"
+#~ msgstr "{pricePerItemStr} € pro Bild (Tier {tierNum})"
 
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "{progress}% abgeschlossen"
@@ -572,13 +598,24 @@ msgstr "+ Interne Ausgabe"
 msgid "+ Leistungstausch"
 msgstr "+ Leistungstausch"
 
+#. placeholder {0}: formatMoney(5000)
 #: src/ui/management/ManagementPayoutsView.tsx
-msgid "< 50€ (Rollover)"
-msgstr "< 50€ (Rollover)"
+#: src/ui/photographer/PhotographerPayoutsView.tsx
+#~ msgid "< {0} (Übertrag ins nächste Monat)"
+#~ msgstr "< {0} (Übertrag ins nächste Monat)"
+
+#: src/ui/management/ManagementPayoutsView.tsx
+#: src/ui/photographer/PhotographerPayoutsView.tsx
+msgid "< {rolloverThreshold} (Übertrag ins nächste Monat)"
+msgstr "< {rolloverThreshold} (Übertrag ins nächste Monat)"
+
+#: src/ui/management/ManagementPayoutsView.tsx
+#~ msgid "< 50€ (Rollover)"
+#~ msgstr "< 50€ (Rollover)"
 
 #: src/ui/photographer/PhotographerPayoutsView.tsx
-msgid "< 50€ (Übertrag ins nächste Monat)"
-msgstr "< 50€ (Übertrag ins nächste Monat)"
+#~ msgid "< 50€ (Übertrag ins nächste Monat)"
+#~ msgstr "< 50€ (Übertrag ins nächste Monat)"
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "⚠ Die Regeln für {year} sind noch nicht eingepflegt. Es werden derzeit die Berechnungsregeln für {lastPinnedYear} verwendet."
@@ -859,6 +896,7 @@ msgstr "Abgebrochen"
 
 #: src/logic/modelRegistration.ts
 #: src/ui/management/components/ModelInviteDialog.tsx
+#: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/McpAccessView.tsx
 msgid "Abgelaufen"
 msgstr "Abgelaufen"
@@ -915,6 +953,11 @@ msgstr "Abrechnung erfolgreich durchgeführt!"
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Abrechnungen (Payouts)"
 msgstr "Abrechnungen (Payouts)"
+
+#: src/ui/management/ManagementPayoutsView.tsx
+#: src/ui/photographer/PhotographerPayoutsView.tsx
+msgid "Abrechnungen werden geladen …"
+msgstr "Abrechnungen werden geladen …"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Abrechnungslauf starten?"
@@ -1288,6 +1331,10 @@ msgstr "Aktueller Manager"
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Aktuelles Kamera-Passwort"
 msgstr "Aktuelles Kamera-Passwort"
+
+#: src/ui/management/components/WatermarkSettingsCard.tsx
+msgid "Aktuelles Marken-Logo"
+msgstr "Aktuelles Marken-Logo"
 
 #: src/ui/client/components/SelectionFilterBar.tsx
 #: src/ui/management/ManagementModelsView.tsx
@@ -2058,6 +2105,10 @@ msgstr "Auf X günstigste Bilder beschränken"
 msgid "Aufenthalt"
 msgstr "Aufenthalt"
 
+#: src/ui/management/ManagementStatsView.tsx
+msgid "Auflösung filtern"
+msgstr "Auflösung filtern"
+
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Aufnahmedatum"
 msgstr "Aufnahmedatum"
@@ -2368,9 +2419,17 @@ msgstr "Ausweisdokument aus Kunden-/Modellprofil übernehmen"
 msgid "Ausweisdokument ersetzen"
 msgstr "Ausweisdokument ersetzen"
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Ausweisdokument ersetzt"
+msgstr "Ausweisdokument ersetzt"
+
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Ausweisdokument geprüft."
 msgstr "Ausweisdokument geprüft."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Ausweisdokument gespeichert"
+msgstr "Ausweisdokument gespeichert"
 
 #: src/ui/management/components/CustomerModal.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -2503,9 +2562,13 @@ msgstr "Basisdaten"
 msgid "Basispreis"
 msgstr "Basispreis"
 
+#: src/ui/management/components/VolumePresetSettingsCard.tsx
+msgid "Basispreis pro Bild in Euro"
+msgstr "Basispreis pro Bild in Euro"
+
 #: src/ui/management/components/ProductBatchTable.tsx
-msgid "Batch Edit"
-msgstr "Batch Edit"
+#~ msgid "Batch Edit"
+#~ msgstr "Batch Edit"
 
 #: src/ui/management/components/AIBatchEditModal.tsx
 msgid "Batch-Generierung abgeschlossen."
@@ -2523,6 +2586,7 @@ msgstr "Baustein angelegt"
 msgid "Baustein gelöscht"
 msgstr "Baustein gelöscht"
 
+#: src/ui/management/components/EditableTableRow.tsx
 #: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/components/UserTable.tsx
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
@@ -2651,6 +2715,10 @@ msgstr "Beim Speichern entstehen die Ausgabe und die interne Ausgabe für {month
 #: src/ui/OrgInviteView.tsx
 msgid "Beitreten & Fortfahren"
 msgstr "Beitreten & Fortfahren"
+
+#: src/ui/management/ManagementOrgsView.tsx
+msgid "Beitritt: {autoJoinLabel}"
+msgstr "Beitritt: {autoJoinLabel}"
 
 #: src/ui/client/CheckoutReturnView.tsx
 #: src/ui/client/ClientOrdersView.tsx
@@ -3242,6 +3310,10 @@ msgstr "Bester Rabatt aktiv — {bestPrice} € pro Bild"
 msgid "Bestimmt, welche Auflösungen direkt ohne Checkout geladen werden können."
 msgstr "Bestimmt, welche Auflösungen direkt ohne Checkout geladen werden können."
 
+#: src/ui/client/ClientOrdersView.tsx
+msgid "bestritten"
+msgstr "bestritten"
+
 #: src/ui/management/components/RatingStatusModal.tsx
 msgid "Beteiligte Personen"
 msgstr "Beteiligte Personen"
@@ -3566,6 +3638,7 @@ msgstr "Bikini"
 #: src/ui/client/SelectionView.tsx
 #: src/ui/management/components/RatingStatusModal.tsx
 #: src/ui/PhotoDetailView.tsx
+#: src/ui/SearchView.tsx
 msgid "Bild"
 msgstr "Bild"
 
@@ -3646,8 +3719,12 @@ msgid "Bilder hochladen"
 msgstr "Bilder hochladen"
 
 #: src/ui/management/ManagementFtpInbox.tsx
-msgid "Bilder Importieren"
-msgstr "Bilder Importieren"
+msgid "Bilder importieren"
+msgstr "Bilder importieren"
+
+#: src/ui/management/ManagementFtpInbox.tsx
+#~ msgid "Bilder Importieren"
+#~ msgstr "Bilder Importieren"
 
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Bilder in der Warteschlange"
@@ -3963,6 +4040,10 @@ msgstr "Bitte einen Anbieter wählen"
 msgid "Bitte einen Betrag größer als null angeben"
 msgstr "Bitte einen Betrag größer als null angeben"
 
+#: src/ui/management/components/CalculatorSettingsCard.tsx
+msgid "Bitte einen Betrag in Euro angeben, z. B. 1.234,56"
+msgstr "Bitte einen Betrag in Euro angeben, z. B. 1.234,56"
+
 #: src/logic/eaPaymentBalancesApi.ts
 #: src/ui/management/components/invoice/InvoiceDiscountsSection.tsx
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
@@ -3993,12 +4074,16 @@ msgid "Bitte einen gültigen Betrag angeben"
 msgstr "Bitte einen gültigen Betrag angeben"
 
 #: src/ui/management/components/ProjectModal.tsx
-msgid "Bitte einen gültigen Betrag eingeben"
-msgstr "Bitte einen gültigen Betrag eingeben"
+#~ msgid "Bitte einen gültigen Betrag eingeben"
+#~ msgstr "Bitte einen gültigen Betrag eingeben"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Bitte einen gültigen Betrag eingeben (z. B. 12,50)"
 msgstr "Bitte einen gültigen Betrag eingeben (z. B. 12,50)"
+
+#: src/ui/management/components/ProjectModal.tsx
+msgid "Bitte einen gültigen Betrag eingeben, z. B. 1.234,56"
+msgstr "Bitte einen gültigen Betrag eingeben, z. B. 1.234,56"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Bitte einen gültigen Betrag eingeben."
@@ -4025,6 +4110,10 @@ msgstr "Bitte einen gültigen Erlös in Euro angeben"
 msgid "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben"
 msgstr "Bitte einen gültigen Eurobetrag zwischen 0,00 und 10.000.000,00 € je Nacht angeben"
 
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "Bitte einen gültigen Preis angeben, z. B. 150,00."
+msgstr "Bitte einen gültigen Preis angeben, z. B. 150,00."
+
 #: src/ui/management/ea/EaInvoiceDialog.tsx
 #~ msgid "Bitte einen gültigen Rechnungsbetrag über null angeben"
 #~ msgstr "Bitte einen gültigen Rechnungsbetrag über null angeben"
@@ -4040,6 +4129,10 @@ msgstr "Bitte einen gültigen Rückzahlungsbetrag über null angeben, z. B. 1.23
 #: src/ui/management/components/ProductModal.tsx
 msgid "Bitte einen gültigen Wert eingeben (z. B. 12,50)"
 msgstr "Bitte einen gültigen Wert eingeben (z. B. 12,50)"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "Bitte einen gültigen Zuschlag in Prozent angeben, z. B. 12,5."
+msgstr "Bitte einen gültigen Zuschlag in Prozent angeben, z. B. 12,5."
 
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Bitte einen Lieferanten angeben."
@@ -4207,6 +4300,10 @@ msgstr "Bitte melde dich an, um Zugänge zu verwalten."
 #: src/logic/modelRegistration.ts
 msgid "Bitte mindestens eine Option wählen."
 msgstr "Bitte mindestens eine Option wählen."
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Bitte Monat (1–12) und ein vierstelliges Jahr angeben."
+msgstr "Bitte Monat (1–12) und ein vierstelliges Jahr angeben."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Bitte null bis zwei Mahlzeiten wählen"
@@ -4447,33 +4544,33 @@ msgstr "Contact Sheet wurde heruntergeladen."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Coupon {code} löschen"
-msgstr "Coupon {code} löschen"
+#~ msgid "Coupon {code} löschen"
+#~ msgstr "Coupon {code} löschen"
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Coupon angelegt"
-msgstr "Coupon angelegt"
+#~ msgid "Coupon angelegt"
+#~ msgstr "Coupon angelegt"
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Coupon gelöscht"
-msgstr "Coupon gelöscht"
+#~ msgid "Coupon gelöscht"
+#~ msgstr "Coupon gelöscht"
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Coupon hinzufügen"
-msgstr "Coupon hinzufügen"
+#~ msgid "Coupon hinzufügen"
+#~ msgstr "Coupon hinzufügen"
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Coupon löschen?"
-msgstr "Coupon löschen?"
+#~ msgid "Coupon löschen?"
+#~ msgstr "Coupon löschen?"
 
 #: src/ui/management/ManagementGalleryView.tsx
 #: src/ui/management/ManagementMetaGalleryView.tsx
-msgid "Coupons"
-msgstr "Coupons"
+#~ msgid "Coupons"
+#~ msgstr "Coupons"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
 msgid "CSV exportieren"
@@ -4527,6 +4624,10 @@ msgstr "dargestellt."
 #: src/ui/management/ManagementFtpInbox.tsx
 msgid "Das aktuelle Kamera-Passwort bestätigt die Änderung. Danach wird ein neues Kamera-Passwort erzeugt und genau einmal angezeigt — die Kamera muss mit dem neuen Passwort neu konfiguriert werden."
 msgstr "Das aktuelle Kamera-Passwort bestätigt die Änderung. Danach wird ein neues Kamera-Passwort erzeugt und genau einmal angezeigt — die Kamera muss mit dem neuen Passwort neu konfiguriert werden."
+
+#: src/ui/client/ClientCartView.tsx
+msgid "Das Angebot aus dem Link konnte nicht geladen werden. Bitte versuche es später erneut oder kontakte den Fotografen."
+msgstr "Das Angebot aus dem Link konnte nicht geladen werden. Bitte versuche es später erneut oder kontakte den Fotografen."
 
 #: src/logic/usePdfExtraction.ts
 msgid "Das Angebot konnte nicht gelesen werden."
@@ -4609,6 +4710,10 @@ msgstr "Das Anschaffungsdatum darf nicht in der Zukunft liegen"
 msgid "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 msgstr "Das Ausscheidungsdatum darf nicht in der Zukunft liegen"
 
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Das Ausweisdokument kann nach dem Anlegen im Bearbeiten-Dialog hinterlegt werden."
+msgstr "Das Ausweisdokument kann nach dem Anlegen im Bearbeiten-Dialog hinterlegt werden."
+
 #: src/ui/management/ContractIdentityInvalidationDialog.tsx
 msgid "Das Ausweisdokument konnte nicht für ungültig erklärt werden."
 msgstr "Das Ausweisdokument konnte nicht für ungültig erklärt werden."
@@ -4671,6 +4776,10 @@ msgstr "Das erkannte Geburtsdatum ergibt ein Alter unter 18 Jahren."
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "Das Foto wird von der privaten Ablage entfernt."
 msgstr "Das Foto wird von der privaten Ablage entfernt."
+
+#: src/ui/management/components/CustomerModal.tsx
+msgid "Das Geburtsdatum muss in der Vergangenheit liegen und die Person muss mindestens 16 Jahre alt sein."
+msgstr "Das Geburtsdatum muss in der Vergangenheit liegen und die Person muss mindestens 16 Jahre alt sein."
 
 #: src/ui/management/ManagementContractView.tsx
 #~ msgid "Das Häkchen wird am Vertrag gespeichert. Ist es gesetzt, blockiert der Online-Sign-Flow die Unterschrift, bis ein Ausweisdokument hochgeladen und geprüft ist (18+). Der Vertragseditor kennt die Shooting-Kategorie nicht — die Entscheidung trifft hier bewusst der Ersteller."
@@ -4878,6 +4987,10 @@ msgstr "Datenbank Version:"
 msgid "Datenschutz"
 msgstr "Datenschutz"
 
+#: src/ui/management/components/CalculatorSettingsCard.tsx
+msgid "Datenschutz-Aufschlag"
+msgstr "Datenschutz-Aufschlag"
+
 #: src/ui/ContractSignView.tsx
 #: src/ui/Impressum.tsx
 #: src/ui/LicenseTerms.tsx
@@ -5014,8 +5127,12 @@ msgid "Dein Account"
 msgstr "Dein Account"
 
 #: src/ui/management/components/WatermarkSettingsCard.tsx
-msgid "Dein aktuelles Marken-Logo (<0>{svgUrl}</0>) wird automatisch als Basis für das Wasserzeichen verwendet."
-msgstr "Dein aktuelles Marken-Logo (<0>{svgUrl}</0>) wird automatisch als Basis für das Wasserzeichen verwendet."
+#~ msgid "Dein aktuelles Marken-Logo (<0>{svgUrl}</0>) wird automatisch als Basis für das Wasserzeichen verwendet."
+#~ msgstr "Dein aktuelles Marken-Logo (<0>{svgUrl}</0>) wird automatisch als Basis für das Wasserzeichen verwendet."
+
+#: src/ui/management/components/WatermarkSettingsCard.tsx
+msgid "Dein aktuelles Marken-Logo wird automatisch als Basis für das Wasserzeichen verwendet."
+msgstr "Dein aktuelles Marken-Logo wird automatisch als Basis für das Wasserzeichen verwendet."
 
 #: src/ui/ContractSignView.tsx
 msgid "Dein Ausweis wurde für ungültig erklärt. Bitte lade einen neuen Ausweis hoch und unterschreibe erneut bis {resignDeadline}."
@@ -5094,7 +5211,6 @@ msgstr "Deine Unterschrift ist gespeichert."
 msgid "Deinen persönlichen Profil-Link erhältst du vom Studio beziehungsweise von der einladenden Person. Über diesen Link kannst du dein Profil pflegen; hier siehst du nur die mit deinem Konto verknüpften Profile in der Übersicht."
 msgstr "Deinen persönlichen Profil-Link erhältst du vom Studio beziehungsweise von der einladenden Person. Über diesen Link kannst du dein Profil pflegen; hier siehst du nur die mit deinem Konto verknüpften Profile in der Übersicht."
 
-#: src/ui/client/ClientNotificationsView.tsx
 #: src/ui/management/ManagementStructureView.tsx
 msgid "Delivery"
 msgstr "Delivery"
@@ -6858,6 +6974,7 @@ msgstr "Dokument wurde erstellt."
 msgid "Doppelte Arten sind nicht erlaubt. Bitte fassen Sie die Einträge je Richtung zusammen."
 msgstr "Doppelte Arten sind nicht erlaubt. Bitte fassen Sie die Einträge je Richtung zusammen."
 
+#: src/ui/client/ClientNotificationsView.tsx
 #: src/ui/client/components/LicenseSelectorCard.tsx
 msgid "Download"
 msgstr "Download"
@@ -6873,6 +6990,10 @@ msgstr "Downloads"
 #: src/ui/management/ManagementStatsView.tsx
 msgid "Downloads Gesamt"
 msgstr "Downloads Gesamt"
+
+#: src/ui/management/ManagementStatsView.tsx
+msgid "Downloads pro Domain"
+msgstr "Downloads pro Domain"
 
 #: src/ui/management/components/ModelDetailModal.tsx
 msgid "DSGVO-Löschung"
@@ -6953,6 +7074,10 @@ msgstr "Du hast noch keine eigenen Galerien oder Bilder."
 #: src/ui/ContractIdentityUpload.tsx
 msgid "Du kannst jetzt unterschreiben."
 msgstr "Du kannst jetzt unterschreiben."
+
+#: src/ui/management/ManagementUserView.tsx
+msgid "Du verwaltest nur Nutzer deiner Organisation."
+msgstr "Du verwaltest nur Nutzer deiner Organisation."
 
 #: src/ui/client/ClientCartView.tsx
 msgid "Du wirst zur sicheren Zahlungsseite unseres Zahlungsdienstleisters weitergeleitet und kehrst danach hierher zurück."
@@ -7511,6 +7636,10 @@ msgstr "Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle ob
 msgid "Einordnung der Pauschalen"
 msgstr "Einordnung der Pauschalen"
 
+#: src/ui/management/components/CalculatorSettingsCard.tsx
+msgid "Einrichtungsgebühr"
+msgstr "Einrichtungsgebühr"
+
 #: src/ui/management/FtpConnectionRows.tsx
 msgid "Einstellung"
 msgstr "Einstellung"
@@ -7548,6 +7677,10 @@ msgstr "Eintrag aktualisiert"
 msgid "Eintrag angelegt"
 msgstr "Eintrag angelegt"
 
+#: src/ui/management/components/EditableTableRow.tsx
+msgid "Eintrag bearbeiten"
+msgstr "Eintrag bearbeiten"
+
 #: src/ui/management/ManagementProductsView.tsx
 msgid "Eintrag gelöscht"
 msgstr "Eintrag gelöscht"
@@ -7555,6 +7688,10 @@ msgstr "Eintrag gelöscht"
 #: src/ui/management/ManagementTrashView.tsx
 msgid "Eintrag konnte nicht wiederhergestellt werden."
 msgstr "Eintrag konnte nicht wiederhergestellt werden."
+
+#: src/ui/management/components/EditableTableRow.tsx
+msgid "Eintrag löschen"
+msgstr "Eintrag löschen"
 
 #: src/ui/management/ManagementProductsView.tsx
 msgid "Eintrag löschen?"
@@ -8018,6 +8155,7 @@ msgstr "Erneut prüfen"
 #: src/ui/management/components/RatingStatusModal.tsx
 #: src/ui/management/ManagementActionDraftDetailView.tsx
 #: src/ui/management/ManagementActionDraftsView.tsx
+#: src/ui/management/ManagementProjectsBoard.tsx
 #: src/ui/management/ManagementTrashView.tsx
 #: src/ui/PhotoDetailView.tsx
 msgid "Erneut versuchen"
@@ -8034,6 +8172,10 @@ msgstr "Erneut versuchen"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
 #~ msgstr "Erst jetzt werden die geänderten Anteile gespeichert. Die Vorschau ist read-only; gebuchte AfA-Jahre bleiben unverändert. Die Dokumentation erfolgt über das Audit-Log und das signierte Monatsübersichts-PDF."
+
+#: src/ui/client/ClientOrdersView.tsx
+msgid "erstattet"
+msgstr "erstattet"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Erste Verdachtsstelle"
@@ -8370,8 +8512,8 @@ msgstr "Fehler beim Laden der Bewertungen."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Fehler beim Laden der Coupons."
-msgstr "Fehler beim Laden der Coupons."
+#~ msgid "Fehler beim Laden der Coupons."
+#~ msgstr "Fehler beim Laden der Coupons."
 
 #: src/ui/client/ClientOrdersView.tsx
 msgid "Fehler beim Laden der Einkäufe."
@@ -8388,6 +8530,11 @@ msgstr "Fehler beim Laden der Ergebnisse."
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Fehler beim Laden der Gutscheincodes."
 msgstr "Fehler beim Laden der Gutscheincodes."
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Fehler beim Laden der Gutscheine."
+msgstr "Fehler beim Laden der Gutscheine."
 
 #: src/ui/management/ManagementCustomersView.tsx
 msgid "Fehler beim Laden der Kunden."
@@ -8421,6 +8568,7 @@ msgstr "Fehler beim Laden."
 #: src/ui/components/GalleryModal.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
+#: src/ui/management/components/LicenseCatalogSettings.tsx
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementCustomersView.tsx
@@ -8501,6 +8649,15 @@ msgstr "Fehler beim Speichern der Einstellung."
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Fehler beim Speichern der Markeneinstellungen."
 msgstr "Fehler beim Speichern der Markeneinstellungen."
+
+#. placeholder {0}: error.message
+#: src/ui/management/ManagementUserView.tsx
+#~ msgid "Fehler beim Speichern der Rechte: {0}"
+#~ msgstr "Fehler beim Speichern der Rechte: {0}"
+
+#: src/ui/management/ManagementUserView.tsx
+msgid "Fehler beim Speichern der Rechte: {serverMessage}"
+msgstr "Fehler beim Speichern der Rechte: {serverMessage}"
 
 #: src/ui/management/ManagementUserView.tsx
 msgid "Fehler beim Speichern der Rechte."
@@ -8661,8 +8818,12 @@ msgid "Flatrate-Verknüpfung"
 msgstr "Flatrate-Verknüpfung"
 
 #: src/ui/management/ManagementOrgsView.tsx
-msgid "Flatrate: {flatrateLevel}"
-msgstr "Flatrate: {flatrateLevel}"
+msgid "Flatrate: {flatrateLabel}"
+msgstr "Flatrate: {flatrateLabel}"
+
+#: src/ui/management/ManagementOrgsView.tsx
+#~ msgid "Flatrate: {flatrateLevel}"
+#~ msgstr "Flatrate: {flatrateLevel}"
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
 #: src/ui/management/components/ShootingCalculatorModal.tsx
@@ -9157,6 +9318,10 @@ msgstr "Galerie-Gruppen-ID"
 msgid "Galerie-ID"
 msgstr "Galerie-ID"
 
+#: src/ui/PhotoDetailView.tsx
+msgid "Galerie-Kontext: {galleryDefaults}"
+msgstr "Galerie-Kontext: {galleryDefaults}"
+
 #: src/logic/useActionDrafts.ts
 msgid "Galerie-Mail"
 msgstr "Galerie-Mail"
@@ -9194,8 +9359,8 @@ msgid "Galerien konnten nicht geladen werden. Die gespeicherte Ziel-Galerie blei
 msgstr "Galerien konnten nicht geladen werden. Die gespeicherte Ziel-Galerie bleibt erhalten."
 
 #: src/ui/PhotoDetailView.tsx
-msgid "Gallery-Kontext: {galleryDefaults}"
-msgstr "Gallery-Kontext: {galleryDefaults}"
+#~ msgid "Gallery-Kontext: {galleryDefaults}"
+#~ msgstr "Gallery-Kontext: {galleryDefaults}"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ea/EaEntriesPanel.tsx
@@ -9302,6 +9467,7 @@ msgstr "Gelöschte Einträge nach Bereich ansehen und einzeln wiederherstellen. 
 #~ msgstr "Geltender Vertrag"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/ManagementCouponsView.tsx
 msgid "Geltungsbereich"
 msgstr "Geltungsbereich"
 
@@ -9546,9 +9712,22 @@ msgstr "Grundhonorar gelöscht"
 msgid "Grundhonorar hinzugefügt"
 msgstr "Grundhonorar hinzugefügt"
 
+#. placeholder {0}: uc.name
 #: src/ui/management/components/LicenseCatalogSettings.tsx
-msgid "Grundhonorar wirklich löschen?"
-msgstr "Grundhonorar wirklich löschen?"
+#~ msgid "Grundhonorar Preis für {0}"
+#~ msgstr "Grundhonorar Preis für {0}"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "Grundhonorar Preis für {useCaseName}"
+msgstr "Grundhonorar Preis für {useCaseName}"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+#~ msgid "Grundhonorar wirklich löschen?"
+#~ msgstr "Grundhonorar wirklich löschen?"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "Grundhonorar wirklich löschen? Es wird Kunden im Checkout nicht mehr angeboten."
+msgstr "Grundhonorar wirklich löschen? Es wird Kunden im Checkout nicht mehr angeboten."
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Grundhonorare"
@@ -9625,6 +9804,31 @@ msgstr "Gültig bis:"
 msgid "Güter unter der GWG-Grenze können im Erwerbsjahr sofort erfasst werden. Die Grenze kommt aus dem gepinnten Katalog ({gwgLimitText}); der Hinweis blockiert keine Buchung."
 msgstr "Güter unter der GWG-Grenze können im Erwerbsjahr sofort erfasst werden. Die Grenze kommt aus dem gepinnten Katalog ({gwgLimitText}); der Hinweis blockiert keine Buchung."
 
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Gutschein {code} löschen"
+msgstr "Gutschein {code} löschen"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Gutschein angelegt"
+msgstr "Gutschein angelegt"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Gutschein gelöscht"
+msgstr "Gutschein gelöscht"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Gutschein hinzufügen"
+msgstr "Gutschein hinzufügen"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Gutschein löschen?"
+msgstr "Gutschein löschen?"
+
 #: src/ui/components/Sidebar.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementTrashView.tsx
@@ -9642,6 +9846,10 @@ msgstr "Gutscheincode aktualisiert"
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Gutscheincode angelegt"
 msgstr "Gutscheincode angelegt"
+
+#: src/ui/management/components/CouponFormDrawer.tsx
+msgid "Gutscheincode bearbeiten"
+msgstr "Gutscheincode bearbeiten"
 
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Gutscheincode deaktiviert"
@@ -9662,6 +9870,11 @@ msgstr "Gutscheincodes können eingelöst werden"
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Gutscheincodes sind deaktiviert"
 msgstr "Gutscheincodes sind deaktiviert"
+
+#: src/ui/management/ManagementGalleryView.tsx
+#: src/ui/management/ManagementMetaGalleryView.tsx
+msgid "Gutscheine"
+msgstr "Gutscheine"
 
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Gutschrift erstellt (Bitte Rechnung legen)"
@@ -10568,20 +10781,20 @@ msgid "Keine Bilder für diesen Filter."
 msgstr "Keine Bilder für diesen Filter."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
-msgid "Keine Coupons für diese Galerie vorhanden."
-msgstr "Keine Coupons für diese Galerie vorhanden."
+#~ msgid "Keine Coupons für diese Galerie vorhanden."
+#~ msgstr "Keine Coupons für diese Galerie vorhanden."
 
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Keine Coupons für diese Galerie-Gruppe vorhanden."
-msgstr "Keine Coupons für diese Galerie-Gruppe vorhanden."
+#~ msgid "Keine Coupons für diese Galerie-Gruppe vorhanden."
+#~ msgstr "Keine Coupons für diese Galerie-Gruppe vorhanden."
 
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Keine Coupons für diese Galerie-Gruppe."
-msgstr "Keine Coupons für diese Galerie-Gruppe."
+#~ msgid "Keine Coupons für diese Galerie-Gruppe."
+#~ msgstr "Keine Coupons für diese Galerie-Gruppe."
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
-msgid "Keine Coupons für diese Galerie."
-msgstr "Keine Coupons für diese Galerie."
+#~ msgid "Keine Coupons für diese Galerie."
+#~ msgstr "Keine Coupons für diese Galerie."
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 msgid "Keine CSV-Datei ausgewählt"
@@ -10649,6 +10862,22 @@ msgstr "Keine Gutscheincodes gefunden. Lege den ersten Gutscheincode an."
 msgid "Keine Gutscheincodes vorhanden."
 msgstr "Keine Gutscheincodes vorhanden."
 
+#: src/ui/management/components/GalleryCouponsTab.tsx
+msgid "Keine Gutscheine für diese Galerie vorhanden."
+msgstr "Keine Gutscheine für diese Galerie vorhanden."
+
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Keine Gutscheine für diese Galerie-Gruppe vorhanden."
+msgstr "Keine Gutscheine für diese Galerie-Gruppe vorhanden."
+
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Keine Gutscheine für diese Galerie-Gruppe."
+msgstr "Keine Gutscheine für diese Galerie-Gruppe."
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+msgid "Keine Gutscheine für diese Galerie."
+msgstr "Keine Gutscheine für diese Galerie."
+
 #: src/ui/management/ea/EaDocumentsPanel.tsx
 #~ msgid "Keine Hinweise erkannt"
 #~ msgstr "Keine Hinweise erkannt"
@@ -10662,8 +10891,12 @@ msgid "Keine Kennzahl"
 msgstr "Keine Kennzahl"
 
 #: src/ui/management/ManagementCustomersView.tsx
-msgid "Keine Kunden gefunden."
-msgstr "Keine Kunden gefunden."
+msgid "Keine Kunden für diese Suche gefunden."
+msgstr "Keine Kunden für diese Suche gefunden."
+
+#: src/ui/management/ManagementCustomersView.tsx
+#~ msgid "Keine Kunden gefunden."
+#~ msgstr "Keine Kunden gefunden."
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "Keine Kunden- oder Projektdaten für diesen Filter vorhanden."
@@ -11095,6 +11328,10 @@ msgstr "Kunden suchen..."
 msgid "Kunden und Projekte"
 msgstr "Kunden und Projekte"
 
+#: src/ui/management/ManagementCustomersView.tsx
+msgid "Kunden werden geladen …"
+msgstr "Kunden werden geladen …"
+
 #: src/ui/components/GalleryHeader.tsx
 msgid "Kundenansicht"
 msgstr "Kundenansicht"
@@ -11148,8 +11385,12 @@ msgid "Lade Logo..."
 msgstr "Lade Logo..."
 
 #: src/ui/client/ClientCartView.tsx
-msgid "Lade Rechnungsdaten..."
-msgstr "Lade Rechnungsdaten..."
+msgid "Lade Rechnungsdaten …"
+msgstr "Lade Rechnungsdaten …"
+
+#: src/ui/client/ClientCartView.tsx
+#~ msgid "Lade Rechnungsdaten..."
+#~ msgstr "Lade Rechnungsdaten..."
 
 #: src/ui/management/ea/EaMonthlySignatureUploadDialog.tsx
 #~ msgid "Laden Sie den aktuellen Monatsbericht aus diesem Portal herunter, signieren Sie diese Datei extern und laden Sie sie hier wieder hoch. Der Server prüft eine CMS-Signatur und vergleicht den extrahierten Text mit dem aktuellen Monatsbericht. Es wird keine qualifizierte elektronische Signatur geprüft."
@@ -11460,6 +11701,7 @@ msgstr "Lokal:"
 
 #: src/ui/components/GalleryGroupModal.tsx
 #: src/ui/components/ModalDialogShell.tsx
+#: src/ui/management/components/EditableTableRow.tsx
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
@@ -11591,6 +11833,10 @@ msgstr "Marketing"
 msgid "Massen-Link (Gruppen)"
 msgstr "Massen-Link (Gruppen)"
 
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Massenbearbeitung"
+msgstr "Massenbearbeitung"
+
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Max. globale Verwendungen"
 msgstr "Max. globale Verwendungen"
@@ -11657,6 +11903,11 @@ msgstr "Medien"
 #~ msgid "Medieninhaber & Herausgeber"
 #~ msgstr "Medieninhaber & Herausgeber"
 
+#: src/ui/management/ManagementProjectsBoard.tsx
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Mehr"
+msgstr "Mehr"
+
 #: src/ui/ModelRegistrationView.tsx
 msgid "Mehr erfahren"
 msgstr "Mehr erfahren"
@@ -11705,6 +11956,10 @@ msgstr "Mein Profil"
 msgid "Mein Team"
 msgstr "Mein Team"
 
+#: src/ui/management/ManagementUserView.tsx
+msgid "Mein Team — {orgName}"
+msgstr "Mein Team — {orgName}"
+
 #: src/ui/components/Sidebar.tsx
 #: src/ui/photographer/PhotographerPayoutsView.tsx
 msgid "Meine Abrechnungen"
@@ -11739,6 +11994,10 @@ msgstr "Menge"
 #: src/ui/management/components/BrandSettingsCard.tsx
 msgid "Mengen-Lizenzierung"
 msgstr "Mengen-Lizenzierung"
+
+#: src/ui/management/components/PricingSettingsTabs.tsx
+msgid "Mengenpreise"
+msgstr "Mengenpreise"
 
 #: src/ui/client/components/CartItemList.tsx
 msgid "Mengenrabatt"
@@ -11806,6 +12065,20 @@ msgstr "Metadaten-Vorgaben gespeichert"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Methode"
 #~ msgstr "Methode"
+
+#. placeholder {0}: results.galleries.length
+#. placeholder {0}: results.photos.length
+#: src/ui/SearchView.tsx
+#~ msgid "mind. {0}"
+#~ msgstr "mind. {0}"
+
+#: src/ui/SearchView.tsx
+msgid "mind. {galleriesCount}"
+msgstr "mind. {galleriesCount}"
+
+#: src/ui/SearchView.tsx
+msgid "mind. {photosCount}"
+msgstr "mind. {photosCount}"
 
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Mindestbeitrag Pensionsversicherung FSVG"
@@ -11986,16 +12259,30 @@ msgstr "Möchtest du den Auftrag \"{name}\" wirklich löschen?"
 
 #: src/ui/management/components/GalleryCouponsTab.tsx
 #: src/ui/management/components/GalleryGroupCouponsTab.tsx
-msgid "Möchtest du den Coupon \"{couponCode}\" wirklich entfernen?"
-msgstr "Möchtest du den Coupon \"{couponCode}\" wirklich entfernen?"
+#~ msgid "Möchtest du den Coupon \"{couponCode}\" wirklich entfernen?"
+#~ msgstr "Möchtest du den Coupon \"{couponCode}\" wirklich entfernen?"
+
+#: src/ui/management/components/GalleryCouponsTab.tsx
+#: src/ui/management/components/GalleryGroupCouponsTab.tsx
+msgid "Möchtest du den Gutschein \"{couponCode}\" wirklich entfernen?"
+msgstr "Möchtest du den Gutschein \"{couponCode}\" wirklich entfernen?"
 
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Möchtest du den Gutscheincode \"{couponCode}\" wirklich entfernen?"
 msgstr "Möchtest du den Gutscheincode \"{couponCode}\" wirklich entfernen?"
 
+#. placeholder {0}: formatPayoutMonthYear(parsedMonth, parsedYear)
 #: src/ui/management/ManagementPayoutsView.tsx
-msgid "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
-msgstr "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+#~ msgid "Möchtest du den Pool für {0} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+#~ msgstr "Möchtest du den Pool für {0} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+
+#: src/ui/management/ManagementPayoutsView.tsx
+#~ msgid "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+#~ msgstr "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Möchtest du den Pool für {periodLabel} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+msgstr "Möchtest du den Pool für {periodLabel} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
 
 #: src/ui/management/components/ProductBatchTable.tsx
 msgid "Möchtest du die eingegebenen Änderungen wirklich verwerfen?"
@@ -12555,9 +12842,14 @@ msgstr "Neuen Beleg hochladen"
 msgid "Neuen Eintrag anlegen"
 msgstr "Neuen Eintrag anlegen"
 
+#: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 msgid "Neuen Gutscheincode anlegen"
 msgstr "Neuen Gutscheincode anlegen"
+
+#: src/ui/management/ManagementCustomersView.tsx
+msgid "Neuen Kunden anlegen"
+msgstr "Neuen Kunden anlegen"
 
 #: src/ui/ResetPassword.tsx
 msgid "Neuen Link anfordern"
@@ -12576,8 +12868,8 @@ msgid "Neuen Nutzer einladen"
 msgstr "Neuen Nutzer einladen"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
-msgid "Neuen Rabattcode anlegen"
-msgstr "Neuen Rabattcode anlegen"
+#~ msgid "Neuen Rabattcode anlegen"
+#~ msgstr "Neuen Rabattcode anlegen"
 
 #: src/ui/management/components/TextSnippetModal.tsx
 msgid "Neuen Textbaustein anlegen"
@@ -12886,6 +13178,10 @@ msgstr "Noch keine Einnahmen erfasst."
 msgid "Noch keine Grundhonorare angelegt."
 msgstr "Noch keine Grundhonorare angelegt."
 
+#: src/ui/management/ManagementCustomersView.tsx
+msgid "Noch keine Kunden angelegt."
+msgstr "Noch keine Kunden angelegt."
+
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 msgid "Noch keine Lightroom-Kataloge angelegt."
 msgstr "Noch keine Lightroom-Kataloge angelegt."
@@ -12975,6 +13271,22 @@ msgstr "Notiere das Passwort sofort. Es wird genau einmal angezeigt, nicht gespe
 #: src/ui/photographer/components/PhotoJobModal.tsx
 msgid "Notiz"
 msgstr "Notiz"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Notiz zu {jobName} einklappen"
+msgstr "Notiz zu {jobName} einklappen"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Notiz zu {jobName} vollständig anzeigen"
+msgstr "Notiz zu {jobName} vollständig anzeigen"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Notiz zu Projekt {cardName} einklappen"
+msgstr "Notiz zu Projekt {cardName} einklappen"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Notiz zu Projekt {cardName} vollständig anzeigen"
+msgstr "Notiz zu Projekt {cardName} vollständig anzeigen"
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "NS_GSVG"
@@ -13107,6 +13419,10 @@ msgstr "Nur Super-Admins können diese Einstellungen bearbeiten."
 msgid "Nur Super-Admins können inaktive Profile sehen. Der Status-Filter wurde zurückgesetzt."
 msgstr "Nur Super-Admins können inaktive Profile sehen. Der Status-Filter wurde zurückgesetzt."
 
+#: src/ui/management/ManagementSettingsView.tsx
+msgid "Nur Super-Admins können Preise bearbeiten."
+msgstr "Nur Super-Admins können Preise bearbeiten."
+
 #: src/ui/client/components/SelectionFilterBar.tsx
 msgid "Nur unbewertete Bilder anzeigen"
 msgstr "Nur unbewertete Bilder anzeigen"
@@ -13121,6 +13437,7 @@ msgid "Nur Vermietung"
 msgstr "Nur Vermietung"
 
 #: src/ui/management/ManagementMcpUsageView.tsx
+#: src/ui/management/ManagementOrgsView.tsx
 msgid "Nutzer"
 msgstr "Nutzer"
 
@@ -13469,9 +13786,12 @@ msgid "Online-Zahlung"
 msgstr "Online-Zahlung"
 
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
-#: src/ui/management/components/ProductBatchTable.tsx
 msgid "Optional"
 msgstr "Optional"
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Optional – leer lassen"
+msgstr "Optional – leer lassen"
 
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 msgid "Optional: Ihre eigene Referenz neben der Belegnummer."
@@ -13612,7 +13932,9 @@ msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {
 msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
 msgstr "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
 
+#: src/ui/client/ClientOrdersView.tsx
 #: src/ui/client/DeliveryView.tsx
+#: src/ui/management/ManagementStatsView.tsx
 msgid "Original"
 msgstr "Original"
 
@@ -14051,6 +14373,15 @@ msgstr "Preis (€)"
 msgid "Preis / Stück"
 msgstr "Preis / Stück"
 
+#. placeholder {0}: row.min_quantity
+#: src/ui/management/components/VolumePresetSettingsCard.tsx
+#~ msgid "Preis pro Bild ab {0} Bildern in Euro"
+#~ msgstr "Preis pro Bild ab {0} Bildern in Euro"
+
+#: src/ui/management/components/VolumePresetSettingsCard.tsx
+msgid "Preis pro Bild ab {tierMinQuantity} Bildern in Euro"
+msgstr "Preis pro Bild ab {tierMinQuantity} Bildern in Euro"
+
 #. placeholder {0}: idx + 1
 #: src/ui/management/components/invoice/InvoiceItemsTable.tsx
 #~ msgid "Preis pro Stück für Position {0}"
@@ -14088,6 +14419,15 @@ msgstr "Preisstrategie"
 msgid "Preisstruktur (retroaktiv)"
 msgstr "Preisstruktur (retroaktiv)"
 
+#. placeholder {0}: preset.name
+#: src/ui/management/components/VolumePresetSettingsCard.tsx
+#~ msgid "Preset {0} löschen"
+#~ msgstr "Preset {0} löschen"
+
+#: src/ui/management/components/VolumePresetSettingsCard.tsx
+msgid "Preset {presetName} löschen"
+msgstr "Preset {presetName} löschen"
+
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Preset bearbeiten"
 msgstr "Preset bearbeiten"
@@ -14101,6 +14441,10 @@ msgid "Preset gespeichert"
 msgstr "Preset gespeichert"
 
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
+msgid "Preset löschen"
+msgstr "Preset löschen"
+
+#: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Preset löschen?"
 msgstr "Preset löschen?"
 
@@ -14108,6 +14452,11 @@ msgstr "Preset löschen?"
 msgid "Primärfarbe (Hex)"
 msgstr "Primärfarbe (Hex)"
 
+#: src/ui/management/ManagementStatsView.tsx
+msgid "Print"
+msgstr "Print"
+
+#: src/ui/client/ClientOrdersView.tsx
 #: src/ui/client/DeliveryView.tsx
 msgid "Print (A4)"
 msgstr "Print (A4)"
@@ -14117,8 +14466,8 @@ msgid "Print bis 4000px (2.00x)"
 msgstr "Print bis 4000px (2.00x)"
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
-msgid "Privacy-Fee"
-msgstr "Privacy-Fee"
+#~ msgid "Privacy-Fee"
+#~ msgstr "Privacy-Fee"
 
 #: src/ui/management/ea/EaAssetGroupsPanel.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
@@ -14356,6 +14705,10 @@ msgstr "Projekt löschen?"
 msgid "Projekte"
 msgstr "Projekte"
 
+#: src/ui/management/ManagementProjectsBoard.tsx
+msgid "Projekte werden geladen …"
+msgstr "Projekte werden geladen …"
+
 #: src/ui/management/ea/EaProjectAnalyticsPanel.tsx
 msgid "Projekte-Auswertung (EUE-121)"
 msgstr "Projekte-Auswertung (EUE-121)"
@@ -14526,8 +14879,8 @@ msgid "Rabattcode"
 msgstr "Rabattcode"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
-msgid "Rabattcode bearbeiten"
-msgstr "Rabattcode bearbeiten"
+#~ msgid "Rabattcode bearbeiten"
+#~ msgstr "Rabattcode bearbeiten"
 
 #: src/ui/client/components/CouponInput.tsx
 msgid "Rabattcode entfernen"
@@ -14837,16 +15190,16 @@ msgid "Rollen (verfügbar für Unterzeichner)"
 msgstr "Rollen (verfügbar für Unterzeichner)"
 
 #: src/ui/management/ManagementPayoutsView.tsx
-msgid "Rollover"
-msgstr "Rollover"
+#~ msgid "Rollover"
+#~ msgstr "Rollover"
 
 #: src/ui/photographer/PhotographerPayoutsView.tsx
-msgid "Rollover:"
-msgstr "Rollover:"
+#~ msgid "Rollover:"
+#~ msgstr "Rollover:"
 
 #: src/ui/management/ManagementPayoutsView.tsx
-msgid "Rollover: {rolledOverAmount}"
-msgstr "Rollover: {rolledOverAmount}"
+#~ msgid "Rollover: {rolledOverAmount}"
+#~ msgstr "Rollover: {rolledOverAmount}"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "ROOT.PEM herunterladen"
@@ -14915,10 +15268,11 @@ msgid "Schlagwörter"
 msgstr "Schlagwörter"
 
 #: src/ui/management/components/AIGalleryDefaultsModal.tsx
-msgid "Schliessen"
-msgstr "Schliessen"
+#~ msgid "Schliessen"
+#~ msgstr "Schliessen"
 
 #: src/ui/components/ModalShell.tsx
+#: src/ui/management/components/AIGalleryDefaultsModal.tsx
 #: src/ui/management/components/InviteModal.tsx
 #: src/ui/management/components/ModelDetailModal.tsx
 #: src/ui/management/components/ModelInviteDialog.tsx
@@ -14934,8 +15288,8 @@ msgid "Schritt"
 msgstr "Schritt"
 
 #: src/ui/management/ManagementCouponsView.tsx
-msgid "Scope"
-msgstr "Scope"
+#~ msgid "Scope"
+#~ msgstr "Scope"
 
 #: src/ui/management/ManagementMetaGalleryView.tsx
 msgid "Scope-Lizenz"
@@ -15003,6 +15357,10 @@ msgstr "Seitlich wischen für weitere Spalten."
 msgid "Sekundärfarbe (Hex)"
 msgstr "Sekundärfarbe (Hex)"
 
+#: src/ui/photographer/components/PhotoJobModal.tsx
+msgid "Selektierte Bilder dürfen die Gesamtzahl nicht übersteigen"
+msgstr "Selektierte Bilder dürfen die Gesamtzahl nicht übersteigen"
+
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Senden"
 #~ msgstr "Senden"
@@ -15028,8 +15386,8 @@ msgid "Session konnte nicht zurückgesetzt werden."
 msgstr "Session konnte nicht zurückgesetzt werden."
 
 #: src/ui/management/components/CalculatorSettingsCard.tsx
-msgid "Setup-Fee"
-msgstr "Setup-Fee"
+#~ msgid "Setup-Fee"
+#~ msgstr "Setup-Fee"
 
 #: src/ui/management/components/ShootingCalculatorModal.tsx
 msgid "Setup:"
@@ -15298,6 +15656,11 @@ msgstr "Sobald das Studio ein Model-Profil mit deinem Konto verknüpft, erschein
 #: src/ui/management/ManagementOrgsView.tsx
 msgid "Sofort (automatisch)"
 msgstr "Sofort (automatisch)"
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+#: src/ui/management/ManagementOrgsView.tsx
+msgid "Sofort (automatisch) bedeutet: Neue Accounts mit dieser E-Mail-Domain werden ohne Einladung Mitglieder dieser Organisation und erhalten die Standardrolle."
+msgstr "Sofort (automatisch) bedeutet: Neue Accounts mit dieser E-Mail-Domain werden ohne Einladung Mitglieder dieser Organisation und erhalten die Standardrolle."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Sofort (Einzelrechnung)"
@@ -15687,13 +16050,16 @@ msgid "Status aktualisiert"
 msgstr "Status aktualisiert"
 
 #: src/ui/management/ManagementProjectsBoard.tsx
-#: src/ui/photographer/PhotographerProductionBoard.tsx
 msgid "Status ändern"
 msgstr "Status ändern"
 
 #: src/ui/management/ManagementMailDraftsView.tsx
 #~ msgid "Status filtern"
 #~ msgstr "Status filtern"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Status für Auftrag {jobName} ändern"
+msgstr "Status für Auftrag {jobName} ändern"
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Status gespeichert"
@@ -15708,6 +16074,10 @@ msgstr "Status gespeichert"
 #: src/ui/management/ea/EaMonthPanel.tsx
 msgid "Status: {reportStatus} · Signatur: {signatureStatus}"
 msgstr "Status: {reportStatus} · Signatur: {signatureStatus}"
+
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Statuswechsel über die Auswahl auf der Karte."
+msgstr "Statuswechsel über die Auswahl auf der Karte."
 
 #: src/ui/management/ManagementEaView.tsx
 msgid "Steuer"
@@ -15742,6 +16112,10 @@ msgstr "Steuernummer"
 #: src/logic/modelRegistration.ts
 msgid "Stock-Fotos"
 msgstr "Stock-Fotos"
+
+#: src/ui/client/ClientOrdersView.tsx
+msgid "storniert"
+msgstr "storniert"
 
 #: src/ui/components/WorkflowEventHistory.tsx
 #: src/ui/management/ManagementContractView.tsx
@@ -15844,12 +16218,18 @@ msgid "Suche nach Kunden (CRM) oder gib die Daten manuell ein."
 msgstr "Suche nach Kunden (CRM) oder gib die Daten manuell ein."
 
 #: src/ui/management/ea/EaAssetsPanel.tsx
+#: src/ui/management/ManagementCustomersView.tsx
+#: src/ui/SearchView.tsx
 msgid "Suche zurücksetzen"
 msgstr "Suche zurücksetzen"
 
 #: src/ui/SearchView.tsx
 msgid "Suchergebnisse für"
 msgstr "Suchergebnisse für"
+
+#: src/ui/SearchView.tsx
+msgid "Suchergebnisse werden geladen …"
+msgstr "Suchergebnisse werden geladen …"
 
 #: src/ui/components/SearchBarWithSuggestions.tsx
 msgid "Sucht..."
@@ -15912,12 +16292,16 @@ msgid "SVS"
 msgstr "SVS"
 
 #: src/ui/management/ManagementSettingsView.tsx
-msgid "System Info"
-msgstr "System Info"
+#~ msgid "System Info"
+#~ msgstr "System Info"
 
 #: src/ui/management/ManagementSettingsView.tsx
 msgid "System-Einstellungen"
 msgstr "System-Einstellungen"
+
+#: src/ui/management/ManagementSettingsView.tsx
+msgid "Systeminformationen"
+msgstr "Systeminformationen"
 
 #: src/ui/components/WysiwygEditor.tsx
 msgid "Tabelle einfügen"
@@ -15985,6 +16369,10 @@ msgstr "Tagesgeld je Tag"
 #: src/ui/client/components/DaisyUIRatingBridge.tsx
 msgid "Tasten 1–5: bewerten und weiter · 0: Auswahl zurücksetzen"
 msgstr "Tasten 1–5: bewerten und weiter · 0: Auswahl zurücksetzen"
+
+#: src/ui/client/SelectionView.tsx
+msgid "Tasten 1–5: bewerten und weiter; 0: Bewertung zurücksetzen."
+msgstr "Tasten 1–5: bewerten und weiter; 0: Bewertung zurücksetzen."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 msgid "Tatsächliche Fahrtkosten (€)"
@@ -16107,8 +16495,8 @@ msgstr "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Beleg der N
 #~ msgstr "Theoretische AfA {theoreticalText} · Nutzung {usageText} · Eigenbeleg {eigenbelegAmountText}"
 
 #: src/ui/management/components/AIBatchEditModal.tsx
-msgid "Thumb"
-msgstr "Thumb"
+#~ msgid "Thumb"
+#~ msgstr "Thumb"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 #: src/ui/management/components/AIBatchEditModal.tsx
@@ -16220,6 +16608,10 @@ msgstr "U-ID (Umsatzsteuer-ID)"
 msgid "Über diesen Link kannst du deine Angaben und die Sichtbarkeit deiner Fotos pflegen. Neue Fotos lassen sich hier nicht hochladen."
 msgstr "Über diesen Link kannst du deine Angaben und die Sichtbarkeit deiner Fotos pflegen. Neue Fotos lassen sich hier nicht hochladen."
 
+#: src/ui/management/components/RatingStatusModal.tsx
+msgid "Über Magic-Link eingeladen"
+msgstr "Über Magic-Link eingeladen"
+
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Überfällig"
 msgstr "Überfällig"
@@ -16317,6 +16709,18 @@ msgstr "Übersprungene Duplikate"
 #: src/ui/management/ea/EaSignaturePanel.tsx
 msgid "Übersprungene Monate:"
 msgstr "Übersprungene Monate:"
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Übertrag"
+msgstr "Übertrag"
+
+#: src/ui/photographer/PhotographerPayoutsView.tsx
+msgid "Übertrag:"
+msgstr "Übertrag:"
+
+#: src/ui/management/ManagementPayoutsView.tsx
+msgid "Übertrag: {rolledOverAmount}"
+msgstr "Übertrag: {rolledOverAmount}"
 
 #: src/ui/components/IptcMetadataEditor.tsx
 msgid "Uhr"
@@ -16657,6 +17061,10 @@ msgid "URL Slug"
 msgstr "URL Slug"
 
 #: src/ui/McpAccessView.tsx
+msgid "URL verbergen"
+msgstr "URL verbergen"
+
+#: src/ui/McpAccessView.tsx
 msgid "URL von {tokenName} anzeigen"
 msgstr "URL von {tokenName} anzeigen"
 
@@ -16911,6 +17319,10 @@ msgstr "Verwalte deinen Katalog für manuelle Angebote und Rechnungen."
 msgid "Verwalte Flatrate-Pools und Fotografen-Auszahlungen."
 msgstr "Verwalte Flatrate-Pools und Fotografen-Auszahlungen."
 
+#: src/ui/management/ManagementCouponsView.tsx
+msgid "Verwalte Gutscheincodes für den SRP-Shop (B2C)."
+msgstr "Verwalte Gutscheincodes für den SRP-Shop (B2C)."
+
 #: src/ui/client/ClientNotificationsView.tsx
 msgid "Verwalte hier, für welche Galerien und Ordner du E-Mail-Updates erhalten möchtest."
 msgstr "Verwalte hier, für welche Galerien und Ordner du E-Mail-Updates erhalten möchtest."
@@ -16920,8 +17332,8 @@ msgid "Verwalte Organisationen, deren Mitarbeiter und Sammelrechnungen."
 msgstr "Verwalte Organisationen, deren Mitarbeiter und Sammelrechnungen."
 
 #: src/ui/management/ManagementCouponsView.tsx
-msgid "Verwalte Rabattcodes für den SRP-Shop (B2C)."
-msgstr "Verwalte Rabattcodes für den SRP-Shop (B2C)."
+#~ msgid "Verwalte Rabattcodes für den SRP-Shop (B2C)."
+#~ msgstr "Verwalte Rabattcodes für den SRP-Shop (B2C)."
 
 #: src/ui/management/ManagementTextSnippetsView.tsx
 msgid "Verwalte Vorlagen für Verträge und Sonderkonditionen."
@@ -16990,8 +17402,8 @@ msgid "Verzicht auf Widerruf ist zwingend erforderlich"
 msgstr "Verzicht auf Widerruf ist zwingend erforderlich"
 
 #: src/ui/management/components/RatingStatusModal.tsx
-msgid "Via Magic Link"
-msgstr "Via Magic Link"
+#~ msgid "Via Magic Link"
+#~ msgstr "Via Magic Link"
 
 #: src/ui/ContractSignView.tsx
 msgid "Vielen Dank, {signerName}."
@@ -17014,16 +17426,20 @@ msgid "Volume-Preset"
 msgstr "Volume-Preset"
 
 #: src/ui/management/components/PricingSettingsTabs.tsx
-msgid "Volume-Pricing"
-msgstr "Volume-Pricing"
+#~ msgid "Volume-Pricing"
+#~ msgstr "Volume-Pricing"
 
 #: src/ui/management/ManagementMetaGalleryView.tsx
 msgid "Volumen-Summe"
 msgstr "Volumen-Summe"
 
 #: src/ui/client/components/CartItemList.tsx
-msgid "Volumenpreis (Tier {tierNum})"
-msgstr "Volumenpreis (Tier {tierNum})"
+msgid "Volumenpreis (Staffel {tierNum})"
+msgstr "Volumenpreis (Staffel {tierNum})"
+
+#: src/ui/client/components/CartItemList.tsx
+#~ msgid "Volumenpreis (Tier {tierNum})"
+#~ msgstr "Volumenpreis (Tier {tierNum})"
 
 #: src/ui/management/ea/EaIncomeTaxPanel.tsx
 msgid "Von"
@@ -17270,13 +17686,22 @@ msgid "Wasserzeichen generieren & anwenden"
 msgstr "Wasserzeichen generieren & anwenden"
 
 #: src/ui/management/components/WatermarkSettingsCard.tsx
-msgid "Watermark Preview"
-msgstr "Watermark Preview"
+msgid "Wasserzeichen-Vorschau"
+msgstr "Wasserzeichen-Vorschau"
+
+#: src/ui/management/components/WatermarkSettingsCard.tsx
+#~ msgid "Watermark Preview"
+#~ msgstr "Watermark Preview"
+
+#: src/ui/management/ManagementStatsView.tsx
+msgid "Web"
+msgstr "Web"
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Web / Social-Media bis 2560px (1.00x)"
 msgstr "Web / Social-Media bis 2560px (1.00x)"
 
+#: src/ui/client/ClientOrdersView.tsx
 #: src/ui/client/DeliveryView.tsx
 msgid "Web & Social"
 msgstr "Web & Social"
@@ -17349,6 +17774,11 @@ msgstr "Weitere Versicherungen"
 #: src/logic/modelRegistration.ts
 msgid "Wenig"
 msgstr "Wenig"
+
+#: src/ui/management/ManagementProjectsBoard.tsx
+#: src/ui/photographer/PhotographerProductionBoard.tsx
+msgid "Weniger"
+msgstr "Weniger"
 
 #: src/ui/Privacy.tsx
 msgid "Wenn Cloudflare Turnstile für das Portal konfiguriert ist, kann bei einem erhöhten Risiko eine zusätzliche Sicherheitsprüfung angezeigt werden. Cloudflare ist dabei der eingesetzte Sicherheitsprozessor. Cloudflare verarbeitet technisch notwendige Geräte- und Aktivitätssignale; je nach Konfiguration können hierfür Cookies oder vergleichbare Technologien verwendet werden."
@@ -17526,8 +17956,12 @@ msgid "Wird nicht in Suchergebnissen oder Feeds gelistet."
 msgstr "Wird nicht in Suchergebnissen oder Feeds gelistet."
 
 #: src/ui/management/ManagementOrgDetailView.tsx
-msgid "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten)."
-msgstr "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten)."
+#~ msgid "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten)."
+#~ msgstr "Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten)."
+
+#: src/ui/management/ManagementOrgDetailView.tsx
+msgid "Wirklich löschen? Zuweisungen gehen verloren, Mitglieder werden abgelöst und org-gegebene Rechte (Standardrolle, Flatrate, Upgrade-Erlaubnis) werden entzogen. Nutzer und Ordner bleiben erhalten."
+msgstr "Wirklich löschen? Zuweisungen gehen verloren, Mitglieder werden abgelöst und org-gegebene Rechte (Standardrolle, Flatrate, Upgrade-Erlaubnis) werden entzogen. Nutzer und Ordner bleiben erhalten."
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
@@ -17545,6 +17979,10 @@ msgstr "Wirtschaftsjahr {year}"
 #: src/ui/management/ManagementEurView.tsx
 #~ msgid "Wirtschaftsjahr 2026"
 #~ msgstr "Wirtschaftsjahr 2026"
+
+#: src/ui/client/SelectionView.tsx
+msgid "Wischen zum Blättern, Sterne zum Bewerten."
+msgstr "Wischen zum Blättern, Sterne zum Bewerten."
 
 #: src/ui/components/Sidebar.tsx
 #: src/ui/management/ManagementBoardsView.tsx
@@ -17588,8 +18026,12 @@ msgid "z.B. 10"
 msgstr "z.B. 10"
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
-msgid "z.B. 100"
-msgstr "z.B. 100"
+#~ msgid "z.B. 100"
+#~ msgstr "z.B. 100"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "z.B. 12,5"
+msgstr "z.B. 12,5"
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 #: src/ui/management/components/ProductModal.tsx
@@ -17602,8 +18044,12 @@ msgid "z.B. 12,50 €"
 msgstr "z.B. 12,50 €"
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
-msgid "z.B. 150"
-msgstr "z.B. 150"
+#~ msgid "z.B. 150"
+#~ msgstr "z.B. 150"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "z.B. 150,00"
+msgstr "z.B. 150,00"
 
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "z.B. 2.500,00"
@@ -17848,8 +18294,12 @@ msgid "Ziel-Galerie auswählen"
 msgstr "Ziel-Galerie auswählen"
 
 #: src/ui/management/KameraEinrichtungContent.tsx
-msgid "Ziel-Galerie setzen, dann „Bilder Importieren\". Die Datei wird erst nach erfolgreicher Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie liegen und der nächste Versuch sieht sie wieder."
-msgstr "Ziel-Galerie setzen, dann „Bilder Importieren\". Die Datei wird erst nach erfolgreicher Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie liegen und der nächste Versuch sieht sie wieder."
+msgid "Ziel-Galerie setzen, dann „Bilder importieren\". Die Datei wird erst nach erfolgreicher Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie liegen und der nächste Versuch sieht sie wieder."
+msgstr "Ziel-Galerie setzen, dann „Bilder importieren\". Die Datei wird erst nach erfolgreicher Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie liegen und der nächste Versuch sieht sie wieder."
+
+#: src/ui/management/KameraEinrichtungContent.tsx
+#~ msgid "Ziel-Galerie setzen, dann „Bilder Importieren\". Die Datei wird erst nach erfolgreicher Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie liegen und der nächste Versuch sieht sie wieder."
+#~ msgstr "Ziel-Galerie setzen, dann „Bilder Importieren\". Die Datei wird erst nach erfolgreicher Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie liegen und der nächste Versuch sieht sie wieder."
 
 #: src/ui/management/components/CouponFormDrawer.tsx
 msgid "Ziel-ID"
@@ -18009,9 +18459,18 @@ msgstr "Zugriff entzogen"
 msgid "Zugriff erteilt"
 msgstr "Zugriff erteilt"
 
+#. placeholder {0}: blockedStatusLabel(orderStatus)
 #: src/ui/client/ClientOrdersView.tsx
-msgid "Zugriff gesperrt ({orderStatus})"
-msgstr "Zugriff gesperrt ({orderStatus})"
+#~ msgid "Zugriff gesperrt ({0})"
+#~ msgstr "Zugriff gesperrt ({0})"
+
+#: src/ui/client/ClientOrdersView.tsx
+msgid "Zugriff gesperrt ({blockedLabel})"
+msgstr "Zugriff gesperrt ({blockedLabel})"
+
+#: src/ui/client/ClientOrdersView.tsx
+#~ msgid "Zugriff gesperrt ({orderStatus})"
+#~ msgstr "Zugriff gesperrt ({orderStatus})"
 
 #: src/ui/management/components/ManagementGalleryActions.tsx
 msgid "Zugriff..."
@@ -18162,9 +18621,22 @@ msgstr "Zuschlag gelöscht"
 msgid "Zuschlag hinzugefügt"
 msgstr "Zuschlag hinzugefügt"
 
+#. placeholder {0}: mod.name
 #: src/ui/management/components/LicenseCatalogSettings.tsx
-msgid "Zuschlag wirklich löschen?"
-msgstr "Zuschlag wirklich löschen?"
+#~ msgid "Zuschlag in Prozent für {0}"
+#~ msgstr "Zuschlag in Prozent für {0}"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "Zuschlag in Prozent für {modifierName}"
+msgstr "Zuschlag in Prozent für {modifierName}"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+#~ msgid "Zuschlag wirklich löschen?"
+#~ msgstr "Zuschlag wirklich löschen?"
+
+#: src/ui/management/components/LicenseCatalogSettings.tsx
+msgid "Zuschlag wirklich löschen? Er wird Kunden im Checkout nicht mehr angeboten."
+msgstr "Zuschlag wirklich löschen? Er wird Kunden im Checkout nicht mehr angeboten."
 
 #: src/ui/management/components/LicenseCatalogSettings.tsx
 msgid "Zuschläge (Aufschläge in %)"

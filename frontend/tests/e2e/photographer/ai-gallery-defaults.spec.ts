@@ -17,7 +17,8 @@ import {GalleryHelper} from '../helpers/GalleryHelper';
 // POSTs to the AI service. Neither is available locally, and stubbing an
 // internal /api/ai/* route is forbidden by 04-testing-guidelines.md. AT-03-E5
 // therefore opens the nested dialog and asserts its state, without triggering
-// a generation.
+// a generation. This spec is opening/rendering coverage only — it is not a
+// generation proof (GA-11).
 
 test.describe('AI Gallery Defaults — Generate & Preview', () => {
     let helper: E2ESessionHelper;

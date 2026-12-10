@@ -15,7 +15,9 @@ vi.mock('../../logic/useMcpAccess', async () => {
 });
 
 vi.mock('../components/PageLayout', () => ({
-    default: ({ children }: { children: React.ReactNode }) => <div data-testid="page-layout">{children}</div>,
+    // KZ-13c: a real landmark, so the suite proves the <main> contract
+    // instead of rendering into a plain div.
+    default: ({ children }: { children: React.ReactNode }) => <main data-testid="page-layout">{children}</main>,
 }));
 
 const alice: McpUsageRow = {

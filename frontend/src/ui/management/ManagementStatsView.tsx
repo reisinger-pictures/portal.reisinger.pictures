@@ -32,11 +32,11 @@ export default function ManagementStatsView() {
             isLoading={isLoading && !stats}
             title={t`Statistiken & Audit-Logs`}
             action={
-                <div role="tablist" className="tabs tabs-boxed w-full md:w-auto bg-base-200 border border-base-300 p-1 flex-wrap shadow-sm">
-                    <a role="tab" className={`tab ${!qualityFilter ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.delete('tier'); prev.set('page', '1'); return prev; })}><Trans>Alle Auflösungen</Trans></a>
-                    <a role="tab" className={`tab ${qualityFilter === 'web' ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.set('tier', 'web'); prev.set('page', '1'); return prev; })}>WEB</a>
-                    <a role="tab" className={`tab ${qualityFilter === 'print' ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.set('tier', 'print'); prev.set('page', '1'); return prev; })}>PRINT</a>
-                    <a role="tab" className={`tab ${qualityFilter === 'original' ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.set('tier', 'original'); prev.set('page', '1'); return prev; })}>ORIGINAL</a>
+                <div role="tablist" aria-label={t`Auflösung filtern`} className="tabs tabs-boxed w-full md:w-auto bg-base-200 border border-base-300 p-1 flex-wrap shadow-sm">
+                    <button type="button" role="tab" aria-selected={!qualityFilter} className={`tab ${!qualityFilter ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.delete('tier'); prev.set('page', '1'); return prev; })}><Trans>Alle Auflösungen</Trans></button>
+                    <button type="button" role="tab" aria-selected={qualityFilter === 'web'} className={`tab ${qualityFilter === 'web' ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.set('tier', 'web'); prev.set('page', '1'); return prev; })}><Trans>Web</Trans></button>
+                    <button type="button" role="tab" aria-selected={qualityFilter === 'print'} className={`tab ${qualityFilter === 'print' ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.set('tier', 'print'); prev.set('page', '1'); return prev; })}><Trans>Print</Trans></button>
+                    <button type="button" role="tab" aria-selected={qualityFilter === 'original'} className={`tab ${qualityFilter === 'original' ? 'tab-active font-bold' : ''}`} onClick={() => setSearchParams(prev => { prev.set('tier', 'original'); prev.set('page', '1'); return prev; })}><Trans>Original</Trans></button>
                 </div>
             }
             className="p-2 md:p-8"
@@ -114,8 +114,8 @@ export default function ManagementStatsView() {
                                         </td>
                                         <td>
                                             <div className="flex items-center gap-2">
-                                                <span className={`badge badge-sm font-bold uppercase ${ log.resolution_tier === 'original' ? 'badge-warning' : log.resolution_tier === 'print' ? 'badge-info' : 'badge-ghost' }`}>
-                                                    {log.resolution_tier || 'web'}
+                                                <span className={`badge badge-sm font-bold ${ log.resolution_tier === 'original' ? 'badge-warning' : log.resolution_tier === 'print' ? 'badge-info' : 'badge-ghost' }`}>
+                                                    {log.resolution_tier === 'print' ? t`Print` : log.resolution_tier === 'original' ? t`Original` : t`Web`}
                                                 </span>
                                             </div>
                                         </td>
@@ -179,6 +179,18 @@ export default function ManagementStatsView() {
                                     </div>
                                 )}
                             </div>
+                            {/* ES-08: the chart values must be readable without
+                                hover — a plain list next to the pie. */}
+                            {chartData.length > 0 && (
+                                <ul className="mt-4 flex flex-col gap-1 text-sm" aria-label={t`Downloads pro Domain`}>
+                                    {chartData.map(({ name: domainName, value: downloadsCount }) => (
+                                        <li key={domainName} className="flex items-center justify-between gap-4">
+                                            <span className="truncate min-w-0">{domainName}</span>
+                                            <span className="badge badge-primary shrink-0 whitespace-nowrap"><Trans>{downloadsCount} Downloads</Trans></span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
                     </div>
 
@@ -191,11 +203,11 @@ export default function ManagementStatsView() {
                                 {stats?.top_galleries?.map((g, i) => {
                                     const galleryCount = g.count;
                                     return (
-                                    <li key={i} className="bg-base-200 rounded-lg border border-base-300 p-3 hover:bg-base-300 transition-colors">
-                                        <a className="flex justify-between items-center gap-4">
+                                    <li key={i} className="bg-base-200 rounded-lg border border-base-300 p-3">
+                                        <span className="flex justify-between items-center gap-4">
                                             <span className="truncate min-w-0 font-medium" title={g.name}>{g.name}</span>
                                             <span className="badge badge-primary shrink-0 whitespace-nowrap"><Trans>{galleryCount} Downloads</Trans></span>
-                                        </a>
+                                        </span>
                                     </li>
                                 );
                             })}

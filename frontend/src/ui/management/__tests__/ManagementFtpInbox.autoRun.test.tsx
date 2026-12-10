@@ -191,7 +191,7 @@ describe('ManagementFtpInbox catch-up run', () => {
 
         // The run's `finally` clears the spinner; a permanently disabled button
         // would leave the photographer without the manual path.
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder Importieren' })).toBeEnabled());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder importieren' })).toBeEnabled());
     });
 
     /**
@@ -213,13 +213,13 @@ describe('ManagementFtpInbox catch-up run', () => {
         currentStatus = { ...baseStatus, file_count: 3 };
         rerender(<ManagementFtpInbox />);
 
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder Importieren' })).toBeEnabled());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder importieren' })).toBeEnabled());
     }
 
     it('imports on the manual button, with its own toast and reload (N6)', async () => {
         await renderWithManualButtonReady();
 
-        await userEvent.click(screen.getByRole('button', { name: 'Bilder Importieren' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Bilder importieren' }));
 
         await waitFor(() => expect(processCalls()).toBe(1));
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
@@ -231,10 +231,10 @@ describe('ManagementFtpInbox catch-up run', () => {
         const serverMessage = 'Die Datei ist größer als das erlaubte Maximum.';
         processInbox.mockRejectedValue(new Error(serverMessage));
 
-        await userEvent.click(screen.getByRole('button', { name: 'Bilder Importieren' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Bilder importieren' }));
 
         await waitFor(() => expect(showToast).toHaveBeenCalledWith('error', serverMessage));
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder Importieren' })).toBeEnabled());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder importieren' })).toBeEnabled());
     });
 });

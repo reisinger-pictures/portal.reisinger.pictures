@@ -26,7 +26,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         await expect(page.locator('h1:has-text("System-Einstellungen")')).toBeVisible();
 
         // Lizenz-Katalog ist Default-Tab → zu Volume-Pricing wechseln
-        await page.getByRole('radio', { name: 'Volume-Pricing' }).check();
+        await page.getByRole('radio', { name: 'Mengenpreise' }).check();
 
         const uniqueSuffix = Math.random().toString(36).substring(2, 8);
         const presetName = `E2E Preset ${uniqueSuffix}`;
@@ -37,13 +37,13 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         await expect(modal).toBeVisible();
         await modal.locator('input[type="text"]').fill(presetName);
 
-        // Basispreis (ab 0 Bildern) → 50.00 €
-        await modal.locator('input[type="number"]').nth(0).fill('50.00');
+        // Basispreis (ab 0 Bildern) → 50,00 € (ES-06: German euro text)
+        await modal.getByLabel('Basispreis pro Bild in Euro').fill('50,00');
 
-        // Staffel hinzufügen: ab 5 Bildern → 40.00 €
+        // Staffel hinzufügen: ab 5 Bildern → 40,00 €
         await modal.getByRole('button', { name: 'Staffel hinzufügen' }).click();
-        await modal.locator('input[type="number"]').nth(1).fill('5');
-        await modal.locator('input[type="number"]').nth(2).fill('40.00');
+        await modal.locator('input[type="number"]').first().fill('5');
+        await modal.getByLabel(/Preis pro Bild ab/).fill('40,00');
 
         await modal.getByRole('button', { name: 'Speichern' }).click();
         await expect(page.locator('.toast')).toContainText('Preset gespeichert');
@@ -137,12 +137,12 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         await expect(volumeGalleryLink).toBeVisible();
         await volumeGalleryLink.click();
         await termsRequest;
-        await expect(main.getByRole('tab', { name: 'Coupons' })).toBeVisible();
+        await expect(main.getByRole('tab', { name: 'Gutscheine' })).toBeVisible();
 
         // Reload clears the SPA cache before the second explicit gallery
         // override is resolved. Both responses come from the real backend.
         await page.reload();
-        await expect(main.getByRole('tab', { name: 'Coupons' })).toBeVisible();
+        await expect(main.getByRole('tab', { name: 'Gutscheine' })).toBeVisible();
         await sidebar.navigateTo('Galerien');
 
         termsRequest = page.waitForRequest(request => {
@@ -156,7 +156,7 @@ test.describe('Volume-Licensing Presets Admin Workflow', () => {
         await expect(scopeGalleryLink).toBeVisible();
         await scopeGalleryLink.click();
         await termsRequest;
-        await expect(main.getByRole('tab', { name: 'Coupons' })).toHaveCount(0);
+        await expect(main.getByRole('tab', { name: 'Gutscheine' })).toHaveCount(0);
     });
 
     test('Gallery modal offers preset selection in volume mode and persists it', { tag: ['@feature:admin:volume-pricing'] }, async ({ page }) => {

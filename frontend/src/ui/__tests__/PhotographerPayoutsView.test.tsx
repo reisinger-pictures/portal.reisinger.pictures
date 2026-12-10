@@ -5,7 +5,8 @@ import {useMyPayouts} from '../../logic/usePayouts';
 import type {PhotographerStatement} from '../../logic/usePayouts';
 import PhotographerPayoutsView from '../photographer/PhotographerPayoutsView';
 
-vi.mock('../../logic/usePayouts', () => ({
+vi.mock('../../logic/usePayouts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../logic/usePayouts')>()),
     useMyPayouts: vi.fn(),
 }));
 
@@ -67,7 +68,7 @@ describe('PhotographerPayoutsView', () => {
         expect(correctionLines.length).toBeGreaterThanOrEqual(1);
         for (const line of correctionLines) {
             expect(line).toHaveTextContent(/-7,50/);
-            expect(line).toHaveTextContent('Geschlossener Monat: 6 / 2026');
+            expect(line).toHaveTextContent('Geschlossener Monat: Juni 2026');
         }
     });
 
@@ -77,7 +78,7 @@ describe('PhotographerPayoutsView', () => {
         renderWithProviders(<PhotographerPayoutsView />);
 
         const cards = screen.getByTestId('my-payouts-cards');
-        expect(cards).toHaveTextContent('7 / 2026');
+        expect(cards).toHaveTextContent('Juli 2026');
         expect(cards).toHaveTextContent('ST-2026-07-ABC123');
         expect(cards).toHaveTextContent('-7,50');
         expect(cards).toHaveTextContent('Übertrag ins nächste Monat');

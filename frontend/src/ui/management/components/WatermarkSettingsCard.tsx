@@ -211,16 +211,17 @@ export default function WatermarkSettingsCard() {
 
                 <div className="alert bg-base-100 shadow-sm border border-base-300 mb-8">
                     <span className="iconify mdi--information text-info text-xl"></span>
-                    <span><Trans>Dein aktuelles Marken-Logo (<strong>{svgUrl}</strong>) wird automatisch als Basis für das Wasserzeichen verwendet.</Trans></span>
+                    <img src={svgUrl} alt={t`Aktuelles Marken-Logo`} className="h-10 w-auto shrink-0" />
+                    <span><Trans>Dein aktuelles Marken-Logo wird automatisch als Basis für das Wasserzeichen verwendet.</Trans></span>
                 </div>
 
                 <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4">
                     <div className="form-control w-full max-w-xl">
-                        <label className="label">
+                        <label className="label" htmlFor="watermark-opacity">
                             <span className="label-text font-bold"><Trans>Sichtbarkeit (Deckkraft)</Trans></span>
                             <span className="label-text-alt font-mono">{Math.round(watchOpacity * 100)} %</span>
                         </label>
-                        <input type="range" min="0.05" max="1.0" step="0.05"
+                        <input id="watermark-opacity" type="range" min="0.05" max="1.0" step="0.05"
                                {...register('opacity', {valueAsNumber: true})}
                                onChange={(e) => {
                                    const nextOpacity = parseFloat(e.target.value);
@@ -240,7 +241,7 @@ export default function WatermarkSettingsCard() {
                         <div className="absolute inset-0 opacity-10 bg-checkerboard"></div>
                         <div className={`flex flex-col items-center justify-center pointer-events-none h-full ${previewState.status === 'failed' ? 'w-full px-4' : 'w-1/3'}`}>
                             {previewState.status === 'ready' ? (
-                                <img src={previewState.dataUrl} alt={t`Watermark Preview`} className="w-full h-full object-contain drop-shadow-md" />
+                                <img src={previewState.dataUrl} alt={t`Wasserzeichen-Vorschau`} className="w-full h-full object-contain drop-shadow-md" />
                             ) : previewState.status === 'failed' ? (
                                 <div className="alert alert-error shadow-sm" role="alert">
                                     <span className="iconify mdi--alert-circle text-xl"></span>

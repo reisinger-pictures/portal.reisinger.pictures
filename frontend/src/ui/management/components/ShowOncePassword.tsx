@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from "@lingui/react/macro";
 
@@ -19,6 +19,14 @@ import { Trans } from "@lingui/react/macro";
  */
 export default function ShowOncePassword({password, notice, onDismiss}: {password: string; notice: string; onDismiss: () => void}) {
     const [copyStatus, setCopyStatus] = useState<string | null>(null);
+    const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+    // AP-17: move keyboard/AT focus to the one-time secret when it appears
+    // instead of leaving it below the form for tab order to discover. The
+    // role="status" announcement stays as the screen-reader summary.
+    useEffect(() => {
+        headingRef.current?.focus();
+    }, []);
 
     const copyPassword = async () => {
         try {
@@ -33,7 +41,7 @@ export default function ShowOncePassword({password, notice, onDismiss}: {passwor
         <div className="alert alert-warning shadow-sm mt-3" role="status">
             <span className="iconify mdi--key-outline text-xl"></span>
             <div className="flex-1">
-                <h3 className="font-bold"><Trans>Neues Kamera-Passwort</Trans></h3>
+                <h3 ref={headingRef} tabIndex={-1} className="font-bold outline-none"><Trans>Neues Kamera-Passwort</Trans></h3>
                 <code className="font-mono text-lg font-bold select-all break-all">{password}</code>
                 <p className="text-sm mt-1">{notice}</p>
                 <div className="mt-2 flex flex-wrap gap-2">

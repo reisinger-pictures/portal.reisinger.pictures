@@ -260,7 +260,7 @@ export default function KameraEinrichtungContent({connection, resetLimitPerHour}
                             direkt nach der Aufnahme raus.</Trans></li>
                         <li><Trans>Prüfe, dass die Datei angekommen ist: die Anzahl unter „Bilder in der Warteschlange"
                             muss hochgehen. Sonst ist der Upload gescheitert — nicht der Import.</Trans></li>
-                        <li><Trans>Ziel-Galerie setzen, dann „Bilder Importieren". Die Datei wird erst nach erfolgreicher
+                        <li><Trans>Ziel-Galerie setzen, dann „Bilder importieren". Die Datei wird erst nach erfolgreicher
                             Verarbeitung und erst nach dem Datenbankeintrag gelöscht. Bricht der Import ab, bleibt sie
                             liegen und der nächste Versuch sieht sie wieder.</Trans></li>
                     </ol>

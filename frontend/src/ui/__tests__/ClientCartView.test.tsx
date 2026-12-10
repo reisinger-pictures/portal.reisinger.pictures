@@ -566,7 +566,7 @@ describe('ClientCartView', () => {
         });
         renderCartView();
 
-        expect(screen.getByText('Lade Rechnungsdaten...')).toBeInTheDocument();
+        expect(screen.getByText('Lade Rechnungsdaten …')).toBeInTheDocument();
         expect(screen.getByText('Dein Warenkorb ist leer.')).toBeInTheDocument();
     });
 

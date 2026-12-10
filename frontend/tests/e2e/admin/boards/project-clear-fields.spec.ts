@@ -48,7 +48,7 @@ test.describe('Project board clear-field regression', {lock: 'board-workflow'}, 
         const modal = page.locator('main .modal-open');
         const priceInput = modal.locator('.form-control').filter({ hasText: 'Preis (€)' }).locator('input');
         const assigneeSelect = modal.locator('.form-control').filter({ hasText: 'Zuständig' }).locator('select');
-        await expect(priceInput).toHaveValue('123.45');
+        await expect(priceInput).toHaveValue('123,45');
         await expect(assigneeSelect.locator(`option[value="${admin.id}"]`)).toHaveCount(1);
         await expect(assigneeSelect).toHaveValue(admin.id);
         await priceInput.fill('');

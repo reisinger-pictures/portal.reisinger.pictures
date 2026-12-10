@@ -59,6 +59,8 @@ class SearchController extends Controller
 
             // Raw flags are only query prefilters; the effective accessor below
             // is the authoritative inherited-visibility decision.
+            $galleriesCapped = (clone $galQuery)->count() >= 12;
+            $photosCapped = (clone $phoQuery)->count() >= 24;
             $galResults = $galQuery->orderBy('id', 'desc')->take(12)->get()
                 ->filter(fn (Gallery $gallery): bool => ! $gallery->effective_is_hidden
                     && BrandRegistry::galleryTreeMatchesCurrent($gallery))
@@ -72,6 +74,8 @@ class SearchController extends Controller
             return response()->json([
                 'galleries' => $galResults->map(fn ($g) => new GalleryResource($g))->values(),
                 'photos' => $phoResults->map(fn ($p) => new PhotoResource($p))->values(),
+                'galleries_capped' => $galleriesCapped,
+                'photos_capped' => $photosCapped,
             ]);
         }
 
@@ -102,14 +106,18 @@ class SearchController extends Controller
                 return response()->json(['galleries' => [], 'photos' => []]);
             }
 
-            $galleries = Gallery::whereIn('id', $publicGalleryIds)
+            $galleriesQuery = Gallery::whereIn('id', $publicGalleryIds);
+            $photosQuery = Photo::whereIn('gallery_id', $publicGalleryIds)
+                ->where('is_hidden', false);
+            $galleriesCapped = (clone $galleriesQuery)->count() >= 12;
+            $photosCapped = (clone $photosQuery)->count() >= 24;
+            $galleries = $galleriesQuery
                 ->orderBy('id', 'desc')
                 ->take(12)
                 ->get()
                 ->filter(fn (Gallery $gallery): bool => ! $gallery->effective_is_hidden)
                 ->values();
-            $photos = Photo::whereIn('gallery_id', $publicGalleryIds)
-                ->where('is_hidden', false)
+            $photos = $photosQuery
                 ->orderBy('id', 'desc')
                 ->take(24)
                 ->get()
@@ -119,6 +127,8 @@ class SearchController extends Controller
             return response()->json([
                 'galleries' => $galleries->map(fn ($g) => new GalleryResource($g))->values(),
                 'photos' => $photos->map(fn ($p) => new PhotoResource($p))->values(),
+                'galleries_capped' => $galleriesCapped,
+                'photos_capped' => $photosCapped,
             ]);
         }
 
@@ -160,6 +170,8 @@ class SearchController extends Controller
         $photoQuery->whereIn('gallery_id', $finalIds);
         $galleryQuery->whereIn('id', $finalIds);
 
+        $galleriesCapped = $galleryQuery->count() >= 50;
+        $photosCapped = $photoQuery->count() >= 100;
         $galResults = $galleryQuery->take(50)->get()
             ->filter(fn (Gallery $gallery): bool => ! $gallery->effective_is_hidden)
             ->values();
@@ -170,6 +182,8 @@ class SearchController extends Controller
         return response()->json([
             'galleries' => $galResults->map(fn ($g) => new GalleryResource($g))->values(),
             'photos' => $phoResults->map(fn ($p) => new PhotoResource($p))->values(),
+            'galleries_capped' => $galleriesCapped,
+            'photos_capped' => $photosCapped,
         ]);
     }
 

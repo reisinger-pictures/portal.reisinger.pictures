@@ -58,7 +58,7 @@ export default function AIGalleryDefaultsModal({ isOpen, onClose, onApply }: Pro
             boxClassName="max-w-xl"
             footer={
                 <div className="form-actions mt-6">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}><Trans>Schliessen</Trans></button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}><Trans>Schließen</Trans></button>
                 </div>
             }
         >

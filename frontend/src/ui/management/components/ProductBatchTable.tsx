@@ -223,7 +223,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                         ) : (
                             <button className="btn btn-sm btn-outline btn-primary w-full min-h-11"
                                     onClick={handleStartBatchMode}>
-                                <span className="iconify mdi--table-edit mr-1 text-lg"></span> <Trans>Batch Edit</Trans>
+                                <span className="iconify mdi--table-edit mr-1 text-lg"></span> <Trans>Massenbearbeitung</Trans>
                             </button>
                         )}
                     </div>
@@ -266,7 +266,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                                         className="input input-sm input-bordered w-full min-h-11"
                                         value={batchData[p.id]?.description ?? ''}
                                         onChange={e => updateField(p.id, 'description', e.target.value)}
-                                        placeholder={t`Optional`}
+                                        placeholder={t`Optional – leer lassen`}
                                     />
                                 ) : (
                                     <div className="text-sm opacity-70 leading-relaxed">{p.description || '-'}</div>
@@ -367,7 +367,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                                     className="input input-sm input-bordered w-full min-h-11"
                                     value={batchData[p.id]?.description ?? ''}
                                     onChange={e => updateField(p.id, 'description', e.target.value)}
-                                    placeholder={t`Optional`}
+                                    placeholder={t`Optional – leer lassen`}
                                 />
                             ) : (
                                 <div className="text-sm opacity-80 leading-relaxed">{p.description ||

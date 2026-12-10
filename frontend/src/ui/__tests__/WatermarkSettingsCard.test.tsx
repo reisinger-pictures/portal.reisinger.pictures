@@ -160,7 +160,7 @@ describe('WatermarkSettingsCard', () => {
 
         // Wait for the initial preview image to appear (initial render completed)
         await waitFor(() => {
-            expect(screen.getByAltText('Watermark Preview')).toBeInTheDocument();
+            expect(screen.getByAltText('Wasserzeichen-Vorschau')).toBeInTheDocument();
         });
 
         // Reset call-count so we only measure slider-driven invocations
@@ -191,7 +191,7 @@ describe('WatermarkSettingsCard', () => {
         renderWithProviders(<WatermarkSettingsCard />);
 
         await waitFor(() => {
-            expect(within(preview()).getByAltText('Watermark Preview')).toHaveAttribute(
+            expect(within(preview()).getByAltText('Wasserzeichen-Vorschau')).toHaveAttribute(
                 'src',
                 'data:image/png;base64,test',
             );
@@ -248,7 +248,7 @@ describe('WatermarkSettingsCard', () => {
         fireEvent.change(screen.getByRole('slider'), { target: { value: '0.5' } });
 
         await waitFor(() => {
-            expect(within(preview()).getByAltText('Watermark Preview')).toHaveAttribute(
+            expect(within(preview()).getByAltText('Wasserzeichen-Vorschau')).toHaveAttribute(
                 'src',
                 'data:image/png;base64,recovered',
             );

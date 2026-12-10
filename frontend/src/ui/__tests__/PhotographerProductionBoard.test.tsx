@@ -290,7 +290,7 @@ describe('PhotographerProductionBoard', () => {
 
         renderWithProviders(<PhotographerProductionBoard />);
 
-        const selects = screen.getAllByLabelText('Status ändern');
+        const selects = screen.getAllByLabelText(/Status für Auftrag .* ändern/);
         expect(selects).toHaveLength(1);
 
         await user.selectOptions(selects[0], 'exportiert');

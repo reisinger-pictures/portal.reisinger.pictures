@@ -5,6 +5,13 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
 import { ModalHelper } from '../../helpers/ModalHelper';
 import { FormHelper } from '../../helpers/FormHelper';
 
+/**
+ * GA-14: this spec proves the inbox card's import choreography against
+ * mocked status/process responses — it is NOT a camera-transport proof.
+ * The real FTPS transport (handshake, passive ports) lives in
+ * `tests/scripts/ftp-transport-test/` outside the Playwright gate; a green
+ * run here must never be read as transport coverage.
+ */
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -365,7 +372,7 @@ test.describe('G1: FTP Inbox Feature', () => {
         // inbox. (The gallery name itself is asserted in the target-selection
         // test above, scoped to the box that shows it.)
         await expect(main.getByRole('combobox')).toHaveCount(0);
-        const importButton = main.getByRole('button', { name: 'Bilder Importieren' });
+        const importButton = main.getByRole('button', { name: 'Bilder importieren' });
         await expect(importButton).toBeEnabled();
         await expect(queueCount).toHaveText('3');
 

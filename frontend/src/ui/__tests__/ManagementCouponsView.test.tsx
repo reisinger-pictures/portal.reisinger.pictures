@@ -125,6 +125,6 @@ describe('ManagementCouponsView', () => {
 
         await waitFor(() => expect(apiMutateMock).toHaveBeenCalled());
         expect(screen.getByPlaceholderText('z.B. SOMMER2026')).toHaveValue('DUPLICATE');
-        expect(screen.getByText('Neuen Rabattcode anlegen')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Neuen Gutscheincode anlegen' })).toBeInTheDocument();
     });
 });

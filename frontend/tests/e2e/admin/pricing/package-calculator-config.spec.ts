@@ -127,7 +127,7 @@ test.describe('Package Calculator Configuration (G2)', () => {
             await expect.poll(
                 () => field(cardBody, 'Stundensatz').inputValue(),
                 { message: 'Das Formular muss die geladenen Einstellungen zeigen, bevor es bearbeitet wird.' },
-            ).toBe(String(before.calc_hourly_rate / 100));
+            ).toBe((before.calc_hourly_rate / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }));
 
             // The flex (srp_*) money the endpoint currently serves, in cents.
             // This spec pins only the unit of the saved payload below, so it
@@ -151,7 +151,7 @@ test.describe('Package Calculator Configuration (G2)', () => {
             await field(cardBody, 'Stundensatz').fill('95');
             await field(cardBody, 'Outdoor-Bilder').fill('12');
             await field(cardBody, 'Reportage-Aufschlag').fill('25');
-            await field(cardBody, 'Basispreis').fill(String(srpBefore.srp_base_price / 100));
+            await field(cardBody, 'Basispreis').fill((srpBefore.srp_base_price / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }));
 
             const saveRequest = page.waitForRequest(
                 request => request.url().includes('/api/management/settings/license-terms') && request.method() === 'PUT',

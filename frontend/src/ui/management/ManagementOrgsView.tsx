@@ -62,6 +62,8 @@ export default function ManagementOrgsView() {
                 {orgs?.map(t => {
                     const metaGalleryCount = t.gallery_groups_count || 0;
                     const flatrateLevel = t.default_flatrate_level || 'keine';
+                    const flatrateLabel = flatrateLevel === 'web' ? t`Web` : flatrateLevel === 'print' ? t`Print` : flatrateLevel === 'original' ? t`Original` : t`Keine`;
+                    const autoJoinLabel = t.auto_join_policy === 'requires_invite' ? t`Einladung erforderlich` : t.auto_join_policy === 'disabled' ? t`Deaktiviert` : t`Sofort (automatisch)`;
                     const invoiceFrequency = t.invoice_frequency === 'immediate' ? 'Einzel' : t.invoice_frequency === 'monthly' ? 'Monatlich' : 'Quartal';
                     return (
                     <Link key={t.id} to={`/orgs/${t.id}`} className="card block bg-base-100 border border-base-300 shadow-sm hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
@@ -70,12 +72,13 @@ export default function ManagementOrgsView() {
                             {t.domain ? <code className="text-sm bg-base-200 p-1 rounded">@{t.domain}</code> : <span className="text-sm opacity-50 italic"><Trans>Keine Auto-Join Domain</Trans></span>}
                             
                                 <div className="flex gap-4 mt-4 text-sm opacity-80">
-                                    <div className="flex items-center gap-1"><span className="iconify mdi--account-group"></span> {t.users_count || 0} User</div>
+                                    <div className="flex items-center gap-1"><span className="iconify mdi--account-group"></span> {t.users_count || 0} <Trans>Nutzer</Trans></div>
                                     <div className="flex items-center gap-1"><span className="iconify mdi--folder-multiple"></span> <Trans>{metaGalleryCount} Meta-Galerien</Trans></div>
                                 </div>
                                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs opacity-60">
-                                    <span><Trans>Flatrate: {flatrateLevel}</Trans></span>
+                                    <span><Trans>Flatrate: {flatrateLabel}</Trans></span>
                                     <span><Trans>Rechnung: {invoiceFrequency}</Trans></span>
+                                    <span><Trans>Beitritt: {autoJoinLabel}</Trans></span>
                                 </div>
                         </div>
                     </Link>
@@ -127,6 +130,9 @@ export default function ManagementOrgsView() {
                                 <option value="requires_invite"><Trans>Einladung erforderlich</Trans></option>
                                 <option value="disabled"><Trans>Deaktiviert</Trans></option>
                                 </select>
+                                {/* OR-13: "Sofort" silently makes every account
+                                    with this domain a member — say so here. */}
+                                <p className="text-xs opacity-70 mt-1"><Trans>Sofort (automatisch) bedeutet: Neue Accounts mit dieser E-Mail-Domain werden ohne Einladung Mitglieder dieser Organisation und erhalten die Standardrolle.</Trans></p>
                             </div>
                             </div>
                 </ModalDialogShell>

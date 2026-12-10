@@ -128,7 +128,7 @@ export const CartItemList = ({
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <span className="badge badge-primary badge-sm uppercase text-xs tracking-wider"><Trans>Mengenrabatt</Trans></span>
                                     <span className="text-sm font-semibold">
-                                        <Trans>{pricePerItemStr}{'\u00A0'}€ pro Bild (Tier {tierNum})</Trans>
+                                        <Trans>{pricePerItemStr}{'\u00A0'}€ pro Bild (Staffel {tierNum})</Trans>
                                     </span>
                                     {group.presetName && <span className="text-xs opacity-70">{group.presetName}</span>}
                                 </div>
@@ -193,7 +193,7 @@ export const CartItemList = ({
                                             {isVolumeItem && (
                                                 <div className="text-xs opacity-60 mt-1 flex items-center gap-1">
                                                     <span className="iconify mdi--percent text-primary"></span>
-                                                    <Trans>Volumenpreis (Tier {tierNum})</Trans>
+                                                    <Trans>Volumenpreis (Staffel {tierNum})</Trans>
                                                 </div>
                                             )}
                                         </div>
@@ -244,7 +244,7 @@ export const CartItemList = ({
                         const groupTotalTierIndex = group.tierIndex;
                         return (
                             <span key={`total-${group.key}`} className="text-xs opacity-60">
-                                <Trans>{groupPayableCount} Bilder × {groupTotalPriceText}{'\u00A0'}€ (Tier {groupTotalTierIndex})</Trans>
+                                <Trans>{groupPayableCount} Bilder × {groupTotalPriceText}{'\u00A0'}€ (Staffel {groupTotalTierIndex})</Trans>
                             </span>
                         );
                     })}

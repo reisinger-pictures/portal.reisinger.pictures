@@ -47,6 +47,24 @@ class SearchTest extends TestCase
         $response = $this->getJson('/api/search?q=');
         $response->assertStatus(200);
         $this->assertCount(1, $response->json('galleries'));
+        $this->assertFalse($response->json('galleries_capped'));
+        $this->assertFalse($response->json('photos_capped'));
+    }
+
+    public function test_search_discovery_flags_capped_lists_so_the_heading_can_say_mindestens(): void
+    {
+        // FS-08: the discovery branch caps galleries at 12 — with 13 public
+        // galleries the response must flag the cap instead of letting the
+        // UI present the page size as the total.
+        for ($i = 1; $i <= 13; $i++) {
+            Gallery::factory()->create(['type' => 'delivery', 'is_public' => true, 'name' => "Public {$i}", 'brand' => 'rp']);
+        }
+
+        $response = $this->getJson('/api/search?q=');
+        $response->assertStatus(200);
+        $this->assertCount(12, $response->json('galleries'));
+        $this->assertTrue($response->json('galleries_capped'));
+        $this->assertFalse($response->json('photos_capped'));
     }
 
     public function test_search_filters_photos_by_metadata()

@@ -72,8 +72,9 @@ function getInput(label: string): HTMLInputElement {
     return within(getControl(label)).getByRole('textbox') as HTMLInputElement;
 }
 
+// PB-17: the price is a German euro text field (textbox), not a number input.
 function getNumberInput(label: string): HTMLInputElement {
-    return within(getControl(label)).getByRole('spinbutton') as HTMLInputElement;
+    return within(getControl(label)).getByRole('textbox') as HTMLInputElement;
 }
 
 function getSelect(label: string): HTMLSelectElement {
@@ -124,7 +125,7 @@ describe('ProjectModal board save regression', () => {
             />,
         );
 
-        await waitFor(() => expect(getNumberInput('Preis (€)')).toHaveValue(123.45));
+        await waitFor(() => expect(getNumberInput('Preis (€)')).toHaveValue('123,45'));
         await user.clear(getNumberInput('Preis (€)'));
         await user.selectOptions(getSelect('Zuständig'), '');
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -133,5 +134,29 @@ describe('ProjectModal board save regression', () => {
             price_cents: null,
             assignee_id: null,
         }));
+    });
+
+    it('parses a German euro amount into whole cents without a float detour', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn().mockResolvedValue(undefined);
+        renderWithProviders(
+            <ProjectModal
+                isOpen
+                onClose={vi.fn()}
+                defaultStatus="anfrage"
+                statusOptions={statusOptions}
+                editing={editingProject}
+                onSave={onSave}
+            />,
+        );
+
+        const priceInput = getNumberInput('Preis (€)');
+        await user.clear(priceInput);
+        await user.type(priceInput, '1.234,56');
+        await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+            price_cents: 123456,
+        })));
     });
 });

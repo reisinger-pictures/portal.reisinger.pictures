@@ -95,6 +95,7 @@ export default function ProductModal({ isOpen, onClose, editingProduct: product,
             isSubmitting={isSubmitting}
             onSubmit={handleSubmit(onSubmit)}
             noValidate
+            scrollableBody
             className="z-50"
         >
                 {/* The two-column grid used to sit on the <form> itself. The

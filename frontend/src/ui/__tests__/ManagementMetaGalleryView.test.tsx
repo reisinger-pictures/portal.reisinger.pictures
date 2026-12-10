@@ -241,7 +241,7 @@ describe('ManagementMetaGalleryView', () => {
         expect(useGalleryLicensing).not.toHaveBeenCalledWith(expect.arrayContaining([
             expect.objectContaining({galleryId: 'meta-group'}),
         ]));
-        expect(screen.getByRole('tab', {name: 'Coupons'})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Gutscheine'})).toBeInTheDocument();
     });
 
     it('uses the complete server source summary instead of paginated photo counts', () => {
@@ -367,7 +367,7 @@ describe('ManagementMetaGalleryView', () => {
             {galleryId: 'second-child-gallery', galleryGroupId: 'second-child-group', galleryName: 'Second child gallery', photoCount: 1},
             {galleryId: 'scope-child-gallery', galleryGroupId: 'scope-child-group', galleryName: 'Scope child gallery', photoCount: 1},
         ]);
-        expect(screen.getByRole('tab', {name: 'Coupons'})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Gutscheine'})).toBeInTheDocument();
         expect(screen.getByRole('article', {
             name: 'Preisgruppe First displayed gallery',
         })).toHaveTextContent('80,00 €');
@@ -469,6 +469,6 @@ describe('ManagementMetaGalleryView', () => {
         expect(useGalleryLicensing).toHaveBeenLastCalledWith([
             {galleryId: 'first-displayed-gallery', galleryGroupId: 'first-child-group', galleryName: 'First displayed gallery', photoCount: 1},
         ]);
-        expect(screen.queryByRole('tab', {name: 'Coupons'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'Gutscheine'})).not.toBeInTheDocument();
     });
 });

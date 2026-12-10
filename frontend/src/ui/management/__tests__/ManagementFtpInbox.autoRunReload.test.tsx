@@ -142,6 +142,6 @@ describe('ManagementFtpInbox catch-up run reload', () => {
         // The reload really happened after the rejection…
         await waitFor(() => expect(statusReads).toBe(2));
         // …and the button is usable again, so the failure is not a dead end.
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder Importieren' })).toBeEnabled());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Bilder importieren' })).toBeEnabled());
     });
 });

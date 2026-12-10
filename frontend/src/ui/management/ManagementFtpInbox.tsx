@@ -647,7 +647,7 @@ export default function ManagementFtpInbox() {
                             password on the spot, so it is never the default. */}
                         <button
                             type="button"
-                            className="btn btn-sm btn-ghost underline px-0"
+                            className="btn btn-sm btn-ghost underline px-0 min-h-11"
                             onClick={handleResetCredentials}
                             disabled={resetting}
                             data-testid="ftp-change-recovery"
@@ -696,7 +696,7 @@ export default function ManagementFtpInbox() {
                         disabled={status.file_count === 0 || !status.current_target_gallery || processing}
                         className="btn btn-primary"
                     >
-                        {processing ? <span className="loading loading-spinner"></span> : <Trans>Bilder Importieren</Trans>}
+                        {processing ? <span className="loading loading-spinner"></span> : <Trans>Bilder importieren</Trans>}
                     </button>
                 </div>
 

@@ -59,8 +59,8 @@ describe('ManagementProductsView batch save (PR-03)', () => {
         });
         const {container} = renderView();
 
-        await userEvent.click(screen.getAllByRole('button', {name: /Batch Edit/})[0]);
-        const descriptionInputs = container.querySelectorAll('input[placeholder="Optional"]');
+        await userEvent.click(screen.getAllByRole('button', {name: /Massenbearbeitung/})[0]);
+        const descriptionInputs = container.querySelectorAll('input[placeholder="Optional – leer lassen"]');
         fireEvent.change(descriptionInputs[0], {target: {value: 'Neu 1'}});
         fireEvent.change(descriptionInputs[1], {target: {value: 'Neu 2'}});
         await userEvent.click(screen.getAllByRole('button', {name: 'Speichern'})[0]);
@@ -82,7 +82,7 @@ describe('ManagementProductsView batch save (PR-03)', () => {
             price: 20000,
         }));
         // … and the batch is still open with the edits intact.
-        expect(container.querySelectorAll('input[placeholder="Optional"]')[1]).toHaveValue('Neu 2');
+        expect(container.querySelectorAll('input[placeholder="Optional – leer lassen"]')[1]).toHaveValue('Neu 2');
         expect(screen.getAllByRole('button', {name: 'Speichern'}).length).toBeGreaterThan(0);
     });
 
@@ -90,8 +90,8 @@ describe('ManagementProductsView batch save (PR-03)', () => {
         apiMutateMock.mockResolvedValue({});
         const {container} = renderView();
 
-        await userEvent.click(screen.getAllByRole('button', {name: /Batch Edit/})[0]);
-        const descriptionInputs = container.querySelectorAll('input[placeholder="Optional"]');
+        await userEvent.click(screen.getAllByRole('button', {name: /Massenbearbeitung/})[0]);
+        const descriptionInputs = container.querySelectorAll('input[placeholder="Optional – leer lassen"]');
         fireEvent.change(descriptionInputs[0], {target: {value: 'Neu 1'}});
         await userEvent.click(screen.getAllByRole('button', {name: 'Speichern'})[0]);
 
@@ -99,7 +99,7 @@ describe('ManagementProductsView batch save (PR-03)', () => {
             expect(showToastMock).toHaveBeenCalledWith('success', 'Einträge erfolgreich aktualisiert');
         });
         // Two tables (items and discounts) now render their own batch toggle.
-        await waitFor(() => expect(screen.getAllByRole('button', {name: /Batch Edit/}).length).toBe(2));
+        await waitFor(() => expect(screen.getAllByRole('button', {name: /Massenbearbeitung/}).length).toBe(2));
     });
 
     // PR-11: grouping by type — items under Leistungen, discounts under Rabatte.

@@ -32,6 +32,12 @@ export interface Permissions {
      * server remains the enforcement point.
      */
     orgScope?: OrgScope | null;
+    /**
+     * The actor's own organisation name for display (#429 payload field).
+     * Optional because most fixtures predate it; OR-15 reads it only to name
+     * the tenant context in the team view — never for authorization.
+     */
+    orgName?: string | null;
 }
 
 /**
@@ -79,6 +85,7 @@ export function computePermissions(user: AuthMeUser | null | undefined): Permiss
         showInvoicing: canAccessB2BFeatures,
         showPayouts: isSuperAdmin,
         orgScope: user?.org_scope ?? null,
+        orgName: user?.org_name ?? null,
     };
 }
 

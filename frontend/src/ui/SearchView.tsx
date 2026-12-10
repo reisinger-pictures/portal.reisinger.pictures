@@ -9,10 +9,16 @@ import {useAuth} from '../logic/useAuth';
 import HighlightText from './components/HighlightText';
 
 export default function SearchView() {
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const query = searchParams.get('q') || '';
-    const {results, isLoading, isError} = useSearch(query);
+    const {results, isLoading, isError, mutate} = useSearch(query);
     const {user} = useAuth();
+    // FS-08: capped lists read "mind. n" — the count itself stays a plain
+    // variable for the Lingui macro.
+    const galleriesCount = results?.galleries.length ?? 0;
+    const photosCount = results?.photos.length ?? 0;
+    const galleriesCountLabel = results?.galleries_capped ? t`mind. ${galleriesCount}` : String(galleriesCount);
+    const photosCountLabel = results?.photos_capped ? t`mind. ${photosCount}` : String(photosCount);
 
     return (
         <PageLayout currentView="search">
@@ -22,16 +28,16 @@ export default function SearchView() {
                         className="text-primary">"{query}"</span></> : <Trans>Neueste Entdeckungen</Trans>}
                 </h1>
 
-                {isLoading && <div className="flex justify-center p-10"><span
-                    className="loading loading-spinner loading-lg text-primary"></span></div>}
-                {isError && <ErrorMessage message={t`Fehler beim Laden der Ergebnisse.`} />}
+                {isLoading && <div className="flex justify-center p-10" role="status"><span className="flex flex-col items-center gap-3"><span
+                    className="loading loading-spinner loading-lg text-primary"></span><span><Trans>Suchergebnisse werden geladen …</Trans></span></span></div>}
+                {isError && <ErrorMessage message={t`Fehler beim Laden der Ergebnisse.`} onRetry={() => void mutate()} />}
 
                 {!isLoading && !isError && results && (
                     <div className="space-y-12">
                         <section>
                             <h2 className="text-xl font-bold mb-4 flex items-center gap-2 border-b border-base-300 pb-2">
                                 <span className="iconify mdi--folder-multiple text-primary"></span> <Trans>Galerien</Trans>{' '}
-                                ({results.galleries.length})
+                                ({galleriesCountLabel})
                             </h2>
                             {results.galleries.length > 0 ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -40,20 +46,29 @@ export default function SearchView() {
                                               className="card block bg-base-100 shadow-xl hover:shadow-2xl border border-base-300 transition-shadow transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                                             <div className="card-body p-4 flex flex-row items-center">
                                                 <div className="text-2xl mr-2"></div>
-                                                <h3 className="card-title text-base text-primary truncate flex-1"><HighlightText text={g.name} highlight={query} /></h3>
+                                                <h3 className="card-title text-base text-primary truncate flex-1" title={g.name}><HighlightText text={g.name} highlight={query} /></h3>
                                                 <span
                                                     className="iconify mdi--chevron-right text-xl opacity-50"></span>
                                             </div>
                                         </Link>
                                     ))}
                                 </div>
-                            ) : <p className="opacity-50"><Trans>Keine passenden Galerien gefunden.</Trans></p>}
+                            ) : (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <p className="opacity-50"><Trans>Keine passenden Galerien gefunden.</Trans></p>
+                                    {query && (
+                                        <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => setSearchParams(prev => { prev.delete('q'); return prev; })}>
+                                            <Trans>Suche zurücksetzen</Trans>
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </section>
 
                         <section>
                             <h2 className="text-xl font-bold mb-4 flex items-center gap-2 border-b border-base-300 pb-2">
                                 <span className="iconify mdi--image-multiple text-primary"></span> <Trans>Fotos</Trans>{' '}
-                                ({results.photos.length})
+                                ({photosCountLabel})
                             </h2>
                             {results.photos.length > 0 ? (
                                 <div
@@ -61,12 +76,21 @@ export default function SearchView() {
                                     {results.photos.map(p => (
                                         <Link key={p.id} to={`/photos/${p.id}`}
                                               className="block relative aspect-square bg-base-300 rounded overflow-hidden group shadow-md hover:shadow-xl transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-                                            <ResponsiveImage src={p.thumb_url} srcSet={p.srcset} alt={p.title || 'Bild'} containerClassName="absolute inset-0 w-full h-full" className="object-cover w-full h-full group-hover:scale-105 transition-transform" />
+                                            <ResponsiveImage src={p.thumb_url} srcSet={p.srcset} alt={p.title || p.filename || t`Bild`} containerClassName="absolute inset-0 w-full h-full" className="object-cover w-full h-full group-hover:scale-105 transition-transform" />
                                             
                                         </Link>
                                     ))}
                                 </div>
-                            ) : <p className="opacity-50"><Trans>Keine passenden Fotos gefunden.</Trans></p>}
+                            ) : (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    <p className="opacity-50"><Trans>Keine passenden Fotos gefunden.</Trans></p>
+                                    {query && (
+                                        <button type="button" className="btn btn-outline btn-sm min-h-11" onClick={() => setSearchParams(prev => { prev.delete('q'); return prev; })}>
+                                            <Trans>Suche zurücksetzen</Trans>
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </section>
 
                         {/* RT-12: guests only see public results; an empty

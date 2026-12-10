@@ -84,10 +84,10 @@ export default function ClientNotificationsView() {
                                         const groupName = group.name;
                                         return (
                                             <div key={group.id} className="flex justify-between items-center p-4 border-b border-base-300 last:border-b-0 hover:bg-base-200/50 transition-colors">
-                                                <div>
+                                                <label htmlFor={`notification-group-${group.id}`} className="cursor-pointer min-h-11 flex flex-col justify-center">
                                                     <div className="font-bold text-lg">{groupName}</div>
                                                     <div className="text-sm opacity-70"><Trans>Benachrichtigt bei neuen Galerien in diesem Ordner.</Trans></div>
-                                                </div>
+                                                </label>
                                                 <input
                                                     id={`notification-group-${group.id}`}
                                                     type="checkbox"
@@ -113,13 +113,13 @@ export default function ClientNotificationsView() {
                                         const galleryName = gallery.name;
                                         return (
                                             <div key={gallery.id} className="flex justify-between items-center p-4 border-b border-base-300 last:border-b-0 hover:bg-base-200/50 transition-colors">
-                                                <div>
+                                                <label htmlFor={`notification-gallery-${gallery.id}`} className="cursor-pointer min-h-11 flex flex-col justify-center">
                                                     <div className="font-bold text-lg flex items-center gap-2">
                                                         {galleryName}
-                                                        <span className="badge badge-sm badge-ghost">{gallery.gallery_type === 'selection' ? t`Auswahl` : t`Delivery`}</span>
+                                                        <span className="badge badge-sm badge-ghost">{gallery.gallery_type === 'selection' ? t`Auswahl` : t`Download`}</span>
                                                     </div>
                                                     <div className="text-sm opacity-70"><Trans>Benachrichtigt bei neuen Fotos in dieser Galerie.</Trans></div>
-                                                </div>
+                                                </label>
                                                 <input
                                                     id={`notification-gallery-${gallery.id}`}
                                                     type="checkbox"

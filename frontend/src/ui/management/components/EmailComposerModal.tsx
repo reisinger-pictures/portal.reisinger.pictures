@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { apiMutate } from '../../../api';
 import { useUI } from '../../components/UIContext';
 import ModalShell from '../../components/ModalShell';
@@ -22,19 +22,29 @@ interface EmailComposerModalProps {
 export default function EmailComposerModal({
     isOpen, onClose, galleryId, galleryName, notifiedCount, initialSubject, initialBody, onSent,
 }: EmailComposerModalProps) {
-    const [mailSubject, setMailSubject] = useState(
-        initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}',
-    );
-    const [mailBody, setMailBody] = useState(
-        initialBody ?? '<p>Hallo {user_name},</p><p>Es gibt Neuigkeiten in deiner Galerie <strong>{gallery_name}</strong>.</p><p><a href="{link}">Hier geht es zur Galerie</a></p>',
-    );
+    const defaultSubject = initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}';
+    const defaultBody = initialBody ?? '<p>Hallo {user_name},</p><p>Es gibt Neuigkeiten in deiner Galerie <strong>{gallery_name}</strong>.</p><p><a href="{link}">Hier geht es zur Galerie</a></p>';
+    const [mailSubject, setMailSubject] = useState(defaultSubject);
+    const [mailBody, setMailBody] = useState(defaultBody);
     const [sendingMail, setSendingMail] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const [pendingSend, setPendingSend] = useState<{ subject: string; body: string; message: string } | null>(null);
     const { showToast } = useUI();
     const fieldId = useId();
-    const defaultSubject = initialSubject ?? 'Neuigkeiten in deiner Galerie: {gallery_name}';
-    const defaultBody = initialBody ?? '<p>Hallo {user_name},</p><p>Es gibt Neuigkeiten in deiner Galerie <strong>{gallery_name}</strong>.</p><p><a href="{link}">Hier geht es zur Galerie</a></p>';
+    // AP-20: a manually reopened composer starts from the defaults again —
+    // the previously typed text must not survive into the next gallery or
+    // session as an unmarked leftover draft. Draft prefill arrives via the
+    // parent's keyed remount, which resets state on its own.
+    const wasOpenRef = useRef(false);
+    useEffect(() => {
+        if (isOpen && !wasOpenRef.current) {
+            setMailSubject(defaultSubject);
+            setMailBody(defaultBody);
+            setSendError(null);
+            setPendingSend(null);
+        }
+        wasOpenRef.current = isOpen;
+    }, [isOpen, defaultSubject, defaultBody]);
     const isDirty = mailSubject !== defaultSubject || mailBody !== defaultBody;
     const requestClose = useGuardedClose(onClose, isDirty);
 

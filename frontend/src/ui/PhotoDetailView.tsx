@@ -186,7 +186,7 @@ export default function PhotoDetailView() {
                             <li><Link to="/"><Trans>Dashboard</Trans></Link></li>
                             {breadcrumbs.map((bc, idx) => (
                                 <li key={idx}>
-                                    {bc.type === 'gallery' && bc.full_path ? <Link to={'/' + bc.full_path} className="font-semibold text-base-content opacity-80 hover:opacity-100">{bc.name}</Link> : <span className="opacity-70">{bc.name}</span>}
+                                    {bc.type === 'gallery' && bc.full_path ? <Link to={'/' + bc.full_path} title={bc.name} className="font-semibold text-base-content opacity-80 hover:opacity-100">{bc.name}</Link> : <span className="opacity-70" title={bc.name}>{bc.name}</span>}
                                 </li>
                             ))}
                             <li className="truncate max-w-48 opacity-50"><Trans>Bilddetails</Trans></li>
@@ -207,7 +207,7 @@ export default function PhotoDetailView() {
                             the lazy thumbnail default; the box only reserves
                             the full height from md up. */}
                         <div className="bg-base-200 rounded-box flex items-center justify-center p-4 min-h-64 md:min-h-96 overflow-hidden" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
-                            <ResponsiveImage src={photo.url} srcSet={photo.srcset} loading="eager" fetchPriority="high" alt={photo.title || t`Bild`} containerClassName="flex items-center justify-center w-full h-full min-h-64 md:min-h-96 bg-transparent" className="max-w-full h-auto max-h-screen object-contain rounded drop-shadow-xl" />
+                            <ResponsiveImage src={photo.url} srcSet={photo.srcset} loading="eager" fetchPriority="high" alt={photo.title || photo.filename || t`Bild`} containerClassName="flex items-center justify-center w-full h-full min-h-64 md:min-h-96 bg-transparent" className="max-w-full h-auto max-h-screen object-contain rounded drop-shadow-xl" />
                         </div>
                         {(previousPhotoId || nextPhotoId) && (
                             <div className="flex items-center justify-between gap-3">
@@ -279,7 +279,7 @@ export default function PhotoDetailView() {
                                             </button>
                                         </div>
                                         {galleryDefaults && (
-                                            <p className="text-xs opacity-50 mt-1"><Trans>Gallery-Kontext: {galleryDefaults}</Trans></p>
+                                            <p className="text-xs opacity-50 mt-1"><Trans>Galerie-Kontext: {galleryDefaults}</Trans></p>
                                         )}
                                     </div>
                                     <div className="form-actions mt-6 pt-4 border-t border-base-300">

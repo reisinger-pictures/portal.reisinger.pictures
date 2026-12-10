@@ -270,7 +270,7 @@ export default function BillingDetailsCard() {
 
                     <div className="mt-6 border-t border-base-300 pt-6 flex items-center gap-4">
                         <button type="submit"
-                                disabled={isSubmitting || !canEdit}
+                                disabled={isSubmitting || !canEdit || !isDirty}
                                 className="btn btn-primary px-8">
                             {isSubmitting ? <span className="loading loading-spinner loading-sm"></span> : null}
                             <Trans>Bankdaten speichern</Trans>

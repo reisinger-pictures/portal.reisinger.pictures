@@ -36,7 +36,9 @@ export class KanbanHelper {
             .locator('xpath=ancestor::div[contains(@class,"card")][1]');
         await expect(card).toBeVisible({ timeout: 10000 });
 
-        const statusControl = card.getByLabel('Status ändern', { exact: true });
+        // PJ-10: the production board names the job in the label; the
+        // projects board keeps the generic one — accept both.
+        const statusControl = card.getByLabel(/Status (für Auftrag .+ )?ändern/);
         const targetValue = await statusControl.locator('option')
             .filter({ hasText: targetLabel })
             .getAttribute('value');

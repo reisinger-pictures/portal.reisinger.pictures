@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { type ReactNode } from 'react';
 
@@ -32,14 +33,14 @@ function EditableTableRow({
                 <td className="text-right whitespace-nowrap">
                     <button
                         onClick={onCancel}
-                        className="btn btn-xs btn-ghost mr-1"
+                        className="btn btn-xs btn-ghost mr-1 min-h-11"
                         disabled={saving}
                     >
                         <Trans>Abbrechen</Trans>
                     </button>
                     <button
                         onClick={onSave}
-                        className="btn btn-xs btn-primary"
+                        className="btn btn-xs btn-primary min-h-11"
                         disabled={saving}
                     >
                         {saving ? (
@@ -60,13 +61,17 @@ function EditableTableRow({
                 <div className="flex justify-end gap-1">
                     <button
                         onClick={onStartEdit}
-                        className="btn btn-xs btn-ghost btn-square"
+                        className="btn btn-xs btn-ghost btn-square min-h-11 min-w-11"
+                        aria-label={t`Eintrag bearbeiten`}
+                        title={t`Bearbeiten`}
                     >
                         <span className="iconify mdi--pencil text-base" />
                     </button>
                     <button
                         onClick={onDelete}
-                        className="btn btn-xs btn-ghost btn-square text-error"
+                        className="btn btn-xs btn-ghost btn-square text-error min-h-11 min-w-11"
+                        aria-label={t`Eintrag löschen`}
+                        title={t`Löschen`}
                     >
                         <span className="iconify mdi--trash-can text-base" />
                     </button>

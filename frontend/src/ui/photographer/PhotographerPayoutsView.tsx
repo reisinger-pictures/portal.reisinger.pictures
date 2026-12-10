@@ -1,25 +1,26 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useMyPayouts } from '../../logic/usePayouts';
+import { useMyPayouts, formatPayoutMonthYear } from '../../logic/usePayouts';
 import { formatMoney } from '../../logic/utils';
 import { useBrand } from '../../logic/useBrand';
 import ErrorMessage from '../components/ErrorMessage';
 
 export default function PhotographerPayoutsView() {
-    const { statements, isLoading } = useMyPayouts();
+    const { statements, isLoading, error, mutate } = useMyPayouts();
     const { config } = useBrand();
     // PJ-11: the approved state asks the photographer to write an invoice. The
     // portal has no invoice upload, so the hint names the amount, the receipt
     // number and the configured contact address instead of pointing nowhere.
     const contactAddress = config?.from_address ?? null;
 
-    if (isLoading) return <div className="flex h-full items-center justify-center"><span className="loading loading-spinner loading-lg"></span></div>;
-    if (!statements) return <div className="p-8"><ErrorMessage message={t`Fehler beim Laden der Abrechnungen.`} /></div>;
+    if (isLoading) return <div className="flex h-full items-center justify-center" role="status"><span className="flex flex-col items-center gap-3"><span className="loading loading-spinner loading-lg"></span><span><Trans>Abrechnungen werden geladen …</Trans></span></span></div>;
+    if (!statements || error) return <div className="p-8"><ErrorMessage message={t`Fehler beim Laden der Abrechnungen.`} onRetry={() => void mutate()} /></div>;
 
     const statusBadge = (status: string) => {
+        const rolloverThreshold = formatMoney(5000);
         switch(status) {
             case 'pending': return <span className="badge badge-warning badge-sm"><Trans>In Prüfung</Trans></span>;
-            case 'rollover': return <span className="badge badge-ghost badge-sm"><Trans>&lt; 50€ (Übertrag ins nächste Monat)</Trans></span>;
+            case 'rollover': return <span className="badge badge-ghost badge-sm"><Trans>&lt; {rolloverThreshold} (Übertrag ins nächste Monat)</Trans></span>;
             case 'approved': return <span className="badge badge-info badge-sm"><Trans>Gutschrift erstellt (Bitte Rechnung legen)</Trans></span>;
             case 'paid': return <span className="badge badge-success badge-sm text-white"><Trans>Ausbezahlt</Trans></span>;
             default: return <span className="badge badge-ghost badge-sm">{status}</span>;
@@ -32,7 +33,7 @@ export default function PhotographerPayoutsView() {
                 <li className="list-row gap-2 px-0 py-1" key={correction.id}>
                     <span>
                         <Trans>Korrektur Bestellung</Trans> {correction.order_reference}<br/>
-                        <span className="opacity-70"><Trans>Geschlossener Monat:</Trans> {correction.closed_month} / {correction.closed_year}</span>
+                        <span className="opacity-70"><Trans>Geschlossener Monat:</Trans> {formatPayoutMonthYear(correction.closed_month, correction.closed_year)}</span>
                     </span>
                     <span>{formatMoney(correction.amount_cents)}</span>
                 </li>
@@ -80,13 +81,13 @@ export default function PhotographerPayoutsView() {
                     <tbody>
                         {statements.map(stmt => (
                             <tr key={stmt.id}>
-                                <td className="whitespace-nowrap font-bold">{stmt.month} / {stmt.year}</td>
+                                <td className="whitespace-nowrap font-bold">{formatPayoutMonthYear(stmt.month, stmt.year)}</td>
                                 <td className="font-mono text-sm opacity-80">{stmt.sequence_number}</td>
                                 <td className="text-right text-sm font-mono opacity-80">
                                     <Trans>Pool:</Trans> {formatMoney(stmt.pool_earnings_cents)}<br/>
                                     <Trans>Delta (Aufpreis):</Trans> {formatMoney(stmt.delta_surcharge_earnings_cents)}<br/>
                                     {renderCorrections(stmt)}
-                                    <span className="opacity-50"><Trans>Rollover:</Trans> {formatMoney(stmt.rolled_over_amount_cents)}</span>
+                                    <span className="opacity-50"><Trans>Übertrag:</Trans> {formatMoney(stmt.rolled_over_amount_cents)}</span>
                                 </td>
                                 <td className="text-right font-mono font-bold text-lg text-primary">
                                     {formatMoney(stmt.total_payable_cents)}
@@ -107,7 +108,7 @@ export default function PhotographerPayoutsView() {
                     <div key={stmt.id} className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm">
                         <div className="flex items-start justify-between gap-2">
                             <div>
-                                <div className="font-bold">{stmt.month} / {stmt.year}</div>
+                                <div className="font-bold">{formatPayoutMonthYear(stmt.month, stmt.year)}</div>
                                 <div className="text-xs font-mono opacity-70">{stmt.sequence_number}</div>
                             </div>
                             <div className="text-right font-mono font-bold text-lg text-primary">
@@ -125,7 +126,7 @@ export default function PhotographerPayoutsView() {
                                 <dd>{formatMoney(stmt.delta_surcharge_earnings_cents)}</dd>
                             </div>
                             <div className="flex justify-between gap-4">
-                                <dt className="opacity-70 font-sans"><Trans>Rollover:</Trans></dt>
+                                <dt className="opacity-70 font-sans"><Trans>Übertrag:</Trans></dt>
                                 <dd>{formatMoney(stmt.rolled_over_amount_cents)}</dd>
                             </div>
                         </dl>

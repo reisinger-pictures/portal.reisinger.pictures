@@ -195,7 +195,7 @@ describe('shared dialog contract', () => {
         const onClose = vi.fn();
         renderWithUI(<CouponFormDrawer isOpen onClose={onClose} onSave={vi.fn()} />);
 
-        const dialog = screen.getByRole('dialog', { name: 'Neuen Rabattcode anlegen' });
+        const dialog = screen.getByRole('dialog', { name: 'Neuen Gutscheincode anlegen' });
         expect(dialog).toHaveAttribute('aria-modal', 'true');
 
         // Escape is not plain `onClose` here: the drawer asks before discarding

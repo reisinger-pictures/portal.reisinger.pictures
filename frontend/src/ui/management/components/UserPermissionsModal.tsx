@@ -113,6 +113,7 @@ export default function UserPermissionsModal({
             title={<Trans>{userNameEdit} bearbeiten</Trans>}
             onClose={onClose}
             boxClassName="max-w-4xl"
+            scrollableBody
             footer={
                 <div className="form-actions col-span-full mt-6">
                     <button type="button" className="btn btn-ghost" onClick={onClose}><Trans>Abbrechen</Trans></button>

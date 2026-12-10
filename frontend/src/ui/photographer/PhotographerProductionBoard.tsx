@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from 'react';
 import { useProductionBoard, PhotoJob, PhotoJobInput } from '../../logic/useProductionBoard';
-import { useIsDesktop } from '../../logic/useMediaQuery';
+import { useIsDesktop, useIsPointerFine } from '../../logic/useMediaQuery';
 import { usePermissions } from '../../logic/usePermissions';
 import { useUI } from '../components/UIContext';
 import KanbanBoard, { KanbanColumnDef } from '../components/KanbanBoard';
@@ -26,13 +26,16 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
     const { photoJobs, isLoading, error, create, update, move, remove, handoffToProject } = useProductionBoard();
     const { canAccessProductionBoard, isSuperAdmin } = usePermissions();
     const isDesktop = useIsDesktop();
-    const disallowDrag = !isSuperAdmin || !isDesktop;
+    const hasFinePointer = useIsPointerFine();
+    const disallowDrag = !isSuperAdmin || !isDesktop || !hasFinePointer;
     const { showToast, confirm } = useUI();
     const columns = createProductionColumns();
 
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<PhotoJob | null>(null);
     const [defaultStatus, setDefaultStatus] = useState(columns[0].status);
+    // PJ-18: the full note is one tap away on touch, not only a hover tooltip.
+    const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
 
     if (!canAccessProductionBoard) {
         return <div className="p-10"><ErrorMessage message={t`Kein Zugriff auf dieses Board.`} /></div>;
@@ -141,7 +144,17 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
             {item.notes && (
                 <div className="flex items-start gap-1 text-xs text-base-content/70 mt-1 min-w-0">
                     <span className="iconify mdi--note-text-outline shrink-0"></span>
-                    <span className="tooltip line-clamp-2 min-w-0" data-tip={item.notes}>{item.notes}</span>
+                    {expandedNoteId === item.id ? (
+                        <span className="min-w-0 break-words">
+                            {item.notes}{' '}
+                            <button type="button" className="btn btn-ghost btn-xs min-h-11 px-1" onClick={() => setExpandedNoteId(null)} aria-label={t`Notiz zu ${jobName} einklappen`}><Trans>Weniger</Trans></button>
+                        </span>
+                    ) : (
+                        <span className="flex items-center gap-1 min-w-0">
+                            <span className="tooltip line-clamp-2 min-w-0" data-tip={item.notes}>{item.notes}</span>
+                            <button type="button" className="btn btn-ghost btn-xs min-h-11 px-1 shrink-0" onClick={() => setExpandedNoteId(item.id)} aria-label={t`Notiz zu ${jobName} vollständig anzeigen`}><Trans>Mehr</Trans></button>
+                        </span>
+                    )}
                 </div>
             )}
             <div className="flex items-center mt-1">
@@ -152,7 +165,7 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
             </div>
             <select
                 className="select select-sm select-bordered mt-2 w-full min-h-11"
-                aria-label={t`Status ändern`}
+                aria-label={t`Status für Auftrag ${jobName} ändern`}
                 value={item.status}
                 onChange={(e) => {
                     const newStatus = e.target.value;
@@ -218,7 +231,14 @@ export default function PhotographerProductionBoard({ embedded = false }: Photog
                 renderCard={renderCard}
                 disallowDrag={disallowDrag}
                 embedded={embedded}
-                beforeColumns={columnJumpBar}
+                beforeColumns={(
+                    <>
+                        {disallowDrag && (
+                            <p className="text-sm opacity-70 mb-2" role="status"><Trans>Statuswechsel über die Auswahl auf der Karte.</Trans></p>
+                        )}
+                        {columnJumpBar}
+                    </>
+                )}
             />
             <PhotoJobModal
                 isOpen={modalOpen}

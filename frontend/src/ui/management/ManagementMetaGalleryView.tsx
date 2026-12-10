@@ -121,7 +121,7 @@ export default function ManagementMetaGalleryView() {
                                 const pricePerItem = formatEuroDecimal((group.pricePerItemCents ?? 0) / 100);
                                 const photoCount = group.photoCount;
                                 const tierIndex = group.tierIndex;
-                                const priceLabel = t`${pricePerItem}\u00A0€ pro Bild (Tier ${tierIndex})`;
+                                const priceLabel = t`${pricePerItem}\u00A0€ pro Bild (Staffel ${tierIndex})`;
                                 return (
                                     <article
                                         key={group.key}
@@ -183,7 +183,7 @@ export default function ManagementMetaGalleryView() {
                             onClick={() => setActiveTab('coupons')}
                         >
                             <span className="iconify mdi--ticket-percent-outline mr-1"></span>
-                            <Trans>Coupons</Trans>
+                            <Trans>Gutscheine</Trans>
                         </button>
                     </div>
                 )}

@@ -39,7 +39,7 @@ export default function PricingSettingsTabs() {
                             onChange={() => setActiveTab('volume')}
                         />
                         <span className="iconify mdi--chart-gantt text-primary mr-1"></span>
-                        <Trans>Volume-Pricing</Trans>
+                        <Trans>Mengenpreise</Trans>
                     </label>
                 </div>
 

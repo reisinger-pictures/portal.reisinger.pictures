@@ -67,7 +67,7 @@ export default function ManagementSettingsView() {
     const isImpressumMissing = isSuperAdmin && !termsLoading && (!billingDetails?.bank_holder || !billingDetails?.company_street || !billingDetails?.company_zip || !billingDetails?.company_city || !billingDetails?.bank_iban);
 
     return (
-        <div className="p-10 mx-auto w-full flex flex-col gap-8">
+        <div className="p-4 md:p-10 mx-auto w-full flex flex-col gap-8">
             <div className="border-b border-base-300 pb-4">
                 <h1 className="text-4xl font-bold"><Trans>System-Einstellungen</Trans></h1>
             </div>
@@ -83,7 +83,11 @@ export default function ManagementSettingsView() {
                 </div>
             )}
 
-            <PricingSettingsTabs/>
+            {/* ES-11: price edits are super_admin writes server-side — a
+                normal admin must not see active editors whose save 403s. */}
+            {isSuperAdmin ? <PricingSettingsTabs/> : (
+                <p className="text-sm opacity-70" role="status"><Trans>Nur Super-Admins können Preise bearbeiten.</Trans></p>
+            )}
 
             <BillingDetailsCard/>
             {isSuperAdmin && <BrandSettingsCard/>}
@@ -155,7 +159,7 @@ export default function ManagementSettingsView() {
             <div className="mt-8 pt-8 border-t border-base-300">
                 <div
                     className="text-sm opacity-60 font-mono bg-base-200 p-4 rounded-box border border-base-300 shadow-sm leading-relaxed">
-                    <div className="text-primary font-bold mb-2 text-base"><Trans>System Info</Trans></div>
+                    <div className="text-primary font-bold mb-2 text-base"><Trans>Systeminformationen</Trans></div>
                     <div className="grid grid-cols-2 gap-2">
                         <span className="font-semibold text-primary"><Trans>Datenbank Version:</Trans></span> <span
                         className="font-bold text-primary">{sysInfo ? 'v' + sysInfo.db_version : t`Lädt...`}</span>

@@ -54,6 +54,28 @@ describe('LicenseTerms', () => {
             .toBeInTheDocument();
     });
 
+    // RT-13: pin the core clauses and the cross-link targets — deleting
+    // §2/§4/§8/§9 content or repointing a legal link must turn this red.
+    it('pins core contract clauses and legal cross-link targets (RT-13)', () => {
+        renderWithProviders(
+            <MemoryRouter>
+                <LicenseTerms />
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByText(/Vertragsgegenstand ist die Übertragung einfacher, nicht ausschließlicher Nutzungsrechte/)).toBeInTheDocument();
+        expect(screen.getByText(/Es gelten die zum Zeitpunkt der Bestellung auf dem Portal ausgewiesenen Preise/)).toBeInTheDocument();
+        expect(screen.getByText(/Zahlungsdienstleister Mollie/)).toBeInTheDocument();
+        expect(screen.getByText(/einfache, nicht übertragbare Recht, die erworbenen Fotografien/)).toBeInTheDocument();
+        expect(screen.getByText(/Metadaten \(IPTC\/EXIF\), die Hinweise auf den Rechteinhaber/)).toBeInTheDocument();
+
+        for (const link of screen.getAllByRole('link', { name: 'Widerrufsbelehrung' })) {
+            expect(link).toHaveAttribute('href', '/widerruf');
+        }
+        expect(screen.getByRole('link', { name: 'Datenschutzerklärung' })).toHaveAttribute('href', '/privacy');
+        expect(screen.getByRole('link', { name: 'Impressum' })).toHaveAttribute('href', '/impressum');
+    });
+
     it('explains the early expiry of the right of withdrawal for digital content', () => {
         renderWithProviders(
             <MemoryRouter>

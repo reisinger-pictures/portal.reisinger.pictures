@@ -264,6 +264,9 @@ export default function ClientCartView() {
             } catch (err) {
                 if (cancelled || controller.signal.aborted) return;
                 console.error('Token Decode Error:', err);
+                // KK-19: a failed network decode must not stay silent — the
+                // customer would otherwise stare at an unchanged cart.
+                showToast('error', t`Das Angebot aus dem Link konnte nicht geladen werden. Bitte versuche es später erneut oder kontakte den Fotografen.`);
             }
         };
 
@@ -446,9 +449,9 @@ export default function ClientCartView() {
                 </h1>
 
                 {(!user) && (
-                    <div className="alert alert-error shadow-sm mb-8">
-                        <span className="iconify mdi--alert-circle text-xl"></span>
-                        <span><Trans>Lade Rechnungsdaten...</Trans></span>
+                    <div className="alert bg-base-100 border border-base-300 shadow-sm mb-8" role="status">
+                        <span className="loading loading-spinner"></span>
+                        <span><Trans>Lade Rechnungsdaten …</Trans></span>
                     </div>
                 )}
 
@@ -720,7 +723,7 @@ export default function ClientCartView() {
                                         type="submit"
                                         data-testid="checkout-submit"
                                         className="btn btn-primary w-full btn-lg"
-                                        disabled={items.length === 0 || isSubmitting || (isImmediateOnlineCheckout && turnstileRequired && (!turnstileSiteKey || !turnstileToken))}
+                                        disabled={items.length === 0 || !user || isSubmitting || (isImmediateOnlineCheckout && turnstileRequired && (!turnstileSiteKey || !turnstileToken))}
                                     >
                                         {isSubmitting ? <span
                                             className="loading loading-spinner"></span> : paymentRecoveryPending ? <Trans>Zahlung erneut prüfen</Trans> : (hasQuotes ? <Trans>Unverbindlich anfragen</Trans> : isFreeCheckout ? <Trans>Kostenlos bestellen</Trans> : <Trans>Zahlungspflichtig bestellen · {formattedNetTotalAmount}</Trans>)}
@@ -751,7 +754,7 @@ export default function ClientCartView() {
                                 form="checkout-form"
                                 data-testid="checkout-submit-sticky"
                                 className="btn btn-primary min-h-11 shrink-0"
-                                disabled={items.length === 0 || isSubmitting || (isImmediateOnlineCheckout && turnstileRequired && (!turnstileSiteKey || !turnstileToken))}
+                                disabled={items.length === 0 || !user || isSubmitting || (isImmediateOnlineCheckout && turnstileRequired && (!turnstileSiteKey || !turnstileToken))}
                             >
                                 {isSubmitting ? <span
                                     className="loading loading-spinner"></span> : paymentRecoveryPending ? <Trans>Zahlung erneut prüfen</Trans> : (hasQuotes ? <Trans>Unverbindlich anfragen</Trans> : isFreeCheckout ? <Trans>Kostenlos bestellen</Trans> : <Trans>Zahlungspflichtig bestellen · {formattedNetTotalAmount}</Trans>)}

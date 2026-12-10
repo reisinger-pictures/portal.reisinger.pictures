@@ -144,7 +144,7 @@ describe('dialogs without a delete action', () => {
         [
             'CouponFormDrawer',
             <CouponFormDrawer isOpen onClose={vi.fn()} editingCoupon={coupon} onSave={vi.fn()} />,
-            'Rabattcode bearbeiten',
+            'Gutscheincode bearbeiten',
         ],
         [
             'ProjectModal',

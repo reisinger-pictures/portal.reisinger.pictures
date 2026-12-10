@@ -32,7 +32,7 @@ test.describe('License Catalog Admin Workflow', () => {
         // 1. Modifikator hinzufügen
         const modContainer = page.locator('h3', { hasText: 'Zuschläge' }).locator('..');
         await modContainer.locator('input[placeholder*="Titelseite"]').fill(modName);
-        await modContainer.locator('input[type="number"]').fill('35');
+        await modContainer.locator('input[placeholder*="12,5"]').fill('35');
         // Checkbox "In Flatrates inkludiert" aktivieren
         await modContainer.locator('input[type="checkbox"]').check();
         
@@ -48,7 +48,7 @@ test.describe('License Catalog Admin Workflow', () => {
         // Da immer nur eine Zeile bearbeitet wird, greifen wir direkt auf die Zeile mit den aktiven Inputs in der Tabelle zu.
         const editRow = modContainer.locator('table tr').filter({ has: page.locator('input[type="checkbox"]') });
         await editRow.locator('input[type="checkbox"]').uncheck();
-        await editRow.locator('input[type="number"]').fill('45');
+        await editRow.getByLabel(/Zuschlag in Prozent/).fill('45');
         
         await editRow.getByRole('button', { name: 'Speichern' }).click();
         await expect(page.locator('.toast')).toContainText('Zuschlag aktualisiert');

@@ -311,7 +311,7 @@ function BrandSettingsForm({ brand }: { brand: BrandSetting }) {
             </fieldset>
 
             <div className="mt-6 border-t border-base-300 pt-6 flex items-center gap-4">
-                <button type="submit" disabled={isSubmitting || !canEdit} className="btn btn-primary px-8">
+                <button type="submit" disabled={isSubmitting || !canEdit || !isDirty} className="btn btn-primary px-8">
                     {isSubmitting && <span className="loading loading-spinner loading-sm"></span>}
                     <Trans>Speichern</Trans>
                 </button>

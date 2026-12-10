@@ -7,23 +7,34 @@ import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {z} from 'zod';
 import {
-    CENTS_PER_EURO, DEFAULT_BASE_PRICE, DEFAULT_HOURLY_RATE, DEFAULT_IMAGES_PER_HOUR,
+    DEFAULT_BASE_PRICE, DEFAULT_HOURLY_RATE, DEFAULT_IMAGES_PER_HOUR,
     DEFAULT_OUTDOOR_IMAGES_PER_HOUR, DEFAULT_FLATRATE_MULTIPLIER,
     DEFAULT_SRP_BASE_PRICE, DEFAULT_SRP_SETUP_FEE,
     DEFAULT_SRP_PRIVACY_FEE, DEFAULT_SRP_EXTRA_IMAGE_FEE,
     safeParseFloat, safeParseInt
 } from '../../../logic/shootingCalculator';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
+
+// ES-06: the six money fields are German euro text in the form (1.234,56);
+// counts and the surcharge percent stay plain numbers.
+const euroText = () => z.string().refine(
+    (val) => {
+        const cents = parseGermanEuroCents(val);
+        return cents !== null && cents >= 0;
+    },
+    { message: t`Bitte einen Betrag in Euro angeben, z. B. 1.234,56` }
+);
 
 const createCalculatorSettingsSchema = () => z.object({
-    calc_base_price: z.number().min(0, t`Muss positiv sein`),
-    calc_hourly_rate: z.number().min(0, t`Muss positiv sein`),
+    calc_base_price: euroText(),
+    calc_hourly_rate: euroText(),
     calc_images_per_hour: z.number().int(t`Muss eine ganze Zahl sein`).min(1, t`Mindestens 1 Bild`),
     calc_outdoor_images_per_hour: z.number().int(t`Muss eine ganze Zahl sein`).min(1, t`Mindestens 1 Bild`),
     calc_flatrate_surcharge: z.number().min(0, t`Muss positiv sein`).max(900, t`Maximal 900%`),
-    srp_base_price: z.number().min(0, t`Muss positiv sein`),
-    srp_setup_fee: z.number().min(0, t`Muss positiv sein`),
-    srp_privacy_fee: z.number().min(0, t`Muss positiv sein`),
-    srp_extra_image_fee: z.number().min(0, t`Muss positiv sein`)
+    srp_base_price: euroText(),
+    srp_setup_fee: euroText(),
+    srp_privacy_fee: euroText(),
+    srp_extra_image_fee: euroText()
 });
 
 type CalculatorSettingsFormValues = z.infer<ReturnType<typeof createCalculatorSettingsSchema>>;
@@ -51,40 +62,43 @@ interface CalculatorSettingsTerms {
 }
 
 /**
- * The API serves every money field in **cents**; this form edits **euros**.
- * Both money groups therefore cross the same boundary in the same two places —
- * `mapApiToForm` divides, `mapFormToApi` multiplies back with `Math.round` —
- * and every `DEFAULT_*` money fallback is cents too, so the same division
- * applies whether a term is present or missing. (ES-01: the SRP fallbacks
- * used to be euros; a missing `srp_*` term then hydrated at 1/100 of its
- * price and saved back as that many cents.)
+ * The API serves every money field in **cents**; this form edits German euro
+ * text. Both money groups therefore cross the same boundary in the same two
+ * places — `mapApiToForm` formats cents as euro text, `mapFormToApi` parses
+ * back to whole cents — and every `DEFAULT_*` money fallback is cents too,
+ * so the same conversion applies whether a term is present or missing.
+ * (ES-01: the SRP fallbacks used to be euros; a missing `srp_*` term then
+ * hydrated at 1/100 of its price and saved back as that many cents.)
  */
+const centsToGermanEuro = (termsValue: number | undefined, fallbackCents: number): string =>
+    formatGermanEuroInput(Math.round(safeParseFloat(termsValue, fallbackCents)));
+
 function mapApiToForm(terms: CalculatorSettingsTerms): CalculatorSettingsFormValues {
     const flatrateMultiplier = safeParseFloat(terms.calc_flatrate_multiplier, parseFloat(DEFAULT_FLATRATE_MULTIPLIER));
     return {
-        calc_base_price: safeParseFloat(terms.calc_base_price, DEFAULT_BASE_PRICE) / CENTS_PER_EURO,
-        calc_hourly_rate: safeParseFloat(terms.calc_hourly_rate, DEFAULT_HOURLY_RATE) / CENTS_PER_EURO,
+        calc_base_price: centsToGermanEuro(terms.calc_base_price, DEFAULT_BASE_PRICE),
+        calc_hourly_rate: centsToGermanEuro(terms.calc_hourly_rate, DEFAULT_HOURLY_RATE),
         calc_images_per_hour: safeParseInt(terms.calc_images_per_hour, DEFAULT_IMAGES_PER_HOUR),
         calc_outdoor_images_per_hour: safeParseInt(terms.calc_outdoor_images_per_hour, parseFloat(DEFAULT_OUTDOOR_IMAGES_PER_HOUR)),
         calc_flatrate_surcharge: Math.round((flatrateMultiplier - 1) * 100),
-        srp_base_price: safeParseFloat(terms.srp_base_price, DEFAULT_SRP_BASE_PRICE) / CENTS_PER_EURO,
-        srp_setup_fee: safeParseFloat(terms.srp_setup_fee, DEFAULT_SRP_SETUP_FEE) / CENTS_PER_EURO,
-        srp_privacy_fee: safeParseFloat(terms.srp_privacy_fee, DEFAULT_SRP_PRIVACY_FEE) / CENTS_PER_EURO,
-        srp_extra_image_fee: safeParseFloat(terms.srp_extra_image_fee, DEFAULT_SRP_EXTRA_IMAGE_FEE) / CENTS_PER_EURO,
+        srp_base_price: centsToGermanEuro(terms.srp_base_price, DEFAULT_SRP_BASE_PRICE),
+        srp_setup_fee: centsToGermanEuro(terms.srp_setup_fee, DEFAULT_SRP_SETUP_FEE),
+        srp_privacy_fee: centsToGermanEuro(terms.srp_privacy_fee, DEFAULT_SRP_PRIVACY_FEE),
+        srp_extra_image_fee: centsToGermanEuro(terms.srp_extra_image_fee, DEFAULT_SRP_EXTRA_IMAGE_FEE),
     };
 }
 
 function mapFormToApi(data: CalculatorSettingsFormValues): Record<string, number | string> {
     return {
-        calc_base_price: Math.round(data.calc_base_price * CENTS_PER_EURO),
-        calc_hourly_rate: Math.round(data.calc_hourly_rate * CENTS_PER_EURO),
+        calc_base_price: parseGermanEuroCents(data.calc_base_price) ?? 0,
+        calc_hourly_rate: parseGermanEuroCents(data.calc_hourly_rate) ?? 0,
         calc_images_per_hour: data.calc_images_per_hour,
         calc_outdoor_images_per_hour: data.calc_outdoor_images_per_hour,
         calc_flatrate_multiplier: 1 + (data.calc_flatrate_surcharge / 100),
-        srp_base_price: Math.round(data.srp_base_price * CENTS_PER_EURO),
-        srp_setup_fee: Math.round(data.srp_setup_fee * CENTS_PER_EURO),
-        srp_privacy_fee: Math.round(data.srp_privacy_fee * CENTS_PER_EURO),
-        srp_extra_image_fee: Math.round(data.srp_extra_image_fee * CENTS_PER_EURO),
+        srp_base_price: parseGermanEuroCents(data.srp_base_price) ?? 0,
+        srp_setup_fee: parseGermanEuroCents(data.srp_setup_fee) ?? 0,
+        srp_privacy_fee: parseGermanEuroCents(data.srp_privacy_fee) ?? 0,
+        srp_extra_image_fee: parseGermanEuroCents(data.srp_extra_image_fee) ?? 0,
     };
 }
 
@@ -94,18 +108,17 @@ export default function CalculatorSettingsCard() {
     const {showToast} = useUI();
     const calculatorSettingsSchema = createCalculatorSettingsSchema();
 
-    const {register, handleSubmit, reset, formState: {isSubmitting, isDirty}} = useForm<CalculatorSettingsFormValues>({
+    const {register, handleSubmit, reset, formState: {isSubmitting, isDirty, errors}} = useForm<CalculatorSettingsFormValues>({
         resolver: zodResolver(calculatorSettingsSchema),
         defaultValues: {
-            // The form edits euros; the fallbacks are the cent amounts the
-            // calculator itself uses, so they cross the same boundary as the
-            // API values above instead of being typed in a second time.
-            calc_base_price: DEFAULT_BASE_PRICE / CENTS_PER_EURO,
-            calc_hourly_rate: DEFAULT_HOURLY_RATE / CENTS_PER_EURO,
+            // The form edits German euro text; the fallbacks are the cent
+            // amounts the calculator itself uses, formatted at this boundary.
+            calc_base_price: formatGermanEuroInput(DEFAULT_BASE_PRICE),
+            calc_hourly_rate: formatGermanEuroInput(DEFAULT_HOURLY_RATE),
             calc_images_per_hour: DEFAULT_IMAGES_PER_HOUR,
             calc_outdoor_images_per_hour: parseFloat(DEFAULT_OUTDOOR_IMAGES_PER_HOUR), calc_flatrate_surcharge: 20,
-            srp_base_price: DEFAULT_SRP_BASE_PRICE / CENTS_PER_EURO, srp_setup_fee: DEFAULT_SRP_SETUP_FEE / CENTS_PER_EURO,
-            srp_privacy_fee: DEFAULT_SRP_PRIVACY_FEE / CENTS_PER_EURO, srp_extra_image_fee: DEFAULT_SRP_EXTRA_IMAGE_FEE / CENTS_PER_EURO
+            srp_base_price: formatGermanEuroInput(DEFAULT_SRP_BASE_PRICE), srp_setup_fee: formatGermanEuroInput(DEFAULT_SRP_SETUP_FEE),
+            srp_privacy_fee: formatGermanEuroInput(DEFAULT_SRP_PRIVACY_FEE), srp_extra_image_fee: formatGermanEuroInput(DEFAULT_SRP_EXTRA_IMAGE_FEE)
         }
     });
 
@@ -150,42 +163,44 @@ export default function CalculatorSettingsCard() {
                     <div className="mb-4 font-bold border-b border-base-300 pb-2 text-primary"><Trans>Standard Tarif</Trans></div>
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="calc-base-price"><span
                                 className="label-text font-bold"><Trans>Grundpreis</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('calc_base_price', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="calc-base-price" type="text" inputMode="decimal" aria-invalid={errors.calc_base_price ? true : undefined} aria-describedby={errors.calc_base_price ? 'calc-base-price-error' : undefined} className={`input input-bordered join-item w-full ${errors.calc_base_price ? 'input-error' : ''}`} {...register('calc_base_price')} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
+                            {errors.calc_base_price && <span id="calc-base-price-error" role="alert" className="text-error text-xs mt-1">{errors.calc_base_price.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="calc-hourly-rate"><span
                                 className="label-text font-bold"><Trans>Stundensatz</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('calc_hourly_rate', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="calc-hourly-rate" type="text" inputMode="decimal" aria-invalid={errors.calc_hourly_rate ? true : undefined} aria-describedby={errors.calc_hourly_rate ? 'calc-hourly-rate-error' : undefined} className={`input input-bordered join-item w-full ${errors.calc_hourly_rate ? 'input-error' : ''}`} {...register('calc_hourly_rate')} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
+                            {errors.calc_hourly_rate && <span id="calc-hourly-rate-error" role="alert" className="text-error text-xs mt-1">{errors.calc_hourly_rate.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="calc-images-per-hour"><span
                                 className="label-text font-bold">Bilder pro Stunde</span></label>
                             <div className="join w-full">
-                                <input type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_images_per_hour', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="calc-images-per-hour" type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_images_per_hour', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">Stk</span>
                             </div>
                         </div>
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="calc-outdoor-images-per-hour"><span
                                 className="label-text font-bold"><Trans>Outdoor-Bilder/Std.</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_outdoor_images_per_hour', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="calc-outdoor-images-per-hour" type="number" step="1" min="1" className="input input-bordered join-item w-full" {...register('calc_outdoor_images_per_hour', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">Stk</span>
                             </div>
                         </div>
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="calc-flatrate-surcharge"><span
                                 className="label-text font-bold"><Trans>Reportage-Aufschlag</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="1" min="0" max="900" className="input input-bordered join-item w-full" {...register('calc_flatrate_surcharge', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="calc-flatrate-surcharge" type="number" step="1" min="0" max="900" className="input input-bordered join-item w-full" {...register('calc_flatrate_surcharge', {valueAsNumber: true})} disabled={termsPending} />
                                 <span className="join-badge">%</span>
                             </div>
                         </div>
@@ -194,40 +209,44 @@ export default function CalculatorSettingsCard() {
                     <div className="mb-4 font-bold border-b border-base-300 pb-2 text-primary"><Trans>Flex Tarif</Trans></div>
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="srp-base-price"><span
                                 className="label-text font-bold"><Trans>Basispreis</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_base_price', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="srp-base-price" type="text" inputMode="decimal" aria-invalid={errors.srp_base_price ? true : undefined} aria-describedby={errors.srp_base_price ? 'srp-base-price-error' : undefined} className={`input input-bordered join-item w-full ${errors.srp_base_price ? 'input-error' : ''}`} {...register('srp_base_price')} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
+                            {errors.srp_base_price && <span id="srp-base-price-error" role="alert" className="text-error text-xs mt-1">{errors.srp_base_price.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span className="label-text font-bold"><Trans>Setup-Fee</Trans></span></label>
+                            <label className="label" htmlFor="srp-setup-fee"><span className="label-text font-bold"><Trans>Einrichtungsgebühr</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_setup_fee', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="srp-setup-fee" type="text" inputMode="decimal" aria-invalid={errors.srp_setup_fee ? true : undefined} aria-describedby={errors.srp_setup_fee ? 'srp-setup-fee-error' : undefined} className={`input input-bordered join-item w-full ${errors.srp_setup_fee ? 'input-error' : ''}`} {...register('srp_setup_fee')} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
+                            {errors.srp_setup_fee && <span id="srp-setup-fee-error" role="alert" className="text-error text-xs mt-1">{errors.srp_setup_fee.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span
+                            <label className="label" htmlFor="srp-extra-image-fee"><span
                                 className="label-text font-bold"><Trans>Extra-Bild</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_extra_image_fee', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="srp-extra-image-fee" type="text" inputMode="decimal" aria-invalid={errors.srp_extra_image_fee ? true : undefined} aria-describedby={errors.srp_extra_image_fee ? 'srp-extra-image-fee-error' : undefined} className={`input input-bordered join-item w-full ${errors.srp_extra_image_fee ? 'input-error' : ''}`} {...register('srp_extra_image_fee')} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
+                            {errors.srp_extra_image_fee && <span id="srp-extra-image-fee-error" role="alert" className="text-error text-xs mt-1">{errors.srp_extra_image_fee.message}</span>}
                         </div>
                         <div className="form-control">
-                            <label className="label"><span
-                                className="label-text font-bold"><Trans>Privacy-Fee</Trans></span></label>
+                            <label className="label" htmlFor="srp-privacy-fee"><span
+                                className="label-text font-bold"><Trans>Datenschutz-Aufschlag</Trans></span></label>
                             <div className="join w-full">
-                                <input type="number" step="0.01" className="input input-bordered join-item w-full" {...register('srp_privacy_fee', {valueAsNumber: true})} disabled={termsPending} />
+                                <input id="srp-privacy-fee" type="text" inputMode="decimal" aria-invalid={errors.srp_privacy_fee ? true : undefined} aria-describedby={errors.srp_privacy_fee ? 'srp-privacy-fee-error' : undefined} className={`input input-bordered join-item w-full ${errors.srp_privacy_fee ? 'input-error' : ''}`} {...register('srp_privacy_fee')} disabled={termsPending} />
                                 <span className="join-badge">€</span>
                             </div>
+                            {errors.srp_privacy_fee && <span id="srp-privacy-fee-error" role="alert" className="text-error text-xs mt-1">{errors.srp_privacy_fee.message}</span>}
                         </div>
                     </div>
 
                     <div className="mt-6 border-t border-base-300 pt-6">
-                        <button type="submit" disabled={isSubmitting || termsPending} className="btn btn-primary px-8"><Trans>Einstellungen anwenden</Trans>
+                        <button type="submit" disabled={isSubmitting || termsPending || !isDirty} className="btn btn-primary px-8"><Trans>Einstellungen anwenden</Trans>
                         </button>
                     </div>
                 </form>

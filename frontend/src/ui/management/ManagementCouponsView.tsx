@@ -65,7 +65,9 @@ const formatValue = (coupon: Coupon): string => {
             // below reads the same column in the other unit.
             return formatMoney(Math.round(numeric));
         case 'percentage':
-            return `${numeric} %`;
+            // PR-15: German percent formatting (12,5 % not 12.5 %) — the
+            // stored value is already in percentage points.
+            return `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(numeric)} %`;
         case 'photo_package':
             return `${coupon.package_quantity} Fotos / ${formatMoney(coupon.package_price_cents ?? 0)}`;
         default:
@@ -87,6 +89,14 @@ const formatExpiry = (iso: string | undefined): string => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
     return d.toLocaleDateString('de-DE', { year: 'numeric', month: '2-digit', day: '2-digit' });
+};
+
+// PR-15: an expired code must not read as "Aktiv" — the server rejects it
+// (CouponService), so the list shows the state the code is actually in.
+const isCouponExpired = (coupon: Coupon): boolean => {
+    if (!coupon.expires_at) return false;
+    const expiry = new Date(coupon.expires_at);
+    return !Number.isNaN(expiry.getTime()) && expiry.getTime() < Date.now();
 };
 
 export default function ManagementCouponsView() {
@@ -264,7 +274,7 @@ export default function ManagementCouponsView() {
 <Trans>Gutscheincode</Trans>
                     </h1>
                     <p className="opacity-70">
-                        <Trans>Verwalte Rabattcodes für den SRP-Shop (B2C).</Trans>
+                        <Trans>Verwalte Gutscheincodes für den SRP-Shop (B2C).</Trans>
                     </p>
                 </div>
                 <button className="btn btn-primary min-h-11" onClick={openCreate}>
@@ -292,7 +302,7 @@ export default function ManagementCouponsView() {
                                 <th><Trans>Code</Trans></th>
                                 <th><Trans>Typ</Trans></th>
                                 <th><Trans>Wert</Trans></th>
-                                <th><Trans>Scope</Trans></th>
+                                <th><Trans>Geltungsbereich</Trans></th>
                                 <th><Trans>Verwendung</Trans></th>
                                 <th><Trans>Läuft ab</Trans></th>
                                 <th><Trans>Status</Trans></th>
@@ -313,7 +323,9 @@ export default function ManagementCouponsView() {
                                     <td className="font-mono">{formatUsage(coupon)}</td>
                                     <td>{formatExpiry(coupon.expires_at)}</td>
                                     <td>
-                                        {coupon.active ? (
+                                        {isCouponExpired(coupon) ? (
+                                            <span className="badge badge-warning font-bold"><Trans>Abgelaufen</Trans></span>
+                                        ) : coupon.active ? (
                                             <span className="badge badge-success font-bold"><Trans>Aktiv</Trans></span>
                                         ) : (
                                             <span className="badge badge-ghost font-bold"><Trans>Inaktiv</Trans></span>
@@ -341,7 +353,9 @@ export default function ManagementCouponsView() {
                         <div key={coupon.id} className="bg-base-200/50 border border-base-300 rounded-box p-4 shadow-sm">
                             <div className="flex items-start justify-between gap-2 mb-2">
                                 <div className="font-mono font-bold">{coupon.code}</div>
-                                {coupon.active ? (
+                                {isCouponExpired(coupon) ? (
+                                    <span className="badge badge-warning font-bold"><Trans>Abgelaufen</Trans></span>
+                                ) : coupon.active ? (
                                     <span className="badge badge-success font-bold"><Trans>Aktiv</Trans></span>
                                 ) : (
                                     <span className="badge badge-ghost font-bold"><Trans>Inaktiv</Trans></span>
@@ -357,7 +371,7 @@ export default function ManagementCouponsView() {
                                     <dd className="font-mono">{formatValue(coupon)}</dd>
                                 </div>
                                 <div className="flex justify-between gap-4">
-                                    <dt className="opacity-70"><Trans>Scope</Trans></dt>
+                                    <dt className="opacity-70"><Trans>Geltungsbereich</Trans></dt>
                                     <dd>{scopeLabels[coupon.scope_type]}</dd>
                                 </div>
                                 <div className="flex justify-between gap-4">

@@ -1,42 +1,52 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {useState} from 'react';
-import {useAdminPayouts} from '../../logic/usePayouts';
+import {useAdminPayouts, formatPayoutMonthYear} from '../../logic/usePayouts';
 import {parseGermanEuroCents} from '../../logic/eaPaymentBalancesApi';
 import {formatMoney} from '../../logic/utils';
 import {useUI} from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 
 export default function ManagementPayoutsView() {
-    const {data, isLoading, calculateMonth, updateStatus} = useAdminPayouts();
+    const {data, isLoading, error, mutate, calculateMonth, updateStatus} = useAdminPayouts();
     const {showToast, confirm} = useUI();
-    const [month, setMonth] = useState(new Date().getMonth() + 1);
-    const [year, setYear] = useState(new Date().getFullYear());
+    // PJ-16: the raw text stays untouched while typing — parsing and
+    // validation happen once, on submit, instead of snapping an emptied
+    // field back to January / the current year mid-edit.
+    const [month, setMonth] = useState(String(new Date().getMonth() + 1));
+    const [year, setYear] = useState(String(new Date().getFullYear()));
     const [netPool, setNetPool] = useState('');
     const [isCalculating, setIsCalculating] = useState(false);
     const [pendingStatusId, setPendingStatusId] = useState<string | null>(null);
 
-    if (isLoading) return <div className="p-10 flex justify-center"><span
-        className="loading loading-spinner loading-lg"></span></div>;
-    if (!data) return <div className="p-10"><ErrorMessage message={t`Fehler beim Laden der Payouts.`}/></div>;
+    if (isLoading) return <div className="p-10 flex justify-center" role="status"><span className="flex flex-col items-center gap-3"><span
+        className="loading loading-spinner loading-lg"></span><span><Trans>Abrechnungen werden geladen …</Trans></span></span></div>;
+    if (!data || error) return <div className="p-10"><ErrorMessage message={t`Fehler beim Laden der Payouts.`} onRetry={() => void mutate()}/></div>;
 
     const handleCalculate = async (e: React.FormEvent) => {
         e.preventDefault();
+        const parsedMonth = parseInt(month, 10);
+        const parsedYear = parseInt(year, 10);
+        if (!Number.isInteger(parsedMonth) || parsedMonth < 1 || parsedMonth > 12 || !Number.isInteger(parsedYear) || !/^\d{4}$/.test(year.trim())) {
+            showToast('error', t`Bitte Monat (1–12) und ein vierstelliges Jahr angeben.`);
+            return;
+        }
         const cents = parseGermanEuroCents(netPool);
         if (cents === null || cents < 0) {
             showToast('error', t`Bitte einen Betrag in Euro angeben, z. B. 1.234,56.`);
             return;
         }
         const formattedPayout = formatMoney(cents);
+        const periodLabel = formatPayoutMonthYear(parsedMonth, parsedYear);
         if (!(await confirm({
             title: t`Abrechnungslauf starten?`,
-            message: t`Möchtest du den Pool für ${month}/${year} wirklich mit ${formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben.`,
+            message: t`Möchtest du den Pool für ${periodLabel} wirklich mit ${formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben.`,
             confirmText: t`Berechnen`
         }))) return;
 
         setIsCalculating(true);
         try {
-            await calculateMonth(month, year, cents);
+            await calculateMonth(parsedMonth, parsedYear, cents);
             showToast('success', t`Abrechnung erfolgreich durchgeführt!`);
         } catch (error: unknown) {
             showToast('error', error instanceof Error ? error.message : t`Fehler bei der Berechnung`);
@@ -99,7 +109,7 @@ export default function ManagementPayoutsView() {
                     <li className="list-row gap-2 px-0 py-1" key={correction.id}>
                         <span>
                             <Trans>Korrektur Bestellung</Trans> {correction.order_reference}<br/>
-                            <span className="opacity-70"><Trans>Geschlossener Monat:</Trans> {correction.closed_month} / {correction.closed_year}</span>
+                            <span className="opacity-70"><Trans>Geschlossener Monat:</Trans> {formatPayoutMonthYear(correction.closed_month, correction.closed_year)}</span>
                         </span>
                         <span>{formatMoney(correction.amount_cents)}</span>
                     </li>
@@ -109,11 +119,12 @@ export default function ManagementPayoutsView() {
     );
 
     const statusBadge = (status: string) => {
+        const rolloverThreshold = formatMoney(5000);
         switch (status) {
             case 'pending':
                 return <span className="badge badge-warning badge-sm"><Trans>Wartet auf Freigabe</Trans></span>;
             case 'rollover':
-                return <span className="badge badge-ghost badge-sm"><Trans>&lt; 50€ (Rollover)</Trans></span>;
+                return <span className="badge badge-ghost badge-sm"><Trans>&lt; {rolloverThreshold} (Übertrag ins nächste Monat)</Trans></span>;
             case 'approved':
                 return <span className="badge badge-info badge-sm"><Trans>Freigegeben</Trans></span>;
             case 'paid':
@@ -133,19 +144,13 @@ export default function ManagementPayoutsView() {
                 <form onSubmit={handleCalculate} className="flex flex-col md:flex-row items-end gap-4">
                     <div className="form-control w-full md:w-32">
                         <label htmlFor="payout-month" className="label"><span className="label-text font-bold"><Trans>Monat</Trans></span></label>
-                        <input id="payout-month" type="number" min="1" max="12" value={month}
-                               onChange={e => {
-                                   const parsed = parseInt(e.target.value, 10);
-                                   setMonth(Number.isNaN(parsed) ? 1 : parsed);
-                               }}
+                        <input id="payout-month" type="number" inputMode="numeric" min="1" max="12" value={month}
+                               onChange={e => setMonth(e.target.value)}
                                className="input input-bordered" required/>
                     </div>
                     <div className="form-control w-full md:w-32">
                         <label htmlFor="payout-year" className="label"><span className="label-text font-bold"><Trans>Jahr</Trans></span></label>
-                        <input id="payout-year" type="number" min="2024" value={year} onChange={e => {
-                            const parsed = parseInt(e.target.value, 10);
-                            setYear(Number.isNaN(parsed) ? new Date().getFullYear() : parsed);
-                        }} className="input input-bordered" required/>
+                        <input id="payout-year" type="number" inputMode="numeric" min="2024" value={year} onChange={e => setYear(e.target.value)} className="input input-bordered" required/>
                     </div>
                     <div className="form-control w-full md:w-48">
                         <label htmlFor="payout-net-pool" className="label">
@@ -170,7 +175,7 @@ export default function ManagementPayoutsView() {
                     <div className="flex flex-col gap-4">
                         {data.pools.map(pool => (
                             <div key={pool.id} className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm">
-                                <div className="font-bold text-lg mb-2">{pool.month} / {pool.year}</div>
+                                <div className="font-bold text-lg mb-2">{formatPayoutMonthYear(pool.month, pool.year)}</div>
                                 <div className="grid grid-cols-2 gap-2 text-sm">
                                     <div className="opacity-70"><Trans>Pool:</Trans></div>
                                     <div className="font-mono text-right">{formatMoney(pool.net_pool_cents)}</div>
@@ -210,7 +215,7 @@ export default function ManagementPayoutsView() {
                                 const rolledOverAmount = formatMoney(stmt.rolled_over_amount_cents);
                                 return (
                                 <tr key={stmt.id}>
-                                    <td className="whitespace-nowrap font-mono">{stmt.month} / {stmt.year}</td>
+                                    <td className="whitespace-nowrap font-mono">{formatPayoutMonthYear(stmt.month, stmt.year)}</td>
                                     <td>
                                         <div className="font-bold">{stmt.user?.name || t`Unbekannt`}</div>
                                         <div className="text-sm opacity-70">{stmt.sequence_number}</div>
@@ -218,7 +223,7 @@ export default function ManagementPayoutsView() {
                                     <td className="text-sm font-mono">
                                         <Trans>{sharesEarned} Shares</Trans><br/>
                                         <span
-                                            className="opacity-50"><Trans>Rollover: {rolledOverAmount}</Trans></span>
+                                            className="opacity-50"><Trans>Übertrag: {rolledOverAmount}</Trans></span>
                                         {renderCorrections(stmt)}
                                     </td>
                                     <td className="text-right font-mono font-bold text-base text-primary">
@@ -245,7 +250,7 @@ export default function ManagementPayoutsView() {
                             <div key={stmt.id} className="bg-base-100 p-4 rounded-box border border-base-300 shadow-sm">
                                 <div className="flex items-start justify-between gap-2">
                                     <div>
-                                        <div className="font-mono font-bold">{stmt.month} / {stmt.year}</div>
+                                        <div className="font-mono font-bold">{formatPayoutMonthYear(stmt.month, stmt.year)}</div>
                                         <div className="text-sm">{stmt.user?.name || t`Unbekannt`}</div>
                                         <div className="text-xs opacity-70 font-mono">{stmt.sequence_number}</div>
                                     </div>
@@ -259,7 +264,7 @@ export default function ManagementPayoutsView() {
                                         <dd className="font-mono">{stmt.total_shares_earned}</dd>
                                     </div>
                                     <div className="flex justify-between gap-4">
-                                        <dt className="opacity-70"><Trans>Rollover</Trans></dt>
+                                        <dt className="opacity-70"><Trans>Übertrag</Trans></dt>
                                         <dd className="font-mono">{formatMoney(stmt.rolled_over_amount_cents)}</dd>
                                     </div>
                                 </dl>

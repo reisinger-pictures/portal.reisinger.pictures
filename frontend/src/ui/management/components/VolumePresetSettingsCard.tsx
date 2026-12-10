@@ -4,7 +4,8 @@ import { Trans } from '@lingui/react/macro';
 import { useVolumePresets } from '../../../logic/useVolumePresets';
 import { useUI } from '../../components/UIContext';
 import ModalDialogShell from '../../components/ModalDialogShell';
-import { formatEuro, formatEuroInputValue } from '../../../logic/formatCurrency';
+import { formatEuro } from '../../../logic/formatCurrency';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 
 interface TierEditorRow {
     min_quantity: number;
@@ -19,12 +20,11 @@ interface PresetEditorProps {
 }
 
 /**
- * Editable string draft so partially typed decimals (e.g. "1.") survive the
- * keystroke instead of being normalised to "1.00" on every change.
- *
- * The values stay machine-readable (`formatEuroInputValue`, not `formatEuro`):
- * they are the `value` of `<input type="number">` fields and are parsed back
- * with `Number.parseFloat`, both of which reject a comma decimal separator.
+ * Editable string draft so partially typed decimals (e.g. "1,") survive the
+ * keystroke instead of being normalised on every change. The values are
+ * German euro text (ES-06) and parse back to whole cents via
+ * `parseGermanEuroCents` — a typed "1.234,56" is 123456 cents, never the
+ * float-truncated 123.
  */
 interface TierDraft {
     min_quantity: string;
@@ -32,12 +32,12 @@ interface TierDraft {
 }
 
 function toTierDraft(row: TierEditorRow): TierDraft {
-    return {min_quantity: String(row.min_quantity), price: formatEuroInputValue(row.price_cents / 100)};
+    return {min_quantity: String(row.min_quantity), price: formatGermanEuroInput(row.price_cents)};
 }
 
 function parsePriceCents(raw: string): number {
-    const parsed = Number.parseFloat(raw.trim().replace(',', '.'));
-    return Number.isFinite(parsed) ? Math.round(parsed * 100) : Number.NaN;
+    const cents = parseGermanEuroCents(raw);
+    return cents === null ? Number.NaN : cents;
 }
 
 function parseMinQuantity(raw: string): number {
@@ -46,8 +46,10 @@ function parseMinQuantity(raw: string): number {
 }
 
 function normalizePriceDraft(raw: string): string {
-    // Math.max(0, NaN) is NaN, and formatEuroInputValue maps that to '0.00'.
-    return formatEuroInputValue(Math.max(0, parsePriceCents(raw)) / 100);
+    // Math.max(0, NaN) is NaN, and formatGermanEuroInput maps that to '' —
+    // keep the historical '0,00' floor for an emptied field.
+    const cents = Math.max(0, parsePriceCents(raw));
+    return Number.isNaN(cents) ? '0,00' : formatGermanEuroInput(cents);
 }
 
 function normalizeQuantityDraft(raw: string): string {
@@ -73,7 +75,7 @@ function PresetEditor({ initialName = '', initialTiers = [], onSave, onCancel }:
         const nextMin = (Number.isFinite(lastQuantity) ? lastQuantity : 0) + 10;
         const lastCents = last ? parsePriceCents(last.price) : Number.NaN;
         const nextCents = Math.max(0, (Number.isFinite(lastCents) ? lastCents : 0) - 500);
-        setTiers(prev => [...prev, {min_quantity: String(nextMin), price: formatEuroInputValue(nextCents / 100)}]);
+        setTiers(prev => [...prev, {min_quantity: String(nextMin), price: formatGermanEuroInput(nextCents)}]);
     };
 
     const removeTier = (index: number) => {
@@ -108,7 +110,7 @@ function PresetEditor({ initialName = '', initialTiers = [], onSave, onCancel }:
         }
     };
 
-    const basePriceDraft = tiers[0]?.price ?? '0.00';
+    const basePriceDraft = tiers[0]?.price ?? '0,00';
 
     return (
         <ModalDialogShell
@@ -150,7 +152,8 @@ function PresetEditor({ initialName = '', initialTiers = [], onSave, onCancel }:
                 </div>
                 <label className="input input-bordered input-lg w-full">
                     <input
-                        type="number" min="0" step="0.01"
+                        type="text" inputMode="decimal"
+                        aria-label={t`Basispreis pro Bild in Euro`}
                         className="grow text-right"
                         value={basePriceDraft}
                         onChange={e => updateTier(0, { price: e.target.value })}
@@ -169,6 +172,7 @@ function PresetEditor({ initialName = '', initialTiers = [], onSave, onCancel }:
             <div className="flex flex-col gap-2 mb-4">
                 {tiers.slice(1).map((row, index) => {
                     const realIndex = index + 1;
+                    const tierMinQuantity = row.min_quantity;
                     // `1fr auto auto` in bracket syntax is banned and Tailwind has
                     // no `auto` grid track, so the three tracks are a flex row:
                     // `sm:flex-1` is the `1fr`, `sm:max-w-fit` is an `auto` track
@@ -198,7 +202,8 @@ function PresetEditor({ initialName = '', initialTiers = [], onSave, onCancel }:
                             </div>
                             <label className="input input-bordered sm:max-w-fit sm:shrink-0">
                                 <input
-                                    type="number" min="0" step="0.01"
+                                    type="text" inputMode="decimal"
+                                    aria-label={t`Preis pro Bild ab ${tierMinQuantity} Bildern in Euro`}
                                     className="grow text-right"
                                     value={row.price}
                                     onChange={e => updateTier(realIndex, { price: e.target.value })}
@@ -209,7 +214,7 @@ function PresetEditor({ initialName = '', initialTiers = [], onSave, onCancel }:
                             <div className="flex items-center gap-1 sm:shrink-0">
                                 <button
                                     type="button"
-                                    className="btn btn-ghost btn-sm btn-circle"
+                                    className="btn btn-ghost btn-sm btn-circle min-h-11 min-w-11"
                                     onClick={() => removeTier(realIndex)}
                                     aria-label={t`Staffel entfernen`}
                                 >
@@ -286,7 +291,7 @@ export default function VolumePresetSettingsCard() {
                         </Trans>
                     </p>
                 </div>
-                <button className="btn btn-primary btn-sm" onClick={() => setEditing({ name: '', tiers: [] })}>
+                <button className="btn btn-primary btn-sm min-h-11" onClick={() => setEditing({ name: '', tiers: [] })}>
                     <span className="iconify mdi--plus"></span> <Trans>Neues Preset</Trans>
                 </button>
             </div>
@@ -305,7 +310,9 @@ export default function VolumePresetSettingsCard() {
                             </tr>
                         </thead>
                         <tbody>
-                            {presets?.map(preset => (
+                            {presets?.map(preset => {
+                                const presetName = preset.name;
+                                return (
                                 <tr key={preset.id}>
                                     <td>
                                         <div className="font-bold flex items-center gap-2 flex-wrap">
@@ -331,14 +338,14 @@ export default function VolumePresetSettingsCard() {
                                         <div className="flex justify-end gap-1">
                                             {!preset.is_default && (
                                                 <button
-                                                    className="btn btn-ghost btn-xs"
+                                                    className="btn btn-ghost btn-xs min-h-11"
                                                     onClick={() => handleSetDefault(preset.id)}
                                                 >
                                                     <span className="iconify mdi--star text-warning"></span> <Trans>Als Standard</Trans>
                                                 </button>
                                             )}
                                             <button
-                                                className="btn btn-ghost btn-xs"
+                                                className="btn btn-ghost btn-xs min-h-11"
                                                 onClick={() => setEditing({
                                                     id: preset.id,
                                                     name: preset.name,
@@ -348,7 +355,10 @@ export default function VolumePresetSettingsCard() {
                                                 <span className="iconify mdi--pencil"></span> <Trans>Bearbeiten</Trans>
                                             </button>
                                             <button
-                                                className="btn btn-ghost btn-xs text-error"
+                                                type="button"
+                                                className="btn btn-ghost btn-xs min-h-11 min-w-11 text-error"
+                                                aria-label={t`Preset ${presetName} löschen`}
+                                                title={t`Preset löschen`}
                                                 onClick={() => handleDelete(preset.id, preset.name)}
                                                 disabled={preset.is_default}
                                             >
@@ -357,7 +367,8 @@ export default function VolumePresetSettingsCard() {
                                         </div>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                             {(!presets || presets.length === 0) && (
                                 <tr>
                                     <td colSpan={4} className="py-10">

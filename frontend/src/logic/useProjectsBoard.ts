@@ -62,5 +62,5 @@ export function useProjectsBoard() {
         await mutate();
     };
 
-    return { projects: data?.projects, isLoading, error, create, update, move, remove, handoff };
+    return { projects: data?.projects, isLoading, error, mutate, create, update, move, remove, handoff };
 }

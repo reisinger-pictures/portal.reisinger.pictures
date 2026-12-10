@@ -49,14 +49,15 @@ describe('VolumePresetSettingsCard', () => {
         await user.click(screen.getByRole('button', {name: 'Neues Preset'}));
         await user.type(screen.getByPlaceholderText('z.B. Werbung, Standard, Event'), 'Dezimal');
 
-        const basePrice = container.querySelectorAll('input[type="number"]')[0] as HTMLInputElement;
+        const basePrice = screen.getByLabelText('Basispreis pro Bild in Euro') as HTMLInputElement;
 
         // Regression: the controlled input used to render (cents / 100).toFixed(2)
-        // and parse on every change, so "1.0" was immediately normalised to "1.00".
-        fireEvent.change(basePrice, {target: {value: '1.0'}});
-        expect(basePrice.value).toBe('1.0');
+        // and parse on every change, so a partially typed decimal was
+        // immediately normalised away.
+        fireEvent.change(basePrice, {target: {value: '1,'}});
+        expect(basePrice.value).toBe('1,');
 
-        fireEvent.change(basePrice, {target: {value: '1.05'}});
+        fireEvent.change(basePrice, {target: {value: '1,05'}});
         await user.click(screen.getByRole('button', {name: 'Speichern'}));
 
         await waitFor(() => expect(createPreset).toHaveBeenCalledTimes(1));
@@ -77,12 +78,14 @@ describe('VolumePresetSettingsCard', () => {
         await user.type(screen.getByPlaceholderText('z.B. Werbung, Standard, Event'), 'Staffel');
         await user.click(screen.getByRole('button', {name: 'Staffel hinzufügen'}));
 
-        const numbers = container.querySelectorAll('input[type="number"]');
-        // 0 = base price, 1 = tier min quantity, 2 = tier price
-        await user.clear(numbers[1] as HTMLInputElement);
-        await user.type(numbers[1] as HTMLInputElement, '5');
-        await user.clear(numbers[2] as HTMLInputElement);
-        await user.type(numbers[2] as HTMLInputElement, '2.50');
+        // ES-06: prices are German euro text now; only the quantity stays a
+        // number input (the first remaining one in the editor).
+        const quantity = container.querySelector('input[type="number"]') as HTMLInputElement;
+        const tierPrice = screen.getByLabelText(/Preis pro Bild ab/) as HTMLInputElement;
+        await user.clear(quantity);
+        await user.type(quantity, '5');
+        await user.clear(tierPrice);
+        await user.type(tierPrice, '2,50');
 
         await user.click(screen.getByRole('button', {name: 'Speichern'}));
 

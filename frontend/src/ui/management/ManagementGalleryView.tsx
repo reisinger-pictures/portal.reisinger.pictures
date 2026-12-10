@@ -141,7 +141,7 @@ export default function ManagementGalleryView() {
                 {prefillNotices.map(notice => (
                     <div key={notice.param} role="alert" className="alert alert-error mb-6">
                         <span>{notice.message}</span>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={notice.clear}>
+                        <button type="button" className="btn btn-ghost btn-sm min-h-11" onClick={notice.clear}>
                             <Trans>Hinweis schließen</Trans>
                         </button>
                     </div>
@@ -197,7 +197,7 @@ export default function ManagementGalleryView() {
                             onClick={() => setActiveTab('coupons')}
                         >
                             <span className="iconify mdi--ticket-percent-outline mr-1"></span>
-                            <Trans>Coupons</Trans>
+                            <Trans>Gutscheine</Trans>
                         </button>
                     </div>
                 )}

@@ -49,8 +49,8 @@ export default function ManagementCustomersView() {
         }
     };
 
-    if (isLoading) return <div className="p-10 flex justify-center"><span className="loading loading-spinner loading-lg"></span></div>;
-    if (error) return <div className="p-10"><ErrorMessage message={t`Fehler beim Laden der Kunden.`} /></div>;
+    if (isLoading) return <div className="p-10 flex justify-center" role="status"><span className="loading loading-spinner loading-lg"></span><span className="sr-only"><Trans>Kunden werden geladen …</Trans></span></div>;
+    if (error) return <div className="p-10"><ErrorMessage message={t`Fehler beim Laden der Kunden.`} onRetry={() => void mutate()} /></div>;
 
     const filtered = customers?.filter(c => 
         (c.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -110,8 +110,17 @@ export default function ManagementCustomersView() {
                                 </tr>
                                 );
                             })}
-                            {filtered?.length === 0 && (
-                                <tr><td colSpan={4} className="text-center py-10 opacity-50"><Trans>Keine Kunden gefunden.</Trans></td></tr>
+                            {filtered?.length === 0 && searchTerm !== '' && (
+                                <tr><td colSpan={4} className="text-center py-10">
+                                    <p className="opacity-50 mb-3"><Trans>Keine Kunden für diese Suche gefunden.</Trans></p>
+                                    <button type="button" className="btn btn-outline min-h-11" onClick={() => setSearchTerm('')}><Trans>Suche zurücksetzen</Trans></button>
+                                </td></tr>
+                            )}
+                            {filtered?.length === 0 && searchTerm === '' && (
+                                <tr><td colSpan={4} className="text-center py-10">
+                                    <p className="opacity-50 mb-3"><Trans>Noch keine Kunden angelegt.</Trans></p>
+                                    <button type="button" className="btn btn-primary min-h-11" onClick={() => { setEditingCustomer(null); setIsModalOpen(true); }}><Trans>Neuen Kunden anlegen</Trans></button>
+                                </td></tr>
                             )}
                         </tbody>
                     </table>

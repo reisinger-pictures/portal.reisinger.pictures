@@ -31,6 +31,18 @@ const createCustomerSchema = () => z.object({
     birthdate: z.string().refine(
         value => value === '' || isValidIsoDate(value),
         t`Bitte ein gültiges Geburtsdatum im Format TT.MM.JJJJ eingeben.`
+    ).refine(
+        // KV-15: mirror the server rule (before:today, at least 16 years ago)
+        // locally so an implausible date fails at the field, not after submit.
+        value => {
+            if (value === '' || !isValidIsoDate(value)) return true;
+            const birth = new Date(`${value}T00:00:00`);
+            const now = new Date();
+            if (birth >= now) return false;
+            const sixteenYearsAgo = new Date(now.getFullYear() - 16, now.getMonth(), now.getDate());
+            return birth <= sixteenYearsAgo;
+        },
+        t`Das Geburtsdatum muss in der Vergangenheit liegen und die Person muss mindestens 16 Jahre alt sein.`
     ).optional(),
     street: z.string().optional(),
     zip: z.string().optional(),
@@ -105,6 +117,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const [uploadedIdentityDocument, setUploadedIdentityDocument] = useState(false);
     const [identityUploading, setIdentityUploading] = useState(false);
     const [identityError, setIdentityError] = useState<string | null>(null);
+    const [identitySuccess, setIdentitySuccess] = useState<string | null>(null);
     const [preview, setPreview] = useState<IdentityDocumentPreview | null>(null);
     // KV-02: a selected replacement file waits for explicit confirmation
     // before it is uploaded; the stored document stays untouched meanwhile.
@@ -138,11 +151,16 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
 
     const handleIdentityUpload = async (file: File) => {
         if (!customer) return;
+        const hadDocumentBefore = hasIdentityDocument;
         setIdentityUploading(true);
         setIdentityError(null);
+        setIdentitySuccess(null);
         try {
             const updated = await uploadCustomerIdentityDocument(customer.id, file);
             setUploadedIdentityDocument(updated.has_identity_document === true);
+            // KV-13: a persistent success line next to the badge change, so
+            // the result survives after the badge colour alone is read.
+            setIdentitySuccess(hadDocumentBefore ? t`Ausweisdokument ersetzt` : t`Ausweisdokument gespeichert`);
             onIdentityDocumentUploaded?.();
         } catch (e: unknown) {
             setIdentityError(e instanceof Error ? e.message : t`Fehler beim Hochladen des Ausweisdokuments`);
@@ -154,6 +172,7 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
     const handleIdentityFile = async (file: File) => {
         const selection = ++identitySelectionRef.current;
         clearPreview();
+        setIdentitySuccess(null);
         // #399/R7: accept + 10-MiB pre-check before preview/upload; the German
         // rejection shows inline at the identity field, server stays authoritative.
         const rejection = selectedFileRejection(file, {
@@ -286,8 +305,8 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="form-control">
                             <label className="label" htmlFor={nameInputId}><span className="label-text font-bold"><Trans>Name / Ansprechpartner</Trans></span></label>
-                            <input id={nameInputId} type="text" required {...register('name')} className={`input input-bordered ${errors.name ? 'input-error' : ''}`} />
-                            {errors.name && <span className="text-error text-xs mt-1">{errors.name.message}</span>}
+                            <input id={nameInputId} type="text" required {...register('name')} aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? `${nameInputId}-error` : undefined} className={`input input-bordered ${errors.name ? 'input-error' : ''}`} />
+                            {errors.name && <span id={`${nameInputId}-error`} role="alert" className="text-error text-xs mt-1">{errors.name.message}</span>}
                         </div>
                         <div className="form-control">
                             <label className="label" htmlFor={companyInputId}><span className="label-text font-bold">Firma</span></label>
@@ -295,8 +314,8 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                         </div>
                         <div className="form-control">
                             <label className="label" htmlFor={emailInputId}><span className="label-text font-bold"><Trans>E-Mail Adresse</Trans></span></label>
-                            <input id={emailInputId} type="email" {...register('email')} className={`input input-bordered ${errors.email ? 'input-error' : ''}`} />
-                            {errors.email && <span className="text-error text-xs mt-1">{errors.email.message}</span>}
+                            <input id={emailInputId} type="email" {...register('email')} aria-invalid={errors.email ? true : undefined} aria-describedby={errors.email ? `${emailInputId}-error` : undefined} className={`input input-bordered ${errors.email ? 'input-error' : ''}`} />
+                            {errors.email && <span id={`${emailInputId}-error`} role="alert" className="text-error text-xs mt-1">{errors.email.message}</span>}
                         </div>
                         <div className="form-control">
                             <label className="label" htmlFor={birthdateInputId}><span className="label-text font-bold"><Trans>Geburtsdatum</Trans></span></label>
@@ -309,9 +328,11 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                 value={formatGermanDate(birthdateValue)}
                                 onChange={event => handleBirthdateChange(event.target.value)}
                                 placeholder={t`TT.MM.JJJJ`}
+                                aria-invalid={errors.birthdate ? true : undefined}
+                                aria-describedby={errors.birthdate ? `${birthdateInputId}-error` : undefined}
                                 className={`input input-bordered ${errors.birthdate ? 'input-error' : ''}`}
                             />
-                            {errors.birthdate && <span className="text-error text-xs mt-1">{errors.birthdate.message}</span>}
+                            {errors.birthdate && <span id={`${birthdateInputId}-error`} role="alert" className="text-error text-xs mt-1">{errors.birthdate.message}</span>}
                         </div>
                         <div className="form-control">
                             <label className="label" htmlFor={uidInputId}><span className="label-text font-bold"><Trans>U-ID (Umsatzsteuer-ID)</Trans></span></label>
@@ -376,6 +397,14 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                             />
                         </div>
                     </div>
+                    {/* KV-12: in create mode the identity section does not exist
+                        yet — say where it appears instead of letting admins
+                        search for a missing upload. */}
+                    {!customer && (
+                        <p className="text-xs opacity-60" data-testid="customer-identity-create-hint">
+                            <Trans>Das Ausweisdokument kann nach dem Anlegen im Bearbeiten-Dialog hinterlegt werden.</Trans>
+                        </p>
+                    )}
                     {customer && (
                         <div className="border-t border-base-300 pt-4" data-testid="customer-identity-document">
                             <p className="font-bold"><Trans>Ausweisdokument</Trans></p>
@@ -468,7 +497,8 @@ export default function CustomerModal({ isOpen, onClose, editingCustomer: custom
                                 </div>
                             )}
                             {previewError && <p className="text-error text-xs mt-2" role="alert">{previewError}</p>}
-                            {identityError && <p className="text-error text-xs mt-2">{identityError}</p>}
+                            {identityError && <p className="text-error text-xs mt-2" role="alert">{identityError}</p>}
+                            {identitySuccess && <p className="text-success text-xs mt-2" role="status">{identitySuccess}</p>}
                         </div>
                     )}
                 </div>

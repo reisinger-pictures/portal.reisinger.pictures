@@ -98,6 +98,9 @@ test.describe('E6: Kein Organisation anlegen Button für Org-Admin', () => {
         await sidebar.navigateTo('Organisationen');
 
         await expect(page.locator('main')).toBeVisible({ timeout: 10000 });
+        // OR-19: prove the org list itself loaded before asserting absence —
+        // a visible <main> alone would also pass on a still-loading page.
+        await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Organisationen' })).toBeVisible({ timeout: 10000 });
 
         const createBtn = page.locator('main').getByRole('button', { name: '+ Neue Organisation' });
         await expect(createBtn).toHaveCount(0);

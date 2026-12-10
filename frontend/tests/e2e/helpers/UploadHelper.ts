@@ -42,7 +42,10 @@ export class UploadHelper {
 
         expect(res.ok(), `Upload API request failed with status ${res.status()}. Details: ${errorBody}`).toBeTruthy();
 
-        // Warten, bis das Frontend den Upload-Prozess registriert hat
+        // Warten, bis das Frontend den Upload-Prozess registriert hat.
+        // Toasts render in the global UIProvider outside <main> by design —
+        // this one locator stays page-scoped on purpose (cf. D-10 exception
+        // documented in contracts-identity-document.spec.ts).
         const toast = this.page.locator('.toast').filter({ hasText: /hochgeladen/i }).first();
         await expect(toast).toBeVisible({ timeout: 10000 });
 

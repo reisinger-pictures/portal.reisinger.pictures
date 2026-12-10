@@ -21,7 +21,7 @@ interface PaginatedCoupons {
 
 /** PR-09: the delete action is named after its coupon code. */
 const deleteCouponLabel = (code: string): string => {
-    return t`Coupon ${code} löschen`;
+    return t`Gutschein ${code} löschen`;
 };
 
 const couponTypeLabel = (type: Coupon['type']): string => {
@@ -48,7 +48,7 @@ const formatValue = (coupon: Coupon): string => {
             // is therefore not scaled.
             return formatEuro(numeric / 100);
         case 'percentage':
-            return `${numeric} %`;
+            return `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(numeric)} %`;
         case 'photo_package':
             return `${coupon.package_quantity} Fotos / ${formatMoney(coupon.package_price_cents ?? 0)}`;
         default:
@@ -91,7 +91,7 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
                 scope_type: 'gallery',
                 scope_id: galleryId,
             });
-            showToast('success', t`Coupon angelegt`);
+            showToast('success', t`Gutschein angelegt`);
             setIsDrawerOpen(false);
             void mutate();
         } catch (e: unknown) {
@@ -105,8 +105,8 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
         if (!user?.is_admin && !user?.is_super_admin && coupon.used_count > 0) return;
         const couponCode = coupon.code;
         if (!(await confirm({
-            title: t`Coupon löschen?`,
-            message: t`Möchtest du den Coupon "${couponCode}" wirklich entfernen?`,
+            title: t`Gutschein löschen?`,
+            message: t`Möchtest du den Gutschein "${couponCode}" wirklich entfernen?`,
             confirmColor: 'error',
         }))) {
             return;
@@ -121,7 +121,7 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
                     rollbackOnError: true,
                 },
             );
-            showToast('success', t`Coupon gelöscht`);
+            showToast('success', t`Gutschein gelöscht`);
         } catch {
             showToast('error', t`Fehler beim Löschen`);
         }
@@ -137,26 +137,26 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
     if (error) {
         return (
             <div className="p-10">
-                <ErrorMessage message={t`Fehler beim Laden der Coupons.`} />
+                <ErrorMessage message={t`Fehler beim Laden der Gutscheine.`} />
             </div>
         );
     }
 
     const coupons: Coupon[] = data?.data ?? [];
     const couponsLength = coupons.length;
-    const couponsPlural = couponsLength === 1 ? '' : 's';
+    const couponsPlural = couponsLength === 1 ? '' : 'e';
 
     return (
         <div>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div className="text-sm opacity-70">
                     {coupons.length === 0
-                        ? <Trans>Keine Coupons für diese Galerie.</Trans>
-                        : t`${couponsLength} Coupon${couponsPlural} für diese Galerie`}
+                        ? <Trans>Keine Gutscheine für diese Galerie.</Trans>
+                        : t`${couponsLength} Gutschein${couponsPlural} für diese Galerie`}
                 </div>
                 <button className="btn btn-primary btn-sm min-h-11" onClick={openCreate}>
                     <span className="iconify mdi--plus"></span>
-                    <Trans>Coupon hinzufügen</Trans>
+                    <Trans>Gutschein hinzufügen</Trans>
                 </button>
             </div>
 
@@ -210,7 +210,7 @@ export default function GalleryCouponsTab({ galleryId }: Props) {
                         {coupons.length === 0 && (
                             <tr>
                                 <td colSpan={6} className="text-center py-10 opacity-50">
-                                    <Trans>Keine Coupons für diese Galerie vorhanden.</Trans>
+                                    <Trans>Keine Gutscheine für diese Galerie vorhanden.</Trans>
                                 </td>
                             </tr>
                         )}

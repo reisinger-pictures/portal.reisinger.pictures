@@ -346,6 +346,7 @@ export default function McpAccessView() {
                                             readOnly
                                             value={result.url}
                                             aria-label={t`URL für den MCP-Client:`}
+                                            toggleLabels={{ show: t`URL anzeigen`, hide: t`URL verbergen` }}
                                             onClick={event => event.currentTarget.select()}
                                             resetKey={result.url}
                                             className="font-mono text-sm"
@@ -516,6 +517,7 @@ export default function McpAccessView() {
                                 readOnly
                                 value={reveal.response.url}
                                 aria-label={t`URL für den MCP-Client:`}
+                                toggleLabels={{ show: t`URL anzeigen`, hide: t`URL verbergen` }}
                                 onClick={event => event.currentTarget.select()}
                                 resetKey={reveal.response.url}
                                 className="font-mono text-sm"

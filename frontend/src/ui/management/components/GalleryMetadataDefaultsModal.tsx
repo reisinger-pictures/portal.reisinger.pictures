@@ -8,6 +8,8 @@ import { useUI } from '../../components/UIContext';
 import ModalShell from '../../components/ModalShell';
 import { useGuardedClose } from '../../components/ModalConfirmContext';
 import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import AIGalleryDefaultsModal from './AIGalleryDefaultsModal';
 
 interface Props {
@@ -30,12 +32,30 @@ export interface MetadataDefaultsFormValues {
     iso_country: string;
 }
 
+// GA-13: every react-hook-form has a Zod resolver (frontend/AGENTS.md). All
+// fields may stay empty — the schema only pins the value shapes the submit
+// handler reads, so an empty form remains valid by design.
+const createMetadataDefaultsSchema = () => z.object({
+    allow_client_metadata_edit: z.boolean(),
+    apply_metadata_to_photos: z.boolean(),
+    title: z.string(),
+    description: z.string(),
+    keywords: z.string(),
+    location: z.string(),
+    city: z.string(),
+    state: z.string(),
+    country: z.string(),
+    iso_country: z.string(),
+});
+
 export default function GalleryMetadataDefaultsModal({ isOpen, onClose, gallery, onUpdate }: Props) {
     "use no memo";
     const { showToast } = useUI();
     const [isAiModalOpen, setIsAiModalOpen] = useState(false);
 
-    const { register, handleSubmit, reset, setValue, control, formState: { isSubmitting, isDirty } } = useForm({
+    const metadataDefaultsSchema = createMetadataDefaultsSchema();
+    const { register, handleSubmit, reset, setValue, control, formState: { isSubmitting, isDirty } } = useForm<MetadataDefaultsFormValues>({
+        resolver: zodResolver(metadataDefaultsSchema),
         defaultValues: {
             allow_client_metadata_edit: false, apply_metadata_to_photos: false,
             title: '', description: '', keywords: '', location: '', city: '', state: '', country: '', iso_country: ''

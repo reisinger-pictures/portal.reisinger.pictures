@@ -8,7 +8,25 @@ import ErrorMessage from '../components/ErrorMessage';
 import { Order, OrderItem } from '../../api';
 import { formatMoney } from '../../logic/utils';
 
+// KK-13: status and tier codes are internal enums — customers see the same
+// German words the delivery views use, never the raw stored token.
+function blockedStatusLabel(status: string): string {
+    switch (status) {
+        case 'disputed': return t`bestritten`;
+        case 'refunded': return t`erstattet`;
+        case 'cancelled': return t`storniert`;
+        default: return status;
+    }
+}
 
+function tierLabel(tier: string | null | undefined): string {
+    switch (tier) {
+        case 'web': return t`Web & Social`;
+        case 'print': return t`Print (A4)`;
+        case 'original': return t`Original`;
+        default: return tier ?? '';
+    }
+}
 
 export default function ClientOrdersView() {
     const { data: orders, error, isLoading } = useSWR<Order[]>('/api/orders', fetcher);
@@ -40,6 +58,7 @@ export default function ClientOrdersView() {
                             const isBlocked = ['disputed', 'refunded', 'cancelled'].includes(order.status);
                             const isPendingPayment = order.status === 'pending_payment';
                             const orderStatus = order.status;
+                            const blockedLabel = blockedStatusLabel(orderStatus);
                             return (
                                 <div key={order.id} className="card bg-base-100 border border-base-300 shadow-sm overflow-hidden">
                                     <div className="bg-base-200/50 p-4 border-b border-base-300 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -53,7 +72,7 @@ export default function ClientOrdersView() {
                                                 {isQuote && <div className="text-xs opacity-70"><Trans>Keine Zahlung fällig</Trans></div>}
                                             </div>
 {isPendingQuote ? <span className="badge badge-warning font-bold p-3"><Trans>Angebot ausständig</Trans></span> : 
-isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff gesperrt ({orderStatus})</Trans></span> :
+isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff gesperrt ({blockedLabel})</Trans></span> :
                                             <>
                                                 {/* KK-10: real links (download attribute) instead of
                                                     window.open buttons — copyable, middle-clickable,
@@ -86,7 +105,7 @@ isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff ges
                                             </div>
                                         </div>
                                     )}
-                                    <div className="p-0">
+                                    <div className="p-0 overflow-x-auto">
                                         <table className="table table-sm w-full">
                                             <thead className="bg-base-100">
                                                 <tr>
@@ -98,8 +117,8 @@ isBlocked ? <span className="badge badge-error font-bold p-3"><Trans>Zugriff ges
                                             <tbody>
                                                 {(typeof snap?.customer_details === 'object' && snap?.customer_details?.items) ? snap?.customer_details?.items?.map((item: OrderItem, idx: number) => (
                                                     <tr key={idx}>
-                                                        <td className="font-mono text-sm">{item.filename}</td>
-                                                        <td><span className="badge badge-ghost badge-sm">{item.tier?.toUpperCase() ?? ''}</span></td>
+                                                        <td className="font-mono text-sm break-all">{item.filename}</td>
+                                                        <td><span className="badge badge-ghost badge-sm whitespace-nowrap">{tierLabel(item.tier)}</span></td>
                                                         <td className="text-right font-mono text-sm">{formatMoney(Number(item.price))}{isQuote && <span className="text-xs opacity-60 block"><Trans>(nur zur Information)</Trans></span>}</td>
                                                     </tr>
                                                 )) : null}

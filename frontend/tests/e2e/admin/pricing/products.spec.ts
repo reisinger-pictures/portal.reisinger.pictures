@@ -51,7 +51,7 @@ test.describe('Product Batch Edit Workflow', () => {
         await searchInput.fill(uniqueId);
 
         // Batch Edit Modus für "Leistungen & Produkte" starten
-        const batchEditBtn = page.locator('button:has-text("Batch Edit"):visible').first();
+        const batchEditBtn = page.locator('button:has-text("Massenbearbeitung"):visible').first();
         await batchEditBtn.click();
         
         // Beide Outputs modifizieren (nur die sichtbaren Input-Felder)
@@ -90,7 +90,7 @@ test.describe('Product Batch Edit Workflow', () => {
         const searchInput = page.locator('input[placeholder="In Leistungen & Produkte suchen..."]:visible').first();
         await searchInput.fill(uniqueId);
 
-        await page.locator('button:has-text("Batch Edit"):visible').first().click();
+        await page.locator('button:has-text("Massenbearbeitung"):visible').first().click();
 
         const priceInputs = page.locator('input[type="number"]:visible');
         await priceInputs.nth(0).fill('');

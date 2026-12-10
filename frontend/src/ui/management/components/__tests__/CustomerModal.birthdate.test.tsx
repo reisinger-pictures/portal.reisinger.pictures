@@ -38,12 +38,31 @@ describe('CustomerModal birthdate presentation', () => {
         expect(birthdateInput).toHaveValue('15.05.1995');
 
         await user.clear(birthdateInput);
-        await user.type(birthdateInput, '01.01.2099');
-        expect(birthdateInput).toHaveValue('01.01.2099');
+        await user.type(birthdateInput, '01.01.1990');
+        expect(birthdateInput).toHaveValue('01.01.1990');
 
         await user.click(screen.getByRole('button', { name: 'Speichern' }));
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-        expect(saved[0]?.birthdate).toBe('2099-01-01');
+        expect(saved[0]?.birthdate).toBe('1990-01-01');
+    });
+
+    // KV-15: a future/under-16 birthdate is rejected at the field with a
+    // German message instead of reaching the server as a 422.
+    it('rejects a future birthdate locally before saving', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn(async () => {});
+
+        renderWithProviders(
+            <CustomerModal isOpen onClose={vi.fn()} onSave={onSave} editingCustomer={customer} />,
+        );
+
+        const birthdateInput = screen.getByLabelText('Geburtsdatum');
+        await user.clear(birthdateInput);
+        await user.type(birthdateInput, '01.01.2099');
+        await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+        expect(await screen.findByText(/mindestens 16 Jahre alt/)).toBeInTheDocument();
+        expect(onSave).not.toHaveBeenCalled();
     });
 
     it('restores the persisted date when the same customer dialog is reopened', async () => {

@@ -12,6 +12,12 @@ interface PasswordInputProps extends Omit<ComponentProps<'input'>, 'type'> {
     resetKey?: string | number;
     /** Optional trailing action rendered beside the visibility toggle. */
     endAction?: ReactNode;
+    /**
+     * Accessible names for the visibility toggle when the field does not hold
+     * a password (KZ-12: the MCP secret URL must announce "URL anzeigen",
+     * not "Passwort anzeigen"). Defaults stay the password wording.
+     */
+    toggleLabels?: { show: string; hide: string };
 }
 
 /**
@@ -28,12 +34,12 @@ interface PasswordInputProps extends Omit<ComponentProps<'input'>, 'type'> {
  * to the input, so the user can keep typing (or use the keyboard) without
  * re-clicking the field.
  */
-export default function PasswordInput({ resetKey, endAction, className = '', ...inputProps }: PasswordInputProps) {
+export default function PasswordInput({ resetKey, endAction, toggleLabels, className = '', ...inputProps }: PasswordInputProps) {
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const [visibility, setVisibility] = useState({ key: resetKey, visible: false });
     const visible = visibility.key === resetKey && visibility.visible;
-    const showLabel = t`Passwort anzeigen`;
-    const hideLabel = t`Passwort verbergen`;
+    const showLabel = toggleLabels?.show ?? t`Passwort anzeigen`;
+    const hideLabel = toggleLabels?.hide ?? t`Passwort verbergen`;
     const trailingPaddingClass = endAction ? 'pr-24' : 'pr-12';
 
     const handleToggle = () => {

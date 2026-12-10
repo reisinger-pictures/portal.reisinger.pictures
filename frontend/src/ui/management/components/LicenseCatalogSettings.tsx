@@ -4,16 +4,33 @@ import { useState } from 'react';
 import { useLicenseCatalog, LicenseUseCase, LicenseModifier } from '../../../logic/useLicenseCatalog';
 import { useUI } from '../../components/UIContext';
 import { formatMoney } from '../../../logic/utils';
+import { formatGermanEuroInput, parseGermanEuroCents } from '../../../logic/eaPaymentBalancesApi';
 import EditableTableRow from './EditableTableRow';
+
+// ES-06: money drafts are German euro text; percent drafts are German
+// decimal text. Both parse back at the save boundary, never via float input.
+function formatGermanDecimal(value: number): string {
+    return new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(value);
+}
+
+function parseGermanDecimal(raw: string): number | null {
+    const normalized = raw.trim().replaceAll('.', '').replace(',', '.');
+    if (normalized === '') return null;
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+type UseCaseDraftData = Omit<Partial<LicenseUseCase>, 'base_price'> & { base_price: string };
+type ModifierDraftData = Omit<Partial<LicenseModifier>, 'percent_surcharge'> & { percent_surcharge: string };
 
 interface UseCaseRowProps { uc: LicenseUseCase; onSave: (id: string, data: Partial<LicenseUseCase>) => Promise<void>; onDelete: (id: string) => void }
 
-function toUseCaseDraft(uc: LicenseUseCase): Partial<LicenseUseCase> {
-    return { ...uc, base_price: uc.base_price / 100, is_commercial: uc.is_commercial || false };
+function toUseCaseDraft(uc: LicenseUseCase): UseCaseDraftData {
+    return { ...uc, base_price: formatGermanEuroInput(uc.base_price), is_commercial: uc.is_commercial || false };
 }
 
-function toModifierDraft(mod: LicenseModifier): Partial<LicenseModifier> {
-    return { ...mod };
+function toModifierDraft(mod: LicenseModifier): ModifierDraftData {
+    return { ...mod, percent_surcharge: formatGermanDecimal(Number(mod.percent_surcharge) || 0) };
 }
 
 function getUseCaseDraftVersion(uc: LicenseUseCase): string {
@@ -41,7 +58,7 @@ function getModifierDraftVersion(mod: LicenseModifier): string {
 
 interface UseCaseDraftState {
     version: string;
-    data: Partial<LicenseUseCase>;
+    data: UseCaseDraftData;
 }
 
 function UseCaseRow({ uc, onSave, onDelete }: UseCaseRowProps) {
@@ -53,14 +70,20 @@ function UseCaseRow({ uc, onSave, onDelete }: UseCaseRowProps) {
     }));
     // Ignore a draft created for an older SWR snapshot without closing the editor.
     const data = draft.version === version ? draft.data : toUseCaseDraft(uc);
-    const setData = (nextData: Partial<LicenseUseCase>) => {
+    const setData = (nextData: UseCaseDraftData) => {
         setDraft({ version, data: nextData });
     };
     const { showToast } = useUI();
+    const useCaseName = uc.name;
 
     const handleSave = async () => {
+        const cents = parseGermanEuroCents(data.base_price);
+        if (cents === null || cents < 0) {
+            showToast('error', t`Bitte einen gültigen Preis angeben, z. B. 150,00.`);
+            return;
+        }
         try {
-            await onSave(uc.id, { ...data, base_price: Math.round(Number(data.base_price) * 100) });
+            await onSave(uc.id, { ...data, base_price: cents });
             showToast('success', t`Grundhonorar aktualisiert`);
             setIsEditing(false);
         } catch {
@@ -121,7 +144,7 @@ function UseCaseRow({ uc, onSave, onDelete }: UseCaseRowProps) {
                             form below, the calculator settings, the manual
                             invoice. */}
                         <div className="join">
-                            <input type="number" step="0.01" className="input input-bordered join-item w-24 text-right" value={data.base_price} onChange={e => setData({...data, base_price: parseFloat(e.target.value) || 0})} />
+                            <input type="text" inputMode="decimal" aria-label={t`Grundhonorar Preis für ${useCaseName}`} className="input input-bordered join-item w-24 text-right" value={data.base_price} onChange={e => setData({...data, base_price: e.target.value})} />
                             <span className="join-badge">€</span>
                         </div>
                     </td>
@@ -135,7 +158,7 @@ interface ModifierRowProps { mod: LicenseModifier; onSave: (id: string, data: Pa
 
 interface ModifierDraftState {
     version: string;
-    data: Partial<LicenseModifier>;
+    data: ModifierDraftData;
 }
 
 function ModifierRow({ mod, onSave, onDelete }: ModifierRowProps) {
@@ -147,14 +170,20 @@ function ModifierRow({ mod, onSave, onDelete }: ModifierRowProps) {
     }));
     // Ignore a draft created for an older SWR snapshot without closing the editor.
     const data = draft.version === version ? draft.data : toModifierDraft(mod);
-    const setData = (nextData: Partial<LicenseModifier>) => {
+    const setData = (nextData: ModifierDraftData) => {
         setDraft({ version, data: nextData });
     };
     const { showToast } = useUI();
+    const modifierName = mod.name;
 
     const handleSave = async () => {
+        const percent = parseGermanDecimal(data.percent_surcharge);
+        if (percent === null || percent < 0) {
+            showToast('error', t`Bitte einen gültigen Zuschlag in Prozent angeben, z. B. 12,5.`);
+            return;
+        }
         try {
-            await onSave(mod.id, { ...data, percent_surcharge: Number(data.percent_surcharge) });
+            await onSave(mod.id, { ...data, percent_surcharge: percent });
             showToast('success', t`Zuschlag aktualisiert`);
             setIsEditing(false);
         } catch {
@@ -207,7 +236,7 @@ function ModifierRow({ mod, onSave, onDelete }: ModifierRowProps) {
                     <td className="text-right">
                         <div className="flex justify-end items-center gap-1">
                             <span className="font-bold opacity-70">+</span>
-                            <input type="number" step="0.01" className="input input-bordered w-20 text-right" value={data.percent_surcharge} onChange={e => setData({...data, percent_surcharge: parseFloat(e.target.value) || 0})} />
+                            <input type="text" inputMode="decimal" aria-label={t`Zuschlag in Prozent für ${modifierName}`} className="input input-bordered w-20 text-right" value={data.percent_surcharge} onChange={e => setData({...data, percent_surcharge: e.target.value})} />
                             <span className="font-bold opacity-70">%</span>
                         </div>
                     </td>
@@ -226,33 +255,45 @@ export default function LicenseCatalogSettings() {
 
     const handleAddUseCase = async () => {
         if (!newUc.name || !newUc.base_price) { showToast('error', t`Name und Preis sind Pflichtfelder`); return; }
+        const cents = parseGermanEuroCents(newUc.base_price);
+        if (cents === null || cents < 0) { showToast('error', t`Bitte einen gültigen Preis angeben, z. B. 150,00.`); return; }
         try {
-            await createUseCase({ name: newUc.name, description: newUc.description, base_price: Math.round(parseFloat(newUc.base_price) * 100), flatrate_tier: newUc.flatrate_tier, is_commercial: newUc.is_commercial });
+            await createUseCase({ name: newUc.name, description: newUc.description, base_price: cents, flatrate_tier: newUc.flatrate_tier, is_commercial: newUc.is_commercial });
             showToast('success', t`Grundhonorar hinzugefügt`);
             setNewUc({ name: '', description: '', base_price: '', flatrate_tier: 'web', is_commercial: false });
         } catch { showToast('error', t`Fehler beim Speichern`); }
     };
 
     const handleDeleteUC = async (id: string) => {
-        if (await confirm({ title: t`Löschen?`, message: t`Grundhonorar wirklich löschen?`, confirmColor: 'error' })) {
-            await deleteUseCase(id);
-            showToast('success', t`Grundhonorar gelöscht`);
+        if (await confirm({ title: t`Löschen?`, message: t`Grundhonorar wirklich löschen? Es wird Kunden im Checkout nicht mehr angeboten.`, confirmColor: 'error' })) {
+            try {
+                await deleteUseCase(id);
+                showToast('success', t`Grundhonorar gelöscht`);
+            } catch {
+                showToast('error', t`Fehler beim Löschen`);
+            }
         }
     };
 
     const handleAddModifier = async () => {
         if (!newMod.name || !newMod.percent_surcharge) { showToast('error', t`Name und Zuschlag sind Pflichtfelder`); return; }
+        const percent = parseGermanDecimal(newMod.percent_surcharge);
+        if (percent === null || percent < 0) { showToast('error', t`Bitte einen gültigen Zuschlag in Prozent angeben, z. B. 12,5.`); return; }
         try {
-            await createModifier({ name: newMod.name, description: newMod.description, percent_surcharge: parseFloat(newMod.percent_surcharge), is_included_in_flatrate: newMod.is_included_in_flatrate });
+            await createModifier({ name: newMod.name, description: newMod.description, percent_surcharge: percent, is_included_in_flatrate: newMod.is_included_in_flatrate });
             showToast('success', t`Zuschlag hinzugefügt`);
             setNewMod({ name: '', description: '', percent_surcharge: '', is_included_in_flatrate: false });
         } catch { showToast('error', t`Fehler beim Speichern`); }
     };
 
     const handleDeleteMod = async (id: string) => {
-        if (await confirm({ title: t`Löschen?`, message: t`Zuschlag wirklich löschen?`, confirmColor: 'error' })) {
-            await deleteModifier(id);
-            showToast('success', t`Zuschlag gelöscht`);
+        if (await confirm({ title: t`Löschen?`, message: t`Zuschlag wirklich löschen? Er wird Kunden im Checkout nicht mehr angeboten.`, confirmColor: 'error' })) {
+            try {
+                await deleteModifier(id);
+                showToast('success', t`Zuschlag gelöscht`);
+            } catch {
+                showToast('error', t`Fehler beim Löschen`);
+            }
         }
     };
 
@@ -332,7 +373,7 @@ export default function LicenseCatalogSettings() {
                             <div className="form-control w-full">
                                 <label className="label py-1"><span className="label-text text-sm font-bold">Preis</span></label>
                                 <div className="join w-full">
-                                    <input type="number" step="0.01" placeholder={t`z.B. 150`} value={newUc.base_price} onChange={e=>setNewUc({...newUc, base_price: e.target.value})} className="input input-bordered join-item w-full" required />
+                                    <input type="text" inputMode="decimal" placeholder={t`z.B. 150,00`} value={newUc.base_price} onChange={e=>setNewUc({...newUc, base_price: e.target.value})} className="input input-bordered join-item w-full" required />
                                     <span className="join-badge">€</span>
                                 </div>
                             </div>
@@ -396,7 +437,7 @@ export default function LicenseCatalogSettings() {
                             <div className="form-control w-full">
                                 <label className="label py-1"><span className="label-text text-sm font-bold"><Trans>Aufschlag</Trans></span></label>
                                 <div className="join w-full">
-                                    <input type="number" step="0.01" placeholder={t`z.B. 100`} value={newMod.percent_surcharge} onChange={e=>setNewMod({...newMod, percent_surcharge: e.target.value})} className="input input-bordered join-item w-full" required />
+                                    <input type="text" inputMode="decimal" placeholder={t`z.B. 12,5`} value={newMod.percent_surcharge} onChange={e=>setNewMod({...newMod, percent_surcharge: e.target.value})} className="input input-bordered join-item w-full" required />
                                     <span className="join-badge">%</span>
                                 </div>
                             </div>

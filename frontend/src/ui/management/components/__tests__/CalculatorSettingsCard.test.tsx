@@ -47,11 +47,14 @@ describe('CalculatorSettingsCard', () => {
 
         const { container } = renderWithProviders(<CalculatorSettingsCard />);
 
-        await waitFor(() => expect(fieldByLabel(container, 'Basispreis').value).toBe('149'));
-        expect(fieldByLabel(container, 'Setup-Fee').value).toBe('50');
-        expect(fieldByLabel(container, 'Privacy-Fee').value).toBe('200');
-        expect(fieldByLabel(container, 'Extra-Bild').value).toBe('15');
+        await waitFor(() => expect(fieldByLabel(container, 'Basispreis').value).toBe('149,00'));
+        expect(fieldByLabel(container, 'Einrichtungsgebühr').value).toBe('50,00');
+        expect(fieldByLabel(container, 'Datenschutz-Aufschlag').value).toBe('200,00');
+        expect(fieldByLabel(container, 'Extra-Bild').value).toBe('15,00');
 
+        // ES-13: a pristine form does not submit — retype the same amount in
+        // a different notation to dirty the field before saving.
+        fireEvent.change(fieldByLabel(container, 'Basispreis'), { target: { value: '149' } });
         await user.click(screen.getByRole('button', { name: 'Einstellungen anwenden' }));
 
         await waitFor(() => expect(updateTerms).toHaveBeenCalledTimes(1));
@@ -68,12 +71,12 @@ describe('CalculatorSettingsCard', () => {
 
         const { container } = renderWithProviders(<CalculatorSettingsCard />);
 
-        // calc_* absent → the unchanged cent defaults (5000/8000) shown in euros.
-        expect(fieldByLabel(container, 'Grundpreis').value).toBe('50');
-        expect(fieldByLabel(container, 'Stundensatz').value).toBe('80');
-        // srp_* present in cents → divided for the euro form, like calc_*.
-        expect(fieldByLabel(container, 'Basispreis').value).toBe('160');
-        expect(fieldByLabel(container, 'Setup-Fee').value).toBe('50.5');
+        // calc_* absent → the unchanged cent defaults (5000/8000) shown as German euro text.
+        expect(fieldByLabel(container, 'Grundpreis').value).toBe('50,00');
+        expect(fieldByLabel(container, 'Stundensatz').value).toBe('80,00');
+        // srp_* present in cents → formatted for the euro form, like calc_*.
+        expect(fieldByLabel(container, 'Basispreis').value).toBe('160,00');
+        expect(fieldByLabel(container, 'Einrichtungsgebühr').value).toBe('50,50');
     });
 
     it('does not overwrite a typed value when the terms revalidate (ES-02)', async () => {
@@ -81,7 +84,7 @@ describe('CalculatorSettingsCard', () => {
 
         const { container, rerender } = renderWithProviders(<CalculatorSettingsCard />);
         const hourlyRate = fieldByLabel(container, 'Stundensatz');
-        await waitFor(() => expect(hourlyRate.value).toBe('80'));
+        await waitFor(() => expect(hourlyRate.value).toBe('80,00'));
 
         fireEvent.change(hourlyRate, { target: { value: '95' } });
         expect(hourlyRate.value).toBe('95');
@@ -108,6 +111,6 @@ describe('CalculatorSettingsCard', () => {
         rerender(<CalculatorSettingsCard />);
 
         await waitFor(() => expect(fieldByLabel(container, 'Basispreis')).not.toBeDisabled());
-        expect(fieldByLabel(container, 'Basispreis').value).toBe('149');
+        expect(fieldByLabel(container, 'Basispreis').value).toBe('149,00');
     });
 });

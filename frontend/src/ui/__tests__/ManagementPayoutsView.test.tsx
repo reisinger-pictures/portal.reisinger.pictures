@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
     confirm: vi.fn(),
 }));
 
-vi.mock('../../logic/usePayouts', () => ({
+vi.mock('../../logic/usePayouts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../logic/usePayouts')>()),
     useAdminPayouts: vi.fn(),
 }));
 
@@ -76,7 +77,9 @@ describe('ManagementPayoutsView', () => {
         expect(screen.getByLabelText('Flatrate')).toBeInTheDocument();
     });
 
-    it('falls back to a valid month when the month input is cleared', () => {
+    // PJ-16: clearing a field keeps it empty while typing; validation runs
+    // once on submit instead of snapping back to January/current year.
+    it('keeps the month empty while clearing it and rejects the submit with a German error', async () => {
         renderView();
         const monthInput = screen.getByDisplayValue(String(new Date().getMonth() + 1));
 
@@ -84,19 +87,27 @@ describe('ManagementPayoutsView', () => {
         expect((monthInput as HTMLInputElement).value).toBe('5');
 
         fireEvent.change(monthInput, {target: {value: ''}});
-        expect((monthInput as HTMLInputElement).value).toBe('1');
+        expect((monthInput as HTMLInputElement).value).toBe('');
+
+        const form = screen.getByRole('button', {name: 'Berechnen'}).closest('form');
+        fireEvent.submit(form as HTMLFormElement);
+
+        await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(
+            'error',
+            'Bitte Monat (1–12) und ein vierstelliges Jahr angeben.',
+        ));
+        expect(mocks.calculateMonth).not.toHaveBeenCalled();
     });
 
-    it('falls back to the current year when the year input is cleared', () => {
-        const currentYear = String(new Date().getFullYear());
+    it('keeps the year empty while clearing it', () => {
         renderView();
-        const yearInput = screen.getByDisplayValue(currentYear);
+        const yearInput = screen.getByDisplayValue(String(new Date().getFullYear()));
 
         fireEvent.change(yearInput, {target: {value: '2025'}});
         expect((yearInput as HTMLInputElement).value).toBe('2025');
 
         fireEvent.change(yearInput, {target: {value: ''}});
-        expect((yearInput as HTMLInputElement).value).toBe(currentYear);
+        expect((yearInput as HTMLInputElement).value).toBe('');
     });
 
     it('parses a German pool amount into whole cents and confirms the formatted amount', async () => {
@@ -237,7 +248,7 @@ describe('ManagementPayoutsView', () => {
         expect(correctionLines.length).toBeGreaterThanOrEqual(1);
         for (const line of correctionLines) {
             expect(line).toHaveTextContent(/-7,50/);
-            expect(line).toHaveTextContent('Geschlossener Monat: 6 / 2026');
+            expect(line).toHaveTextContent('Geschlossener Monat: Juni 2026');
         }
     });
 
@@ -248,7 +259,7 @@ describe('ManagementPayoutsView', () => {
         renderView();
 
         const cards = screen.getByTestId('payout-statements-cards');
-        expect(cards).toHaveTextContent('7 / 2026');
+        expect(cards).toHaveTextContent('Juli 2026');
         expect(cards).toHaveTextContent('Ada Fotografin');
         expect(cards).toHaveTextContent('ST-2026-07-ABC123');
         expect(cards).toHaveTextContent('250,00');

@@ -181,7 +181,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
             await image.scrollIntoViewIfNeeded();
 
             await page.getByRole('button', {name: 'Bild öffnen'}).first().click();
-            await expect(page.locator('h4:has-text("Lizenz wählen")')).toBeVisible({timeout: 10000});
+            await expect(page.getByRole('main').getByRole('heading', { name: /Lizenz wählen/ })).toBeVisible({timeout: 10000});
 
             // Werbung/Kampagne erfordert Original -> Der Kunde hat aber nur Print
             // Da es ein normaler Kunde ist, darf er keine Upsells kaufen, daher ist die Option versteckt.
@@ -218,7 +218,7 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
             await image.scrollIntoViewIfNeeded();
 
             await page.getByRole('button', {name: 'Bild öffnen'}).first().click();
-            await expect(page.locator('h4:has-text("Lizenz wählen")')).toBeVisible({timeout: 10000});
+            await expect(page.getByRole('main').getByRole('heading', { name: /Lizenz wählen/ })).toBeVisible({timeout: 10000});
 
             const werbungLabel = page.getByText(/Werbung.*Kampagne|Kampagne.*Werbung/).first();
             await expect(werbungLabel).toBeVisible({timeout: 10000});
@@ -252,8 +252,8 @@ test.describe('Download Triggers UI & Flatrate Restrictions', () => {
         const image = page.locator('a.pswp-item img').first();
         await expect(image).toBeVisible({timeout: 15000});
 
-        await page.locator('button[title="Details & Metadaten"]').first().click();
-        await expect(page.locator('h4:has-text("IPTC Metadaten")')).toBeVisible();
+        await page.getByRole('main').getByRole('button', { name: /Details & Metadaten/ }).first().click();
+        await expect(page.getByRole('main').getByRole('heading', { name: /IPTC Metadaten/ })).toBeVisible();
 
         const adminDownloadBtn = page.getByRole('link', { name: 'Admin Download' });
         await expect(adminDownloadBtn).toBeVisible();

@@ -102,6 +102,7 @@ const OrgSettings = ({name, setName, domain, setDomain, freq, setFreq, defaultFl
                 <option value="requires_invite"><Trans>Einladung erforderlich</Trans></option>
                 <option value="disabled"><Trans>Deaktiviert</Trans></option>
             </select>
+            <p className="text-xs opacity-70 mt-1"><Trans>Sofort (automatisch) bedeutet: Neue Accounts mit dieser E-Mail-Domain werden ohne Einladung Mitglieder dieser Organisation und erhalten die Standardrolle.</Trans></p>
         </div>
         {canEditDefaultRole && (
             <fieldset className="fieldset">
@@ -429,7 +430,7 @@ export default function ManagementOrgDetailView() {
     const handleDelete = async () => {
         if (await confirm({
             title: t`Organisation löschen?`,
-            message: t`Wirklich löschen? Zuweisungen gehen verloren (Nutzer und Ordner bleiben aber erhalten).`,
+            message: t`Wirklich löschen? Zuweisungen gehen verloren, Mitglieder werden abgelöst und org-gegebene Rechte (Standardrolle, Flatrate, Upgrade-Erlaubnis) werden entzogen. Nutzer und Ordner bleiben erhalten.`,
             confirmColor: 'error'
         })) {
             await deleteOrg(id!);
@@ -559,7 +560,9 @@ export default function ManagementOrgDetailView() {
                         <h1 className="text-3xl font-bold">{org.name}</h1>
                         <p className="opacity-70"><Trans>Organisations-Verwaltung</Trans></p>
                     </div>
-                    <button onClick={handleDelete} className="btn btn-outline btn-error btn-sm ml-auto"><Trans>Löschen</Trans></button>
+                    {(isAdmin || isSuperAdmin) && (
+                        <button onClick={handleDelete} className="btn btn-outline btn-error btn-sm min-h-11 ml-auto"><Trans>Löschen</Trans></button>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

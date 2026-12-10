@@ -120,7 +120,7 @@ export default function RatingStatusModal({ galleryId, isOpen, onClose }: Props)
                                                 <td className="font-bold">
                                                     {u.name}
                                                     {u.email && !u.email.includes('@invite.local') && <span className="block text-sm opacity-70 font-normal">{u.email}</span>}
-                                                    {u.email && u.email.includes('@invite.local') && <span className="block text-sm opacity-50 font-normal"><Trans>Via Magic Link</Trans></span>}
+                                                    {u.email && u.email.includes('@invite.local') && <span className="block text-sm opacity-50 font-normal"><Trans>Über Magic-Link eingeladen</Trans></span>}
                                                 </td>
                                                 <td className="whitespace-nowrap"><Trans>{ratedCount} von {totalGalleryPhotos} Bildern bewertet</Trans></td>
                                                 <td className="w-1/3 min-w-24">

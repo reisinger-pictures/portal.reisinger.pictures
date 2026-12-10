@@ -97,7 +97,8 @@ describe('ManagementCustomersView', () => {
 
         // Ort is displayed but intentionally not part of the filter predicate.
         fireEvent.change(search, { target: { value: 'Linz' } });
-        expect(screen.getByText('Keine Kunden gefunden.')).toBeInTheDocument();
+        expect(screen.getByText('Keine Kunden für diese Suche gefunden.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Suche zurücksetzen' })).toBeInTheDocument();
     });
 
     it('opens the edit modal for a customer via its accessible name (KV-08)', async () => {
@@ -147,13 +148,13 @@ describe('ManagementCustomersView', () => {
     it('shows the empty state for an empty CRM and the loading/error states', () => {
         setupSWR({ data: [] });
         const { unmount } = renderWithProviders(<ManagementCustomersView />);
-        expect(screen.getByText('Keine Kunden gefunden.')).toBeInTheDocument();
+        expect(screen.getByText('Noch keine Kunden angelegt.')).toBeInTheDocument();
         unmount();
 
         setupSWR({ data: undefined, isLoading: true });
         const loading = renderWithProviders(<ManagementCustomersView />);
         expect(loading.container.querySelector('.loading-spinner')).not.toBeNull();
-        expect(screen.queryByText('Keine Kunden gefunden.')).not.toBeInTheDocument();
+        expect(screen.queryByText('Noch keine Kunden angelegt.')).not.toBeInTheDocument();
         loading.unmount();
 
         setupSWR({ data: undefined, error: new Error('network') });

@@ -100,7 +100,7 @@ describe.each(SCOPES)('Coupon-Tab ($name)', ({ renderTab, endpoint, scopeType, s
 
         const row = (code: string) => within(screen.getByRole('row', { name: new RegExp(code) }));
         expect(row('FIX1050').getByText(/10,50\s*€/)).toBeInTheDocument();
-        expect(row('PCT125').getByText('12.5 %')).toBeInTheDocument();
+        expect(row('PCT125').getByText('12,5 %')).toBeInTheDocument();
         expect(row('PKG').getByText(/10 Fotos \/ 40,00\s*€/)).toBeInTheDocument();
     });
 
@@ -108,7 +108,7 @@ describe.each(SCOPES)('Coupon-Tab ($name)', ({ renderTab, endpoint, scopeType, s
         const user = userEvent.setup();
         renderWithProviders(renderTab());
 
-        await user.click(screen.getByRole('button', { name: /Coupon hinzufügen/ }));
+        await user.click(screen.getByRole('button', { name: /Gutschein hinzufügen/ }));
         await user.click(screen.getByRole('button', { name: 'Speichern-TEST' }));
 
         await waitFor(() => expect(hoisted.apiMutateMock).toHaveBeenCalledWith(
@@ -116,21 +116,21 @@ describe.each(SCOPES)('Coupon-Tab ($name)', ({ renderTab, endpoint, scopeType, s
             'POST',
             expect.objectContaining({ code: 'TEST1', scope_type: scopeType, scope_id: scopeId }),
         ));
-        await waitFor(() => expect(hoisted.showToastMock).toHaveBeenCalledWith('success', 'Coupon angelegt'));
+        await waitFor(() => expect(hoisted.showToastMock).toHaveBeenCalledWith('success', 'Gutschein angelegt'));
     });
 
     it('sperrt das Löschen für Nicht-Admins bei used_count > 0', () => {
         renderWithProviders(renderTab());
 
-        expect(screen.getByRole('button', { name: 'Coupon USED1 löschen' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Coupon FIX1050 löschen' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Gutschein USED1 löschen' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Gutschein FIX1050 löschen' })).toBeEnabled();
     });
 
     it('erlaubt Admins das Löschen auch verwendeter Coupons', () => {
         hoisted.userHolder.user = { is_admin: true };
         renderWithProviders(renderTab());
 
-        expect(screen.getByRole('button', { name: 'Coupon USED1 löschen' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Gutschein USED1 löschen' })).toBeEnabled();
     });
 
     it('löscht optimistisch per DELETE und meldet Fehler mit Rollback-Vertrag', async () => {
@@ -138,7 +138,7 @@ describe.each(SCOPES)('Coupon-Tab ($name)', ({ renderTab, endpoint, scopeType, s
         hoisted.deleteTriggerMock.mockRejectedValue(new Error('server down'));
         renderWithProviders(renderTab());
 
-        await user.click(screen.getByRole('button', { name: 'Coupon FIX1050 löschen' }));
+        await user.click(screen.getByRole('button', { name: 'Gutschein FIX1050 löschen' }));
 
         await waitFor(() => expect(hoisted.deleteTriggerMock).toHaveBeenCalledTimes(1));
         const [arg, options] = hoisted.deleteTriggerMock.mock.calls[0] as [

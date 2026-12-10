@@ -184,7 +184,7 @@ test.describe('Meta-gallery child licensing', () => {
 
         const pricingSection = main.getByRole('region', {name: 'Preise nach Untergalerie'});
         await expect(pricingSection).toBeVisible({timeout: 15000});
-        await expect(main.getByRole('tab', {name: 'Coupons'})).toBeVisible();
+        await expect(main.getByRole('tab', {name: 'Gutscheine'})).toBeVisible();
         const presetAGroup = pricingSection.getByRole('article')
             .filter({hasText: definitions[1].name});
         const presetBGroup = pricingSection.getByRole('article')

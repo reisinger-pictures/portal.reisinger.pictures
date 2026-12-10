@@ -38,7 +38,7 @@ describe('CouponFormDrawer', () => {
     it('renders create modal with all fields', () => {
         renderDrawer();
 
-        expect(screen.getByText('Neuen Rabattcode anlegen')).toBeInTheDocument();
+        expect(screen.getByText('Neuen Gutscheincode anlegen')).toBeInTheDocument();
         expect(screen.getByPlaceholderText('z.B. SOMMER2026')).toBeInTheDocument();
         expect(screen.getAllByRole('combobox')).toHaveLength(2);
         expect(screen.getByRole('button', { name: 'Speichern' })).toBeInTheDocument();

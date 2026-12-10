@@ -177,6 +177,15 @@ export default function SelectionView({ galleryData }: SelectionViewProps) {
                     </p>
                 )}
 
+                {/* FS-13: the fastest rating path (keys 0–5 with auto-advance)
+                    must be discoverable without hovering a star. */}
+                {user && photos.length > 0 && (
+                    <p className="text-sm opacity-70 mb-4">
+                        <span className="hidden sm:inline"><Trans>Tasten 1–5: bewerten und weiter; 0: Bewertung zurücksetzen.</Trans></span>
+                        <span className="sm:hidden"><Trans>Wischen zum Blättern, Sterne zum Bewerten.</Trans></span>
+                    </p>
+                )}
+
                 {/* KK-12: an empty filter result is a state, not a blank page. */}
                 {!isLoading && photos.length > 0 && filteredPhotos.length === 0 && (
                     <div className="alert bg-base-100 border border-base-300 shadow-sm mb-8 flex flex-col sm:flex-row items-center gap-4">

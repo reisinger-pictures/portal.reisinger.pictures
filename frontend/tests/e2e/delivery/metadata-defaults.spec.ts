@@ -84,8 +84,10 @@ test.describe('Smart Assistance & Metadata Defaults Workflow', () => {
         await expect(dropdownLinz).toBeVisible({ timeout: 15000 });
         await dropdownLinz.click();
 
-        await expect(stateInput).not.toBeEmpty();
-        
+        // GA-11: pin the expected state instead of accepting any value —
+        // the seeded Austrian location set resolves Linz to Oberösterreich.
+        await expect(stateInput).toHaveValue('Oberösterreich');
+
         // Speichern im Vorgaben-Modal
         await page.getByRole('button', { name: 'Speichern' }).click();
         await expect(page.locator('text=Metadaten-Vorgaben gespeichert')).toBeVisible();
@@ -95,10 +97,10 @@ test.describe('Smart Assistance & Metadata Defaults Workflow', () => {
         const upload = new UploadHelper(page);
         await upload.uploadSampleImage();
 
-        await page.locator('button[title="Details & Metadaten"]').first().click();
-        await expect(page.locator('h4:has-text("IPTC Metadaten")')).toBeVisible();
+        await page.getByRole('main').getByRole('button', { name: /Details & Metadaten/ }).first().click();
+        await expect(page.getByRole('main').getByRole('heading', { name: /IPTC Metadaten/ })).toBeVisible();
 
         await expect(page.locator('.form-control').filter({ hasText: 'Stadt' }).locator('input[type="text"]')).toHaveValue('Linz');
-        await expect(page.locator('.form-control').filter({ hasText: 'Bundesland' }).locator('input[type="text"]')).not.toBeEmpty();
+        await expect(page.locator('.form-control').filter({ hasText: 'Bundesland' }).locator('input[type="text"]')).toHaveValue('Oberösterreich');
     });
 });

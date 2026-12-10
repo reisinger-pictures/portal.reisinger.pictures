@@ -7,12 +7,16 @@ export class LightboxHelper {
         this.page = page;
     }
 
+    // GA-11: gallery items live in <main> (D-10). The PhotoSwipe overlay
+    // itself is appended at the document root by the library, so only the
+    // in-page items are landmark-scoped below — `lightbox`/`closeButton`
+    // deliberately stay page-scoped.
     get imageLink(): Locator {
-        return this.page.locator('a.pswp-item').first();
+        return this.page.getByRole('main').locator('a.pswp-item').first();
     }
 
     get image(): Locator {
-        return this.page.locator('a.pswp-item img').first();
+        return this.page.getByRole('main').locator('a.pswp-item img').first();
     }
 
     get lightbox(): Locator {
@@ -57,10 +61,10 @@ export class LightboxHelper {
     }
 
     async expectNotPresent() {
-        await expect(this.page.locator('a.pswp-item')).toHaveCount(0);
+        await expect(this.page.getByRole('main').locator('a.pswp-item')).toHaveCount(0);
     }
 
     async expectCount(count: number) {
-        await expect(this.page.locator('a.pswp-item')).toHaveCount(count);
+        await expect(this.page.getByRole('main').locator('a.pswp-item')).toHaveCount(count);
     }
 }

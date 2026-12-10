@@ -102,7 +102,7 @@ describe('ProductBatchTable batch editing (PR-03)', () => {
     });
 
     async function startBatchMode() {
-        await userEvent.click(screen.getByRole('button', {name: /Batch Edit/}));
+        await userEvent.click(screen.getByRole('button', {name: /Massenbearbeitung/}));
     }
 
     it('rejects an emptied or negative price with a per-row error instead of saving 0', async () => {
@@ -136,7 +136,7 @@ describe('ProductBatchTable batch editing (PR-03)', () => {
         expect(onBatchSave).toHaveBeenCalledWith(expect.arrayContaining([
             expect.objectContaining({id: 'p1', price: 15000}),
         ]));
-        await waitFor(() => expect(screen.getByRole('button', {name: /Batch Edit/})).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('button', {name: /Massenbearbeitung/})).toBeInTheDocument());
     });
 
     it('stays in batch mode with the row error and the edits when one row fails', async () => {
@@ -146,7 +146,7 @@ describe('ProductBatchTable batch editing (PR-03)', () => {
         const {container} = renderTable(onBatchSave);
         await startBatchMode();
 
-        const descriptionInput = container.querySelectorAll('input[placeholder="Optional"]')[0];
+        const descriptionInput = container.querySelectorAll('input[placeholder="Optional – leer lassen"]')[0];
         fireEvent.change(descriptionInput, {target: {value: 'Geändert'}});
         await userEvent.click(screen.getAllByRole('button', {name: 'Speichern'})[0]);
 
@@ -157,19 +157,19 @@ describe('ProductBatchTable batch editing (PR-03)', () => {
             expect.objectContaining({id: 'p1', description: 'Geändert', price: 123456}),
         ]));
         // Nothing was discarded: the edit is still in its field, batch mode open.
-        expect(container.querySelectorAll('input[placeholder="Optional"]')[0]).toHaveValue('Geändert');
-        expect(screen.queryByRole('button', {name: /Batch Edit/})).not.toBeInTheDocument();
+        expect(container.querySelectorAll('input[placeholder="Optional – leer lassen"]')[0]).toHaveValue('Geändert');
+        expect(screen.queryByRole('button', {name: /Massenbearbeitung/})).not.toBeInTheDocument();
 
         // A successful retry leaves batch mode.
         await userEvent.click(screen.getAllByRole('button', {name: 'Speichern'})[0]);
-        await waitFor(() => expect(screen.getByRole('button', {name: /Batch Edit/})).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('button', {name: /Massenbearbeitung/})).toBeInTheDocument());
     });
 
     it('asks before discarding changed batch edits and closes straight away when unchanged', async () => {
         const {container} = renderTable();
         await startBatchMode();
 
-        const descriptionInput = container.querySelectorAll('input[placeholder="Optional"]')[0];
+        const descriptionInput = container.querySelectorAll('input[placeholder="Optional – leer lassen"]')[0];
         fireEvent.change(descriptionInput, {target: {value: 'Verwerfen?'}});
 
         confirmMock.mockResolvedValueOnce(false);
@@ -177,17 +177,17 @@ describe('ProductBatchTable batch editing (PR-03)', () => {
         await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
         expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({confirmText: 'Verwerfen'}));
         // Declined: edits and batch mode survive.
-        expect(container.querySelectorAll('input[placeholder="Optional"]')[0]).toHaveValue('Verwerfen?');
-        expect(screen.queryByRole('button', {name: /Batch Edit/})).not.toBeInTheDocument();
+        expect(container.querySelectorAll('input[placeholder="Optional – leer lassen"]')[0]).toHaveValue('Verwerfen?');
+        expect(screen.queryByRole('button', {name: /Massenbearbeitung/})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getAllByRole('button', {name: 'Abbrechen'})[0]);
-        await waitFor(() => expect(screen.getByRole('button', {name: /Batch Edit/})).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('button', {name: /Massenbearbeitung/})).toBeInTheDocument());
         expect(confirmMock).toHaveBeenCalledTimes(2);
 
         // Unchanged batch: cancel closes without asking.
         await startBatchMode();
         await userEvent.click(screen.getAllByRole('button', {name: 'Abbrechen'})[0]);
-        await waitFor(() => expect(screen.getByRole('button', {name: /Batch Edit/})).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('button', {name: /Massenbearbeitung/})).toBeInTheDocument());
         expect(confirmMock).toHaveBeenCalledTimes(2);
     });
 });

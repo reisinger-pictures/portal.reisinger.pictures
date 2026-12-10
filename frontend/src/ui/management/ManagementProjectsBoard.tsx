@@ -39,7 +39,7 @@ interface ManagementProjectsBoardProps {
 }
 
 export default function ManagementProjectsBoard({ embedded = false }: ManagementProjectsBoardProps) {
-    const { projects, isLoading, error, create, update, move, remove, handoff } = useProjectsBoard();
+    const { projects, isLoading, error, mutate, create, update, move, remove, handoff } = useProjectsBoard();
     const { canAccessProjectsBoard, isSuperAdmin } = usePermissions();
     const isDesktop = useIsDesktop();
     // PB-02: a wide tablet is not a drag device — (pointer: fine) joins the
@@ -51,6 +51,8 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
 
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<Project | null>(null);
+    // PB-16: the full note is one tap away on touch, not only a hover tooltip.
+    const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
     const [defaultStatus, setDefaultStatus] = useState(columns[0].status);
     const [prefill, setPrefill] = useState<{ name?: string; email?: string } | undefined>(undefined);
 
@@ -109,10 +111,15 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
         return <div className="p-10"><ErrorMessage message={t`Kein Zugriff auf dieses Board.`} /></div>;
     }
     if (isLoading) {
-        return <div className="p-10 flex justify-center"><span className="loading loading-spinner loading-lg"></span></div>;
+        return <div className="p-10 flex justify-center" role="status"><span className="loading loading-spinner loading-lg"></span><span className="sr-only"><Trans>Projekte werden geladen …</Trans></span></div>;
     }
     if (error) {
-        return <div className="p-10"><ErrorMessage message={t`Fehler beim Laden der Projekte.`} /></div>;
+        return (
+            <div className="p-10">
+                <ErrorMessage message={t`Fehler beim Laden der Projekte.`} />
+                <button type="button" className="btn btn-primary min-h-11 mt-4" onClick={() => void mutate()}><Trans>Erneut versuchen</Trans></button>
+            </div>
+        );
     }
 
     const items = projects ?? [];
@@ -236,7 +243,17 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
             {item.notes && (
                 <div className="flex items-start gap-1 text-xs text-base-content/70 mt-1 min-w-0">
                     <span className="iconify mdi--note-text-outline shrink-0"></span>
-                    <span className="tooltip line-clamp-2 min-w-0" data-tip={item.notes}>{item.notes}</span>
+                    {expandedNoteId === item.id ? (
+                        <span className="min-w-0 break-words">
+                            {item.notes}{' '}
+                            <button type="button" className="btn btn-ghost btn-xs min-h-11 px-1" onClick={() => setExpandedNoteId(null)} aria-label={t`Notiz zu Projekt ${cardName} einklappen`}><Trans>Weniger</Trans></button>
+                        </span>
+                    ) : (
+                        <span className="flex items-center gap-1 min-w-0">
+                            <span className="tooltip line-clamp-2 min-w-0" data-tip={item.notes}>{item.notes}</span>
+                            <button type="button" className="btn btn-ghost btn-xs min-h-11 px-1 shrink-0" onClick={() => setExpandedNoteId(item.id)} aria-label={t`Notiz zu Projekt ${cardName} vollständig anzeigen`}><Trans>Mehr</Trans></button>
+                        </span>
+                    )}
                 </div>
             )}
             <div className="flex items-center mt-1">
@@ -286,6 +303,11 @@ export default function ManagementProjectsBoard({ embedded = false }: Management
             {/* #400: sichtbarer, beschrifteter Einstieg für den Angebots-PDF-Drop
                 (mobil der primäre Weg) — derselbe Picker-/Extraktions-Pfad. */}
             <div className={`flex flex-wrap items-center justify-end gap-2 ${embedded ? 'px-2 pt-3' : 'px-6 pt-6 md:px-10 md:pt-10'}`}>
+                {/* PB-11: a labelled primary entry next to the per-column "+". */}
+                <button type="button" className="btn btn-outline min-h-11" onClick={() => openNew(columns[0].status)}>
+                    <span className="iconify mdi--plus" aria-hidden="true"></span>
+                    <Trans>Neues Projekt</Trans>
+                </button>
                 <label
                     className={`btn btn-primary btn-sm min-h-11 cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${isExtracting ? 'btn-disabled' : ''}`}
                     data-testid="projects-board-offer-upload"

@@ -34,7 +34,7 @@ test.describe('Watermark Configuration', () => {
         const opacityLabel = page.locator('main .font-mono').first();
         await expect(opacityLabel).toBeVisible();
 
-        const preview = page.locator('main img[alt="Watermark Preview"]');
+        const preview = page.locator('main img[alt="Wasserzeichen-Vorschau"]');
         await expect(preview).toBeVisible({ timeout: 10000 });
 
         const submitBtn = page.getByRole('button', { name: 'Wasserzeichen generieren & anwenden' });

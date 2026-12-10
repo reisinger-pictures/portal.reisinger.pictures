@@ -28,7 +28,10 @@ function isRoleSnapshotConflict(error: unknown): boolean {
 }
 
 export default function ManagementUserView() {
-    const {isSuperAdmin, isAdmin, isOrgAdmin, orgScope} = usePermissions();
+    const {isSuperAdmin, isAdmin, isOrgAdmin, orgScope, orgName} = usePermissions();
+    // OR-15: an org admin landing via "Mein Team" must see which tenant the
+    // scope-bound list belongs to — the sidebar name alone does not say it.
+    const showOrgContext = isOrgAdmin && !isAdmin && !isSuperAdmin && !!orgName;
     const {users, roles,  createUser, updateUser, } = useUsers();
     const {tree} = useProtectedGalleries();
     const { showToast } = useUI();
@@ -87,7 +90,10 @@ export default function ManagementUserView() {
                 setEditingUser(null);
                 showToast('error', t`Die Rollen wurden inzwischen geändert. Der Dialog wurde geschlossen – bitte erneut öffnen und die Rechte erneut speichern.`);
             } else {
-                showToast('error', t`Fehler beim Speichern der Rechte.`);
+                // OR-16: keep the server reason visible instead of a generic
+                // sentence — the selection stays in the open dialog.
+                const serverMessage = error instanceof Error ? error.message : null;
+                showToast('error', serverMessage ? t`Fehler beim Speichern der Rechte: ${serverMessage}` : t`Fehler beim Speichern der Rechte.`);
             }
             throw error;
         }
@@ -97,7 +103,12 @@ export default function ManagementUserView() {
     return (
         <div className="p-10 max-w-6xl mx-auto w-full relative">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
-                <h1 className="text-4xl font-bold"><Trans>Benutzer & Rechte</Trans></h1>
+                <div>
+                    <h1 className="text-4xl font-bold">{showOrgContext ? <Trans>Mein Team — {orgName}</Trans> : <Trans>Benutzer & Rechte</Trans>}</h1>
+                    {showOrgContext && (
+                        <p className="opacity-70 mt-1"><Trans>Du verwaltest nur Nutzer deiner Organisation.</Trans></p>
+                    )}
+                </div>
                 <button className="btn btn-primary" onClick={() => setIsCreateModalOpen(true)}>+ <Trans>Neuen Nutzer anlegen</Trans></button>
             </div>
 
