@@ -540,7 +540,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                         aria-label={nutzungseinlageBelegNumberOpenLabel}
                         title={`${nutzungseinlageBelegNumberOpenLabel} · ${nutzungseinlageBelegDetail}`}
                         onClick={onShowNutzungseinlageBeleg}
-                        data-testid="ea-asset-status-badge">
+                        data-testid="ea-asset-status-action">
                         <span className="iconify mdi--file-document-outline shrink-0" aria-hidden="true"></span>
                         <Trans>Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung</Trans>
                     </button>
@@ -556,7 +556,7 @@ function AssetStatus({ asset, plan, year, istNutzungseinlage, onShowNutzungseinl
                         aria-label={nutzungseinlageBelegBadgeLabel}
                         title={nutzungseinlageBelegTitle}
                         onClick={onShowNutzungseinlageBeleg}
-                        data-testid="ea-asset-status-badge">
+                        data-testid="ea-asset-status-action">
                         <span className="iconify mdi--file-document-outline shrink-0" aria-hidden="true"></span>
                         <Trans>Beleg der Nutzungseinlage {nutzungseinlageBelegNo}</Trans>
                     </button>

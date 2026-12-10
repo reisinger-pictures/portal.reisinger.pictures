@@ -127,9 +127,12 @@ test.describe('EAR Belege — Vorschau und Download (#104)', () => {
             await expect(pdfDialog).toHaveCount(0);
 
             // (2) Image: thumbnail in the row, large view in the dialog.
-            await expect(imageRow.getByRole('img', {name: `Belegvorschau ${imageName}`}))
+            const imageThumbnail = imageRow.getByRole('button', {
+                name: `Vorschau des Belegs ${imageName} öffnen`,
+            });
+            await expect(imageThumbnail.locator('img'))
                 .toHaveAttribute('src', `/api/management/ea/documents/${image.id}/preview`);
-            await imageRow.getByRole('button', {name: 'Vorschau'}).click();
+            await imageThumbnail.click();
             const imageDialog = main.getByRole('dialog', {name: `Vorschau: ${imageName}`});
             await expect(imageDialog.getByRole('img', {name: `Belegvorschau ${imageName}`}))
                 .toHaveAttribute('src', `/api/management/ea/documents/${image.id}/preview`);

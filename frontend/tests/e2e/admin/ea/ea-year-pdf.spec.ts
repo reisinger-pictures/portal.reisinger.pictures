@@ -64,7 +64,8 @@ test.describe('EAR Belege — Jahresbericht als PDF', {lock: 'ea-number-series-2
         await expect(downloadLink).toHaveAttribute('href', `/api/management/ea/documents/${documentId}/download`);
 
         const row = correctionRow(main, documentId);
-        const signedInput = row.getByLabel('Signiertes PDF hochladen');
+        const uploadCard = main.getByTestId(`ea-signed-upload-card-${documentId}`);
+        const signedInput = uploadCard.getByLabel(/Signiertes PDF hochladen für/);
         await expect(row.getByText('Unsigniert', { exact: true })).toBeVisible();
         await expect(signedInput).toHaveCount(1);
 

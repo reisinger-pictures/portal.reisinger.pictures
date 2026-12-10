@@ -6,6 +6,8 @@ import {StrictMode, type FormEvent, type ReactNode} from 'react';
 import type {UIContextType} from '../../ui/components/UIContext';
 import {apiDownload, type InvoiceItem, type InvoiceDiscount} from '../../api';
 import {useEaNextInvoiceNumber} from '../useEa';
+import {useAuth, type AuthMeUser} from '../useAuth';
+import {loadManualInvoiceDraft, manualInvoiceDraftStorageKey} from '../manualInvoiceDraft';
 import {localTodayIsoDate} from '../eaInputGuards';
 
 vi.mock('../../api', async importOriginal => {
@@ -17,6 +19,10 @@ vi.mock('../../api', async importOriginal => {
 // der eigentliche SWR-Request ist hier nicht Gegenstand des Tests.
 vi.mock('../useEa', () => ({
     useEaNextInvoiceNumber: vi.fn(),
+}));
+
+vi.mock('../useAuth', () => ({
+    useAuth: vi.fn(),
 }));
 
 const previewMutate = vi.fn();
@@ -31,6 +37,16 @@ function nextNumberResult(number?: string, error?: Error): ReturnType<typeof use
 }
 
 beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(useAuth).mockReturnValue({
+        user: {id: 'draft-user'} as unknown as AuthMeUser,
+        isLoading: false,
+        isError: undefined,
+        login: vi.fn(),
+        register: vi.fn(),
+        logout: vi.fn(),
+        mutate: vi.fn(),
+    });
     vi.mocked(useEaNextInvoiceNumber).mockImplementation(year => nextNumberResult(`R-${year}-004`));
 });
 
@@ -55,6 +71,15 @@ function createWrapper(value: UIContextType = noopToast) {
             </UIContext.Provider>
         );
     };
+}
+
+function stubDownload(filename: string) {
+    vi.mocked(apiDownload).mockResolvedValue({
+        blob: new Blob(['invoice'], {type: 'application/pdf'}),
+        filename,
+    });
+    vi.stubGlobal('URL', {createObjectURL: vi.fn(() => 'blob:invoice')});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 }
 
 const emptyRow: InvoiceItem = {type: 'item', description: '', notes: '', qty: 1, price: 0};
@@ -415,6 +440,57 @@ describe('invoice number preview (#292)', () => {
     });
 });
 
+describe('invoice draft persistence (RE-16)', () => {
+    it('restores a user-scoped draft and refreshes rather than restoring a stale number preview', () => {
+        const {result, unmount} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        expect(result.current.isDraftReady).toBe(true);
+
+        act(() => {
+            result.current.handleUpdateField('customer_name', 'Max Mustermann');
+        });
+
+        const key = manualInvoiceDraftStorageKey({brand: 'rp', userId: 'draft-user'}, 'invoice');
+        const saved = loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice');
+        expect(saved?.formData.customer_name).toBe('Max Mustermann');
+        expect(saved?.formData.invoice_number).toBe('');
+        expect(localStorage.getItem(key)).not.toBeNull();
+        unmount();
+
+        vi.mocked(useEaNextInvoiceNumber).mockImplementation(year => nextNumberResult(`R-${year}-999`));
+        const restored = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+
+        expect(restored.result.current.isDraftReady).toBe(true);
+        expect(restored.result.current.isDirty).toBe(true);
+        expect(restored.result.current.formData.customer_name).toBe('Max Mustermann');
+        expect(restored.result.current.formData.invoice_number).toBe(`R-${new Date().getFullYear()}-999`);
+        expect(apiDownload).not.toHaveBeenCalled();
+    });
+
+    it('preserves a manually entered number but clears persisted drafts after successful generation', async () => {
+        const {result} = renderHook(() => useInvoiceDraft('invoice'), {wrapper: createWrapper()});
+        act(() => {
+            result.current.handleUpdateField('invoice_number', 'EIGENE-2026-01');
+            result.current.handleItemChange(0, 'description', 'Leistung A');
+        });
+
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')
+            ?.formData.invoice_number).toBe('EIGENE-2026-01');
+
+        stubDownload('EIGENE-2026-01.pdf');
+        const event = {preventDefault: vi.fn()} as unknown as FormEvent;
+        await act(async () => {
+            await result.current.handleDownload(event);
+        });
+
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')).toBeNull();
+
+        act(() => {
+            result.current.handleUpdateField('customer_name', 'Nach PDF geändert');
+        });
+        expect(loadManualInvoiceDraft({brand: 'rp', userId: 'draft-user'}, 'invoice')).toBeNull();
+    });
+});
+
 // #404: ein Zukunfts-Rechnungsdatum blockiert das Formular; die deutsche
 // 422-Feldmeldung des Servers wird unverändert als Toast gezeigt.
 describe('future invoice date (#404)', () => {
@@ -471,15 +547,6 @@ describe('future invoice date (#404)', () => {
 // der Hook übernimmt sie aus dem Dateinamen und meldet sie sichtbar.
 describe('invoice number reservation (RE-10)', () => {
     const currentYear = new Date().getFullYear();
-
-    function stubDownload(filename: string) {
-        vi.mocked(apiDownload).mockResolvedValue({
-            blob: new Blob(['invoice'], {type: 'application/pdf'}),
-            filename,
-        });
-        vi.stubGlobal('URL', {createObjectURL: vi.fn(() => 'blob:invoice')});
-        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    }
 
     it('marks the suggested number as reserved after generation and locks the field', async () => {
         stubDownload(`R-${currentYear}-004.pdf`);

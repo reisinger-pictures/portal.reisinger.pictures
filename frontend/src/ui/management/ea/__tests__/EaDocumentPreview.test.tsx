@@ -94,10 +94,12 @@ describe('EaDocumentsPanel Vorschau (#104)', () => {
             mime_type: 'image/png',
         })]);
 
-        const thumbnail = within(row).getByRole('img', {name: 'Belegvorschau beleg-2026.png'});
-        expect(thumbnail).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
+        const thumbnail = within(row).getByRole('button', {
+            name: 'Vorschau des Belegs beleg-2026.png öffnen',
+        });
+        expect(thumbnail.querySelector('img')).toHaveAttribute('src', '/api/management/ea/documents/42/preview');
 
-        await user.click(within(row).getByRole('button', {name: /^Vorschau:/}));
+        await user.click(thumbnail);
 
         const dialog = screen.getByRole('dialog', {name: 'Vorschau: beleg-2026.png'});
         expect(within(dialog).getByRole('img', {name: 'Belegvorschau beleg-2026.png'}))

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test-setup';
 import UserPermissionsModal from '../UserPermissionsModal';
@@ -10,6 +10,7 @@ import CustomerModal from '../CustomerModal';
 import CreateUserModal from '../CreateUserModal';
 import ProjectModal from '../ProjectModal';
 import CouponFormDrawer from '../CouponFormDrawer';
+import EaDocumentPreviewDialog from '../../ea/EaDocumentPreviewDialog';
 import { UIContext, type UIContextType } from '../../../components/UIContext';
 import { UserRole, type UserDetailed } from '../../../../logic/useUsers';
 
@@ -205,5 +206,29 @@ describe('shared dialog contract', () => {
         await eventUser.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(uiContext.confirm).not.toHaveBeenCalled();
+    });
+
+    it('keeps focus inside an EA preview dialog while tabbing', async () => {
+        const eventUser = userEvent.setup();
+        renderWithUI(
+            <>
+                <button type="button">Auslöser</button>
+                <EaDocumentPreviewDialog
+                    document={{id: 42, original_name: 'Beleg.png', mime_type: 'image/png'}}
+                    onClose={vi.fn()}
+                />
+            </>,
+        );
+
+        const dialog = screen.getByRole('dialog', {name: 'Vorschau: Beleg.png'});
+        const close = within(dialog).getByRole('button', {name: 'Schließen'});
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+        expect(close).toHaveFocus();
+
+        await eventUser.tab();
+        expect(close).toHaveFocus();
+        await eventUser.tab({shift: true});
+        expect(close).toHaveFocus();
+        expect(screen.getByRole('button', {name: 'Auslöser'})).not.toHaveFocus();
     });
 });

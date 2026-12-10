@@ -1,3 +1,4 @@
+import {useId} from 'react';
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {formatEuro} from '../../../logic/formatCurrency';
@@ -60,6 +61,7 @@ interface Props {
 }
 
 export default function EaProjectAnalyticsPanel({year}: Props) {
+    const headingId = useId();
     const analytics = useEaProjectAnalytics(year);
     const data = analytics.data;
     const deviation = data?.checks.filter((check) => !check.ok).map((check) => check.message).join(' ') ?? '';
@@ -67,7 +69,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm" data-testid="ea-project-analytics-panel">
             <div className="card-body p-6">
-                <h2 className="card-title text-primary"><Trans>Projekte-Auswertung (EUE-121)</Trans></h2>
+                <h2 id={headingId} className="card-title text-primary"><Trans>Projekte-Auswertung (EUE-121)</Trans></h2>
                 <p className="text-sm opacity-70">
                     <Trans>
                         Einnahmen, Ausgaben und Arbeitsstunden je Projekt und Monat. Je Zelle oben Einnahmen / Ausgaben,
@@ -97,7 +99,7 @@ export default function EaProjectAnalyticsPanel({year}: Props) {
                             </p>
                         ) : (
                             <div className="overflow-x-auto mt-4">
-                                <table className="table table-sm">
+                                <table className="table table-sm" aria-labelledby={headingId}>
                                     <thead>
                                         <tr>
                                             <th scope="col" className="sticky left-0 z-10 bg-base-100"><Trans>Projekt</Trans></th>

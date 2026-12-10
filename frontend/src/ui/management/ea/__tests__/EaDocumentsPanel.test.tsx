@@ -393,8 +393,9 @@ describe('EaDocumentsPanel signed upload', () => {
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
 
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
+        const uploadCard = screen.getByTestId('ea-signed-upload-card-42');
         const chosen = new File(['%PDF-1.4 signed'], 'signiert.pdf', {type: 'application/pdf'});
-        await userEvent.upload(within(row).getByLabelText('Signiertes PDF hochladen'), chosen);
+        await userEvent.upload(within(uploadCard).getByLabelText('Signiertes PDF hochladen für korrektur-2026-01.pdf'), chosen);
 
         expect(uploadSignedEaDocument).toHaveBeenCalledWith(42, chosen);
         // D-135: der Upload schließt den Monat, daher muss die Monatsansicht
@@ -420,14 +421,14 @@ describe('EaDocumentsPanel signed upload', () => {
 
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
 
-        const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
-        expect(within(row).getByText(
+        const uploadCard = screen.getByTestId('ea-signed-upload-card-42');
+        expect(within(uploadCard).getByText(
             'PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.')).toBeVisible();
 
         const oversized = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'zu-gross.pdf', {type: 'application/pdf'});
-        await userEvent.upload(within(row).getByLabelText('Signiertes PDF hochladen'), oversized);
+        await userEvent.upload(within(uploadCard).getByLabelText('Signiertes PDF hochladen für korrektur-2026-01.pdf'), oversized);
 
-        const alert = await within(row).findByRole('alert');
+        const alert = await within(uploadCard).findByRole('alert');
         expect(alert).toHaveTextContent('Die Datei ist größer als 10 MB.');
         expect(uploadSignedEaDocument).not.toHaveBeenCalled();
     });
@@ -448,7 +449,7 @@ describe('EaDocumentsPanel signed upload', () => {
         expect(screen.getByRole('columnheader', {name: 'Signatur (Berichtigungs-PDF)'})).toBeVisible();
         const row = screen.getByRole('row', {name: /rechnung\.pdf/});
         expect(within(row).getByText('nicht erforderlich')).toBeVisible();
-        expect(within(row).queryByLabelText('Signiertes PDF hochladen')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ea-signed-upload-card-77')).not.toBeInTheDocument();
     });
 
     it('explains the three real checks without claiming a rendered-content or trust check (#281)', () => {
@@ -479,10 +480,11 @@ describe('EaDocumentsPanel signed upload', () => {
         renderWithProviders(<EaDocumentsPanel year={2026} month={1}/>);
 
         const row = screen.getByRole('row', {name: /korrektur-2026-01\.pdf/});
-        await userEvent.upload(within(row).getByLabelText('Signiertes PDF hochladen'),
+        const uploadCard = screen.getByTestId('ea-signed-upload-card-42');
+        await userEvent.upload(within(uploadCard).getByLabelText('Signiertes PDF hochladen für korrektur-2026-01.pdf'),
             new File(['falsch'], 'falsch.pdf', {type: 'application/pdf'}));
 
-        const alert = await within(row).findByRole('alert');
+        const alert = await within(uploadCard).findByRole('alert');
         expect(alert).toHaveTextContent('Die hochgeladene Datei ist nicht die signierte Version unseres PDFs.');
         expect(alert).toHaveTextContent('Signieren Sie unser Original-PDF erneut und laden Sie es hier hoch.');
         expect(within(row).queryByRole('link', {name: 'Signiertes PDF herunterladen'})).not.toBeInTheDocument();

@@ -69,13 +69,16 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
 
     /**
      * Derive the row from the stable "Öffnen" download link (its href carries
-     * the document id). SignedCell replaces the upload input with the
-     * signed-download link after a successful upload, so a row derived from the
-     * input disappears; this anchor survives that re-render.
+     * the document id). The signature upload now lives in a separate card
+     * outside the table, so both can be located independently.
      */
     function correctionRow(main: Locator, documentId: number): Locator {
         const openLink = main.locator(`a[href="/api/management/ea/documents/${documentId}/download"]`);
         return openLink.locator('xpath=ancestor::tr');
+    }
+
+    function signedUploadCard(main: Locator, documentId: number): Locator {
+        return main.getByTestId(`ea-signed-upload-card-${documentId}`);
     }
 
     async function createCorrection(page: Page, main: Locator) {
@@ -115,12 +118,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         const documentId = await createCorrection(page, main);
 
         const row = correctionRow(main, documentId);
-        const signedInput = row.getByLabel('Signiertes PDF hochladen');
+        const uploadCard = signedUploadCard(main, documentId);
+        const signedInput = uploadCard.getByLabel(/Signiertes PDF hochladen für/);
         await expect(row.getByText('Unsigniert', { exact: true })).toBeVisible();
         await expect(signedInput).toHaveCount(1);
         // #279: the upload rules are visible before the first attempt.
-        await expect(row).toContainText('PDF, max. 10 MB, exakt die heruntergeladene Datei.');
-        await expect(row).toContainText('Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.');
+        await expect(uploadCard).toContainText('PDF, max. 10 MB, exakt die heruntergeladene Datei.');
+        await expect(uploadCard).toContainText('Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.');
 
         // D-84: the upload now requires a real CMS/PAdES signature over the
         // portal's bytes. A test-only backend route (local/testing only) signs
@@ -170,6 +174,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         const documentId = await createCorrection(page, main);
 
         const row = correctionRow(main, documentId);
+        const uploadCard = signedUploadCard(main, documentId);
         let posted = false;
         page.on('request', (request) => {
             if (request.method() === 'POST' && request.url().includes(`/api/management/ea/documents/${documentId}/signed`)) {
@@ -177,13 +182,13 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
             }
         });
 
-        await row.getByLabel('Signiertes PDF hochladen').setInputFiles({
+        await uploadCard.getByLabel(/Signiertes PDF hochladen für/).setInputFiles({
             name: 'zu-gross.pdf',
             mimeType: 'application/pdf',
             buffer: Buffer.alloc(10 * 1024 * 1024 + 1),
         });
 
-        await expect(row.getByRole('alert')).toContainText('Die Datei ist größer als 10 MB.');
+        await expect(uploadCard.getByRole('alert')).toContainText('Die Datei ist größer als 10 MB.');
         expect(posted).toBe(false);
     });
 
@@ -193,7 +198,8 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         const documentId = await createCorrection(page, main);
 
         const row = correctionRow(main, documentId);
-        const signedInput = row.getByLabel('Signiertes PDF hochladen');
+        const uploadCard = signedUploadCard(main, documentId);
+        const signedInput = uploadCard.getByLabel(/Signiertes PDF hochladen für/);
         await expect(row.getByText('Unsigniert', { exact: true })).toBeVisible();
         await expect(signedInput).toHaveCount(1);
         const rejected = page.waitForResponse((response) =>
@@ -210,7 +216,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
         expect(typeof body.error).toBe('string');
         expect(typeof body.action).toBe('string');
 
-        const alert = row.getByRole('alert');
+        const alert = uploadCard.getByRole('alert');
         await expect(alert).toBeVisible();
         await expect(alert).toContainText(String(body.error));
         await expect(alert).toContainText(String(body.action));
@@ -411,7 +417,7 @@ test.describe('EAR Belege — externe Signatur mit Inhaltsprüfung', {lock: 'ea-
             const signedResponse = await page.request.post(`/api/test/ea/sign-document/${documentId}`, { headers });
             expect(signedResponse.status()).toBe(200);
             const row = correctionRow(main, documentId);
-            await row.getByLabel('Signiertes PDF hochladen').setInputFiles({
+            await signedUploadCard(main, documentId).getByLabel(/Signiertes PDF hochladen für/).setInputFiles({
                 name: 'signiert.pdf',
                 mimeType: 'application/pdf',
                 buffer: await signedResponse.body(),

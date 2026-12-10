@@ -1,8 +1,15 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {t} from "@lingui/core/macro";
 import {useUI} from '../ui/components/UIContext';
 import {apiDownload, DocumentFormData, InvoiceDiscount, InvoiceItem} from '../api';
 import {formatDateToDE, formatLocaleDate, moveArrayItemUp, moveArrayItemDown} from './utils';
+import {getBrandFromHostname} from './brandRegistry';
+import {useAuth} from './useAuth';
+import {
+    clearManualInvoiceDraft,
+    loadManualInvoiceDraft,
+    saveManualInvoiceDraft,
+} from './manualInvoiceDraft';
 import {
     calculateEditorInvoiceTotal,
     calculateEditorManualInvoiceSubtotal,
@@ -63,17 +70,28 @@ function getInvoiceTotals(items: InvoiceItem[], discounts: InvoiceDiscount[]): {
     }
 }
 
+function getOfferValidUntil(): string {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    const validUntil = formatLocaleDate(d);
+    return t`Gültig bis ${validUntil}`;
+}
+
+function suggestOfferNumber(): string {
+    return 'A-' + new Date().getFullYear() + '-' + Math.floor(100 + Math.random() * 900);
+}
+
+function getInvoiceDefaultDue(): string {
+    return t`Zahlbar sofort nach Erhalt der Rechnung.`;
+}
+
 export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     const {showToast, setUnsavedChanges} = useUI();
+    const {user} = useAuth();
     const isOffer = type === 'offer';
-
-    const getOfferValidUntil = () => {
-        const d = new Date();
-        d.setDate(d.getDate() + 14);
-        const validUntil = formatLocaleDate(d);
-        return t`Gültig bis ${validUntil}`;
-    };
-    const getInvoiceDefaultDue = () => t`Zahlbar sofort nach Erhalt der Rechnung.`;
+    const brand = getBrandFromHostname(window.location.hostname);
+    const identity = user ? {brand, userId: user.id} : null;
+    const identityKey = identity === null ? null : `${identity.brand}:${identity.userId}:${type}`;
 
     const [isGenerating, setIsGenerating] = useState(false);
     const [dueDateOption, setDueDateOption] = useState('0');
@@ -132,6 +150,92 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     const [discounts, setDiscounts] = useState<InvoiceDiscount[]>([]);
 
     const [isDirty, setIsDirty] = useState(false);
+    const [draftHydratedFor, setDraftHydratedFor] = useState<string | null>(null);
+    const isDraftReady = identityKey !== null && draftHydratedFor === identityKey;
+
+    // Hydration beim Identitätswechsel direkt in der Renderphase anpassen
+    // (React-Muster „state during render“ statt setState-in-effect):
+    // der gespeicherte Entwurf ist externer Zustand (localStorage).
+    if (identityKey !== null && user?.id && draftHydratedFor !== identityKey) {
+        setDraftHydratedFor(identityKey);
+        const draftIdentity = {brand, userId: user.id};
+        const saved = loadManualInvoiceDraft(draftIdentity, type);
+        if (saved === null) {
+            setFormData({
+                type,
+                invoice_number: isOffer ? suggestOfferNumber() : '',
+                date: new Date().toISOString().split('T')[0],
+                due_date: isOffer ? getOfferValidUntil() : getInvoiceDefaultDue(),
+                service_date: isOffer ? '' : formatDateToDE(new Date().toISOString().split('T')[0]),
+                validity: '',
+                customer_name: '',
+                customer_company: '',
+                customer_street: '',
+                customer_zip: '',
+                customer_city: '',
+                customer_country: '',
+                customer_email: '',
+                customer_uid: '',
+                terms_html: '',
+            });
+            setItems([{type: 'item', description: '', notes: '', qty: 1, price: 0}]);
+            setDiscounts([]);
+            setDueDateOption('0');
+            setServiceDateDirty(false);
+            setInvoiceNumberDirty(false);
+            setIsDirty(false);
+            setReservedInvoiceNumber(null);
+            setUnsavedChanges(false);
+        } else {
+            setFormData({
+                ...saved.formData,
+                // A server preview is neither saved nor restored. The current
+                // read-only preview is fetched again and still reserves only
+                // when the document is generated (RE-10).
+                invoice_number: !isOffer && !saved.invoiceNumberDirty
+                    ? ''
+                    : saved.formData.invoice_number,
+            });
+            setItems(saved.items);
+            setDiscounts(saved.discounts);
+            setDueDateOption(saved.dueDateOption);
+            setServiceDateDirty(saved.serviceDateDirty);
+            setInvoiceNumberDirty(saved.invoiceNumberDirty);
+            setReservedInvoiceNumber(null);
+            setIsDirty(true);
+            setUnsavedChanges(true);
+        }
+    }
+
+    useEffect(() => {
+        if (!isDraftReady || !user?.id || !isDirty || reservedInvoiceNumber !== null) return;
+        saveManualInvoiceDraft({
+            version: 1,
+            brand,
+            userId: user.id,
+            type,
+            formData,
+            items,
+            discounts,
+            dueDateOption,
+            serviceDateDirty,
+            invoiceNumberDirty,
+        });
+    }, [
+        discounts,
+        dueDateOption,
+        formData,
+        brand,
+        invoiceNumberDirty,
+        isDirty,
+        isDraftReady,
+        items,
+        reservedInvoiceNumber,
+        serviceDateDirty,
+        type,
+        user?.id,
+    ]);
+
     const markDirty = () => {
         if (!isDirty) {
             setIsDirty(true);
@@ -313,6 +417,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
             document.body.removeChild(a);
             setIsDirty(false);
             setUnsavedChanges(false);
+            if (identity !== null) clearManualInvoiceDraft(identity, type);
             if (!isOffer) {
                 setInvoiceNumberDirty(true);
                 setReservedInvoiceNumber(actualNumber);
@@ -356,7 +461,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
     }
     // #404: ein Zukunfts-Rechnungsdatum blockiert vor dem Absenden (Server
     // weist es mit derselben deutschen Meldung ab).
-    const isFormValid = items.length > 0 && !hasInvalidItems && canSerialize && !isFutureIsoDate(effectiveFormData.date)
+    const isFormValid = isDraftReady && items.length > 0 && !hasInvalidItems && canSerialize && !isFutureIsoDate(effectiveFormData.date)
         // RE-10: ohne Vorschau bleibt das Feld leer — generiert wird erst
         // mit einer (vorgeschlagenen oder eigenen) Nummer.
         && effectiveFormData.invoice_number.trim() !== '';
@@ -370,6 +475,7 @@ export function useInvoiceDraft(type: 'invoice' | 'offer' = 'invoice') {
         isGenerating,
         isOffer,
         isDirty,
+        isDraftReady,
 
         // Handlers
         handleUpdateField,

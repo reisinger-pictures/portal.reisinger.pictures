@@ -1,7 +1,7 @@
 import {t} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 import {
@@ -88,10 +88,12 @@ interface TypeMatrixTableProps {
 }
 
 function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatrixTableProps) {
+    const headingId = useId();
+
     if (isLoading) {
         return (
             <div className="mt-6" role="status">
-                <h3 className="font-semibold">{heading}</h3>
+                <h3 id={headingId} className="font-semibold">{heading}</h3>
                 <span className="loading loading-spinner loading-sm mt-2" aria-hidden="true"/>
             </div>
         );
@@ -100,7 +102,7 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
     if (error || !matrix) {
         return (
             <div className="mt-6" role="alert">
-                <h3 className="font-semibold">{heading}</h3>
+                <h3 id={headingId} className="font-semibold">{heading}</h3>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Diese Auswertung konnte nicht geladen werden.</Trans>
                 </p>
@@ -125,14 +127,14 @@ function TypeMatrixTable({heading, matrix, isLoading, error, onRetry}: TypeMatri
 
     return (
         <div className="mt-6">
-            <h3 className="font-semibold">{heading}</h3>
+            <h3 id={headingId} className="font-semibold">{heading}</h3>
             {rows.length === 0 ? (
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Noch keine Buchungen für diese Auswertung vorhanden.</Trans>
                 </p>
             ) : (
                 <div className="overflow-x-auto">
-                    <table className="table table-sm">
+                    <table className="table table-sm" aria-labelledby={headingId}>
                         <thead>
                             <tr>
                                 <th scope="col" className="sticky left-0 z-10 bg-base-100"><Trans>Art</Trans></th>
@@ -249,6 +251,9 @@ function PaymentTable({data}: PaymentTableProps) {
         <form onSubmit={handleSubmit(submit)}>
             <div className="overflow-x-auto">
                 <table className="table table-sm">
+                    <caption className="sr-only">
+                        <Trans>Zahlungsabgleich je Zahlungsart</Trans>
+                    </caption>
                     <thead>
                         <tr>
                             <th scope="col" rowSpan={2} className="sticky left-0 z-10 bg-base-100"><Trans>Zahlungsart</Trans></th>

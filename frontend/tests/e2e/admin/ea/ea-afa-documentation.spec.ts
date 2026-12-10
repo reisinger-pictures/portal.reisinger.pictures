@@ -88,7 +88,7 @@ test.describe('EAR AfA-Spalte — dauerhafter Hinweis auf die Ausgabe (#201, D-1
             const row = panel.locator('article:visible')
                 .filter({hasText: privateName}).first();
             await expect(row).toBeVisible({timeout: 20_000});
-            const statusBadge = row.getByTestId('ea-asset-status-badge');
+            const statusBadge = row.getByTestId('ea-asset-status-action');
             await expect(row.getByRole('button', {name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/}))
                 .toBeVisible();
             await expect(statusBadge)

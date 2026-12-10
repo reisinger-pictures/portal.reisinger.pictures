@@ -80,6 +80,9 @@ describe('EaKindsSettingsPanel (#81, D-110/D-111)', () => {
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveValue(100);
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).not.toBeRequired();
         expect(screen.getByLabelText('Betriebsanteil 1 (Ausgaben)')).toHaveAttribute('step', '5');
+        expect(screen.getByLabelText('Art 1 (Ausgaben)')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByLabelText('E1A/E1B-Kennzahl 1 (Ausgaben)')).toHaveClass('min-h-11', 'md:min-h-0');
+        expect(screen.getByRole('button', {name: 'Arten speichern'})).toHaveClass('min-h-11', 'md:min-h-0');
         expect(screen.getByText('Entfernte Kategorien bleiben in bestehenden Buchungen als Namens-Snapshot erhalten.')).toBeVisible();
 
         const save = screen.getByRole('button', {name: 'Arten speichern'});

@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from 'react';
+import {useId, useState, type ReactNode} from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import {apiDownload} from '../../../api';
@@ -26,10 +26,12 @@ interface TableProps {
 }
 
 function MarginTable({heading, rows}: TableProps) {
+    const headingId = useId();
+
     if (rows.length === 0) {
         return (
             <div className="mt-4">
-                <h3 className="font-semibold">{heading}</h3>
+                <h3 id={headingId} className="font-semibold">{heading}</h3>
                 <p className="text-sm opacity-70 mt-1">
                     <Trans>Für diese Auswertung liegen noch keine Daten vor. Erfassen Sie zuerst Buchungen im Journal.</Trans>
                 </p>
@@ -39,9 +41,9 @@ function MarginTable({heading, rows}: TableProps) {
 
     return (
         <div className="mt-4">
-            <h3 className="font-semibold">{heading}</h3>
+            <h3 id={headingId} className="font-semibold">{heading}</h3>
             <div className="overflow-x-auto">
-                <table className="table table-sm">
+                <table className="table table-sm" aria-labelledby={headingId}>
                     <thead>
                         <tr>
                             <th scope="col"><Trans>Name</Trans></th>
@@ -76,6 +78,7 @@ function MarginTable({heading, rows}: TableProps) {
 }
 
 export default function EaAnalyticsPanel({year}: Props) {
+    const monthsHeadingId = useId();
     const analytics = useEaAnalytics(year);
     const [isPreparingAnnual, setIsPreparingAnnual] = useState(false);
     const [annualError, setAnnualError] = useState<string | null>(null);
@@ -258,14 +261,14 @@ export default function EaAnalyticsPanel({year}: Props) {
                 <MarginTable heading={<Trans>Projekte</Trans>} rows={data.by_project}/>
 
                 <div className="mt-4">
-                    <h3 className="font-semibold"><Trans>Monate</Trans></h3>
+                    <h3 id={monthsHeadingId} className="font-semibold"><Trans>Monate</Trans></h3>
                     {!hasMonths ? (
                         <p className="text-sm opacity-70 mt-1">
                             <Trans>Noch keine Monatswerte vorhanden. Sobald Buchungen vorliegen, erscheint der Verlauf hier.</Trans>
                         </p>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="table table-sm">
+                            <table className="table table-sm" aria-labelledby={monthsHeadingId}>
                                 <thead>
                                     <tr>
                                         <th scope="col"><Trans>Monat</Trans></th>

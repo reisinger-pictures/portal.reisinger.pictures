@@ -200,7 +200,7 @@ describe('EaAnalyticsPanel months empty state', () => {
         renderWithProviders(<EaAnalyticsPanel year={2026}/>);
 
         expect(screen.queryByText(/Noch keine Monatswerte vorhanden/)).not.toBeInTheDocument();
-        const table = screen.getByRole('table');
+        const table = screen.getByRole('table', {name: 'Monate'});
         // MS-09: die Monatstabelle meint betriebliche Ausgaben ohne AfA.
         expect(within(table).getByRole('columnheader', {name: 'Ausgaben betrieblich'})).toBeVisible();
         expect(within(table).getByText('Mai')).toBeVisible();

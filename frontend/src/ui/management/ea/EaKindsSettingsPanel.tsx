@@ -234,7 +234,7 @@ function KindListSection({
                             <span className="label-text"><Trans>Name</Trans></span>
                             <input
                                 type="text"
-                                className="input input-bordered input-sm"
+                                className="input input-bordered input-sm min-h-11 md:min-h-0"
                                 aria-label={t`Art ${position} (${label})`}
                                 {...register(`${direction}.${index}.type`)}
                                 disabled={disabled}
@@ -252,7 +252,7 @@ function KindListSection({
                         <label className="form-control">
                             <span className="label-text"><Trans>E1A/E1B-Kennzahl</Trans></span>
                             <select
-                                className="select select-bordered select-sm"
+                                className="select select-bordered select-sm min-h-11 md:min-h-0"
                                 aria-label={t`E1A/E1B-Kennzahl ${position} (${label})`}
                                 disabled={disabled}
                                 {...register(`${direction}.${index}.e1a`, {
@@ -279,7 +279,7 @@ function KindListSection({
                                 min={0}
                                 max={100}
                                 step={5}
-                                className="input input-bordered input-sm"
+                                className="input input-bordered input-sm min-h-11 md:min-h-0"
                                 aria-label={t`Betriebsanteil ${position} (${label})`}
                                 {...register(`${direction}.${index}.share`)}
                                 disabled={disabled}
@@ -295,7 +295,7 @@ function KindListSection({
                                     type="number"
                                     min={2}
                                     max={99}
-                                    className="input input-bordered input-sm"
+                                    className="input input-bordered input-sm min-h-11 md:min-h-0"
                                     aria-label={t`Nutzungsdauer ${position} (${label})`}
                                     {...register(`${direction}.${index}.life`)}
                                     disabled={disabled}
@@ -308,7 +308,7 @@ function KindListSection({
                         <div className="md:pt-6">
                             <button
                                 type="button"
-                                className="btn btn-ghost btn-sm text-error-strong w-full"
+                                className="btn btn-ghost btn-sm min-h-11 md:min-h-0 text-error-strong w-full"
                                 onClick={() => onRemove(index)}
                                 disabled={disabled}
                                 aria-label={t`Art ${position} (${label}) entfernen`}
@@ -326,7 +326,7 @@ function KindListSection({
             <div className="form-actions mt-3">
                 <button
                     type="button"
-                    className="btn btn-outline btn-sm"
+                    className="btn btn-outline btn-sm min-h-11 md:min-h-0"
                     onClick={onAdd}
                     disabled={disabled}
                     aria-label={direction === 'expense' ? t`Ausgaben-Art hinzufügen` : t`Einnahmen-Art hinzufügen`}
@@ -442,7 +442,7 @@ function EaKindsForm({initial, kzOptions, canEdit, lastPinnedYear, onSaved}: Kin
             )}
 
             <div className="form-actions">
-                <button type="submit" className="btn btn-primary btn-sm"
+                <button type="submit" className="btn btn-primary btn-sm min-h-11 md:min-h-0"
                     disabled={!canEdit || !isValid || hasDuplicates || isSaving}>
                     <Trans>Arten speichern</Trans>
                 </button>
@@ -481,7 +481,7 @@ export default function EaKindsSettingsPanel({onKindsSaved, lastPinnedYear}: {
                     <h2 className="card-title text-primary"><Trans>Arten nicht verfügbar</Trans></h2>
                     <p><Trans>Die Art-Listen konnten nicht geladen werden.</Trans></p>
                     <div>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void kinds.mutate()}>
+                        <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={() => void kinds.mutate()}>
                             <Trans>Erneut laden</Trans>
                         </button>
                     </div>

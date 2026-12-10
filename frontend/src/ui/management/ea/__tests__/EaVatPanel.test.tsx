@@ -41,6 +41,7 @@ describe('EaVatPanel declaration blocks', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'Kennzahlen berechnen'}));
 
+        expect(screen.getByRole('table', {name: 'Umsatzsteuer'})).toBeVisible();
         expect(screen.getByRole('heading', {name: 'Erklärungen'})).toBeVisible();
         expect(screen.getByRole('heading', {name: '1. Umsatzsteuervoranmeldung'})).toBeVisible();
         expect(screen.getByRole('heading', {name: '2. Umsatzsteuererklärung'})).toBeVisible();

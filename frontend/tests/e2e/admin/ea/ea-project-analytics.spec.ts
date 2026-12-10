@@ -8,25 +8,20 @@ import { SidebarHelper } from '../../helpers/SidebarHelper';
  * EUE-121 — Projekte × Monat. Das Panel wird über den bestehenden
  * Auswertungs-Tab erreicht (D-10: alle Panel-Locators auf <main> gescopt).
  *
- * Flaky-Historie (dieser Test, nicht das Feature):
- * - CI 45361498710: absolute Erwartung "1.234,56 €" war falsch, weil der
- *   geteilte E2E-Brand im November bereits eine 395,00-€-Buchung ohne Projekt
- *   enthält (Zelle zeigte 1.629,56 €). Jeder Retry addierte die Buchung erneut.
- * - CI 45363332767: Tab-Wechsel löste keine SWR-Revalidierung aus, die Zelle
- *   blieb bei 39.500 ct.
- * Fix: Buchung per API anlegen, erwarteten Wert aus demselben Endpunkt lesen,
- * den das Panel nutzt, und die Seite danach frisch laden. Die Buchung wird im
- * finally-Block gelöscht, damit Wiederholungen nichts aufsummieren.
+ * The brand-scoped journal may already contain unassigned entries. The exact
+ * UI expectation is therefore derived from the distinct journal endpoint,
+ * not from the project-analytics endpoint that the panel itself renders.
  */
 
 /** de-DE-Betrag mit zwei Nachkommastellen, ohne Symbol (formatEuro nutzt NBSP vor €). */
 const amount = (cents: number): string =>
     (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type ByProject = {
-    projects: Array<{
-        project: string;
-        months: Array<{ month: number; income_cents: number }>;
+type JournalEntries = {
+    entries: Array<{
+        project: string | null;
+        direction: 'income' | 'expense';
+        business_amount_cents: number;
     }>;
 };
 
@@ -54,6 +49,16 @@ test.describe('EUE-121 Projekte-Auswertung', {lock: 'ea-month-2026-11'}, () => {
                 ...browserAuthHeaders(cookie),
             };
 
+            const baselineResponse = await request.get(
+                '/api/management/ea/entries?year=2026&month=11&direction=income',
+                {headers},
+            );
+            expect(baselineResponse.ok(), `Journal request failed: ${await baselineResponse.text()}`).toBeTruthy();
+            const baseline = await baselineResponse.json() as JournalEntries;
+            const baselineUnassignedIncome = baseline.entries
+                .filter((entry) => entry.project === null && entry.direction === 'income')
+                .reduce((sum, entry) => sum + entry.business_amount_cents, 0);
+
             const created = await request.post('/api/management/ea/entries', {
                 data: {
                     year: 2026, month: 11, day: 10, direction: 'income',
@@ -69,17 +74,14 @@ test.describe('EUE-121 Projekte-Auswertung', {lock: 'ea-month-2026-11'}, () => {
                 headers,
             });
             expect(created.ok(), `EUR entry create failed: ${await created.text()}`).toBeTruthy();
-            const entryId = (await created.json() as { entry: { id: number } }).entry.id;
+            const createdEntry = (await created.json() as {
+                entry: {id: number; business_amount_cents: number};
+            }).entry;
+            const entryId = createdEntry.id;
+            expect(createdEntry.business_amount_cents).toBe(123456);
 
             try {
-                // Erwarteter Wert aus demselben Endpunkt, den das Panel rendert.
-                const analyticsResponse = await request.get('/api/management/ea/analytics/by-project?year=2026', { headers });
-                expect(analyticsResponse.ok(), `Analytics request failed: ${await analyticsResponse.text()}`).toBeTruthy();
-                const analytics = await analyticsResponse.json() as ByProject;
-                const expectedCents = analytics.projects
-                    .find(row => row.project === 'Ohne Projekt')?.months
-                    .find(cell => cell.month === 11)?.income_cents ?? 0;
-                expect(expectedCents, 'the created income entry must be in the November total').toBeGreaterThanOrEqual(123456);
+                const expectedCents = baselineUnassignedIncome + 123456;
 
                 await new AuthHelper(page).login(user.email, user.password);
                 await new SidebarHelper(page).navigateTo('EA Rechnung');
@@ -94,8 +96,8 @@ test.describe('EUE-121 Projekte-Auswertung', {lock: 'ea-month-2026-11'}, () => {
                 await expect(panel.getByRole('columnheader', { name: 'Euro pro Stunde' })).toBeVisible();
 
                 await expect(panel.getByTestId('ea-project-cell-Ohne Projekt-11')).toContainText(amount(expectedCents));
-                await expect(panel.getByRole('status').filter({ hasText: /Abgleich Projekte|Abweichung Projekte/ }))
-                    .toBeVisible();
+                await expect(panel.getByRole('status').filter({hasText: 'Abgleich Projekte'}))
+                    .toHaveText('✓✓ Abgleich Projekte: alle berücksichtigten Buchungen und Stunden sind erfasst.');
             } finally {
                 const removed = await request.delete(`/api/management/ea/entries/${entryId}`, { headers });
                 expect(removed.ok(), `EUR entry cleanup failed: ${await removed.text()}`).toBeTruthy();

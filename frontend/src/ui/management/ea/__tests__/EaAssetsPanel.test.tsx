@@ -425,7 +425,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const status = assetCards().getByTestId('ea-asset-status');
-        const badge = within(status).getByTestId('ea-asset-status-badge');
+        const badge = within(status).getByTestId('ea-asset-status-action');
         expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-002$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Theoretische AfA'));
         expect(badge.getAttribute('title')).toContain('Nutzung 30 %');
@@ -473,7 +473,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
             'Der Betriebsanteil der Nutzungseinlage wird am 31.12. als AfA-Ausgabe gebucht; der Beleg dokumentiert die fiktive AfA.');
 
         // Der Tooltip des Status-Badges bleibt unverändert.
-        const status = assetCards().getByTestId('ea-asset-status-badge');
+        const status = assetCards().getByTestId('ea-asset-status-action');
         // `formatEuro` trennt Betrag und Währung mit einem geschützten Leerzeichen.
         expect(status).toHaveAttribute('title', expect.stringMatching(
             /Beleg der Nutzungseinlage EB-2026-003 · Theoretische AfA 42,73\s€ · Nutzung 0 % · Beleg der Nutzungseinlage 0,00\s€/,
@@ -930,7 +930,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(panel).toHaveTextContent(/automatisch im Hintergrund/);
 
         // Der Beleg bleibt über die Statuszelle lesbar.
-        await user.click(within(row).getByTestId('ea-asset-status-badge'));
+        await user.click(within(row).getByTestId('ea-asset-status-action'));
         expect(await screen.findByTestId('ea-nutzungseinlage-beleg-detail-dialog')).toBeVisible();
     });
 
@@ -958,7 +958,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const row = assetCards().getByText('NE-Buchgut').closest('article') as HTMLElement;
 
         expect(within(row).queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
-        await user.click(within(row).getByTestId('ea-asset-status-badge'));
+        await user.click(within(row).getByTestId('ea-asset-status-action'));
         const detail = await screen.findByTestId('ea-nutzungseinlage-beleg-detail-dialog');
         expect(within(detail).getByText(/Nur Ansicht/)).toBeVisible();
     });
@@ -2254,7 +2254,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
 
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
-        const badge = assetCards().getByTestId('ea-asset-status-badge');
+        const badge = assetCards().getByTestId('ea-asset-status-action');
         // Die ganze Nummer steht sichtbar in der Schaltfläche, nicht nur im Tooltip.
         expect(badge).toHaveTextContent(/^Beleg der Nutzungseinlage EB-2026-123456$/);
         expect(badge).toHaveAttribute('title', expect.stringContaining('Beleg der Nutzungseinlage EB-2026-123456'));
@@ -3301,7 +3301,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const card = assetCards().getByRole('article');
         expect(within(card).getByTestId('ea-asset-share-input')).toBeEnabled();
         // Der lesende Beleg bleibt auch nach der Buchung erreichbar.
-        const badge = within(row).getByTestId('ea-asset-status-badge');
+        const badge = within(row).getByTestId('ea-asset-status-action');
         expect(badge).toHaveTextContent('Beleg der Nutzungseinlage NE-2026-001');
         expect(badge).toHaveAttribute('type', 'button');
         // #381: Bearbeiten/Löschen bleiben bei gebuchtem Jahr deaktiviert —
@@ -3386,7 +3386,7 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
 
         const row = assetCards().getByText('Ohne Nummer').closest('article') as HTMLElement;
-        const badge = within(row).getByTestId('ea-asset-status-badge');
+        const badge = within(row).getByTestId('ea-asset-status-action');
         expect(badge.tagName).toBe('BUTTON');
         expect(badge).toHaveAttribute('type', 'button');
         expect(badge).toHaveTextContent('Nummer folgt mit der Abschlussvorbereitung');

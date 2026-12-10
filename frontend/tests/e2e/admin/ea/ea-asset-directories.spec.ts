@@ -166,7 +166,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // den Detaildialog — mit zugänglichem Namen ohne implizierte Nummer.
         await expect(privateRow.getByRole('button', { name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/ }))
             .toBeVisible();
-        await expect(privateRow.getByTestId('ea-asset-status-badge'))
+        await expect(privateRow.getByTestId('ea-asset-status-action'))
             .toContainText('Nummer folgt mit der Abschlussvorbereitung');
         await expect(privateRow.getByRole('button', { name: 'Beleg der Nutzungseinlage erstellen' })).toHaveCount(0);
 
@@ -271,7 +271,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(row).toBeVisible({ timeout: 20_000 });
         await expect(row.getByRole('button', { name: /Beleg der Nutzungseinlage · Nummer folgt mit der Abschlussvorbereitung/ }))
             .toBeVisible();
-        await expect(row.getByTestId('ea-asset-status-badge'))
+        await expect(row.getByTestId('ea-asset-status-action'))
             .toContainText('Nummer folgt mit der Abschlussvorbereitung');
     });
 
@@ -663,7 +663,7 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             await expectStatusBadgesInsideRow(privateEntry);
             // Private Güter zeigen den angelegten, nummerlosen NE-Beleg als
             // Schaltfläche mit eigenem Status (NE-01), nicht als Pille.
-            const privateBadge = privateEntry.getByTestId('ea-asset-status-badge');
+            const privateBadge = privateEntry.getByTestId('ea-asset-status-action');
             expect(await privateBadge.evaluate((element) => element.tagName)).toBe('BUTTON');
             await expect(privateBadge).toContainText('Nummer folgt mit der Abschlussvorbereitung');
         });

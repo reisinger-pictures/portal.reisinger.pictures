@@ -152,15 +152,19 @@ test.describe('EAR Export — Download-Links (#317/#320)', () => {
             await expect(signed).toBeVisible();
             await expect(signed).toHaveAttribute('type', 'button');
             await expect(signed).not.toHaveAttribute('href');
+            const signedDownload = page.waitForEvent('download', {timeout: 15_000})
+                .then((download) => ({kind: 'download' as const, download}));
             const signedOutcome = signed.click().then(async () => Promise.race([
-                page.waitForEvent('download', {timeout: 15_000}).then(() => 'download' as const),
+                signedDownload,
                 analytics.getByTestId('ea-export-year-signed-error')
-                    .waitFor({timeout: 15_000}).then(() => 'error' as const),
+                    .waitFor({timeout: 15_000}).then(() => ({kind: 'error' as const})),
             ]));
             const signedResult = await signedOutcome;
-            if (signedResult === 'error') {
+            if (signedResult.kind === 'error') {
                 await expect(analytics.getByTestId('ea-export-year-signed-error'))
                     .toContainText('signierte PDF');
+            } else {
+                expect(signedResult.download.suggestedFilename()).toBe(`Jahresbericht-${year}.pdf`);
             }
 
             // #392-F1: auch das Jahres-ZIP ist ein Knopf — erst die Jahres-

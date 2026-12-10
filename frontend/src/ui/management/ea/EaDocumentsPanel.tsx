@@ -94,13 +94,16 @@ const cents = (value: number): string => formatEuro(value / 100);
 interface SignedCellProps {
     document: EaDocument;
     uploaded: EaDocument | undefined;
+}
+
+interface SignedUploadCardProps {
+    document: EaDocument;
     failure: ServerFailure | undefined;
     busy: boolean;
     onUpload: (id: number, file: File) => void;
 }
 
-function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellProps) {
-    const signedInputId = `ea-signed-upload-${document.id}`;
+function SignedCell({document, uploaded}: SignedCellProps) {
     const current = uploaded ?? document;
     const receiptNo = current.receipt_no;
     const signedOn = current.signed_at === null ? '' : formatLocaleDate(new Date(current.signed_at));
@@ -139,50 +142,69 @@ function SignedCell({document, uploaded, failure, busy, onUpload}: SignedCellPro
         return <span className="text-xs opacity-70"><Trans>nicht erforderlich</Trans></span>;
     }
 
+    return <span className="text-xs opacity-70"><Trans>Signierte Fassung fehlt</Trans></span>;
+}
+
+function SignedUploadCard({document, failure, busy, onUpload}: SignedUploadCardProps) {
+    if (document.status !== 'unsigned' || hasSignedVersion(document)) return null;
+
+    const signedInputId = `ea-signed-upload-${document.id}`;
+    const documentLabel = document.receipt_no !== null && document.receipt_no !== ''
+        ? document.receipt_no
+        : document.original_name;
+
     return (
-        <div className="form-control">
-            <span className="label-text"><Trans>Signiertes PDF hochladen</Trans></span>
-            <input
-                id={signedInputId}
-                type="file"
-                accept="application/pdf,.pdf"
-                className="peer sr-only"
-                aria-label={t`Signiertes PDF hochladen`}
-                onChange={(event) => {
-                    const chosen = event.target.files?.[0];
-                    if (chosen) onUpload(document.id, chosen);
-                }}
-                disabled={busy}
-                required
-            />
-            <label htmlFor={signedInputId}
-                   className="btn btn-outline btn-xs min-h-11 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
-                <Trans>Signiertes PDF auswählen</Trans>
-            </label>
-            <DocumentDropZone
-                testId={`ea-signed-upload-dropzone-${document.id}`}
-                accept={PDF_ACCEPT}
-                maxBytes={EA_DOCUMENT_MAX_BYTES}
-                disabled={busy}
-                onFile={(file) => onUpload(document.id, file)}
-                rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
-                hint={<Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei.</Trans>}
-                className="mt-2 w-56 max-w-full"
-            />
-            {/* #279: the rules are visible before the first upload attempt. */}
-            <span className="text-xs opacity-70 mt-1">
-                <Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.</Trans>
-            </span>
-            {busy && (
-                <span className="text-xs opacity-70"><Trans>Inhaltsprüfung läuft …</Trans></span>
-            )}
-            {failure && (
-                <div className="alert alert-error mt-2" role="alert">
-                    <span>{failure.error}</span>
-                    <span>{failure.action}</span>
-                </div>
-            )}
-        </div>
+        <section
+            className="rounded-box border border-base-300 bg-base-200 p-4"
+            data-testid={`ea-signed-upload-card-${document.id}`}
+            aria-labelledby={`ea-signed-upload-heading-${document.id}`}
+        >
+            <h4 id={`ea-signed-upload-heading-${document.id}`} className="font-semibold">
+                <Trans>Signiertes PDF für Beleg {documentLabel}</Trans>
+            </h4>
+            <div className="form-control mt-2">
+                <input
+                    id={signedInputId}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="peer sr-only"
+                    aria-label={t`Signiertes PDF hochladen für ${documentLabel}`}
+                    onChange={(event) => {
+                        const chosen = event.target.files?.[0];
+                        if (chosen) onUpload(document.id, chosen);
+                    }}
+                    disabled={busy}
+                    required
+                />
+                <label htmlFor={signedInputId}
+                       className="btn btn-outline btn-xs min-h-11 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                    <Trans>Signiertes PDF auswählen</Trans>
+                </label>
+                <DocumentDropZone
+                    testId={`ea-signed-upload-dropzone-${document.id}`}
+                    accept={PDF_ACCEPT}
+                    maxBytes={EA_DOCUMENT_MAX_BYTES}
+                    disabled={busy}
+                    onFile={(file) => onUpload(document.id, file)}
+                    rejectMessage={t`Bitte laden Sie eine PDF-Datei hoch.`}
+                    hint={<Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei.</Trans>}
+                    className="mt-2 w-56 max-w-full"
+                />
+                {/* #279: the rules are visible before the first upload attempt. */}
+                <span className="text-xs opacity-70 mt-1">
+                    <Trans>PDF, max. 10 MB, exakt die heruntergeladene Datei. Die Signatur ist eine inkrementelle Änderung – den Marker nicht entfernen.</Trans>
+                </span>
+                {busy && (
+                    <span className="text-xs opacity-70"><Trans>Inhaltsprüfung läuft …</Trans></span>
+                )}
+                {failure && (
+                    <div className="alert alert-error mt-2" role="alert">
+                        <span>{failure.error}</span>
+                        <span>{failure.action}</span>
+                    </div>
+                )}
+            </div>
+        </section>
     );
 }
 
@@ -973,6 +995,7 @@ function DocumentDeleteDialog({document, failure, busy, onClose, onConfirm}: Doc
 export default function EaDocumentsPanel({
     year, month, visibleDocuments, scopeLabel, isYearScope, onScopeChange,
 }: Props) {
+    const signedUploadSectionTitleId = useId();
     const documents = useEaDocuments(year);
     const groups = useEaAssetGroups();
     /**
@@ -1444,6 +1467,9 @@ export default function EaDocumentsPanel({
             .join(' ')
             .toLocaleLowerCase('de-DE')
             .includes(documentSearchQuery));
+    const unsignedSignatureDocuments = visibleItems.filter((document) =>
+        document.status === 'unsigned' && !hasSignedVersion(signedDocs[document.id] ?? document),
+    );
     // Dialogs read the current row from the loaded list, so a post-write
     // refetch updates the open editor instead of leaving stale values.
     const previewDocument = items.find((document) => document.id === previewTargetId) ?? null;
@@ -1710,12 +1736,19 @@ export default function EaDocumentsPanel({
                                                     {/* BV-09: lange Dateinamen kürzen statt die Tabelle zu sprengen. */}
                                                     <span className="block max-w-56 truncate" title={name}>{name}</span>
                                                     {isImageDocument(document) && (
-                                                        <img
-                                                            src={eaDocumentPreviewUrl(document.id)}
-                                                            alt={t`Belegvorschau ${name}`}
-                                                            loading="lazy"
-                                                            className="mt-1 h-16 w-16 rounded-box border border-base-300 object-cover"
-                                                        />
+                                                        <button type="button"
+                                                            aria-label={t`Vorschau des Belegs ${name} öffnen`}
+                                                            onClick={() => setPreviewTargetId(document.id)}
+                                                            className="mt-1 block min-h-11 rounded-box focus-visible:outline-2 focus-visible:outline-primary"
+                                                        >
+                                                            <img
+                                                                src={eaDocumentPreviewUrl(document.id)}
+                                                                alt=""
+                                                                aria-hidden="true"
+                                                                loading="lazy"
+                                                                className="h-16 w-16 rounded-box border border-base-300 object-cover"
+                                                            />
+                                                        </button>
                                                     )}
                                                     {analysis !== null && (
                                                         <OcrAnalysisCell analysis={analysis} documentId={document.id}/>
@@ -1740,13 +1773,7 @@ export default function EaDocumentsPanel({
                                                                 : <Trans>Unbekannt</Trans>}
                                                 </td>
                                                 <td>
-                                                    <SignedCell
-                                                        document={document}
-                                                        uploaded={signedDocs[document.id]}
-                                                        failure={signedErrors[document.id]}
-                                                        busy={signedBusyId === document.id}
-                                                        onUpload={(id, chosen) => void uploadSigned(id, chosen)}
-                                                    />
+                                                    <SignedCell document={document} uploaded={signedDocs[document.id]}/>
                                                 </td>
                                                 <td>
                                                     <div className="flex flex-wrap gap-1">
@@ -1806,6 +1833,24 @@ export default function EaDocumentsPanel({
                                 </tbody>
                             </table>
                         </div>
+                        {unsignedSignatureDocuments.length > 0 && (
+                            <section className="mt-6 space-y-3" aria-labelledby={signedUploadSectionTitleId}>
+                                <h3 id={signedUploadSectionTitleId} className="font-semibold">
+                                    <Trans>Signierte Berichtigungs-PDFs hochladen</Trans>
+                                </h3>
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    {unsignedSignatureDocuments.map((document) => (
+                                        <SignedUploadCard
+                                            key={document.id}
+                                            document={signedDocs[document.id] ?? document}
+                                            failure={signedErrors[document.id]}
+                                            busy={signedBusyId === document.id}
+                                            onUpload={(id, chosen) => void uploadSigned(id, chosen)}
+                                        />
+                                    ))}
+                                </div>
+                            </section>
+                        )}
                     </>
                 )}
 

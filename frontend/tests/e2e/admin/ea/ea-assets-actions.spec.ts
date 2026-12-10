@@ -139,7 +139,7 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
 
             // Der Status ist eine Schaltfläche und damit per Maus und Tastatur
             // erreichbar; die Einzelheiten stehen weiter im title.
-            const badge = row.getByTestId('ea-asset-status-badge');
+            const badge = row.getByTestId('ea-asset-status-action');
             await expect(badge).toHaveAttribute('type', 'button');
             await expect(badge).toHaveAttribute('title', /Theoretische AfA.*Nutzung.*Beleg der Nutzungseinlage/);
             await expect(badge).toHaveText(`Beleg der Nutzungseinlage ${currentYear?.nutzungseinlage_beleg_no ?? ''}`);

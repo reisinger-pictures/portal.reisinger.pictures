@@ -127,7 +127,7 @@ export default function EaOverviewPanel({summary, settings, isLoading, error, on
                     {cards.map((card) => (
                         <div key={card.id} className="rounded-box border border-base-300 p-4">
                             <div className="text-sm opacity-60">{card.label}</div>
-                            <div className={`text-2xl font-bold ${card.tone}`}>{card.value}</div>
+                            <div data-testid={`ea-summary-value-${card.id}`} className={`text-2xl font-bold ${card.tone}`}>{card.value}</div>
                         </div>
                     ))}
                 </div>

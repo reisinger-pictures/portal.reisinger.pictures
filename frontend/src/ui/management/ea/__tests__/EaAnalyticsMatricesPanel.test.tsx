@@ -202,11 +202,14 @@ describe('EaAnalyticsMatricesPanel', () => {
         // Der monatliche Abgleich stammt aus der API, nicht aus einer Browser-Summe.
         expect(screen.getByText('Abgleich je Monat')).toBeVisible();
         expect(screen.getByText(/Fehler \(Δ -5,00\s*€\)/)).toBeVisible();
+        expect(screen.getByRole('table', {name: 'Einnahmen nach Art (BE-ART)'})).toBeVisible();
+        expect(screen.getByRole('table', {name: 'Ausgaben nach Art (BA-ART)'})).toBeVisible();
     });
 
     it('renders separate E/A SOLL values, deltas and statuses in the ZA table', () => {
         renderPanel();
 
+        expect(screen.getByRole('table', {name: 'Zahlungsabgleich je Zahlungsart'})).toBeVisible();
         expect(screen.getByText('Zahlungsart (ZA)')).toBeVisible();
         expect(screen.getAllByText('Z / A · SE / SA / K').length).toBe(12);
         expect(screen.getByText('SOLL E/A')).toBeVisible();

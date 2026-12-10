@@ -15928,6 +15928,14 @@ msgstr "Signierte Monats-PDF auswählen"
 msgid "Signierte PDF hochladen"
 msgstr "Signierte PDF hochladen"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signierte Berichtigungs-PDFs hochladen"
+msgstr "Signierte Berichtigungs-PDFs hochladen"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signierte Fassung fehlt"
+msgstr "Signierte Fassung fehlt"
+
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 msgid "Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
 msgstr "Signierten Jahresbericht als PDF herunterladen; ohne signierte Fassung meldet der Server einen Fehler"
@@ -15945,13 +15953,17 @@ msgid "Signiertes PDF auswählen"
 msgstr "Signiertes PDF auswählen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Signiertes PDF für Beleg {documentLabel}"
+msgstr "Signiertes PDF für Beleg {documentLabel}"
+
+#: src/ui/management/ea/EaDocumentsPanel.tsx
 #: src/ui/management/ManagementEaView.tsx
 msgid "Signiertes PDF herunterladen"
 msgstr "Signiertes PDF herunterladen"
 
 #: src/ui/management/ea/EaDocumentsPanel.tsx
-msgid "Signiertes PDF hochladen"
-msgstr "Signiertes PDF hochladen"
+msgid "Signiertes PDF hochladen für {documentLabel}"
+msgstr "Signiertes PDF hochladen für {documentLabel}"
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 msgid "Signiertes Portal-Dokument"
@@ -17939,6 +17951,10 @@ msgstr "Vorschau der Angaben"
 msgid "Vorschau des Ausweisdokuments"
 msgstr "Vorschau des Ausweisdokuments"
 
+#: src/ui/management/ea/EaDocumentsPanel.tsx
+msgid "Vorschau des Belegs {name} öffnen"
+msgstr "Vorschau des Belegs {name} öffnen"
+
 #: src/ui/management/ea/EaNutzungseinlageBelegDetailDialog.tsx
 msgid "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
 msgstr "Vorschau des Belegs der Nutzungseinlage {previewLabel}"
@@ -18582,6 +18598,10 @@ msgstr "Zahlung wird geprüft"
 #: src/ui/client/CheckoutReturnView.tsx
 msgid "Zahlung wird manuell geprüft"
 msgstr "Zahlung wird manuell geprüft"
+
+#: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx
+msgid "Zahlungsabgleich je Zahlungsart"
+msgstr "Zahlungsabgleich je Zahlungsart"
 
 #: src/ui/client/ClientCartView.tsx
 #: src/ui/management/ea/EaAnalyticsMatricesPanel.tsx

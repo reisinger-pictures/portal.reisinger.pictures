@@ -140,7 +140,7 @@ describe('EaProjectAnalyticsPanel', () => {
         }));
 
         const panel = screen.getByTestId('ea-project-analytics-panel');
-        const table = within(panel).getByRole('table');
+        const table = within(panel).getByRole('table', {name: 'Projekte-Auswertung (EUE-121)'});
         expect(within(table).getByRole('columnheader', {name: 'Euro pro Stunde'})).toBeVisible();
 
         const gamma = within(panel).getByTestId('ea-project-row-Projekt Gamma');

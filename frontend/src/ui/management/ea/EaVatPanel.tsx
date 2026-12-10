@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { formatEuro } from '../../../logic/formatCurrency';
@@ -62,6 +62,7 @@ interface Props {
 }
 
 export default function EaVatPanel({year, month}: Props) {
+    const headingId = useId();
     // #254: the cockpit month is only the initial value. `ManagementEaView`
     // remounts this panel with `key={`${year}-${month}`}` on a cockpit change,
     // so no effect has to mirror props into this form state.
@@ -132,7 +133,7 @@ export default function EaVatPanel({year, month}: Props) {
     return (
         <div className="card bg-base-100 border border-base-300 shadow-sm">
             <div className="card-body p-6">
-                <h2 className="card-title text-primary"><Trans>Umsatzsteuer</Trans></h2>
+                <h2 id={headingId} className="card-title text-primary"><Trans>Umsatzsteuer</Trans></h2>
                 <p className="text-sm opacity-70">
                     <Trans>Monatliche Kennzahlen und Zahllast. Leere Felder bleiben leer und werden nicht als Null ausgewiesen.</Trans>
                 </p>
@@ -289,7 +290,7 @@ export default function EaVatPanel({year, month}: Props) {
                 </fieldset>
 
                 <div className="form-actions mt-4">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={submit} disabled={isLoading || hasInvalidMoney}>
+                    <button type="button" className="btn btn-primary btn-sm min-h-11 md:min-h-0" onClick={submit} disabled={isLoading || hasInvalidMoney}>
                         <Trans>Kennzahlen berechnen</Trans>
                     </button>
                 </div>
@@ -309,7 +310,7 @@ export default function EaVatPanel({year, month}: Props) {
                 {result && (
                     <>
                     <div className="mt-6 overflow-x-auto">
-                        <table className="table table-sm">
+                        <table className="table table-sm" aria-labelledby={headingId}>
                             <thead>
                                 <tr>
                                     <th scope="col"><Trans>Kennzahl</Trans></th>
