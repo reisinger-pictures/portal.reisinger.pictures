@@ -123,6 +123,14 @@ export interface SequentialUploadOptions {
     validate?: (file: File) => string | null;
     /** Maps a thrown upload error to the German text shown for that file. */
     errorText?: (cause: unknown) => string;
+    /**
+     * GA-02: when aborted, the in-flight file settles as aborted and every
+     * remaining file is reported (not silently dropped) without being
+     * processed. Callers pass the same signal to their transport.
+     */
+    signal?: AbortSignal;
+    /** GA-02: called after each settled file with (settled, total). */
+    onProgress?: (completed: number, total: number) => void;
 }
 
 /**
@@ -139,22 +147,34 @@ export async function uploadFilesSequentially<T>(
     options: SequentialUploadOptions = {},
 ): Promise<SequentialUploadResult<T>[]> {
     const results: SequentialUploadResult<T>[] = [];
+    const isAbortCause = (cause: unknown): boolean =>
+        options.signal?.aborted === true
+        || (cause instanceof Error && cause.name === 'AbortError');
     for (const file of files) {
+        if (options.signal?.aborted === true) {
+            results.push({file, ok: false, error: t`Upload abgebrochen.`});
+            options.onProgress?.(results.length, files.length);
+            continue;
+        }
         const rejection = options.validate?.(file) ?? null;
         if (rejection !== null) {
             results.push({file, ok: false, error: rejection});
+            options.onProgress?.(results.length, files.length);
             continue;
         }
         try {
             const value = await process(file);
             results.push({file, ok: true, value});
         } catch (cause) {
-            const error = options.errorText?.(cause)
-                ?? (cause instanceof Error && cause.message.trim() !== ''
-                    ? cause.message
-                    : t`Die Datei konnte nicht hochgeladen werden.`);
+            const error = isAbortCause(cause)
+                ? t`Upload abgebrochen.`
+                : (options.errorText?.(cause)
+                    ?? (cause instanceof Error && cause.message.trim() !== ''
+                        ? cause.message
+                        : t`Die Datei konnte nicht hochgeladen werden.`));
             results.push({file, ok: false, error});
         }
+        options.onProgress?.(results.length, files.length);
     }
     return results;
 }

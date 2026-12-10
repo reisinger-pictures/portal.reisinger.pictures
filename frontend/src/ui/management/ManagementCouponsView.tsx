@@ -118,6 +118,9 @@ export default function ManagementCouponsView() {
             void mutate();
         } catch (e: unknown) {
             showToast('error', e instanceof Error ? e.message : t`Fehler beim Speichern`);
+            // PR-02: rethrow so the drawer keeps the entered values open
+            // (same contract as ManagementProductsView.handleSave).
+            throw e;
         }
     };
 

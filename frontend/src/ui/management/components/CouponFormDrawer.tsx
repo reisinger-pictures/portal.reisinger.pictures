@@ -124,7 +124,10 @@ function toFormValues(coupon?: Coupon | null): CouponFormValues {
         scope_id: coupon?.scope_id ?? '',
         max_uses_global: coupon?.max_uses_global,
         max_uses_per_account: coupon?.max_uses_per_account,
-        expires_at: coupon?.expires_at ?? '',
+        // PR-01: the API delivers an ISO timestamp, but a date input only
+        // accepts `yyyy-mm-dd` — the full string would be discarded by the
+        // browser and the field would look empty (GalleryModal pattern).
+        expires_at: coupon?.expires_at?.split('T')[0] ?? '',
         active: coupon?.active ?? true,
     };
 }
@@ -197,7 +200,14 @@ export default function CouponFormDrawer({ isOpen, onClose, editingCoupon: coupo
             expires_at: emptyToUndefined(data.expires_at),
             active: data.active,
         };
-        await onSave(payload);
+        try {
+            await onSave(payload);
+        } catch {
+            // PR-02: the parent view already toasts the API error. Keep the
+            // drawer (and every typed value) open instead of discarding the
+            // form — same contract as ProductModal.
+            return;
+        }
         onClose();
     };
 

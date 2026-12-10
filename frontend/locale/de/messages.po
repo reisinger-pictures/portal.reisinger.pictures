@@ -402,6 +402,16 @@ msgstr "{rowCount, plural, one {# Buchung} other {# Buchungen}}"
 #~ msgid "{rowCount} Buchungen"
 #~ msgstr "{rowCount} Buchungen"
 
+#. placeholder {0}: changed.length
+#. placeholder {1}: failures.length
+#: src/ui/management/ManagementProductsView.tsx
+#~ msgid "{savedCount} von {0} Einträgen gespeichert, {1} fehlgeschlagen. Bitte korrigieren Sie die markierten Zeilen."
+#~ msgstr "{savedCount} von {0} Einträgen gespeichert, {1} fehlgeschlagen. Bitte korrigieren Sie die markierten Zeilen."
+
+#: src/ui/management/ManagementProductsView.tsx
+msgid "{savedCount} von {changedCount} Einträgen gespeichert, {failureCount} fehlgeschlagen. Bitte korrigieren Sie die markierten Zeilen."
+msgstr "{savedCount} von {changedCount} Einträgen gespeichert, {failureCount} fehlgeschlagen. Bitte korrigieren Sie die markierten Zeilen."
+
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "{selectedCount} ausgewählt"
 msgstr "{selectedCount} ausgewählt"
@@ -3301,6 +3311,17 @@ msgstr "Bild"
 msgid "Bild {photoIdShort}"
 msgstr "Bild {photoIdShort}"
 
+#. placeholder {0}: progress.total
+#. placeholder {1}: progress.done
+#. placeholder {2}: progress.total
+#: src/ui/management/components/UploadDropzone.tsx
+#~ msgid "Bild {progressCurrent} von {0} wird hochgeladen ({1} von {2} fertig)"
+#~ msgstr "Bild {progressCurrent} von {0} wird hochgeladen ({1} von {2} fertig)"
+
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "Bild {progressCurrent} von {progressTotal} wird hochgeladen ({progressDone} von {progressTotal} fertig)"
+msgstr "Bild {progressCurrent} von {progressTotal} wird hochgeladen ({progressDone} von {progressTotal} fertig)"
+
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Bild auswählen: Bildauswahl/übertr. → Bild markieren → MENU → Übertrag. → OK. Oder FTP-Übertragungseinstellungen → Autom. Übertragung → Aktivieren, dann geht jedes Bild direkt nach der Aufnahme raus."
 msgstr "Bild auswählen: Bildauswahl/übertr. → Bild markieren → MENU → Übertrag. → OK. Oder FTP-Übertragungseinstellungen → Autom. Übertragung → Aktivieren, dann geht jedes Bild direkt nach der Aufnahme raus."
@@ -3772,6 +3793,10 @@ msgstr "Bitte ganze Minuten für die Fahrtzeit angeben"
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Bitte ganze Minuten für die private Reisezeit angeben"
 #~ msgstr "Bitte ganze Minuten für die private Reisezeit angeben"
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Bitte geben Sie einen gültigen Wert ein (mindestens 0)."
+msgstr "Bitte geben Sie einen gültigen Wert ein (mindestens 0)."
 
 #: src/ui/management/ManagementEaView.tsx
 #~ msgid "Bitte geben Sie Tag, Beschreibung und einen Betrag größer als null an."
@@ -5357,6 +5382,10 @@ msgstr "Die AfA wird je Jahr direkt angezeigt. Gebuchte Jahre bleiben unverände
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
 #~ msgstr "Die AfA-Buchung konnte nicht erzeugt werden. Bitte erneut versuchen."
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Die Änderungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut."
+msgstr "Die Änderungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut."
 
 #: src/ui/management/ea/EaApplicationsPanel.tsx
 msgid "Die Anträge konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Liste erneut."
@@ -7912,6 +7941,10 @@ msgstr "fehlgeschlagen"
 #: src/logic/useActionDrafts.ts
 #~ msgid "Fehlgeschlagen"
 #~ msgstr "Fehlgeschlagen"
+
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "Fehlgeschlagene erneut versuchen"
+msgstr "Fehlgeschlagene erneut versuchen"
 
 #: src/ui/management/ea/EaOverviewPanel.tsx
 msgid "fehlt"
@@ -11090,6 +11123,10 @@ msgstr "Möchtest du den Gutscheincode \"{couponCode}\" wirklich entfernen?"
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
 msgstr "Möchtest du den Pool für {month}/{year} wirklich mit {formattedPayout} berechnen? Bestehende (nicht ausbezahlte) Statements für dieses Monat werden überschrieben."
+
+#: src/ui/management/components/ProductBatchTable.tsx
+msgid "Möchtest du die eingegebenen Änderungen wirklich verwerfen?"
+msgstr "Möchtest du die eingegebenen Änderungen wirklich verwerfen?"
 
 #: src/ui/components/ModalConfirmContext.ts
 #: src/ui/management/components/CouponFormDrawer.tsx
@@ -15201,6 +15238,7 @@ msgstr "Unfallversicherung Pauschale"
 #: src/ui/components/ModalConfirmContext.ts
 #: src/ui/components/UIProvider.tsx
 #: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/components/ProductBatchTable.tsx
 msgid "Ungespeicherte Änderungen"
 msgstr "Ungespeicherte Änderungen"
 
@@ -15341,6 +15379,14 @@ msgstr "Upgrades"
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Upgrades kaufen erlaubt"
 msgstr "Upgrades kaufen erlaubt"
+
+#: src/ui/management/components/UploadDropzone.tsx
+msgid "Upload abbrechen"
+msgstr "Upload abbrechen"
+
+#: src/logic/useDocumentDrop.ts
+msgid "Upload abgebrochen."
+msgstr "Upload abgebrochen."
 
 #: src/ui/management/KameraEinrichtungContent.tsx
 msgid "Upload läuft, aber Import 0 Bilder"
@@ -15662,6 +15708,7 @@ msgstr "Verwendungszähler"
 
 #: src/ui/components/ModalConfirmContext.ts
 #: src/ui/management/components/CouponFormDrawer.tsx
+#: src/ui/management/components/ProductBatchTable.tsx
 #: src/ui/management/ea/EaAssetsPanel.tsx
 msgid "Verwerfen"
 msgstr "Verwerfen"

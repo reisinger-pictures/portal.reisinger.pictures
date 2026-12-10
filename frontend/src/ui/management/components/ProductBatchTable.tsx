@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import {useState} from 'react';
 import {Product} from '../../../api';
 import {formatEuro, formatPercent} from '../../../logic/formatCurrency';
+import {useUI} from '../../components/UIContext';
 
 export interface BatchUpdate {
     id: string;
@@ -12,7 +13,19 @@ export interface BatchUpdate {
 
 interface BatchData {
     description: string;
-    price: number;
+    /**
+     * PR-03: the raw typed text, not a parsed number. Parsing on every
+     * keystroke (`parseFloat(...) || 0`) silently turned an emptied or
+     * invalid field into the stored price 0; the text is validated only
+     * when saving, and an invalid value keeps the batch open with a
+     * per-row error instead of being sent.
+     */
+    price: string;
+}
+
+/** PR-03: per-row outcome of a batch save, so partial failures stay visible. */
+export interface BatchSaveOutcome {
+    failures: {id: string; error: string}[];
 }
 
 /**
@@ -33,25 +46,32 @@ interface ProductBatchTableProps {
     products: Product[];
     onEdit: (p: Product) => void;
     onDelete: (id: string) => void;
-    onBatchSave: (updates: BatchUpdate[]) => Promise<void>;
+    onBatchSave: (updates: BatchUpdate[]) => Promise<BatchSaveOutcome>;
 }
 
 export default function ProductBatchTable({title, products, onEdit, onDelete, onBatchSave}: ProductBatchTableProps) {
+    const {confirm} = useUI();
     const [isBatchMode, setIsBatchMode] = useState(false);
     const [batchData, setBatchData] = useState<Record<string, BatchData>>({});
+    const [batchInitial, setBatchInitial] = useState<Record<string, BatchData>>({});
+    const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+    const [batchError, setBatchError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
 
     const handleStartBatchMode = () => {
         const initial: Record<string, BatchData> = {};
         products.forEach(p => {
-            initial[p.id] = {description: p.description || '', price: p.price / 100};
+            initial[p.id] = {description: p.description || '', price: String(p.price / 100)};
         });
         setBatchData(initial);
+        setBatchInitial(initial);
+        setRowErrors({});
+        setBatchError(null);
         setIsBatchMode(true);
     };
 
-    const updateField = (id: string, field: 'description' | 'price', value: string | number) => {
+    const updateField = (id: string, field: 'description' | 'price', value: string) => {
         setBatchData(prev => ({
             ...prev,
             [id]: {
@@ -59,17 +79,79 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                 [field]: value
             }
         }));
+        // Editing a row clears its previous error so the message never
+        // describes a value that is no longer in the field.
+        setRowErrors(prev => {
+            if (prev[id] === undefined) return prev;
+            const next = {...prev};
+            delete next[id];
+            return next;
+        });
+    };
+
+    // PR-03: an emptied/invalid/negative price is a visible per-row error,
+    // never a silent 0. A comma decimal separator is accepted.
+    const parseBatchPrice = (raw: string): number | null => {
+        const trimmed = raw.trim();
+        if (trimmed === '') return null;
+        const value = Number(trimmed.replace(',', '.'));
+        return Number.isFinite(value) && value >= 0 ? value : null;
     };
 
     const handleSave = async () => {
+        const invalid: Record<string, string> = {};
+        const updates: BatchUpdate[] = [];
+        for (const [id, data] of Object.entries(batchData)) {
+            const price = parseBatchPrice(data.price);
+            if (price === null) {
+                invalid[id] = t`Bitte geben Sie einen gültigen Wert ein (mindestens 0).`;
+            } else {
+                updates.push({id, description: data.description, price: Math.round(price * 100)});
+            }
+        }
+        if (Object.keys(invalid).length > 0) {
+            setRowErrors(prev => ({...prev, ...invalid}));
+            return;
+        }
+
+        setRowErrors({});
+        setBatchError(null);
         setIsSaving(true);
-        const updates = Object.entries(batchData).map(([id, data]) => ({
-            id,
-            description: data.description,
-            price: Math.round(data.price * 100)
-        }));
-        await onBatchSave(updates);
-        setIsSaving(false);
+        try {
+            const outcome = await onBatchSave(updates);
+            const failures = outcome?.failures ?? [];
+            if (failures.length > 0) {
+                // PR-03: stay in batch mode with every edit intact; only the
+                // failed rows carry their error. Already-saved rows are
+                // skipped by the parent on a re-save (unchanged vs. server).
+                setRowErrors(Object.fromEntries(failures.map(failure => [failure.id, failure.error])));
+                return;
+            }
+            setRowErrors({});
+            setIsBatchMode(false);
+        } catch {
+            setBatchError(t`Die Änderungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.`);
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    // PR-03: discarding batch edits asks first, like the coupon drawer.
+    const handleCancelBatch = async () => {
+        const isDirty = Object.entries(batchData).some(([id, data]) => {
+            const initial = batchInitial[id];
+            return initial === undefined || initial.description !== data.description || initial.price !== data.price;
+        });
+        if (isDirty && !(await confirm({
+            title: t`Ungespeicherte Änderungen`,
+            message: t`Möchtest du die eingegebenen Änderungen wirklich verwerfen?`,
+            confirmText: t`Verwerfen`,
+            confirmColor: 'warning',
+        }))) {
+            return;
+        }
+        setRowErrors({});
+        setBatchError(null);
         setIsBatchMode(false);
     };
 
@@ -100,7 +182,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                         {isBatchMode ? (
                             <div className="flex gap-2 w-full">
                                 <button className="btn btn-sm btn-ghost flex-1 sm:flex-none"
-                                        onClick={() => setIsBatchMode(false)} disabled={isSaving}><Trans>Abbrechen</Trans>
+                                        onClick={() => void handleCancelBatch()} disabled={isSaving}><Trans>Abbrechen</Trans>
                                 </button>
                                 <button className="btn btn-sm btn-primary flex-1 sm:flex-none" onClick={handleSave}
                                         disabled={isSaving}>
@@ -116,6 +198,10 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                     </div>
                 )}
             </div>
+
+            {batchError && (
+                <p className="text-error text-sm mb-4" role="alert">{batchError}</p>
+            )}
 
             {/* DESKTOP VIEW (Table) */}
             <div className="hidden md:block overflow-x-auto">
@@ -156,19 +242,25 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                             </td>
                             <td className="text-right align-middle">
                                 {isBatchMode ? (
-                                    <label
-                                        className="input input-sm input-bordered flex items-center gap-2 w-28 ml-auto">
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
-                                            className="grow text-right font-mono min-w-0"
-                                            value={batchData[p.id]?.price ?? 0}
-                                            onChange={e => updateField(p.id, 'price', parseFloat(e.target.value) || 0)}
-                                        />
-                                        <span
-                                            className="opacity-60 font-bold shrink-0">{p.type === 'discount_percent' ? '%' : '€'}</span>
-                                    </label>
+                                    <>
+                                        <label
+                                            className="input input-sm input-bordered flex items-center gap-2 w-28 ml-auto">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                className="grow text-right font-mono min-w-0"
+                                                value={batchData[p.id]?.price ?? ''}
+                                                aria-invalid={rowErrors[p.id] !== undefined}
+                                                onChange={e => updateField(p.id, 'price', e.target.value)}
+                                            />
+                                            <span
+                                                className="opacity-60 font-bold shrink-0">{p.type === 'discount_percent' ? '%' : '€'}</span>
+                                        </label>
+                                        {rowErrors[p.id] && (
+                                            <span className="text-error text-xs block mt-1 text-left" role="alert">{rowErrors[p.id]}</span>
+                                        )}
+                                    </>
                                 ) : (
                                     <div className="font-mono font-bold text-primary whitespace-nowrap">
                                         {formatProductValue(p.price, p.type)}
@@ -249,18 +341,24 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
                         <div className="flex flex-col gap-1">
                             <span className="text-sm font-bold opacity-70"><Trans>Wert</Trans></span>
                             {isBatchMode ? (
-                                <label className="input input-sm input-bordered flex items-center gap-2 w-full">
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        className="grow text-right font-mono min-w-0"
-                                        value={batchData[p.id]?.price ?? 0}
-                                        onChange={e => updateField(p.id, 'price', parseFloat(e.target.value) || 0)}
-                                    />
-                                    <span
-                                        className="opacity-60 font-bold shrink-0">{p.type === 'discount_percent' ? '%' : '€'}</span>
-                                </label>
+                                <>
+                                    <label className="input input-sm input-bordered flex items-center gap-2 w-full">
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            className="grow text-right font-mono min-w-0"
+                                            value={batchData[p.id]?.price ?? ''}
+                                            aria-invalid={rowErrors[p.id] !== undefined}
+                                            onChange={e => updateField(p.id, 'price', e.target.value)}
+                                        />
+                                        <span
+                                            className="opacity-60 font-bold shrink-0">{p.type === 'discount_percent' ? '%' : '€'}</span>
+                                    </label>
+                                    {rowErrors[p.id] && (
+                                        <span className="text-error text-xs block mt-1" role="alert">{rowErrors[p.id]}</span>
+                                    )}
+                                </>
                             ) : (
                                 <div className="font-mono font-bold text-primary text-lg">
                                     {formatProductValue(p.price, p.type)}
@@ -279,7 +377,7 @@ export default function ProductBatchTable({title, products, onEdit, onDelete, on
             {/* Speichern/Abbrechen am Listen-Ende (Nur im Batch Modus) */}
             {isBatchMode && products.length > 0 && (
                 <div className="form-actions mt-4 pt-4 border-t border-base-300">
-                    <button className="btn btn-sm btn-ghost" onClick={() => setIsBatchMode(false)}
+                    <button className="btn btn-sm btn-ghost" onClick={() => void handleCancelBatch()}
                             disabled={isSaving}><Trans>Abbrechen</Trans>
                     </button>
                     <button className="btn btn-sm btn-primary" onClick={handleSave} disabled={isSaving}>

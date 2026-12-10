@@ -69,4 +69,36 @@ test.describe('Product Batch Edit Workflow', () => {
         await expect(page.getByText('Updated Desc 1').and(page.locator(':visible')).first()).toBeVisible();
         await expect(page.getByText('150,00 €').and(page.locator(':visible')).first()).toBeVisible();
     });
+
+    // PR-03 regression: an emptied price input must not silently save as 0.
+    // The batch stays open with a German per-row error and the stored price
+    // is unchanged afterwards.
+    test('leerer Preis im Batch-Edit wird nicht als 0 gespeichert', { tag: ['@feature:admin:products'] }, async ({ page, request }) => {
+        const auth = new AuthHelper(page);
+        const sidebar = new SidebarHelper(page);
+
+        await auth.login(testUser.email, testUser.password);
+        await sidebar.navigateTo('Produkte & Leistungen');
+
+        const searchInput = page.locator('input[placeholder="In Leistungen & Produkte suchen..."]:visible').first();
+        await searchInput.fill('Batch Item');
+
+        await page.locator('button:has-text("Batch Edit"):visible').first().click();
+
+        const priceInputs = page.locator('input[type="number"]:visible');
+        await priceInputs.nth(0).fill('');
+        await page.locator('button:has-text("Speichern"):visible').last().click();
+
+        await expect(page.getByText(/gültigen Wert ein/).first()).toBeVisible();
+        // Batch mode is still open: the price fields are still there.
+        await expect(priceInputs.first()).toBeVisible();
+
+        // The stored price of the first item (seeded as 100 cents) is untouched.
+        const listResponse = await request.get('/api/management/products', {
+            headers: { 'Cookie': helper.getAdminToken(), ...browserAuthHeaders(helper.getAdminToken()), 'Accept': 'application/json' }
+        });
+        const products = await listResponse.json() as Array<{ name?: string; price?: number }>;
+        const firstItem = products.find(product => product.name === `Batch Item 1 ${uniqueId}`);
+        expect(firstItem?.price).toBe(100);
+    });
 });

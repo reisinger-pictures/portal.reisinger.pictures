@@ -409,4 +409,47 @@ describe('CouponFormDrawer', () => {
         // point of asking.
         expect(onClose).not.toHaveBeenCalled();
     });
+
+    // PR-01 regression: the API delivers `expires_at` as an ISO timestamp,
+    // but `<input type="date">` only accepts `yyyy-mm-dd`. Without the
+    // `split('T')[0]` the existing expiry looked empty when editing and a
+    // re-save silently dropped it.
+    it('shows the date part of an ISO expires_at in the date field and sends it back', async () => {
+        const { container } = renderDrawer({
+            id: 9,
+            code: 'EXPIRING',
+            type: 'fixed',
+            value: 1000,
+            scope_type: 'global',
+            expires_at: '2026-12-31T00:00:00.000000Z',
+            active: true,
+            used_count: 0,
+        });
+
+        const dateInput = container.querySelector('input[type="date"]') as HTMLInputElement;
+        expect(dateInput).not.toBeNull();
+        expect(dateInput.value).toBe('2026-12-31');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ expires_at: '2026-12-31' }));
+    });
+
+    // PR-02 regression: a rejected save (duplicate code, >100 %, invalid
+    // scope) must keep the drawer open with the typed values instead of
+    // closing it and discarding the form.
+    it('keeps the drawer open with the entered values when onSave rejects', async () => {
+        onSave.mockRejectedValueOnce(new Error('Percentage value must not exceed 100.'));
+        renderDrawer();
+
+        const codeInput = screen.getByPlaceholderText('z.B. SOMMER2026');
+        await userEvent.type(codeInput, 'KEEPSOPEN');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByPlaceholderText('z.B. SOMMER2026')).toHaveValue('KEEPSOPEN');
+    });
 });

@@ -52,4 +52,28 @@ describe('uploadFilesSequentially (owner decision 2026-12-10)', () => {
             expect.objectContaining({ok: false, error: 'Die Datei ist ungültig.'}),
         ]);
     });
+
+    // GA-02 regression: after an abort, no further file is processed, but
+    // every remaining file is still reported (as aborted) and progress is
+    // announced per settled file.
+    it('meldet nach Abbruch jede restliche Datei als abgebrochen, ohne sie zu verarbeiten', async () => {
+        const controller = new AbortController();
+        const progress: Array<[number, number]> = [];
+        const process = vi.fn(async (file: File) => {
+            if (file.name === 'eins.pdf') controller.abort();
+            return file.name;
+        });
+        const files = [pdf('eins.pdf'), pdf('zwei.pdf'), pdf('drei.pdf')];
+
+        const results = await uploadFilesSequentially(files, process, {
+            signal: controller.signal,
+            onProgress: (done, total) => progress.push([done, total]),
+        });
+
+        expect(process).toHaveBeenCalledTimes(1);
+        expect(results.map((result) => result.ok)).toEqual([true, false, false]);
+        expect(results[1]).toMatchObject({file: files[1], ok: false, error: 'Upload abgebrochen.'});
+        expect(results[2]).toMatchObject({file: files[2], ok: false, error: 'Upload abgebrochen.'});
+        expect(progress).toEqual([[1, 3], [2, 3], [3, 3]]);
+    });
 });

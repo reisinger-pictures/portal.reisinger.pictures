@@ -6,7 +6,7 @@ import { fetcher, apiMutate } from '../../api';
 import { useUI } from '../components/UIContext';
 import ErrorMessage from '../components/ErrorMessage';
 import ProductModal from './components/ProductModal';
-import ProductBatchTable, { BatchUpdate } from './components/ProductBatchTable';
+import ProductBatchTable, { BatchSaveOutcome, BatchUpdate } from './components/ProductBatchTable';
 import { Product } from '../../api';
 
 export default function ManagementProductsView() {
@@ -31,26 +31,44 @@ export default function ManagementProductsView() {
         }
     };
 
-    const handleBatchSave = async (updates: BatchUpdate[]) => {
-        try {
-            await Promise.all(updates.map(u => {
-                const original = products?.find(p => p.id === u.id);
-                if (!original) return Promise.resolve();
-                // Nur updaten wenn sich etwas geändert hat
-                if (original.description === u.description && original.price === u.price) return Promise.resolve();
-                
-                return apiMutate(`/api/management/products/${u.id}`, 'PUT', {
-                    type: original.type,
-                    name: original.name,
-                    description: u.description,
-                    price: u.price
-                });
-            }));
+    // PR-03: settle every row independently and report the failures back to
+    // the table, so a partially saved batch stays open with the failed rows
+    // marked instead of closing and discarding the unsaved edits. Unchanged
+    // rows are skipped here, which also makes a re-save after a partial
+    // success send only the still-failing rows.
+    const handleBatchSave = async (updates: BatchUpdate[]): Promise<BatchSaveOutcome> => {
+        const changed = updates.filter(u => {
+            const original = products?.find(p => p.id === u.id);
+            return original !== undefined
+                && !(original.description === u.description && original.price === u.price);
+        });
+        const settled = await Promise.allSettled(changed.map(u => {
+            const original = products?.find(p => p.id === u.id) as Product;
+            return apiMutate(`/api/management/products/${u.id}`, 'PUT', {
+                type: original.type,
+                name: original.name,
+                description: u.description,
+                price: u.price
+            });
+        }));
+        const failures = settled.flatMap((result, index) => result.status === 'rejected'
+            ? [{
+                id: changed[index].id,
+                error: result.reason instanceof Error ? result.reason.message : t`Fehler beim Speichern`,
+            }]
+            : []);
+        const savedCount = changed.length - failures.length;
+        const changedCount = changed.length;
+        const failureCount = failures.length;
+        if (failures.length === 0) {
             showToast('success', t`Einträge erfolgreich aktualisiert`);
-            mutate();
-        } catch {
+        } else if (savedCount > 0) {
+            showToast('error', t`${savedCount} von ${changedCount} Einträgen gespeichert, ${failureCount} fehlgeschlagen. Bitte korrigieren Sie die markierten Zeilen.`);
+        } else {
             showToast('error', t`Fehler beim Speichern einiger Einträge`);
         }
+        mutate();
+        return {failures};
     };
 
     const openEdit = (p: Product) => {

@@ -161,4 +161,86 @@ describe('UploadDropzone', () => {
         expect(onUploadComplete).not.toHaveBeenCalled();
         expect(showToastMock).not.toHaveBeenCalledWith('success', expect.anything());
     });
+
+    // GA-02 regression: a running batch shows a counter and can be aborted.
+    // The abort stops the in-flight request (signal reaches apiUpload), the
+    // remaining files are reported as aborted in the result list instead of
+    // vanishing, and the already-uploaded file still counts as success.
+    it('zeigt den Fortschritt und bricht auf Wunsch ab, ohne Dateien still zu verlieren', async () => {
+        const user = userEvent.setup();
+        const onUploadComplete = vi.fn();
+        apiUploadMock.mockImplementation(async (_url: string, body: FormData, options: {signal: AbortSignal}) => {
+            const file = body.get('file') as File;
+            if (file.name === 'eins.jpg') return {success: true};
+            return new Promise((_resolve, reject) => {
+                options.signal.addEventListener('abort', () => {
+                    reject(Object.assign(new Error('The operation was aborted.'), {name: 'AbortError'}));
+                });
+            });
+        });
+        const {container} = renderWithProviders(
+            <UploadDropzone galleryId="gallery-1" onUploadComplete={onUploadComplete} />,
+        );
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+        await user.upload(input, [
+            new File(['image'], 'eins.jpg', {type: 'image/jpeg'}),
+            new File(['image'], 'zwei.jpg', {type: 'image/jpeg'}),
+            new File(['image'], 'drei.jpg', {type: 'image/jpeg'}),
+        ]);
+
+        // Counter while the second of three files is in flight.
+        await waitFor(() => expect(screen.getByText(/Bild 2 von 3 wird hochgeladen/)).toBeVisible());
+        // The transport receives the abort signal.
+        expect(apiUploadMock.mock.calls[1][2].signal).toBeInstanceOf(AbortSignal);
+
+        await user.click(screen.getByRole('button', {name: 'Upload abbrechen'}));
+
+        await waitFor(() => expect(screen.getByTestId('gallery-upload-result-2')).toBeVisible());
+        expect(apiUploadMock).toHaveBeenCalledTimes(2);
+        expect(screen.getByTestId('gallery-upload-result-0')).toHaveTextContent('eins.jpg');
+        expect(screen.getByTestId('gallery-upload-result-0')).toHaveTextContent('hochgeladen');
+        expect(screen.getByTestId('gallery-upload-result-1')).toHaveTextContent('zwei.jpg');
+        expect(screen.getByTestId('gallery-upload-result-1')).toHaveTextContent('Upload abgebrochen.');
+        expect(screen.getByTestId('gallery-upload-result-2')).toHaveTextContent('drei.jpg');
+        expect(screen.getByTestId('gallery-upload-result-2')).toHaveTextContent('Upload abgebrochen.');
+        expect(screen.getByTestId('gallery-upload-summary'))
+            .toHaveTextContent('1 Bild(er) hochgeladen, 2 fehlgeschlagen.');
+        expect(onUploadComplete).toHaveBeenCalledTimes(1);
+        // No phantom progress after the abort settled.
+        expect(screen.queryByText(/wird hochgeladen/)).not.toBeInTheDocument();
+    });
+
+    // GA-01 completion: failed files of a batch can be retried without
+    // re-picking them; only the failed files are sent again.
+    it('versucht fehlgeschlagene Dateien erneut, ohne sie neu auszuwählen', async () => {
+        const user = userEvent.setup();
+        const onUploadComplete = vi.fn();
+        const attempts: Record<string, number> = {};
+        apiUploadMock.mockImplementation(async (_url: string, body: FormData) => {
+            const file = body.get('file') as File;
+            attempts[file.name] = (attempts[file.name] ?? 0) + 1;
+            if (file.name === 'zwei.jpg' && attempts[file.name] === 1) {
+                throw new Error('Die Datei ist ungültig.');
+            }
+            return {success: true};
+        });
+        const {container} = renderWithProviders(
+            <UploadDropzone galleryId="gallery-1" onUploadComplete={onUploadComplete} />,
+        );
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+        await user.upload(input, [
+            new File(['image'], 'eins.jpg', {type: 'image/jpeg'}),
+            new File(['image'], 'zwei.jpg', {type: 'image/jpeg'}),
+        ]);
+        await waitFor(() => expect(screen.getByTestId('gallery-upload-result-1')).toHaveTextContent('Die Datei ist ungültig.'));
+
+        await user.click(screen.getByRole('button', {name: 'Fehlgeschlagene erneut versuchen'}));
+
+        await waitFor(() => expect(screen.getByTestId('gallery-upload-result-0')).toHaveTextContent('zwei.jpg'));
+        expect(attempts).toEqual({'eins.jpg': 1, 'zwei.jpg': 2});
+        expect(screen.getByTestId('gallery-upload-result-0')).toHaveTextContent('hochgeladen');
+        expect(screen.queryByRole('button', {name: 'Fehlgeschlagene erneut versuchen'})).not.toBeInTheDocument();
+    });
 });

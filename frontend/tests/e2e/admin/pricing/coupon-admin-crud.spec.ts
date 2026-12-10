@@ -231,4 +231,79 @@ test.describe('Coupon Admin CRUD', () => {
         await expect(page.locator('.toast')).toContainText('Gutscheincode deaktiviert');
         await expect(row.locator('span.badge-ghost')).toContainText('Inaktiv');
     });
+
+    // PR-01 regression: the API delivers `expires_at` as an ISO timestamp
+    // (`2027-12-31T00:00:00.000000Z`); the date input only accepts
+    // `yyyy-mm-dd`. Without the date-part split the field looked empty when
+    // editing and a re-save silently dropped the expiry.
+    test('Admin can see and change the expiry date of an existing coupon', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
+        const auth = new AuthHelper(page);
+        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+
+        const expiryCouponCode = `EXP-${Math.random().toString(36).substring(2, 8)}`;
+        const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
+        const createRes = await request.post('/api/management/coupons', {
+            data: { code: expiryCouponCode, type: 'fixed', value: 1000, scope_type: 'global', active: true, expires_at: '2027-12-31' },
+            headers: couHeaders,
+        });
+        const createBody = await createRes.text();
+        expect(createRes.ok(), createBody).toBeTruthy();
+        const createResJson = JSON.parse(createBody) as { coupon?: { id?: string | number } };
+        if (createResJson?.coupon?.id) helper.trackCoupon(String(createResJson.coupon.id));
+
+        const sidebar = new SidebarHelper(page);
+        await sidebar.navigateTo('Gutscheincode');
+        const row = page.getByRole('main').locator('tr').filter({ hasText: expiryCouponCode });
+        await expect(row).toBeVisible({ timeout: 15000 });
+        await row.locator('button[title="Bearbeiten"]').click();
+
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        const dateInput = dialog.locator('input[type="date"]');
+        await expect(dateInput).toHaveValue('2027-12-31');
+
+        await dateInput.fill('2028-01-31');
+        await dialog.getByRole('button', { name: 'Speichern' }).click();
+        await expect(page.locator('.toast')).toContainText('Gutscheincode aktualisiert');
+
+        const listResponse = await request.get('/api/management/coupons?page=1&per_page=100', { headers: couHeaders });
+        const listBody = JSON.parse(await listResponse.text()) as { data?: Array<{ code?: string; expires_at?: string }> };
+        const stored = listBody.data?.find(coupon => coupon.code === expiryCouponCode);
+        expect(stored?.expires_at).toContain('2028-01-31');
+    });
+
+    // PR-02 regression: a rejected save (duplicate code) must keep the
+    // drawer open with the typed values instead of closing it and losing
+    // the whole form.
+    test('Admin keeps the entered coupon when the save is rejected', { tag: ['@feature:admin:coupon'] }, async ({ page, request }) => {
+        const auth = new AuthHelper(page);
+        await auth.login(srpAdmin.email, srpAdmin.password, 'http://localhost:4321/');
+        const srpCookie = await helper.loginAs(srpAdmin.email, srpAdmin.password, { brand: 'rp' });
+
+        const duplicateCode = `DUP-${Math.random().toString(36).substring(2, 8)}`;
+        const couHeaders = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Cookie': srpCookie, ...browserAuthHeaders(srpCookie), 'Referer': 'http://localhost:4321/' };
+        const createRes = await request.post('/api/management/coupons', {
+            data: { code: duplicateCode, type: 'fixed', value: 500, scope_type: 'global', active: true },
+            headers: couHeaders,
+        });
+        const createResJson = await createRes.json();
+        if (createResJson?.coupon?.id) helper.trackCoupon(createResJson.coupon.id);
+
+        const sidebar = new SidebarHelper(page);
+        await sidebar.navigateTo('Gutscheincode');
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Gutscheincode' })).toBeVisible({ timeout: 15000 });
+
+        await page.getByRole('main').getByRole('button', { name: /Neuen Gutscheincode anlegen/ }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        const codeInput = dialog.getByPlaceholder('z.B. SOMMER2026');
+        await codeInput.fill(duplicateCode);
+        await dialog.getByRole('button', { name: 'Speichern' }).click();
+
+        await expect(page.locator('.toast')).toContainText(/already|bereits|existiert/i);
+        // The drawer is still open and the typed code survived the failure.
+        await expect(dialog).toBeVisible();
+        await expect(codeInput).toHaveValue(duplicateCode);
+    });
 });
