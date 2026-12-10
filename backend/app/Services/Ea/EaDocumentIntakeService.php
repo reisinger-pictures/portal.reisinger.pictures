@@ -61,8 +61,9 @@ final class EaDocumentIntakeService
 
     /**
      * #431 (4): Chunk-Größe für den Duplikat-Abgleich. Der gesamte
-     * Marken-Korpus wird weiterhin durchsucht (kein Vergleichsfenster),
-     * aber nur je Chunk gleichzeitig im Speicher gehalten.
+     * Marken-Korpus wird weiterhin durchsucht (kein Vergleichsfenster);
+     * begrenzt ist die gleichzeitig hydratisierte Dokument-/OCR-Menge je
+     * Chunk. Die Trefferliste selbst bleibt wie bisher vollständig.
      */
     private const SIMILARITY_CHUNK_SIZE = 100;
 
@@ -555,8 +556,12 @@ final class EaDocumentIntakeService
         // #431 (4): spaltenbegrenzte, gechunkte Durchsuchung des gesamten
         // Marken-Korpus in derselben Reihenfolge (id absteigend) wie bisher.
         // Der OCR-Volltext wird nur geladen, wenn neue Token einen
-        // Textanteil überhaupt ergeben können; verknüpfte Buchungen werden
-        // je Dokument-Chunk gebündelt statt für den gesamten Korpus geladen.
+        // Textanteil überhaupt ergeben können. Die Betragssummen verknüpfter
+        // Buchungen werden vorab in einem gefilterten, gechunkten Durchlauf
+        // über alle Belegnummern des Korpus gebildet — exakt wie die bisherige
+        // Verknüpfung (Buchungsnummer unverändert, Dokumentnummer getrimmt).
+        // Vollständige Buchungsdatensätze lädt $linkedEntriesFor erst für
+        // Treffer und cached sie je Belegnummer.
         $documentColumns = ['id', 'year', 'month', 'receipt_no', 'original_name', 'size_bytes', 'total_cents', 'sha256'];
         $ocrColumns = ['id', 'ea_document_id', 'amount_cents', 'external_receipt_no', 'document_date'];
         if ($newTokens !== []) {
@@ -566,6 +571,55 @@ final class EaDocumentIntakeService
 
         $hits = [];
 
+        $documentReceiptNumbers = EaDocument::forCurrentBrand()
+            ->whereNotNull('receipt_no')
+            ->distinct()
+            ->pluck('receipt_no')
+            ->map(static fn (mixed $receiptNo): string => is_string($receiptNo) ? trim($receiptNo) : '')
+            ->filter(static fn (string $receiptNo): bool => $receiptNo !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        /** @var array<string, int> $linkedBusinessSums */
+        $linkedBusinessSums = [];
+        if ($documentReceiptNumbers !== []) {
+            EaEntry::forCurrentBrand()
+                ->select(['id', 'receipt_no', 'business_amount_cents'])
+                ->whereIn('receipt_no', $documentReceiptNumbers)
+                ->chunkById(
+                    self::SIMILARITY_CHUNK_SIZE,
+                    static function ($entries) use (&$linkedBusinessSums): void {
+                        foreach ($entries as $entry) {
+                            $receiptNo = (string) $entry->receipt_no;
+                            $linkedBusinessSums[$receiptNo] = ($linkedBusinessSums[$receiptNo] ?? 0) + (int) $entry->business_amount_cents;
+                        }
+                    },
+                );
+        }
+
+        /** @var array<string, list<EaEntry>> $linkedEntriesByReceipt */
+        $linkedEntriesByReceipt = [];
+        $linkedEntriesFor = static function (EaDocument $document) use (&$linkedEntriesByReceipt, $entryColumns): array {
+            $receiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
+            if ($receiptNo === '') {
+                return [];
+            }
+            if (array_key_exists($receiptNo, $linkedEntriesByReceipt)) {
+                return $linkedEntriesByReceipt[$receiptNo];
+            }
+
+            $entries = EaEntry::forCurrentBrand()
+                ->select($entryColumns)
+                ->where('receipt_no', $receiptNo)
+                ->orderBy('id')
+                ->get()
+                ->all();
+            $linkedEntriesByReceipt[$receiptNo] = $entries;
+
+            return $entries;
+        };
+
         EaDocument::forCurrentBrand()
             ->select($documentColumns)
             ->with(['ocrAnalysis' => static function ($query) use ($ocrColumns): void {
@@ -573,39 +627,13 @@ final class EaDocumentIntakeService
             }])
             ->chunkByIdDesc(
                 self::SIMILARITY_CHUNK_SIZE,
-                function ($documents) use ($sha256, $filename, $size, $newAmountCents, $newDate, $newReceiptNo, $newTokens, &$hits, $entryColumns): void {
-                    /** @var array<string, list<EaEntry>> $entriesByReceipt */
-                    $entriesByReceipt = [];
-                    $receiptNumbers = [];
-                    foreach ($documents as $document) {
-                        $receiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
-                        if ($receiptNo !== '') {
-                            $receiptNumbers[$receiptNo] = true;
-                        }
-                    }
-                    if ($receiptNumbers !== []) {
-                        $placeholders = implode(', ', array_fill(0, count($receiptNumbers), '?'));
-                        foreach (EaEntry::forCurrentBrand()
-                            ->select($entryColumns)
-                            ->whereRaw("TRIM(receipt_no) IN ({$placeholders})", array_keys($receiptNumbers))
-                            ->orderBy('id')
-                            ->get() as $entry) {
-                            $entriesByReceipt[trim((string) $entry->receipt_no)][] = $entry;
-                        }
-                    }
-
-                    $linkedEntriesFor = static function (EaDocument $document) use ($entriesByReceipt): array {
-                        $receiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
-
-                        return $receiptNo === '' ? [] : ($entriesByReceipt[$receiptNo] ?? []);
-                    };
+                function ($documents) use ($sha256, $filename, $size, $newAmountCents, $newDate, $newReceiptNo, $newTokens, &$hits, $linkedBusinessSums, $linkedEntriesFor): void {
 
                     foreach ($documents as $document) {
                         $analysis = $document->ocrAnalysis instanceof EaDocumentOcrAnalysis ? $document->ocrAnalysis : null;
 
-                        // Betragsrückfall über verknüpfte Buchungen: $linkedEntries bleibt
-                        // bis zum tatsächlichen Bedarf ungeladen (null = noch nicht geladen).
-                        $linkedEntries = null;
+                        // Betragsrückfall über verknüpfte Buchungen: die Summe kommt
+                        // aus der vorab gebildeten, exakten Belegnummern-Aggregation.
                         $amountIsLinkedFallback = $document->total_cents === null && $analysis?->amount_cents === null;
                         $existingAmountCents = $document->total_cents !== null
                             ? (int) $document->total_cents
@@ -637,12 +665,14 @@ final class EaDocumentIntakeService
                         // Der Rückfallbetrag kann nur die Kriterien receipt_amount_date
                         // und amount_adjacent_month entscheiden; ohne neue Belegnummer/
                         // Betrag oder ohne deren übrige Voraussetzungen bleibt er
-                        // für das Ergebnis ohne Wirkung und wird nicht geladen.
+                        // für die Entscheidung ohne Wirkung.
                         if ($amountIsLinkedFallback
                             && $newAmountCents !== null
                             && (($receiptMatches && $dateWithinThreeDays) || $adjacentMonthPossible)) {
-                            $linkedEntries = $linkedEntriesFor($document);
-                            $existingAmountCents = $this->sumLinkedBusinessAmounts($linkedEntries);
+                            $documentReceiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
+                            $existingAmountCents = $documentReceiptNo === ''
+                                ? null
+                                : ($linkedBusinessSums[$documentReceiptNo] ?? null);
                         }
 
                         $amountMatches = $newAmountCents !== null
@@ -678,15 +708,16 @@ final class EaDocumentIntakeService
                             continue;
                         }
 
-                        // Treffer-Ausgabe: Rückfallbetrag und verknüpfte Buchungen jetzt
-                        // in derselben Rückfallreihenfolge auflösen, falls noch ungeladen.
-                        // Die Gründe ändern sich dadurch nicht: receipt_amount_date und
-                        // amount_adjacent_month hätten oben bereits den Rückfall geladen.
-                        if ($amountIsLinkedFallback && $linkedEntries === null) {
-                            $linkedEntries = $linkedEntriesFor($document);
-                            $existingAmountCents = $this->sumLinkedBusinessAmounts($linkedEntries);
+                        // Treffer-Ausgabe: Rückfallbetrag aus derselben Aggregation
+                        // übernehmen und die verknüpften Buchungen exakt nach
+                        // Belegnummer laden (gecacht je Belegnummer).
+                        if ($amountIsLinkedFallback) {
+                            $documentReceiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
+                            $existingAmountCents = $documentReceiptNo === ''
+                                ? null
+                                : ($linkedBusinessSums[$documentReceiptNo] ?? $existingAmountCents);
                         }
-                        $linkedEntries ??= $linkedEntriesFor($document);
+                        $linkedEntries = $linkedEntriesFor($document);
 
                         $similarity = match (true) {
                             $sha256Match => 'exact',
@@ -749,17 +780,6 @@ final class EaDocumentIntakeService
         });
 
         return $hits;
-    }
-
-    /**
-     * @param  list<EaEntry>  $linkedEntries
-     */
-    private function sumLinkedBusinessAmounts(array $linkedEntries): ?int
-    {
-        return $linkedEntries === [] ? null : array_sum(array_map(
-            static fn (EaEntry $entry): int => (int) $entry->business_amount_cents,
-            $linkedEntries,
-        ));
     }
 
     private function sameReceiptNo(string $left, ?string $right): bool

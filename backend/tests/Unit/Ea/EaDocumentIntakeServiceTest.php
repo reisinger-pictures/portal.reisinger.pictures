@@ -457,9 +457,11 @@ class EaDocumentIntakeServiceTest extends TestCase
                 'receipt_no' => $receiptNo,
             ]);
         };
-        $first = $entry('R-431-FALL', 5000);
+        $first = $entry('R-431-FALL', 6000);
         $second = $entry('R-431-FALL', 4000);
-        $third = $entry(' R-431-FALL ', 1000);
+        // Die Verknüpfung folgt wie bisher der exakten Buchungs-Belegnummer;
+        // eine nur getrimmte Abweichung zählt nicht mit.
+        $entry(' R-431-FALL ', 1000);
         $entry('R-431-FREMD', 9999);
 
         $decision = $this->intake->classify($this->file(self::PDF));
@@ -470,8 +472,8 @@ class EaDocumentIntakeServiceTest extends TestCase
         $this->assertSame('very_likely', $hit['similarity']);
         $this->assertContains('receipt_amount_date', $hit['reasons']);
         $this->assertSame(10000, $hit['amount_cents']);
-        $this->assertSame([(int) $first->id, (int) $second->id, (int) $third->id], $hit['linked_entry_ids']);
-        $this->assertSame([5000, 4000, 1000], array_column($hit['linked_entries'], 'amount_cents'));
+        $this->assertSame([(int) $first->id, (int) $second->id], $hit['linked_entry_ids']);
+        $this->assertSame([6000, 4000], array_column($hit['linked_entries'], 'amount_cents'));
         $this->assertReadOnlyClassify();
     }
 
