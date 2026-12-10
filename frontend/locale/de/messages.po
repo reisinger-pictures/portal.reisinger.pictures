@@ -6191,8 +6191,12 @@ msgid "Dies ist eine LIVE Galerie. Sobald der Fotograf Bilder hochlädt, erschei
 msgstr "Dies ist eine LIVE Galerie. Sobald der Fotograf Bilder hochlädt, erscheinen sie hier (automatischer Refresh alle 10s)."
 
 #: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
-msgid "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen."
-msgstr "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen."
+#~ msgid "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen."
+#~ msgstr "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Die Datei wird nur als Monats-Dokument hochgeladen."
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Sie gehört in den Belege-Bereich, wird keinem Anlagegut zugeordnet und nur als Monats-Dokument hochgeladen; eine Buchung entsteht daraus nicht."
+msgstr "Dies ist eine signierte Monatsbericht-PDF. Dafür werden keine Buchungsvorschläge gelesen. Sie gehört in den Belege-Bereich, wird keinem Anlagegut zugeordnet und nur als Monats-Dokument hochgeladen; eine Buchung entsteht daraus nicht."
 
 #: src/ui/LicenseTerms.tsx
 msgid "Diese Allgemeinen Geschäftsbedingungen (AGB) und Lizenzbedingungen gelten für sämtliche über dieses Portal angebotenen Fotoprodukte und digitalen Inhalte (im Folgenden „Download-Dateien“) sowie für alle Verträge, die über dieses Portal geschlossen werden."
@@ -10623,6 +10627,7 @@ msgstr "Letztes Tool:"
 
 #: src/ui/management/ea/EaAssetCreateDialog.tsx
 #: src/ui/management/ea/EaAssetEditDialog.tsx
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
 #: src/ui/management/ea/EaWarehousePanel.tsx
 msgid "Lieferant"
 msgstr "Lieferant"
@@ -12372,6 +12377,10 @@ msgstr "Nutzungsdauer zwischen 2 und 99 Jahren angeben oder leer lassen"
 #: src/ui/management/ea/EaAssetsPanel.tsx
 #~ msgid "Nutzungseinlage (Höhe) {neAmountText} € · Beleg {neBelegNo} · {neBookingText} · bisher {nePreviousText} € · {neDeltaText}"
 #~ msgstr "Nutzungseinlage (Höhe) {neAmountText} € · Beleg {neBelegNo} · {neBookingText} · bisher {nePreviousText} € · {neDeltaText}"
+
+#: src/ui/management/ea/EaDocumentIntakePreviewDialog.tsx
+msgid "Nutzungseinlage anlegen"
+msgstr "Nutzungseinlage anlegen"
 
 #: src/ui/management/ea/EaAssetDisposeDialog.tsx
 msgid "Nutzungseinlage ausscheiden"

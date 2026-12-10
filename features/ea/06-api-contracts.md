@@ -996,8 +996,12 @@ signed_monthly | preview`:
   der Endpunkt prüft alles erneut). `similar_documents` trägt dieselbe
   brand-scoped #403-Berechnung wie die Vorschau (SHA-256, Dateiname/Größe,
   OCR-Betrag/Nummer/Datum und Texttoken aus der nur-lesenden Einsicht);
-  ist die Liste nicht leer, interponiert der Client die Gegenüberstellung
-  statt des Auto-Uploads, bei leerer Liste läuft der Auto-Upload.
+  verlangt ein Treffer eine Auswahl (`requires_choice: true`),
+  interponiert der Client die Gegenüberstellung statt des Auto-Uploads —
+  im Monatsmodus nur lesend, mit genau den Aktionen „Neue Datei trotzdem
+  hochladen" und „Abbrechen" (kein Anlagegut-, Buchungs- oder Reise-Weg);
+  schwache Treffer (`requires_choice: false`) blockieren den Auto-Upload
+  nicht und werden als Hinweis in der Erfolgsmeldung genannt.
   Asset-gebundene Uploads lehnen `signed_monthly` mit 422
   (`reason_code: signed_monthly`) ab.
 - `preview` — `{kind, filename, mime, size, booking_source: null}` und optional
