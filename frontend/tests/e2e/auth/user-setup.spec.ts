@@ -63,10 +63,13 @@ test.describe('User Setup via Mailpit Workflow', () => {
         const setupLink = `http://localhost:4321/reset-password?token=${token}&email=${encodeURIComponent(newUserEmail)}`;
 
         await page.goto(setupLink);
-        await expect(page.locator('h2:has-text("Konto einrichten")')).toBeVisible();
+        // RT-10 (#427): the reset page is a real h1 page with labelled fields,
+        // no longer an h2 "Konto einrichten" card.
+        const resetMain = page.getByRole('main');
+        await expect(resetMain.getByRole('heading', { level: 1, name: 'Passwort zurücksetzen' })).toBeVisible();
 
-        await page.fill('input[type="password"]', 'SecurePassword123!');
-        await page.locator('input[type="password"]').nth(1).fill('SecurePassword123!'); 
+        await resetMain.getByLabel('Neues Passwort').fill('SecurePassword123!');
+        await resetMain.getByLabel('Passwort bestätigen').fill('SecurePassword123!'); 
         await page.getByRole('button', { name: 'Passwort speichern & Anmelden' }).click();
 
         await expect(page.locator('.loading-spinner')).toBeHidden();
