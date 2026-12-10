@@ -120,15 +120,20 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
         $this->assertSame('expense', $amendment->direction);
         $this->assertSame(2, EaEntry::forCurrentBrand()->count());
 
+        // #384-MEDIUM1: `prepare(Januar)` bei geschlossenem Dezember
+        // überspringt die Dezember-Serien (`ne`/`nea` bleiben 0); die
+        // `NEÄ`-Nummer vergibt ausschließlich der Berichtigungs-Haken, der
+        // Ursprung bleibt ohne nachgezogene Belegnummer.
         $prepared = $this->prepare(1);
-        $this->assertSame(1, $prepared['nea']);
+        $this->assertSame(0, $prepared['ne']);
+        $this->assertSame(0, $prepared['nea']);
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepareForCorrection($this->year));
         $this->assertSame('NEÄ-'.$this->year.'-001', $amendment->fresh()->receipt_no);
-        // Der Ursprung behält alles bis auf die nachgezogene Belegnummer.
         $originalAfter = EaEntry::forCurrentBrand()->findOrFail($originalEntry['id'])->toArray();
         $originalBefore = $originalEntry;
         unset($originalBefore['receipt_no'], $originalAfter['receipt_no'], $originalBefore['updated_at'], $originalAfter['updated_at']);
         $this->assertSame($originalBefore, $originalAfter);
-        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->findOrFail($originalEntry['id'])->receipt_no);
+        $this->assertNull(EaEntry::forCurrentBrand()->findOrFail($originalEntry['id'])->receipt_no);
 
         // Wiederholter Service-Aufruf derselben Änderung (der PUT mit
         // unverändertem Anteil wird von der bestehenden Validierung abgelehnt):
@@ -226,7 +231,10 @@ final class EaNutzungseinlageAutoBookingSyncApiTest extends EaBookkeepingTestCas
 
         $amendment = EaEntry::forCurrentBrand()->whereNotNull('external_id')->firstOrFail();
         $this->assertNull($amendment->receipt_no);
-        $this->assertSame(1, $this->prepare(1)['nea']);
+        // #384-MEDIUM1: `prepare(Januar)` überspringt die Dezember-Serien;
+        // die `NEÄ`-Nummer kommt aus dem Berichtigungs-Haken.
+        $this->assertSame(0, $this->prepare(1)['nea']);
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepareForCorrection($this->year));
         $this->assertSame('NEÄ-'.$this->year.'-001', $amendment->fresh()->receipt_no);
         $this->assertSame(40000, (int) $amendment->amount_cents);
         $this->assertSame('expense', $amendment->direction);

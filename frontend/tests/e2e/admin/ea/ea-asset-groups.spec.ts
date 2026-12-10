@@ -116,7 +116,7 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
                 asset_ids: number[];
                 years: Array<{
                     year: number;
-                    nutzungseinlage_beleg_no: string;
+                    nutzungseinlage_beleg_no: string | null;
                     nutzungseinlage_beleg_cents: number;
                     usage_percent: number;
                 }>;
@@ -129,14 +129,15 @@ test.describe('EAR · Anlagegruppen (D-89)', () => {
         expect(updated?.years.every((row) => row.nutzungseinlage_beleg_cents === 30000)).toBe(true);
         expect(updated?.years.every((row) => row.usage_percent === 30)).toBe(true);
 
-        // D-129/D-131: die Karte zeigt je Jahr die Zeile
+        // D-129/D-131/#384: die Karte zeigt je Jahr die Zeile
         // „Jahr …: Beleg der Nutzungseinlage <Nummer> · <Euro> bei <Anteil> Nutzung".
-        // Neue Nummern kommen aus Kreis `ne` (`NE-…`); vergebene `EBG-…`-Nummern
-        // bleiben byte-identisch und ebenfalls sichtbar.
+        // Die Belege sind angelegt, ihre Nummern entstehen aber erst in der
+        // Abschlussvorbereitung — vor ihr steht der Platzhalter „—" an der
+        // Nummernstelle (vergebene Nummern, etwa `NE-…`, erscheinen danach).
         for (const voucher of updated?.years ?? []) {
-            expect(voucher.nutzungseinlage_beleg_no).toMatch(/^(?:NE-\d{4}-\d{3,}|EBG-\d+-\d{4})$/);
+            expect(voucher.nutzungseinlage_beleg_no).toBeNull();
             await expect(card.getByText(new RegExp(
-                `Jahr ${voucher.year}: Beleg der Nutzungseinlage ${voucher.nutzungseinlage_beleg_no} · 300,00\\s€ bei 30 % Nutzung`,
+                `Jahr ${voucher.year}: Beleg der Nutzungseinlage — · 300,00\\s€ bei 30 % Nutzung`,
             ))).toBeVisible();
         }
     });

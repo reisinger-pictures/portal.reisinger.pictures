@@ -1,14 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createEaInterneAusgabe } from '../../../../logic/useEa';
+import {
+    createEaInterneAusgabe,
+    prepareEaClosing,
+    type EaClosingPreparationResponse,
+} from '../../../../logic/useEa';
 import { renderWithProviders } from '../../../../test-setup';
 import EaInterneAusgabeDialog from '../EaInterneAusgabeDialog';
 
 vi.mock('../../../../logic/useEa', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../logic/useEa')>();
-    return {...actual, createEaInterneAusgabe: vi.fn()};
+    return {...actual, createEaInterneAusgabe: vi.fn(), prepareEaClosing: vi.fn()};
 });
+
+const preparationResponse: EaClosingPreparationResponse = {
+    prepared: {ang: 0, ne: 0, ne_group: 0, ia: 1, wechsel: 0, nea: 0, r: 0, afa: 0},
+    year: 2026,
+    month: 11,
+};
 
 const onClose = vi.fn();
 const onCreated = vi.fn();
@@ -130,5 +140,83 @@ describe('EaInterneAusgabeDialog · interaktive Validierung (#175)', () => {
             .toHaveTextContent('Die interne Ausgabe konnte nicht erstellt werden.');
         expect(onCreated).not.toHaveBeenCalled();
         expect(saveButton()).toBeEnabled();
+    });
+});
+
+// #384: die IA-Nummer steht erst nach der Abschlussvorbereitung in der PDF.
+// Der Download darf daher erst nach prepareEaClosing(year, month) auslösen;
+// schlägt die Vorbereitung fehl, bleibt der Download aus und die deutsche
+// Meldung erscheint als Alert im Dialog (Signaturdialog-Muster).
+describe('EaInterneAusgabeDialog · Vorbereitung vor dem PDF-Download (#384)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(createEaInterneAusgabe).mockResolvedValue({
+            entry: {id: 1},
+            document: {id: 2},
+        } as unknown as Awaited<ReturnType<typeof createEaInterneAusgabe>>);
+        vi.mocked(prepareEaClosing).mockResolvedValue(preparationResponse);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    async function createEntryAndGetLink(user: ReturnType<typeof userEvent.setup>) {
+        renderDialog();
+        const dialog = screen.getByTestId('ea-month-interne-ausgabe-dialog');
+        await user.type(within(dialog).getByLabelText('Betrag (€)'), '42,50');
+        await user.type(within(dialog).getByLabelText('Beschreibung'), 'Parkgebühr Messe');
+        await user.click(saveButton());
+        const link = await within(dialog).findByRole('link', {name: 'PDF der internen Ausgabe herunterladen'});
+        return {dialog, link};
+    }
+
+    it('bereitet vor dem Download vor und löst ihn erst danach aus (#384)', async () => {
+        const user = userEvent.setup();
+        const order: string[] = [];
+        vi.mocked(prepareEaClosing).mockImplementation(async () => {
+            order.push('prepare');
+            return preparationResponse;
+        });
+        const {link} = await createEntryAndGetLink(user);
+
+        // The programmatic download anchor (not the visible link) records the trigger.
+        const anchorClicks: HTMLAnchorElement[] = [];
+        const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+            .mockImplementation(function (this: HTMLAnchorElement) {
+                anchorClicks.push(this);
+                order.push('download');
+            });
+
+        await user.click(link);
+
+        await waitFor(() => expect(order).toEqual(['prepare', 'download']));
+        expect(prepareEaClosing).toHaveBeenCalledOnce();
+        expect(prepareEaClosing).toHaveBeenCalledWith(2026, 11);
+        const downloadCallIndex = anchorClicks.findIndex((anchor) => anchor !== link);
+        expect(downloadCallIndex).toBeGreaterThanOrEqual(0);
+        expect(vi.mocked(prepareEaClosing).mock.invocationCallOrder[0])
+            .toBeLessThan(anchorClick.mock.invocationCallOrder[downloadCallIndex]!);
+        expect(anchorClicks[downloadCallIndex]?.href).toBe((link as HTMLAnchorElement).href);
+    });
+
+    it('lädt bei abgelehnter Vorbereitung nicht herunter und zeigt die deutsche Meldung (#384)', async () => {
+        const user = userEvent.setup();
+        vi.mocked(prepareEaClosing).mockRejectedValue(new Error(
+            'Der Monat ist abgeschlossen; die Vorbereitung ist nicht möglich.',
+        ));
+        const {dialog, link} = await createEntryAndGetLink(user);
+
+        const anchorClicks: HTMLAnchorElement[] = [];
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            anchorClicks.push(this);
+        });
+
+        await user.click(link);
+
+        expect(await within(dialog).findByRole('alert'))
+            .toHaveTextContent('Der Monat ist abgeschlossen; die Vorbereitung ist nicht möglich.');
+        expect(anchorClicks.filter((anchor) => anchor !== link)).toHaveLength(0);
+        expect(link).toBeVisible();
     });
 });

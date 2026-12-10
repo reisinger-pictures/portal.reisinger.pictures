@@ -186,12 +186,16 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertSame(1000, (int) $entries[1]->amount_cents);
         $this->assertNull($entries[1]->receipt_no);
 
+        // #384-MEDIUM1: `prepare(Januar)` bei geschlossenem Dezember
+        // überspringt `ne`/`nea`; der Berichtigungs-Haken nummeriert nur
+        // die Änderung — Ursprung und Jahreszeile bleiben ohne Nummer.
         $prepared = app(EaClosingPreparationService::class)->prepare($this->year, 1);
-        $this->assertSame(1, $prepared['ne']);
-        $this->assertSame(1, $prepared['nea']);
-        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
-        $this->assertSame('NE-'.$this->year.'-001', EaEntry::forCurrentBrand()->findOrFail($entries[0]->id)->receipt_no);
+        $this->assertSame(0, $prepared['ne']);
+        $this->assertSame(0, $prepared['nea']);
+        $this->assertSame(1, app(EaClosingPreparationService::class)->prepareForCorrection($this->year));
         $this->assertSame('NEÄ-'.$this->year.'-001', EaEntry::forCurrentBrand()->findOrFail($entries[1]->id)->receipt_no);
+        $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertNull(EaEntry::forCurrentBrand()->findOrFail($entries[0]->id)->receipt_no);
     }
 
     /**
@@ -311,11 +315,15 @@ final class EaNutzungseinlageShareChangeSyncTest extends TestCase
         $this->assertNull($entries[1]->receipt_no);
         $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
 
+        // #384-MEDIUM1: wie oben — `prepare(Januar)` überspringt die
+        // Dezember-Serien, der Berichtigungs-Haken nummeriert beide Änderungen.
         $prepared = app(EaClosingPreparationService::class)->prepare($this->year, 1);
-        $this->assertSame(1, $prepared['ne']);
-        $this->assertSame(2, $prepared['nea']);
+        $this->assertSame(0, $prepared['ne']);
+        $this->assertSame(0, $prepared['nea']);
+        $this->assertSame(2, app(EaClosingPreparationService::class)->prepareForCorrection($this->year));
+        $this->assertSame('NEÄ-'.$this->year.'-001', $entries[0]->fresh()->receipt_no);
         $this->assertSame('NEÄ-'.$this->year.'-002', $entries[1]->fresh()->receipt_no);
-        $this->assertSame('NE-'.$this->year.'-001', $plan->fresh()->nutzungseinlage_beleg_no);
+        $this->assertNull($plan->fresh()->nutzungseinlage_beleg_no);
     }
 
     /**

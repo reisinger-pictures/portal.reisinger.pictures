@@ -142,7 +142,8 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
 
     public function test_the_monthly_interne_ausgabe_keeps_its_system_number_and_stores_the_own_number(): void
     {
-        $response = $this->withHeaders($this->bearer($this->tokenFor()))
+        $token = $this->tokenFor();
+        $response = $this->withHeaders($this->bearer($token))
             ->postJson('/api/management/ea/interne-ausgaben', [
                 'year' => 2026,
                 'month' => 5,
@@ -155,13 +156,23 @@ class EaEntryOwnReceiptNoApiTest extends EaBookkeepingTestCase
             ->assertCreated()
             ->assertJsonPath('entry.own_receipt_no', 'PAP-2026-17');
 
-        $receiptNo = $response->json('entry.receipt_no');
-        $this->assertIsString($receiptNo);
-        // D-131: neue interne Ausgaben kommen aus dem Kreis `ia` (`IA-<Jahr>-<NNN>`).
+        // #384: die Buchung entsteht ohne Systemnummer; `IA-<Jahr>-<NNN>`
+        // vergibt erst die Abschlussvorbereitung des Buchungsmonats.
+        $this->assertNull($response->json('entry.receipt_no'));
+        $this->assertNotSame('PAP-2026-17', $response->json('entry.receipt_no'));
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('prepared.ia', 1);
+
+        $entry = EaEntry::forCurrentBrand()->findOrFail((int) $response->json('entry.id'));
+        // D-131/#384: neue interne Ausgaben kommen aus dem Kreis `ia`
+        // (`IA-<Jahr>-<NNN>`); die eigene Nummer bleibt unverändert daneben.
         // Bereits vergebene `EB-…`-Nummern bleiben unverändert und werden nicht umgenummert.
-        $this->assertSame('IA-2026-001', $receiptNo);
-        $this->assertNotSame('PAP-2026-17', $receiptNo);
-        $this->assertDatabaseHas('ea_documents', ['receipt_no' => $receiptNo]);
+        $this->assertSame('IA-2026-001', $entry->receipt_no);
+        $this->assertSame('PAP-2026-17', $entry->own_receipt_no);
+        $this->assertDatabaseHas('ea_documents', ['receipt_no' => 'IA-2026-001']);
     }
 
     public function test_the_document_list_projects_the_linked_bookings_own_number(): void

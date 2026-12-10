@@ -4,7 +4,8 @@ import { Trans } from '@lingui/react/macro';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { createEaInterneAusgabe, eaInterneAusgabePdfUrl } from '../../../logic/useEa';
+import { createEaInterneAusgabe, eaInterneAusgabePdfUrl, prepareEaClosing } from '../../../logic/useEa';
+import { monthPdfFailure } from '../../../logic/eaMonthlySignatureUpload';
 import { useFocusTrap } from '../../../logic/useFocusTrap';
 import EaDialogHeader from './EaDialogHeader';
 
@@ -42,6 +43,7 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [created, setCreated] = useState<{description: string; amountCents: number} | null>(null);
+    const [isPreparingPdf, setIsPreparingPdf] = useState(false);
     const dialogRef = useFocusTrap<HTMLDivElement>(true, {onEscape: onClose});
     const {register, handleSubmit, control, formState: {errors, isValid}} = useForm<FormValues>({
         resolver: zodResolver(schema),
@@ -83,6 +85,33 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
             setError(t`Die interne Ausgabe konnte nicht erstellt werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.`);
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    // #384: die IA-Nummer steht erst nach der Abschlussvorbereitung in der
+    // PDF — Vorbereitung und Download laufen nur aus diesem Klick, nie beim
+    // Rendern (wie im Signaturdialog). Schlägt die Vorbereitung fehl, bleibt
+    // der Download aus und die deutsche Meldung erscheint an der Alert-Stelle.
+    const downloadPdf = async () => {
+        if (isPreparingPdf || created === null) return;
+        const entry = created;
+        setIsPreparingPdf(true);
+        setError(null);
+        try {
+            await prepareEaClosing(year, month);
+            const link = document.createElement('a');
+            link.href = eaInterneAusgabePdfUrl(year, month, entry.description, entry.amountCents);
+            link.download = '';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        } catch (cause) {
+            setError(monthPdfFailure(
+                cause,
+                t`Das PDF der internen Ausgabe konnte nicht heruntergeladen werden.`,
+            ).message);
+        } finally {
+            setIsPreparingPdf(false);
         }
     };
 
@@ -156,7 +185,12 @@ export default function EaInterneAusgabeDialog({year, month, onClose, onCreated}
                         {created && (
                             <a className="btn btn-ghost btn-sm"
                                href={eaInterneAusgabePdfUrl(year, month, created.description, created.amountCents)}
-                               download>
+                               download
+                               aria-busy={isPreparingPdf}
+                               onClick={(event) => {
+                                   event.preventDefault();
+                                   void downloadPdf();
+                               }}>
                                 <Trans>PDF der internen Ausgabe herunterladen</Trans>
                             </a>
                         )}

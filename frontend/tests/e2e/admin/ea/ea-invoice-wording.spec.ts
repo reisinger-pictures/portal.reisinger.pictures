@@ -9,7 +9,8 @@ const DUE_TEXT = 'Zahlbar sofort nach Erhalt der Rechnung.';
 
 interface Preparation {
     id: number;
-    invoice_number: string;
+    // #384: null bis die Abschlussvorbereitung die Nummer vergibt.
+    invoice_number: string | null;
     amount_cents: number;
     paid_at: string | null;
 }
@@ -87,13 +88,14 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             await expect(main.getByText(DUE_TEXT, { exact: true })).toBeVisible();
         });
 
-    test('#265: die R-Nummer wird vom Server vergeben und erscheint nach dem Speichern in der Liste',
+    // #265/#384: die Vorschau ist ein unverbindlicher Vorschlag. Die Nummer
+    // entsteht weder beim Anlegen noch aus der Eingabe des Clients, sondern
+    // ausschließlich in der Abschlussvorbereitung.
+    test('#265/#384: die R-Nummer entsteht erst in der Abschlussvorbereitung und erscheint danach in der Liste',
         { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
             await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
             const headers = await jsonHeaders(page);
-            // Reservierter Jahresbereich wie in #292: parallele Writer können
-            // den hier verglichenen Vorschlag nicht verschieben.
-            const year = 3200 + Math.floor(Math.random() * 400);
+            const year = 2026;
 
             const previewResponse = await page.request.get(
                 `/api/management/ea/invoice-preparations/next-number?year=${year}`, { headers });
@@ -102,8 +104,8 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             expect(preview.invoice_number).toMatch(/^R-\d{4}-\d{3,}$/);
             expect(preview.invoice_number.startsWith(`R-${year}-`)).toBe(true);
 
-            // Der Schreibpfad übernimmt den Vorschlag verbindlich; der Kunde
-            // kann ihn nicht selbst setzen (der alte Dialog ist weg).
+            // Der Schreibpfad übernimmt den Vorschlag nicht verbindlich; die
+            // mitgelieferte Nummer wird verworfen.
             const created = await page.request.post('/api/management/ea/invoice-preparations', {
                 headers,
                 data: {
@@ -117,29 +119,48 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             });
             expect(created.status(), await created.text()).toBe(201);
             const createdBody = await created.json() as { preparation: Preparation };
-            expect(createdBody.preparation.invoice_number).toBe(preview.invoice_number);
+            expect(createdBody.preparation.invoice_number).toBeNull();
             expect(createdBody.preparation.paid_at).toBeNull();
 
             const list = await page.request.get(`/api/management/ea/invoice-preparations?year=${year}`, { headers });
             expect(list.status(), await list.text()).toBe(200);
             const listBody = await list.json() as { preparations: Preparation[] };
             expect(listBody.preparations.some((entry) =>
-                entry.id === createdBody.preparation.id && entry.invoice_number === preview.invoice_number)).toBe(true);
+                entry.id === createdBody.preparation.id && entry.invoice_number === null)).toBe(true);
 
-            // Die Nummer wird beim Speichern verbindlich: die nächste Vorschau
-            // darf sie nicht erneut anbieten.
+            // Das Anlegen reserviert nichts: dieselbe Vorschau bleibt möglich.
             const nextResponse = await page.request.get(
                 `/api/management/ea/invoice-preparations/next-number?year=${year}`, { headers });
             expect(nextResponse.status(), await nextResponse.text()).toBe(200);
             const next = await nextResponse.json() as { invoice_number: string };
-            expect(next.invoice_number).not.toBe(preview.invoice_number);
+            expect(next.invoice_number).toBe(preview.invoice_number);
+
+            // Erst die Abschlussvorbereitung vergibt die Nummer.
+            const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: { year, month: 6 },
+            });
+            expect(prepared.status(), await prepared.text()).toBe(200);
+
+            const afterList = await page.request.get(`/api/management/ea/invoice-preparations?year=${year}`, { headers });
+            expect(afterList.status(), await afterList.text()).toBe(200);
+            const afterBody = await afterList.json() as { preparations: Preparation[] };
+            const assigned = afterBody.preparations.find((entry) => entry.id === createdBody.preparation.id);
+            expect(assigned?.invoice_number).toMatch(new RegExp(`^R-${year}-\\d{3,}$`));
+
+            // Nach der Vergabe darf die nächste Vorschau sie nicht erneut anbieten.
+            const followingResponse = await page.request.get(
+                `/api/management/ea/invoice-preparations/next-number?year=${year}`, { headers });
+            expect(followingResponse.status(), await followingResponse.text()).toBe(200);
+            const following = await followingResponse.json() as { invoice_number: string };
+            expect(following.invoice_number).not.toBe(assigned?.invoice_number);
         });
 
-    test('#104: das Zahlungsdatum bucht die vorbereitete Rechnung und setzt „Bezahlt"',
+    test('#104/#384: das Zahlungsdatum bucht die vorbereitete Rechnung und setzt „Bezahlt"; die R-Nummer folgt bei der Abschlussvorbereitung',
         { tag: ['@feature:ea-invoice-wording'] }, async ({ page }) => {
             await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
             const headers = await jsonHeaders(page);
-            const year = 3200 + Math.floor(Math.random() * 400);
+            const year = 2026;
 
             const previewResponse = await page.request.get(
                 `/api/management/ea/invoice-preparations/next-number?year=${year}`, { headers });
@@ -160,11 +181,13 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             expect(created.status(), await created.text()).toBe(201);
             const createdBody = await created.json() as { preparation: Preparation };
             const id = createdBody.preparation.id;
-            expect(createdBody.preparation.invoice_number).toBe(preview.invoice_number);
+            // #384: die mitgelieferte Nummer wird verworfen, vergeben wird später.
+            expect(createdBody.preparation.invoice_number).toBeNull();
             expect(createdBody.preparation.paid_at).toBeNull();
 
             // Erst das Zahlungsdatum schaltet hart auf bezahlt und bucht —
-            // die Vorbereitung allein ist keine Buchung.
+            // die Vorbereitung allein ist keine Buchung. Die Buchung trägt
+            // noch keine Nummer; ihre stabile Identität ist die Vorbereitung.
             const paid = await page.request.put(`/api/management/ea/invoice-preparations/${id}/mark-paid`, {
                 headers,
                 data: { paid_date: `${year}-06-20` },
@@ -172,16 +195,16 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             expect(paid.status(), await paid.text()).toBe(200);
             const paidBody = await paid.json() as { preparation: Preparation; entry: BookedEntry | null };
             expect(paidBody.preparation.paid_at).not.toBeNull();
-            expect(paidBody.entry?.receipt_no).toBe(preview.invoice_number);
-            expect(paidBody.entry?.external_id).toBe(`invoice:${preview.invoice_number}`);
+            expect(paidBody.entry?.receipt_no).toBeNull();
+            expect(paidBody.entry?.external_id).toBe(`invoice-preparation:${id}`);
             expect(paidBody.entry?.amount_cents).toBe(14900);
 
             const entries = await page.request.get(`/api/management/ea/entries?year=${year}`, { headers });
             expect(entries.status(), await entries.text()).toBe(200);
             const entriesBody = await entries.json() as { entries: BookedEntry[] };
-            const booked = entriesBody.entries.filter((entry) => entry.receipt_no === preview.invoice_number);
+            const booked = entriesBody.entries.filter((entry) => entry.external_id === `invoice-preparation:${id}`);
             expect(booked).toHaveLength(1);
-            expect(booked[0].amount_cents).toBe(14900);
+            expect(booked[0]!.amount_cents).toBe(14900);
 
             // Ein erneuter Zahlungsaufruf ist ein No-Op: keine zweite Buchung.
             const replay = await page.request.put(`/api/management/ea/invoice-preparations/${id}/mark-paid`, {
@@ -192,9 +215,18 @@ test.describe('EA Rechnung einheitliche Wortwahl (#199, D-132)', () => {
             const replayBody = await replay.json() as { entry: BookedEntry | null };
             expect(replayBody.entry?.id).toBe(paidBody.entry?.id);
 
+            // Die Abschlussvorbereitung schreibt die R-Nummer auf die Buchung.
+            const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: { year, month: 6 },
+            });
+            expect(prepared.status(), await prepared.text()).toBe(200);
+
             const after = await page.request.get(`/api/management/ea/entries?year=${year}`, { headers });
             expect(after.status(), await after.text()).toBe(200);
             const afterBody = await after.json() as { entries: BookedEntry[] };
-            expect(afterBody.entries.filter((entry) => entry.receipt_no === preview.invoice_number)).toHaveLength(1);
+            const afterBooked = afterBody.entries.filter((entry) => entry.external_id === `invoice-preparation:${id}`);
+            expect(afterBooked).toHaveLength(1);
+            expect(afterBooked[0]!.receipt_no).toMatch(new RegExp(`^R-${year}-\\d{3,}$`));
         });
 });

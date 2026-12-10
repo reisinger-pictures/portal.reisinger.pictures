@@ -3990,6 +3990,10 @@ msgstr "Das Korrektur-PDF konnte nicht erstellt werden. Prüfen Sie die Auswahl 
 msgid "Das Passwort muss mindestens 8 Zeichen lang sein."
 msgstr "Das Passwort muss mindestens 8 Zeichen lang sein."
 
+#: src/ui/management/ea/EaInterneAusgabeDialog.tsx
+msgid "Das PDF der internen Ausgabe konnte nicht heruntergeladen werden."
+msgstr "Das PDF der internen Ausgabe konnte nicht heruntergeladen werden."
+
 #: src/ui/management/components/VolumePresetSettingsCard.tsx
 msgid "Das Preset \"{name}\" wirklich löschen? Galerien mit diesem Preset fallen auf den Brand-Standard zurück."
 msgstr "Das Preset \"{name}\" wirklich löschen? Galerien mit diesem Preset fallen auf den Brand-Standard zurück."

@@ -56,15 +56,22 @@ test.describe('EAR Beleg der Nutzungseinlage — Read-Only-Details mit PDF-Vorsc
     }
 
     /**
-     * #267: die Nummer des Belegs der Nutzungseinlage kommt aus einer gemeinsamen Reihe je Brand und
-     * Jahr. Der Test darf sie deshalb nicht aus der Asset-ID ableiten, sondern
-     * liest sie aus der Jahreszeile, die der Server geschrieben hat.
+     * #267/#384: die Nummer des Belegs der Nutzungseinlage kommt aus einer
+     * gemeinsamen Reihe je Brand und Jahr und entsteht erst in der
+     * Abschlussvorbereitung. Der Test darf sie deshalb nicht aus der Asset-ID
+     * ableiten, sondern liest sie aus der Jahreszeile, die der Server nach der
+     * Vorbereitung geschrieben hat.
      */
     async function nutzungseinlageBelegNumberOf(
         page: Page,
         headers: Record<string, string>,
         assetId: number,
     ): Promise<string> {
+        const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+            headers,
+            data: {year: 2026},
+        });
+        expect(prepared.status(), await prepared.text()).toBe(200);
         // Eine Einzelabfrage gibt es nur für PUT/DELETE; die Liste liefert die
         // Jahreszeilen mit der vergebenen Nummer. Ohne Filter, weil der
         // Private-Status je nach Anlageweg an `scope` oder `is_nutzungseinlage`

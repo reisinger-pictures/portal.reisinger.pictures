@@ -33,6 +33,7 @@ final class McpCatalogCompletenessTest extends TestCase
         'App\Http\Controllers\CustomerController@destroy' => 'D-140: endgültige Löschung.',
         'App\Http\Controllers\Ea\EaAssetController@destroy' => 'D-140: endgültige Löschung ohne Papierkorb.',
         'App\Http\Controllers\Ea\EaAssetGroupController@destroy' => 'D-140: endgültige Löschung ohne Papierkorb.',
+        'App\Http\Controllers\Ea\EaClosingPreparationController@store' => 'D-140: die Nummernvergabe im Abschluss bleibt Mensch-Aktion (wie der Monatsabschluss).',
         'App\Http\Controllers\Ea\EaDocumentController@destroy' => 'D-140: endgültige Löschung samt Datei.',
         'App\Http\Controllers\Ea\EaDocumentIntakeController@takeover' => 'D-140: ea.document.manual_invoice_takeover bleibt Mensch-Aktion.',
         'App\Http\Controllers\Ea\EaDocumentPositionController@destroy' => 'D-140: endgültige Löschung.',

@@ -106,14 +106,29 @@ test.describe('EAR Anlagegut-Aktionen und Leerzustand (#245, #246)', () => {
 
             // Realer Datenstand: der Beleg der Nutzungseinlage entsteht mit dem Plan (D-85).
             // Die Prüfung beschreibt die Fixture, statt eine leere Zelle zu
-            // behaupten, die die API gar nicht erzeugt.
+            // behaupten, die die API gar nicht erzeugt. #384: die Nummer folgt
+            // erst mit der Abschlussvorbereitung — die Detail-Aktion (#245) ist
+            // deshalb erst danach eine Schaltfläche mit Nummer.
             const planResponse = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, {headers});
             expect(planResponse.ok(), await planResponse.text()).toBe(true);
             const planBody = await planResponse.json() as {
                 asset: {years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>};
             };
-            const currentYear = planBody.asset.years.find((row) => row.year === 2026);
-            expect(currentYear?.nutzungseinlage_beleg_no).toMatch(/^NE-/);
+            const beforePreparation = planBody.asset.years.find((row) => row.year === 2026);
+            expect(beforePreparation?.nutzungseinlage_beleg_no).toBeNull();
+
+            const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: {year: 2026},
+            });
+            expect(prepared.status(), await prepared.text()).toBe(200);
+            const preparedPlanResponse = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, {headers});
+            expect(preparedPlanResponse.ok(), await preparedPlanResponse.text()).toBe(true);
+            const preparedPlanBody = await preparedPlanResponse.json() as {
+                asset: {years: Array<{year: number; nutzungseinlage_beleg_no: string | null}>};
+            };
+            const currentYear = preparedPlanBody.asset.years.find((row) => row.year === 2026);
+            expect(currentYear?.nutzungseinlage_beleg_no).toMatch(/^NE-2026-\d+$/);
 
             const main = await openPrivateAssets(page);
             const row = visibleAsset(main, name);

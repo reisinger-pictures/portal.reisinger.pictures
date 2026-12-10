@@ -262,8 +262,24 @@ test.describe('EAR Buchungsvalidierung im Dialog (D-107)', () => {
             const stored = body.entries.find((entry) => entry.description === description);
             if (!stored) throw new Error(`interne ausgabe ${description} is missing from GET /api/management/ea/entries`);
             expect(stored.amount_cents).toBe(4250);
+            // #384: die IA-Nummer entsteht erst in der Abschlussvorbereitung —
+            // unmittelbar nach dem Speichern trägt die Buchung noch keine Nummer.
+            expect(stored.receipt_no).toBeNull();
+
+            const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+                headers,
+                data: {year: 2026},
+            });
+            expect(prepared.status(), await prepared.text()).toBe(200);
+
+            const afterResponse = await page.request.get('/api/management/ea/entries?year=2026', {headers});
+            expect(afterResponse.ok()).toBe(true);
+            const afterBody = await afterResponse.json() as {
+                entries: Array<{description: string | null; receipt_no: string | null}>;
+            };
+            const preparedEntry = afterBody.entries.find((entry) => entry.description === description);
             // Die interne Ausgabe ist selbst der Belegnachweis (Portal #91).
             // #267: eine Reihe je Jahr, IA-<Jahr>-<NNN> (wächst über drei Stellen).
-            expect(stored.receipt_no).toMatch(/^IA-\d{4}-\d{3,}$/);
+            expect(preparedEntry?.receipt_no).toMatch(/^IA-2026-\d{3,}$/);
         });
 });

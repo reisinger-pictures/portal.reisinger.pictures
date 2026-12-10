@@ -28,10 +28,10 @@ test.describe('EAR Rechnungskorrektur', () => {
         await auth.login(superAdmin.email, superAdmin.password);
         const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
 
-        const invoiceNumber = `E2E-KORR-${Date.now()}`;
+        const suppliedNumber = `E2E-KORR-${Date.now()}`;
         const preparation = await page.request.post('/api/management/ea/invoice-preparations', {
             headers,
-            data: { invoice_number: invoiceNumber, year: 2026, month: 5, day: 12, amount_cents: 100000 },
+            data: { invoice_number: suppliedNumber, year: 2026, month: 5, day: 12, amount_cents: 100000 },
         });
         expect(preparation.status(), `preparation failed: ${await preparation.text()}`).toBe(201);
         const preparationId = (await preparation.json() as { preparation: { id: number } }).preparation.id;
@@ -41,6 +41,25 @@ test.describe('EAR Rechnungskorrektur', () => {
             data: { paid_date: '2026-05-20' },
         });
         expect(paid.status(), `mark-paid failed: ${await paid.text()}`).toBe(200);
+
+        // #384: die vom Client gelieferte Nummer wird verworfen. Die verbindliche
+        // R-Nummer vergibt erst die Abschlussvorbereitung des Buchungsmonats —
+        // danach trägt die gebuchte Rechnung sie, und genau sie ist die
+        // Identität, über die Zeile und Korrekturdialog sie finden.
+        const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+            headers,
+            data: { year: 2026, month: 5 },
+        });
+        expect(prepared.status(), `closing preparation failed: ${await prepared.text()}`).toBe(200);
+        const entriesResponse = await page.request.get('/api/management/ea/entries?year=2026', { headers });
+        expect(entriesResponse.ok()).toBe(true);
+        const entriesBody = await entriesResponse.json() as {
+            entries: Array<{ amount_cents: number; month: number; receipt_no: string | null }>;
+        };
+        const booked = entriesBody.entries.find((entry) =>
+            entry.amount_cents === 100000 && entry.month === 5);
+        expect(booked?.receipt_no).toMatch(/^R-2026-\d{3,}$/);
+        const invoiceNumber = booked?.receipt_no ?? '';
 
         // Erst nach den Fixtures mounten: SWR lädt die Buchungen genau einmal.
         await sidebar.navigateTo('EA Rechnung');

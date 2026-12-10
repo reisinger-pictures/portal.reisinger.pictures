@@ -151,7 +151,8 @@ class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
     /**
      * F10-Regression: der echte Endpunkt erzeugt Buchung und Beleg; die
      * generierte Belegnummer deckt genau ihren Monat. Dieselbe Nummer in einem
-     * anderen Monat bleibt unbelegt.
+     * anderen Monat bleibt unbelegt. #384: Beleg und Nummer entstehen erst in
+     * der Abschlussvorbereitung des Buchungsmonats.
      */
     public function test_the_generated_interne_ausgabe_covers_only_its_own_month(): void
     {
@@ -168,7 +169,15 @@ class EaMonthCompletenessApiTest extends EaBookkeepingTestCase
             ])
             ->assertCreated();
 
-        $receiptNo = $created->json('entry.receipt_no');
+        $this->assertNull($created->json('entry.receipt_no'));
+
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('prepared.ia', 1);
+
+        $receiptNo = EaEntry::forCurrentBrand()
+            ->findOrFail((int) $created->json('entry.id'))->receipt_no;
         $this->assertIsString($receiptNo);
 
         // Der eigene Monat ist vollständig.

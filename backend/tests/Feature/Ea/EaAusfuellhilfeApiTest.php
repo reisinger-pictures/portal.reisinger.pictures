@@ -297,7 +297,7 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
             ['E1B 9135 - Werbungskosten Vermietung', 5400, 1800],
             ['E1B 9500 - Werbungskosten Vermietung', 12900, 4300],
         ] as $index => [$category, $cost, $expected]) {
-            $this->withHeaders($headers)
+            $created = $this->withHeaders($headers)
                 ->postJson('/api/management/ea/assets', [
                     'name' => 'Vermietung API '.$index,
                     'invoice_no' => 'RE-E1B-API-'.$index,
@@ -311,8 +311,12 @@ class EaAusfuellhilfeApiTest extends EaBookkeepingTestCase
                 ])
                 ->assertCreated();
 
+            // #384: das mitgelieferte `invoice_no` wird verworfen (Nummer erst
+            // in der Vorbereitung) — die Zeile hängt an der Anlege-ID.
+            $assetId = (int) $created->json('asset.id');
+            $this->assertNull(EaAsset::findOrFail($assetId)->invoice_no);
             $this->assertSame($expected, (int) EaAssetYear::where('year', 2026)
-                ->where('ea_asset_id', EaAsset::where('invoice_no', 'RE-E1B-API-'.$index)->value('id'))
+                ->where('ea_asset_id', $assetId)
                 ->value('business_use_cents'));
         }
 

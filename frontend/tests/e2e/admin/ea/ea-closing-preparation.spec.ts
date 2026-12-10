@@ -13,9 +13,11 @@ import {SidebarHelper} from '../../helpers/SidebarHelper';
  * Anlegen der Berichtigung.
  *
  * SPA-Navigation ohne page.goto, alle Ansichts-Locators auf <main> bzw. die
- * Monatsleiste begrenzt (D-10). Das Jahr liegt bewusst außerhalb der von
- * anderen EA-Specs genutzten Bereiche, damit parallele Worker sich nicht
- * gegenseitig NUMMERN und Buchungen überschreiben.
+ * Monatsleiste begrenzt (D-10). Das Jahr ist das buchbare Jahr 2026: Kaufdaten
+ * in späteren Jahren weist die API inzwischen mit 422 ab, und nur buchbare
+ * Jahre sind in der Cockpit-Auswahl enthalten. Die Isolation zwischen
+ * parallelen Workern kommt vom je Test frisch angelegten Benutzer (eigener
+ * Brand, eigene Nummernfolgen) statt von einem Fiktivjahr.
  */
 const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -127,7 +129,7 @@ test.describe('EAR Abschlussvorbereitung vor dem PDF-Download (#384)', () => {
     test('vergibt die NE-Nummer vor dem Monats-PDF-Download und weist sie dem Gut zu',
         {tag: ['@regression', '@feature:ea-closing-preparation']}, async ({page}) => {
             const headers = await login(page);
-            const year = 3900 + Math.floor(Math.random() * 100);
+            const year = 2026;
             const month = 6;
             const name = `V384-NE-${Date.now()}`;
             const asset = await createNutzungseinlage(page, headers, name, year);

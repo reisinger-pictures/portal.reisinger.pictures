@@ -221,7 +221,9 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             await expect(row.getByTestId('ea-asset-share-state')).toContainText('Gespeichert');
 
             // Der erste Write bucht den NE-Beleg des laufenden Jahres. Die UI
-            // darf daraufhin die Anteilseingabe nicht sperren.
+            // darf daraufhin die Anteilseingabe nicht sperren. #384: die
+            // Buchung entsteht mit der Anteilsänderung, die Nummer des Belegs
+            // aber erst in der Abschlussvorbereitung — vor ihr ist sie null.
             await expect.poll(async () => {
                 const response = await page.request.get(`/api/management/ea/assets/${asset.id}/plan`, { headers });
                 if (!response.ok()) return false;
@@ -236,7 +238,7 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 return body.asset.years.some((yearRow) => yearRow.year === year
                     && yearRow.status === 'booked'
                     && yearRow.ea_entry_id !== null
-                    && /^NE-/.test(yearRow.nutzungseinlage_beleg_no ?? ''));
+                    && yearRow.nutzungseinlage_beleg_no === null);
             }).toBe(true);
 
             const input = row.getByTestId('ea-asset-share-input');
@@ -281,7 +283,10 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             const main = await openAssets(page);
 
             async function persistShare(tab: string, scope: string, id: number, name: string, next: string) {
-                await main.getByRole('tab', { name: tab, exact: true }).click();
+                // Die Tab-Leiste steht außerhalb von <main> (Geschwister in
+                // ManagementEaView) — der Tab-Locator ist seitenweit, alle
+                // Inhalts-Locators bleiben im <main>-Scope.
+                await page.getByRole('tab', { name: tab, exact: true }).click();
                 const panel = main.locator(`[data-testid="ea-assets-panel"][data-scope="${scope}"]`);
                 const row = visibleAsset(panel, name);
                 await expect(row).toBeVisible({ timeout: 20_000 });

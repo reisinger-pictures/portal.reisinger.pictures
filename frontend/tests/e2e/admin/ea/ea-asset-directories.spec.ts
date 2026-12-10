@@ -156,9 +156,11 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         await expect(privateRow).toBeVisible({ timeout: 20_000 });
         await expect(visibleAsset(privatePanel, businessName)).toHaveCount(0);
 
-        // EUE-055: der Beleg der Nutzungseinlage entsteht automatisch ohne Benutzeraktion.
+        // EUE-055/#384: der Beleg der Nutzungseinlage entsteht automatisch ohne
+        // Benutzeraktion; seine Nummer folgt erst mit der Abschlussvorbereitung.
         // Der Button „Beleg der Nutzungseinlage erstellen" ist deshalb nicht mehr gerendert.
-        await expect(privateRow.getByText(/Beleg der Nutzungseinlage NE-/)).toBeVisible();
+        await expect(privateRow.getByTestId('ea-asset-status-badge'))
+            .toHaveText('Nummer folgt mit der Abschlussvorbereitung');
         await expect(privateRow.getByRole('button', { name: 'Beleg der Nutzungseinlage erstellen' })).toHaveCount(0);
 
         const planResponse = await page.request.get(`/api/management/ea/assets/${privateAsset.id}/plan`, { headers });
@@ -177,7 +179,9 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         // erreicht haben — zehn Jahre ab 2026, Schlussbuchwert 0 ct.
         expect(planBody.asset.years.map((row) => row.year))
             .toEqual([2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]);
-        expect(planBody.asset.years.every((row) => row.nutzungseinlage_beleg_no?.startsWith('NE-') === true)).toBe(true);
+        // #384: die Belege sind angelegt (Beträge stehen), ihre Nummern entstehen
+        // erst in der Abschlussvorbereitung — vor ihr ist jede Nummer null.
+        expect(planBody.asset.years.every((row) => row.nutzungseinlage_beleg_no === null)).toBe(true);
         expect(planBody.asset.years.every((row) => row.nutzungseinlage_beleg_cents === 24000)).toBe(true);
         expect(planBody.asset.years[9]?.book_value_cents).toBe(0);
 
@@ -250,13 +254,16 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
         expect(body.asset.years.every((yearRow) => yearRow.depreciation_cents === 50000)).toBe(true);
         expect(body.asset.years.every((yearRow) => yearRow.nutzungseinlage_beleg_cents === 12500)).toBe(true);
         expect(body.asset.years[7]?.book_value_cents).toBe(0);
-        expect(body.asset.years.find((yearRow) => yearRow.year === 2026)?.nutzungseinlage_beleg_no).toMatch(/^NE-/);
+        // #384: die Belege sind angelegt, die Nummer folgt erst mit der
+        // Abschlussvorbereitung.
+        expect(body.asset.years.find((yearRow) => yearRow.year === 2026)?.nutzungseinlage_beleg_no).toBeNull();
 
         const main = await openPrivateAssets(page);
         const privatePanel = scopePanel(main, 'nutzungseinlage');
         const row = visibleAsset(privatePanel, name);
         await expect(row).toBeVisible({ timeout: 20_000 });
-        await expect(row.getByText(/Beleg der Nutzungseinlage NE-/)).toBeVisible();
+        await expect(row.getByTestId('ea-asset-status-badge'))
+            .toHaveText('Nummer folgt mit der Abschlussvorbereitung');
     });
 
     /**
@@ -509,21 +516,24 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
 
     /**
      * Folded in from the deleted `ea-assets-table.spec.ts` (#101, #373/#377
-     * geometry) in card form (#387): at 1536 px the two-column card grid must
-     * stay inside its container — no horizontal overflow, the receipt
-     * assignment lives in the asset's own card (no "Belege" column or sub-row
-     * any more), and the attach button is reachable in the viewport.
+     * geometry) in card form (#387): at the Desktop Chrome project viewport
+     * (1920×950, `playwright.config.ts`) the two-column card grid must stay
+     * inside its container — no horizontal overflow, the receipt assignment
+     * lives in the asset's own card (no "Belege" column or sub-row any
+     * more), and the attach button is reachable in the viewport.
+     * Runtime viewport resizing is forbidden by the E2E lint rules; the
+     * project viewport is the sanctioned source, and at 1920 px the `xl`
+     * breakpoint (≥1280 px, so also ≥1536 px) applies with two columns.
      * jsdom applies no layout, so this measures the rendered box in a real
      * browser; the width budget is a property of the built CSS, re-measured
      * by CI on every run.
      */
-    test('hält Karten und Belegbereich bei 1536 px im Container (#101, #387)',
+    test('hält Karten und Belegbereich im Desktop-Viewport im Container (#101, #387)',
         { tag: ['@feature:ea-assets'] }, async ({ page }) => {
             test.skip(
                 test.info().project.name !== 'Desktop Chrome',
-                'Der Viewport ist auf 1536×1024 gepinnt; der Mobile-Lauf misst die einspaltige Karte (UX-02).',
+                'Der Desktop-Lauf (1920×950) misst das zweispaltige Raster; der Mobile-Lauf misst die einspaltige Karte (UX-02).',
             );
-            await page.setViewportSize({ width: 1536, height: 1024 });
 
             const headers = await login(page);
             const name = `E2E-Kartenbreite-${Date.now()}`;
@@ -549,6 +559,8 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
                     .find((candidate) => candidate.textContent?.includes(assetName)) as HTMLElement | undefined;
                 const cardRect = assetCard?.getBoundingClientRect();
                 return {
+                    columnCount: getComputedStyle(element).gridTemplateColumns
+                        .split(' ').filter((track) => track !== '').length,
                     containerClientWidth: element.clientWidth,
                     containerScrollWidth: element.scrollWidth,
                     hasCard: assetCard !== undefined,
@@ -560,6 +572,10 @@ test.describe('EAR · Anlagenverzeichnisse je Jahr (D-85)', () => {
             }, name);
 
             expect(geometry.hasCard, 'Karte fehlt im Raster').toBe(true);
+            // Im Desktop-Viewport (≥1280 px) rendert das Raster zwei Spalten.
+            expect(geometry.columnCount,
+                'Das Kartenraster hat im Desktop-Viewport nicht zwei Spalten')
+                .toBe(2);
             // Die Messung ist nur aussagekräftig, wenn der Container Breite hat.
             expect(geometry.containerClientWidth).toBeGreaterThan(0);
 

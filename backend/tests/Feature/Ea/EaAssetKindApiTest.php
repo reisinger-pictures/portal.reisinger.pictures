@@ -151,7 +151,8 @@ class EaAssetKindApiTest extends EaBookkeepingTestCase
         $this->assertSame(0, DB::table('ea_asset_years')->where('ea_asset_id', $asset['id'])->count());
         // Kein AfA-Plan heißt auch: kein Beleg der Nutzungseinlage, keine AfA-Buchung.
         $this->assertSame(0, DB::table('ea_asset_years')->where('ea_asset_id', $asset['id'])->count());
-        $this->assertSame(0, DB::table('ea_entries')->where('receipt_no', 'AK-1')->count());
+        $this->assertSame(0, DB::table('ea_entries')
+            ->where('external_id', 'entnahme:'.$asset['id'].':-:2026')->count());
 
         // Der Hinweis auf fehlende Vorjahres-AfA entsteht für Grund und Boden
         // nicht, weil es dort keinen Plan gibt.
@@ -172,8 +173,14 @@ class EaAssetKindApiTest extends EaBookkeepingTestCase
 
         $this->assertSame([], $asset['years']);
 
-        $entry = DB::table('ea_entries')->where('receipt_no', 'AK-1')->where('kind_type', 'Entnahme')->first();
+        // #384: die Entnahme entsteht ohne Nummer (das mitgelieferte `AK-1`
+        // wird verworfen und hängt am stabilen `external_id` des Guts).
+        $entry = DB::table('ea_entries')
+            ->where('external_id', 'entnahme:'.$asset['id'].':-:2026')
+            ->where('kind_type', 'Entnahme')
+            ->first();
         $this->assertNotNull($entry);
+        $this->assertNull($entry->receipt_no);
         // 5.000.000 × 40 % privat = 2.000.000 Cent.
         $this->assertSame(2000000, (int) $entry->amount_cents);
     }

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { AuthHelper } from '../../helpers/AuthHelper';
+import { browserAuthHeadersFromPage } from '../../helpers/BrowserAuthHeaders';
 import { E2ESessionHelper } from '../../helpers/E2ESessionHelper';
 import { SidebarHelper } from '../../helpers/SidebarHelper';
 
@@ -185,10 +186,12 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         expect(labels).not.toContain('Wareneinkäufe');
     });
 
-    // #211: die Belegnummer entsteht im Backend; das Formular hat kein
-    // Nummernfeld mehr und die Karte zeigt die vergebene ANG-Nummer.
-    test('Belegnummer wird beim Anlegen ohne Nummernfeld vergeben', { tag: ['@feature:ea-assets', '@regression'] }, async ({ page }) => {
+    // #211/#384: das Formular hat kein Nummernfeld; die ANG-Nummer entsteht
+    // weder beim Anlegen noch wird sie vom Kunden geliefert, sondern erst in
+    // der Abschlussvorbereitung. Die Karte sagt vorher „noch keine Belegnummer".
+    test('Belegnummer entsteht erst bei der Abschlussvorbereitung, nicht beim Anlegen', { tag: ['@feature:ea-assets', '@regression'] }, async ({ page }) => {
         await new AuthHelper(page).login(superAdmin.email, superAdmin.password);
+        const headers = {...await browserAuthHeadersFromPage(page), 'Accept': 'application/json'};
         await new SidebarHelper(page).navigateTo('EA Rechnung');
         await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
 
@@ -199,7 +202,7 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         const dialog = main.getByRole('dialog', { name: 'Anlagegut anlegen' });
         await expect(dialog).toBeVisible();
         await expect(dialog.getByTestId('ea-asset-number-hint'))
-            .toContainText('Die Belegnummer wird beim Speichern automatisch vergeben');
+            .toContainText('Die Belegnummer wird mit der Abschlussvorbereitung vergeben');
         await expect(dialog.getByLabel('Belegnummer')).toHaveCount(0);
         await expect(dialog.getByLabel('Rechnungsnummer des Lieferanten')).not.toHaveAttribute('required', '');
 
@@ -219,13 +222,35 @@ test.describe('EAR · Wirtschaftsgutarten (D-128)', () => {
         ]);
 
         expect(response.status()).toBe(201);
-        const body = await response.json() as { asset: { invoice_no: string; supplier_invoice_no: string | null } };
-        expect(body.asset.invoice_no).toMatch(/^ANG-2026-\d{4}$/);
+        const body = await response.json() as { asset: { id: number; invoice_no: string | null; supplier_invoice_no: string | null } };
+        // #384: beim Anlegen existiert noch keine Nummer.
+        expect(body.asset.invoice_no).toBeNull();
         expect(body.asset.supplier_invoice_no).toBeNull();
 
         await expect(dialog).toHaveCount(0);
         const row = panel.locator('article:visible').filter({ hasText: name }).first();
-        // Die Zeile trägt die sichtbare Beschriftung „Belegnummer" vor der Nummer.
-        await expect(row.getByTestId('ea-asset-invoice-no')).toContainText(body.asset.invoice_no);
+        // Die Karte sagt die fehlende Nummer ausdrücklich, statt einer leeren Stelle.
+        await expect(row.getByTestId('ea-asset-invoice-no')).toContainText('noch keine Belegnummer');
+
+        // Die Abschlussvorbereitung vergibt die ANG-Nummer — über denselben
+        // POST-Endpunkt, den die UI vor jedem PDF-Download aufruft.
+        const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+            headers,
+            data: { year: 2026 },
+        });
+        expect(prepared.status(), await prepared.text()).toBe(200);
+
+        const list = await page.request.get('/api/management/ea/assets', { headers });
+        expect(list.ok(), await list.text()).toBe(true);
+        const assetsBody = await list.json() as { assets: Array<{ id: number; invoice_no: string | null }> };
+        const persisted = assetsBody.assets.find((candidate) => candidate.id === body.asset.id);
+        expect(persisted?.invoice_no).toMatch(/^ANG-2026-\d{4}$/);
+
+        // Nach einem Panel-Wechsel (frischer Fetch) trägt die Karte die Nummer.
+        await page.getByRole('tab', { name: 'Buchungen', exact: true }).click();
+        await page.getByRole('tab', { name: 'Anlagenverzeichnis', exact: true }).click();
+        const refreshedRow = panel.locator('article:visible').filter({ hasText: name }).first();
+        await expect(refreshedRow.getByTestId('ea-asset-invoice-no'))
+            .toContainText(persisted?.invoice_no ?? '', { timeout: 20_000 });
     });
 });

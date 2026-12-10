@@ -273,7 +273,16 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
             ->assertCreated()
             ->json('group.id');
 
-        $this->uploadDocument($token, 2026, 5, 'LOCK-ASSET-1');
+        // #384: die Entnahme trägt ihre Nummer erst aus der Vorbereitung;
+        // der Beleg zum Abschluss muss dieselbe (vergebene) Nummer tragen.
+        // Das mitgelieferte `LOCK-ASSET-1` wird beim Anlegen verworfen.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('prepared.ang', 1);
+        $receiptNo = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->value('receipt_no');
+        $this->assertIsString($receiptNo);
+        $this->uploadDocument($token, 2026, 5, $receiptNo);
         $this->closeMonth($token, 2026, 5);
 
         $this->withHeaders($this->bearer($token))
@@ -512,7 +521,17 @@ class EaMonthWriteLockApiTest extends EaBookkeepingTestCase
             ->assertOk();
         $this->assertDatabaseCount('ea_entries', 2);
 
-        $this->uploadDocument($token, 2026, 6, 'P-2026-0094-0002');
+        // #384: die bezahlte Juni-Buchung erhält ihre `R-…`-Nummer erst in
+        // der Vorbereitung; der Beleg zum Abschluss trägt diese Nummer.
+        // Das mitgelieferte `P-2026-0094-0002` wird beim Anlegen verworfen.
+        $this->withHeaders($this->bearer($token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 6])
+            ->assertOk();
+        $receiptNo = EaEntry::query()
+            ->where('external_id', 'invoice-preparation:'.$junePreparationId)
+            ->value('receipt_no');
+        $this->assertIsString($receiptNo);
+        $this->uploadDocument($token, 2026, 6, $receiptNo);
         EaEntry::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026, 'month' => 6, 'day' => 30,

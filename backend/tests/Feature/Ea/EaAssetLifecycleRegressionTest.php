@@ -15,8 +15,9 @@ use App\Support\BrandRegistry;
  * Regressionsfälle um den automatischen Entnahme-Lebenszyklus eines
  * Anlageguts (Portal #59, #85, #91).
  *
- * Die Entnahme bei Anschaffung hängt an Belegnummer und Positionsschlüssel,
- * nicht an einem Fremdschlüssel. Ändern, Löschen und Gruppen-Sync müssen die
+ * Die Entnahme bei Anschaffung hängt (#384) am stabilen `external_id` aus
+ * Anlagegut-ID, Positionsschlüssel und Kaufjahr, nicht an einem Fremdschlüssel.
+ * Ändern, Löschen und Gruppen-Sync müssen die
  * vorhandene Buchung deshalb gezielt ersetzen statt eine zweite anzulegen oder
  * eine verwaiste Einnahme zu hinterlassen.
  */
@@ -31,17 +32,29 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     }
 
     /**
-     * #211: die Belegnummer ist schreibgeschützt. Ein Client darf sie über das
+     * #211/#384: die Belegnummer ist schreibgeschützt. Ein Client darf sie über das
      * Update nicht ändern; die Entnahme bleibt über dieselbe Nummer idempotent.
      * Der frühere Regressionsfall (Aufräumen mit neuer Nummer, alte Buchung
-     * blieb stehen) ist damit strukturell ausgeschlossen.
+     * blieb stehen) ist damit strukturell ausgeschlossen. #384: eine
+     * mitgelieferte Nummer wird beim Anlegen verworfen — `ANG-…` vergibt erst
+     * die Abschlussvorbereitung, und erst diese Nummer ist geschützt.
      */
     public function test_the_invoice_number_is_immutable_and_the_entnahme_stays(): void
     {
         $asset = $this->createAsset('Belegwechsel-Gut', 70, '2026-05-04', 'LIFE-ALT-1');
 
+        $this->assertNull($asset->fresh()->invoice_no);
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
-        $this->assertDatabaseHas('ea_entries', ['receipt_no' => 'LIFE-ALT-1', 'kind_type' => 'Entnahme', 'category' => 'Entnahme']);
+        $this->assertNull(EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail()->receipt_no);
+        $this->assertDatabaseMissing('ea_entries', ['receipt_no' => 'LIFE-ALT-1']);
+
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('prepared.ang', 1);
+        $assigned = $asset->fresh()->invoice_no;
+        $this->assertSame('ANG-2026-0001', $assigned);
+        $this->assertSame($assigned, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail()->receipt_no);
 
         $response = $this->withHeaders($this->bearer($this->token))->putJson(
             '/api/management/ea/assets/'.$asset->id,
@@ -54,12 +67,12 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         );
 
         $response->assertOk();
-        $response->assertJsonPath('asset.invoice_no', 'LIFE-ALT-1');
+        $response->assertJsonPath('asset.invoice_no', $assigned);
         $response->assertJsonPath('asset.entnahme.done', true);
 
         $entries = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->get();
         $this->assertCount(1, $entries);
-        $this->assertSame('LIFE-ALT-1', $entries->first()->receipt_no);
+        $this->assertSame($assigned, $entries->first()->receipt_no);
         // 240000 ct × 30 % privat = 72000 ct.
         $this->assertSame(72000, (int) $entries->first()->amount_cents);
         $this->assertDatabaseMissing('ea_entries', ['receipt_no' => 'LIFE-NEU-1']);
@@ -80,9 +93,12 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $current = $this->createAsset('Neugut-2026', 70, '2026-05-04', 'LIFE-NEU-2');
 
+        // #384: Gut und Entnahme entstehen ohne Nummer; `ANG-…`/`receipt_no`
+        // zieht erst die Abschlussvorbereitung nach.
+        $this->assertNull($current->fresh()->invoice_no);
         $entries = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->get();
         $this->assertCount(1, $entries);
-        $this->assertSame('LIFE-NEU-2', $entries->first()->receipt_no);
+        $this->assertNull($entries->first()->receipt_no);
         $this->assertSame(72000, (int) $entries->first()->amount_cents);
         $this->assertSame(2026, (int) $entries->first()->year);
         $this->assertSame(5, (int) $entries->first()->month);
@@ -97,7 +113,11 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     {
         $asset = $this->createAsset('Löschgut', 70, '2026-05-04', 'LIFE-DEL-1');
 
-        $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
+        // #384: die Entnahme hängt am stabilen `external_id`, nicht an einer
+        // (noch nicht vergebenen) Belegnummer.
+        $entnahme = EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail();
+        $this->assertNull($entnahme->receipt_no);
+        $this->assertSame('entnahme:'.$asset->id.':-:2026', $entnahme->external_id);
 
         $this->withHeaders($this->bearer($this->token))
             ->deleteJson('/api/management/ea/assets/'.$asset->id)
@@ -106,7 +126,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $this->assertDatabaseMissing('ea_assets', ['id' => $asset->id]);
         $this->assertSame(0, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
-        $this->assertSoftDeleted('ea_entries', ['receipt_no' => 'LIFE-DEL-1']);
+        $this->assertSoftDeleted('ea_entries', ['id' => $entnahme->id]);
     }
 
     /**
@@ -180,6 +200,17 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
     {
         $asset = $this->createAsset('Signiertes Gut', 70, '2026-05-04', 'LIFE-SIGN-1');
 
+        // #384: die mitgelieferte Nummer wird verworfen; die Vorbereitung
+        // vergibt `ANG-…` und zieht sie in die Entnahme nach — erst sie ist
+        // die unveränderliche Nummer dieses Falls.
+        $this->assertNull($asset->fresh()->invoice_no);
+        $this->withHeaders($this->bearer($this->token))
+            ->postJson('/api/management/ea/closing-preparation', ['year' => 2026, 'month' => 5])
+            ->assertOk()
+            ->assertJsonPath('prepared.ang', 1);
+        $assigned = $asset->fresh()->invoice_no;
+        $this->assertSame('ANG-2026-0001', $assigned);
+
         EaSignature::create([
             'brand' => BrandRegistry::currentId(),
             'year' => 2026,
@@ -200,11 +231,11 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
 
         $fresh = $asset->refresh();
         $this->assertSame('Umbenannt', $fresh->name);
-        // Die Rechnungsnummer ist auf dem Stamm unveränderlich; die Entnahme
-        // bleibt deshalb an LIFE-SIGN-1 hängen.
-        $this->assertSame('LIFE-SIGN-1', $fresh->invoice_no);
+        // Die in der Vorbereitung vergebene Rechnungsnummer ist auf dem Stamm
+        // unveränderlich; die Entnahme bleibt deshalb an ihr hängen.
+        $this->assertSame($assigned, $fresh->invoice_no);
         $this->assertSame(1, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->count());
-        $this->assertSame('LIFE-SIGN-1', EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail()->receipt_no);
+        $this->assertSame($assigned, EaEntry::forCurrentBrand()->where('kind_type', 'Entnahme')->firstOrFail()->receipt_no);
 
         $this->withHeaders($this->bearer($this->token))
             ->deleteJson('/api/management/ea/assets/'.$asset->id)
@@ -228,7 +259,12 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         // Ungebuchtes Gut mit Entnahme im Juni; der Juni wird erst danach
         // signiert, damit der Anlagepfad selbst noch läuft.
         $asset = $this->createAsset('Löschsperre-Gut', 70, '2026-06-10', 'LIFE-DEL-LOCK-JUNI');
-        $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-DEL-LOCK-JUNI')->firstOrFail();
+        // #384: Suche über den stabilen Schlüssel statt über eine Nummer,
+        // die es vor der Vorbereitung nicht gibt.
+        $entry = EaEntry::forCurrentBrand()
+            ->where('external_id', 'entnahme:'.$asset->id.':-:2026')
+            ->firstOrFail();
+        $this->assertNull($entry->receipt_no);
 
         EaSignature::create([
             'brand' => BrandRegistry::currentId(),
@@ -335,7 +371,7 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
             'status' => 'signed',
         ]);
 
-        $this->withHeaders($this->bearer($this->token))->postJson(
+        $created = $this->withHeaders($this->bearer($this->token))->postJson(
             '/api/management/ea/assets',
             $this->payload([
                 'name' => 'Neues Gut im signierten Monat',
@@ -344,7 +380,12 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
                 'business_share' => 70,
             ]),
         )->assertCreated();
-        $newEntry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-LOCK-NEW')->firstOrFail();
+        // #384: gefunden wird über `external_id`; die Nummer bleibt bis zur
+        // Vorbereitung leer (mitgeliefertes `LIFE-LOCK-NEW` wird verworfen).
+        $newEntry = EaEntry::forCurrentBrand()
+            ->where('external_id', 'entnahme:'.$created->json('asset.id').':-:2026')
+            ->firstOrFail();
+        $this->assertNull($newEntry->receipt_no);
         $this->assertSame(6, (int) $newEntry->month);
 
         // Ein reines Privatgut hat keine Entnahme. Der Sprung auf 70 % würde
@@ -363,7 +404,8 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
         $privateUpdate->assertUnprocessable();
         $this->assertStringContainsString('Verzeichnis', (string) $privateUpdate->json('error'));
         $this->assertSame(0, (int) $private->refresh()->business_share);
-        $this->assertSame(0, EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-LOCK-0')->count());
+        $this->assertSame(0, EaEntry::forCurrentBrand()
+            ->where('external_id', 'entnahme:'.$private->id.':-:2026')->count());
 
         // Die vorhandene Entnahme liegt im offenen Mai; das neue Kaufdatum
         // zielt auf den signierten Juni und wird dorthin umgeplant.
@@ -377,7 +419,10 @@ class EaAssetLifecycleRegressionTest extends EaBookkeepingTestCase
                 'business_share' => 70,
             ]),
         )->assertOk();
-        $entry = EaEntry::forCurrentBrand()->where('receipt_no', 'LIFE-LOCK-MAY')->firstOrFail();
+        $entry = EaEntry::forCurrentBrand()
+            ->where('external_id', 'entnahme:'.$business->id.':-:2026')
+            ->firstOrFail();
+        $this->assertNull($entry->receipt_no);
         $this->assertSame(6, (int) $entry->month);
         $this->assertSame(0, EaAuditLog::forCurrentBrand()->where('action', 'month_dirtied')->count());
     }

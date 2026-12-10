@@ -91,12 +91,15 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', () => {
 
         const body = await (await switchResponse).json() as {
             asset: { scope: string };
-            document: { receipt_no: string; original_name: string };
+            document: { receipt_no: string | null; original_name: string } | null;
         };
         expect(body.asset.scope).toBe('nutzungseinlage');
-        expect(body.document.receipt_no).toMatch(/^WECHSEL-2026-\d{3}$/);
-        expect(body.document.original_name).toMatch(/^Verzeichniswechsel-Beleg-2026-\d{2}\.pdf$/);
-        await expect(panel.getByRole('status').filter({ hasText: body.document.receipt_no })).toBeVisible();
+        // #384: der Wechsel schreibt nur den Datensatz. Beleg, PDF und WECHSEL-
+        // Nummer entstehen erst in der Abschlussvorbereitung.
+        expect(body.document).toBeNull();
+        await expect(panel.getByRole('status')
+            .filter({ hasText: 'Der Verzeichniswechsel-Beleg entsteht mit der Abschlussvorbereitung.' }))
+            .toBeVisible();
         await expect(dialog).toHaveCount(0);
 
         // Ein Mutate aktualisiert beide Tabs: das Gut erscheint jetzt in den
@@ -109,5 +112,24 @@ test.describe('EAR · Verzeichniswechsel mit Beleg (D-131, #289)', () => {
         const list = await page.request.get('/api/management/ea/assets', { headers });
         const assets = (await list.json()) as { assets: Array<{ id: number; scope: string }> };
         expect(assets.assets.find((candidate) => candidate.id === assetId)?.scope).toBe('nutzungseinlage');
+
+        // Die Abschlussvorbereitung (derselbe POST, den die UI vor Downloads
+        // aufruft) erzeugt den WECHSEL-Beleg: Dokumentzeile mit Nummer und
+        // PDF-Name, am Gut verlinkt.
+        const prepared = await page.request.post('/api/management/ea/closing-preparation', {
+            headers,
+            data: { year },
+        });
+        expect(prepared.status(), await prepared.text()).toBe(200);
+
+        const documentsResponse = await page.request.get(`/api/management/ea/documents?year=${year}`, { headers });
+        expect(documentsResponse.ok(), await documentsResponse.text()).toBe(true);
+        const documentsBody = await documentsResponse.json() as {
+            documents: Array<{ receipt_no: string | null; original_name: string }>;
+        };
+        const wechsel = documentsBody.documents.find((document) =>
+            document.receipt_no?.startsWith('WECHSEL-2026-') === true);
+        expect(wechsel?.receipt_no).toMatch(/^WECHSEL-2026-\d{3}$/);
+        expect(wechsel?.original_name).toMatch(/^Verzeichniswechsel-Beleg-2026-\d{2}\.pdf$/);
     });
 });
