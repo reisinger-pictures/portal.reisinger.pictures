@@ -5,7 +5,6 @@ import { SWRConfig } from 'swr';
 import { useState, type ReactElement } from 'react';
 import {
     attachEaAssetDocument,
-    bookEaAssetDepreciation,
     carryOverEaAssets,
     classifyEaIntakeFile,
     createEaAsset,
@@ -54,7 +53,6 @@ vi.mock('../../../../logic/useEa', async (importOriginal) => {
         useEaAssets: vi.fn(),
         useEaReference: vi.fn(),
         useEaDocuments: vi.fn(),
-        bookEaAssetDepreciation: vi.fn(),
         updateEaAsset: vi.fn(),
         deleteEaAsset: vi.fn(),
         createEaAsset: vi.fn(),
@@ -294,7 +292,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(createEaAsset).mockReset();
         vi.mocked(updateEaAsset).mockReset();
         vi.mocked(deleteEaAsset).mockReset();
-        vi.mocked(bookEaAssetDepreciation).mockReset();
         vi.mocked(switchEaAssetToLinear).mockReset();
         vi.mocked(switchEaAssetDirectory).mockReset();
         vi.mocked(disposeEaAsset).mockReset();
@@ -321,10 +318,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         vi.mocked(createEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(updateEaAsset).mockResolvedValue({asset: asset()});
         vi.mocked(deleteEaAsset).mockResolvedValue(undefined);
-        vi.mocked(bookEaAssetDepreciation).mockResolvedValue({
-            entry: {id: 9, receipt_no: 'AV-1-2026', business_amount_cents: 20000},
-            already_booked: false,
-        });
     });
 
     it('zeigt im Anlagenverzeichnis ausschließlich betriebliche Zeilen', () => {
@@ -694,7 +687,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         renderPanel(<EaAssetsPanel year={2026} scope="business"/>);
 
         expect(assetCards().queryByRole('button', {name: 'AfA buchen'})).not.toBeInTheDocument();
-        expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });
 
     it('zeigt Bearbeiten und Löschen nur für ungebuchte Anlagen (#84)', () => {
@@ -901,7 +893,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
                 .not.toBeInTheDocument();
         }
         expect(panel).toHaveTextContent(/automatisch im Hintergrund/);
-        expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
 
         // Der Beleg bleibt über die Statuszelle lesbar.
         await user.click(within(row).getByTestId('ea-asset-status-badge'));
@@ -935,7 +926,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         await user.click(within(row).getByTestId('ea-asset-status-badge'));
         const detail = await screen.findByTestId('ea-nutzungseinlage-beleg-detail-dialog');
         expect(within(detail).getByText(/Nur Ansicht/)).toBeVisible();
-        expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });
 
     it('bietet auch bei 0 % Betriebsanteil keine manuelle Buchung an (#302, #377)', () => {
@@ -961,7 +951,6 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(within(row).queryByRole('button', {name: 'Nutzungseinlage buchen'})).not.toBeInTheDocument();
         expect(within(row).queryByRole('button', {name: 'Beleg der Nutzungseinlage erzeugen'}))
             .not.toBeInTheDocument();
-        expect(bookEaAssetDepreciation).not.toHaveBeenCalled();
     });
 
     it('bietet nach einer Buchung keine manuelle AfA- oder Nutzungseinlage-Aktion an (#302, #377)', () => {
@@ -3106,9 +3095,11 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
     });
 
     // #377/D-136: der erste automatische NE-Beleg bucht das laufende Jahr. Eine
-    // reine Anteilsänderung bleibt trotzdem möglich; nur echte AfA-Jahre sperren
-    // die Eingabe und die Aktionen.
-    it('lässt eine Nutzungseinlage mit automatisch gebuchtem NE-Beleg weitere Anteilsänderungen zu (#377, D-136)', async () => {
+    // reine Anteilsänderung bleibt trotzdem möglich. #381: nur die Anteils-
+    // Eingabe nutzt die lockerte Prüfung — Bearbeiten und Löschen bleiben
+    // beim gebuchten Jahr deaktiviert, weil der Server Nicht-Anteilsänderungen
+    // weiterhin mit 422 ablehnt.
+    it('lässt eine Nutzungseinlage mit automatisch gebuchtem NE-Beleg weitere Anteilsänderungen zu (#377, D-136, #381)', async () => {
         const user = userEvent.setup();
         setAssets(
             asset({
@@ -3148,7 +3139,10 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         const badge = within(row).getByTestId('ea-asset-status-badge');
         expect(badge).toHaveTextContent('Beleg der Nutzungseinlage NE-2026-001');
         expect(badge).toHaveAttribute('type', 'button');
-        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeEnabled();
+        // #381: Bearbeiten/Löschen bleiben bei gebuchtem Jahr deaktiviert —
+        // nur die Anteils-Eingabe nutzt die lockerte #377-Prüfung.
+        expect(within(row).getByRole('button', {name: 'Bearbeiten'})).toBeDisabled();
+        expect(within(row).getByRole('button', {name: 'Löschen'})).toBeDisabled();
 
         await user.clear(shareInput);
         await user.type(shareInput, '40');
@@ -3600,6 +3594,34 @@ describe('EaAssetsPanel (#82, #84, #89, #90)', () => {
         expect(badge).toHaveTextContent('ausgeschieden am 30.06.2026');
         expect(badge).not.toHaveTextContent('Erlös');
         expect(badge).toHaveAttribute('title', 'Letztes Nutzungsjahr 2026');
+    });
+
+    // #379: das Anteilsfeld ist bei einer ausgeschiedenen Nutzungseinlage
+    // bereits in der Karte gesperrt — mit demselben deutschen Grund, den
+    // Vorschau und Speichern serverseitig ablehnen. Kein Feld, kein PUT.
+    it('sperrt das Anteilsfeld einer ausgeschiedenen Nutzungseinlage mit dem Servergrund (#379)', () => {
+        setAssets(asset({
+            id: 2,
+            name: 'Ausgeschiedene NE mit Zeile',
+            business_share: 25,
+            scope: 'nutzungseinlage',
+            is_nutzungseinlage: true,
+            status: 'disposed',
+            disposed_on: '2026-06-30',
+            years: [plan({scope: 'nutzungseinlage'})],
+        }));
+
+        renderPanel(<EaAssetsPanel year={2026} scope="nutzungseinlage"/>);
+
+        const card = assetCards().getByRole('article');
+        expect(within(card).queryByTestId('ea-asset-share-input')).not.toBeInTheDocument();
+        const unavailable = within(card).getByTestId('ea-asset-share-unavailable');
+        expect(unavailable).toHaveTextContent('Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+        expect(unavailable).toHaveAttribute('title', 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+        expect(updateEaAsset).not.toHaveBeenCalled();
+        // Die Batch-Auswahl setzt Anteile im selben Schritt — ein
+        // ausgeschiedenes Gut ist dafür ebenso nicht auswählbar.
+        expect(within(card).getByLabelText('Anlagegut auswählen')).toBeDisabled();
     });
 
     it('zeigt Stichtag und Erlös als Status im bestehenden Verzeichnis (#348)', () => {

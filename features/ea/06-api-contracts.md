@@ -1231,7 +1231,8 @@ schreibt den offenen AfA-Plan neu und ersetzt die automatische Entnahme, statt
 eine zweite anzulegen. Die Entnahme bleibt über ihren stabilen `external_id`
 (#384, s. o.) idempotent und damit über Korrekturen stabil. Fehlerfälle: fremde
 ID → 404; ein gebuchtes AfA-Jahr → 422 (außer bei einer reinen
-Anteilsänderung, D-136); Rückwechsel von linear auf degressiv nach
+Anteilsänderung, D-136); eine Anteilsänderung an einem ausgeschiedenen
+Anlagegut → 422 (#379); Rückwechsel von linear auf degressiv nach
 vollzogenem Wechsel → 422; eine gesperrte Gruppe → 422. Einen 422-Pfad über
 einen abgeschlossenen oder signierten Entnahme-, Gruppen- oder
 Kaufmonat gibt es nicht: die Änderung wird ausgeführt, und die betroffenen
@@ -1251,7 +1252,7 @@ jedes Gut ist brand-scoped, ein fremdes oder unbekanntes Gut wird mit 422
 abgelehnt, ohne Werte zu offenbaren. `business_share` gilt in 5-%-Schritten
 und nur innerhalb des Verzeichnisses des Guts (privat 0–50 %, betrieblich
 50–100 %; D-131/#289); ein Wechsel zwischen den Verzeichnissen bleibt dem
-eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Abgelehnt werden außerdem gebuchte AfA-Jahre —
+eigenen Wechselpfad `POST /ea/assets/{id}/switch-directory` vorbehalten. Abgelehnt werden außerdem ausgeschiedene Anlagegüter (ihr Anteil bleibt unverändert; #379) und gebuchte AfA-Jahre —
 bei einer aktiven, ungruppierten Nutzungseinlage ist jedoch genau die
 31.12.-Buchung des laufenden Buchungsjahrs aus #377 kein Ablehnungsgrund,
 sonst wäre nach der ersten automatischen Buchung keine weitere Änderung
@@ -1265,10 +1266,12 @@ dirty statt ihn zu sperren. Jede Ablehnung nennt den Grund, den auch das
 Speichern anwenden würde, statt eine Vorschau zu zeigen, die beim
 Übernehmen nichts bewirkt oder fehlschlägt.
 Fehlt die Jahreszeile des Guts im gewählten Jahr (z. B. weil die Nutzungsdauer
-kürzer ist), lehnt der Endpunkt nicht ab: Er rechnet mit einer synthetischen
-Basis aus Kosten und Nutzungsdauer und markiert die Zeile mit
-`missing_year: true` (#376). Eine bereits gebuchte Nutzungseinlage wird dabei
-nicht in die AfA-Vorschau einbezogen.
+kürzer ist), lehnt der Endpunkt nicht ab: Er rechnet mit derselben Grundlage
+wie `writePlan()` für den neuen Anteil — Opening aus den gespeicherten
+Belegen früherer Jahre und Kappung der Schlusszeile (#378) — und markiert
+die Zeile mit `missing_year: true` (#376); ergibt der Plan für das Jahr
+keine Zeile, ist der Vorschauwert 0. Eine bereits gebuchte Nutzungseinlage
+wird dabei nicht in die AfA-Vorschau einbezogen.
 Für ungebuchte Jahre projiziert der Endpunkt den betrieblichen Betrag mit
 derselben Rechnung wie `EaAssetCreationService::writePlan()`
 (`depreciation_cents − Share::apply(depreciation_cents, 100 − business_share)`,

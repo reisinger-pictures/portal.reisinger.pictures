@@ -51,6 +51,9 @@ class EaAssetController extends Controller
     /** #84: gebuchte Jahre sind final; eine Korrektur ist dann unzulässig. */
     private const BOOKED_ASSET_MESSAGE = 'Ein Anlagegut mit gebuchtem Jahr darf nicht geändert werden. Gebuchte AfA-Jahre bleiben unverändert.';
 
+    /** #379: ein ausgeschiedener Stamm behält seinen Anteil; die Karte zeigt denselben Grund am Anteilsfeld. */
+    private const DISPOSED_ASSET_MESSAGE = 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.';
+
     /** #84: ein gebuchtes AfA-Jahr hängt an einer Buchung und darf nicht verwaisen. */
     private const BOOKED_ASSET_DELETE_MESSAGE = 'Ein Anlagegut mit gebuchtem AfA-Jahr kann nicht gelöscht werden. Gebuchte Jahre bleiben unverändert.';
 
@@ -237,6 +240,14 @@ class EaAssetController extends Controller
             $previousKind,
             $previousBuildingRate,
         );
+
+        // #379: ein ausgeschiedenes Anlagegut behält seinen Anteil — nur die
+        // Anteilsänderung ist gesperrt; Vorschau, Karte und Speichern nennen
+        // denselben deutschen Grund.
+        $isDisposed = $asset->disposed_on !== null || $asset->status === 'disposed';
+        if ($isDisposed && (int) $data['business_share'] !== $previousShare) {
+            return response()->json(['error' => self::DISPOSED_ASSET_MESSAGE], 422);
+        }
 
         if ($this->hasBookedYear($asset) && ! $pureShareChange) {
             return response()->json(['error' => self::BOOKED_ASSET_MESSAGE], 422);

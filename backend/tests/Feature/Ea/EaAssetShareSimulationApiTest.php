@@ -606,6 +606,127 @@ class EaAssetShareSimulationApiTest extends EaBookkeepingTestCase
     }
 
     /**
+     * #378: die Vorschau der fehlenden Jahreszeile muss dieselbe Grundlage
+     * wie `EaAssetCreationService::writePlan()` nutzen — gespeicherte
+     * NE-Belege früherer Jahre als Opening und die Kappung der Schlusszeile.
+     * Sonst verspricht die Vorschau Beträge, die das Speichern nicht schreibt.
+     */
+    public function test_a_missing_year_preview_uses_stored_belege_opening_and_the_closing_cap(): void
+    {
+        $token = $this->tokenFor();
+        $brand = BrandRegistry::currentId();
+        $headers = $this->bearer($token);
+
+        // Kauf 2024-01-15, 10000 ct, 5 Jahre. Die gespeicherten Belege
+        // 2024/2025 summieren sich auf 9500 ct; beim Wechsel auf 50 % bleibt
+        // für 2026 nur der Rest-Beleg von 500 ct — die gekappte Schlusszeile
+        // trägt 999 ct theoretische AfA (999 × 50 % rundet kaufmännisch auf
+        // 500) statt der vollen Rate von 2000 ct.
+        $makeAsset = function (string $name, string $invoiceNo, int $belegCentsPerYear) use ($brand): EaAsset {
+            $asset = EaAsset::create([
+                'brand' => $brand,
+                'name' => $name,
+                'invoice_no' => $invoiceNo,
+                'supplier' => 'Lieferant',
+                'purchase_date' => '2024-01-15',
+                'cost_cents' => 10000,
+                'useful_life_years' => 5,
+                'business_share' => 25,
+                'scope' => 'nutzungseinlage',
+                'method' => 'linear',
+            ]);
+
+            foreach ([2024, 2025] as $planYear) {
+                EaAssetYear::create([
+                    'brand' => $brand,
+                    'ea_asset_id' => $asset->id,
+                    'year' => $planYear,
+                    'scope' => 'nutzungseinlage',
+                    'method' => 'linear',
+                    'depreciation_cents' => 2000,
+                    'book_value_cents' => 0,
+                    'private_use_percent' => 75,
+                    'private_use_cents' => 1500,
+                    'business_use_cents' => 500,
+                    'status' => 'planned',
+                    'usage_percent' => 25,
+                    'theoretical_depreciation_cents' => 2000,
+                    'nutzungseinlage_beleg_cents' => $belegCentsPerYear,
+                ]);
+            }
+
+            return $asset;
+        };
+
+        $asset = $makeAsset('NE-Kappe', 'SIM-NE-378', 4750);
+        // Opening erreicht die Kosten bereits: 2026 entsteht gar keine Zeile.
+        $consumed = $makeAsset('NE-Verbraucht', 'SIM-NE-378B', 5000);
+
+        $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => 2026,
+            'changes' => [
+                ['id' => $asset->id, 'business_share' => 50],
+                ['id' => $consumed->id, 'business_share' => 50],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('assets.0.missing_year', true)
+            // 999 − Share::apply(999, 50) = 999 − 500 (Schreibpfad-Rundung).
+            ->assertJsonPath('assets.0.simulated_business_use_cents', 499)
+            ->assertJsonPath('assets.0.nutzungseinlage_cents', 500)
+            ->assertJsonPath('assets.1.missing_year', true)
+            ->assertJsonPath('assets.1.simulated_business_use_cents', 0)
+            ->assertJsonPath('assets.1.nutzungseinlage_cents', 0);
+
+        // Dieselbe Grundlage schreibt das Speichern: die angelegte Zeile
+        // trägt die gekappte AfA und den Rest-Beleg.
+        $this->withHeaders($headers)->putJson('/api/management/ea/assets/'.$asset->id, [
+            'name' => 'NE-Kappe',
+            'supplier' => 'Lieferant',
+            'purchase_date' => '2024-01-15',
+            'cost_cents' => 10000,
+            'useful_life_years' => 5,
+            'business_share' => 50,
+            'method' => 'linear',
+            'asset_kind' => 'movable',
+        ])->assertOk();
+
+        $created = $this->yearRow($asset, 2026);
+        $this->assertSame(999, (int) $created->depreciation_cents);
+        $this->assertSame(999, (int) $created->theoretical_depreciation_cents);
+        $this->assertSame(500, (int) $created->nutzungseinlage_beleg_cents);
+    }
+
+    /**
+     * #379: eine ausgeschiedene Nutzungseinlage kann ihren Anteil weder in
+     * der Vorschau ändern noch speichern — beide Male mit demselben
+     * deutschen Grund, den auch das Anteilsfeld in der Karte zeigt.
+     */
+    public function test_a_disposed_nutzungseinlage_cannot_change_its_share_in_preview_or_write(): void
+    {
+        $headers = $this->bearer($this->tokenFor());
+        $asset = $this->createAssetViaApi($headers, 30, 'Ausgeschiedene NE');
+        $asset->forceFill(['status' => 'disposed', 'disposed_on' => '2026-06-30'])->save();
+
+        $simulation = $this->withHeaders($headers)->postJson(self::URL, [
+            'year' => EaYear::currentOrLast(),
+            'changes' => [['id' => $asset->id, 'business_share' => 40]],
+        ]);
+
+        $simulation->assertUnprocessable()
+            ->assertJsonValidationErrors('changes.0.id');
+        $this->assertStringContainsString(
+            'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.',
+            (string) $simulation->json('message'),
+        );
+
+        $this->updateAssetViaApi($headers, $asset, 40, 'Ausgeschiedene NE')
+            ->assertUnprocessable()
+            ->assertJsonPath('error', 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+
+        $this->assertSame(30, (int) $asset->refresh()->business_share);
+    }
+
+    /**
      * #377/D-136: der erste Anteilswechsel bucht den 31.12.-NE-Beleg. Die
      * Vorschau eines weiteren Wechsels bleibt möglich und weist den gebuchten
      * Beleg als previous aus.

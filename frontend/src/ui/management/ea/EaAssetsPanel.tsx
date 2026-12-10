@@ -139,10 +139,13 @@ const hasBookedYear = (asset: EaAsset): boolean =>
  * is true although the backend still accepts a pure share change — every later
  * change writes the open December in place or, after closure, a new
  * Änderungsbeleg. Only that single current-year NE Beleg is not a final AfA
- * year; it must not block the share input, preview, status or actions. Booked
+ * year; it must not block the share input, preview or status. Booked
  * AfA years on business assets and every other booked state stay final.
- * This relaxes share gating only; every other field remains guarded (server-side
- * by `isPureShareChange`, client-side by the unchanged booking states below).
+ * This relaxes share gating only (#381: Bearbeiten/Löschen keep the strict
+ * `hasBookedYear` gate below, because the server rejects every non-share
+ * change on a booked asset with 422); every other field remains guarded
+ * (server-side by `isPureShareChange`, client-side by the strict booking
+ * state at the actions).
  */
 const hasShareBlockingBookedYear = (asset: EaAsset, year: number): boolean => {
     if (!hasBookedYear(asset)) return false;
@@ -169,9 +172,12 @@ const hasShareBlockingBookedYear = (asset: EaAsset, year: number): boolean => {
  * its row is created on save, so the share can already be entered and saved.
  * A group member follows its group's share.
  */
-type ShareGapReason = 'booked' | 'group' | 'land' | 'missing-year';
+type ShareGapReason = 'disposed' | 'booked' | 'group' | 'land' | 'missing-year';
 
 const shareGapReason = (asset: EaAsset, year: number, booked: boolean): ShareGapReason | null => {
+    // #379: ein ausgeschiedener Stamm behält seinen Anteil — Vorschau und
+    // Speichern lehnen denselben Wechsel mit demselben Grund ab.
+    if (asset.disposed_on != null || asset.status === 'disposed') return 'disposed';
     if (booked) return 'booked';
     if (asset.ea_asset_group_id != null) return 'group';
     if (asset.asset_kind === 'land') return 'land';
@@ -186,13 +192,15 @@ const missingYearHintText = (): string =>
     t`Für dieses Jahr wird die Nutzungseinlage beim Speichern angelegt`;
 
 const shareGapHint = (gap: ShareGapReason, selectedYear: number): string =>
-    gap === 'booked'
-        ? t`Gebuchte Jahre bleiben unverändert`
-        : gap === 'group'
-            ? t`Anteil folgt der Anlagegruppe`
-            : gap === 'land'
-                ? t`kein AfA-Plan – Grund und Boden`
-                : t`keine AfA-Zeile für ${selectedYear}`;
+    gap === 'disposed'
+        ? t`Ein ausgeschiedenes Anlagegut kann nicht geändert werden.`
+        : gap === 'booked'
+            ? t`Gebuchte Jahre bleiben unverändert`
+            : gap === 'group'
+                ? t`Anteil folgt der Anlagegruppe`
+                : gap === 'land'
+                    ? t`kein AfA-Plan – Grund und Boden`
+                    : t`keine AfA-Zeile für ${selectedYear}`;
 
 /** #217: total costs, not the plan's year count, decide whether AfA remains. */
 const remainingCostCents = (asset: EaAsset): number =>
@@ -1033,7 +1041,11 @@ export default function EaAssetsPanel({
     const batchMin = batchBounds.min;
     const batchMax = batchBounds.max;
     const batchShareValid = isDirectoryShare(batchShareNumber, scope);
-    const selectableAssets = visibleAssets.filter((asset) => !hasShareBlockingBookedYear(asset, year));
+    // #379: ein ausgeschiedenes Gut ist für die Batch-Anteilsänderung ebenso
+    // nicht auswählbar — der Server lehnt seinen Anteilwechsel ab. Auswahl
+    // bleibt auf die AN-01-visibleAssets beschränkt (Suche schließt Verborgenes aus).
+    const selectableAssets = visibleAssets.filter((asset) => !hasShareBlockingBookedYear(asset, year)
+        && asset.disposed_on == null && asset.status !== 'disposed');
     const selectedAssets = visibleAssets.filter((asset) => selectedIds.includes(asset.id));
     const selectedCount = selectedAssets.length;
     const allSelectableSelected = selectableAssets.length > 0
@@ -2052,6 +2064,8 @@ export default function EaAssetsPanel({
                                 const istNutzungseinlage = scopeOf(asset) === 'nutzungseinlage';
                                 const booked = hasShareBlockingBookedYear(asset, year);
                                 const bookedTitle = booked ? t`Gebuchte Jahre bleiben unverändert` : undefined;
+                                // #379: ausgeschiedene Güter behalten ihren Anteil.
+                                const isDisposed = asset.disposed_on != null || asset.status === 'disposed';
                                 // #113, Owner 2026-12-10: das Anteilsfeld speichert
                                 // während der Eingabe; der Zustand steht in der Karte.
                                 const shareGap = shareGapReason(asset, year, booked);
@@ -2109,8 +2123,10 @@ export default function EaAssetsPanel({
                                                             aria-label={t`Anlagegut auswählen`}
                                                             checked={selectedIds.includes(asset.id)}
                                                             onChange={() => toggleSelection(asset.id)}
-                                                            disabled={booked || isBatchBusy}
-                                                            title={bookedTitle} />
+                                                            disabled={booked || isDisposed || isBatchBusy}
+                                                            title={isDisposed
+                                                                ? t`Ein ausgeschiedenes Anlagegut kann nicht geändert werden.`
+                                                                : bookedTitle} />
                                                     </label>
                                                     <DisabledReason busy={isBatchBusy} booked={booked} />
                                                 </div>
@@ -2189,10 +2205,13 @@ export default function EaAssetsPanel({
                                                         if (plan) setNutzungseinlageBelegDetail({asset, plan});
                                                     }} />
                                             </div>
+                                            {/* #381: Bearbeiten/Löschen nutzen die strikte
+                                                Buchungsprüfung — nur Anteils-Eingabe, Vorschau
+                                                und Batch-Auswahl dürfen die lockerte sehen. */}
                                             <AssetActions
                                                 asset={asset}
                                                 istNutzungseinlage={istNutzungseinlage}
-                                                booked={booked}
+                                                booked={hasBookedYear(asset)}
                                                 busy={busyId === asset.id}
                                                 switching={switchingId === asset.id}
                                                 reason={reason}

@@ -41,7 +41,8 @@ use InvalidArgumentException;
  * Gruppenmitglied (der Gruppenanteil gilt) und ein Jahr ohne AfA-Zeile werden
  * mit 422 und einem wahrheitsgemäßen Grund abgelehnt — außer bei einer aktiven
  * Nutzungseinlage (#376), für die der Schreibpfad die Zeile neu anlegt und die
- * Vorschau deshalb mit der linearen Jahresrate der Stammdaten rechnet. Die
+ * Vorschau deshalb mit derselben Grundlage wie `writePlan()` rechnet (#378:
+ * Opening aus gespeicherten Belegen und Kappung der Schlusszeile). Die
  * automatische 31.12.-Buchung der Nutzungseinlage (#377) im laufenden Jahr
  * blockiert weitere Vorschauen nicht (D-136); jede andere gebuchte Zeile bleibt
  * abgelehnt. Ein bereits signierter oder abgeschlossener Monat ist seit D-136 kein Hindernis mehr: die Vorschau
@@ -131,7 +132,7 @@ final class EaAssetShareSimulationController extends Controller
             // lineare Jahresrate; der aktuelle Betriebsanteil ist 0.
             $missingYear = ! $plan instanceof EaAssetYear;
             $depreciationCents = $missingYear
-                ? $this->syntheticDepreciationCents($asset, $year)
+                ? $this->syntheticDepreciationCents($asset, $year, $change['business_share'])
                 : (int) $plan->depreciation_cents;
             $currentUseCents = $missingYear ? 0 : (int) $plan->business_use_cents;
             // Dieselbe Rechnung wie EaAssetCreationService::writePlan(): der
@@ -325,6 +326,14 @@ final class EaAssetShareSimulationController extends Controller
             ]);
         }
 
+        // #379: derselbe Grund wie im Schreibpfad (`EaAssetController`) und
+        // wie am gesperrten Anteilsfeld der Karte.
+        if ($asset->disposed_on !== null || $asset->status === 'disposed') {
+            throw ValidationException::withMessages([
+                'changes.'.$index.'.id' => 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.',
+            ]);
+        }
+
         $hasBookedYear = $asset->years->contains(
             static fn (EaAssetYear $year): bool => $year->status === 'booked' || $year->ea_entry_id !== null,
         );
@@ -421,21 +430,66 @@ final class EaAssetShareSimulationController extends Controller
     }
 
     /**
-     * #376: lineare Jahres-AfA aus den Stammdaten, wie sie der Schreibpfad
-     * (`linearPlanUntilConsumed`) für das neue Jahr ansetzen würde. Im
-     * Anschaffungsjahr gilt die Halbjahresregel ab Juli.
+     * #376/#378: die AfA der fehlenden Jahreszeile auf derselben Grundlage,
+     * die `EaAssetCreationService::writePlan()` nach dem Speichern mit dem
+     * neuen Anteil ansetzen würde — Opening aus den gespeicherten Belegen
+     * der Nutzungseinlage früherer Jahre (Zeilen ohne Belegbetrag zählen mit
+     * dem neuen Anteil, wie nach der Mutierung des Stamms) und die Kappung
+     * der Schlusszeile durch `linearPlanUntilConsumed()`. Ergibt der Plan
+     * für das gewählte Jahr keine Zeile (Kosten bereits verbraucht), ist
+     * die synthetische AfA 0. Grund und Boden hat keinen Plan; ein Gebäude
+     * folgt wie im Schreibpfad seinem festen Jahressatz. Im
+     * Anschaffungsjahr gilt die Halbjahresregel ab Juli (Planindex 1).
      */
-    private function syntheticDepreciationCents(EaAsset $asset, int $year): int
+    private function syntheticDepreciationCents(EaAsset $asset, int $year, int $share): int
     {
         $calculator = new DepreciationCalculator(new RuleValues);
         $purchaseDate = Carbon::parse($asset->purchase_date);
+        $purchaseYear = (int) $purchaseDate->format('Y');
 
-        return $calculator->linearAnnualCents(
-            (int) $asset->cost_cents,
-            (int) $asset->useful_life_years,
-            (int) $purchaseDate->format('n'),
-            $year === (int) $purchaseDate->format('Y'),
-        );
+        if ($asset->asset_kind === EaAsset::KIND_LAND) {
+            return 0;
+        }
+
+        if ($asset->asset_kind === EaAsset::KIND_BUILDING
+            && $calculator->isBuildingRateValid((int) $asset->building_rate_per_10000)) {
+            $plan = $calculator->buildingPlan(
+                (int) $asset->cost_cents,
+                (int) $asset->building_rate_per_10000,
+                (int) $purchaseDate->format('n'),
+            );
+        } else {
+            $openingNutzungseinlageBeleg = 0;
+            $lastPreservedYear = null;
+            foreach ($asset->years as $preservedYear) {
+                if ((int) $preservedYear->year >= $year) {
+                    continue;
+                }
+                $openingNutzungseinlageBeleg += $preservedYear->nutzungseinlage_beleg_cents !== null
+                    ? (int) $preservedYear->nutzungseinlage_beleg_cents
+                    : Share::apply((int) $preservedYear->depreciation_cents, $share);
+                $lastPreservedYear = $lastPreservedYear === null
+                    ? (int) $preservedYear->year
+                    : max($lastPreservedYear, (int) $preservedYear->year);
+            }
+
+            $plan = $calculator->linearPlanUntilConsumed(
+                (int) $asset->cost_cents,
+                (int) $asset->useful_life_years,
+                (int) $purchaseDate->format('n'),
+                $share,
+                $lastPreservedYear === null ? 1 : $lastPreservedYear - $purchaseYear + 2,
+                $openingNutzungseinlageBeleg,
+            );
+        }
+
+        foreach ($plan as $row) {
+            if ($purchaseYear + $row['year'] - 1 === $year) {
+                return (int) $row['depreciation_cents'];
+            }
+        }
+
+        return 0;
     }
 
     /**

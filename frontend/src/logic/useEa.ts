@@ -1430,26 +1430,6 @@ export async function fetchEaComparison(params: {
 }
 
 /**
- * #34 P5.5 / D-85 / D-133: idempotent year-end action for an asset. Both a
- * business asset and a Nutzungseinlage return a journal `entry` — the private
- * one is the `nutzungseinlage_beleg_cents` expense on 12/31 — while a
- * Nutzungseinlage additionally keeps or creates its `nutzungseinlage_beleg` as
- * documentation. A zero share is rejected by the server. Result shapes are
- * optional so callers must branch on the directory rather than assume an entry
- * exists.
- */
-export interface EaBookAssetResult {
-    entry?: {id: number; receipt_no: string | null; business_amount_cents: number};
-    already_booked?: boolean;
-    nutzungseinlage_beleg?: EaNutzungseinlageBeleg;
-    already_created?: boolean;
-}
-
-export function bookEaAssetDepreciation(id: number, year: number): Promise<EaBookAssetResult> {
-    return apiMutate<EaBookAssetResult>(`/api/management/ea/assets/${id}/book-depreciation`, 'POST', {year});
-}
-
-/**
  * #348: Ausscheidung mit Stichtag. Nur das Betriebsvermögen erzeugt Buchungen;
  * eine Nutzungseinlage meldet `bookings: []`. Alle Beträge sind ganze Cent.
  */

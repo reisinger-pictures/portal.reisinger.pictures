@@ -256,7 +256,10 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
             await expect(input).toBeVisible();
             await expect(input).toBeEnabled();
             await expect(row.getByTestId('ea-asset-share-unavailable')).toHaveCount(0);
-            await expect(row.getByRole('button', { name: 'Bearbeiten' })).toBeEnabled();
+            // #381: nur die Anteils-Eingabe nutzt die lockerte Prüfung —
+            // Bearbeiten und Löschen bleiben beim gebuchten Jahr deaktiviert.
+            await expect(row.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
+            await expect(row.getByRole('button', { name: 'Löschen' })).toBeDisabled();
 
             // Keine manuelle Buchung dazwischen: die zweite Änderung muss
             // ebenfalls mit 200 durchgehen, nicht mit 422.
@@ -341,5 +344,61 @@ test.describe('EAR · Betriebsanteil je Anlagegut (#113)', () => {
                 assets: Array<{ id: number; business_share: number }>;
             };
             expect(afterBody.assets.find((candidate) => candidate.id === businessAsset.id)?.business_share).toBe(55);
+        });
+
+    // #379: eine ausgeschiedene Nutzungseinlage behält ihren Anteil — das
+    // Anteilsfeld ist in der Karte gesperrt und nennt denselben Grund, mit
+    // dem der Server die Anteilsänderung per PUT ablehnt.
+    test('sperrt das Anteilsfeld einer ausgeschiedenen Nutzungseinlage mit dem Servergrund',
+        { tag: ['@regression', '@feature:ea-asset-share'] }, async ({ page }) => {
+            const headers = await login(page);
+            const name = `V379-NE-${Date.now()}`;
+            const asset = await createAsset(page, headers, name, 30);
+            expect(asset.scope).toBe('nutzungseinlage');
+
+            const disposed = await page.request.post(`/api/management/ea/assets/${asset.id}/dispose`, {
+                headers,
+                data: { disposed_on: `${year}-06-30` },
+            });
+            expect(disposed.status(), await disposed.text()).toBe(200);
+
+            const main = await openAssets(page);
+            await page.getByRole('tab', { name: 'Nutzungseinlagen', exact: true }).click();
+            const panel = main.locator('[data-testid="ea-assets-panel"][data-scope="nutzungseinlage"]');
+            const row = visibleAsset(panel, name);
+            await expect(row).toBeVisible({ timeout: 20_000 });
+            await expect(row.getByTestId('ea-asset-disposed-badge'))
+                .toContainText(`ausgeschieden am 30.06.${year}`);
+
+            await expect(row.getByTestId('ea-asset-share-input')).toHaveCount(0);
+            const unavailable = row.getByTestId('ea-asset-share-unavailable');
+            await expect(unavailable)
+                .toHaveText('Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+            await expect(unavailable)
+                .toHaveAttribute('title', 'Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+            await expect(row.getByLabel('Anlagegut auswählen')).toBeDisabled();
+
+            // Derselbe Grund serverseitig: die Anteilsänderung wird mit 422
+            // abgelehnt und der gespeicherte Anteil bleibt 30 %.
+            const update = await page.request.put(`/api/management/ea/assets/${asset.id}`, {
+                headers,
+                data: {
+                    name,
+                    supplier: 'Lieferant',
+                    purchase_date: `${year}-01-15`,
+                    cost_cents: 240000,
+                    useful_life_years: 3,
+                    business_share: 40,
+                    method: 'linear',
+                },
+            });
+            expect(update.status(), await update.text()).toBe(422);
+            const updateBody = await update.json() as { error?: string };
+            expect(updateBody.error).toBe('Ein ausgeschiedenes Anlagegut kann nicht geändert werden.');
+
+            const assetsResponse = await page.request.get('/api/management/ea/assets', { headers });
+            expect(assetsResponse.ok()).toBe(true);
+            const assetsBody = await assetsResponse.json() as { assets: Array<{ id: number; business_share: number }> };
+            expect(assetsBody.assets.find((candidate) => candidate.id === asset.id)?.business_share).toBe(30);
         });
 });

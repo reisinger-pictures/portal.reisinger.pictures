@@ -6883,6 +6883,10 @@ msgstr "Eigener Beleg: eigene Buchung und eine eigene interne Ausgabe; ohne ihn 
 msgid "Ein abgelehntes Dokument wird nicht gespeichert. Ein geprüftes Dokument wird verschlüsselt und privat gespeichert und kann nur von berechtigten Studio-Mitarbeitenden eingesehen werden. Ohne geprüften Ausweis kannst du nicht unterschreiben; eine erfolgreiche Prüfung ist 24 Stunden gültig."
 msgstr "Ein abgelehntes Dokument wird nicht gespeichert. Ein geprüftes Dokument wird verschlüsselt und privat gespeichert und kann nur von berechtigten Studio-Mitarbeitenden eingesehen werden. Ohne geprüften Ausweis kannst du nicht unterschreiben; eine erfolgreiche Prüfung ist 24 Stunden gültig."
 
+#: src/ui/management/ea/EaAssetsPanel.tsx
+msgid "Ein ausgeschiedenes Anlagegut kann nicht geändert werden."
+msgstr "Ein ausgeschiedenes Anlagegut kann nicht geändert werden."
+
 #: src/ui/management/ea/EaEntryEditDialog.tsx
 #~ msgid "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
 #~ msgstr "Ein ausgewählter Beleg ersetzt den aktuellen; Entfernen und Ersetzen werden erst mit „Buchung speichern\" wirksam."
