@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
 use App\Services\Mcp\McpFileTransferService;
+use App\Services\Mcp\McpToolRegistry;
 use App\Services\ModelFileStore;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,6 +64,16 @@ final class McpFileTransportTest extends TestCase
     private function issue(User $user, array $scopes): array
     {
         return app(McpAccessTokenService::class)->issue('Dateitransport', null, $scopes, $user);
+    }
+
+    /** Fresh super-admin secret carrying exactly the tool's registry permission (#399/R12). */
+    private function secretForTool(string $tool): string
+    {
+        $definition = app(McpToolRegistry::class)->resolve($tool);
+        $this->assertNotNull($definition, $tool.' is not registered.');
+        [, $secret] = $this->issue($this->userWithRole(UserRole::SUPER_ADMIN), [(string) $definition['permission']]);
+
+        return $secret;
     }
 
     private function customer(): Customer
@@ -283,6 +294,14 @@ final class McpFileTransportTest extends TestCase
             'größer als das Limit von 10,0 KiB pro Upload',
             app(McpFileTransferService::class)->uploadTooLargeMessage(20 * 1024),
         );
+
+        // #399/R12: the central endpoint map mirrors the portal validations;
+        // tools without a clear portal limit stay transport-only (null).
+        $transfers = app(McpFileTransferService::class);
+        $this->assertSame(2 * 1024 * 1024, $transfers->endpointMaxBytes('ea.entry.import'));
+        $this->assertSame(20 * 1024 * 1024, $transfers->endpointMaxBytes('photo.upload'));
+        $this->assertSame(10 * 1024 * 1024, $transfers->endpointMaxBytes('ea.document.create'));
+        $this->assertNull($transfers->endpointMaxBytes('ea.document.ocr'));
     }
 
     /** #399/R12: a declared size above the transport limit never mints a URL. */
@@ -338,6 +357,115 @@ final class McpFileTransportTest extends TestCase
         $this->assertSame($originalPath, $customer->fresh()->identity_document_path);
 
         // The link was checked before consumption, so the retry still works.
+        $this->uploadFile($url, [
+            'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES),
+        ])->assertOk();
+
+        $path = (string) $customer->fresh()->identity_document_path;
+        $this->assertNotSame('', $path);
+        $this->assertSame(self::PDF_BYTES, app(ModelFileStore::class)->getDecrypted($path));
+    }
+
+    /** #399/R12 fail-fast: declared sizes above the central endpoint limits never mint a URL. */
+    public function test_declared_sizes_above_the_central_endpoint_limits_are_rejected_before_minting(): void
+    {
+        $cases = [
+            'ea.entry.import' => [
+                ['filename' => 'import.csv', 'mime_type' => 'text/csv', 'size_bytes' => 3 * 1024 * 1024],
+                'größer als das Limit von 2,00 MiB pro Upload',
+            ],
+            'ea.document.create' => [
+                ['month' => 5, 'receipt_no' => 'R-ENDER-1', 'filename' => 'beleg.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 11 * 1024 * 1024],
+                'größer als das Limit von 10,00 MiB pro Upload',
+            ],
+            'photo.upload' => [
+                ['gallery_id' => '1', 'lr_uuid' => '00000000-0000-4000-8000-000000000001', 'filename' => 'foto.jpg', 'mime_type' => 'image/jpeg', 'size_bytes' => 21 * 1024 * 1024],
+                'größer als das Limit von 20,00 MiB pro Upload',
+            ],
+        ];
+
+        foreach ($cases as $tool => [$arguments, $messagePart]) {
+            $response = $this->rpcTool($this->secretForTool($tool), $tool, $arguments);
+
+            $response->assertJsonPath('error.code', -32602)
+                ->assertJsonMissingPath('result.structuredContent.upload_url');
+            $this->assertStringContainsString(
+                $messagePart,
+                (string) $response->json('error.data.message'),
+                $tool.' did not name its endpoint limit.',
+            );
+        }
+
+        // Nothing reached a handler, so nothing was persisted or imported.
+        $this->assertDatabaseCount('ea_entries', 0);
+        $this->assertDatabaseCount('ea_documents', 0);
+        $this->assertDatabaseCount('photos', 0);
+    }
+
+    /** #399/R12: a declared size within the 20 MiB photo endpoint (above the 10 MiB inline transport) still mints. */
+    public function test_a_declared_size_within_the_photo_endpoint_limit_still_mints_an_upload_url(): void
+    {
+        $response = $this->rpcTool($this->secretForTool('photo.upload'), 'photo.upload', [
+            'gallery_id' => '1',
+            'lr_uuid' => '00000000-0000-4000-8000-000000000001',
+            'filename' => 'foto.jpg',
+            'mime_type' => 'image/jpeg',
+            'size_bytes' => 11 * 1024 * 1024,
+        ]);
+
+        $response
+            ->assertJsonMissingPath('result.isError')
+            ->assertJsonPath('result.structuredContent.status', 'ok')
+            ->assertJsonPath('result.structuredContent.transport', 'upload_url')
+            ->assertJsonPath('result.structuredContent.field', 'file');
+        $this->assertStringContainsString('/api/mcp/files/upload', (string) $response->json('result.structuredContent.upload_url'));
+        $this->assertDatabaseCount('photos', 0);
+    }
+
+    /** #399/R12: inline oversize against an endpoint below the inline transport names that endpoint, not a generic error. */
+    public function test_an_inline_csv_above_the_endpoint_limit_names_it_instead_of_a_generic_error(): void
+    {
+        $response = $this->rpcTool($this->secretForTool('ea.entry.import'), 'ea.entry.import', [
+            'content_base64' => base64_encode(str_repeat('x', 3 * 1024 * 1024)),
+            'filename' => 'import.csv',
+            'mime_type' => 'text/csv',
+        ]);
+
+        $response->assertJsonPath('error.code', -32602);
+        $message = (string) $response->json('error.data.message');
+        $this->assertStringContainsString('größer als das Limit von 2,00 MiB pro Upload', $message);
+        $this->assertStringNotContainsString('Die Operation konnte nicht ausgeführt werden', $message);
+        $this->assertDatabaseCount('ea_entries', 0);
+    }
+
+    /** #399/R12: an actual upload above the endpoint ceiling names it and does not burn the one-time link. */
+    public function test_an_actual_upload_above_the_endpoint_limit_names_it_and_keeps_the_link_usable(): void
+    {
+        config()->set('mcp.file_base64_max_bytes', 4);
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['customer.upload']);
+        $customer = Customer::factory()->create(['brand' => 'rp', 'is_model' => false]);
+        $originalPath = $customer->identity_document_path;
+
+        $url = (string) $this->rpcTool($secret, 'customer.identity_document_upload', [
+            'id' => $customer->id,
+            'filename' => 'ausweis.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => strlen(self::PDF_BYTES),
+        ])->json('result.structuredContent.upload_url');
+        $this->assertNotSame('', $url);
+
+        // 11 MiB passes the 50 MiB transport but not the 10 MiB identity endpoint.
+        $tooLarge = $this->uploadFile($url, [
+            'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', str_repeat('x', 11 * 1024 * 1024)),
+        ]);
+        $tooLarge->assertStatus(422);
+        $this->assertStringContainsString(
+            'größer als das Limit von 10,00 MiB pro Upload',
+            (string) $tooLarge->json('error'),
+        );
+        $this->assertSame($originalPath, $customer->fresh()->identity_document_path);
+
         $this->uploadFile($url, [
             'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES),
         ])->assertOk();

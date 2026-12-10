@@ -229,7 +229,16 @@ final class McpToolDispatcher
             if (! is_string($bytes) || $bytes === '') {
                 throw new McpInvalidParamsException('Ungültiger Inhalt: content_base64.');
             }
-            if (strlen($bytes) > $this->files->maxBase64Bytes()) {
+            // #399/R12: the mirrored endpoint ceiling is the effective limit
+            // for this tool (e.g. CSV import 2 MiB below the 10 MiB inline
+            // transport) — name it here instead of letting the portal 422
+            // be swallowed into a generic tool error by the handler call.
+            $length = strlen($bytes);
+            $endpointMax = $this->files->endpointMaxBytes($tool);
+            if ($endpointMax !== null && $length > $endpointMax) {
+                throw new McpInvalidParamsException($this->files->tooLargeMessage($length, $endpointMax));
+            }
+            if ($length > $this->files->maxBase64Bytes()) {
                 throw new McpInvalidParamsException(
                     'Der Inline-Inhalt überschreitet die maximale Größe von '
                     .McpFileTransferService::formatBytes($this->files->maxBase64Bytes())
@@ -256,6 +265,15 @@ final class McpToolDispatcher
 
         if ($size === null || $size <= 0) {
             throw new McpInvalidParamsException('Fehlendes Argument: content_base64 oder size_bytes.');
+        }
+        // #399/R12 fail-fast: reject a declared size above the tool's central
+        // endpoint ceiling before minting a URL the portal endpoint would
+        // reject anyway. Checked before the inline-size rule so e.g. a 3 MiB
+        // CSV names its 2 MiB endpoint limit. The transport limit below
+        // stays the outer bound (and the only bound for unmapped tools).
+        $endpointMax = $this->files->endpointMaxBytes($tool);
+        if ($endpointMax !== null && $size > $endpointMax) {
+            throw new McpInvalidParamsException($this->files->tooLargeMessage($size, $endpointMax));
         }
         if ($size <= $this->files->maxBase64Bytes()) {
             throw new McpInvalidParamsException('Für kleine Dateien ist content_base64 erforderlich; ab der Grenze liefert der Aufruf eine Upload-URL.');

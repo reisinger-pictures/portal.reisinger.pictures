@@ -68,6 +68,16 @@ final class McpFileTransferController extends Controller
             return response()->json(['error' => $this->transfers->uploadTooLargeMessage($size)], 422);
         }
 
+        // #399/R12: the signed payload names the tool (signature already
+        // validated), so the actual bytes can be checked against the same
+        // central endpoint ceiling as the declared size at mint time —
+        // still before consumption, so an oversized actual upload does not
+        // burn the one-time link.
+        $endpointMax = $this->transfers->endpointMaxBytes((string) $request->query('n', ''));
+        if ($endpointMax !== null && $size > $endpointMax) {
+            return response()->json(['error' => $this->transfers->tooLargeMessage($size, $endpointMax)], 422);
+        }
+
         try {
             // `filename` and `mime_type` are signed for traceability; the
             // portal validates the actual uploaded file and remains

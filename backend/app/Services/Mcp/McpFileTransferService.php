@@ -176,15 +176,40 @@ final class McpFileTransferService
     }
 
     /**
+     * Central per-tool endpoint ceiling (#399/R12, fail-fast option), or null
+     * when the tool has no mirrored portal-endpoint limit in
+     * `mcp.endpoint_upload_max_bytes` and stays transport-only.
+     */
+    public function endpointMaxBytes(string $tool): ?int
+    {
+        $limits = config('mcp.endpoint_upload_max_bytes', []);
+        if (! is_array($limits) || ! array_key_exists($tool, $limits)) {
+            return null;
+        }
+
+        $limit = (int) $limits[$tool];
+
+        return $limit > 0 ? $limit : null;
+    }
+
+    /**
+     * German rejection naming the actual size and the effective limit
+     * (#399/R12) instead of a bare "too large".
+     */
+    public function tooLargeMessage(int $actualBytes, int $limitBytes): string
+    {
+        return 'Die Datei ist mit '.self::formatBytes($actualBytes)
+            .' größer als das Limit von '.self::formatBytes($limitBytes).' pro Upload.';
+    }
+
+    /**
      * German rejection for a file above the MCP transport limit (#399/R12).
-     * The message names the actual size and the effective limit instead of a
-     * bare "too large"; the advertised 50 MiB transport contract is unchanged
-     * — a portal endpoint below it still validates on its own afterwards.
+     * The advertised 50 MiB transport contract is unchanged — a portal
+     * endpoint below it still validates on its own afterwards.
      */
     public function uploadTooLargeMessage(int $actualBytes): string
     {
-        return 'Die Datei ist mit '.self::formatBytes($actualBytes)
-            .' größer als das Limit von '.self::formatBytes($this->maxUploadBytes()).' pro Upload.';
+        return $this->tooLargeMessage($actualBytes, $this->maxUploadBytes());
     }
 
     /** German byte formatting, mirroring `FtpInboxImporter::formatBytes()`. */
