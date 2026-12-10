@@ -59,6 +59,13 @@ final class EaDocumentIntakeService
         'weak' => 3,
     ];
 
+    /**
+     * #431 (4): Chunk-Größe für den Duplikat-Abgleich. Der gesamte
+     * Marken-Korpus wird weiterhin durchsucht (kein Vergleichsfenster),
+     * aber nur je Chunk gleichzeitig im Speicher gehalten.
+     */
+    private const SIMILARITY_CHUNK_SIZE = 100;
+
     public function __construct(
         private readonly EaInvoiceMarkerService $markers,
         private readonly EaPdfFingerprintService $fingerprints,
@@ -545,131 +552,183 @@ final class EaDocumentIntakeService
             : null;
         $newTokens = $text === null ? [] : $this->normalizedTokens($text);
 
-        $documents = EaDocument::forCurrentBrand()
-            ->with('ocrAnalysis')
-            ->orderByDesc('id')
-            ->get();
-
-        if ($documents->isEmpty()) {
-            return [];
+        // #431 (4): spaltenbegrenzte, gechunkte Durchsuchung des gesamten
+        // Marken-Korpus in derselben Reihenfolge (id absteigend) wie bisher.
+        // Der OCR-Volltext wird nur geladen, wenn neue Token einen
+        // Textanteil überhaupt ergeben können; verknüpfte Buchungen lädt
+        // $linkedEntriesFor erst bei Bedarf je Belegnummer (Betragsrückfall
+        // oder Treffer-Ausgabe) statt pauschal für alle Belege.
+        $documentColumns = ['id', 'year', 'month', 'receipt_no', 'original_name', 'size_bytes', 'total_cents', 'sha256'];
+        $ocrColumns = ['id', 'ea_document_id', 'amount_cents', 'external_receipt_no', 'document_date'];
+        if ($newTokens !== []) {
+            $ocrColumns[] = 'text';
         }
-
-        $entriesByReceipt = $this->linkedEntriesByReceipt($documents);
+        $entryColumns = ['id', 'year', 'month', 'amount_cents', 'business_amount_cents', 'receipt_no', 'category'];
 
         $hits = [];
 
-        foreach ($documents as $document) {
-            $analysis = $document->ocrAnalysis instanceof EaDocumentOcrAnalysis ? $document->ocrAnalysis : null;
-            $linkedEntries = $document->receipt_no === null || trim((string) $document->receipt_no) === ''
-                ? []
-                : ($entriesByReceipt[trim((string) $document->receipt_no)] ?? []);
+        EaDocument::forCurrentBrand()
+            ->select($documentColumns)
+            ->with(['ocrAnalysis' => static function ($query) use ($ocrColumns): void {
+                $query->select($ocrColumns);
+            }])
+            ->chunkByIdDesc(
+                self::SIMILARITY_CHUNK_SIZE,
+                function ($documents) use ($sha256, $filename, $size, $newAmountCents, $newDate, $newReceiptNo, $newTokens, &$hits, $entryColumns): void {
+                    /** @var array<string, list<EaEntry>> $entriesByReceipt */
+                    $entriesByReceipt = [];
+                    $linkedEntriesFor = static function (EaDocument $document) use (&$entriesByReceipt, $entryColumns): array {
+                        $receiptNo = is_string($document->receipt_no) ? trim($document->receipt_no) : '';
+                        if ($receiptNo === '') {
+                            return [];
+                        }
+                        if (array_key_exists($receiptNo, $entriesByReceipt)) {
+                            return $entriesByReceipt[$receiptNo];
+                        }
 
-            $existingAmountCents = $document->total_cents !== null
-                ? (int) $document->total_cents
-                : ($analysis?->amount_cents !== null
-                    ? (int) $analysis->amount_cents
-                    : ($linkedEntries === [] ? null : array_sum(array_map(
-                        static fn (EaEntry $entry): int => (int) $entry->business_amount_cents,
-                        $linkedEntries,
-                    ))));
+                        $entries = EaEntry::forCurrentBrand()
+                            ->select($entryColumns)
+                            ->whereRaw('TRIM(receipt_no) = ?', [$receiptNo])
+                            ->orderBy('id')
+                            ->get()
+                            ->all();
+                        $entriesByReceipt[$receiptNo] = $entries;
 
-            $sha256Match = is_string($document->sha256)
-                && hash_equals(strtolower(trim($document->sha256)), $sha256);
+                        return $entries;
+                    };
 
-            $textScore = $analysis === null || ! is_string($analysis->text) || $newTokens === []
-                ? null
-                : $this->tokenSimilarity($newTokens, $this->normalizedTokens($analysis->text));
+                    foreach ($documents as $document) {
+                        $analysis = $document->ocrAnalysis instanceof EaDocumentOcrAnalysis ? $document->ocrAnalysis : null;
 
-            $amountMatches = $newAmountCents !== null
-                && $existingAmountCents !== null
-                && $newAmountCents === $existingAmountCents;
+                        // Betragsrückfall über verknüpfte Buchungen: $linkedEntries bleibt
+                        // bis zum tatsächlichen Bedarf ungeladen (null = noch nicht geladen).
+                        $linkedEntries = null;
+                        $amountIsLinkedFallback = $document->total_cents === null && $analysis?->amount_cents === null;
+                        $existingAmountCents = $document->total_cents !== null
+                            ? (int) $document->total_cents
+                            : ($analysis?->amount_cents !== null ? (int) $analysis->amount_cents : null);
 
-            $receiptMatches = $newReceiptNo !== null && $newReceiptNo !== ''
-                && ($this->sameReceiptNo($newReceiptNo, $document->receipt_no)
-                    || $this->sameReceiptNo($newReceiptNo, $analysis?->external_receipt_no));
+                        $sha256Match = is_string($document->sha256)
+                            && hash_equals(strtolower(trim($document->sha256)), $sha256);
 
-            $existingDate = $analysis?->document_date?->format('Y-m-d');
-            $dateWithinThreeDays = $newDate !== null && $existingDate !== null
-                && abs((int) Carbon::parse($newDate)->diffInDays(Carbon::parse($existingDate))) <= 3;
+                        $textScore = $analysis === null || ! is_string($analysis->text) || $newTokens === []
+                            ? null
+                            : $this->tokenSimilarity($newTokens, $this->normalizedTokens($analysis->text));
 
-            $filenameSizeMatches = strcasecmp((string) $document->original_name, $filename) === 0
-                && (int) $document->size_bytes === $size;
+                        $receiptMatches = $newReceiptNo !== null && $newReceiptNo !== ''
+                            && ($this->sameReceiptNo($newReceiptNo, $document->receipt_no)
+                                || $this->sameReceiptNo($newReceiptNo, $analysis?->external_receipt_no));
 
-            $adjacentMonthAmount = $amountMatches
-                && $newDate !== null
-                && $document->month !== null
-                && abs($this->monthIndex((int) $document->year, (int) $document->month)
-                    - $this->monthIndexFromDate($newDate)) === 1;
+                        $existingDate = $analysis?->document_date?->format('Y-m-d');
+                        $dateWithinThreeDays = $newDate !== null && $existingDate !== null
+                            && abs((int) Carbon::parse($newDate)->diffInDays(Carbon::parse($existingDate))) <= 3;
 
-            /** @var list<string> $reasons */
-            $reasons = [];
+                        $filenameSizeMatches = strcasecmp((string) $document->original_name, $filename) === 0
+                            && (int) $document->size_bytes === $size;
 
-            if ($sha256Match) {
-                $reasons[] = 'sha256';
-            }
+                        $adjacentMonthPossible = $newDate !== null
+                            && $document->month !== null
+                            && abs($this->monthIndex((int) $document->year, (int) $document->month)
+                                - $this->monthIndexFromDate($newDate)) === 1;
 
-            if ($receiptMatches && $amountMatches && $dateWithinThreeDays) {
-                $reasons[] = 'receipt_amount_date';
-            }
+                        // Der Rückfallbetrag kann nur die Kriterien receipt_amount_date
+                        // und amount_adjacent_month entscheiden; ohne neue Belegnummer/
+                        // Betrag oder ohne deren übrige Voraussetzungen bleibt er
+                        // für das Ergebnis ohne Wirkung und wird nicht geladen.
+                        if ($amountIsLinkedFallback
+                            && $newAmountCents !== null
+                            && (($receiptMatches && $dateWithinThreeDays) || $adjacentMonthPossible)) {
+                            $linkedEntries = $linkedEntriesFor($document);
+                            $existingAmountCents = $this->sumLinkedBusinessAmounts($linkedEntries);
+                        }
 
-            if ($textScore !== null && $textScore >= self::TEXT_SIMILARITY_THRESHOLD) {
-                $reasons[] = 'text_similarity';
-            }
+                        $amountMatches = $newAmountCents !== null
+                            && $existingAmountCents !== null
+                            && $newAmountCents === $existingAmountCents;
 
-            if ($filenameSizeMatches) {
-                $reasons[] = 'filename_size';
-            }
+                        $adjacentMonthAmount = $amountMatches && $adjacentMonthPossible;
 
-            if ($adjacentMonthAmount) {
-                $reasons[] = 'amount_adjacent_month';
-            }
+                        /** @var list<string> $reasons */
+                        $reasons = [];
 
-            if ($reasons === []) {
-                continue;
-            }
+                        if ($sha256Match) {
+                            $reasons[] = 'sha256';
+                        }
 
-            $similarity = match (true) {
-                $sha256Match => 'exact',
-                in_array('receipt_amount_date', $reasons, true) => 'very_likely',
-                in_array('text_similarity', $reasons, true),
-                in_array('filename_size', $reasons, true) => 'similar',
-                default => 'weak',
-            };
+                        if ($receiptMatches && $amountMatches && $dateWithinThreeDays) {
+                            $reasons[] = 'receipt_amount_date';
+                        }
 
-            $hits[] = [
-                'id' => (int) $document->id,
-                'original_name' => (string) $document->original_name,
-                'year' => (int) $document->year,
-                'month' => $document->month === null ? null : (int) $document->month,
-                'receipt_no' => $document->receipt_no,
-                'size_bytes' => (int) $document->size_bytes,
-                'sha256_match' => $sha256Match,
-                'text_score' => $textScore === null ? null : round($textScore, 4),
-                'amount_cents' => $existingAmountCents,
-                'similarity' => $similarity,
-                'reasons' => $reasons,
-                // #403: der schwache Hinweis (Betrag im Nachbarmonat) erzwingt
-                // keine Auswahl; alle übrigen Treffer zeigen die Vergleichsauswahl.
-                'requires_choice' => $similarity !== 'weak',
-                'month_locked' => $document->month !== null
-                    && $this->locks->lockReason((int) $document->year, (int) $document->month) !== null,
-                'linked_entry_ids' => array_map(
-                    static fn (EaEntry $entry): int => (int) $entry->id,
-                    $linkedEntries,
-                ),
-                'linked_entries' => array_map(
-                    static fn (EaEntry $entry): array => [
-                        'id' => (int) $entry->id,
-                        'year' => (int) $entry->year,
-                        'month' => (int) $entry->month,
-                        'amount_cents' => (int) $entry->amount_cents,
-                        'receipt_no' => $entry->receipt_no,
-                        'category' => $entry->category,
-                    ],
-                    $linkedEntries,
-                ),
-            ];
-        }
+                        if ($textScore !== null && $textScore >= self::TEXT_SIMILARITY_THRESHOLD) {
+                            $reasons[] = 'text_similarity';
+                        }
+
+                        if ($filenameSizeMatches) {
+                            $reasons[] = 'filename_size';
+                        }
+
+                        if ($adjacentMonthAmount) {
+                            $reasons[] = 'amount_adjacent_month';
+                        }
+
+                        if ($reasons === []) {
+                            continue;
+                        }
+
+                        // Treffer-Ausgabe: Rückfallbetrag und verknüpfte Buchungen jetzt
+                        // in derselben Rückfallreihenfolge auflösen, falls noch ungeladen.
+                        // Die Gründe ändern sich dadurch nicht: receipt_amount_date und
+                        // amount_adjacent_month hätten oben bereits den Rückfall geladen.
+                        if ($amountIsLinkedFallback && $linkedEntries === null) {
+                            $linkedEntries = $linkedEntriesFor($document);
+                            $existingAmountCents = $this->sumLinkedBusinessAmounts($linkedEntries);
+                        }
+                        $linkedEntries ??= $linkedEntriesFor($document);
+
+                        $similarity = match (true) {
+                            $sha256Match => 'exact',
+                            in_array('receipt_amount_date', $reasons, true) => 'very_likely',
+                            in_array('text_similarity', $reasons, true),
+                            in_array('filename_size', $reasons, true) => 'similar',
+                            default => 'weak',
+                        };
+
+                        $hits[] = [
+                            'id' => (int) $document->id,
+                            'original_name' => (string) $document->original_name,
+                            'year' => (int) $document->year,
+                            'month' => $document->month === null ? null : (int) $document->month,
+                            'receipt_no' => $document->receipt_no,
+                            'size_bytes' => (int) $document->size_bytes,
+                            'sha256_match' => $sha256Match,
+                            'text_score' => $textScore === null ? null : round($textScore, 4),
+                            'amount_cents' => $existingAmountCents,
+                            'similarity' => $similarity,
+                            'reasons' => $reasons,
+                            // #403: der schwache Hinweis (Betrag im Nachbarmonat) erzwingt
+                            // keine Auswahl; alle übrigen Treffer zeigen die Vergleichsauswahl.
+                            'requires_choice' => $similarity !== 'weak',
+                            'month_locked' => $document->month !== null
+                                && $this->locks->lockReason((int) $document->year, (int) $document->month) !== null,
+                            'linked_entry_ids' => array_map(
+                                static fn (EaEntry $entry): int => (int) $entry->id,
+                                $linkedEntries,
+                            ),
+                            'linked_entries' => array_map(
+                                static fn (EaEntry $entry): array => [
+                                    'id' => (int) $entry->id,
+                                    'year' => (int) $entry->year,
+                                    'month' => (int) $entry->month,
+                                    'amount_cents' => (int) $entry->amount_cents,
+                                    'receipt_no' => $entry->receipt_no,
+                                    'category' => $entry->category,
+                                ],
+                                $linkedEntries,
+                            ),
+                        ];
+                    }
+                },
+            );
 
         usort($hits, static function (array $left, array $right): int {
             $bySimilarity = self::SIMILARITY_PRIORITY[$left['similarity']]
@@ -690,33 +749,14 @@ final class EaDocumentIntakeService
     }
 
     /**
-     * @param  iterable<EaDocument>  $documents
-     * @return array<string, list<EaEntry>>
+     * @param  list<EaEntry>  $linkedEntries
      */
-    private function linkedEntriesByReceipt(iterable $documents): array
+    private function sumLinkedBusinessAmounts(array $linkedEntries): ?int
     {
-        $receiptNumbers = [];
-
-        foreach ($documents as $document) {
-            if (is_string($document->receipt_no) && trim($document->receipt_no) !== '') {
-                $receiptNumbers[trim($document->receipt_no)] = true;
-            }
-        }
-
-        if ($receiptNumbers === []) {
-            return [];
-        }
-
-        $grouped = [];
-
-        foreach (EaEntry::forCurrentBrand()
-            ->whereIn('receipt_no', array_keys($receiptNumbers))
-            ->orderBy('id')
-            ->get() as $entry) {
-            $grouped[trim((string) $entry->receipt_no)][] = $entry;
-        }
-
-        return $grouped;
+        return $linkedEntries === [] ? null : array_sum(array_map(
+            static fn (EaEntry $entry): int => (int) $entry->business_amount_cents,
+            $linkedEntries,
+        ));
     }
 
     private function sameReceiptNo(string $left, ?string $right): bool

@@ -358,6 +358,123 @@ class EaDocumentIntakeServiceTest extends TestCase
         $this->assertReadOnlyClassify();
     }
 
+    /**
+     * #431 (4): die Ähnlichkeitsprüfung bleibt über den gesamten
+     * Marken-Korpus identisch — Treffer auf beiden Seiten der
+     * Chunk-Grenze (inkl. des ältesten Belegs) werden gefunden, die
+     * Reihenfolge und die Textanteile sind unverändert.
+     */
+    public function test_similarity_hits_are_identical_across_chunk_boundaries_over_the_full_corpus(): void
+    {
+        $newText = 'Beleg Nr: R-431-CHUNK Summe 149,00 EUR am 14.04.2026 Lieferant Alpha';
+        $this->useOcrText($newText);
+
+        $oldest = $this->existingDocument([
+            'original_name' => 'chunk-alt.pdf',
+            'year' => 2020, 'month' => 1,
+            'size_bytes' => 111,
+        ]);
+        $this->existingOcr($oldest, ['text' => $newText, 'amount_cents' => 14900]);
+
+        $makeFiller = function (int $sequence): void {
+            $document = $this->existingDocument([
+                'original_name' => 'fueller-'.$sequence.'.pdf',
+                'year' => 2020, 'month' => 1,
+                'size_bytes' => 9000 + $sequence,
+                'receipt_no' => 'R-FUELL-'.$sequence,
+                'total_cents' => 9900,
+            ]);
+            $this->existingOcr($document, [
+                'text' => 'fuelltext'.$sequence.' einzelwort'.$sequence,
+                'external_receipt_no' => 'R-FUELL-'.$sequence,
+                'document_date' => '2020-01-15',
+                'amount_cents' => 9900,
+            ]);
+        };
+
+        for ($sequence = 1; $sequence <= 59; $sequence++) {
+            $makeFiller($sequence);
+        }
+
+        $filenameHit = $this->existingDocument([
+            'original_name' => 'rechnung.pdf',
+            'size_bytes' => strlen(self::PDF),
+            'sha256' => hash('sha256', 'dateiname und groesse gleicher bytes'),
+        ]);
+
+        for ($sequence = 60; $sequence <= 110; $sequence++) {
+            $makeFiller($sequence);
+        }
+
+        $exact = $this->existingDocument([
+            'original_name' => 'chunk-exakt.pdf',
+            'sha256' => hash('sha256', self::PDF),
+        ]);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $hits = $decision['similar_documents'];
+        $this->assertSame(
+            [(int) $exact->id, (int) $oldest->id, (int) $filenameHit->id],
+            array_column($hits, 'id'),
+        );
+        $this->assertSame(['exact', 'similar', 'similar'], array_column($hits, 'similarity'));
+        $this->assertNull($hits[0]['text_score']);
+        $this->assertEqualsWithDelta(1.0, (float) $hits[1]['text_score'], 0.0001);
+        $this->assertNull($hits[2]['text_score']);
+        $this->assertContains('sha256', $hits[0]['reasons']);
+        $this->assertContains('text_similarity', $hits[1]['reasons']);
+        $this->assertContains('filename_size', $hits[2]['reasons']);
+        $this->assertReadOnlyClassify();
+    }
+
+    /**
+     * #431 (4): fehlt einem Beleg sowohl `total_cents` als auch der
+     * OCR-Betrag, bleibt die Summe der verknüpften Buchungen die
+     * Betragsrückfallstufe — je Treffer und in der Treffer-Ausgabe.
+     */
+    public function test_linked_entry_business_amounts_sum_to_the_fallback_amount(): void
+    {
+        $this->useOcrText('Beleg Nr: R-431-FALL Summe 100,00 EUR am 15.04.2026 Lieferant Beta');
+        $document = $this->existingDocument([
+            'original_name' => 'fallback-beleg.pdf',
+            'receipt_no' => 'R-431-FALL',
+            'size_bytes' => 313131,
+        ]);
+        $this->existingOcr($document, [
+            'text' => 'voellig anderer belegtext ohne den neuen inhalt',
+            'external_receipt_no' => 'R-431-FALL',
+            'document_date' => '2026-04-14',
+        ]);
+
+        $entry = static function (string $receiptNo, int $cents): EaEntry {
+            return EaEntry::create([
+                'brand' => BrandRegistry::currentId(),
+                'year' => 2026, 'month' => 4, 'day' => 14,
+                'direction' => 'expense', 'kind_type' => 'Software', 'category' => 'Software',
+                'description' => 'Verknuepfte Buchung', 'business_share' => 100,
+                'amount_cents' => $cents, 'business_amount_cents' => $cents,
+                'receipt_no' => $receiptNo,
+            ]);
+        };
+        $first = $entry('R-431-FALL', 5000);
+        $second = $entry('R-431-FALL', 4000);
+        $third = $entry(' R-431-FALL ', 1000);
+        $entry('R-431-FREMD', 9999);
+
+        $decision = $this->intake->classify($this->file(self::PDF));
+
+        $this->assertCount(1, $decision['similar_documents']);
+        $hit = $decision['similar_documents'][0];
+        $this->assertSame((int) $document->id, $hit['id']);
+        $this->assertSame('very_likely', $hit['similarity']);
+        $this->assertContains('receipt_amount_date', $hit['reasons']);
+        $this->assertSame(10000, $hit['amount_cents']);
+        $this->assertSame([(int) $first->id, (int) $second->id, (int) $third->id], $hit['linked_entry_ids']);
+        $this->assertSame([5000, 4000, 1000], array_column($hit['linked_entries'], 'amount_cents'));
+        $this->assertReadOnlyClassify();
+    }
+
     public function test_a_document_of_another_brand_is_never_suggested(): void
     {
         $this->existingDocument([

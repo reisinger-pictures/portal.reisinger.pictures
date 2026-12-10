@@ -72,7 +72,10 @@ class ModelProfileAccessController extends Controller
 
         $this->touch($accessToken);
 
-        $filename = str_replace('"', '', $photo->original_name ?? 'foto');
+        // #431 (5): CR/LF aus einem gespeicherten Dateinamen dürfen weder die
+        // Header-Validierung scheitern lassen noch einen Header einschleusen;
+        // Quotes bleiben wie bisher entfernt, damit der zitierte Wert endet.
+        $filename = str_replace(['"', "\r", "\n"], '', $photo->original_name ?? 'foto');
 
         return response()->stream(function () use ($photo): void {
             $this->fileStore->streamDecrypted($photo->path, function (string $chunk): void {

@@ -556,6 +556,33 @@ class ModelProfileAccessTest extends TestCase
     }
 
     /**
+     * #431 (5): CR/LF (und Quotes) in einem gespeicherten `original_name`
+     * dürfen die Header-Validierung nicht scheitern lassen (500) und keinen
+     * weiteren Header einschleusen — der Download bleibt mit sicherem
+     * Dateinamen eine reguläre 200-Antwort.
+     */
+    public function test_photo_thumbnail_strips_crlf_and_quotes_from_the_filename(): void
+    {
+        $profile = $this->createModel();
+        $photo = $this->storeProfilePhoto($profile, 'portrait.jpg');
+        $photo->forceFill([
+            'original_name' => "portrait\"\r\nX-Injected-Header: evil.jpg",
+        ])->save();
+        $token = $this->issueToken($profile->customer);
+
+        $response = $this->get("/api/model-profil/{$token->token}/photos/{$photo->id}");
+
+        $response->assertOk();
+        $this->assertSame('image/jpeg', $response->headers->get('Content-Type'));
+        $this->assertFalse($response->headers->has('X-Injected-Header'));
+        $disposition = (string) $response->headers->get('Content-Disposition');
+        $this->assertSame('inline; filename="portraitX-Injected-Header: evil.jpg"', $disposition);
+        $this->assertStringNotContainsString("\r", $disposition);
+        $this->assertStringNotContainsString("\n", $disposition);
+        $this->assertStringStartsWith("\xFF\xD8", $response->streamedContent());
+    }
+
+    /**
      * MD-06: a photo id from another profile must never resolve under a
      * foreign token (no cross-profile widening through the thumbnail URL).
      */
