@@ -38,6 +38,33 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
     }
 
     /**
+     * Raw booking row for the #384 cross-prefix cases below: the external_id
+     * (and therefore the correction stage that may find the row) is set by
+     * the caller, everything else mirrors a booked invoice.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    private function rawEntry(array $overrides = []): EaEntry
+    {
+        return EaEntry::create(array_merge([
+            'brand' => BrandRegistry::currentId(),
+            'year' => 2026,
+            'month' => 5,
+            'day' => 4,
+            'direction' => 'income',
+            'kind_type' => 'Dienstleistung',
+            'category' => 'Dienstleistung',
+            'e1a_code' => '9040',
+            'business_share' => 100,
+            'amount_cents' => 10000,
+            'business_amount_cents' => 10000,
+            'receipt_no' => 'R-2026-777',
+            'external_id' => null,
+            'description' => 'Manuelle Einnahme',
+        ], $overrides));
+    }
+
+    /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
      */
@@ -369,6 +396,84 @@ class EaInvoiceCorrectionTest extends EaBookkeepingTestCase
         $this->assertSame($correctionId, $replayId);
         $this->assertDatabaseCount('ea_entries', 2);
         $this->assertSame(1, EaAuditLog::where('action', 'invoice_correction_created')->count());
+    }
+
+    /**
+     * #384 second stage guard: only a booking whose external_id carries the
+     * `invoice-preparation:` prefix may be found by its receipt number — a
+     * manual entry that merely shares the receipt text stays uncorrectable
+     * (EaInvoiceCorrectionService lines 60–71).
+     */
+    public function test_a_manual_entry_with_the_same_receipt_number_is_not_correctable(): void
+    {
+        $manual = $this->rawEntry();
+
+        $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => 'R-2026-777',
+                'refund_cents' => 1000,
+            ]))
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Rechnung nicht gefunden.');
+
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(10000, (int) $manual->fresh()->amount_cents);
+        $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
+    }
+
+    /**
+     * #384 two-stage order: the legacy `invoice:<nummer>` lookup runs first;
+     * the `invoice-preparation:` fallback by receipt_no only applies when no
+     * legacy row matches. A refund above the legacy row's amount is rejected
+     * even though the preparation booking for the same number is larger.
+     */
+    public function test_the_legacy_invoice_stage_wins_over_the_preparation_fallback(): void
+    {
+        $this->rawEntry([
+            'receipt_no' => 'R-2026-888',
+            'external_id' => 'invoice:R-2026-888',
+            'amount_cents' => 4000,
+            'business_amount_cents' => 4000,
+        ]);
+        $this->rawEntry([
+            'receipt_no' => 'R-2026-888',
+            'external_id' => 'invoice-preparation:99',
+            'amount_cents' => 10000,
+            'business_amount_cents' => 10000,
+        ]);
+
+        $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => 'R-2026-888',
+                'refund_cents' => 7000,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Die Rückzahlung darf den Rechnungsbetrag nicht überschreiten.');
+
+        $this->assertDatabaseCount('ea_entries', 2);
+        $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
+    }
+
+    /** #384: the preparation fallback is brand-scoped like the legacy stage. */
+    public function test_a_foreign_brand_preparation_booking_is_not_found(): void
+    {
+        $this->rawEntry([
+            'brand' => self::OTHER_BRAND,
+            'receipt_no' => 'R-2026-999',
+            'external_id' => 'invoice-preparation:99',
+        ]);
+
+        $this->withHeaders($this->bearer($this->tokenFor()))
+            ->postJson(self::URL, $this->payload([
+                'invoice_number' => 'R-2026-999',
+                'refund_cents' => 1000,
+            ]))
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Rechnung nicht gefunden.');
+
+        $this->assertSame(0, EaEntry::forCurrentBrand()->count());
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertSame(0, EaAuditLog::where('action', 'invoice_correction_created')->count());
     }
 
     public function test_unknown_invoice_number_is_not_found(): void

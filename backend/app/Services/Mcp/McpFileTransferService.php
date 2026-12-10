@@ -174,4 +174,30 @@ final class McpFileTransferService
     {
         return max(1, (int) config('mcp.file_upload_max_bytes', 50 * 1024 * 1024));
     }
+
+    /**
+     * German rejection for a file above the MCP transport limit (#399/R12).
+     * The message names the actual size and the effective limit instead of a
+     * bare "too large"; the advertised 50 MiB transport contract is unchanged
+     * — a portal endpoint below it still validates on its own afterwards.
+     */
+    public function uploadTooLargeMessage(int $actualBytes): string
+    {
+        return 'Die Datei ist mit '.self::formatBytes($actualBytes)
+            .' größer als das Limit von '.self::formatBytes($this->maxUploadBytes()).' pro Upload.';
+    }
+
+    /** German byte formatting, mirroring `FtpInboxImporter::formatBytes()`. */
+    public static function formatBytes(int $bytes): string
+    {
+        if ($bytes >= 1024 * 1024) {
+            return number_format($bytes / (1024 * 1024), 2, ',', '.').' MiB';
+        }
+
+        if ($bytes >= 1024) {
+            return number_format($bytes / 1024, 1, ',', '.').' KiB';
+        }
+
+        return $bytes.' Byte';
+    }
 }

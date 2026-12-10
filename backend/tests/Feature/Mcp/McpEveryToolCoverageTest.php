@@ -17,8 +17,10 @@ use App\Models\EaEntry;
 use App\Models\EaInvoicePreparation;
 use App\Models\Gallery;
 use App\Models\GalleryGroup;
+use App\Models\InvoiceSnapshot;
 use App\Models\LightroomCatalog;
 use App\Models\McpAccessToken;
+use App\Models\Order;
 use App\Models\Photo;
 use App\Models\PhotoMetadataVersion;
 use App\Models\Product;
@@ -535,14 +537,19 @@ final class McpEveryToolCoverageTest extends TestCase
         // tool — many tools legitimately return a tool error with the
         // schema-derived fixtures above (e.g. upload tools whose tiny
         // payload is rejected by portal validation), so `ok` there would
-        // conflate handler reach with fixture validity. These four EA
-        // write tools have real fixtures in arguments(), so they must
-        // succeed end-to-end and leave their DB row behind.
-        $strictEaWriteTools = [
+        // conflate handler reach with fixture validity. The tools listed
+        // here have real fixtures in arguments() (each mirrored from a
+        // dedicated wave test with the same payload), so they must succeed
+        // end-to-end and leave their persisted DB effect behind (#401).
+        $strictPersistedTools = [
             'ea.entry.invoice_correction', 'ea.entry.barter',
             'ea.entry.internal_expense', 'ea.asset.book_depreciation',
+            'ea.invoice_preparation.create', 'ea.invoice_preparation.mark_paid',
+            'ea.invoice_preparation.delete',
+            'gallery.create', 'workflow.project.create', 'workflow.photo_job.create',
+            'manual_invoice_create', 'manual_offer_create',
         ];
-        if (in_array($tool, $strictEaWriteTools, true)) {
+        if (in_array($tool, $strictPersistedTools, true)) {
             $this->assertSame('ok', $response->json('result.structuredContent.status'),
                 $tool.' did not succeed: '.json_encode($response->json()));
             $this->assertNotTrue($response->json('result.isError'), $tool.' returned isError despite status ok.');
@@ -559,7 +566,7 @@ final class McpEveryToolCoverageTest extends TestCase
                     'brand' => 'rp', 'category' => 'Interne Ausgabe',
                     'description' => 'MCP interne Ausgabe', 'amount_cents' => 1000,
                 ]);
-            } else {
+            } elseif ($tool === 'ea.asset.book_depreciation') {
                 $neAsset = $this->fixtures['ne_asset'] ?? null;
                 $this->assertInstanceOf(EaAsset::class, $neAsset);
                 $plan = EaAssetYear::query()
@@ -568,6 +575,50 @@ final class McpEveryToolCoverageTest extends TestCase
                 $this->assertDatabaseHas('ea_entries', [
                     'id' => $plan->ea_entry_id, 'kind_type' => 'AfA', 'amount_cents' => 2000,
                 ]);
+            } elseif ($tool === 'ea.invoice_preparation.create') {
+                // #384: the preparation persists numberless and unbooked.
+                $this->assertDatabaseHas('ea_invoice_preparations', [
+                    'brand' => 'rp', 'year' => 2026, 'month' => 5, 'day' => 5,
+                    'amount_cents' => 1000, 'invoice_number' => null, 'paid_at' => null,
+                ]);
+                $this->assertSame(0, EaEntry::query()->count());
+            } elseif ($tool === 'ea.invoice_preparation.mark_paid') {
+                $preparation = $this->fixtures['preparation'] ?? null;
+                $this->assertInstanceOf(EaInvoicePreparation::class, $preparation);
+                $this->assertDatabaseHas('ea_entries', [
+                    'brand' => 'rp', 'direction' => 'income', 'amount_cents' => 1000,
+                    'external_id' => 'invoice-preparation:'.$preparation->id,
+                ]);
+                $this->assertSame(1, EaEntry::query()
+                    ->where('external_id', 'invoice-preparation:'.$preparation->id)->count());
+                $this->assertNotNull($preparation->fresh()->paid_at);
+            } elseif ($tool === 'ea.invoice_preparation.delete') {
+                $preparation = $this->fixtures['preparation'] ?? null;
+                $this->assertInstanceOf(EaInvoicePreparation::class, $preparation);
+                $this->assertSoftDeleted('ea_invoice_preparations', ['id' => $preparation->id]);
+                $this->assertSame(0, EaEntry::query()->count());
+            } elseif ($tool === 'gallery.create') {
+                $this->assertDatabaseHas('galleries', ['name' => 'MCP Galerie', 'brand' => 'rp']);
+            } elseif ($tool === 'workflow.project.create') {
+                $this->assertDatabaseHas('workflow_items', [
+                    'name' => 'MCP Projekt', 'brand' => 'rp', 'owner_id' => $owner->id,
+                ]);
+            } elseif ($tool === 'workflow.photo_job.create') {
+                $this->assertDatabaseHas('workflow_items', [
+                    'name' => 'MCP Auftrag', 'brand' => 'rp', 'owner_id' => $owner->id,
+                ]);
+            } elseif ($tool === 'manual_invoice_create' || $tool === 'manual_offer_create') {
+                // Binary document tools render a PDF and persist nothing
+                // (McpManualDocumentToolsTest): no snapshot, and for the
+                // invoice variant no order either.
+                $response->assertJsonPath(
+                    'result.structuredContent.document_type',
+                    $tool === 'manual_invoice_create' ? 'invoice' : 'offer',
+                );
+                $this->assertSame(0, InvoiceSnapshot::query()->count());
+                if ($tool === 'manual_invoice_create') {
+                    $this->assertSame(0, Order::query()->count());
+                }
             }
 
             return;

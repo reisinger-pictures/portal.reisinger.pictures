@@ -268,6 +268,57 @@ class EaInvoicePreparationApiTest extends EaBookkeepingTestCase
         );
     }
 
+    /**
+     * #384 cross-prefix contract: a pre-#384 preparation was booked under
+     * `invoice:<nummer>`; a repeated mark-paid must find that legacy row
+     * byte-identically (EaInvoicePreparationService::findEntry fallback)
+     * instead of booking a second row under `invoice-preparation:<id>`.
+     */
+    public function test_second_mark_paid_finds_a_legacy_invoice_booking_byte_identically(): void
+    {
+        $token = $this->tokenFor();
+        $legacy = EaInvoicePreparation::create([
+            'brand' => 'rp',
+            'invoice_number' => 'R-2026-347',
+            'year' => 2026,
+            'month' => 5,
+            'day' => 1,
+            'amount_cents' => 11900,
+            'paid_at' => '2026-06-15 00:00:00',
+        ]);
+        $entry = EaEntry::create([
+            'brand' => 'rp',
+            'year' => 2026,
+            'month' => 6,
+            'day' => 15,
+            'direction' => 'income',
+            'kind_type' => 'Dienstleistung',
+            'category' => 'Rechnung',
+            'e1a_code' => '9040',
+            'business_share' => 100,
+            'amount_cents' => 11900,
+            'business_amount_cents' => 11900,
+            'receipt_no' => 'R-2026-347',
+            'description' => 'Rechnung',
+            'external_id' => 'invoice:R-2026-347',
+        ]);
+        $paidAt = $legacy->paid_at?->toDateTimeString();
+        $this->assertNotNull($paidAt);
+
+        $response = $this->withHeaders($this->bearer($token))
+            ->putJson(self::URL."/{$legacy->id}/mark-paid", ['paid_date' => '2026-07-01'])
+            ->assertOk();
+
+        $response->assertJsonPath('entry.id', $entry->id)
+            ->assertJsonPath('entry.external_id', 'invoice:R-2026-347')
+            ->assertJsonPath('entry.receipt_no', 'R-2026-347');
+        $this->assertDatabaseCount('ea_entries', 1);
+        $this->assertDatabaseMissing('ea_entries', [
+            'external_id' => 'invoice-preparation:'.$legacy->id,
+        ]);
+        $this->assertSame($paidAt, $legacy->fresh()->paid_at?->toDateTimeString());
+    }
+
     public function test_paid_preparation_cannot_be_deleted(): void
     {
         $token = $this->tokenFor();

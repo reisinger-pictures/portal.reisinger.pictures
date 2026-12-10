@@ -63,8 +63,9 @@ final class McpFileTransferController extends Controller
             return response()->json(['error' => 'Es wurde keine gültige Datei übertragen.'], 422);
         }
 
-        if ($file->getSize() > $this->transfers->maxUploadBytes()) {
-            return response()->json(['error' => 'Die Datei überschreitet die maximale Größe.'], 422);
+        $size = (int) $file->getSize();
+        if ($size > $this->transfers->maxUploadBytes()) {
+            return response()->json(['error' => $this->transfers->uploadTooLargeMessage($size)], 422);
         }
 
         try {

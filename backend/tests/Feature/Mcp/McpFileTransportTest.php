@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Mcp\McpAccessTokenService;
 use App\Services\Mcp\McpBruteForceGuard;
+use App\Services\Mcp\McpFileTransferService;
 use App\Services\ModelFileStore;
 use Ercsctt\FileEncryption\Facades\FileEncrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -268,6 +269,82 @@ final class McpFileTransportTest extends TestCase
             'mime_type' => 'application/pdf',
             'size_bytes' => 10,
         ])->assertJsonPath('error.code', -32602);
+    }
+
+    /** #399/R12: size messages name the actual size and the effective limit. */
+    public function test_the_upload_limit_message_names_the_effective_limit_in_german(): void
+    {
+        $this->assertSame('50,00 MiB', McpFileTransferService::formatBytes(50 * 1024 * 1024));
+        $this->assertSame('10,0 KiB', McpFileTransferService::formatBytes(10 * 1024));
+        $this->assertSame('8 Byte', McpFileTransferService::formatBytes(8));
+
+        config()->set('mcp.file_upload_max_bytes', 10 * 1024);
+        $this->assertStringContainsString(
+            'größer als das Limit von 10,0 KiB pro Upload',
+            app(McpFileTransferService::class)->uploadTooLargeMessage(20 * 1024),
+        );
+    }
+
+    /** #399/R12: a declared size above the transport limit never mints a URL. */
+    public function test_a_declared_size_above_the_upload_limit_is_invalid_params_with_the_limit_named(): void
+    {
+        config()->set(['mcp.file_base64_max_bytes' => 4, 'mcp.file_upload_max_bytes' => 100]);
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['customer.upload']);
+        $customer = Customer::factory()->create(['brand' => 'rp', 'is_model' => false]);
+        $originalPath = $customer->identity_document_path;
+
+        $response = $this->rpcTool($secret, 'customer.identity_document_upload', [
+            'id' => $customer->id,
+            'filename' => 'ausweis.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 101,
+        ]);
+
+        $response->assertJsonPath('error.code', -32602);
+        $this->assertStringContainsString(
+            'größer als das Limit von 100 Byte pro Upload',
+            (string) $response->json('error.data.message'),
+        );
+        $this->assertSame($originalPath, $customer->fresh()->identity_document_path);
+    }
+
+    /** #399/R12: an oversized actual upload names the limit and does not burn the one-time link. */
+    public function test_an_actual_upload_above_the_limit_names_it_and_keeps_the_link_usable(): void
+    {
+        $limit = strlen(self::PDF_BYTES);
+        config()->set(['mcp.file_base64_max_bytes' => 4, 'mcp.file_upload_max_bytes' => $limit]);
+        $owner = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $secret] = $this->issue($owner, ['customer.upload']);
+        $customer = Customer::factory()->create(['brand' => 'rp', 'is_model' => false]);
+        $originalPath = $customer->identity_document_path;
+
+        $url = (string) $this->rpcTool($secret, 'customer.identity_document_upload', [
+            'id' => $customer->id,
+            'filename' => 'ausweis.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => $limit,
+        ])->json('result.structuredContent.upload_url');
+        $this->assertNotSame('', $url);
+
+        $tooLarge = $this->uploadFile($url, [
+            'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES.'x'),
+        ]);
+        $tooLarge->assertStatus(422);
+        $this->assertStringContainsString(
+            'größer als das Limit von '.$limit.' Byte pro Upload',
+            (string) $tooLarge->json('error'),
+        );
+        $this->assertSame($originalPath, $customer->fresh()->identity_document_path);
+
+        // The link was checked before consumption, so the retry still works.
+        $this->uploadFile($url, [
+            'document' => UploadedFile::fake()->createWithContent('ausweis.pdf', self::PDF_BYTES),
+        ])->assertOk();
+
+        $path = (string) $customer->fresh()->identity_document_path;
+        $this->assertNotSame('', $path);
+        $this->assertSame(self::PDF_BYTES, app(ModelFileStore::class)->getDecrypted($path));
     }
 
     public function test_all_wave_five_download_tools_are_registered_and_mail_free(): void

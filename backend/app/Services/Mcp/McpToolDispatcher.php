@@ -230,7 +230,11 @@ final class McpToolDispatcher
                 throw new McpInvalidParamsException('Ungültiger Inhalt: content_base64.');
             }
             if (strlen($bytes) > $this->files->maxBase64Bytes()) {
-                throw new McpInvalidParamsException('Der Inline-Inhalt überschreitet die maximale Größe; nutzen Sie stattdessen die Upload-URL.');
+                throw new McpInvalidParamsException(
+                    'Der Inline-Inhalt überschreitet die maximale Größe von '
+                    .McpFileTransferService::formatBytes($this->files->maxBase64Bytes())
+                    .'; nutzen Sie stattdessen die Upload-URL.'
+                );
             }
 
             $path = tempnam(sys_get_temp_dir(), 'mcp_upload_');
@@ -255,6 +259,11 @@ final class McpToolDispatcher
         }
         if ($size <= $this->files->maxBase64Bytes()) {
             throw new McpInvalidParamsException('Für kleine Dateien ist content_base64 erforderlich; ab der Grenze liefert der Aufruf eine Upload-URL.');
+        }
+        // #399/R12: fail before minting a URL the transfer limit would reject
+        // anyway — the message names the effective MCP transport limit.
+        if ($size > $this->files->maxUploadBytes()) {
+            throw new McpInvalidParamsException($this->files->uploadTooLargeMessage($size));
         }
         if ($declaredMime === '') {
             throw new McpInvalidParamsException('Fehlendes Argument: mime_type.');
