@@ -39,7 +39,7 @@ test.describe('Org Management & Invoicing Workflow', () => {
         const resData = await modal.submitModal('Speichern');
         if (resData?.org?.id) helper.trackOrg(resData.org.id);
 
-        await page.locator('.card-title', { hasText: orgName }).click();
+        await page.getByRole('link').filter({ hasText: orgName }).click();
         await expect(page.locator(`h1:has-text("${orgName}")`)).toBeVisible();
 
         await page.getByRole('button', { name: '+ Einladen' }).click();
@@ -67,7 +67,7 @@ test.describe('Org Management & Invoicing Workflow', () => {
 
         await auth.login(adminUser.email, adminUser.password);
         await sidebar.navigateTo('Organisationen');
-        await page.locator('.card-title', { hasText: orgName }).click();
+        await page.getByRole('link').filter({ hasText: orgName }).click();
         
         const invBtn = page.getByRole('button', { name: 'Sammelrechnung erstellen' });
         await expect(invBtn).toBeVisible();

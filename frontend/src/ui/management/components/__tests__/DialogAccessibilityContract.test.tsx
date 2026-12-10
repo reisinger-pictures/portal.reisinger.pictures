@@ -72,6 +72,10 @@ vi.mock('../../../components/WysiwygEditor', () => ({
 vi.mock('../../../../logic/useUsers', () => ({
     useUsers: vi.fn(() => ({ users: [] })),
     UserRole: { ADMIN: 'admin', SUPER_ADMIN: 'super_admin' },
+    // Label text is not under test here; the real `roleLabel`/`roleDescription`
+    // (OR-02) are pinned in UserPermissionsModal.test.tsx.
+    roleLabel: (name: string) => name,
+    roleDescription: () => null,
 }));
 
 vi.mock('swr', () => ({

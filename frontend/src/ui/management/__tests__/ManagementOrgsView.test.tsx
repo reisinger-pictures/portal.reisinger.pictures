@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { renderWithProviders } from '../../../test-setup';
 import { UIContext, type UIContextType } from '../../components/UIContext';
@@ -165,6 +165,33 @@ describe('ManagementOrgsView', () => {
         // and not an empty page satisfying the assertion by accident.
         expect(screen.getByRole('heading', { name: 'Firma XYZ' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Neue Organisation/ })).not.toBeInTheDocument();
+    });
+
+    // OR-03 regression: the card was a clickable <div> — reachable by mouse
+    // only. It must be a real link: focusable, named, and navigable by
+    // keyboard (Enter) to the organisation detail route.
+    it('renders organisation cards as keyboard-focusable links to the detail route (OR-03)', async () => {
+        const eventUser = userEvent.setup();
+
+        renderWithProviders(
+            <MemoryRouter initialEntries={['/orgs']}>
+                <UIContext.Provider value={uiContext}>
+                    <Routes>
+                        <Route path="/orgs" element={<ManagementOrgsView />} />
+                        <Route path="/orgs/:id" element={<div>Organisations-Detail erreicht</div>} />
+                    </Routes>
+                </UIContext.Provider>
+            </MemoryRouter>,
+        );
+
+        const link = screen.getByRole('link', { name: /Firma XYZ/ });
+        expect(link).toHaveAttribute('href', '/orgs/org-1');
+
+        link.focus();
+        expect(link).toHaveFocus();
+
+        await eventUser.keyboard('{Enter}');
+        expect(screen.getByText('Organisations-Detail erreicht')).toBeInTheDocument();
     });
 
     it('opens the create dialog as a named aria-modal dialog and closes it on Escape', async () => {

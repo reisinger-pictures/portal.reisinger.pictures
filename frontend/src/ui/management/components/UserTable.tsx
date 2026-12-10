@@ -1,17 +1,5 @@
-import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { UserDetailed, UserRole } from '../../../logic/useUsers';
-
-const createRoleLabels = (): Record<UserRole, string> => ({
-    [UserRole.SUPER_ADMIN]: t`Super-Admin`,
-    [UserRole.ADMIN]: t`Administrator`,
-    [UserRole.PHOTOGRAPHER]: t`Fotograf`,
-    [UserRole.ORG_ADMIN]: t`Organisationsadministrator`,
-    [UserRole.CUSTOMER_MANAGER]: t`Kundenbetreuer`,
-    [UserRole.ACCOUNTING]: t`Buchhaltung`,
-    [UserRole.POWER_USER]: t`Power-User`,
-    [UserRole.CLIENT]: t`Kunde`,
-});
+import { roleLabel, UserDetailed } from '../../../logic/useUsers';
 
 interface UserTableProps {
     users?: UserDetailed[];
@@ -20,7 +8,6 @@ interface UserTableProps {
 }
 
 export default function UserTable({ users, searchTerm, onEdit }: UserTableProps) {
-    const roleLabels = createRoleLabels();
     const filteredUsers = users?.filter(u =>
         u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         u.email.toLowerCase().includes(searchTerm.toLowerCase())
@@ -50,7 +37,7 @@ export default function UserTable({ users, searchTerm, onEdit }: UserTableProps)
                             <td>
                                 <div className="flex flex-wrap gap-1">
                                     {u.roles && u.roles.length > 0 ? u.roles.map(r => (
-                                        <span key={r.id} className="badge badge-primary badge-sm">{roleLabels[r.name] || r.name}</span>
+                                        <span key={r.id} className="badge badge-primary badge-sm">{roleLabel(r.name)}</span>
                                     )) : <span className="text-sm opacity-50"><Trans>Keine Rolle</Trans></span>}
                                 </div>
                             </td>

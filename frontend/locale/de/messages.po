@@ -984,7 +984,7 @@ msgstr "Act-Umfang"
 msgid "Admin Download"
 msgstr "Admin Download"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 msgid "Administrator"
 msgstr "Administrator"
 
@@ -4120,7 +4120,7 @@ msgstr "Brand-Zuweisung"
 msgid "Bruttolohn/des Einkommens (KZ 245)"
 msgstr "Bruttolohn/des Einkommens (KZ 245)"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 #: src/ui/management/ManagementEaView.tsx
 msgid "Buchhaltung"
 msgstr "Buchhaltung"
@@ -8384,8 +8384,8 @@ msgstr "Foto wurde gelöscht."
 msgid "Foto-Paket"
 msgstr "Foto-Paket"
 
+#: src/logic/useUsers.ts
 #: src/ui/management/components/CouponFormDrawer.tsx
-#: src/ui/management/components/UserTable.tsx
 #: src/ui/management/ManagementCouponsView.tsx
 #: src/ui/management/ManagementPayoutsView.tsx
 msgid "Fotograf"
@@ -9936,6 +9936,10 @@ msgstr "Kamera-Verbindung"
 msgid "Kamera-Zugang einrichten"
 msgstr "Kamera-Zugang einrichten"
 
+#: src/logic/useUsers.ts
+msgid "Kann Nutzer in dieser Organisation verwalten — nur innerhalb der eigenen Organisation."
+msgstr "Kann Nutzer in dieser Organisation verwalten — nur innerhalb der eigenen Organisation."
+
 #: src/ui/components/LightroomCatalogsProfileCard.tsx
 msgid "Katalog aktualisiert"
 msgstr "Katalog aktualisiert"
@@ -10571,7 +10575,7 @@ msgstr "Kreditkarte"
 msgid "Kritischer Fehler"
 msgstr "Kritischer Fehler"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 #: src/ui/management/ea/EaOverviewPanel.tsx
 #: src/ui/management/ManagementOrdersView.tsx
 msgid "Kunde"
@@ -10630,7 +10634,7 @@ msgstr "Kunden und Projekte"
 msgid "Kundenansicht"
 msgstr "Kundenansicht"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 msgid "Kundenbetreuer"
 msgstr "Kundenbetreuer"
 
@@ -11406,6 +11410,14 @@ msgstr "Mit dem Erwerb einer Lizenz erhält der Kunde das einfache, nicht übert
 #: src/ui/LicenseTerms.tsx
 msgid "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
 msgstr "Mit der Bestätigung der Checkbox „Ich bin einverstanden, dass der Download meiner Fotos unmittelbar nach Zahlungsabschluss beginnt (sofortiger Download)“ erteilt der Kunde diese ausdrückliche Zustimmung. Ab dem Zeitpunkt der Freischaltung des Downloads gilt das Rücktrittsrecht als erloschen."
+
+#: src/ui/management/components/UserPermissionsModal.tsx
+msgid "Mit dieser Rolle erhält {userNameEdit} umfassenden Zugriff auf alle Bereiche und Marken. Diese Rolle sollte nur ausnahmsweise vergeben werden."
+msgstr "Mit dieser Rolle erhält {userNameEdit} umfassenden Zugriff auf alle Bereiche und Marken. Diese Rolle sollte nur ausnahmsweise vergeben werden."
+
+#: src/ui/management/components/UserPermissionsModal.tsx
+msgid "Mit dieser Rolle kann {userNameEdit} Nutzer in dieser Organisation verwalten und weitere Organisationsadministratoren ernennen. Prüfe die Auswahl sorgfältig, bevor du speicherst."
+msgstr "Mit dieser Rolle kann {userNameEdit} Nutzer in dieser Organisation verwalten und weitere Organisationsadministratoren ernennen. Prüfe die Auswahl sorgfältig, bevor du speicherst."
 
 #: src/ui/management/ea/EaTravelPanel.tsx
 #~ msgid "Mit eigenem Beleg entsteht für die Übernachtung eine eigene Buchung und ein eigener Eigenbeleg. Ohne eigenen Beleg bleibt sie Teil der Reise."
@@ -13002,10 +13014,14 @@ msgstr "Organisations-Name"
 msgid "Organisations-Verwaltung"
 msgstr "Organisations-Verwaltung"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Organisationsadministrator"
 msgstr "Organisationsadministrator"
+
+#: src/ui/management/components/UserPermissionsModal.tsx
+msgid "Organisationsadministrator zuweisen"
+msgstr "Organisationsadministrator zuweisen"
 
 #: src/ui/management/ea/EaDepreciationPanel.tsx
 msgid "Orientierung nach den gepinnten AfA-Regeln: lineare Abschreibung über {usefulLife} Jahre gegenüber degressiver Abschreibung. Degressiv sind es jedes Jahr {degressivePercent} % des Restbuchwerts; im letzten Jahr wird der Rest bis zum Erinnerungswert von 0,01 € abgeschrieben. Die Werte aktualisieren sich mit Ihren Angaben; es wird nichts gebucht."
@@ -13426,7 +13442,7 @@ msgstr "Position hinzufügen"
 msgid "Positionen"
 msgstr "Positionen"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Power-User"
 msgstr "Power-User"
@@ -15171,9 +15187,13 @@ msgstr "Summe im Monat"
 msgid "Summe Wareneingang: {warehouseTotal}"
 msgstr "Summe Wareneingang: {warehouseTotal}"
 
-#: src/ui/management/components/UserTable.tsx
+#: src/logic/useUsers.ts
 msgid "Super-Admin"
 msgstr "Super-Admin"
+
+#: src/ui/management/components/UserPermissionsModal.tsx
+msgid "Super-Admin zuweisen"
+msgstr "Super-Admin zuweisen"
 
 #: src/ui/management/components/UserPermissionsModal.tsx
 msgid "Super-Administratoren sind immer cross-brand (keine Brand-Bindung)."
@@ -15619,6 +15639,10 @@ msgstr "um den Rechnungs- und Bestellprozess zu aktivieren."
 #: src/ui/Widerrufsbelehrung.tsx
 msgid "Um Ihr Widerrufsrecht auszuüben, müssen Sie uns (den Betreiber dieses Portals) mittels einer eindeutigen Erklärung über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. Sie können dafür das unten beschriebene Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist. Zur Wahrung der Widerrufsfrist genügt es, dass Sie die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absenden."
 msgstr "Um Ihr Widerrufsrecht auszuüben, müssen Sie uns (den Betreiber dieses Portals) mittels einer eindeutigen Erklärung über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. Sie können dafür das unten beschriebene Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist. Zur Wahrung der Widerrufsfrist genügt es, dass Sie die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absenden."
+
+#: src/logic/useUsers.ts
+msgid "Umfassender Zugriff auf alle Bereiche und Marken (cross-brand)."
+msgstr "Umfassender Zugriff auf alle Bereiche und Marken (cross-brand)."
 
 #: src/ui/management/ea/EaAnalyticsPanel.tsx
 #: src/ui/management/ea/EaOverviewPanel.tsx
@@ -16175,6 +16199,10 @@ msgstr "Verwalte Rabattcodes für den SRP-Shop (B2C)."
 #: src/ui/management/ManagementTextSnippetsView.tsx
 msgid "Verwalte Vorlagen für Verträge und Sonderkonditionen."
 msgstr "Verwalte Vorlagen für Verträge und Sonderkonditionen."
+
+#: src/logic/useUsers.ts
+msgid "Verwaltet Nutzer, Galerien und die Portal-Einstellungen."
+msgstr "Verwaltet Nutzer, Galerien und die Portal-Einstellungen."
 
 #: src/ui/components/GalleryHeader.tsx
 #: src/ui/components/Sidebar.tsx
@@ -17185,6 +17213,14 @@ msgstr "Zugeordnete Organisationen"
 #: src/ui/management/ManagementOrgDetailView.tsx
 msgid "Zugewiesene Meta-Galerien"
 msgstr "Zugewiesene Meta-Galerien"
+
+#: src/logic/useUsers.ts
+msgid "Zugriff auf die Buchhaltungs-Übersicht (EA-Cockpit)."
+msgstr "Zugriff auf die Buchhaltungs-Übersicht (EA-Cockpit)."
+
+#: src/logic/useUsers.ts
+msgid "Zugriff auf die Fotografie-Verwaltung (Galerien und Produktion)."
+msgstr "Zugriff auf die Fotografie-Verwaltung (Galerien und Produktion)."
 
 #: src/ui/management/components/PhotographerTeamModal.tsx
 msgid "Zugriff entfernt"

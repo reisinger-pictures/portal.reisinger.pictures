@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { useState } from 'react';
 import { useOrgs } from '../../logic/useOrgs';
 import { useUI } from '../components/UIContext';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { usePermissions } from '../../logic/usePermissions';
 import PageLayout from '../components/PageLayout';
 import EmptyState from '../components/EmptyState';
@@ -13,7 +13,6 @@ export default function ManagementOrgsView() {
     const { orgs, createOrg, isLoading } = useOrgs();
     const { showToast } = useUI();
     const { isAdmin } = usePermissions();
-    const navigate = useNavigate();
 
     const [isCreateOpen, setCreateOpen] = useState(false);
     const [newName, setNewName] = useState('');
@@ -65,7 +64,7 @@ export default function ManagementOrgsView() {
                     const flatrateLevel = t.default_flatrate_level || 'keine';
                     const invoiceFrequency = t.invoice_frequency === 'immediate' ? 'Einzel' : t.invoice_frequency === 'monthly' ? 'Monatlich' : 'Quartal';
                     return (
-                    <div key={t.id} className="card bg-base-100 border border-base-300 shadow-sm hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/orgs/${t.id}`)}>
+                    <Link key={t.id} to={`/orgs/${t.id}`} className="card block bg-base-100 border border-base-300 shadow-sm hover:shadow-md transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                         <div className="card-body p-5">
                             <h2 className="card-title text-xl text-primary">{t.name}</h2>
                             {t.domain ? <code className="text-sm bg-base-200 p-1 rounded">@{t.domain}</code> : <span className="text-sm opacity-50 italic"><Trans>Keine Auto-Join Domain</Trans></span>}
@@ -79,7 +78,7 @@ export default function ManagementOrgsView() {
                                     <span><Trans>Rechnung: {invoiceFrequency}</Trans></span>
                                 </div>
                         </div>
-                    </div>
+                    </Link>
                     );
                 })}
                 {orgs?.length === 0 && (

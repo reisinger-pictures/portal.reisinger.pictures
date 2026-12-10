@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import useSWR from 'swr';
 import {apiMutate, fetcher, Gallery, User} from '../api';
 import {GalleryGroup} from './useGalleries';
@@ -16,6 +17,42 @@ export enum UserRole {
 export interface Role {
     id: string;
     name: UserRole;
+}
+
+/**
+ * OR-02: the German display label for a role. The technical enum values
+ * (`org_admin`, `super_admin`, …) are storage/API identifiers and must never
+ * be the only thing an admin sees when granting a role. Unknown values fall
+ * back to themselves so a new backend role stays visible instead of blank.
+ */
+export function roleLabel(name: UserRole): string {
+    switch (name) {
+        case UserRole.SUPER_ADMIN: return t`Super-Admin`;
+        case UserRole.ADMIN: return t`Administrator`;
+        case UserRole.PHOTOGRAPHER: return t`Fotograf`;
+        case UserRole.ORG_ADMIN: return t`Organisationsadministrator`;
+        case UserRole.CUSTOMER_MANAGER: return t`Kundenbetreuer`;
+        case UserRole.ACCOUNTING: return t`Buchhaltung`;
+        case UserRole.POWER_USER: return t`Power-User`;
+        case UserRole.CLIENT: return t`Kunde`;
+        default: return name;
+    }
+}
+
+/**
+ * OR-02: a one-line consequence note for roles whose effect is not obvious
+ * from the label alone. Roles without a verified, code-anchored description
+ * return `null` and render no note instead of an invented claim.
+ */
+export function roleDescription(name: UserRole): string | null {
+    switch (name) {
+        case UserRole.SUPER_ADMIN: return t`Umfassender Zugriff auf alle Bereiche und Marken (cross-brand).`;
+        case UserRole.ADMIN: return t`Verwaltet Nutzer, Galerien und die Portal-Einstellungen.`;
+        case UserRole.PHOTOGRAPHER: return t`Zugriff auf die Fotografie-Verwaltung (Galerien und Produktion).`;
+        case UserRole.ORG_ADMIN: return t`Kann Nutzer in dieser Organisation verwalten — nur innerhalb der eigenen Organisation.`;
+        case UserRole.ACCOUNTING: return t`Zugriff auf die Buchhaltungs-Übersicht (EA-Cockpit).`;
+        default: return null;
+    }
 }
 
 // Management-endpoint user shape. Extends the canonical auth `User` but overrides

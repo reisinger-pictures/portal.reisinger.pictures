@@ -100,7 +100,7 @@ test.describe('E4: Org-Admin lädt User ein → User registriert → hat Org', (
         await auth.login(email, password);
         await sidebar.navigateTo('Organisationen');
 
-        const orgCard = main.locator('.card').filter({ hasText: orgName });
+        const orgCard = main.getByRole('link').filter({ hasText: orgName });
         await expect(orgCard).toBeVisible({ timeout: 10000 });
         await orgCard.click();
 

@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {useState} from 'react';
-import {Role, UserDetailed, UserRole} from '../../../logic/useUsers';
+import {Role, roleDescription, roleLabel, UserDetailed, UserRole} from '../../../logic/useUsers';
 import {FlatGroup, Gallery} from '../../../logic/useGalleries';
 import ModalShell from '../../components/ModalShell';
 
@@ -56,6 +56,11 @@ export default function UserPermissionsModal({
         .filter(r => selRoles.includes(r.id))
         .map(r => r.name);
     const isSuperAdmin = selectedRoleNames.includes(SUPER_ADMIN_ROLE_NAME);
+    // OR-02: granting `org_admin` lets the user administer the organisation
+    // (and appoint further org admins), so the selection must carry a visible
+    // consequence warning — the same pattern the org-detail default-role
+    // warning already uses.
+    const hasSelectedOrgAdmin = selectedRoleNames.includes(UserRole.ORG_ADMIN);
     const effectiveBrand: string | null = isSuperAdmin ? null : brand;
 
     // When toggling roles, adjust brand for the super-admin transition.
@@ -179,14 +184,20 @@ export default function UserPermissionsModal({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="border border-base-300 rounded-box p-4 h-64 overflow-y-auto">
                         <h4 className="font-bold mb-2 sticky top-0 bg-base-100 z-10"><Trans>Rollen</Trans></h4>
-                        {roles?.map(r => (
-                            <label key={r.id} className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
-                                <input type="checkbox" checked={selRoles.includes(r.id)}
-                                       onChange={() => toggleItem(selRoles, setSelRoles, r.id)}
-                                       className="checkbox checkbox-primary shrink-0"/>
-                                <span className="label-text">{r.name}</span>
-                            </label>
-                        ))}
+                        {roles?.map(r => {
+                            const description = roleDescription(r.name);
+                            return (
+                            <div key={r.id}>
+                                <label className="label cursor-pointer justify-start gap-3 p-2 rounded hover:bg-base-200 transition-colors">
+                                    <input type="checkbox" checked={selRoles.includes(r.id)}
+                                           onChange={() => toggleItem(selRoles, setSelRoles, r.id)}
+                                           className="checkbox checkbox-primary shrink-0"/>
+                                    <span className="label-text">{roleLabel(r.name)}</span>
+                                </label>
+                                {description && <p className="text-xs opacity-70 pl-2 pb-1">{description}</p>}
+                            </div>
+                            );
+                        })}
                         {(!roles || roles.length === 0) &&
                             <p className="text-sm opacity-50 italic"><Trans>Keine Rollen zuweisbar.</Trans></p>}
                     </div>
@@ -243,6 +254,23 @@ export default function UserPermissionsModal({
                         )}
                     </div>
                 </div>
+
+                {hasSelectedOrgAdmin && (
+                    <div role="alert" className="alert alert-warning mt-4">
+                        <div>
+                            <p className="font-bold mb-1"><Trans>Organisationsadministrator zuweisen</Trans></p>
+                            <p className="text-sm"><Trans>Mit dieser Rolle kann {userNameEdit} Nutzer in dieser Organisation verwalten und weitere Organisationsadministratoren ernennen. Prüfe die Auswahl sorgfältig, bevor du speicherst.</Trans></p>
+                        </div>
+                    </div>
+                )}
+                {isSuperAdmin && (
+                    <div role="alert" className="alert alert-warning mt-4">
+                        <div>
+                            <p className="font-bold mb-1"><Trans>Super-Admin zuweisen</Trans></p>
+                            <p className="text-sm"><Trans>Mit dieser Rolle erhält {userNameEdit} umfassenden Zugriff auf alle Bereiche und Marken. Diese Rolle sollte nur ausnahmsweise vergeben werden.</Trans></p>
+                        </div>
+                    </div>
+                )}
         </ModalShell>
     );
 }

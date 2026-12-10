@@ -165,10 +165,10 @@ describe('ManagementUserView org-admin gallery options', () => {
 
         await eventUser.click(screen.getByRole('button', { name: 'Bearbeiten' }));
         const dialog = screen.getByRole('dialog', { name: 'Max Mustermann bearbeiten' });
-        const orgAdminRole = within(dialog).getByRole('checkbox', { name: UserRole.ORG_ADMIN });
+        const orgAdminRole = within(dialog).getByRole('checkbox', { name: 'Organisationsadministrator' });
 
         expect(orgAdminRole).not.toBeChecked();
-        expect(within(dialog).queryByRole('checkbox', { name: UserRole.CUSTOMER_MANAGER })).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('checkbox', { name: 'Kundenbetreuer' })).not.toBeInTheDocument();
         await eventUser.click(orgAdminRole);
         expect(orgAdminRole).toBeChecked();
         await eventUser.click(within(dialog).getByRole('button', { name: 'Speichern' }));
@@ -218,7 +218,7 @@ describe('ManagementUserView org-admin gallery options', () => {
 
         await eventUser.click(screen.getByRole('button', { name: 'Bearbeiten' }));
         const dialog = screen.getByRole('dialog', { name: 'Max Mustermann bearbeiten' });
-        const orgAdminRole = within(dialog).getByRole('checkbox', { name: UserRole.ORG_ADMIN });
+        const orgAdminRole = within(dialog).getByRole('checkbox', { name: 'Organisationsadministrator' });
 
         expect(orgAdminRole).toBeChecked();
         await eventUser.click(orgAdminRole);

@@ -50,7 +50,7 @@ describe('UserPermissionsModal', () => {
         // The editor opens with the photographer role and removes it. The
         // snapshot must stay the loaded set, not the desired selection: the API
         // compares it against the roles it reads under the FTP account lock.
-        await eventUser.click(screen.getByRole('checkbox', { name: UserRole.PHOTOGRAPHER }));
+        await eventUser.click(screen.getByRole('checkbox', { name: 'Fotograf' }));
         await eventUser.click(screen.getByRole('button', { name: 'Speichern' }));
 
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -65,6 +65,65 @@ describe('UserPermissionsModal', () => {
             null,
             false,
         );
+    });
+
+    // OR-02 regression: role checkboxes showed the technical enum (`org_admin`)
+    // with no explanation, so an org admin could mint another org admin without
+    // ever reading what that means. German labels plus the consequence alert
+    // (on selection, not on mount) are the contract.
+    it('shows German role labels with descriptions and warns when org_admin is selected (OR-02)', async () => {
+        const eventUser = userEvent.setup();
+        const onSave = vi.fn().mockResolvedValue(undefined);
+
+        renderWithProviders(
+            <UserPermissionsModal
+                user={user}
+                roles={[
+                    { id: 'role-org-admin', name: UserRole.ORG_ADMIN },
+                    { id: 'role-client', name: UserRole.CLIENT },
+                ]}
+                isOrgAdmin={false}
+                flatGroups={[]}
+                flatGalleries={[]}
+                onClose={vi.fn()}
+                onSave={onSave}
+            />,
+        );
+
+        const orgAdminRole = screen.getByRole('checkbox', { name: 'Organisationsadministrator' });
+        expect(screen.queryByRole('checkbox', { name: 'org_admin' })).not.toBeInTheDocument();
+        expect(screen.getByText('Kann Nutzer in dieser Organisation verwalten — nur innerhalb der eigenen Organisation.')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await eventUser.click(orgAdminRole);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('weitere Organisationsadministratoren ernennen');
+
+        await eventUser.click(orgAdminRole);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('warns when the super_admin role is selected (OR-02)', async () => {
+        const eventUser = userEvent.setup();
+
+        renderWithProviders(
+            <UserPermissionsModal
+                user={user}
+                roles={[{ id: 'role-super-admin', name: UserRole.SUPER_ADMIN }]}
+                isOrgAdmin={false}
+                flatGroups={[]}
+                flatGalleries={[]}
+                onClose={vi.fn()}
+                onSave={vi.fn().mockResolvedValue(undefined)}
+            />,
+        );
+
+        expect(screen.queryByRole('checkbox', { name: 'super_admin' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await eventUser.click(screen.getByRole('checkbox', { name: 'Super-Admin' }));
+
+        expect(screen.getByRole('alert')).toHaveTextContent('umfassenden Zugriff auf alle Bereiche und Marken');
     });
 
     it('keeps selected permissions open when saving rejects', async () => {

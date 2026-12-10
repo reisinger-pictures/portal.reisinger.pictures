@@ -138,15 +138,16 @@ test.describe('Organization default role', () => {
         await memberRow.getByRole('button', { name: 'Bearbeiten' }).click();
 
         let dialog = main.getByRole('dialog', { name: 'E2E client bearbeiten' });
-        const orgAdminRole = dialog.getByRole('checkbox', { name: 'org_admin' });
+        const orgAdminRole = dialog.getByRole('checkbox', { name: 'Organisationsadministrator' });
         await expect(orgAdminRole).toBeVisible();
         await expect(orgAdminRole).not.toBeChecked();
         await orgAdminRole.check();
+        await expect(dialog.getByRole('alert').filter({ hasText: 'Organisationsadministrator zuweisen' })).toBeVisible();
         await dialog.getByRole('button', { name: 'Speichern' }).click();
 
         await memberRow.getByRole('button', { name: 'Bearbeiten' }).click();
         dialog = main.getByRole('dialog', { name: 'E2E client bearbeiten' });
-        const selectedOrgAdminRole = dialog.getByRole('checkbox', { name: 'org_admin' });
+        const selectedOrgAdminRole = dialog.getByRole('checkbox', { name: 'Organisationsadministrator' });
         await expect(selectedOrgAdminRole).toBeChecked();
         await selectedOrgAdminRole.uncheck();
         await dialog.getByRole('button', { name: 'Speichern' }).click();
