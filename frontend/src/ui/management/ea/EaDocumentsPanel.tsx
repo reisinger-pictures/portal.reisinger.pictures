@@ -1123,6 +1123,9 @@ export default function EaDocumentsPanel({
     const fileInputId = useId();
     const csvInputId = useId();
     const correctionMonthReasonId = useId();
+    const csvTargetPeriod = `${EUR_MONTHS[month - 1]} ${year}`;
+    const csvDuplicateOverflow = csvResult ? Math.max(csvResult.duplicate_rows.length - 20, 0) : 0;
+    const csvErrorOverflow = csvResult ? Math.max(csvResult.errors.length - 20, 0) : 0;
 
     const submit = async (values: UploadFormValues) => {
         if (selectedFiles.length === 0 || isSaving) return;
@@ -1938,7 +1941,7 @@ export default function EaDocumentsPanel({
                 {/* SB-11/SB-12: Buchungen entstehen hier — Überschrift, Zielmonat und Format stehen am Feld. */}
                 <h3 className="font-semibold"><Trans>Buchungen importieren (CSV)</Trans></h3>
                 <p className="text-sm opacity-70">
-                    <Trans>Buchungen für {`${EUR_MONTHS[month - 1]} ${year}`} importieren. Die Datei braucht eine Kopfzeile (zum Beispiel Datum;Richtung;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer), Trennzeichen ; oder , — Datum als TT.MM.JJJJ oder JJJJ-MM-TT, Betrag deutsch wie 1.234,56, Richtung E oder A. Fehlt das Datum, gilt der gewählte Monat. Bereits vorhandene Zeilen werden übersprungen.</Trans>
+                    <Trans>Buchungen für {csvTargetPeriod} importieren. Die Datei braucht eine Kopfzeile (zum Beispiel Datum;Richtung;Kategorie;Beschreibung;Betrag;Betriebsanteil;Belegnummer), Trennzeichen ; oder , — Datum als TT.MM.JJJJ oder JJJJ-MM-TT, Betrag deutsch wie 1.234,56, Richtung E oder A. Fehlt das Datum, gilt der gewählte Monat. Bereits vorhandene Zeilen werden übersprungen.</Trans>
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 items-end">
                     <div className="form-control">
@@ -2000,7 +2003,7 @@ export default function EaDocumentsPanel({
                             </li>
                         ))}
                         {csvResult.duplicate_rows.length > 20 && (
-                            <li>{t`und weitere ${csvResult.duplicate_rows.length - 20} Zeilen`}</li>
+                            <li>{t`und weitere ${csvDuplicateOverflow} Zeilen`}</li>
                         )}
                     </ul>
                 )}
@@ -2012,7 +2015,7 @@ export default function EaDocumentsPanel({
                             </li>
                         ))}
                         {csvResult.errors.length > 20 && (
-                            <li>{t`und weitere ${csvResult.errors.length - 20} Zeilen`}</li>
+                            <li>{t`und weitere ${csvErrorOverflow} Zeilen`}</li>
                         )}
                     </ul>
                 )}

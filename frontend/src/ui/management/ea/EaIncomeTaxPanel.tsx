@@ -235,6 +235,8 @@ export default function EaIncomeTaxPanel({year, month, defaultProfitCents = 0, e
     const prognoseLabel = t`Prognose`;
     const businessForecastLabel = t`Prognose des Betriebsergebnisses (€)`;
     const rentalForecastLabel = t`Prognose des Vermietungsergebnisses (€)`;
+    const tariffYear = year ?? 2026;
+    const e1MonthName = month === undefined ? '' : EUR_MONTHS[month - 1];
 
     return (
         <div className="rounded-box border border-base-300 bg-base-100 p-6">
@@ -246,7 +248,7 @@ export default function EaIncomeTaxPanel({year, month, defaultProfitCents = 0, e
             )}
             <p className="text-sm opacity-70">
                 {/* AW-12: das Tarifjahr folgt dem gewählten Jahr statt eines Harttexts. */}
-                <Trans>Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif {year ?? 2026}. Der Gewinn wird serverseitig versteuert.</Trans>
+                <Trans>Fünf Tarifstufen und Grundfreibetrag nach dem gepinnten Tarif {tariffYear}. Der Gewinn wird serverseitig versteuert.</Trans>
             </p>
 
             {/* #219: elf Eingaben in fachliche Abschnitte gegliedert; auf dem
@@ -646,7 +648,7 @@ export default function EaIncomeTaxPanel({year, month, defaultProfitCents = 0, e
                     {/* AW-12/AW-08: Zeitraum an der Überschrift; die Tabelle hängt per aria-labelledby daran. */}
                     <h3 className="font-semibold" id="ea-e1-by-code-heading">
                         {e1ByCode !== undefined && month !== undefined && year !== undefined
-                            ? <Trans>E1A/E1B je Kennzahl — {EUR_MONTHS[month - 1]} {year}</Trans>
+                            ? <Trans>E1A/E1B je Kennzahl — {e1MonthName} {year}</Trans>
                             : year !== undefined
                                 ? <Trans>E1A/E1B je Kennzahl — {year}</Trans>
                                 : <Trans>E1A/E1B je Kennzahl</Trans>}

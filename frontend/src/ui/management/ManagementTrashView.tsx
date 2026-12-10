@@ -127,7 +127,9 @@ export default function ManagementTrashView() {
                 {!isLoading && !error && visibleItems.length > 0 && (
                     <>
                     <div className="md:hidden space-y-3">
-                        {visibleItems.map(item => (
+                        {visibleItems.map(item => {
+                            const label = item.label;
+                            return (
                             <article key={`${item.domain}:${item.id}`} className="card bg-base-100 border border-base-300" data-testid="trash-card">
                                 <div className="card-body gap-3">
                                     <h2 className="font-bold break-words">{item.label}</h2>
@@ -142,14 +144,15 @@ export default function ManagementTrashView() {
                                     <button
                                         type="button"
                                         className="btn btn-primary min-h-11"
-                                        aria-label={t`Eintrag ${item.label} wiederherstellen`}
+                                        aria-label={t`Eintrag ${label} wiederherstellen`}
                                         onClick={() => { setActionError(null); setPendingRestore(item); }}
                                     >
                                         <Trans>Wiederherstellen</Trans>
                                     </button>
                                 </div>
                             </article>
-                        ))}
+                            );
+                        })}
                     </div>
                     <div className="hidden md:block overflow-x-auto">
                         <table className="table table-zebra table-sm">
